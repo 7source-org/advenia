@@ -181,4 +181,8 @@ Issues and pull requests are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-[Apache License 2.0](LICENSE), copyright 2026 7Source.
+[Apache License 2.0](LICENSE), copyright 2026 7Source: anyone may use, modify and distribute the code, commercially
+included, keeping the license and the [NOTICE](NOTICE).
+
+The license does not grant rights to the Advenia name, logos or brand assets (section 6). A fork or a commercial
+offering must use its own name and identity and must not present itself as the official Advenia.
