@@ -1,10 +1,11 @@
-# advenia
+# Advenia
 
-An open source project for **API-first monolithic** web applications in Node.js: UI, business rules and API in a
-single Next.js app — and every feature is also available through a versioned, documented API so other systems can
-integrate. Ready to run in containers (Kubernetes) and built to be developed with Claude Code.
+Open source, self-hosted system by 7Source for the local administration of Seventh-day Adventist churches, starting
+with ministry schedules. What it is and what it covers: [`docs/product/README.md`](docs/product/README.md).
 
-It ships with no visual identity of its own — every app built from it gets its own theme, font, logo and layout.
+Built on an **API-first monolithic** architecture in Node.js: UI, business rules and API in a single Next.js app — and
+every feature is also available through a versioned, documented API so other systems can integrate. Ready to run in
+containers (Kubernetes) and built to be developed with Claude Code. Its look comes from the Advenia design system.
 
 ## What's included
 
