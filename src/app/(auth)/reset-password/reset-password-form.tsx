@@ -1,0 +1,83 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
+import { useMemo, useState } from "react";
+import { Controller, useForm } from "react-hook-form";
+import { toast } from "sonner";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { authClient } from "@/lib/auth/client";
+import { PASSWORD_MIN_LENGTH, type NewPasswordInput, newPasswordSchema } from "@/lib/auth/schemas";
+
+const fields = [
+    { name: "password", labelKey: "password" },
+    { name: "confirmPassword", labelKey: "confirmPassword" },
+] as const;
+
+export function ResetPasswordForm({ token, invite }: { token: string | null; invite: boolean }) {
+    const t = useTranslations("ResetPassword");
+    const tValidation = useTranslations("Validation");
+    const router = useRouter();
+    const [invalid, setInvalid] = useState(!token);
+    const schema = useMemo(() => newPasswordSchema(tValidation), [tValidation]);
+    const form = useForm<NewPasswordInput>({ resolver: zodResolver(schema), defaultValues: { password: "", confirmPassword: "" } });
+
+    async function onSubmit({ password }: NewPasswordInput) {
+        const { error } = await authClient.resetPassword({ newPassword: password, token: token ?? "" });
+        if (error) {
+            setInvalid(true);
+            return;
+        }
+        toast.success(t("success"));
+        router.replace("/sign-in");
+    }
+
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle>{invite ? t("titleInvite") : t("title")}</CardTitle>
+                <CardDescription>{invalid ? t("invalidLink") : t("description", { min: PASSWORD_MIN_LENGTH })}</CardDescription>
+            </CardHeader>
+            <CardContent>
+                {invalid ? (
+                    <Link href="/forgot-password" className={buttonVariants({ className: "w-full" })}>
+                        {t("requestNew")}
+                    </Link>
+                ) : (
+                    <form onSubmit={form.handleSubmit(onSubmit)} noValidate>
+                        <FieldGroup>
+                            {fields.map(({ name, labelKey }) => (
+                                <Controller
+                                    key={name}
+                                    name={name}
+                                    control={form.control}
+                                    render={({ field, fieldState }) => (
+                                        <Field data-invalid={fieldState.invalid}>
+                                            <FieldLabel htmlFor={name}>{t(labelKey)}</FieldLabel>
+                                            <Input
+                                                {...field}
+                                                id={name}
+                                                type="password"
+                                                autoComplete="new-password"
+                                                aria-invalid={fieldState.invalid}
+                                            />
+                                            {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+                                        </Field>
+                                    )}
+                                />
+                            ))}
+                            <Button type="submit" disabled={form.formState.isSubmitting}>
+                                {form.formState.isSubmitting ? t("submitting") : t("submit")}
+                            </Button>
+                        </FieldGroup>
+                    </form>
+                )}
+            </CardContent>
+        </Card>
+    );
+}

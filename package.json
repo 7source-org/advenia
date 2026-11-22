@@ -1,0 +1,146 @@
+{
+    "name": "advenia",
+    "version": "1.0.0",
+    "private": true,
+    "license": "Apache-2.0",
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/7source-org/advenia.git"
+    },
+    "engines": {
+        "node": ">=24"
+    },
+    "devEngines": {
+        "packageManager": {
+            "name": "npm",
+            "version": ">=11",
+            "onFail": "error"
+        }
+    },
+    "scripts": {
+        "setup": "tsx scripts/setup.ts",
+        "dev": "next dev",
+        "build": "next build",
+        "start": "next start",
+        "lint": "eslint .",
+        "typecheck": "tsc --noEmit",
+        "check": "npm run lint && npm run lint:md && npm run typecheck && npm run format:check && npm test",
+        "lint:md": "markdownlint-cli2 \"**/*.md\"",
+        "lint:md:fix": "markdownlint-cli2 --fix \"**/*.md\"",
+        "format": "prettier --write .",
+        "format:check": "prettier --check .",
+        "test": "vitest run --coverage",
+        "test:watch": "vitest",
+        "test:e2e": "playwright test",
+        "prepare": "husky",
+        "postinstall": "prisma generate",
+        "db:generate": "prisma generate",
+        "db:migrate": "prisma migrate dev",
+        "postdb:migrate": "prisma generate",
+        "db:deploy": "prisma migrate deploy",
+        "db:push": "prisma db push",
+        "db:studio": "prisma studio",
+        "db:seed": "prisma db seed",
+        "db:reset": "prisma migrate reset"
+    },
+    "lint-staged": {
+        "*.{ts,tsx,js,jsx,mjs}": [
+            "eslint --fix",
+            "prettier --write"
+        ],
+        "*.{json,jsonc,css,yml,yaml}": [
+            "prettier --write"
+        ],
+        "*.md": [
+            "markdownlint-cli2 --fix"
+        ]
+    },
+    "dependencies": {
+        "@asteasolutions/zod-to-openapi": "^9.1.0",
+        "@aws-sdk/client-s3": "^3.1163.0",
+        "@aws-sdk/lib-storage": "^3.1163.0",
+        "@base-ui/react": "^1.9.0",
+        "@better-auth/api-key": "^1.7.18",
+        "@hookform/resolvers": "^7.0.3",
+        "@opentelemetry/api": "^1.10.0",
+        "@opentelemetry/sdk-node": "^0.301.0",
+        "@prisma/adapter-pg": "^7.10.1",
+        "@prisma/client": "^7.10.1",
+        "@prometheus-io/client": "^0.16.1",
+        "@react-email/components": "^1.0.12",
+        "@react-email/render": "^2.2.0",
+        "@scalar/api-reference-react": "^0.9.88",
+        "@tanstack/react-table": "^9.3.1",
+        "better-auth": "^1.7.18",
+        "class-variance-authority": "^0.7.1",
+        "cn": "^0.5.2",
+        "lucide-react": "^1.70.0",
+        "next": "^16.4.5",
+        "next-intl": "^4.14.9",
+        "next-themes": "^0.4.6",
+        "nodemailer": "^10.3.1",
+        "pg-boss": "^12.38.1",
+        "pino": "^10.4.0",
+        "rate-limiter-flexible": "^11.3.0",
+        "react": "^19.3.1",
+        "react-dom": "^19.3.1",
+        "react-hook-form": "^7.91.0",
+        "react-qr-code": "^2.2.0",
+        "shadcn": "^4.23.0",
+        "sonner": "^2.0.8",
+        "tw-animate-css": "^1.4.0",
+        "zod": "^4.6.7"
+    },
+    "devDependencies": {
+        "@axe-core/playwright": "^4.14.0",
+        "@eslint/compat": "^2.1.1",
+        "@eslint/js": "^10.0.1",
+        "@faker-js/faker": "^10.6.0",
+        "@playwright/test": "^1.65.0",
+        "@tailwindcss/postcss": "^4.3.5",
+        "@testing-library/dom": "^10.4.2",
+        "@testing-library/jest-dom": "^7.0.1",
+        "@testing-library/react": "^16.3.3",
+        "@testing-library/user-event": "^14.6.8",
+        "@types/node": "24.1.0",
+        "@types/nodemailer": "^8.0.2",
+        "@types/react": "^19.3.0",
+        "@types/react-dom": "^19.3.0",
+        "@typescript-eslint/eslint-plugin": "^8.72.1",
+        "@typescript-eslint/parser": "^8.72.1",
+        "@vitest/coverage-v8": "^5.1.0",
+        "@vitest/eslint-plugin": "^1.6.28",
+        "eslint": "^10.14.0",
+        "eslint-config-next": "^16.4.5",
+        "eslint-config-prettier": "^10.1.8",
+        "eslint-plugin-playwright": "^2.12.2",
+        "eslint-plugin-react": "^7.37.5",
+        "globals": "^17.14.0",
+        "husky": "^9.1.7",
+        "jsdom": "^31.0.0",
+        "lint-staged": "^17.6.0",
+        "markdownlint-cli2": "^0.24.0",
+        "pino-pretty": "^13.2.0",
+        "prettier": "^3.9.10",
+        "prisma": "^7.10.1",
+        "tailwindcss": "^4.3.5",
+        "tsx": "^4.23.15",
+        "typescript": "6.0.3",
+        "vite": "^8.3.6",
+        "vitest": "^5.1.0"
+    },
+    "overrides": {
+        "eslint-plugin-react": {
+            "eslint": "$eslint"
+        },
+        "eslint-plugin-import": {
+            "eslint": "$eslint"
+        },
+        "eslint-plugin-jsx-a11y": {
+            "eslint": "$eslint"
+        },
+        "katex": "^0.19.1",
+        "minimatch@^10.0.0": "^11.0.5",
+        "re2js": "^2.9.1"
+    }
+}

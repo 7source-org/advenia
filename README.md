@@ -1,0 +1,183 @@
+# advenia
+
+An open source project for **API-first monolithic** web applications in Node.js: UI, business rules and API in a
+single Next.js app — and every feature is also available through a versioned, documented API so other systems can
+integrate. Ready to run in containers (Kubernetes) and built to be developed with Claude Code.
+
+It ships with no visual identity of its own — every app built from it gets its own theme, font, logo and layout.
+
+## What's included
+
+| Area            | How                                                                                                                                                                                                                              |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| App             | Next.js 16 (App Router, `output: standalone`), React 19, TypeScript                                                                                                                                                              |
+| Database        | PostgreSQL + Prisma 7 (migrations, seed with sample data)                                                                                                                                                                        |
+| Accounts        | Better Auth — sign-in/sign-up (or invite-only), social sign-in (Google, Microsoft, GitHub), two-factor authentication, active sessions, password reset, optional e-mail verification, invitations, deactivation, profile picture |
+| Permissions     | Roles (user/admin) mapped to permissions, checked in services; API keys with read or write scope                                                                                                                                 |
+| i18n            | next-intl — English (default), Portuguese (Brazil) and Spanish (Latin America); language and time zone per user, with browser detection and system defaults; e-mails in the recipient's language                                 |
+| UI              | shadcn (Base UI) + Tailwind 4, themeable design tokens, light/dark mode, sidebar layout, forms (react-hook-form + zod), data table, toasts, confirm dialog — WCAG 2.2 AA checked by axe                                          |
+| API             | Versioned `/api/v1` for every feature (shared service layer with the UI), API keys, OpenAPI from zod + Scalar, `Idempotency-Key`, ETag/`If-Match`, CORS                                                                          |
+| Webhooks        | Outbound events signed with Standard Webhooks, retries with backoff, delivery history and redelivery, SSRF protection                                                                                                            |
+| Jobs and e-mail | pg-boss queue in the same Postgres (retries, cron), provider-agnostic SMTP e-mail with React Email templates, Mailpit locally                                                                                                    |
+| Files           | S3-compatible private storage (SeaweedFS locally, MinIO or AWS S3): uploads and downloads streamed through the app, size limit, orphan cleanup                                                                                   |
+| Observability   | JSON logs with `requestId` (pino), OpenTelemetry traces, audit log with a viewer and retention, Prometheus metrics, health checks                                                                                                |
+| Privacy         | Users download their data and delete their account (LGPD/GDPR)                                                                                                                                                                   |
+| Security        | Validated environment variables, runtime CSP and security headers, rate limiting of API, actions and sign-in (Postgres), API docs disabled in production                                                                         |
+| Quality         | ESLint, Prettier, Vitest, Playwright (UI, API, e-mail, webhooks, accessibility), Husky + lint-staged, architecture tests, GitHub Actions CI                                                                                      |
+| AI agents       | `AGENTS.md` (read by Claude Code via `CLAUDE.md`, Codex and others), path-scoped rules, spec-driven skills (`/grill-with-docs`, `/to-spec`, `/implement`...), formatting hooks, MCP servers                                      |
+
+## Requirements
+
+- Node.js 24 (`nvm use` reads `.nvmrc`)
+- Docker with Docker Compose
+
+## Getting started
+
+```bash
+npm install
+npm run setup    # .env with a generated secret, docker compose (Postgres, S3, Mailpit), migrations, seed
+npm run dev      # http://localhost:3000 — sign in with SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD
+```
+
+E-mails sent in development land in Mailpit (`http://localhost:8025`). If a port is already in use, change
+`POSTGRES_PORT` / `STORAGE_S3_PORT` / `MAILPIT_*_PORT` and the matching `DATABASE_URL` / `STORAGE_S3_ENDPOINT` /
+`SMTP_PORT` in `.env`. Without Docker: `npm run setup -- --no-docker` and point `.env` to your own services.
+
+## Scripts
+
+| Command                           | Does                                                              |
+| --------------------------------- | ----------------------------------------------------------------- |
+| `npm run setup`                   | First-time setup (idempotent)                                     |
+| `npm run dev`                     | Development server                                                |
+| `npm run check`                   | Lint (code + Markdown) + typecheck + Prettier + unit tests        |
+| `npm test` / `npm run test:watch` | Unit tests (Vitest) with coverage / watch mode                    |
+| `npm run test:e2e`                | E2E tests (Playwright, Chrome) — needs `docker compose` running   |
+| `npm run db:migrate -- --name x`  | Creates/applies a migration after changing `prisma/schema.prisma` |
+| `npm run db:deploy`               | Applies pending migrations (production)                           |
+| `npm run db:seed` / `db:reset`    | Initial data / recreates the database from scratch                |
+| `npm run db:studio`               | Database browser                                                  |
+| `npm run build` / `npm start`     | Production build and server                                       |
+
+First E2E run: `npx playwright install --with-deps chrome`. The E2E tests sign in as the seeded admin, read e-mails
+from Mailpit and start their own dev server (stop yours first).
+
+## Making it yours
+
+| What                                                     | Where                                                                                                |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Colors, radius (light and dark)                          | `src/app/theme.css` — values from the Advenia design system (`docs/product/README.md`)               |
+| Typeface                                                 | `src/app/fonts.ts`                                                                                   |
+| Logo                                                     | `src/components/logo.tsx`                                                                            |
+| Authenticated layout (sidebar, header)                   | `src/components/layout/app-shell.tsx` — or start from a [shadcn block](https://ui.shadcn.com/blocks) |
+| Menu                                                     | `src/config/navigation.ts`                                                                           |
+| App name                                                 | `NEXT_PUBLIC_APP_NAME`                                                                               |
+| Default language and time zone (users can change theirs) | `APP_DEFAULT_LOCALE`, `APP_DEFAULT_TIMEZONE`                                                         |
+
+## Internationalization
+
+Texts live in `messages/<locale>.json` — `en.json` is the source of truth.
+
+Language and time zone are **per user**, with system defaults. Each user picks theirs in **Settings** (or the language
+switcher, or `PATCH /api/v1/me/preferences`); while they haven't, the app follows:
+
+- **language**: the switcher choice made before signing in → the browser's `Accept-Language` → `APP_DEFAULT_LOCALE`;
+- **time zone**: the zone detected in the browser → `APP_DEFAULT_TIMEZONE`.
+
+Changing a default reaches every user who never chose. URLs have no locale prefix; the API always returns UTC dates.
+
+To add a language: copy `messages/en.json` to `messages/<locale>.json`, translate it, and add the locale to
+`src/i18n/config.ts`. `npm test` fails if any locale file misses a key or a placeholder.
+
+## API
+
+Every feature exposes the same operations the UI uses under `/api/v1` — the screen and the API call the same service
+(`src/features/<feature>/service.ts`), so they never diverge.
+
+- **Authentication**: a browser session, or an API key in the `x-api-key` header for other systems. Users create and
+  revoke keys on the **API keys** page (the full key is shown only once).
+- **Docs**: OpenAPI at `/api/docs`, API reference (Scalar) at `/api-docs` (set `API_DOCS_ENABLED=true` to expose them in staging).
+- **Conventions**: JSON, lists paginated with `?page=&pageSize=` returning `{ data, pagination }`, errors as
+  `{ error: { code, message, details?, requestId } }`, rate limited per key/user/IP, breaking changes go to `/api/v2`.
+- **Keys** are read-only (GET) or read/write, and never have more permissions than their owner.
+- **Safe retries**: send `Idempotency-Key: <uuid>` on POST/PATCH/DELETE — a retry gets the first response back.
+- **No lost updates**: `GET` returns an `ETag`; send it back in `If-Match` and the update fails with 412 if someone
+  changed the record meanwhile.
+- **Browser apps** on other origins: list them in `API_CORS_ORIGINS`.
+- **Webhooks**: admins register URLs (Webhooks page or `/api/v1/webhooks`) that receive events such as
+  `user.created`, signed with [Standard Webhooks](https://www.standardwebhooks.com) — verify them with any Standard
+  Webhooks library and the endpoint secret. Failed deliveries are retried for about an hour.
+
+```bash
+curl -H "x-api-key: sk_..." http://localhost:3000/api/v1/me
+curl -H "x-api-key: sk_..." "http://localhost:3000/api/v1/users?page=1&pageSize=20&search=ana"
+curl -X POST -H "x-api-key: sk_..." -H "Idempotency-Key: $(uuidgen)" -H "Content-Type: application/json" \
+  -d '{"name":"Ana","email":"ana@example.com","role":"user"}' http://localhost:3000/api/v1/users
+```
+
+## Infrastructure endpoints
+
+| Route                    | Use                                                                         |
+| ------------------------ | --------------------------------------------------------------------------- |
+| `/api/health`            | Liveness probe (process is up)                                              |
+| `/api/health/ready`      | Readiness probe (database and storage responding)                           |
+| `/api/metrics`           | Prometheus scrape (with `METRICS_TOKEN`, requires `Authorization: Bearer`)  |
+| `/api-docs`, `/api/docs` | API reference (Scalar) and OpenAPI spec (disabled in production by default) |
+
+## Deployment
+
+```bash
+docker build -t app \
+  --build-arg NEXT_PUBLIC_APP_URL=https://app.example.com \
+  --build-arg NEXT_PUBLIC_APP_NAME="My App" .
+docker build --target migrate -t app-migrate .   # runs `prisma migrate deploy`
+```
+
+- `NEXT_PUBLIC_*` values are embedded at build time; every other variable (secrets included) is read at runtime.
+- Run the `migrate` image as a Job or initContainer before rolling out a new version.
+- `docker compose --profile app up -d --build` runs the production image locally, alongside the infrastructure.
+- The image shuts down gracefully on SIGTERM (readiness 503, requests and running jobs finish); give pods a grace
+  period above `SHUTDOWN_DRAIN_SECONDS + SHUTDOWN_JOBS_TIMEOUT_SECONDS` (default 25 s).
+- Keep the bucket private (no public access policy): the app is the only one that reads and writes it. Put a body
+  size limit above `STORAGE_MAX_FILE_SIZE_MB` in your ingress/load balancer (e.g. nginx `client_max_body_size`).
+- The job worker (e-mails, webhooks, cleanup) runs inside the app. To serve requests only on some replicas, set
+  `JOBS_WORKER_ENABLED=false` there and run the same image with `true` as a worker deployment.
+- Set `SMTP_*` for e-mail and `OTEL_EXPORTER_OTLP_ENDPOINT` for traces. Keep `WEBHOOKS_ALLOW_LOCAL_URLS=false`.
+
+## Continuous integration
+
+GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request and push to `main`: lint, types and unit tests;
+then E2E tests against the **production Docker image** with the real services (`npm run setup` + Playwright),
+followed by a graceful shutdown check. Failed E2E runs upload the Playwright report, traces and logs as artifacts.
+Deployment is up to each app.
+
+## Developing with Claude Code
+
+The project is built so an AI assistant keeps following the same reasoning when it builds an app on top of it:
+
+- **`AGENTS.md`** — principles, stack pitfalls, commands and workflow (always loaded, kept short). `CLAUDE.md` only
+  imports it, so Claude Code, Codex and other agents read the same instructions.
+- **`.claude/rules/`** — detailed conventions per area (API, server, UI, i18n, database, testing), loaded only when
+  the matching files are touched.
+- **Enforcement** — lint rules and `src/test/architecture.test.ts` fail when a change breaks the architecture
+  (database access outside services, undocumented API endpoints, hardcoded UI text, fixed colors, untranslated error
+  codes...), so conventions don't depend on anyone reading docs.
+- **Skills** — spec-driven flow vendored from [mattpocock/skills](https://github.com/mattpocock/skills)
+  (`/grill-with-docs`, `/to-spec`, `/to-tickets`, `/implement`, `code-review`...); see `.claude/skills/README.md`.
+  The reviewer checks `CODING_STANDARDS.md`.
+- **Hooks** — Prettier/ESLint after each file Claude edits (`.claude/settings.json`).
+- **MCP** (`.mcp.json`) — `next-devtools`, `playwright` and `shadcn`.
+
+## npm
+
+npm 11 (the one that comes with Node.js 24) or newer. No dependency needs its install script: npm 12 blocks them
+by default and lists them in a warning, npm 11 runs them. If a new dependency only works with its script, review it
+and approve it with `npm install-scripts approve <package>` (npm 12 records it in `allowScripts`). `.npmrc` sets `allow-remote=all` (npm 12 blocks dependencies downloaded from
+URLs, and misclassifies a Tailwind package as one).
+
+## Contributing
+
+Issues and pull requests are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md). Release notes: [CHANGELOG.md](CHANGELOG.md). Security problems: [SECURITY.md](SECURITY.md).
+
+## License
+
+[Apache License 2.0](LICENSE), copyright 2026 7Source.

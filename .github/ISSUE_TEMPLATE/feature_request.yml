@@ -1,0 +1,18 @@
+name: Feature request
+description: Something most apps built from the project would need
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What do apps built from the project need that is missing or hard today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: How it could work — API, UI, configuration. Mention alternatives you considered.
+    validations:
+      required: true

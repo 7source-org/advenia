@@ -1,0 +1,37 @@
+---
+paths:
+    - "src/lib/**"
+    - "src/features/**"
+    - "src/app/api/**"
+    - "src/proxy.ts"
+    - "prisma/seed.ts"
+---
+
+# Server conventions
+
+- Environment variables: only through `env` from `@/lib/env` (lint forbids `process.env`). New variable → schema in
+  `src/lib/env.ts` + `.env.example` (+ `docker-compose.yml` if infra needs it).
+- Logs: `const log = await getLogger()` (JSON + `requestId`). Never `console.*` (lint). Don't log expected client
+  errors (4xx) as errors; never log secrets (the logger redacts `password`, `token`, auth headers).
+- Audit: `audit({ action: "entity.action", userId, entity, entityId, metadata })` inside services, for create/update/
+  delete, sign-in and permission changes.
+- Files: the bucket is **private** — never signed URLs or public access. `uploadFile` (small, in memory) /
+  `uploadStream` (request bodies) / `getFile` / `deleteFile` from `@/lib/storage`. Store the object `key` in the
+  database; serve files through an API route that checks access, with `fileResponse` (`@/lib/api/download`: always an
+  attachment). Detect file types from content, never from the name or the declared type; never accept SVG from users.
+- Rate limit: `apiHandler` already limits per key/user/IP; use `consumeRateLimit` for other expensive operations.
+- Security headers live in `next.config.ts`; the CSP is built at runtime in `src/lib/security/csp.ts` (set by
+  `src/proxy.ts`): allow third-party origins there explicitly when needed.
+- Jobs: declare in `src/lib/jobs/definitions.ts` (payload type, retry policy, lazy handler, optional cron)
+  and queue with `enqueue(name, data)`. Handlers must be idempotent. Periodic cleanups go into
+  `src/lib/jobs/maintenance.ts`.
+- E-mail: `queueEmail({ template, to, locale, props })` — templates in `src/lib/email/templates.tsx` +
+  `src/emails/`, texts in the `Emails` namespace, in the recipient's language (`recipientLocale(user)`).
+- Outgoing HTTP to user-provided URLs: only through `postWebhook` (`src/lib/webhooks/http.ts`, SSRF protection).
+- Tracing: OpenTelemetry turns on with `OTEL_EXPORTER_OTLP_ENDPOINT`; logs already carry the trace id.
+- File fields in features: `<FileUpload>` sends the file to `POST /api/v1/uploads` (streamed, up to
+  `STORAGE_MAX_FILE_SIZE_MB`); the feature's service attaches it with `claimUpload(actor, uploadId, tx)` and saves the
+  returned key. Never send files through Server Actions (body limit, whole file in memory). Routes that stream
+  request bodies must be excluded from the `src/proxy.ts` matcher (it cuts bodies at 10 MB).
+- New long-lived resources (connections, clients, workers): close them on shutdown with `onShutdown(name, fn)`
+  (`src/lib/shutdown.ts`), registered in `src/instrumentation.ts`.

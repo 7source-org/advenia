@@ -1,0 +1,89 @@
+// @vitest-environment node
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import en from "../../messages/en.json";
+import { generateOpenApiDocument } from "@/lib/openapi";
+
+// Architecture rules that lint can't express. A failure here means the change diverged from the project's
+// design — fix the code, or change the rule here (and in .claude/rules/) if the rule itself must change.
+
+const root = path.resolve(__dirname, "../..");
+const read = (file: string) => readFileSync(path.join(root, file), "utf8");
+const filesUnder = (dir: string, name: RegExp) =>
+    readdirSync(path.join(root, dir), { recursive: true, encoding: "utf8" })
+        .filter((file) => name.test(path.basename(file)))
+        .map((file) => path.join(dir, file).split(path.sep).join("/"));
+
+const HTTP_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
+
+/** `src/app/api/v1/documents/[id]/route.ts` → `/api/v1/documents/{id}` */
+const routePath = (file: string) =>
+    file
+        .replace(/^src\/app/, "")
+        .replace(/\/route\.ts$/, "")
+        .split("/")
+        .filter((segment) => !/^\(.*\)$/.test(segment))
+        .map((segment) => segment.replace(/^\[(.+)\]$/, "{$1}"))
+        .join("/");
+
+const apiRoutes = filesUnder("src/app/api/v1", /^route\.ts$/).map((file) => {
+    const source = read(file);
+    const methods = HTTP_METHODS.filter((method) => new RegExp(`export (const|(async )?function) ${method}\\b`).test(source));
+    return { file, source, path: routePath(file), methods };
+});
+
+describe("API-first", () => {
+    it("finds the v1 API routes", () => {
+        expect(apiRoutes.length).toBeGreaterThan(0);
+    });
+
+    it.each(apiRoutes)("$path handlers are wrapped in apiHandler", ({ source, methods }) => {
+        for (const method of methods) {
+            expect(source, `${method} must be \`export const ${method} = apiHandler(...)\``).toMatch(
+                new RegExp(`export const ${method} = apiHandler[<(]`),
+            );
+        }
+    });
+
+    it("every v1 handler is documented in OpenAPI (openapi.ts imported in src/lib/openapi/paths.ts)", async () => {
+        const document = await generateOpenApiDocument();
+        const undocumented = apiRoutes.flatMap(({ path: route, methods }) =>
+            methods.filter((method) => !document.paths?.[route]?.[method.toLowerCase() as "get"]).map((method) => `${method} ${route}`),
+        );
+        expect(undocumented).toEqual([]);
+    });
+
+    it("every feature has a contract and a service", () => {
+        const features = readdirSync(path.join(root, "src/features"));
+        const incomplete = features.filter(
+            (feature) =>
+                !existsSync(path.join(root, "src/features", feature, "schemas.ts")) ||
+                !existsSync(path.join(root, "src/features", feature, "service.ts")),
+        );
+        expect(incomplete).toEqual([]);
+    });
+
+    it("every error code thrown by a service is translated (Errors.codes)", () => {
+        const codes = filesUnder("src/features", /\.ts$/).flatMap((file) =>
+            [...read(file).matchAll(/ApiError\.\w+\([^;]*?,\s*"([A-Z0-9_]+)"/g)].map((match) => match[1]),
+        );
+        const translated = Object.keys(en.Errors.codes);
+        expect(codes.filter((code) => !translated.includes(code))).toEqual([]);
+    });
+});
+
+describe("Server Actions", () => {
+    const actionFiles = filesUnder("src/app", /^actions\.ts$/);
+
+    it.each(actionFiles)("%s goes through runAction", (file) => {
+        const source = read(file);
+        expect(source.trimStart().startsWith('"use server"')).toBe(true);
+        const exported = [...source.matchAll(/export async function (\w+)/g)].map((match) => match[1]);
+        for (const name of exported) {
+            const body = source.slice(source.indexOf(`export async function ${name}`));
+            const next = body.indexOf("export async function", 1);
+            expect(body.slice(0, next === -1 ? undefined : next), `${name} must return runAction(...)`).toContain("runAction(");
+        }
+    });
+});

@@ -1,0 +1,95 @@
+import { lookup } from "node:dns";
+import http from "node:http";
+import https from "node:https";
+import { BlockList, isIP } from "node:net";
+
+// HTTP client for webhooks with SSRF protection (OWASP API7): a webhook URL is chosen by a user, so it must not
+// reach the internal network (database, cloud metadata at 169.254.169.254, localhost admin ports...).
+// The address is checked when the socket connects — after DNS resolution — so DNS rebinding can't bypass it.
+
+const privateRanges = new BlockList();
+for (const [network, prefix] of [
+    ["0.0.0.0", 8],
+    ["10.0.0.0", 8],
+    ["100.64.0.0", 10],
+    ["127.0.0.0", 8],
+    ["169.254.0.0", 16],
+    ["172.16.0.0", 12],
+    ["192.0.0.0", 24],
+    ["192.168.0.0", 16],
+    ["198.18.0.0", 15],
+    ["224.0.0.0", 4],
+    ["240.0.0.0", 4],
+] as const) {
+    privateRanges.addSubnet(network, prefix, "ipv4");
+}
+for (const [network, prefix] of [
+    ["::", 128],
+    ["::1", 128],
+    ["fc00::", 7],
+    ["fe80::", 10],
+    ["ff00::", 8],
+] as const) {
+    privateRanges.addSubnet(network, prefix, "ipv6");
+}
+
+/** false for loopback, private, link-local, multicast and reserved addresses (IPv4, IPv6 and IPv4-mapped IPv6). */
+export function isPublicAddress(address: string): boolean {
+    const mapped = address.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i)?.[1];
+    if (mapped) return isPublicAddress(mapped);
+    const family = isIP(address);
+    if (!family) return false;
+    return !privateRanges.check(address, family === 4 ? "ipv4" : "ipv6");
+}
+
+export class BlockedAddressError extends Error {
+    constructor(address: string) {
+        super(`Webhook URL resolves to a private address (${address})`);
+    }
+}
+
+export type WebhookResponse = { status: number; body: string };
+
+type PostOptions = { headers: Record<string, string>; timeoutMs: number; allowPrivate: boolean };
+
+/** POSTs a JSON body. Doesn't follow redirects (a redirect could point to an internal address). */
+export function postWebhook(url: URL, body: string, { headers, timeoutMs, allowPrivate }: PostOptions): Promise<WebhookResponse> {
+    const client = url.protocol === "https:" ? https : http;
+    // IP literals (http://10.0.0.1/) skip DNS — and so the lookup below — check them here
+    const literal = url.hostname.replace(/^\[|\]$/g, "");
+    if (isIP(literal) && !allowPrivate && !isPublicAddress(literal)) {
+        return Promise.reject(new BlockedAddressError(literal));
+    }
+
+    return new Promise((resolve, reject) => {
+        const request = client.request(
+            url,
+            {
+                method: "POST",
+                headers: { ...headers, "content-type": "application/json", "content-length": Buffer.byteLength(body) },
+                timeout: timeoutMs,
+                lookup: (hostname, options, callback) =>
+                    lookup(hostname, { ...options, all: true }, (error, addresses) => {
+                        if (error) return callback(error, "", 0);
+                        const blocked = addresses.find(({ address }) => !allowPrivate && !isPublicAddress(address));
+                        if (blocked) return callback(new BlockedAddressError(blocked.address), "", 0);
+                        // `all: true` was forced above: answer in the shape the caller asked for
+                        if (options.all) return (callback as (e: null, a: typeof addresses) => void)(null, addresses);
+                        callback(null, addresses[0].address, addresses[0].family);
+                    }),
+            },
+            (response) => {
+                let received = "";
+                response.setEncoding("utf8");
+                // Keep only the start of the answer (shown in the delivery history)
+                response.on("data", (chunk: string) => {
+                    if (received.length < 1024) received += chunk;
+                });
+                response.on("end", () => resolve({ status: response.statusCode ?? 0, body: received.slice(0, 1024) }));
+            },
+        );
+        request.on("timeout", () => request.destroy(new Error(`Timed out after ${timeoutMs} ms`)));
+        request.on("error", reject);
+        request.end(body);
+    });
+}

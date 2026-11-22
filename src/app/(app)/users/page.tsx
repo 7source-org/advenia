@@ -1,0 +1,47 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { getTranslations } from "next-intl/server";
+import { listUsersQuery } from "@/features/users/schemas";
+import { listUsers } from "@/features/users/service";
+import { requireActor } from "@/lib/auth";
+import { can } from "@/lib/auth/permissions";
+import { InviteUserDialog } from "./invite-user-dialog";
+import { UsersTable } from "./users-table";
+
+export async function generateMetadata(): Promise<Metadata> {
+    const t = await getTranslations("Users");
+    return { title: t("metaTitle") };
+}
+
+type UsersPageProps = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+export default async function UsersPage({ searchParams }: UsersPageProps) {
+    const actor = await requireActor();
+    // Without permission the page doesn't exist for this user (the service would refuse anyway)
+    if (!can(actor, "users:read")) notFound();
+
+    const t = await getTranslations("Users");
+    // Same service as GET /api/v1/users — the screen and the API never diverge. Invalid params fall back to page 1.
+    const query = listUsersQuery.catch(listUsersQuery.parse({})).parse(await searchParams);
+    const users = await listUsers(actor, query);
+    const canManage = can(actor, "users:manage");
+
+    return (
+        <>
+            <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="flex flex-col gap-1">
+                    <h1 className="text-2xl font-semibold tracking-tight">{t("title")}</h1>
+                    <p className="text-muted-foreground">{t("description")}</p>
+                </div>
+                {canManage && <InviteUserDialog />}
+            </div>
+            <UsersTable
+                data={users.data.map((user) => ({ ...user, updatedAt: user.updatedAt.toISOString() }))}
+                pagination={users.pagination}
+                currentUserId={actor.userId}
+                sort={query.sort}
+                canManage={canManage}
+            />
+        </>
+    );
+}

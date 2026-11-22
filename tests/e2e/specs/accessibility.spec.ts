@@ -1,0 +1,39 @@
+import AxeBuilder from "@axe-core/playwright";
+import { type Page, expect, test } from "@playwright/test";
+
+// Automated WCAG 2.2 AA checks (axe-core) on every screen, light and dark. Automated tools catch roughly a third
+// of accessibility problems — keyboard and screen-reader checks by a person are still needed.
+
+const scan = (page: Page) => new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+
+const summarize = (violations: Awaited<ReturnType<typeof scan>>["violations"]) =>
+    violations.map(({ id, impact, nodes }) => `${impact} ${id}: ${nodes.map((node) => node.html).join(" | ")}`);
+
+const signedInPages = ["/", "/users", "/api-keys", "/webhooks", "/audit-log", "/settings"];
+const signedOutPages = ["/sign-in", "/sign-up", "/forgot-password", "/reset-password?token=invalid", "/two-factor"];
+
+for (const colorScheme of ["light", "dark"] as const) {
+    test.describe(`${colorScheme} theme`, () => {
+        test.use({ colorScheme });
+
+        for (const path of signedInPages) {
+            test(`${path} has no WCAG violations`, async ({ page }) => {
+                await page.goto(path);
+                await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+                expect(summarize((await scan(page)).violations)).toEqual([]);
+            });
+        }
+
+        test.describe("signed out", () => {
+            test.use({ storageState: { cookies: [], origins: [] } });
+
+            for (const path of signedOutPages) {
+                test(`${path} has no WCAG violations`, async ({ page }) => {
+                    await page.goto(path);
+                    await expect(page.getByRole("button").or(page.getByRole("link")).first()).toBeVisible();
+                    expect(summarize((await scan(page)).violations)).toEqual([]);
+                });
+            }
+        });
+    });
+}

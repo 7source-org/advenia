@@ -1,0 +1,182 @@
+import { apiKey } from "@better-auth/api-key";
+import { betterAuth } from "better-auth";
+import { prismaAdapter } from "better-auth/adapters/prisma";
+import { nextCookies } from "better-auth/next-js";
+import { admin, twoFactor } from "better-auth/plugins";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { cache } from "react";
+import { audit } from "@/lib/audit";
+import { API_KEY_HEADER } from "@/lib/auth/constants";
+import { API_SCOPES, type ApiScope, type Role, toRole } from "@/lib/auth/permissions";
+import { socialProviders } from "@/lib/auth/social";
+import { db } from "@/lib/db";
+import { queueEmail, recipientLocale } from "@/lib/email";
+import { env } from "@/lib/env";
+import { emitEvent } from "@/lib/webhooks";
+
+export { API_KEY_HEADER };
+
+const bootstrapAdmins = new Set(env.AUTH_ADMIN_EMAILS);
+
+export const auth = betterAuth({
+    appName: env.NEXT_PUBLIC_APP_NAME,
+    baseURL: env.BETTER_AUTH_URL,
+    secret: env.BETTER_AUTH_SECRET,
+    database: prismaAdapter(db, { provider: "postgresql" }),
+    emailAndPassword: {
+        enabled: true,
+        minPasswordLength: 8,
+        // Closed sign-up: users only join through an admin invite (Users screen / POST /api/v1/users)
+        disableSignUp: !env.AUTH_SIGN_UP_ENABLED,
+        requireEmailVerification: env.AUTH_REQUIRE_EMAIL_VERIFICATION,
+        revokeSessionsOnPasswordReset: true,
+        sendResetPassword: async ({ user, url }) => {
+            await queueEmail({
+                template: "reset-password",
+                to: user.email,
+                locale: recipientLocale(user as { locale?: string | null }),
+                props: { name: user.name, url },
+            });
+        },
+    },
+    emailVerification: {
+        sendOnSignUp: env.AUTH_REQUIRE_EMAIL_VERIFICATION,
+        // Signing in with an unconfirmed e-mail re-sends the link
+        sendOnSignIn: env.AUTH_REQUIRE_EMAIL_VERIFICATION,
+        autoSignInAfterVerification: true,
+        sendVerificationEmail: async ({ user, url }) => {
+            await queueEmail({
+                template: "verify-email",
+                to: user.email,
+                locale: recipientLocale(user as { locale?: string | null }),
+                props: { name: user.name, url },
+            });
+        },
+    },
+    user: {
+        additionalFields: {
+            // Display preferences; null = follow the defaults (src/i18n/resolve.ts). Only changed through
+            // src/features/preferences (input: false keeps them out of the generic sign-up/update endpoints).
+            locale: { type: "string", required: false, input: false },
+            timeZone: { type: "string", required: false, input: false },
+        },
+    },
+    // Built-in rate limit of the auth routes. Stored in the database so it holds across replicas (Kubernetes).
+    // On in every environment (Better Auth's default is production only); RATE_LIMIT_ENABLED=false only for tests.
+    rateLimit: {
+        enabled: env.RATE_LIMIT_ENABLED,
+        storage: "database",
+        customRules: {
+            "/sign-in/email": { window: 60, max: 5 },
+            "/sign-up/email": { window: 60, max: 3 },
+            "/request-password-reset": { window: 60, max: 3 },
+        },
+    },
+    socialProviders,
+    // A social sign-in with the e-mail of an existing account joins it (the providers verify e-mails)
+    account: { accountLinking: { enabled: true, trustedProviders: ["google", "microsoft", "github"] } },
+    databaseHooks: {
+        user: {
+            create: {
+                // AUTH_ADMIN_EMAILS become admins on sign-up — bootstraps the first admin of a new installation
+                before: async (user) => ({
+                    data: { ...user, role: bootstrapAdmins.has(user.email.toLowerCase()) ? "admin" : (user.role ?? "user") },
+                }),
+                after: async (user) => {
+                    await audit({ action: "user.create", userId: user.id, entity: "user", entityId: user.id });
+                    // Same shape as the User of the API (src/features/users/schemas.ts)
+                    const { id, name, email, image, emailVerified, createdAt, updatedAt } = user;
+                    const role = toRole((user as { role?: string }).role);
+                    const data = { id, name, email, image: image ?? null, role, active: true, emailVerified, createdAt, updatedAt };
+                    await emitEvent({ type: "user.created", data });
+                },
+            },
+        },
+        session: {
+            create: {
+                after: async (session) => audit({ action: "user.sign-in", userId: session.userId }),
+            },
+        },
+    },
+    plugins: [
+        // Roles (user/admin) and account deactivation (ban). Permissions live in src/lib/auth/permissions.ts.
+        admin({ defaultRole: "user", adminRoles: ["admin"] }),
+        // Keys for system-to-system integrations (header `x-api-key`), validated by apiHandler.
+        // Rate limiting is done per key by our own limiter (src/lib/rate-limit), not by the plugin.
+        apiKey({
+            apiKeyHeaders: API_KEY_HEADER,
+            defaultPrefix: "sk_",
+            rateLimit: { enabled: false },
+        }),
+        // Optional two-factor authentication (TOTP apps + backup codes), enabled by each user in Settings.
+        // Sign-in answers `twoFactorRedirect` and the /two-factor page completes it.
+        twoFactor({ issuer: env.NEXT_PUBLIC_APP_NAME }),
+        // nextCookies must be the last plugin: lets server actions set the session cookies
+        nextCookies(),
+    ],
+});
+
+export type Session = typeof auth.$Infer.Session;
+
+/** Current session. Memoized per request: layouts, pages and the i18n config share one lookup. */
+export const getSession = cache(async () => auth.api.getSession({ headers: await headers() }));
+
+/** For server components/actions of protected areas: redirects to sign-in when there is no session. */
+export async function requireSession() {
+    const session = await getSession();
+    if (!session) redirect("/sign-in");
+    return session;
+}
+
+/**
+ * Who is performing an operation. Feature services (src/features) receive an Actor instead of a session,
+ * so the same business rule serves the UI (session) and the API (session or API key).
+ */
+export type Actor = {
+    userId: string;
+    role: Role;
+    via: "session" | "apiKey";
+    apiKeyId?: string;
+    /** Session of the request (via "session") — e.g. to tell the current session apart in the sessions list */
+    sessionId?: string;
+    /** What the credential may do: sessions have every scope, API keys the ones chosen at creation */
+    scopes: readonly ApiScope[];
+};
+
+/** Actor of a signed-in user (session). */
+export const sessionActor = (user: { id: string; role?: string | null }, sessionId?: string): Actor => ({
+    userId: user.id,
+    role: toRole(user.role),
+    via: "session",
+    sessionId,
+    scopes: API_SCOPES,
+});
+
+/** Actor of the signed-in user, for server components and Server Actions (redirects to sign-in without session). */
+export async function requireActor(): Promise<Actor> {
+    const { user, session } = await requireSession();
+    return sessionActor(user, session.id);
+}
+
+/**
+ * Actor of an API request: the `x-api-key` header (other systems) or the session cookie (browser).
+ * An invalid/expired/revoked key — or a key of a deactivated user — returns null; it never falls back to the cookie.
+ */
+export async function getRequestActor(request: Request): Promise<Actor | null> {
+    const key = request.headers.get(API_KEY_HEADER);
+    if (key) {
+        const result = await auth.api.verifyApiKey({ body: { key } });
+        if (!result.valid || !result.key) return null;
+
+        const owner = await db.user.findUnique({ where: { id: result.key.referenceId }, select: { role: true, banned: true } });
+        if (!owner || owner.banned) return null;
+
+        const scopes = (result.key.permissions?.api ?? API_SCOPES).filter((scope): scope is ApiScope =>
+            (API_SCOPES as readonly string[]).includes(scope),
+        );
+        return { userId: result.key.referenceId, role: toRole(owner.role), via: "apiKey", apiKeyId: result.key.id, scopes };
+    }
+    const session = await getSession();
+    return session ? sessionActor(session.user, session.session.id) : null;
+}

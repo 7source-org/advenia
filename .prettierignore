@@ -1,0 +1,14 @@
+# Ignore artifacts:
+build
+coverage
+dist
+out
+public
+styles
+node_modules
+# The next dev block is rewritten by Next.js: formatting it would make next dev rewrite it again
+AGENTS.md
+.next
+.vscode
+# Skills vendored from mattpocock/skills, kept byte-comparable with upstream (.claude/skills/README.md)
+.claude/skills/*/

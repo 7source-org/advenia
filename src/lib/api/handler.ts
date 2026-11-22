@@ -1,0 +1,109 @@
+import { z } from "zod";
+import { corsHeaders } from "@/lib/api/cors";
+import { ApiError, toErrorResponse } from "@/lib/api/errors";
+import { claimIdempotencyKey, completeIdempotencyKey } from "@/lib/api/idempotency";
+import { type Actor, getRequestActor } from "@/lib/auth";
+import { getLogger } from "@/lib/logger";
+import { metrics } from "@/lib/metrics";
+import { DEFAULT_RATE_LIMIT, type RateLimitOptions, consumeRateLimit, getClientIp } from "@/lib/rate-limit";
+
+type HandlerOptions<RequireAuth extends boolean> = {
+    /** Route name in metrics (e.g. "/api/v1/documents/[id]") — use the pattern, never the URL with IDs */
+    route: string;
+    /** Requires an authenticated caller — session or API key (401 otherwise). Default: true */
+    auth?: RequireAuth;
+    /** Limit per API key, user or IP (anonymous). `false` disables it. Default: 100 req/min */
+    rateLimit?: RateLimitOptions | false;
+    /**
+     * Honor `Idempotency-Key` (it hashes the request body). `false` for streamed bodies (uploads), which must not be
+     * read into memory. Default: true
+     */
+    idempotency?: boolean;
+    /** Add CORS headers here — only for routes src/proxy.ts skips (it adds them to every other route). Default: false */
+    cors?: boolean;
+};
+
+type HandlerContext<RequireAuth extends boolean, Params> = {
+    params: Params;
+    actor: RequireAuth extends false ? Actor | null : Actor;
+};
+
+function rateLimitKey(actor: Actor | null, request: Request) {
+    if (actor?.apiKeyId) return `apikey:${actor.apiKeyId}`;
+    if (actor) return `user:${actor.userId}`;
+    return `ip:${getClientIp(request)}`;
+}
+
+/**
+ * Wraps a route handler with: authentication (session or `x-api-key`), rate limiting, standard error handling,
+ * requestId logging and a duration metric. The handler should only parse input, call a feature service
+ * (src/features) and serialize the result.
+ *
+ * @example
+ * export const GET = apiHandler({ route: "/api/v1/documents" }, async (request, { actor }) => {
+ *     const query = listDocumentsQuery.parse(searchParams(request));
+ *     return NextResponse.json(await listDocuments(actor, query));
+ * });
+ */
+export function apiHandler<Params = Record<string, string>, RequireAuth extends boolean = true>(
+    options: HandlerOptions<RequireAuth>,
+    handler: (request: Request, context: HandlerContext<RequireAuth, Params>) => Promise<Response>,
+) {
+    const { route, auth = true, rateLimit = DEFAULT_RATE_LIMIT, idempotency = true, cors = false } = options;
+
+    return async (request: Request, { params }: { params: Promise<Params> }) => {
+        const startedAt = performance.now();
+        const log = await getLogger();
+        let response: Response;
+        let claimId: string | undefined;
+
+        try {
+            const actor = await getRequestActor(request);
+            if (auth && !actor) throw ApiError.unauthorized();
+            // API key scopes: reading needs "read", any change needs "write" (sessions have both)
+            const scope = request.method === "GET" || request.method === "HEAD" ? "read" : "write";
+            if (actor && !actor.scopes.includes(scope)) {
+                throw ApiError.forbidden(`This API key doesn't have the "${scope}" scope`, "INSUFFICIENT_SCOPE");
+            }
+
+            if (rateLimit) {
+                await consumeRateLimit(rateLimitKey(actor, request), rateLimit);
+            }
+
+            // Idempotency-Key: a retried mutation gets the stored response instead of running twice
+            const claim = actor && idempotency ? await claimIdempotencyKey(request, rateLimitKey(actor, request), route) : null;
+            if (claim && "replay" in claim) {
+                response = claim.replay;
+            } else {
+                claimId = claim?.id;
+                response = await handler(request, { params: await params, actor } as HandlerContext<RequireAuth, Params>);
+            }
+        } catch (error) {
+            // Client errors (validation, 4xx) are expected — only unexpected failures are logged as errors
+            if (!(error instanceof z.ZodError) && (!(error instanceof ApiError) || error.status >= 500)) {
+                log.error({ err: error, route, method: request.method }, "API route failed");
+            }
+            response = toErrorResponse(error, log.bindings().requestId as string | undefined);
+        }
+
+        // Store the outcome of an idempotent request — success or error (a 5xx releases the key for a retry)
+        if (claimId) {
+            await completeIdempotencyKey(claimId, response).catch((error) =>
+                log.error({ err: error, route }, "failed to store idempotent response"),
+            );
+        }
+
+        if (cors) for (const [name, value] of Object.entries(corsHeaders(request) ?? {})) response.headers.set(name, value);
+
+        metrics.httpRequestDuration.observe(
+            { method: request.method, route, status: response.status },
+            (performance.now() - startedAt) / 1000,
+        );
+        return response;
+    };
+}
+
+/** Query string of the request as a plain object, ready for `schema.parse()`. */
+export function searchParams(request: Request) {
+    return Object.fromEntries(new URL(request.url).searchParams);
+}

@@ -1,0 +1,39 @@
+# Advenia
+
+Advenia is an open source system by 7Source for the local administration of Seventh-day Adventist churches. It covers
+the life of the local church that ACMS (treasury, secretariat and inventory) does not: ministry schedules first, and
+later the follow-up of visitors and Bible studies. There is no technical integration with
+ACMS and no official link with the denomination: the church's official emblem is never used.
+
+The name comes from Latin _advenire_, "to arrive": the visitor who arrives and is welcomed, and Christ, who comes
+(Revelation 22:20). Matthew 25 is its foundation: being prepared (organization), serving with one's gifts (schedules and
+ministries) and welcoming the stranger (verse 35: visitors and Bible studies).
+
+## Distribution
+
+Open source and self-hosted: each church or organization runs its own instance on the domain it chooses. The product
+page and documentation will live at `advenia.7source.org`. It is meant for use in several countries.
+
+## Scope
+
+**Now:** multi-church tenancy, users and permissions, members, ministries, schedules with conflict detection,
+unavailability, swaps, notifications (e-mail and WhatsApp) and reports. There is no public view of schedules, nor a
+Church logo or theme.
+
+**Later:** visitors, Bible studies and other capabilities not mapped yet. They stay out of specs and tickets until
+they are mapped.
+
+## Visual identity
+
+Advenia has one visual language, kept in this repository:
+
+| What       | Where                                                                                |
+| ---------- | ------------------------------------------------------------------------------------ |
+| Tokens     | `src/app/theme.css` and `src/app/globals.css`, light and dark                        |
+| Typography | Outfit, in `src/app/fonts.ts`                                                        |
+| Logos      | `src/components/logo.tsx` and `src/components/brand-marks.ts`                        |
+| Components | `src/components/`                                                                    |
+| Voice      | The [i18n rules](../../.claude/rules/i18n.md) and the texts in `messages/pt-BR.json` |
+
+Components may be changed, added or removed to follow the product. What stays fixed is the visual language: tokens,
+typography, logos and voice. An Instance never replaces the Advenia logo.

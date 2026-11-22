@@ -1,0 +1,72 @@
+---
+paths:
+    - "src/features/**"
+    - "src/app/api/**"
+    - "src/app/**/actions.ts"
+    - "src/lib/api/**"
+    - "src/lib/openapi/**"
+---
+
+# API-first
+
+Every feature has **one service and two adapters**:
+
+```text
+src/features/<feature>/service.ts   ← business rules: authorization, rules, db, audit
+        ▲                    ▲
+Server Action (UI)     API route /api/v1/<feature> (other systems)
+```
+
+- **Contract** (`src/features/<feature>/schemas.ts`): zod schemas of inputs/outputs. Query schemas (no user-facing
+  messages) are plain; form/body schemas are factories receiving the `Validation` translator.
+- **Service** (`service.ts`): receives an `Actor` (`{ userId, role, via: "session" | "apiKey", scopes }`) and validated input, returns
+  plain data. All authorization and business rules live here. No `next/*` or React imports (lint enforces it) — it
+  must be callable from actions, routes, jobs and scripts. Errors: `ApiError` with an English message and a specific
+  `code` (`ApiError.notFound("Document not found", "DOCUMENT_NOT_FOUND")`) + translation in `Errors.codes` of every
+  locale (architecture test enforces it). Audit relevant mutations with `audit()`.
+- **API route** (`src/app/api/v1/<feature>/route.ts`): `export const GET = apiHandler({ route }, ...)` (session or
+  `x-api-key`, rate limit, standard errors, metrics) → parse input (English messages:
+  `getTranslations({ locale: "en", namespace: "Validation" })`) → service → `NextResponse.json`. Lists take
+  `paginationQuery` (+ `sort: sortQuery([...allowed fields], "name:asc")`, applied with `toPrismaOrderBy`) and return
+  `Paginated<T>` (`{ data, pagination: { page, pageSize, total } }`).
+- **OpenAPI**: `openapi.ts` next to the route, `security: authenticated`, output schemas named with
+  `.meta({ id: "Name" })` (not `.openapi()` — zod 4 methods live on instances), imported in `src/lib/openapi/paths.ts`.
+  Every handler must be documented (architecture test).
+- **Server Action** (`src/app/(app)/<feature>/actions.ts`): `"use server"`; `runAction` → `requireActor()` →
+  `schema(await getTranslations("Validation")).parse()` → service → `revalidatePath()`.
+- **Pages** call the service directly with `await requireActor()` — never the database (lint enforces it).
+- Versioning: breaking changes to a contract go to `/api/v2/...`; `/api/v1` keeps working.
+- API key management is UI-only (a leaked key must not mint keys). Keys never fall back to the session cookie.
+- **Authorization**: the service's first line is `authorize(actor, "<feature>:<action>")` (`src/lib/auth/authorize.ts`)
+  unless the data is the actor's own. New permissions: one line in `src/lib/auth/permissions.ts` (roles, never role
+  names in code). API key scopes (read = GET, write = the rest) are checked by `apiHandler`.
+- **Updates**: `GET /{id}` returns `ETag: etagOf(updatedAt)`; `PATCH` passes `expectedVersion(request)` to the
+  service, which updates with `where: { id, updatedAt: expected }` and throws `ApiError.preconditionFailed()` when
+  nothing matched (see `updateUser`). `Idempotency-Key` and CORS are handled by `apiHandler`/`proxy.ts` — nothing to do.
+- **Events**: after a change is committed, `emitEvent({ type: "<entity>.<action>", data: <public contract> })`
+  (`src/lib/webhooks`); add the type to `src/lib/webhooks/events.ts` and its description to `Webhooks.eventTypes`.
+- **Async work** (e-mail, calls to other systems, heavy processing): queue a job (`enqueue`, `src/lib/jobs`) instead
+  of doing it in the request.
+- **Rate limits**: `runAction` limits every action per user (60/min; `runAction(fn, { rateLimit })` for a stricter
+  one) and `apiHandler` every request. Operations expensive however they are called (sending e-mails, calling other
+  systems, heavy exports) also call `consumeRateLimit` in the service, so UI and API share the budget.
+
+## Endpoint design
+
+- Resource-oriented, plural nouns, kebab-case: `/api/v1/purchase-orders/{id}`. Non-CRUD operations are actions on the
+  resource: `POST /api/v1/purchase-orders/{id}/approve`.
+- `apiHandler({ route })` takes the route **pattern** (`/api/v1/orders/[id]`), never the concrete URL.
+- Status codes: `GET` 200, `POST` create 201 (returns the resource), `PATCH` partial update 200 (only sent fields
+  change; `null` clears), `DELETE` 204; validation 400, auth 401, forbidden 403, not found 404, conflict 409, stale
+  `If-Match` 412, rate limit 429. Errors always in the standard shape (`toErrorResponse`) with a specific `code`.
+- Lists: `paginationQuery` (+ filters) → `Paginated<T>`, never unbounded. Dates in ISO 8601 UTC, camelCase field
+  names, never secrets or internal fields (`select` explicitly in the service).
+- **No breaking changes in `/api/v1`** (removing or renaming fields, changing types or semantics): add a field or an
+  endpoint, or create `/api/v2/...` for that resource.
+- Tests (`tests/e2e/specs/`): success, 400, 401 (`storageState: { cookies: [], origins: [] }`), 403/404 for another
+  user's data, 412 on a stale `If-Match` for updates, and an API key when relevant.
+- **Inbound webhooks**: `/api/v1/webhooks/<provider>` with `apiHandler({ route, auth: false })`; verify the provider's
+  signature (secret in `env`), make processing idempotent (store the event id), respond fast and do the heavy work in
+  the service or a job.
+- **Reference implementation**: `src/features/users/` + `src/app/api/v1/users/` (routes, `openapi.ts`, ETag) +
+  `src/app/(app)/users/` (page, actions, table, form).

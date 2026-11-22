@@ -1,0 +1,128 @@
+import { z } from "zod";
+import { inviteUserSchema, listUsersQuery, updateUserSchema, userSchema } from "@/features/users/schemas";
+import { paginatedSchema } from "@/lib/api/pagination";
+import { ErrorResponseSchema, authenticated, registry } from "@/lib/openapi";
+
+const User = userSchema.meta({ id: "User" });
+// Documentation only: the English translator isn't needed to describe the shape
+const InviteUser = inviteUserSchema(((key: string) => key) as never).meta({ id: "InviteUser" });
+const UpdateUser = updateUserSchema.meta({ id: "UpdateUser" });
+
+const json = <T extends z.ZodType>(description: string, schema: T) => ({ description, content: { "application/json": { schema } } });
+const error = (description: string) => json(description, ErrorResponseSchema);
+const withEtag = {
+    ETag: { description: "Version of the resource — send it back in If-Match to update safely", schema: { type: "string" as const } },
+};
+const idParam = z.object({ id: z.string() });
+
+registry.registerPath({
+    method: "get",
+    path: "/api/v1/users",
+    tags: ["Users"],
+    summary: "List users",
+    description: "Requires the `users:read` permission (admins).",
+    security: authenticated,
+    request: { query: listUsersQuery },
+    responses: {
+        200: json("Page of users", paginatedSchema(User)),
+        400: error("Invalid query"),
+        401: error("Missing or invalid credentials"),
+        403: error("Missing permission or API key scope"),
+        429: error("Rate limit exceeded"),
+    },
+});
+
+registry.registerPath({
+    method: "post",
+    path: "/api/v1/users",
+    tags: ["Users"],
+    summary: "Invite a user",
+    description: "Creates the account and e-mails a link (valid 7 days) to choose the password. Requires `users:manage`.",
+    security: authenticated,
+    request: { body: { content: { "application/json": { schema: InviteUser } } } },
+    responses: {
+        201: { ...json("Invited user", User), headers: withEtag },
+        400: error("Invalid body"),
+        401: error("Missing or invalid credentials"),
+        403: error("Missing permission or API key scope"),
+        409: error("EMAIL_TAKEN: a user with this e-mail already exists"),
+    },
+});
+
+registry.registerPath({
+    method: "get",
+    path: "/api/v1/users/{id}",
+    tags: ["Users"],
+    summary: "Get a user",
+    security: authenticated,
+    request: { params: idParam },
+    responses: {
+        200: { ...json("User", User), headers: withEtag },
+        401: error("Missing or invalid credentials"),
+        403: error("Missing permission"),
+        404: error("User not found"),
+    },
+});
+
+registry.registerPath({
+    method: "get",
+    path: "/api/v1/users/{id}/avatar",
+    tags: ["Users"],
+    summary: "Profile picture of a user",
+    description: "Use the URL in the user's `image` field (it carries a version, so it can be cached).",
+    security: authenticated,
+    request: { params: idParam },
+    responses: {
+        200: {
+            description: "The image",
+            content: Object.fromEntries(
+                ["image/png", "image/jpeg", "image/webp"].map((type) => [type, { schema: { type: "string", format: "binary" } }]),
+            ),
+        },
+        401: error("Missing or invalid credentials"),
+        403: error("Missing permission (only your own picture without users:read)"),
+        404: error("User or picture not found (AVATAR_NOT_FOUND)"),
+    },
+});
+
+registry.registerPath({
+    method: "patch",
+    path: "/api/v1/users/{id}",
+    tags: ["Users"],
+    summary: "Change a user's role or deactivate/reactivate them",
+    description:
+        "Only the fields sent change. Send the ETag in `If-Match` to avoid overwriting someone else's change (412 when it changed). Deactivating signs the user out everywhere. Requires `users:manage`.",
+    security: authenticated,
+    request: {
+        params: idParam,
+        headers: z.object({ "if-match": z.string().optional() }),
+        body: { content: { "application/json": { schema: UpdateUser } } },
+    },
+    responses: {
+        200: { ...json("Updated user", User), headers: withEtag },
+        400: error("Invalid body or If-Match"),
+        401: error("Missing or invalid credentials"),
+        403: error("Missing permission, API key scope, or changing your own account (SELF_CHANGE_NOT_ALLOWED)"),
+        404: error("User not found"),
+        409: error("LAST_ADMIN: the last active admin can't be demoted or deactivated"),
+        412: error("STALE_RESOURCE: the user changed since your If-Match version"),
+    },
+});
+
+registry.registerPath({
+    method: "get",
+    path: "/api/v1/me",
+    tags: ["Users"],
+    summary: "Current user (owner of the session or API key)",
+    security: authenticated,
+    responses: {
+        200: json(
+            "Authenticated user",
+            userSchema.extend({
+                authenticatedVia: z.enum(["session", "apiKey"]),
+                scopes: z.array(z.enum(["read", "write"])),
+            }),
+        ),
+        401: error("Missing or invalid credentials"),
+    },
+});

@@ -1,0 +1,37 @@
+---
+paths:
+    - "src/app/**/*.tsx"
+    - "src/app/**/*.css"
+    - "src/components/**"
+---
+
+# UI conventions
+
+- Visual identity is the Advenia design system (`docs/product/README.md`, "Visual identity"): its tokens, Outfit,
+  logos and component previews are the spec for `src/app/theme.css`, `src/app/fonts.ts`, `src/components/logo.tsx`,
+  the layout in `src/components/layout/app-shell.tsx` and every screen. Read the guide of each design-system component
+  you build: it lists the behaviour to implement.
+- Only semantic theme tokens (`bg-background`, `text-muted-foreground`, `bg-primary`, `border`...) — fixed colors
+  (`bg-blue-500`, `text-white`, `bg-[#fff]`) are a lint error.
+- No hardcoded text in JSX (lint `react/jsx-no-literals`): `useTranslations` / `getTranslations`.
+- shadcn on **Base UI**: compose with `render` (not `asChild`), e.g. `<DropdownMenuItem render={<Link href="/" />}>`;
+  a link that looks like a button is `<Link className={buttonVariants({ variant })}>` (never
+  `<Button render={<Link />}>`: it is announced as a button). `Select` and `Combobox` take `items`. Missing a component: `npx shadcn@latest add <name>` (answer "no" to overwriting
+  `button.tsx`: `yes n | npx shadcn@latest add <name>`). Don't edit `src/components/ui` except for commented fixes.
+  `shadcn add` may append CSS variables to `globals.css`: move theme values to `theme.css`.
+- Building blocks: forms = react-hook-form + `zodResolver` + `Controller` + `Field`/`FieldLabel`/`FieldError`
+  (models: `sign-in-form.tsx`, `create-api-key-dialog.tsx`); feedback = `toast` (sonner); destructive action =
+  `ConfirmDialog`; lists = `DataTable` (`serverPagination` + `serverSort` for service-paginated lists, as in
+  `/users`); files = `FileUpload` (through the app to private storage); icons = `lucide-react`; ready-made screens = shadcn
+  blocks.
+- Menu: `src/config/navigation.ts` + key in the `Nav` namespace; `permission` hides it from users without it.
+- Permissions: pages check `can(actor, "<permission>")` and call `notFound()` without it; client components receive
+  booleans (`canManage`) from the page. The service checks again (`authorize`).
+- Accessibility (WCAG 2.2 AA): icon-only buttons have `aria-label`; one `h1` per page; new screens go into the list of
+  `tests/e2e/specs/accessibility.spec.ts` (axe, light and dark). Theme changes keep 4.5:1 text contrast.
+- Optimistic concurrency: lists that edit rows pass the row version (`updatedAt` as ISO) to the action, which sends
+  it to the service (`expectedUpdatedAt`) — see `src/app/(app)/users/`.
+- Client components receive plain data from server components; they never import server modules (`@/lib/db`,
+  services, `@/lib/env`).
+- Base UI `Checkbox`/`Switch` render a `span`: `<label htmlFor>` doesn't name them — add `aria-labelledby` pointing to
+  the label's `id` (see `create-webhook-dialog.tsx`).

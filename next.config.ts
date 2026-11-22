@@ -1,0 +1,32 @@
+import type { NextConfig } from "next";
+import createNextIntlPlugin from "next-intl/plugin";
+
+const isHttps = process.env.NEXT_PUBLIC_APP_URL?.startsWith("https://") ?? false;
+
+// The Content-Security-Policy is set at runtime by src/proxy.ts (src/lib/security/csp.ts): it depends on runtime
+// configuration (the storage URL), and headers here are fixed at build time.
+const securityHeaders = [
+    { key: "X-Content-Type-Options", value: "nosniff" },
+    { key: "X-Frame-Options", value: "DENY" },
+    { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+    { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+    ...(isHttps ? [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" }] : []),
+];
+
+const nextConfig: NextConfig = {
+    // Emits .next/standalone with only what is needed to run in a container (Docker/Kubernetes).
+    output: "standalone",
+    poweredByHeader: false,
+    experimental: {
+        // Server Actions accept 1 MB by default; avatars go up to 2 MB (src/features/avatars) + multipart overhead
+        serverActions: { bodySizeLimit: "3mb" },
+    },
+    async headers() {
+        return [{ source: "/(.*)", headers: securityHeaders }];
+    },
+};
+
+// i18n: resolves the locale per request in src/i18n/request.ts
+const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
+
+export default withNextIntl(nextConfig);

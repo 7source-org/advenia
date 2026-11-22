@@ -1,0 +1,84 @@
+# Local development infrastructure: `docker compose up -d`
+# The app runs outside Docker (`npm run dev`). To try the production image:
+# `docker compose --profile app up -d --build`
+#
+# Ports can be changed in .env if they are already in use (e.g. POSTGRES_PORT=5433).
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-app}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # S3-compatible storage (dev credentials in the seaweedfs-s3 config below)
+  seaweedfs:
+    image: chrislusf/seaweedfs:latest
+    command: mini -dir=/data -s3.config=/etc/seaweedfs/s3.json -bucket=${STORAGE_S3_BUCKET:-app} -admin.ui=false
+    ports:
+      - "${STORAGE_S3_PORT:-8333}:8333"
+    volumes:
+      - seaweedfs-data:/data
+    configs:
+      - source: seaweedfs-s3
+        target: /etc/seaweedfs/s3.json
+
+  # Catches every e-mail sent in development — inbox at http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:latest
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+    ports:
+      - "${MAILPIT_SMTP_PORT:-1025}:1025"
+      - "${MAILPIT_UI_PORT:-8025}:8025"
+
+  app:
+    profiles: ["app"]
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-app}
+      STORAGE_S3_ENDPOINT: http://seaweedfs:8333
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      seaweedfs:
+        condition: service_started
+
+volumes:
+  postgres-data:
+  seaweedfs-data:
+
+# Inline (not a file bind mount) so it also works with a remote Docker daemon
+configs:
+  seaweedfs-s3:
+    content: |
+      {
+        "identities": [
+          {
+            "name": "dev",
+            "credentials": [
+              {
+                "accessKey": "${STORAGE_S3_ACCESS_KEY_ID:-devaccesskey}",
+                "secretKey": "${STORAGE_S3_SECRET_ACCESS_KEY:-devsecretkey}"
+              }
+            ],
+            "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+          }
+        ]
+      }

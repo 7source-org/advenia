@@ -1,0 +1,77 @@
+"use client";
+
+import { ChevronsUpDownIcon, LogOutIcon, SettingsIcon } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
+import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuGroup,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
+import { UserAvatar } from "@/components/user-avatar";
+import { signOut } from "@/lib/auth/client";
+import type { Role } from "@/lib/auth/permissions";
+
+export type SessionUser = { name: string; email: string; image?: string | null; role: Role };
+
+export function UserMenu({ user }: { user: SessionUser }) {
+    const t = useTranslations("UserMenu");
+    const router = useRouter();
+    const confirmSignOut = useConfirmDialog();
+
+    const userInfo = (
+        <>
+            <UserAvatar user={user} />
+            <div className="grid flex-1 text-left text-sm leading-tight">
+                <span className="truncate font-medium">{user.name}</span>
+                <span className="truncate text-xs text-muted-foreground">{user.email}</span>
+            </div>
+        </>
+    );
+
+    return (
+        <SidebarMenu>
+            <SidebarMenuItem>
+                <DropdownMenu>
+                    {/* Accessible name comes from the visible content (WCAG 2.5.3 "Label in Name"), so no aria-label */}
+                    <DropdownMenuTrigger render={<SidebarMenuButton size="lg" />}>
+                        <span className="sr-only">{t("label")}</span>
+                        {userInfo}
+                        <ChevronsUpDownIcon className="ml-auto" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent side="right" align="end" className="min-w-56">
+                        <DropdownMenuGroup>
+                            <DropdownMenuLabel className="flex items-center gap-2 font-normal">{userInfo}</DropdownMenuLabel>
+                        </DropdownMenuGroup>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem render={<Link href="/settings" />}>
+                            <SettingsIcon /> {t("settings")}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={confirmSignOut.show}>
+                            <LogOutIcon /> {t("signOut")}
+                        </DropdownMenuItem>
+                    </DropdownMenuContent>
+                </DropdownMenu>
+                <ConfirmDialog
+                    open={confirmSignOut.open}
+                    onOpenChange={confirmSignOut.onOpenChange}
+                    title={t("signOutTitle")}
+                    description={t("signOutDescription")}
+                    confirmLabel={t("signOut")}
+                    onConfirm={async () => {
+                        await signOut();
+                        router.replace("/sign-in");
+                        router.refresh();
+                    }}
+                />
+            </SidebarMenuItem>
+        </SidebarMenu>
+    );
+}

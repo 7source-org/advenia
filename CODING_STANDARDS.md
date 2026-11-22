@@ -1,0 +1,52 @@
+# Coding standards
+
+Judgement calls the reviewer checks in every diff. Mechanical rules are not repeated here: ESLint,
+`src/test/architecture.test.ts` and `npm run check` already enforce them (no database or `next/*` in services, every
+handler in OpenAPI, every error code translated, no hardcoded text or fixed colors, no `process.env` or `console`).
+The conventions behind each item are in `.claude/rules/`.
+
+## A feature is complete when
+
+- It has a contract (`schemas.ts`), a service, the `/api/v1` routes with `openapi.ts`, the Server Actions, the page and
+  its client components, translations in every locale, a menu entry when it is a new area, and the screen in
+  `tests/e2e/specs/accessibility.spec.ts`.
+- Every UI capability is also available through `/api/v1`, documented with a summary, every response code and its
+  security.
+- Its tests cover the service's rules through the service's interface, and the UI **and** the API end to end, including
+  failure paths and the denial of another user's (or another church's) data.
+
+## API-first
+
+- Business rules and authorization live in the service, never in pages, actions or routes.
+- No breaking change to an existing `/api/v1` contract.
+- Records two people can edit support `If-Match` (ETag from `updatedAt`) and the row version in the UI.
+- Changes other systems care about emit a webhook event after the commit; slow side effects run in a job.
+
+## Security
+
+- Data owned by others is protected by `authorize()` with a permission from `permissions.ts` (never a role name), and
+  pages call `notFound()` without it; a test proves the denial.
+- Credential and destructive account actions refuse API keys when they should (`actor.via === "session"`).
+- Requests to user-provided URLs go only through `postWebhook`; uploads are checked by content, never SVG from users.
+- No secrets in code, logs or responses; new config in `env.ts` and `.env.example`.
+- Every input is validated with zod on the server, external data included.
+
+## Data
+
+- Queries `select` only the fields they return; lists are paginated; no queries inside loops (N+1).
+- Migrations are safe for a running app (expand → migrate → contract) and their generated SQL was read.
+- Mutations are audited.
+
+## Interface
+
+- Translations are present **and good** in every locale (not English copies), in the design system's voice.
+- Screens follow the Advenia design system: its tokens, its components' look and the behaviour each component's guide
+  asks for.
+- Dates go through the formatter; labels are accessible (`FieldLabel`, `aria-label` on icon buttons); links are links
+  (`buttonVariants`), never `<Button render={<Link />}>`.
+- Destructive actions are confirmed; errors show as toasts; loading and pending states exist.
+
+## Docs
+
+- A change to the architecture updates `AGENTS.md`, `.claude/rules/`, lint and `src/test/architecture.test.ts` with it.
+- Domain terms in code, tests and messages match `GLOSSARY.md`.

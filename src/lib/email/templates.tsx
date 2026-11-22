@@ -1,0 +1,87 @@
+import { createTranslator } from "next-intl";
+import type { ReactElement } from "react";
+import { ActionEmail } from "@/emails/action-email";
+import type { Locale } from "@/i18n/config";
+import { env } from "@/lib/env";
+
+/** Props of each template. Add a template here + its texts in the "Emails" namespace of every locale. */
+export type EmailTemplates = {
+    "reset-password": { name: string; url: string };
+    "verify-email": { name: string; url: string };
+    invite: { name: string; url: string; inviter: string };
+};
+
+export type EmailTemplate = keyof EmailTemplates;
+
+type Rendered = { subject: string; element: ReactElement };
+
+async function translator(locale: Locale) {
+    const messages = (await import(`../../../messages/${locale}.json`)).default;
+    return createTranslator({ locale, messages, namespace: "Emails" });
+}
+
+/** Builds the subject and body of an e-mail in the recipient's language. */
+export async function buildEmail<T extends EmailTemplate>(template: T, locale: Locale, props: EmailTemplates[T]): Promise<Rendered> {
+    const t = await translator(locale);
+    const app = env.NEXT_PUBLIC_APP_NAME;
+    const footer = t("footer", { app });
+
+    switch (template) {
+        case "reset-password": {
+            const { name, url } = props as EmailTemplates["reset-password"];
+            return {
+                subject: t("resetPassword.subject", { app }),
+                element: (
+                    <ActionEmail
+                        lang={locale}
+                        preview={t("resetPassword.heading")}
+                        heading={t("resetPassword.heading")}
+                        paragraphs={[t("resetPassword.body", { name, app })]}
+                        buttonLabel={t("resetPassword.button")}
+                        url={url}
+                        note={t("resetPassword.note")}
+                        footer={footer}
+                    />
+                ),
+            };
+        }
+        case "verify-email": {
+            const { name, url } = props as EmailTemplates["verify-email"];
+            return {
+                subject: t("verifyEmail.subject", { app }),
+                element: (
+                    <ActionEmail
+                        lang={locale}
+                        preview={t("verifyEmail.heading")}
+                        heading={t("verifyEmail.heading")}
+                        paragraphs={[t("verifyEmail.body", { name, app })]}
+                        buttonLabel={t("verifyEmail.button")}
+                        url={url}
+                        note={t("verifyEmail.note")}
+                        footer={footer}
+                    />
+                ),
+            };
+        }
+        case "invite": {
+            const { name, url, inviter } = props as EmailTemplates["invite"];
+            return {
+                subject: t("invite.subject", { app }),
+                element: (
+                    <ActionEmail
+                        lang={locale}
+                        preview={t("invite.heading", { app })}
+                        heading={t("invite.heading", { app })}
+                        paragraphs={[t("invite.body", { name, inviter, app })]}
+                        buttonLabel={t("invite.button")}
+                        url={url}
+                        note={t("invite.note")}
+                        footer={footer}
+                    />
+                ),
+            };
+        }
+        default:
+            throw new Error(`Unknown e-mail template: ${template satisfies never}`);
+    }
+}

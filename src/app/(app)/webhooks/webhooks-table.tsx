@@ -1,0 +1,145 @@
+"use client";
+
+import { MoreHorizontalIcon } from "lucide-react";
+import Link from "next/link";
+import { useFormatter, useTranslations } from "next-intl";
+import { useTransition } from "react";
+import { toast } from "sonner";
+import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
+import { DataTable, type DataTableColumn } from "@/components/data-table";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import type { WebhookEndpoint } from "@/features/webhooks/schemas";
+import type { Paginated } from "@/lib/api/pagination";
+import { deleteWebhookAction, sendTestWebhookAction, updateWebhookAction } from "./actions";
+
+type Column = "columnUrl" | "columnEvents" | "columnStatus" | "columnCreated" | "actions";
+
+function Header({ column }: { column: Column }) {
+    const t = useTranslations("Webhooks");
+    return t(column);
+}
+
+export function StatusBadge({ active }: { active: boolean }) {
+    const t = useTranslations("Webhooks");
+    return <Badge variant={active ? "default" : "outline"}>{active ? t("active") : t("paused")}</Badge>;
+}
+
+function CreatedAt({ value }: { value: Date }) {
+    const format = useFormatter();
+    return format.dateTime(value, { dateStyle: "medium" });
+}
+
+function EndpointActions({ endpoint }: { endpoint: WebhookEndpoint }) {
+    const t = useTranslations("Webhooks");
+    const [pending, startTransition] = useTransition();
+    const confirmDelete = useConfirmDialog();
+
+    const run = (action: () => Promise<{ ok: boolean; error?: string }>, success: string) =>
+        startTransition(async () => {
+            const result = await action();
+            if (result.ok) toast.success(success);
+            else toast.error(result.error);
+        });
+
+    return (
+        <>
+            <DropdownMenu>
+                <DropdownMenuTrigger
+                    render={<Button variant="ghost" size="icon" disabled={pending} aria-label={t("actionsFor", { url: endpoint.url })} />}>
+                    <MoreHorizontalIcon />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                    <DropdownMenuItem render={<Link href={`/webhooks/${endpoint.id}`} />}>{t("viewDeliveries")}</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => run(() => sendTestWebhookAction(endpoint.id), t("testSent"))}>
+                        {t("sendTest")}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                        onClick={() => run(() => updateWebhookAction(endpoint.id, { active: !endpoint.active }), t("updated"))}>
+                        {endpoint.active ? t("pause") : t("resume")}
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem variant="destructive" onClick={confirmDelete.show}>
+                        {t("delete")}
+                    </DropdownMenuItem>
+                </DropdownMenuContent>
+            </DropdownMenu>
+            <ConfirmDialog
+                open={confirmDelete.open}
+                onOpenChange={confirmDelete.onOpenChange}
+                title={t("deleteTitle")}
+                description={t("deleteDescription")}
+                confirmLabel={t("delete")}
+                destructive
+                onConfirm={() => run(() => deleteWebhookAction(endpoint.id), t("deleted"))}
+            />
+        </>
+    );
+}
+
+const columns: DataTableColumn<WebhookEndpoint>[] = [
+    {
+        accessorKey: "url",
+        header: () => <Header column="columnUrl" />,
+        cell: ({ row }) => (
+            <div className="flex max-w-md flex-col">
+                <Link href={`/webhooks/${row.original.id}`} className="truncate font-medium underline-offset-4 hover:underline">
+                    {row.original.url}
+                </Link>
+                {row.original.description && <span className="truncate text-xs text-muted-foreground">{row.original.description}</span>}
+            </div>
+        ),
+    },
+    {
+        accessorKey: "events",
+        header: () => <Header column="columnEvents" />,
+        enableSorting: false,
+        cell: ({ row }) => (
+            <div className="flex flex-wrap gap-1">
+                {row.original.events.map((type) => (
+                    <Badge key={type} variant="secondary" className="font-mono">
+                        {type}
+                    </Badge>
+                ))}
+            </div>
+        ),
+    },
+    {
+        accessorKey: "active",
+        header: () => <Header column="columnStatus" />,
+        cell: ({ row }) => <StatusBadge active={row.original.active} />,
+    },
+    {
+        accessorKey: "createdAt",
+        header: () => <Header column="columnCreated" />,
+        cell: ({ row }) => <CreatedAt value={row.original.createdAt} />,
+    },
+    {
+        id: "actions",
+        header: () => <Header column="actions" />,
+        enableSorting: false,
+        cell: ({ row }) => <EndpointActions endpoint={row.original} />,
+    },
+];
+
+type WebhooksTableProps = { data: WebhookEndpoint[]; pagination: Paginated<WebhookEndpoint>["pagination"]; sort: string };
+
+export function WebhooksTable({ data, pagination, sort }: WebhooksTableProps) {
+    const t = useTranslations("Webhooks");
+    return (
+        <DataTable
+            columns={columns}
+            data={data}
+            serverPagination={pagination}
+            serverSort={{ value: sort, fields: ["url", "createdAt"] }}
+            emptyMessage={t("empty")}
+        />
+    );
+}

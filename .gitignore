@@ -1,0 +1,25 @@
+# Next.js
+.next/
+out/
+
+# Dependencies
+node_modules/
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Tests
+coverage/
+junit.xml
+tests/e2e/test-results/
+tests/e2e/.auth/
+tests/e2e/screenshots/
+tests/e2e/videos/
+playwright-report/
+.playwright-mcp/
+
+# Build outputs
+*.tsbuildinfo
+next-env.d.ts

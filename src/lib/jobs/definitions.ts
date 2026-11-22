@@ -1,0 +1,44 @@
+import type { Queue } from "pg-boss";
+import type { EmailJob } from "@/lib/email";
+
+// Registry of every background job: payload type, queue policy (retries, timeouts) and optional cron schedule.
+// Handlers are loaded lazily so enqueueing a job doesn't import the code that runs it.
+
+export type JobPayloads = {
+    "email.send": EmailJob;
+    "maintenance.cleanup": Record<string, never>;
+    "webhook.deliver": { deliveryId: string };
+};
+
+export type JobName = keyof JobPayloads;
+
+type JobDefinition<N extends JobName> = {
+    queue: Omit<Queue, "name">;
+    /** Jobs of this queue running at the same time in each process (default 1). Raise it for I/O-bound jobs, so one
+     * slow call doesn't hold the whole queue */
+    concurrency?: number;
+    /** Cron (UTC) for recurring jobs */
+    schedule?: string;
+    handler: () => Promise<(data: JobPayloads[N]) => Promise<void>>;
+};
+
+export const jobDefinitions: { [N in JobName]: JobDefinition<N> } = {
+    "email.send": {
+        // Provider hiccups are common: retry with exponential backoff (30s, 60s, 2min...)
+        queue: { retryLimit: 6, retryDelay: 30, retryBackoff: true, expireInSeconds: 60 },
+        concurrency: 5,
+        handler: async () => (await import("@/lib/email")).sendEmail,
+    },
+    "webhook.deliver": {
+        // 7 retries with backoff (30s ... ~32min): WEBHOOK_MAX_ATTEMPTS = 8 in src/lib/webhooks
+        queue: { retryLimit: 7, retryDelay: 30, retryBackoff: true, expireInSeconds: 60 },
+        // Each attempt may wait up to 10s for a slow receiver: never let one endpoint hold the others
+        concurrency: 10,
+        handler: async () => (await import("@/lib/webhooks")).deliverWebhook,
+    },
+    "maintenance.cleanup": {
+        queue: { retryLimit: 2, expireInSeconds: 600 },
+        schedule: "15 3 * * *", // daily, 03:15 UTC
+        handler: async () => (await import("./maintenance")).cleanup,
+    },
+};

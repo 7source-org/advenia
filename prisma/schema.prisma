@@ -1,0 +1,257 @@
+// Prisma schema — single source of truth of the data model.
+// Docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// After changing models: `npm run db:migrate -- --name <description>`
+// The User, Session, Account, Verification, RateLimit and Apikey models belong to Better Auth:
+// to change them, edit src/lib/auth and run `npx auth@latest generate` (don't edit by hand).
+
+// ── Infrastructure (src/lib/audit, src/lib/rate-limit) ───────────────────────
+
+model AuditLog {
+  id        String   @id @default(uuid(7))
+  action    String
+  userId    String?
+  entity    String?
+  entityId  String?
+  metadata  Json?
+  requestId String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([entity, entityId])
+  @@index([createdAt])
+  @@map("auditLog")
+}
+
+// Structure required by RateLimiterPrisma (rate-limiter-flexible)
+
+model RateLimiterFlexible {
+  key    String    @id
+  points Int
+  expire DateTime?
+
+  @@map("rateLimiterFlexible")
+}
+
+// Replays of retried API requests (header Idempotency-Key) — src/lib/api/idempotency.ts
+
+model IdempotencyKey {
+  id          String   @id @default(uuid(7))
+  /// Who sent it: "user:<id>" or "apikey:<id>" — keys are unique per caller
+  scope       String
+  key         String
+  requestHash String
+  /// null while the first request is still being processed
+  status      Int?
+  body        Json?
+  createdAt   DateTime @default(now())
+
+  @@unique([scope, key])
+  @@index([createdAt])
+  @@map("idempotencyKey")
+}
+
+// ── Uploads (src/features/uploads) ───────────────────────────────────────────
+
+/// A file uploaded through the application to the private bucket. An app attaches it to its own entity with
+/// `claimUpload`; unclaimed uploads are deleted by the maintenance job after a day.
+model Upload {
+  id          String    @id @default(uuid(7))
+  userId      String
+  key         String    @unique
+  fileName    String
+  /// As declared by the client — downloads are always served as attachments, never rendered
+  contentType String
+  size        Int
+  /// When an app attached it to one of its entities — unclaimed uploads are temporary
+  claimedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([userId])
+  @@index([claimedAt, createdAt])
+  @@map("upload")
+}
+
+// ── Outbound webhooks (src/lib/webhooks, src/features/webhooks) ─────────────
+
+model WebhookEndpoint {
+  id          String            @id @default(uuid(7))
+  url         String
+  description String?
+  /// Event types it receives (src/lib/webhooks/events.ts)
+  events      String[]
+  /// Signing secret (Standard Webhooks, "whsec_..."). Kept in clear text: it is needed to sign every delivery
+  secret      String
+  active      Boolean           @default(true)
+  createdById String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  deliveries  WebhookDelivery[]
+
+  @@map("webhookEndpoint")
+}
+
+// One event sent to one endpoint (with its retries) — kept for troubleshooting, cleaned by the maintenance job
+
+model WebhookDelivery {
+  id             String          @id @default(uuid(7))
+  endpointId     String
+  endpoint       WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+  /// Same for every endpoint that received the event (header webhook-id: receivers deduplicate with it)
+  eventId        String
+  eventType      String
+  payload        Json
+  /// pending | succeeded | failed
+  status         String          @default("pending")
+  attempts       Int             @default(0)
+  responseStatus Int?
+  lastError      String?
+  deliveredAt    DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@index([endpointId, createdAt])
+  @@index([createdAt])
+  @@map("webhookDelivery")
+}
+
+// ── Better Auth ──────────────────────────────────────────────────────────────
+
+model User {
+  id            String    @id
+  name          String
+  email         String
+  emailVerified Boolean   @default(false)
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  sessions      Session[]
+  accounts      Account[]
+
+  locale   String?
+  timeZone String?
+
+  role       String?
+  banned     Boolean?  @default(false)
+  banReason  String?
+  banExpires DateTime?
+
+  twoFactorEnabled Boolean?    @default(false)
+  twofactors       TwoFactor[]
+
+  @@unique([email])
+  @@map("user")
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  impersonatedBy String?
+
+  @@unique([token])
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+model RateLimit {
+  id          String @id
+  key         String
+  count       Int
+  lastRequest BigInt
+
+  @@unique([key])
+  @@map("rateLimit")
+}
+
+model Apikey {
+  id                  String    @id
+  configId            String    @default("default")
+  name                String?
+  start               String?
+  referenceId         String
+  prefix              String?
+  key                 String
+  refillInterval      Int?
+  refillAmount        Int?
+  lastRefillAt        DateTime?
+  enabled             Boolean?  @default(true)
+  rateLimitEnabled    Boolean?  @default(true)
+  rateLimitTimeWindow Int?      @default(86400000)
+  rateLimitMax        Int?      @default(10)
+  requestCount        Int?      @default(0)
+  remaining           Int?
+  lastRequest         DateTime?
+  expiresAt           DateTime?
+  createdAt           DateTime
+  updatedAt           DateTime
+  permissions         String?
+  metadata            String?
+
+  @@index([configId])
+  @@index([referenceId])
+  @@index([key])
+  @@map("apikey")
+}
+
+model TwoFactor {
+  id                      String    @id
+  secret                  String
+  backupCodes             String
+  userId                  String
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  verified                Boolean?  @default(true)
+  failedVerificationCount Int?      @default(0)
+  lockedUntil             DateTime?
+
+  @@index([secret])
+  @@index([userId])
+  @@map("twoFactor")
+}

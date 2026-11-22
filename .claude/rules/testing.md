@@ -1,0 +1,32 @@
+---
+paths:
+    - "tests/**"
+    - "src/**/*.test.{ts,tsx}"
+    - "src/test/**"
+---
+
+# Testing
+
+- Unit (Vitest) next to the code: `file.test.ts(x)`, explicit imports from `vitest`. Components with translations:
+  `renderWithIntl` from `@/test/render`. Mock `next/navigation` and `@/lib/auth/client` as in `sign-in-form.test.tsx`.
+- Architecture rules: `src/test/architecture.test.ts` — if it fails, fix the code (or change the rule with it).
+- Test-first (`tdd` skill): the seam for business rules is the feature's service function, tested through its exported
+  interface with expected values taken from the spec. E2E tests (UI and API) come after the behaviour works, as
+  acceptance tests, never as the first red test.
+- E2E (Playwright) in `tests/e2e/specs/`, English browser, UTC:
+    - tests start signed in as the seeded **admin** (`ADMIN` in `tests/e2e/setup/accounts.ts`; run
+      `npm run db:seed` first); `E2E_USER` is a shared regular user; signed-out tests use
+      `test.use({ storageState: { cookies: [], origins: [] } })`;
+    - never change shared accounts (sign out, preferences, role...): create a user with `newUserContext`
+      (`tests/e2e/setup/users.ts`) — it is a regular user, use it to test permissions (404 page, 403 API);
+    - e-mails: `waitForEmail(to, { subject })` (`tests/e2e/setup/mailpit.ts`) returns the message and its first link;
+    - webhooks: `startWebhookReceiver()` (`tests/e2e/setup/webhook-receiver.ts`) — delete the endpoints you create;
+    - new screens go into the list of `accessibility.spec.ts` (axe, WCAG 2.2 AA);
+    - every feature has UI **and** API tests; `playwright.request.newContext()` inherits the session — pass
+      `storageState: { cookies: [], origins: [] }` to call the API as another system;
+    - unique data (`Date.now()`), exact matchers when names overlap (`{ exact: true }`).
+    - two-factor codes: `totp(secret)` (`tests/e2e/setup/totp.ts`) plays the authenticator app.
+- Before finishing: `npm run check` and `npm run test:e2e` (needs `docker compose up -d`). Playwright starts the dev
+  server with the test settings of `tests/e2e/server.env` (rate limits off, local webhooks, CORS, API docs): stop your
+  own `npm run dev` first, or it is reused without them. `E2E_BASE_URL=<url>` tests a running server instead (the CI
+  runs the production image with the same `server.env`).

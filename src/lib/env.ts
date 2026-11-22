@@ -1,0 +1,135 @@
+import { z } from "zod";
+import { locales } from "@/i18n/config";
+import { isTimeZone } from "@/i18n/time-zone";
+
+// Empty variables in .env (`VAR=`) arrive as "" — treat them as missing.
+const optional = <T extends z.ZodType>(schema: T) => z.preprocess((v) => (v === "" ? undefined : v), schema.optional());
+const bool = z.stringbool();
+
+/** "no-reply@myapp.com" or "My App <no-reply@myapp.com>" — anything else becomes an invalid SMTP sender. */
+const isSender = (value: string) => {
+    const match = /^\s*(?:[^<>]*<([^<>\s]+)>|([^<>\s]+))\s*$/.exec(value);
+    const address = match?.[1] ?? match?.[2];
+    return address !== undefined && z.email().safeParse(address).success;
+};
+
+const schema = z.object({
+    NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+
+    NEXT_PUBLIC_APP_URL: z.url(),
+    NEXT_PUBLIC_APP_NAME: z.string().min(1),
+    /** Default language: used when the user has no preference and the browser's language isn't supported */
+    APP_DEFAULT_LOCALE: z.enum(locales).default("en"),
+    /** Default IANA time zone: used when the user has no preference and the browser's zone is unknown */
+    APP_DEFAULT_TIMEZONE: z.string().refine(isTimeZone, "must be an IANA time zone, e.g. America/Sao_Paulo").default("UTC"),
+
+    DATABASE_URL: z.url(),
+    /** Connections per process (replicas × this must stay below the server's max_connections) */
+    DATABASE_POOL_MAX: z.coerce.number().int().positive().default(10),
+    /** Queries running longer are cancelled (ms, 0 = no limit) — a stuck query must not hold a connection forever */
+    DATABASE_STATEMENT_TIMEOUT_MS: z.coerce.number().int().min(0).default(30_000),
+
+    BETTER_AUTH_SECRET: z.string().min(32, "generate with: openssl rand -base64 32"),
+    BETTER_AUTH_URL: z.url(),
+
+    /** Anyone can create an account. false = invite-only (admins invite from the Users screen) */
+    AUTH_SIGN_UP_ENABLED: bool.default(true),
+    /** New accounts must confirm their e-mail before signing in (needs SMTP) */
+    AUTH_REQUIRE_EMAIL_VERIFICATION: bool.default(false),
+    /** E-mails that become admins when they sign up (comma-separated) — bootstraps a new installation */
+    AUTH_ADMIN_EMAILS: z
+        .string()
+        .default("")
+        .transform((value) =>
+            value
+                .split(",")
+                .map((email) => email.trim().toLowerCase())
+                .filter(Boolean),
+        ),
+
+    // Social sign-in: each provider is enabled when its id and secret are set (src/lib/auth/social.ts)
+    AUTH_GOOGLE_CLIENT_ID: optional(z.string()),
+    AUTH_GOOGLE_CLIENT_SECRET: optional(z.string()),
+    AUTH_MICROSOFT_CLIENT_ID: optional(z.string()),
+    AUTH_MICROSOFT_CLIENT_SECRET: optional(z.string()),
+    /** "common" (any Microsoft account), "organizations", "consumers" or a tenant id (only that organization) */
+    AUTH_MICROSOFT_TENANT_ID: z.string().default("common"),
+    AUTH_GITHUB_CLIENT_ID: optional(z.string()),
+    AUTH_GITHUB_CLIENT_SECRET: optional(z.string()),
+
+    STORAGE_MAX_FILE_SIZE_MB: z.coerce.number().positive().default(25),
+    STORAGE_S3_ENDPOINT: optional(z.url()),
+    STORAGE_S3_REGION: z.string().min(1).default("us-east-1"),
+    STORAGE_S3_BUCKET: z.string().min(1),
+    STORAGE_S3_ACCESS_KEY_ID: z.string().min(1),
+    STORAGE_S3_SECRET_ACCESS_KEY: z.string().min(1),
+    STORAGE_S3_FORCE_PATH_STYLE: bool.default(false),
+
+    // E-mail over SMTP — any provider (Resend, SES, Postmark, Mailgun...). Without SMTP_HOST, e-mails are only logged.
+    SMTP_HOST: optional(z.string()),
+    SMTP_PORT: z.coerce.number().int().positive().default(587),
+    /** true for implicit TLS (port 465); false uses STARTTLS when the server offers it */
+    SMTP_SECURE: bool.default(false),
+    SMTP_USER: optional(z.string()),
+    SMTP_PASSWORD: optional(z.string()),
+    /** Sender, e.g. "My App <no-reply@myapp.com>" */
+    EMAIL_FROM: z.string().refine(isSender, 'must be an e-mail address or "Name <address>"').default("no-reply@example.com"),
+
+    /** Run the background job worker in this process (set false on replicas that only serve requests) */
+    JOBS_WORKER_ENABLED: bool.default(true),
+
+    /** Lets webhooks target http:// and private/local addresses (development and tests only — SSRF risk) */
+    WEBHOOKS_ALLOW_LOCAL_URLS: bool.default(false),
+    /** Days of webhook delivery history kept for troubleshooting */
+    WEBHOOK_DELIVERY_RETENTION_DAYS: z.coerce.number().int().positive().default(30),
+
+    // OpenTelemetry (traces of requests, database queries and fetches). Off unless an OTLP endpoint is set.
+    // The exporter also reads the other standard OTEL_* variables (OTEL_EXPORTER_OTLP_HEADERS for API keys...).
+    OTEL_EXPORTER_OTLP_ENDPOINT: optional(z.url()),
+    /** Service name in the traces (default: NEXT_PUBLIC_APP_NAME) */
+    OTEL_SERVICE_NAME: optional(z.string()),
+
+    // Graceful shutdown (production image: NEXT_MANUAL_SIG_HANDLE=true). On SIGTERM: readiness answers 503, requests
+    // in flight get SHUTDOWN_DRAIN_SECONDS, running jobs up to SHUTDOWN_JOBS_TIMEOUT_SECONDS — keep the sum below
+    // the orchestrator's grace period (Kubernetes terminationGracePeriodSeconds, default 30).
+    NEXT_MANUAL_SIG_HANDLE: bool.default(false),
+    SHUTDOWN_DRAIN_SECONDS: z.coerce.number().min(0).default(5),
+    SHUTDOWN_JOBS_TIMEOUT_SECONDS: z.coerce.number().positive().default(20),
+
+    /** Rate limits (API, Server Actions, sign-in). false ONLY for automated tests — never in production */
+    RATE_LIMIT_ENABLED: bool.default(true),
+
+    LOG_LEVEL: z.enum(["trace", "debug", "info", "warn", "error", "fatal"]).default("info"),
+    AUDIT_LOG_ENABLED: bool.default(true),
+    /** Days the audit log is kept (deleted by the daily maintenance job). 0 = forever */
+    AUDIT_LOG_RETENTION_DAYS: z.coerce.number().int().min(0).default(365),
+    METRICS_TOKEN: optional(z.string()),
+    /** Origins allowed to call /api/v1 from a browser (comma-separated, "*" = any). Empty = no CORS */
+    API_CORS_ORIGINS: z
+        .string()
+        .default("")
+        .transform((value) =>
+            value
+                .split(",")
+                .map((origin) => origin.trim())
+                .filter(Boolean),
+        ),
+    API_DOCS_ENABLED: optional(bool),
+});
+
+export type Env = z.infer<typeof schema>;
+
+export function parseEnv(source: Record<string, string | undefined>): Env {
+    const result = schema.safeParse(source);
+    if (!result.success) {
+        const issues = result.error.issues.map((i) => `  - ${i.path.join(".")}: ${i.message}`).join("\n");
+        throw new Error(`Invalid environment variables (see .env.example):\n${issues}`);
+    }
+    return result.data;
+}
+
+// SKIP_ENV_VALIDATION=1 allows `next build` without secrets (e.g. Docker image build): required variables
+// may be missing, but defaults still apply. At runtime the full validation always runs.
+export const env: Env = process.env.SKIP_ENV_VALIDATION ? (schema.partial().parse(process.env) as Env) : parseEnv(process.env);
+
+export const apiDocsEnabled = env.API_DOCS_ENABLED ?? env.NODE_ENV !== "production";

@@ -1,0 +1,61 @@
+{
+    "$schema": "https://json.schemastore.org/claude-code-settings.json",
+    "permissions": {
+        "allow": [
+            "Bash(npm run lint *)",
+            "Bash(npm run lint:md *)",
+            "Bash(npm run typecheck)",
+            "Bash(npm run check)",
+            "Bash(npm run format *)",
+            "Bash(npm run format:check)",
+            "Bash(npm test *)",
+            "Bash(npm run test:watch *)",
+            "Bash(npm run test:e2e *)",
+            "Bash(npm run build)",
+            "Bash(npm run db:generate)",
+            "Bash(npm run db:migrate *)",
+            "Bash(npm run db:seed)",
+            "Bash(npx prisma validate)",
+            "Bash(npx prisma format)",
+            "Bash(npx prisma generate)",
+            "Bash(npx prisma migrate status)",
+            "Bash(npx shadcn@latest add *)",
+            "Bash(npx shadcn@latest view *)",
+            "Bash(npx playwright test *)",
+            "Bash(npx vitest *)",
+            "Bash(npx tsc --noEmit)",
+            "Bash(npx eslint *)",
+            "Bash(npx prettier *)",
+            "Bash(docker compose ps *)",
+            "Bash(docker compose up -d *)",
+            "Bash(docker compose logs *)",
+            "Bash(git status *)",
+            "Bash(git diff *)",
+            "Bash(git log *)",
+            "Bash(git show *)"
+        ],
+        "ask": [
+            "Bash(npm run db:reset *)",
+            "Bash(npx prisma migrate reset *)",
+            "Bash(npm run db:push *)",
+            "Bash(npx prisma db push *)",
+            "Bash(docker compose down *)"
+        ],
+        "deny": ["Read(./.env)", "Read(./.env.local)", "Read(./.env.*.local)"]
+    },
+    "hooks": {
+        "PostToolUse": [
+            {
+                "matcher": "Edit|Write",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/format.mjs\"",
+                        "timeout": 60,
+                        "statusMessage": "Formatando (prettier/eslint)..."
+                    }
+                ]
+            }
+        ]
+    }
+}
