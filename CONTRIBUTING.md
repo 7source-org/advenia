@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping! This project is the base other people build apps on, so changes should keep it small,
+Thanks for helping! Advenia is used by local churches that run their own instance, so changes should keep it simple,
 consistent and well explained.
 
 ## Before you start
@@ -38,8 +38,9 @@ The most important ones:
 3. Run `npm run check` and `npm run test:e2e` (needs `docker compose up -d`). The CI runs the same checks on your PR
    (`.github/workflows/ci.yml`); when E2E fails there, download the `playwright` artifact of the run.
 4. Write the commit messages and PR description in English and explain **why**, not only what.
-5. Update docs when behavior changes: README, `.claude/rules/` or skills.
-6. Add a line under `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md) for changes that users of the kit notice.
+5. Update docs when behavior changes: README, `docs/`, `.claude/rules/` or `CODING_STANDARDS.md`.
+6. Add a line under `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md) for changes that churches running Advenia
+   notice.
 
 By contributing you agree that your contributions are licensed under the [Apache License 2.0](LICENSE) and that you follow
 the [Code of Conduct](CODE_OF_CONDUCT.md).

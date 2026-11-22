@@ -11,10 +11,10 @@ a fix is released, the advisory is published with credit to you (unless you pref
 
 ## Supported versions
 
-Only the latest version on `main` receives fixes. Apps built from the project own their copy of the code: watch
-the advisories of this repository and apply the fixes to your app.
+Only the latest version on `main` receives fixes. Each church or organization runs its own instance: watch the
+advisories of this repository and update your installation when a fix is released.
 
-## What the project already does
+## What Advenia already does
 
 The security baseline (headers and CSP, rate limiting, API key scopes, SSRF protection for webhooks, secrets only in
 environment variables, and more) is listed in the [README](README.md) and its rules in

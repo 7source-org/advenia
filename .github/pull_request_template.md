@@ -11,5 +11,5 @@
 - [ ] `npm run check` and `npm run test:e2e` pass (CI green)
 - [ ] Tests cover the change (unit and E2E — UI **and** API for features)
 - [ ] Texts translated in every locale of `messages/`
-- [ ] Docs updated (README, `.claude/rules/` or skills) when behavior changed
-- [ ] `CHANGELOG.md` updated under `[Unreleased]` when users of the kit notice the change
+- [ ] Docs updated (README, `docs/`, `.claude/rules/` or `CODING_STANDARDS.md`) when behavior changed
+- [ ] `CHANGELOG.md` updated under `[Unreleased]` when churches running Advenia notice the change

@@ -153,7 +153,7 @@ Deployment is up to each app.
 
 ## Developing with Claude Code
 
-The project is built so an AI assistant keeps following the same reasoning when it builds an app on top of it:
+The project is built so an AI assistant keeps following the same reasoning on every change:
 
 - **`AGENTS.md`** — principles, stack pitfalls, commands and workflow (always loaded, kept short). `CLAUDE.md` only
   imports it, so Claude Code, Codex and other agents read the same instructions.
