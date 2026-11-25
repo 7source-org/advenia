@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isReservedSlug, isValidSlug, suggestSlug } from "./slug";
+import { churchSlugOfPath, isReservedSlug, isValidSlug, suggestSlug } from "./slug";
 
 describe("suggestSlug", () => {
     it("lowercases, strips accents and joins words with hyphens", () => {
@@ -40,5 +40,19 @@ describe("isReservedSlug", () => {
 
     it("leaves Church names free", () => {
         expect(isReservedSlug("iasd-central")).toBe(false);
+    });
+});
+
+describe("churchSlugOfPath", () => {
+    it("finds the Church of a Church-scoped path", () => {
+        expect(churchSlugOfPath("/iasd-central")).toBe("iasd-central");
+        expect(churchSlugOfPath("/iasd-central/settings")).toBe("iasd-central");
+    });
+
+    it("finds none outside a Church: the app's own paths and anything that can't be a slug", () => {
+        expect(churchSlugOfPath("/")).toBeNull();
+        expect(churchSlugOfPath("/settings")).toBeNull();
+        expect(churchSlugOfPath("/api/v1/churches")).toBeNull();
+        expect(churchSlugOfPath("/Not_A_Slug")).toBeNull();
     });
 });

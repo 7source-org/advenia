@@ -7,18 +7,15 @@ import { useMemo, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { type CreateChurchInput, createChurchSchema } from "@/features/churches/schemas";
 import { suggestSlug } from "@/features/churches/slug";
-import { isLocale, localeNames, locales } from "@/i18n/config";
-import { suggestTimeZone } from "@/i18n/countries";
+import { isLocale } from "@/i18n/config";
+import type { CountryOption } from "@/i18n/countries";
 import { createChurchAction } from "./actions";
-
-export type CountryOption = { code: string; name: string; timeZones: string[] };
+import { ChurchSettingsFields } from "./church-settings-fields";
 
 type CreateChurchDialogProps = {
     /** Every country, sorted by name in the reader's language, with its time zones */
@@ -29,8 +26,6 @@ type CreateChurchDialogProps = {
     appUrl: string;
     label: string;
 };
-
-const formatZone = (zone: string) => zone.replaceAll("_", " ");
 
 export function CreateChurchDialog({ countries, detectedTimeZone, appUrl, label }: CreateChurchDialogProps) {
     const t = useTranslations("Churches");
@@ -51,16 +46,7 @@ export function CreateChurchDialog({ countries, detectedTimeZone, appUrl, label 
     };
     const form = useForm<CreateChurchInput>({ resolver: zodResolver(schema), defaultValues });
 
-    const countryByCode = useMemo(() => new Map(countries.map((country) => [country.code, country])), [countries]);
-    const country = useWatch({ control: form.control, name: "country" });
     const slug = useWatch({ control: form.control, name: "slug" });
-    const timeZones = countryByCode.get(country)?.timeZones ?? [];
-
-    function chooseCountry(code: string | null) {
-        form.setValue("country", code ?? "", { shouldValidate: form.formState.isSubmitted });
-        const suggested = code ? suggestTimeZone(code, detectedTimeZone) : undefined;
-        form.setValue("timeZone", suggested ?? "", { shouldValidate: form.formState.isSubmitted });
-    }
 
     async function onSubmit(values: CreateChurchInput) {
         const result = await createChurchAction(values);
@@ -131,93 +117,7 @@ export function CreateChurchDialog({ countries, detectedTimeZone, appUrl, label 
                                 </Field>
                             )}
                         />
-                        <Controller
-                            name="country"
-                            control={form.control}
-                            render={({ field, fieldState }) => (
-                                <Field data-invalid={fieldState.invalid}>
-                                    <FieldLabel htmlFor="church-country">{t("country")}</FieldLabel>
-                                    <Combobox
-                                        items={countries.map(({ code }) => code)}
-                                        value={field.value || null}
-                                        onValueChange={(value) => chooseCountry(value ?? null)}
-                                        itemToStringLabel={(code: string) => countryByCode.get(code)?.name ?? code}>
-                                        <ComboboxInput
-                                            id="church-country"
-                                            placeholder={t("countryPlaceholder")}
-                                            aria-invalid={fieldState.invalid}
-                                            className="w-full"
-                                        />
-                                        <ComboboxContent>
-                                            <ComboboxEmpty>{t("noCountry")}</ComboboxEmpty>
-                                            <ComboboxList>
-                                                {(code: string) => (
-                                                    <ComboboxItem key={code} value={code}>
-                                                        {countryByCode.get(code)?.name ?? code}
-                                                    </ComboboxItem>
-                                                )}
-                                            </ComboboxList>
-                                        </ComboboxContent>
-                                    </Combobox>
-                                    {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
-                                </Field>
-                            )}
-                        />
-                        <Controller
-                            name="timeZone"
-                            control={form.control}
-                            render={({ field, fieldState }) => (
-                                <Field data-invalid={fieldState.invalid}>
-                                    <FieldLabel htmlFor="church-time-zone">{t("timeZone")}</FieldLabel>
-                                    <Combobox
-                                        items={timeZones}
-                                        value={field.value || null}
-                                        onValueChange={(value) => field.onChange(value ?? "")}
-                                        itemToStringLabel={formatZone}
-                                        disabled={timeZones.length === 0}>
-                                        <ComboboxInput
-                                            id="church-time-zone"
-                                            placeholder={t("timeZonePlaceholder")}
-                                            aria-invalid={fieldState.invalid}
-                                            className="w-full"
-                                        />
-                                        <ComboboxContent>
-                                            <ComboboxEmpty>{t("noTimeZone")}</ComboboxEmpty>
-                                            <ComboboxList>
-                                                {(zone: string) => (
-                                                    <ComboboxItem key={zone} value={zone}>
-                                                        {formatZone(zone)}
-                                                    </ComboboxItem>
-                                                )}
-                                            </ComboboxList>
-                                        </ComboboxContent>
-                                    </Combobox>
-                                    {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
-                                </Field>
-                            )}
-                        />
-                        <Controller
-                            name="defaultLanguage"
-                            control={form.control}
-                            render={({ field }) => (
-                                <Field>
-                                    <FieldLabel htmlFor="church-language">{t("defaultLanguage")}</FieldLabel>
-                                    <Select items={localeNames} value={field.value} onValueChange={field.onChange}>
-                                        <SelectTrigger id="church-language" className="w-full">
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            {locales.map((option) => (
-                                                <SelectItem key={option} value={option} lang={option}>
-                                                    {localeNames[option]}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
-                                    <FieldDescription>{t("defaultLanguageHint")}</FieldDescription>
-                                </Field>
-                            )}
-                        />
+                        <ChurchSettingsFields form={form} countries={countries} detectedTimeZone={detectedTimeZone} idPrefix="church" />
                     </FieldGroup>
                     <FieldSet>
                         <FieldLegend>{t("firstAdministrator")}</FieldLegend>

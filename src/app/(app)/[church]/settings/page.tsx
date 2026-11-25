@@ -1,0 +1,56 @@
+import type { Metadata } from "next";
+import { cookies } from "next/headers";
+import { notFound } from "next/navigation";
+import { getLocale, getTranslations } from "next-intl/server";
+import { countryOptions } from "@/i18n/countries";
+import { TIME_ZONE_COOKIE, isTimeZone } from "@/i18n/time-zone";
+import { can } from "@/lib/auth/permissions";
+import { env } from "@/lib/env";
+import { currentChurch } from "../current-church";
+import { ChurchSettingsForm } from "./church-settings-form";
+import { ChurchSlugForm } from "./church-slug-form";
+
+type ChurchSettingsPageProps = { params: Promise<{ church: string }> };
+
+export async function generateMetadata(): Promise<Metadata> {
+    const t = await getTranslations("ChurchSettings");
+    return { title: t("metaTitle") };
+}
+
+/** Church settings: kept by its Church administrators; the Instance administrator sees them and changes the slug. */
+export default async function ChurchSettingsPage({ params }: ChurchSettingsPageProps) {
+    const context = await currentChurch((await params).church);
+    const canEdit = can(context, "church:administer");
+    const canChangeSlug = can(context.actor, "churches:manage");
+    if (!canEdit && !canChangeSlug) notFound();
+
+    const t = await getTranslations("ChurchSettings");
+    const { church } = context;
+    const detected = (await cookies()).get(TIME_ZONE_COOKIE)?.value;
+    // Plain data for the client forms (dates don't cross the boundary as Date)
+    const settings = {
+        id: church.id,
+        name: church.name,
+        slug: church.slug,
+        country: church.country,
+        timeZone: church.timeZone,
+        defaultLanguage: church.defaultLanguage,
+        version: church.updatedAt.toISOString(),
+    };
+
+    return (
+        <>
+            <div className="flex flex-col gap-1">
+                <h1 className="text-2xl font-semibold tracking-tight">{t("title")}</h1>
+                <p className="text-muted-foreground">{t("description", { name: church.name })}</p>
+            </div>
+            <ChurchSettingsForm
+                church={settings}
+                countries={countryOptions(await getLocale())}
+                detectedTimeZone={isTimeZone(detected) ? detected : null}
+                canEdit={canEdit}
+            />
+            {canChangeSlug && <ChurchSlugForm church={settings} appUrl={env.NEXT_PUBLIC_APP_URL} />}
+        </>
+    );
+}

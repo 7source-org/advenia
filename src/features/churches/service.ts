@@ -14,6 +14,7 @@ import {
     type ListChurchesQuery,
     type MyChurch,
     type MyChurchesQuery,
+    type UpdateChurchInput,
     churchSchema,
 } from "./schemas";
 import { isReservedSlug, isValidSlug } from "./slug";
@@ -175,6 +176,14 @@ export async function landingChurch(actor: Actor): Promise<Church | null> {
     return link ? toChurch(link.church) : null;
 }
 
+// The contract checks these for the UI and the API; the service holds the rule for every other caller (seed, jobs)
+function assertSlugAllowed(slug: string) {
+    if (!isValidSlug(slug)) {
+        throw ApiError.badRequest("The slug must be 3-63 lowercase letters, digits and single hyphens", "CHURCH_SLUG_INVALID");
+    }
+    if (isReservedSlug(slug)) throw ApiError.badRequest("This slug is one of the app's own paths", "CHURCH_SLUG_RESERVED");
+}
+
 // ── Creation ─────────────────────────────────────────────────────────────────
 
 /**
@@ -184,11 +193,7 @@ export async function landingChurch(actor: Actor): Promise<Church | null> {
 export async function createChurch(actor: Actor, input: CreateChurchInput): Promise<Church> {
     authorize(actor, "churches:manage");
     const { administratorEmail, administratorName, ...settings } = input;
-    // The contract checks these for the UI and the API; the service holds the rule for every other caller (seed, jobs)
-    if (!isValidSlug(settings.slug)) {
-        throw ApiError.badRequest("The slug must be 3-63 lowercase letters, digits and single hyphens", "CHURCH_SLUG_INVALID");
-    }
-    if (isReservedSlug(settings.slug)) throw ApiError.badRequest("This slug is one of the app's own paths", "CHURCH_SLUG_RESERVED");
+    assertSlugAllowed(settings.slug);
     // Checked before inviting, so a taken slug never leaves an invited login behind (the unique index still decides)
     if (await db.church.findUnique({ where: { slug: settings.slug }, select: { id: true } })) throw slugTaken();
 
@@ -225,4 +230,46 @@ export async function createChurch(actor: Actor, input: CreateChurchInput): Prom
     const church = toChurch(row);
     if (invited) await sendInvitation(actor, invited, church.defaultLanguage);
     return church;
+}
+
+// ── Settings ─────────────────────────────────────────────────────────────────
+
+/**
+ * Changes a Church's settings (name, time zone, country, default language: its Church administrators) and/or its slug
+ * (the Instance administrator only; old links are not redirected). `expectedUpdatedAt` (from If-Match) makes it fail
+ * with 412 when someone else changed the Church meanwhile.
+ */
+export async function updateChurch(actor: Actor, id: string, input: UpdateChurchInput, expectedUpdatedAt?: Date): Promise<Church> {
+    const context = await resolveChurchContext(actor, { id });
+    const { slug, ...settings } = input;
+    if (Object.values(settings).some((value) => value !== undefined)) authorize(context, "church:administer");
+    const slugChanges = slug !== undefined && slug !== context.church.slug;
+    if (slug !== undefined) {
+        authorize(actor, "churches:manage");
+        assertSlugAllowed(slug);
+    }
+
+    try {
+        await db.$transaction(async (tx) => {
+            const { count } = await tx.church.updateMany({
+                where: { id, ...(expectedUpdatedAt && { updatedAt: expectedUpdatedAt }) },
+                data: { ...settings, ...(slugChanges && { slug }) },
+            });
+            if (!count) throw ApiError.preconditionFailed();
+            await audit(
+                {
+                    action: "church.update",
+                    userId: actor.userId,
+                    entity: "church",
+                    entityId: id,
+                    metadata: { ...input, ...(slugChanges && { previousSlug: context.church.slug }) },
+                },
+                tx,
+            );
+        });
+    } catch (error) {
+        throw isSlugTaken(error) ? slugTaken() : error;
+    }
+
+    return getChurch(actor, id);
 }

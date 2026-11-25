@@ -20,9 +20,16 @@ export default async function globalSetup(config: FullConfig) {
     }
 
     // The tests land the admin on the seeded Church (SEED_CHURCH_*)
-    const churches = (await (await api.get("/api/v1/me/churches?pageSize=100")).json()) as { data: { slug: string }[] };
-    if (!churches.data.some(({ slug }) => slug === CHURCH.slug)) {
+    const churches = (await (await api.get("/api/v1/me/churches?pageSize=100")).json()) as {
+        data: { slug: string; defaultLanguage: string }[];
+    };
+    const church = churches.data.find(({ slug }) => slug === CHURCH.slug);
+    if (!church) {
         throw new Error(`The admin isn't linked to the Church "${CHURCH.slug}": set SEED_CHURCH_NAME and run \`npm run db:seed\`.`);
+    }
+    // The admin has no language preference, so the Church's pages follow its default language: the tests read English
+    if (church.defaultLanguage !== "en") {
+        throw new Error(`The Church "${CHURCH.slug}" must default to English for the tests (it is "${church.defaultLanguage}").`);
     }
 
     await api.storageState({ path: storageState as string });

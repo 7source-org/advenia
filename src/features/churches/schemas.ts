@@ -70,18 +70,23 @@ export const slugSchema = (t: ValidationT) =>
         .refine(isValidSlug, t("slugInvalid"))
         .refine((slug) => !isReservedSlug(slug), t("slugReserved"));
 
+/** The settings a Church administrator keeps (and the Instance administrator gives at creation). */
+const churchSettingsShape = (t: ValidationT) => ({
+    name: z
+        .string()
+        .trim()
+        .min(2, t("churchNameRequired"))
+        .max(100, t("maxLength", { max: 100 })),
+    country: z.string().refine(isCountry, t("countryRequired")),
+    timeZone: z.string().refine(isTimeZone, t("timeZoneRequired")),
+    defaultLanguage: z.enum(locales, t("languageRequired")),
+});
+
 /** Create: the Instance administrator gives every required setting. */
 export const createChurchSchema = (t: ValidationT) =>
     z.object({
-        name: z
-            .string()
-            .trim()
-            .min(2, t("churchNameRequired"))
-            .max(100, t("maxLength", { max: 100 })),
+        ...churchSettingsShape(t),
         slug: slugSchema(t),
-        country: z.string().refine(isCountry, t("countryRequired")),
-        timeZone: z.string().refine(isTimeZone, t("timeZoneRequired")),
-        defaultLanguage: z.enum(locales, t("languageRequired")),
         /** The first Church administrator: an existing login is linked, an unknown e-mail is invited */
         administratorEmail: z.email(t("emailInvalid")),
         /** Used only when the e-mail has no login yet (the invitation's name; default: the e-mail before the "@") */
@@ -93,3 +98,19 @@ export const createChurchSchema = (t: ValidationT) =>
     });
 
 export type CreateChurchInput = z.infer<ReturnType<typeof createChurchSchema>>;
+
+/** Church settings form: every setting a Church administrator keeps. */
+export const churchSettingsSchema = (t: ValidationT) => z.object(churchSettingsShape(t));
+
+export type ChurchSettingsInput = z.infer<ReturnType<typeof churchSettingsSchema>>;
+
+/** Slug form: the Instance administrator's change of address (old links stop working). */
+export const churchSlugSchema = (t: ValidationT) => z.object({ slug: slugSchema(t) });
+
+/**
+ * PATCH: only the fields sent change. The settings are the Church administrators'; the slug is the Instance
+ * administrator's.
+ */
+export const updateChurchSchema = (t: ValidationT) => z.object({ ...churchSettingsShape(t), slug: slugSchema(t) }).partial();
+
+export type UpdateChurchInput = z.infer<ReturnType<typeof updateChurchSchema>>;

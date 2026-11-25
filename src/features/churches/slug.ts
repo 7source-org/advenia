@@ -36,6 +36,12 @@ export const isValidSlug = (slug: string) => slug.length >= SLUG_MIN_LENGTH && s
 
 export const isReservedSlug = (slug: string) => RESERVED_SLUGS.has(slug);
 
+/** The Church of a UI path (`/<slug>/...`), or null when the path is one of the app's own or can't be a slug. */
+export function churchSlugOfPath(pathname: string): string | null {
+    const segment = pathname.split("/")[1] ?? "";
+    return isValidSlug(segment) && !isReservedSlug(segment) ? segment : null;
+}
+
 /** Slug suggested from a Church's name: accents stripped, words joined by hyphens, cut at 63 characters. */
 export function suggestSlug(name: string): string {
     return name

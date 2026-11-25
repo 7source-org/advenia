@@ -7,6 +7,8 @@ import { isTimeZone } from "./time-zone";
 type LocaleSources = {
     /** Signed-in user's preference (null = system default) */
     userLocale?: string | null;
+    /** Default language of the Church of the URL, when the page is inside one the user can see */
+    churchLocale?: string | null;
     /** Choice made in the language switcher before signing in */
     cookieLocale?: string | null;
     /** Browser's Accept-Language header */
@@ -15,8 +17,9 @@ type LocaleSources = {
     fallback: Locale;
 };
 
-export function resolveLocale({ userLocale, cookieLocale, acceptLanguage, fallback }: LocaleSources): Locale {
+export function resolveLocale({ userLocale, churchLocale, cookieLocale, acceptLanguage, fallback }: LocaleSources): Locale {
     if (isLocale(userLocale)) return userLocale;
+    if (isLocale(churchLocale)) return churchLocale;
     if (isLocale(cookieLocale)) return cookieLocale;
     return matchLocale(acceptLanguage) ?? fallback;
 }

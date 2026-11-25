@@ -477,12 +477,30 @@
     },
     "ChurchHome": {
         "placeholder": "This is the Church's home. Its ministries, people and schedules will show up here.",
-        "greeting": "Hello, {name}."
+        "greeting": "Hello, {name}.",
+        "settings": "Church settings"
     },
     "ChurchSwitcher": {
         "noChurch": "Choose a Church",
         "yourChurches": "Your Churches",
         "allChurches": "All Churches",
         "label": "Switch Church: {name}"
+    },
+    "ChurchSettings": {
+        "metaTitle": "Church settings",
+        "title": "Church settings",
+        "description": "How {name} is named and the defaults its people get.",
+        "settingsTitle": "Settings",
+        "readOnly": "Only this Church's administrators can change these settings.",
+        "save": "Save settings",
+        "saving": "Saving...",
+        "saved": "Settings saved",
+        "slugTitle": "Address",
+        "slugDescription": "Only Instance administrators change a Church's address.",
+        "slugWarning": "Links and bookmarks to the current address stop working: they are not redirected to the new one.",
+        "changeSlug": "Change address",
+        "slugConfirmTitle": "Change the address to {url}?",
+        "slugConfirmDescription": "Every link to {url} stops working. Its people will need the new address.",
+        "slugChanged": "Address changed to {url}"
     }
 }

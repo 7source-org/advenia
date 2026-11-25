@@ -16,7 +16,16 @@ import {
     regularLogin,
 } from "@/test/db/factories";
 import { type CreateChurchInput, listChurchesQuery, myChurchesQuery } from "./schemas";
-import { createChurch, getChurch, landingChurch, listChurches, listMyChurches, markChurchUsed, resolveChurchContext } from "./service";
+import {
+    createChurch,
+    getChurch,
+    landingChurch,
+    listChurches,
+    listMyChurches,
+    markChurchUsed,
+    resolveChurchContext,
+    updateChurch,
+} from "./service";
 
 const central: CreateChurchInput = {
     name: "IASD Central",
@@ -382,5 +391,133 @@ describe("last-used Church", () => {
 
         await openChurch(actor, church);
         await expect(landingChurch(actor)).resolves.toBeNull();
+    });
+});
+
+describe("updateChurch", () => {
+    const settings = { name: "IASD Vila Nova", timeZone: "America/Manaus", country: "BR", defaultLanguage: "es-419" } as const;
+
+    async function administeredChurch() {
+        const church = await createChurchRow();
+        const { login, actor } = await regularLogin();
+        await linkLogin(login, church, { churchAdministrator: true });
+        return { church, actor };
+    }
+
+    it("lets a Church administrator change the name, time zone, country and default language", async () => {
+        const { church, actor } = await administeredChurch();
+
+        const updated = await updateChurch(actor, church.id, settings);
+
+        expect(updated).toMatchObject({ ...settings, slug: church.slug, active: true });
+        await expect(getChurch(actor, church.id)).resolves.toEqual(updated);
+    });
+
+    it("changes only the fields sent", async () => {
+        const { church, actor } = await administeredChurch();
+
+        const updated = await updateChurch(actor, church.id, { defaultLanguage: "en" });
+
+        expect(updated).toMatchObject({ name: church.name, timeZone: church.timeZone, country: church.country, defaultLanguage: "en" });
+    });
+
+    it("refuses the slug to a Church administrator, changing nothing", async () => {
+        const { church, actor } = await administeredChurch();
+
+        await expect(updateChurch(actor, church.id, { ...settings, slug: "new-slug" })).rejects.toMatchObject({
+            status: 403,
+            code: "FORBIDDEN",
+        });
+        await expect(getChurch(actor, church.id)).resolves.toMatchObject({ name: church.name, slug: church.slug });
+    });
+
+    it("lets an Instance administrator change the slug: the Church moves, the old slug leads nowhere", async () => {
+        const church = await createChurchRow();
+        const { actor } = await instanceAdministrator();
+
+        const updated = await updateChurch(actor, church.id, { slug: "iasd-renamed" });
+
+        expect(updated.slug).toBe("iasd-renamed");
+        await expect(resolveChurchContext(actor, { slug: "iasd-renamed" })).resolves.toMatchObject({ church: { id: church.id } });
+        await expect(resolveChurchContext(actor, { slug: church.slug })).rejects.toMatchObject({ status: 404 });
+    });
+
+    it("applies the creation's slug rules to a changed slug", async () => {
+        const taken = await createChurchRow({ slug: "iasd-taken" });
+        const church = await createChurchRow();
+        const { actor } = await instanceAdministrator();
+
+        await expect(updateChurch(actor, church.id, { slug: taken.slug })).rejects.toMatchObject({
+            status: 409,
+            code: "CHURCH_SLUG_TAKEN",
+        });
+        await expect(updateChurch(actor, church.id, { slug: "Bad Slug" })).rejects.toMatchObject({
+            status: 400,
+            code: "CHURCH_SLUG_INVALID",
+        });
+        await expect(updateChurch(actor, church.id, { slug: "settings" })).rejects.toMatchObject({
+            status: 400,
+            code: "CHURCH_SLUG_RESERVED",
+        });
+        // Sending the slug it already has is no change, not a collision with itself
+        await expect(updateChurch(actor, church.id, { slug: church.slug })).resolves.toMatchObject({ slug: church.slug });
+    });
+
+    it("keeps the settings read-only for an Instance administrator who isn't the Church's administrator", async () => {
+        const church = await createChurchRow();
+        const { actor } = await instanceAdministrator();
+
+        await expect(updateChurch(actor, church.id, settings)).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+    });
+
+    it("lets an Instance administrator who is also the Church's administrator change settings and slug together", async () => {
+        const church = await createChurchRow();
+        const { login, actor } = await instanceAdministrator();
+        await linkLogin(login, church, { churchAdministrator: true });
+
+        await expect(updateChurch(actor, church.id, { ...settings, slug: "iasd-both" })).resolves.toMatchObject({
+            ...settings,
+            slug: "iasd-both",
+        });
+    });
+
+    it("is forbidden to a linked login without the role and not found for a stranger", async () => {
+        const church = await createChurchRow();
+        const linked = await regularLogin();
+        await linkLogin(linked.login, church);
+        const stranger = await regularLogin();
+
+        await expect(updateChurch(linked.actor, church.id, settings)).rejects.toMatchObject({ status: 403 });
+        await expect(updateChurch(stranger.actor, church.id, settings)).rejects.toMatchObject({ status: 404, code: "CHURCH_NOT_FOUND" });
+    });
+
+    it("fails on a stale version and succeeds on the current one", async () => {
+        const { church, actor } = await administeredChurch();
+        const current = await getChurch(actor, church.id);
+
+        await expect(updateChurch(actor, church.id, settings, new Date(current.updatedAt.getTime() - 1000))).rejects.toMatchObject({
+            status: 412,
+        });
+        await expect(getChurch(actor, church.id)).resolves.toMatchObject({ name: church.name });
+        await expect(updateChurch(actor, church.id, settings, current.updatedAt)).resolves.toMatchObject(settings);
+    });
+
+    it("records the change in the audit log", async () => {
+        const church = await createChurchRow({ slug: "iasd-before" });
+        const { login, actor } = await instanceAdministrator();
+        await linkLogin(login, church, { churchAdministrator: true });
+
+        await updateChurch(actor, church.id, { name: "IASD Renamed", slug: "iasd-after" });
+
+        const entries = await listAuditLogs(actor, listAuditLogsQuery.parse({ action: "church.update" }));
+        expect(entries.data).toEqual([
+            expect.objectContaining({
+                action: "church.update",
+                entity: "church",
+                entityId: church.id,
+                user: expect.objectContaining({ id: actor.userId }),
+                metadata: { name: "IASD Renamed", slug: "iasd-after", previousSlug: "iasd-before" },
+            }),
+        ]);
     });
 });

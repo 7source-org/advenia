@@ -15,6 +15,16 @@ describe("resolveLocale", () => {
         expect(resolveLocale({ userLocale: null, acceptLanguage: "fr-FR", fallback: "pt-BR" })).toBe("pt-BR");
     });
 
+    it("uses the current Church's default language for a person without a preference", () => {
+        const sources = { cookieLocale: "en", acceptLanguage: "en-US", fallback } as const;
+        expect(resolveLocale({ userLocale: null, churchLocale: "pt-BR", ...sources })).toBe("pt-BR");
+        expect(resolveLocale({ userLocale: "es-419", churchLocale: "pt-BR", ...sources })).toBe("es-419");
+    });
+
+    it("falls back past an unsupported Church language", () => {
+        expect(resolveLocale({ userLocale: null, churchLocale: "fr", fallback: "pt-BR" })).toBe("pt-BR");
+    });
+
     it("ignores unsupported stored values", () => {
         expect(resolveLocale({ userLocale: "fr", cookieLocale: "xx", fallback })).toBe("en");
     });

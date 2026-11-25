@@ -1,6 +1,8 @@
+import { ChurchLanguageSync } from "@/components/church-language-sync";
 import { AppShell } from "@/components/layout/app-shell";
 import { myChurchesQuery } from "@/features/churches/schemas";
 import { listMyChurches } from "@/features/churches/service";
+import { isLocale } from "@/i18n/config";
 import { requireActor, requireSession } from "@/lib/auth";
 import { can, toRole } from "@/lib/auth/permissions";
 import { env } from "@/lib/env";
@@ -15,6 +17,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
     return (
         <AppShell appName={env.NEXT_PUBLIC_APP_NAME} user={shellUser} churches={churches} showChurchList={can(actor, "churches:manage")}>
+            <ChurchLanguageSync enabled={!isLocale(user.locale)} />
             {children}
         </AppShell>
     );

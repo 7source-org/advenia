@@ -6,13 +6,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { listChurchesQuery } from "@/features/churches/schemas";
 import { listChurches } from "@/features/churches/service";
-import { countryTimeZones, listCountries } from "@/i18n/countries";
+import { countryOptions } from "@/i18n/countries";
 import { TIME_ZONE_COOKIE, isTimeZone } from "@/i18n/time-zone";
 import { requireActor } from "@/lib/auth";
 import { can } from "@/lib/auth/permissions";
 import { env } from "@/lib/env";
 import { ChurchesTable } from "./churches-table";
-import { type CountryOption, CreateChurchDialog } from "./create-church-dialog";
+import { CreateChurchDialog } from "./create-church-dialog";
 
 export async function generateMetadata(): Promise<Metadata> {
     const t = await getTranslations("Churches");
@@ -34,11 +34,7 @@ export default async function ChurchesPage({ searchParams }: ChurchesPageProps) 
     // No Church at all (not just none matching a search): the page invites the first one
     const isEmpty = churches.pagination.total === 0 && !query.search;
 
-    const regionNames = new Intl.DisplayNames([locale], { type: "region" });
-    const collator = new Intl.Collator(locale);
-    const countries: CountryOption[] = listCountries()
-        .map((code) => ({ code, name: regionNames.of(code) ?? code, timeZones: [...countryTimeZones(code)] }))
-        .sort((a, b) => collator.compare(a.name, b.name));
+    const countries = countryOptions(locale);
     const countryNames = Object.fromEntries(countries.map(({ code, name }) => [code, name]));
     const detected = (await cookies()).get(TIME_ZONE_COOKIE)?.value;
 

@@ -2,7 +2,7 @@ import { getSessionCookie } from "better-auth/cookies";
 import { type NextRequest, NextResponse } from "next/server";
 import { corsHeaders } from "@/lib/api/cors";
 import { apiDocsEnabled, env } from "@/lib/env";
-import { REQUEST_ID_HEADER } from "@/lib/request-id";
+import { REQUEST_ID_HEADER, REQUEST_PATH_HEADER } from "@/lib/request-id";
 import { contentSecurityPolicy } from "@/lib/security/csp";
 
 // Pages reachable without signing in. APIs are not handled here: each route validates the session (apiHandler).
@@ -39,6 +39,8 @@ export function proxy(request: NextRequest) {
     const requestId = request.headers.get(REQUEST_ID_HEADER) ?? crypto.randomUUID();
     const requestHeaders = new Headers(request.headers);
     requestHeaders.set(REQUEST_ID_HEADER, requestId);
+    // Always overwritten: a client can't pick the Church whose language the page is rendered in
+    requestHeaders.set(REQUEST_PATH_HEADER, pathname);
 
     const response = NextResponse.next({ request: { headers: requestHeaders } });
     response.headers.set(REQUEST_ID_HEADER, requestId);

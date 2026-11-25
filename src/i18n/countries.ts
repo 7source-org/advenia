@@ -42,3 +42,15 @@ export function suggestTimeZone(country: string, browserTimeZone?: string | null
     if (browserTimeZone && zones.includes(browserTimeZone)) return browserTimeZone;
     return zones.length === 1 ? zones[0] : undefined;
 }
+
+/** A country as the Church forms offer it: its name in the reader's language and its time zones. */
+export type CountryOption = { code: string; name: string; timeZones: string[] };
+
+/** Every country, sorted by name in `locale`, with its time zones. */
+export function countryOptions(locale: string): CountryOption[] {
+    const regionNames = new Intl.DisplayNames([locale], { type: "region" });
+    const collator = new Intl.Collator(locale);
+    return listCountries()
+        .map((code) => ({ code, name: regionNames.of(code) ?? code, timeZones: [...countryTimeZones(code)] }))
+        .sort((a, b) => collator.compare(a.name, b.name));
+}

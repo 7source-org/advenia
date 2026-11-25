@@ -477,12 +477,30 @@
     },
     "ChurchHome": {
         "placeholder": "Esta é a página inicial da igreja. Os ministérios, as pessoas e as escalas vão aparecer aqui.",
-        "greeting": "Olá, {name}."
+        "greeting": "Olá, {name}.",
+        "settings": "Configurações da Igreja"
     },
     "ChurchSwitcher": {
         "noChurch": "Escolha uma igreja",
         "yourChurches": "Suas igrejas",
         "allChurches": "Todas as igrejas",
         "label": "Trocar de igreja: {name}"
+    },
+    "ChurchSettings": {
+        "metaTitle": "Configurações da Igreja",
+        "title": "Configurações da Igreja",
+        "description": "Como {name} se chama e os padrões que as pessoas dela recebem.",
+        "settingsTitle": "Configurações",
+        "readOnly": "Só os administradores desta Igreja podem alterar estas configurações.",
+        "save": "Salvar configurações",
+        "saving": "Salvando...",
+        "saved": "Configurações salvas",
+        "slugTitle": "Endereço",
+        "slugDescription": "Só administradores da instância alteram o endereço de uma Igreja.",
+        "slugWarning": "Links e favoritos do endereço atual deixam de funcionar: eles não são redirecionados para o novo.",
+        "changeSlug": "Alterar endereço",
+        "slugConfirmTitle": "Alterar o endereço para {url}?",
+        "slugConfirmDescription": "Todo link para {url} deixa de funcionar. As pessoas da Igreja vão precisar do novo endereço.",
+        "slugChanged": "Endereço alterado para {url}"
     }
 }
