@@ -20,7 +20,6 @@ type ChurchSettingsFieldsProps<T extends FieldValues & Omit<ChurchSettingsInput,
     detectedTimeZone: string | null;
     /** Prefix of the inputs' ids (unique on the page) */
     idPrefix: string;
-    disabled?: boolean;
 };
 
 /**
@@ -32,7 +31,6 @@ export function ChurchSettingsFields<T extends FieldValues & Omit<ChurchSettings
     countries,
     detectedTimeZone,
     idPrefix,
-    disabled = false,
 }: ChurchSettingsFieldsProps<T>) {
     const t = useTranslations("Churches");
     // The form's own type is wider than these three fields: their paths are fixed by the constraint on T
@@ -57,14 +55,13 @@ export function ChurchSettingsFields<T extends FieldValues & Omit<ChurchSettings
                 name={countryPath}
                 control={form.control}
                 render={({ field, fieldState }) => (
-                    <Field data-invalid={fieldState.invalid} data-disabled={disabled}>
+                    <Field data-invalid={fieldState.invalid}>
                         <FieldLabel htmlFor={`${idPrefix}-country`}>{t("country")}</FieldLabel>
                         <Combobox
                             items={countries.map(({ code }) => code)}
                             value={(field.value as string) || null}
                             onValueChange={(value) => chooseCountry(value ?? null)}
-                            itemToStringLabel={(code: string) => countryByCode.get(code)?.name ?? code}
-                            disabled={disabled}>
+                            itemToStringLabel={(code: string) => countryByCode.get(code)?.name ?? code}>
                             <ComboboxInput
                                 id={`${idPrefix}-country`}
                                 placeholder={t("countryPlaceholder")}
@@ -90,14 +87,14 @@ export function ChurchSettingsFields<T extends FieldValues & Omit<ChurchSettings
                 name={timeZonePath}
                 control={form.control}
                 render={({ field, fieldState }) => (
-                    <Field data-invalid={fieldState.invalid} data-disabled={disabled}>
+                    <Field data-invalid={fieldState.invalid}>
                         <FieldLabel htmlFor={`${idPrefix}-time-zone`}>{t("timeZone")}</FieldLabel>
                         <Combobox
                             items={timeZones}
                             value={(field.value as string) || null}
                             onValueChange={(value) => field.onChange(value ?? "")}
                             itemToStringLabel={formatZone}
-                            disabled={disabled || timeZones.length === 0}>
+                            disabled={timeZones.length === 0}>
                             <ComboboxInput
                                 id={`${idPrefix}-time-zone`}
                                 placeholder={t("timeZonePlaceholder")}
@@ -123,9 +120,9 @@ export function ChurchSettingsFields<T extends FieldValues & Omit<ChurchSettings
                 name={languagePath}
                 control={form.control}
                 render={({ field }) => (
-                    <Field data-disabled={disabled}>
+                    <Field>
                         <FieldLabel htmlFor={`${idPrefix}-language`}>{t("defaultLanguage")}</FieldLabel>
-                        <Select items={localeNames} value={field.value} onValueChange={field.onChange} disabled={disabled}>
+                        <Select items={localeNames} value={field.value} onValueChange={field.onChange}>
                             <SelectTrigger id={`${idPrefix}-language`} className="w-full">
                                 <SelectValue />
                             </SelectTrigger>

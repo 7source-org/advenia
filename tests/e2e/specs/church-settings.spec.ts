@@ -42,8 +42,9 @@ test.describe("Church settings (UI)", () => {
         await page.getByRole("option", { name: "Português (Brasil)" }).click();
         await page.getByRole("button", { name: "Save settings" }).click();
 
-        // The person never chose a language: the Church's pages now speak its new default
-        await expect(page.getByRole("heading", { name: "Configurações da igreja", level: 1 })).toBeVisible();
+        // The person never chose a language: the Church's pages now speak its new default. (The save re-renders every
+        // page of the layout: under a full parallel run on the dev server it can outlast the default 15 s.)
+        await expect(page.getByRole("heading", { name: "Configurações da igreja", level: 1 })).toBeVisible({ timeout: 45_000 });
         await expect(page.getByLabel("Nome", { exact: true })).toHaveValue(`Igreja Central ${id}`);
         await page.reload();
         await expect(page.getByRole("combobox", { name: "Fuso horário" })).toHaveValue("America/Sao Paulo");
@@ -68,7 +69,8 @@ test.describe("Church settings (UI)", () => {
         await page.goto(`/${church.slug}/settings`);
         // Not this Church's administrator: the settings are read-only for them
         await expect(page.getByText("Only this Church's administrators can change these settings.")).toBeVisible();
-        await expect(page.getByLabel("Name", { exact: true })).toBeDisabled();
+        await expect(page.getByLabel("Name", { exact: true })).toHaveCount(0);
+        await expect(page.getByText("Africa/Nairobi")).toBeVisible();
         await expect(page.getByRole("button", { name: "Save settings" })).toHaveCount(0);
         await expect(page.getByText(/stop working: they are not redirected/)).toBeVisible();
 
@@ -82,7 +84,7 @@ test.describe("Church settings (UI)", () => {
         await expect(dialog).toContainText(`/${church.slug} stops working`);
         await dialog.getByRole("button", { name: "Change address" }).click();
 
-        await expect(page).toHaveURL(`/moved-${id}/settings`);
+        await expect(page).toHaveURL(`/moved-${id}/settings`, { timeout: 45_000 });
         await expect(page.getByLabel("Address")).toHaveValue(`moved-${id}`);
         expect((await page.goto(`/${church.slug}`))?.status()).toBe(404);
     });

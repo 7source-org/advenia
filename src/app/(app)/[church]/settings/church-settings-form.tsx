@@ -11,6 +11,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { type ChurchSettingsInput, churchSettingsSchema } from "@/features/churches/schemas";
+import { localeNames } from "@/i18n/config";
 import type { CountryOption } from "@/i18n/countries";
 import { ChurchSettingsFields } from "../../churches/church-settings-fields";
 import { updateChurchSettingsAction } from "./actions";
@@ -31,6 +32,42 @@ type ChurchSettingsFormProps = {
 };
 
 export function ChurchSettingsForm({ church, countries, detectedTimeZone, canEdit }: ChurchSettingsFormProps) {
+    // Read-only, the settings are text: a disabled form would only be harder to read
+    if (!canEdit) return <ChurchSettingsSummary church={church} countries={countries} />;
+    return <EditableChurchSettings church={church} countries={countries} detectedTimeZone={detectedTimeZone} />;
+}
+
+function ChurchSettingsSummary({ church, countries }: Pick<ChurchSettingsFormProps, "church" | "countries">) {
+    const t = useTranslations("ChurchSettings");
+    const tChurches = useTranslations("Churches");
+    const rows = [
+        [tChurches("name"), church.name],
+        [tChurches("country"), countries.find((country) => country.code === church.country)?.name ?? church.country],
+        [tChurches("timeZone"), church.timeZone.replaceAll("_", " ")],
+        [tChurches("defaultLanguage"), localeNames[church.defaultLanguage]],
+    ];
+
+    return (
+        <Card className="max-w-xl">
+            <CardHeader>
+                <CardTitle>{t("settingsTitle")}</CardTitle>
+                <CardDescription>{t("readOnly")}</CardDescription>
+            </CardHeader>
+            <CardContent>
+                <dl className="grid gap-4 sm:grid-cols-[auto_1fr] sm:gap-x-6">
+                    {rows.map(([term, value]) => (
+                        <div key={term} className="contents">
+                            <dt className="text-muted-foreground text-sm">{term}</dt>
+                            <dd className="text-sm font-medium">{value}</dd>
+                        </div>
+                    ))}
+                </dl>
+            </CardContent>
+        </Card>
+    );
+}
+
+function EditableChurchSettings({ church, countries, detectedTimeZone }: Omit<ChurchSettingsFormProps, "canEdit">) {
     const t = useTranslations("ChurchSettings");
     const tChurches = useTranslations("Churches");
     const tValidation = useTranslations("Validation");
@@ -39,7 +76,6 @@ export function ChurchSettingsForm({ church, countries, detectedTimeZone, canEdi
     const form = useForm<ChurchSettingsInput>({
         resolver: zodResolver(schema),
         defaultValues: { name: church.name, country: church.country, timeZone: church.timeZone, defaultLanguage: church.defaultLanguage },
-        disabled: !canEdit,
     });
 
     async function onSubmit(values: ChurchSettingsInput) {
@@ -62,7 +98,6 @@ export function ChurchSettingsForm({ church, countries, detectedTimeZone, canEdi
             <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="flex flex-col gap-6">
                 <CardHeader>
                     <CardTitle>{t("settingsTitle")}</CardTitle>
-                    {!canEdit && <CardDescription>{t("readOnly")}</CardDescription>}
                 </CardHeader>
                 <CardContent>
                     <FieldGroup>
@@ -70,7 +105,7 @@ export function ChurchSettingsForm({ church, countries, detectedTimeZone, canEdi
                             name="name"
                             control={form.control}
                             render={({ field, fieldState }) => (
-                                <Field data-invalid={fieldState.invalid} data-disabled={!canEdit}>
+                                <Field data-invalid={fieldState.invalid}>
                                     <FieldLabel htmlFor="church-settings-name">{tChurches("name")}</FieldLabel>
                                     <Input {...field} id="church-settings-name" autoComplete="off" aria-invalid={fieldState.invalid} />
                                     {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
@@ -82,17 +117,14 @@ export function ChurchSettingsForm({ church, countries, detectedTimeZone, canEdi
                             countries={countries}
                             detectedTimeZone={detectedTimeZone}
                             idPrefix="church-settings"
-                            disabled={!canEdit}
                         />
                     </FieldGroup>
                 </CardContent>
-                {canEdit && (
-                    <CardFooter>
-                        <Button type="submit" disabled={form.formState.isSubmitting}>
-                            {form.formState.isSubmitting ? t("saving") : t("save")}
-                        </Button>
-                    </CardFooter>
-                )}
+                <CardFooter>
+                    <Button type="submit" disabled={form.formState.isSubmitting}>
+                        {form.formState.isSubmitting ? t("saving") : t("save")}
+                    </Button>
+                </CardFooter>
             </form>
         </Card>
     );
