@@ -53,6 +53,7 @@ npm run setup               # first time: .env, docker compose (Postgres, S3, Ma
 docker compose up -d        # local Postgres + SeaweedFS (S3) + Mailpit (e-mail, http://localhost:8025)
 npm run dev                 # http://localhost:3000 — API docs at /api-docs
 npm run check               # lint (code + Markdown) + typecheck + prettier + unit/architecture tests
+npm run test:db             # service tests against a Postgres test database (needs docker compose)
 npm run test:e2e            # Playwright (needs docker compose)
 npm run db:migrate -- --name <description>
 npm run db:seed
@@ -81,8 +82,8 @@ can follow the same steps from each `SKILL.md`.
 
 - Plan: `/grill-with-docs` → `/to-spec` → `/to-tickets` in one context window; `/wayfinder` when the effort is too big
   for one session. Build: `/implement` one ticket per fresh session. After a session that went wrong: `/retro`.
-- Before finishing any task: `npm run check`; for features, also `npm run test:e2e`. The reviewer checks
-  [`CODING_STANDARDS.md`](CODING_STANDARDS.md).
+- Before finishing any task: `npm run check`; when services changed, also `npm run test:db`; for features, also
+  `npm run test:e2e`. The reviewer checks [`CODING_STANDARDS.md`](CODING_STANDARDS.md).
   GitHub Actions (`.github/workflows/ci.yml`) runs the same gates on every PR — keep them runnable in a clean clone.
 - Formatting is automatic on pre-commit (and after each edit in Claude Code). LF + 4 spaces (2 in YAML and
   `*.prisma`).

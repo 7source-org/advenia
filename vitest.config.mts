@@ -1,4 +1,26 @@
+import { existsSync, readFileSync } from "node:fs";
+import { parseEnv } from "node:util";
 import { defineConfig } from "vitest/config";
+
+// Two projects:
+//   unit → `npm test`: pure units and components, no infrastructure (part of `npm run check`)
+//   db   → `npm run test:db`: service tests (`*.db.test.ts`) against a real Postgres test database
+//          (`docker compose up -d`); every test starts from empty tables (src/test/db/setup.ts)
+
+// The test database derives from the development DATABASE_URL in .env (fresh clones and CI have none: the environment
+// or the local default). Only read here, not loaded, so the unit tests never see the .env values.
+const dotenv = existsSync(".env") ? parseEnv(readFileSync(".env", "utf8")) : {};
+
+/** TEST_DATABASE_URL, or DATABASE_URL with `_test` appended to the database name — never the development database
+ * itself, since every test empties it. */
+function testDatabaseUrl(source: Record<string, string | undefined>) {
+    if (source.TEST_DATABASE_URL) return source.TEST_DATABASE_URL;
+    const url = new URL(source.DATABASE_URL || "postgresql://postgres:postgres@localhost:5432/app");
+    url.pathname = `${url.pathname.replace(/^\//, "") || "app"}_test`;
+    return url.toString();
+}
+
+const DB_TESTS = "src/**/*.db.test.{ts,tsx}";
 
 export default defineConfig({
     // Vite 8 resolves the tsconfig aliases (@/*) and transforms JSX natively (oxc),
@@ -7,12 +29,55 @@ export default defineConfig({
         tsconfigPaths: true,
     },
     test: {
-        environment: "jsdom",
-        // Modules importing @/lib/env don't require a complete .env in tests (parseEnv is tested separately)
-        env: { SKIP_ENV_VALIDATION: "1" },
-        setupFiles: ["./vitest.setup.ts"],
-        // E2E tests belong to Playwright (npm run test:e2e)
-        include: ["src/**/*.test.{ts,tsx}"],
+        projects: [
+            {
+                extends: true,
+                test: {
+                    name: "unit",
+                    environment: "jsdom",
+                    // Modules importing @/lib/env don't require a complete .env in tests (parseEnv is tested separately)
+                    env: { SKIP_ENV_VALIDATION: "1" },
+                    setupFiles: ["./vitest.setup.ts"],
+                    // E2E tests belong to Playwright (npm run test:e2e)
+                    include: ["src/**/*.test.{ts,tsx}"],
+                    exclude: [DB_TESTS],
+                },
+            },
+            {
+                extends: true,
+                test: {
+                    name: "db",
+                    environment: "node",
+                    include: [DB_TESTS],
+                    globalSetup: ["./src/test/db/global-setup.ts"],
+                    setupFiles: ["./src/test/db/setup.ts"],
+                    // One shared database, emptied before each test: files run one at a time
+                    fileParallelism: false,
+                    testTimeout: 15_000,
+                    hookTimeout: 30_000,
+                    // Full env validation, with test-only values (never the development database)
+                    env: {
+                        NODE_ENV: "test",
+                        DATABASE_URL: testDatabaseUrl({ ...dotenv, ...process.env }),
+                        DATABASE_POOL_MAX: "5",
+                        NEXT_PUBLIC_APP_URL: "http://localhost:3000",
+                        NEXT_PUBLIC_APP_NAME: "Advenia",
+                        BETTER_AUTH_URL: "http://localhost:3000",
+                        BETTER_AUTH_SECRET: "service-tests-secret-not-for-real-use-0000",
+                        AUTH_SIGN_UP_ENABLED: "false",
+                        AUTH_ADMIN_EMAILS: "",
+                        STORAGE_S3_BUCKET: "test",
+                        STORAGE_S3_ACCESS_KEY_ID: "test",
+                        STORAGE_S3_SECRET_ACCESS_KEY: "test",
+                        SMTP_HOST: "",
+                        JOBS_WORKER_ENABLED: "false",
+                        RATE_LIMIT_ENABLED: "true",
+                        LOG_LEVEL: "fatal",
+                        OTEL_EXPORTER_OTLP_ENDPOINT: "",
+                    },
+                },
+            },
+        ],
         coverage: {
             provider: "v8",
             include: ["src/**/*.{ts,tsx}"],

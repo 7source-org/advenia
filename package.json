@@ -29,8 +29,9 @@
         "lint:md:fix": "markdownlint-cli2 --fix \"**/*.md\"",
         "format": "prettier --write .",
         "format:check": "prettier --check .",
-        "test": "vitest run --coverage",
-        "test:watch": "vitest",
+        "test": "vitest run --project unit --coverage",
+        "test:watch": "vitest --project unit",
+        "test:db": "vitest run --project db",
         "test:e2e": "playwright test",
         "prepare": "husky",
         "postinstall": "prisma generate",
@@ -52,6 +53,7 @@
             "prettier --write"
         ],
         "*.md": [
+            "prettier --write",
             "markdownlint-cli2 --fix"
         ]
     },

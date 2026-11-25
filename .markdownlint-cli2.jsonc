@@ -11,6 +11,8 @@
         "MD033": false,
         // the first line isn't always an H1: AGENTS.md starts with the block next dev writes, and partial templates
         "MD041": false,
+        // spaces after list markers are Prettier's: it aligns the items of lists with 10 or more ("1.  " / "10. ")
+        "MD030": false,
     },
     "ignores": [
         "node_modules/**",

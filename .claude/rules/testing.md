@@ -9,6 +9,12 @@ paths:
 
 - Unit (Vitest) next to the code: `file.test.ts(x)`, explicit imports from `vitest`. Components with translations:
   `renderWithIntl` from `@/test/render`. Mock `next/navigation` and `@/lib/auth/client` as in `sign-in-form.test.tsx`.
+- Service tests (Vitest, `npm run test:db`): `service.db.test.ts` next to the service, calling its exported functions
+  against a real Postgres test database (`TEST_DATABASE_URL`, default: `DATABASE_URL`'s database + `_test`, created
+  and migrated by `src/test/db/global-setup.ts`). Every test starts from empty tables; build only the rows the rule
+  needs with the factories of `src/test/db/factories.ts` (logins, actors) and add new ones there. Assert on returned
+  values, `ApiError` `status`/`code` and state read back through the service; `queuedJobs("email.send")` shows the
+  e-mails and jobs a service enqueued. Never mock the database or Prisma.
 - Architecture rules: `src/test/architecture.test.ts` — if it fails, fix the code (or change the rule with it).
 - Test-first (`tdd` skill): the seam for business rules is the feature's service function, tested through its exported
   interface with expected values taken from the spec. E2E tests (UI and API) come after the behaviour works, as
@@ -26,7 +32,7 @@ paths:
       `storageState: { cookies: [], origins: [] }` to call the API as another system;
     - unique data (`Date.now()`), exact matchers when names overlap (`{ exact: true }`).
     - two-factor codes: `totp(secret)` (`tests/e2e/setup/totp.ts`) plays the authenticator app.
-- Before finishing: `npm run check` and `npm run test:e2e` (needs `docker compose up -d`). Playwright starts the dev
-  server with the test settings of `tests/e2e/server.env` (rate limits off, local webhooks, CORS, API docs): stop your
-  own `npm run dev` first, or it is reused without them. `E2E_BASE_URL=<url>` tests a running server instead (the CI
+- Before finishing: `npm run check`, `npm run test:db` and `npm run test:e2e` (the last two need
+  `docker compose up -d`). Playwright starts the dev server with the test settings of `tests/e2e/server.env` (rate
+  limits off, local webhooks, CORS, API docs): stop your own `npm run dev` first, or it is reused without them. `E2E_BASE_URL=<url>` tests a running server instead (the CI
   runs the production image with the same `server.env`).

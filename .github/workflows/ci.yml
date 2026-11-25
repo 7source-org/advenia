@@ -1,5 +1,6 @@
 # Continuous integration: the same gates a contributor runs locally, on every pull request and on main.
 #   check  → lint, typecheck, Prettier, markdown, unit and architecture tests
+#   db     → service tests (npm run test:db) against a Postgres service container
 #   e2e    → builds the production images and runs Playwright against the real container and the services of
 #            docker-compose.yml (Postgres, S3, Mailpit), then checks the graceful shutdown
 name: CI
@@ -49,6 +50,38 @@ jobs:
           path: coverage/
           retention-days: 7
           if-no-files-found: ignore
+
+  db:
+    name: Service tests on Postgres
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: app
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d app"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/app_test
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run test:db
 
   e2e:
     name: E2E on the production image

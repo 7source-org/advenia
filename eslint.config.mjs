@@ -113,7 +113,8 @@ const config = [
     // 11. Architecture and conventions — enforced here so they don't depend on anyone reading docs
     {
         files: ["src/**/*.{ts,tsx}"],
-        ignores: ["src/lib/env.ts", "src/components/ui/**"],
+        // global-setup runs in the Vitest process, outside the app: it hands the test DATABASE_URL to `prisma migrate`
+        ignores: ["src/lib/env.ts", "src/components/ui/**", "src/test/db/global-setup.ts"],
         rules: {
             // server logs go through getLogger() (JSON + requestId)
             "no-console": "error",
