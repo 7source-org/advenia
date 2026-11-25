@@ -34,8 +34,9 @@ The most important ones:
 ## Pull requests
 
 1. Branch from `main`; keep the PR focused on one change.
-2. Add or update tests: unit (Vitest, next to the code) and E2E (Playwright, `tests/e2e/specs/`) for UI and API.
-3. Run `npm run check` and `npm run test:e2e` (needs `docker compose up -d`). The CI runs the same checks on your PR
+2. Add or update tests: unit (Vitest, next to the code), service tests (`service.db.test.ts`, against Postgres) for
+   business rules, and E2E (Playwright, `tests/e2e/specs/`) for UI and API.
+3. Run `npm run check`, `npm run test:db` and `npm run test:e2e` (the last two need `docker compose up -d`). The CI runs the same checks on your PR
    (`.github/workflows/ci.yml`); when E2E fails there, download the `playwright` artifact of the run.
 4. Write the commit messages and PR description in English and explain **why**, not only what.
 5. Update docs when behavior changes: README, `docs/`, `.claude/rules/` or `CODING_STANDARDS.md`.

@@ -10,7 +10,8 @@ paths:
 # Server conventions
 
 - Environment variables: only through `env` from `@/lib/env` (lint forbids `process.env`). New variable → schema in
-  `src/lib/env.ts` + `.env.example` (+ `docker-compose.yml` if infra needs it).
+  `src/lib/env.ts` + `.env.example` (+ `docker-compose.yml` if infra needs it). Variables read only by tooling,
+  never by the app (`TEST_DATABASE_URL`, read by `vitest.config.mts`), go only into `.env.example`.
 - Logs: `const log = await getLogger()` (JSON + `requestId`). Never `console.*` (lint). Don't log expected client
   errors (4xx) as errors; never log secrets (the logger redacts `password`, `token`, auth headers).
 - Audit: `audit({ action: "entity.action", userId, entity, entityId, metadata })` inside services, for create/update/

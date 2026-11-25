@@ -8,6 +8,8 @@ export default async function setup(project: TestProject) {
     // The db project's env (vitest.config.mts) names the test database
     const url = new URL(String(project.config.env.DATABASE_URL));
     const name = decodeURIComponent(url.pathname.slice(1));
+    // Every test empties the tables: refuse anything that doesn't look like a throwaway database
+    if (!name.endsWith("_test")) throw new Error(`The service test database must end in "_test" (got "${name}")`);
 
     const server = new URL(url);
     server.pathname = "/postgres";

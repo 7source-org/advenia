@@ -32,7 +32,8 @@ paths:
       `storageState: { cookies: [], origins: [] }` to call the API as another system;
     - unique data (`Date.now()`), exact matchers when names overlap (`{ exact: true }`).
     - two-factor codes: `totp(secret)` (`tests/e2e/setup/totp.ts`) plays the authenticator app.
-- Before finishing: `npm run check`, `npm run test:db` and `npm run test:e2e` (the last two need
-  `docker compose up -d`). Playwright starts the dev server with the test settings of `tests/e2e/server.env` (rate
-  limits off, local webhooks, CORS, API docs): stop your own `npm run dev` first, or it is reused without them. `E2E_BASE_URL=<url>` tests a running server instead (the CI
-  runs the production image with the same `server.env`).
+- Before finishing: `npm run check`; when services changed, also `npm run test:db`; for features, also
+  `npm run test:e2e` (the last two need `docker compose up -d`). Playwright starts the dev server with the test
+  settings of `tests/e2e/server.env` (rate limits off, local webhooks, CORS, API docs): stop your own `npm run dev`
+  first, or it is reused without them. `E2E_BASE_URL=<url>` tests a running server instead (the CI runs the
+  production image with the same `server.env`).

@@ -9,20 +9,18 @@ import type { JobName, JobPayloads } from "@/lib/jobs/definitions";
 
 let sequence = 0;
 
-export type LoginOverrides = { name?: string; email?: string; role?: Role; active?: boolean; locale?: string };
+export type LoginOverrides = { name?: string; email?: string; role?: Role };
 
-/** A login (Better Auth user), active and verified unless told otherwise. */
-export async function createLogin({ name, email, role = "user", active = true, locale }: LoginOverrides = {}) {
+/** A login (Better Auth user), active and verified. */
+export async function createLogin({ name, email, role = "user" }: LoginOverrides = {}) {
     sequence += 1;
     return db.user.create({
         data: {
             id: randomUUID(),
-            name: name ?? `Person ${sequence}`,
-            email: (email ?? `person-${sequence}-${randomUUID().slice(0, 8)}@example.com`).toLowerCase(),
+            name: name ?? `Login ${sequence}`,
+            email: (email ?? `login-${sequence}-${randomUUID().slice(0, 8)}@example.com`).toLowerCase(),
             emailVerified: true,
             role,
-            banned: !active,
-            locale,
         },
     });
 }
