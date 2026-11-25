@@ -162,8 +162,8 @@ The project is built so an AI assistant keeps following the same reasoning on ev
 - **Enforcement** — lint rules and `src/test/architecture.test.ts` fail when a change breaks the architecture
   (database access outside services, undocumented API endpoints, hardcoded UI text, fixed colors, untranslated error
   codes...), so conventions don't depend on anyone reading docs.
-- **Skills** — spec-driven flow vendored from [mattpocock/skills](https://github.com/mattpocock/skills)
-  (`/grill-with-docs`, `/to-spec`, `/to-tickets`, `/implement`, `code-review`...); see `.claude/skills/README.md`.
+- **Skills** — every skill of [mattpocock/skills](https://github.com/mattpocock/skills), installed by `npx skills`
+  (`/grill-with-docs`, `/to-spec`, `/to-tickets`, `/implement`, `code-review`...); see `.agents/skills/README.md`.
   The reviewer checks `CODING_STANDARDS.md`.
 - **Hooks** — Prettier/ESLint after each file Claude edits (`.claude/settings.json`).
 - **MCP** (`.mcp.json`) — `next-devtools`, `playwright` and `shadcn`.

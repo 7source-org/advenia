@@ -10,5 +10,8 @@ node_modules
 AGENTS.md
 .next
 .vscode
-# Skills vendored from mattpocock/skills, kept byte-comparable with upstream (.claude/skills/README.md)
-.claude/skills/*/
+# Skills installed from mattpocock/skills by `npx skills`, kept byte-identical with upstream (.agents/skills/README.md)
+.agents/skills/*/
+.claude/skills/
+# Written by `npx skills` (.agents/skills/README.md): formatting it would show up as a change on every update
+skills-lock.json

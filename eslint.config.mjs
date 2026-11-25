@@ -23,7 +23,17 @@ const nextConfigWithoutTS = nextConfig.filter((c) => !Object.prototype.hasOwnPro
 const config = [
     // 1. Ignore generated folders
     {
-        ignores: ["**/node_modules/", "**/.next/", "**/out/", "coverage/", "playwright-report/", "tests/e2e/test-results/"],
+        // .agents/skills (linked from .claude/skills): installed by `npx skills`, byte-identical with upstream (.agents/skills/README.md)
+        ignores: [
+            "**/node_modules/",
+            "**/.next/",
+            "**/out/",
+            "coverage/",
+            "playwright-report/",
+            "tests/e2e/test-results/",
+            ".agents/skills/",
+            ".claude/skills/",
+        ],
     },
     // 2. Base ESLint recommended
     js.configs.recommended,

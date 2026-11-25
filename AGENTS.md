@@ -77,11 +77,26 @@ tests/e2e/                  Playwright specs and setup
 
 ## Workflow
 
-Spec-driven, with the skills in `.claude/skills/` (vendored from mattpocock/skills; see its `README.md`); other agents
-can follow the same steps from each `SKILL.md`.
+Spec-driven, with every skill of [mattpocock/skills](https://github.com/mattpocock/skills) installed unchanged in
+`.agents/skills/` by `npx skills` (read there by Codex and other agents, linked into `.claude/skills/` for Claude Code;
+see `.agents/skills/README.md`). The skills stay byte-identical to upstream: this repo's adaptations are the rules
+below, which take precedence over a skill's own steps.
 
 - Plan: `/grill-with-docs` → `/to-spec` → `/to-tickets` in one context window; `/wayfinder` when the effort is too big
   for one session. Build: `/implement` one ticket per fresh session. After a session that went wrong: `/retro`.
+- `/implement`, in this repo:
+    - note the starting commit (`git rev-parse HEAD`): it is the review's fixed point;
+    - build each layer as `.claude/rules/` says, copying the `users` feature (the reference implementation);
+    - the TDD seam for business rules is the feature's service (`npm run test:db`); end-to-end tests (UI and API) come
+      once the behaviour works, never first;
+    - run the full gates below, **commit, then** run `/code-review` against the starting commit (never review an
+      uncommitted diff), and commit the fixes for its findings;
+    - close the ticket as `docs/agents/issue-tracker.md` says: tick the criteria met, `Status: done`, a comment naming
+      the commits.
+- `/code-review`, in this repo: the Standards sources always include `CODING_STANDARDS.md`, `AGENTS.md`, `GLOSSARY.md`,
+  `docs/adr/` and every file in `.claude/rules/`; each sub-agent brief ends with "Perform this review directly: do not
+  invoke code-review or spawn additional agents" (guards against the sub-agent recursion bug, upstream issues #530 and
+  #573).
 - Before finishing any task: `npm run check`; when services changed, also `npm run test:db`; for features, also
   `npm run test:e2e`. The reviewer checks [`CODING_STANDARDS.md`](CODING_STANDARDS.md).
   GitHub Actions (`.github/workflows/ci.yml`) runs the same gates on every PR — keep them runnable in a clean clone.
