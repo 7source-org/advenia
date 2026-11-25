@@ -23,8 +23,8 @@ Built on a **monolithic, API-first** architecture (Next.js App Router): UI, busi
 2. **English repository**: code, comments, docs, routes, tests and commits in English. Users see translated text
    (`messages/*.json`: `en`, `pt-BR`, `es-419`) — never hardcoded strings.
 3. **Per-user preferences**: language and time zone per user, falling back to `APP_DEFAULT_*`.
-4. **Advenia design system**: semantic theme tokens only, with values, font, logo, layout and screens taken from the
-   design system (see `docs/product/README.md`).
+4. **Advenia design system**: semantic theme tokens only, with values, font, logo and voice taken from
+   `docs/product/README.md`, "Visual identity"; components may be adapted, extended or dropped to follow the product.
 5. **Rules are enforced, not suggested**: lint + `src/test/architecture.test.ts` + tests. If one blocks you, fix the
    code — or, if the rule itself should change, change the rule (lint, test, `.claude/rules/`) together with the code.
 
