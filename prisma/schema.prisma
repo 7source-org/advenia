@@ -59,6 +59,29 @@ model IdempotencyKey {
   @@map("idempotencyKey")
 }
 
+// ── Churches (src/features/churches) ─────────────────────────────────────────
+
+/// A local congregation: the unit whose data the Instance keeps apart from every other Church's (GLOSSARY.md).
+model Church {
+  id              String   @id @default(uuid(7))
+  name            String
+  /// In every Church-scoped UI path (`/<slug>`, ADR 0001): unique, never a reserved top-level segment
+  slug            String   @unique
+  /// IANA time zone of the Church's Services
+  timeZone        String
+  /// ISO 3166-1 alpha-2 — defaults and display only, never a rule (ADR 0003)
+  country         String
+  /// Locale used when a person has no language preference (en | pt-BR | es-419)
+  defaultLanguage String
+  /// false = deactivated by the Instance administrator: hidden from its people, data intact
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([name])
+  @@map("church")
+}
+
 // ── Uploads (src/features/uploads) ───────────────────────────────────────────
 
 /// A file uploaded through the application to the private bucket. An app attaches it to its own entity with

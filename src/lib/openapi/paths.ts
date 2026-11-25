@@ -1,6 +1,7 @@
 // Imports the contract (openapi.ts) of each route group. When creating a new route, add it here.
 import "@/app/api/health/openapi";
 import "@/app/api/v1/users/openapi";
+import "@/app/api/v1/churches/openapi";
 import "@/app/api/v1/me/preferences/openapi";
 import "@/app/api/v1/me/avatar/openapi";
 import "@/app/api/v1/webhooks/openapi";

@@ -3,6 +3,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import en from "../../messages/en.json";
+import { RESERVED_SLUGS } from "@/features/churches/slug";
 import { generateOpenApiDocument } from "@/lib/openapi";
 
 // Architecture rules that lint can't express. A failure here means the change diverged from the project's
@@ -85,5 +86,19 @@ describe("Server Actions", () => {
             const next = body.indexOf("export async function", 1);
             expect(body.slice(0, next === -1 ? undefined : next), `${name} must return runAction(...)`).toContain("runAction(");
         }
+    });
+});
+
+describe("Church-scoped URLs (ADR 0001)", () => {
+    /** First URL segments of every page and route: `src/app/<segment>`, looking through route groups `(name)`. */
+    const topLevelSegments = (dir: string): string[] =>
+        readdirSync(path.join(root, dir), { withFileTypes: true })
+            .filter((entry) => entry.isDirectory())
+            .flatMap((entry) => (/^\(.*\)$/.test(entry.name) ? topLevelSegments(path.join(dir, entry.name)) : [entry.name]));
+
+    it("no top-level page or route can be shadowed by a Church slug (RESERVED_SLUGS in src/features/churches/slug.ts)", () => {
+        const segments = topLevelSegments("src/app").filter((segment) => !/^\[.*\]$/.test(segment));
+        expect(segments.length).toBeGreaterThan(0);
+        expect(segments.filter((segment) => !RESERVED_SLUGS.has(segment))).toEqual([]);
     });
 });

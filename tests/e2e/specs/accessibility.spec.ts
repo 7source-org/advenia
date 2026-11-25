@@ -9,7 +9,7 @@ const scan = (page: Page) => new AxeBuilder({ page }).withTags(["wcag2a", "wcag2
 const summarize = (violations: Awaited<ReturnType<typeof scan>>["violations"]) =>
     violations.map(({ id, impact, nodes }) => `${impact} ${id}: ${nodes.map((node) => node.html).join(" | ")}`);
 
-const signedInPages = ["/", "/users", "/api-keys", "/webhooks", "/audit-log", "/settings"];
+const signedInPages = ["/", "/churches", "/users", "/api-keys", "/webhooks", "/audit-log", "/settings"];
 const signedOutPages = ["/sign-in", "/sign-up", "/forgot-password", "/reset-password?token=invalid", "/two-factor"];
 
 for (const colorScheme of ["light", "dark"] as const) {

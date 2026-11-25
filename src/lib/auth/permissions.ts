@@ -14,6 +14,8 @@ const permissions = {
     "users:manage": ["admin"],
     /** Read the audit log */
     "audit:read": ["admin"],
+    /** Instance administrator: list every Church, create, configure, deactivate and delete Churches */
+    "churches:manage": ["admin"],
     /** Manage outbound webhooks */
     "webhooks:manage": ["admin"],
 } satisfies Record<string, Role[]>;

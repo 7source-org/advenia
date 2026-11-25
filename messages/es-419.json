@@ -16,7 +16,13 @@
         "required": "Este campo es obligatorio",
         "maxLength": "Usa como máximo {max} caracteres",
         "urlInvalid": "Ingresa una URL válida (https://...)",
-        "eventsRequired": "Elige al menos un evento"
+        "eventsRequired": "Elige al menos un evento",
+        "churchNameRequired": "Ingresa el nombre de la iglesia",
+        "slugInvalid": "Usa de 3 a 63 letras minúsculas, números y guiones simples (ej.: iglesia-central)",
+        "slugReserved": "Esta dirección está reservada por el sistema, elige otra",
+        "countryRequired": "Elige el país",
+        "timeZoneRequired": "Elige la zona horaria",
+        "languageRequired": "Elige el idioma"
     },
     "Errors": {
         "title": "Algo salió mal",
@@ -58,7 +64,9 @@
             "SESSION_NOT_FOUND": "Sesión no encontrada",
             "UPLOAD_FAILED": "La carga falló. Inténtalo de nuevo.",
             "UPLOAD_NOT_FOUND": "Carga no encontrada",
-            "UPLOAD_NOT_CLAIMABLE": "No se puede usar este archivo — súbelo de nuevo"
+            "UPLOAD_NOT_CLAIMABLE": "No se puede usar este archivo — súbelo de nuevo",
+            "CHURCH_NOT_FOUND": "Iglesia no encontrada",
+            "CHURCH_SLUG_TAKEN": "Otra iglesia ya usa esta dirección, elige otra"
         }
     },
     "SignIn": {
@@ -105,7 +113,8 @@
         "users": "Usuarios",
         "apiKeys": "Claves de API",
         "webhooks": "Webhooks",
-        "auditLog": "Auditoría"
+        "auditLog": "Auditoría",
+        "churches": "Iglesias"
     },
     "UserMenu": {
         "label": "Menú del usuario",
@@ -425,5 +434,39 @@
         "uploading": "Subiendo... {percent}%",
         "progress": "Progreso de la carga",
         "failed": "La carga falló. Inténtalo de nuevo."
+    },
+    "Churches": {
+        "metaTitle": "Iglesias",
+        "title": "Iglesias",
+        "description": "Todas las iglesias que atiende esta instalación.",
+        "name": "Nombre",
+        "slug": "Dirección",
+        "country": "País",
+        "status": "Estado",
+        "createdAt": "Creada",
+        "active": "Activa",
+        "inactive": "Inactiva",
+        "search": "Buscar iglesias",
+        "searchPlaceholder": "Nombre o dirección",
+        "searchSubmit": "Buscar",
+        "noResults": "Ninguna iglesia coincide con esta búsqueda.",
+        "emptyTitle": "Aún no hay iglesias",
+        "emptyDescription": "Crea la primera iglesia para empezar a usar Advenia.",
+        "create": "Crear iglesia",
+        "createFirst": "Crear la primera iglesia",
+        "createDescription": "Puedes cambiar esta configuración después.",
+        "slugHint": "Las páginas de la iglesia estarán en {url}",
+        "countryPlaceholder": "Elige el país",
+        "noCountry": "No se encontró ningún país",
+        "timeZone": "Zona horaria",
+        "timeZonePlaceholder": "Elige la zona horaria",
+        "noTimeZone": "No se encontró ninguna zona horaria",
+        "defaultLanguage": "Idioma predeterminado",
+        "defaultLanguageHint": "Para quienes no han elegido un idioma.",
+        "creating": "Creando...",
+        "created": "Iglesia {name} creada"
+    },
+    "ChurchHome": {
+        "placeholder": "Esta es la página de inicio de la iglesia. Aquí aparecerán sus ministerios, personas y escalas."
     }
 }

@@ -16,7 +16,13 @@
         "required": "This field is required",
         "maxLength": "Use at most {max} characters",
         "urlInvalid": "Enter a valid URL (https://...)",
-        "eventsRequired": "Choose at least one event"
+        "eventsRequired": "Choose at least one event",
+        "churchNameRequired": "Enter the Church's name",
+        "slugInvalid": "Use 3 to 63 lowercase letters, digits and single hyphens (e.g. central-church)",
+        "slugReserved": "This address is reserved by the app, choose another",
+        "countryRequired": "Choose the country",
+        "timeZoneRequired": "Choose the time zone",
+        "languageRequired": "Choose the language"
     },
     "Errors": {
         "title": "Something went wrong",
@@ -58,7 +64,9 @@
             "SESSION_NOT_FOUND": "Session not found",
             "UPLOAD_FAILED": "The upload failed. Try again.",
             "UPLOAD_NOT_FOUND": "Upload not found",
-            "UPLOAD_NOT_CLAIMABLE": "This file can't be used — upload it again"
+            "UPLOAD_NOT_CLAIMABLE": "This file can't be used — upload it again",
+            "CHURCH_NOT_FOUND": "Church not found",
+            "CHURCH_SLUG_TAKEN": "Another Church already uses this address, choose another"
         }
     },
     "SignIn": {
@@ -105,7 +113,8 @@
         "users": "Users",
         "apiKeys": "API keys",
         "webhooks": "Webhooks",
-        "auditLog": "Audit log"
+        "auditLog": "Audit log",
+        "churches": "Churches"
     },
     "UserMenu": {
         "label": "User menu",
@@ -425,5 +434,39 @@
         "uploading": "Uploading... {percent}%",
         "progress": "Upload progress",
         "failed": "The upload failed. Try again."
+    },
+    "Churches": {
+        "metaTitle": "Churches",
+        "title": "Churches",
+        "description": "Every Church this installation serves.",
+        "name": "Name",
+        "slug": "Address",
+        "country": "Country",
+        "status": "Status",
+        "createdAt": "Created",
+        "active": "Active",
+        "inactive": "Inactive",
+        "search": "Search Churches",
+        "searchPlaceholder": "Name or address",
+        "searchSubmit": "Search",
+        "noResults": "No Church matches this search.",
+        "emptyTitle": "No Church yet",
+        "emptyDescription": "Create the first Church to start using Advenia.",
+        "create": "Create Church",
+        "createFirst": "Create the first Church",
+        "createDescription": "You can change these settings later.",
+        "slugHint": "The Church's pages will live at {url}",
+        "countryPlaceholder": "Choose the country",
+        "noCountry": "No country found",
+        "timeZone": "Time zone",
+        "timeZonePlaceholder": "Choose the time zone",
+        "noTimeZone": "No time zone found",
+        "defaultLanguage": "Default language",
+        "defaultLanguageHint": "For people who haven't chosen a language.",
+        "creating": "Creating...",
+        "created": "Church {name} created"
+    },
+    "ChurchHome": {
+        "placeholder": "This is the Church's home. Its ministries, people and schedules will show up here."
     }
 }
