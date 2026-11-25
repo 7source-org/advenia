@@ -1,7 +1,7 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { CHURCH } from "../setup/accounts";
 import { waitForEmail } from "../setup/mailpit";
-import { newUserContext } from "../setup/users";
+import { newUserContext, signedInContext } from "../setup/users";
 
 const unique = () => `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
 const signedOut = { storageState: { cookies: [], origins: [] } };
@@ -109,6 +109,70 @@ test.describe("Landing", () => {
         await expect(page.getByRole("heading", { name: "You're not in a Church yet", level: 1 })).toBeVisible();
         await expect(page.getByText(`Ask them to use this e-mail: ${user.email}`)).toBeVisible();
         await context.close();
+    });
+});
+
+test.describe("Church switcher and last-used Church", () => {
+    test("a login with several Churches switches between them and lands on the last one opened", async ({ request, browser, baseURL }) => {
+        const { context, user } = await newUserContext(browser, baseURL!);
+        const id = unique();
+        const first = await (
+            await request.post("/api/v1/churches", { data: { ...kenyaChurch(`a${id}`, user.email), name: `A ${id}` } })
+        ).json();
+        const second = await (
+            await request.post("/api/v1/churches", { data: { ...kenyaChurch(`b${id}`, user.email), name: `B ${id}` } })
+        ).json();
+
+        // Nothing opened yet: the first Church by name
+        const page = await context.newPage();
+        await page.goto("/");
+        await expect(page).toHaveURL(`/${first.slug}`);
+
+        const switcher = page.getByRole("button", { name: "Switch Church" });
+        await expect(switcher).toContainText(first.name);
+        await switcher.click();
+        await expect(page.getByRole("menuitem", { name: first.name })).toBeVisible();
+        await expect(page.getByRole("menuitem", { name: "All Churches" })).toHaveCount(0);
+        await page.getByRole("menuitem", { name: second.name }).click();
+        await expect(page).toHaveURL(`/${second.slug}`);
+        await expect(page.getByRole("heading", { name: second.name, level: 1 })).toBeVisible();
+        await expect(switcher).toContainText(second.name);
+
+        // Another device signs in and lands where they left off
+        const elsewhere = await signedInContext(browser, baseURL!, user);
+        const other = await elsewhere.newPage();
+        await other.goto("/");
+        await expect(other).toHaveURL(`/${second.slug}`);
+        const own = await (await elsewhere.request.get("/api/v1/me/churches")).json();
+        expect(own.data.find((church: { slug: string }) => church.slug === second.slug).lastUsedAt).toEqual(expect.any(String));
+
+        // Two tabs stay on two Churches (nothing is kept in the session)
+        await other.goto(`/${first.slug}`);
+        await expect(other.getByRole("heading", { name: first.name, level: 1 })).toBeVisible();
+        await page.reload();
+        await expect(page.getByRole("heading", { name: second.name, level: 1 })).toBeVisible();
+
+        await context.close();
+        await elsewhere.close();
+    });
+
+    test("a login with a single Church sees no switcher", async ({ request, browser, baseURL }) => {
+        const { context, user } = await newUserContext(browser, baseURL!);
+        const church = await (await request.post("/api/v1/churches", { data: kenyaChurch(unique(), user.email) })).json();
+
+        const page = await context.newPage();
+        await page.goto("/");
+        await expect(page.getByRole("heading", { name: church.name, level: 1 })).toBeVisible();
+        await expect(page.getByRole("button", { name: "Switch Church" })).toHaveCount(0);
+        await context.close();
+    });
+
+    test("an Instance administrator's switcher leads to the Church list", async ({ page }) => {
+        await page.goto(`/${CHURCH.slug}`);
+        await page.getByRole("button", { name: "Switch Church" }).click();
+        await expect(page.getByRole("menuitem", { name: CHURCH.name })).toBeVisible();
+        await page.getByRole("menuitem", { name: "All Churches" }).click();
+        await expect(page).toHaveURL("/churches");
     });
 });
 

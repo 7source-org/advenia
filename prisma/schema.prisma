@@ -93,8 +93,10 @@ model Link {
   church              Church   @relation(fields: [churchId], references: [id], onDelete: Cascade)
   /// false = deactivated in this Church: the login loses access to it only, and holds no role there
   active              Boolean  @default(true)
-  churchAdministrator Boolean  @default(false)
-  createdAt           DateTime @default(now())
+  churchAdministrator Boolean   @default(false)
+  /// Last time the login opened this Church: it lands on the most recent one after signing in
+  lastUsedAt          DateTime?
+  createdAt           DateTime  @default(now())
   updatedAt           DateTime @updatedAt
 
   @@unique([userId, churchId])

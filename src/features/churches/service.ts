@@ -124,16 +124,49 @@ export async function listMyChurches(actor: Actor, query: MyChurchesQuery): Prom
     const [rows, total] = await Promise.all([
         db.church.findMany({
             where,
-            select: { ...churchSelect, links: { where: activeLinkOf(actor), select: { churchAdministrator: true } } },
+            select: { ...churchSelect, links: { where: activeLinkOf(actor), select: { churchAdministrator: true, lastUsedAt: true } } },
             orderBy: toPrismaOrderBy(query.sort),
             ...toPrismaPage(query),
         }),
         db.church.count({ where }),
     ]);
     return {
-        data: rows.map(({ links, ...row }) => ({ ...toChurch(row), churchAdministrator: links[0]?.churchAdministrator ?? false })),
+        data: rows.map(({ links: [link], ...row }) => ({
+            ...toChurch(row),
+            churchAdministrator: link?.churchAdministrator ?? false,
+            lastUsedAt: link?.lastUsedAt ?? null,
+        })),
         pagination: { page: query.page, pageSize: query.pageSize, total },
     };
+}
+
+// ── Last-used Church ─────────────────────────────────────────────────────────
+
+/** Opening a Church more often than this doesn't rewrite its Link (pages are opened far more often than this matters) */
+const LAST_USED_RESOLUTION_MS = 60_000;
+
+/** Records that the actor opened this Church (only through their own Link: an Instance administrator's visit isn't one). */
+export async function markChurchUsed(context: ChurchContext): Promise<void> {
+    if (!context.link) return;
+    const now = new Date();
+    await db.link.updateMany({
+        where: {
+            ...activeLinkOf(context.actor),
+            churchId: context.church.id,
+            OR: [{ lastUsedAt: null }, { lastUsedAt: { lt: new Date(now.getTime() - LAST_USED_RESOLUTION_MS) } }],
+        },
+        data: { lastUsedAt: now },
+    });
+}
+
+/** Where the actor lands after signing in: their last-used reachable Church, else their first by name (null: none). */
+export async function landingChurch(actor: Actor): Promise<Church | null> {
+    const link = await db.link.findFirst({
+        where: { ...activeLinkOf(actor), church: { active: true } },
+        orderBy: [{ lastUsedAt: { sort: "desc", nulls: "last" } }, { church: { name: "asc" } }],
+        select: { church: { select: churchSelect } },
+    });
+    return link ? toChurch(link.church) : null;
 }
 
 // ── Creation ─────────────────────────────────────────────────────────────────

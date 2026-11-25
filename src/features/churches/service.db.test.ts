@@ -4,9 +4,10 @@ import { listAuditLogs } from "@/features/audit/service";
 import { listUsersQuery } from "@/features/users/schemas";
 import { listUsers } from "@/features/users/service";
 import { can } from "@/lib/auth/permissions";
+import { db } from "@/lib/db";
 import { actorFor, createChurchRow, createLogin, instanceAdministrator, linkLogin, queuedJobs, regularLogin } from "@/test/db/factories";
 import { type CreateChurchInput, listChurchesQuery, myChurchesQuery } from "./schemas";
-import { createChurch, getChurch, listChurches, listMyChurches, resolveChurchContext } from "./service";
+import { createChurch, getChurch, landingChurch, listChurches, listMyChurches, markChurchUsed, resolveChurchContext } from "./service";
 
 const central: CreateChurchInput = {
     name: "IASD Central",
@@ -308,5 +309,67 @@ describe("Churches of a login", () => {
 
         const [listed] = (await listChurches(actor, listChurchesQuery.parse({}))).data;
         expect(listed?.administratorCount).toBe(1);
+    });
+});
+
+describe("last-used Church", () => {
+    const openChurch = async (actor: Parameters<typeof resolveChurchContext>[0], church: { id: string }) =>
+        markChurchUsed(await resolveChurchContext(actor, { id: church.id }));
+
+    it("lands a login with no Church nowhere", async () => {
+        const { actor } = await regularLogin();
+        await expect(landingChurch(actor)).resolves.toBeNull();
+    });
+
+    it("lands on the first Church by name until one is opened", async () => {
+        const { login, actor } = await regularLogin();
+        await linkLogin(login, await createChurchRow({ name: "Vila Nova" }));
+        await linkLogin(login, await createChurchRow({ name: "Central" }));
+
+        expect((await landingChurch(actor))?.name).toBe("Central");
+    });
+
+    it("lands on the Church opened last", async () => {
+        const { login, actor } = await regularLogin();
+        const central = await createChurchRow({ name: "Central" });
+        const vilaNova = await createChurchRow({ name: "Vila Nova" });
+        await linkLogin(login, central);
+        await linkLogin(login, vilaNova);
+
+        await openChurch(actor, vilaNova);
+        expect((await landingChurch(actor))?.name).toBe("Vila Nova");
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        await openChurch(actor, central);
+        expect((await landingChurch(actor))?.name).toBe("Central");
+
+        const own = await listMyChurches(actor, myChurchesQuery.parse({}));
+        const lastUsed = Object.fromEntries(own.data.map((church) => [church.name, church.lastUsedAt]));
+        expect(lastUsed.Central).toBeInstanceOf(Date);
+        expect(lastUsed.Central!.getTime()).toBeGreaterThan(lastUsed["Vila Nova"]!.getTime());
+    });
+
+    it.each([
+        ["its Link was deactivated", { linkActive: false, churchActive: true }],
+        ["the Church was deactivated", { linkActive: true, churchActive: false }],
+    ])("ignores the last-used Church once %s", async (_case, { linkActive, churchActive }) => {
+        const { login, actor } = await regularLogin();
+        const central = await createChurchRow({ name: "Central" });
+        const vilaNova = await createChurchRow({ name: "Vila Nova" });
+        await linkLogin(login, central);
+        const link = await linkLogin(login, vilaNova);
+        await openChurch(actor, vilaNova);
+
+        await db.link.update({ where: { id: link.id }, data: { active: linkActive } });
+        await db.church.update({ where: { id: vilaNova.id }, data: { active: churchActive } });
+
+        expect((await landingChurch(actor))?.name).toBe("Central");
+    });
+
+    it("records nothing when an Instance administrator opens a Church they aren't linked to", async () => {
+        const { actor } = await instanceAdministrator();
+        const church = await createChurchRow();
+
+        await openChurch(actor, church);
+        await expect(landingChurch(actor)).resolves.toBeNull();
     });
 });

@@ -478,5 +478,11 @@
     "ChurchHome": {
         "placeholder": "This is the Church's home. Its ministries, people and schedules will show up here.",
         "greeting": "Hello, {name}."
+    },
+    "ChurchSwitcher": {
+        "noChurch": "Choose a Church",
+        "yourChurches": "Your Churches",
+        "allChurches": "All Churches",
+        "labelPrefix": "Switch Church: "
     }
 }

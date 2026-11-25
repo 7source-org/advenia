@@ -478,5 +478,11 @@
     "ChurchHome": {
         "placeholder": "Esta é a página inicial da igreja. Os ministérios, as pessoas e as escalas vão aparecer aqui.",
         "greeting": "Olá, {name}."
+    },
+    "ChurchSwitcher": {
+        "noChurch": "Escolha uma igreja",
+        "yourChurches": "Suas igrejas",
+        "allChurches": "Todas as igrejas",
+        "labelPrefix": "Trocar de igreja: "
     }
 }

@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { resolveChurchContext } from "@/features/churches/service";
+import { markChurchUsed, resolveChurchContext } from "@/features/churches/service";
 import { ApiError } from "@/lib/api/errors";
 import { requireActor } from "@/lib/auth";
 
@@ -9,10 +9,14 @@ import { requireActor } from "@/lib/auth";
  * reach is the 404 page: Church-scoped pages start here, never with the database or the slug alone.
  */
 export const currentChurch = cache(async (slug: string) => {
+    let context;
     try {
-        return await resolveChurchContext(await requireActor(), { slug });
+        context = await resolveChurchContext(await requireActor(), { slug });
     } catch (error) {
         if (error instanceof ApiError && error.status === 404) notFound();
         throw error;
     }
+    // Opening a Church makes it the one the person lands on next time
+    await markChurchUsed(context);
+    return context;
 });

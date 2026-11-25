@@ -79,7 +79,7 @@ registry.registerPath({
     tags: ["Churches"],
     summary: "The caller's own Churches",
     description:
-        "Active Churches where the caller has an active Link, with whether they administer each (an Instance administrator gets only their own too).",
+        "Active Churches where the caller has an active Link, with whether they administer each and when they last opened it (`lastUsedAt`: the most recent is where they land after signing in). An Instance administrator gets only their own too.",
     security: authenticated,
     request: { query: myChurchesQuery },
     responses: {

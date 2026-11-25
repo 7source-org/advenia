@@ -83,10 +83,46 @@ async function seedSampleUsers() {
     logger.info({ created, requested: count }, "sample users");
 }
 
+/** With sample users (development): a few demo Churches with them linked across, so the Church switcher has a use. */
+async function seedDemoChurches() {
+    const count = Number(process.env.SEED_SAMPLE_USERS ?? 0);
+    if (!count) return;
+
+    const demos = [
+        { slug: "demo-central", name: "Demo Central", country: "BR", timeZone: "America/Sao_Paulo", defaultLanguage: "pt-BR" },
+        { slug: "demo-vila-nova", name: "Demo Vila Nova", country: "BR", timeZone: "America/Sao_Paulo", defaultLanguage: "pt-BR" },
+        { slug: "demo-nairobi", name: "Demo Nairobi", country: "KE", timeZone: "Africa/Nairobi", defaultLanguage: "en" },
+    ];
+    const churches = await Promise.all(
+        demos.map(({ slug, ...settings }) =>
+            db.church.upsert({ where: { slug }, create: { slug, ...settings }, update: {}, select: { id: true } }),
+        ),
+    );
+
+    // Each sample user serves one Church, every fifth a second one too; the first of each Church administers it
+    const links = Array.from({ length: count }, (_, index) => {
+        const userId = `sample-user-${index + 1}`;
+        const home = churches[index % churches.length]!;
+        const second = churches[(index + 1) % churches.length]!;
+        return [
+            { userId, churchId: home.id, churchAdministrator: index < churches.length },
+            ...(index % 5 === 0 ? [{ userId, churchId: second.id }] : []),
+        ];
+    }).flat();
+    // The seed admin also serves in the first demo Church (without the role), so their switcher lists two Churches
+    const email = process.env.SEED_ADMIN_EMAIL?.toLowerCase();
+    const admin = email && (await db.user.findUnique({ where: { email }, select: { id: true } }));
+    if (admin) links.push({ userId: admin.id, churchId: churches[0]!.id, churchAdministrator: false });
+
+    const { count: created } = await db.link.createMany({ data: links, skipDuplicates: true });
+    logger.info({ churches: churches.length, links: created }, "demo churches");
+}
+
 async function main() {
     await seedAdmin();
     await seedChurch();
     await seedSampleUsers();
+    await seedDemoChurches();
 }
 
 main()
