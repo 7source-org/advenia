@@ -23,3 +23,6 @@ playwright-report/
 # Build outputs
 *.tsbuildinfo
 next-env.d.ts
+
+# Claude Code worktrees
+.claude/worktrees/
