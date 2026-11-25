@@ -44,6 +44,7 @@ registry.registerPath({
         401: error("Missing or invalid credentials"),
         403: error("Missing permission or API key scope"),
         409: error("CHURCH_SLUG_TAKEN: another Church already has this slug"),
+        429: error("Rate limit exceeded"),
     },
 });
 
@@ -58,5 +59,6 @@ registry.registerPath({
         200: { ...json("Church", Church), headers: withEtag },
         401: error("Missing or invalid credentials"),
         404: error("CHURCH_NOT_FOUND: no such Church, or none the caller can see"),
+        429: error("Rate limit exceeded"),
     },
 });

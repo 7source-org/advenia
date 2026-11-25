@@ -66,7 +66,9 @@
             "UPLOAD_NOT_FOUND": "Carga no encontrada",
             "UPLOAD_NOT_CLAIMABLE": "No se puede usar este archivo — súbelo de nuevo",
             "CHURCH_NOT_FOUND": "Iglesia no encontrada",
-            "CHURCH_SLUG_TAKEN": "Otra iglesia ya usa esta dirección, elige otra"
+            "CHURCH_SLUG_TAKEN": "Otra iglesia ya usa esta dirección, elige otra",
+            "CHURCH_SLUG_INVALID": "Usa de 3 a 63 letras minúsculas, números y guiones simples en la dirección",
+            "CHURCH_SLUG_RESERVED": "Esta dirección está reservada por el sistema, elige otra"
         }
     },
     "SignIn": {

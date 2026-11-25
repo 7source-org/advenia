@@ -31,6 +31,8 @@ export default async function ChurchesPage({ searchParams }: ChurchesPageProps) 
     // Same service as GET /api/v1/churches — invalid params fall back to page 1
     const query = listChurchesQuery.catch(listChurchesQuery.parse({})).parse(await searchParams);
     const churches = await listChurches(actor, query);
+    // No Church at all (not just none matching a search): the page invites the first one
+    const isEmpty = churches.pagination.total === 0 && !query.search;
 
     const regionNames = new Intl.DisplayNames([locale], { type: "region" });
     const collator = new Intl.Collator(locale);
@@ -45,7 +47,7 @@ export default async function ChurchesPage({ searchParams }: ChurchesPageProps) 
             countries={countries}
             detectedTimeZone={isTimeZone(detected) ? detected : null}
             appUrl={env.NEXT_PUBLIC_APP_URL}
-            label={churches.pagination.total === 0 && !query.search ? t("createFirst") : t("create")}
+            label={isEmpty ? t("createFirst") : t("create")}
         />
     );
 
@@ -58,7 +60,7 @@ export default async function ChurchesPage({ searchParams }: ChurchesPageProps) 
                 </div>
                 {dialog}
             </div>
-            {churches.pagination.total === 0 && !query.search ? (
+            {isEmpty ? (
                 <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed p-10 text-center">
                     <h2 className="text-lg font-semibold">{t("emptyTitle")}</h2>
                     <p className="text-muted-foreground">{t("emptyDescription")}</p>

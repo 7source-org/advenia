@@ -24,6 +24,15 @@ for (const colorScheme of ["light", "dark"] as const) {
             });
         }
 
+        test("a Church Home has no WCAG violations", async ({ page, request }) => {
+            const slug = `a11y-${colorScheme}-${Date.now()}`;
+            const data = { name: `A11y ${slug}`, slug, country: "KE", timeZone: "Africa/Nairobi", defaultLanguage: "en" };
+            expect((await request.post("/api/v1/churches", { data })).status()).toBe(201);
+            await page.goto(`/${slug}`);
+            await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+            expect(summarize((await scan(page)).violations)).toEqual([]);
+        });
+
         test.describe("signed out", () => {
             test.use({ storageState: { cookies: [], origins: [] } });
 

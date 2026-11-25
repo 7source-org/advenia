@@ -48,6 +48,19 @@ describe("createChurch", () => {
         });
     });
 
+    it("refuses a malformed or reserved slug even when called without the contract's validation", async () => {
+        const { actor } = await instanceAdministrator();
+
+        await expect(createChurch(actor, { ...central, slug: "Bad Slug" })).rejects.toMatchObject({
+            status: 400,
+            code: "CHURCH_SLUG_INVALID",
+        });
+        await expect(createChurch(actor, { ...central, slug: "settings" })).rejects.toMatchObject({
+            status: 400,
+            code: "CHURCH_SLUG_RESERVED",
+        });
+    });
+
     it("is forbidden to anyone but an Instance administrator", async () => {
         const { actor } = await regularLogin();
         await expect(createChurch(actor, central)).rejects.toMatchObject({ status: 403 });

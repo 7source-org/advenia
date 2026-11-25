@@ -24,6 +24,9 @@ paths:
   `ConfirmDialog`; lists = `DataTable` (`serverPagination` + `serverSort` for service-paginated lists, as in
   `/users`); files = `FileUpload` (through the app to private storage); icons = `lucide-react`; ready-made screens = shadcn
   blocks.
+- Church-scoped screens live under `src/app/(app)/[church]/` (`/<church-slug>/...`, ADR 0001). A new top-level page
+  or route segment must be added to `RESERVED_SLUGS` (`src/features/churches/slug.ts`), or a Church could take its
+  path; the architecture test enforces it.
 - Menu: `src/config/navigation.ts` + key in the `Nav` namespace; `permission` hides it from users without it.
 - Permissions: pages check `can(actor, "<permission>")` and call `notFound()` without it; client components receive
   booleans (`canManage`) from the page. The service checks again (`authorize`).

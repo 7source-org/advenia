@@ -6,7 +6,8 @@ import type { Actor } from "@/lib/auth";
 import { authorize } from "@/lib/auth/authorize";
 import { can } from "@/lib/auth/permissions";
 import { db } from "@/lib/db";
-import type { Church, CreateChurchInput, ListChurchesQuery } from "./schemas";
+import { type Church, type CreateChurchInput, type ListChurchesQuery, churchSchema } from "./schemas";
+import { isReservedSlug, isValidSlug } from "./slug";
 
 // Business rules of the churches feature. Called by the UI (server components/actions) and by the API
 // (src/app/api/v1/churches) — never duplicate this logic in either of them.
@@ -28,7 +29,8 @@ type ChurchRow = Prisma.ChurchGetPayload<{ select: typeof churchSelect }>;
 /** The unique slug index refused the row (checked by the database, so two simultaneous requests can't both win). */
 const isSlugTaken = (error: unknown) => error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
 
-const toChurch = (row: ChurchRow): Church => row as Church;
+// The database stores the language as text: anything outside the shipped locales is a bug, not data to pass on
+const toChurch = (row: ChurchRow): Church => ({ ...row, defaultLanguage: churchSchema.shape.defaultLanguage.parse(row.defaultLanguage) });
 
 const churchNotFound = () => ApiError.notFound("Church not found", "CHURCH_NOT_FOUND");
 
@@ -72,6 +74,10 @@ export const getChurchBySlug = (actor: Actor, slug: string) => findVisibleChurch
 /** Creates a Church (Instance administrator only). */
 export async function createChurch(actor: Actor, input: CreateChurchInput): Promise<Church> {
     authorize(actor, "churches:manage");
+    // The contract checks these for the UI and the API; the service holds the rule for every other caller (seed, jobs)
+    if (!isValidSlug(input.slug))
+        throw ApiError.badRequest("The slug must be 3-63 lowercase letters, digits and single hyphens", "CHURCH_SLUG_INVALID");
+    if (isReservedSlug(input.slug)) throw ApiError.badRequest("This slug is one of the app's own paths", "CHURCH_SLUG_RESERVED");
     const row = await db.church.create({ data: input, select: churchSelect }).catch((error: unknown) => {
         throw isSlugTaken(error) ? ApiError.conflict("Another Church already has this slug", "CHURCH_SLUG_TAKEN") : error;
     });
