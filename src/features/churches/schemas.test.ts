@@ -4,7 +4,15 @@ import { createChurchSchema } from "./schemas";
 // The translator echoes the key, so each assertion names the message the person sees
 const schema = createChurchSchema(((key: string) => key) as never);
 
-const valid = { name: "IASD Central", slug: "iasd-central", country: "BR", timeZone: "America/Sao_Paulo", defaultLanguage: "pt-BR" };
+const valid = {
+    name: "IASD Central",
+    slug: "iasd-central",
+    country: "BR",
+    timeZone: "America/Sao_Paulo",
+    defaultLanguage: "pt-BR",
+    administratorEmail: "ana@example.com",
+    administratorName: "Ana Souza",
+};
 
 const messagesFor = (input: Record<string, unknown>) => {
     const result = schema.safeParse(input);
@@ -27,11 +35,18 @@ describe("createChurchSchema", () => {
     });
 
     it("requires a name, a known country, an IANA time zone and a shipped language", () => {
-        expect(messagesFor({ name: "A", slug: "iasd-central", country: "XX", timeZone: "Mars/Olympus", defaultLanguage: "fr" })).toEqual({
+        expect(messagesFor({ ...valid, name: "A", country: "XX", timeZone: "Mars/Olympus", defaultLanguage: "fr" })).toEqual({
             name: "churchNameRequired",
             country: "countryRequired",
             timeZone: "timeZoneRequired",
             defaultLanguage: "languageRequired",
+        });
+    });
+
+    it("requires the first Church administrator's e-mail and name", () => {
+        expect(messagesFor({ ...valid, administratorEmail: "ana", administratorName: " " })).toEqual({
+            administratorEmail: "emailInvalid",
+            administratorName: "nameRequired",
         });
     });
 });

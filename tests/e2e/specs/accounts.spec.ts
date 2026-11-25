@@ -53,7 +53,8 @@ test("an invited user sets a password from the e-mail and signs in", async ({ pa
     await invitee.getByLabel("Email").fill(email);
     await invitee.getByLabel("Password").fill("invited-password");
     await invitee.getByRole("button", { name: "Sign in" }).click();
-    await expect(invitee.getByText("Hello, Invited Person.")).toBeVisible();
+    // Invited from the Users screen, they belong to no Church yet
+    await expect(invitee.getByRole("heading", { name: "You're not in a Church yet" })).toBeVisible();
 });
 
 test("a deactivated user is signed out and can't sign in until reactivated", async ({ page, browser, baseURL }) => {

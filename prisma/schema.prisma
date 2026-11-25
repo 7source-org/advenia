@@ -77,9 +77,29 @@ model Church {
   active          Boolean  @default(true)
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
+  links           Link[]
 
   @@index([name])
   @@map("church")
+}
+
+/// A login's tie to one Church (GLOSSARY.md). Minimal for now: whether it is active and whether it holds the Church
+/// administrator role. The Persons and Links feature grows it (Person, Guest, consent...).
+model Link {
+  id                  String   @id @default(uuid(7))
+  /// The login (Better Auth user) — no relation: Better Auth owns that model; account deletion removes its Links
+  userId              String
+  churchId            String
+  church              Church   @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  /// false = deactivated in this Church: the login loses access to it only, and holds no role there
+  active              Boolean  @default(true)
+  churchAdministrator Boolean  @default(false)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@unique([userId, churchId])
+  @@index([churchId])
+  @@map("link")
 }
 
 // ── Uploads (src/features/uploads) ───────────────────────────────────────────

@@ -4,12 +4,12 @@ import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
-import type { Church } from "@/features/churches/schemas";
+import type { ChurchListItem } from "@/features/churches/schemas";
 import type { Paginated } from "@/lib/api/pagination";
 
 type ChurchesTableProps = {
-    data: Church[];
-    pagination: Paginated<Church>["pagination"];
+    data: ChurchListItem[];
+    pagination: Paginated<ChurchListItem>["pagination"];
     /** Current `sort` of the list query */
     sort: string;
     /** Country names in the reader's language, by code */
@@ -19,7 +19,7 @@ type ChurchesTableProps = {
 
 const pathOf = (slug: string) => `/${slug}`;
 
-type Column = "name" | "slug" | "country" | "status" | "createdAt";
+type Column = "name" | "slug" | "country" | "administrators" | "status" | "createdAt";
 
 function Header({ column }: { column: Column }) {
     const t = useTranslations("Churches");
@@ -36,8 +36,14 @@ function StatusBadge({ active }: { active: boolean }) {
     return <Badge variant={active ? "outline" : "destructive"}>{active ? t("active") : t("inactive")}</Badge>;
 }
 
+/** A Church with no administrator needs the Instance administrator to name one: it stands out */
+function AdministratorCount({ count }: { count: number }) {
+    const t = useTranslations("Churches");
+    return count > 0 ? count : <Badge variant="destructive">{t("noAdministrator")}</Badge>;
+}
+
 export function ChurchesTable({ data, pagination, sort, countryNames, emptyMessage }: ChurchesTableProps) {
-    const columns: DataTableColumn<Church>[] = [
+    const columns: DataTableColumn<ChurchListItem>[] = [
         {
             accessorKey: "name",
             header: () => <Header column="name" />,
@@ -56,6 +62,11 @@ export function ChurchesTable({ data, pagination, sort, countryNames, emptyMessa
             accessorKey: "country",
             header: () => <Header column="country" />,
             cell: ({ row }) => countryNames[row.original.country] ?? row.original.country,
+        },
+        {
+            accessorKey: "administratorCount",
+            header: () => <Header column="administrators" />,
+            cell: ({ row }) => <AdministratorCount count={row.original.administratorCount} />,
         },
         {
             accessorKey: "active",

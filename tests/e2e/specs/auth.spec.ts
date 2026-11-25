@@ -41,7 +41,8 @@ test("sign-up creates the account and signs in", async ({ page }) => {
     await page.getByRole("button", { name: "Sign up" }).click();
 
     await expect(page).toHaveURL("/");
-    await expect(page.getByText("Hello, New User.")).toBeVisible();
+    // A new account belongs to no Church yet
+    await expect(page.getByRole("heading", { name: "You're not in a Church yet" })).toBeVisible();
 });
 
 // Signs in on its own: signing out invalidates the session, so it can't use the shared global-setup session

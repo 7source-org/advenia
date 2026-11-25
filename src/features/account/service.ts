@@ -61,6 +61,7 @@ export async function deleteAccount(actor: Actor, input: DeleteAccountInput) {
 
     await db.$transaction(async (tx) => {
         await tx.apikey.deleteMany({ where: { referenceId: user.id } });
+        await tx.link.deleteMany({ where: { userId: user.id } });
         await tx.user.delete({ where: { id: user.id } }); // cascades to sessions and accounts
         await audit({ action: "user.delete", userId: user.id, entity: "user", entityId: user.id }, tx);
     });

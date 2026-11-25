@@ -26,7 +26,10 @@ for (const colorScheme of ["light", "dark"] as const) {
 
         test("a Church Home has no WCAG violations", async ({ page, request }) => {
             const slug = `a11y-${colorScheme}-${Date.now()}`;
-            const data = { name: `A11y ${slug}`, slug, country: "KE", timeZone: "Africa/Nairobi", defaultLanguage: "en" };
+            const data = {
+                ...{ name: `A11y ${slug}`, slug, country: "KE", timeZone: "Africa/Nairobi", defaultLanguage: "en" },
+                ...{ administratorEmail: `${slug}@example.com`, administratorName: "A11y Admin" },
+            };
             expect((await request.post("/api/v1/churches", { data })).status()).toBe(201);
             await page.goto(`/${slug}`);
             await expect(page.getByRole("heading", { level: 1 })).toBeVisible();

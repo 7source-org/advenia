@@ -135,7 +135,9 @@
         "toggle": "Change language"
     },
     "Home": {
-        "greeting": "Hello, {name}."
+        "greeting": "Hello, {name}.",
+        "noChurchTitle": "You're not in a Church yet",
+        "noChurchDescription": "A Church administrator needs to add you to their Church. Ask them to use this e-mail: {email}"
     },
     "Users": {
         "metaTitle": "Users",
@@ -466,9 +468,16 @@
         "defaultLanguage": "Default language",
         "defaultLanguageHint": "For people who haven't chosen a language.",
         "creating": "Creating...",
-        "created": "Church {name} created"
+        "created": "Church {name} created",
+        "administrators": "Administrators",
+        "noAdministrator": "None",
+        "firstAdministrator": "First Church administrator",
+        "firstAdministratorHint": "If this e-mail has no login yet, an invitation is sent to it.",
+        "administratorEmail": "Administrator's e-mail",
+        "administratorName": "Administrator's name"
     },
     "ChurchHome": {
-        "placeholder": "This is the Church's home. Its ministries, people and schedules will show up here."
+        "placeholder": "This is the Church's home. Its ministries, people and schedules will show up here.",
+        "greeting": "Hello, {name}."
     }
 }

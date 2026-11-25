@@ -1,5 +1,5 @@
 import { type FullConfig, request } from "@playwright/test";
-import { ADMIN, E2E_USER } from "./accounts";
+import { ADMIN, CHURCH, E2E_USER } from "./accounts";
 
 export { ADMIN, E2E_USER };
 
@@ -17,6 +17,12 @@ export default async function globalSetup(config: FullConfig) {
     const signIn = await api.post("/api/auth/sign-in/email", { data: { email: ADMIN.email, password: ADMIN.password } });
     if (!signIn.ok()) {
         throw new Error(`Admin sign-in failed (${signIn.status()}): run \`npm run db:seed\` first. ${await signIn.text()}`);
+    }
+
+    // The tests land the admin on the seeded Church (SEED_CHURCH_*)
+    const churches = (await (await api.get("/api/v1/me/churches?pageSize=100")).json()) as { data: { slug: string }[] };
+    if (!churches.data.some(({ slug }) => slug === CHURCH.slug)) {
+        throw new Error(`The admin isn't linked to the Church "${CHURCH.slug}": set SEED_CHURCH_NAME and run \`npm run db:seed\`.`);
     }
 
     await api.storageState({ path: storageState as string });

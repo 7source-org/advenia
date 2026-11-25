@@ -28,6 +28,31 @@ export type ApiScope = (typeof API_SCOPES)[number];
 
 type Subject = { role: Role };
 
-export function can(actor: Subject, permission: Permission): boolean {
-    return (permissions[permission] as readonly Role[]).includes(actor.role);
+/**
+ * An actor's standing in one Church (from the Church context, src/features/churches): the Church administrator role
+ * comes from their active Link; `linked` is any active Link; `instanceAdministrator` sees every Church read-only.
+ */
+export const CHURCH_ROLES = ["churchAdministrator", "linked", "instanceAdministrator"] as const;
+export type ChurchRole = (typeof CHURCH_ROLES)[number];
+
+const churchPermissions = {
+    /** See the Church: its Home and every read-only screen */
+    "church:view": ["churchAdministrator", "linked", "instanceAdministrator"],
+    /** Run the Church: its settings, logins, administrators and webhooks */
+    "church:administer": ["churchAdministrator"],
+} satisfies Record<string, ChurchRole[]>;
+
+export type ChurchPermission = keyof typeof churchPermissions;
+
+type ChurchSubject = { churchRoles: readonly ChurchRole[] };
+
+/** Global permission of an actor, or a Church permission of an actor's Church context. */
+export function can(actor: Subject, permission: Permission): boolean;
+export function can(context: ChurchSubject, permission: ChurchPermission): boolean;
+export function can(subject: Subject | ChurchSubject, permission: Permission | ChurchPermission): boolean {
+    if ("churchRoles" in subject) {
+        const allowed: readonly ChurchRole[] = churchPermissions[permission as ChurchPermission];
+        return subject.churchRoles.some((role) => allowed.includes(role));
+    }
+    return (permissions[permission as Permission] as readonly Role[]).includes(subject.role);
 }

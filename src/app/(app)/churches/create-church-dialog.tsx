@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { type CreateChurchInput, createChurchSchema } from "@/features/churches/schemas";
@@ -46,6 +46,8 @@ export function CreateChurchDialog({ countries, detectedTimeZone, appUrl, label 
         country: "",
         timeZone: "",
         defaultLanguage: isLocale(locale) ? locale : "en",
+        administratorEmail: "",
+        administratorName: "",
     };
     const form = useForm<CreateChurchInput>({ resolver: zodResolver(schema), defaultValues });
 
@@ -80,7 +82,7 @@ export function CreateChurchDialog({ countries, detectedTimeZone, appUrl, label 
             <DialogTrigger render={<Button />}>
                 <PlusIcon /> {label}
             </DialogTrigger>
-            <DialogContent>
+            <DialogContent className="max-h-[90dvh] overflow-y-auto">
                 <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="grid gap-4">
                     <DialogHeader>
                         <DialogTitle>{t("create")}</DialogTitle>
@@ -217,6 +219,45 @@ export function CreateChurchDialog({ countries, detectedTimeZone, appUrl, label 
                             )}
                         />
                     </FieldGroup>
+                    <FieldSet>
+                        <FieldLegend>{t("firstAdministrator")}</FieldLegend>
+                        <FieldDescription>{t("firstAdministratorHint")}</FieldDescription>
+                        <FieldGroup>
+                            <Controller
+                                name="administratorEmail"
+                                control={form.control}
+                                render={({ field, fieldState }) => (
+                                    <Field data-invalid={fieldState.invalid}>
+                                        <FieldLabel htmlFor="church-administrator-email">{t("administratorEmail")}</FieldLabel>
+                                        <Input
+                                            {...field}
+                                            id="church-administrator-email"
+                                            type="email"
+                                            autoComplete="off"
+                                            aria-invalid={fieldState.invalid}
+                                        />
+                                        {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+                                    </Field>
+                                )}
+                            />
+                            <Controller
+                                name="administratorName"
+                                control={form.control}
+                                render={({ field, fieldState }) => (
+                                    <Field data-invalid={fieldState.invalid}>
+                                        <FieldLabel htmlFor="church-administrator-name">{t("administratorName")}</FieldLabel>
+                                        <Input
+                                            {...field}
+                                            id="church-administrator-name"
+                                            autoComplete="off"
+                                            aria-invalid={fieldState.invalid}
+                                        />
+                                        {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+                                    </Field>
+                                )}
+                            />
+                        </FieldGroup>
+                    </FieldSet>
                     <DialogFooter>
                         <Button type="submit" disabled={form.formState.isSubmitting}>
                             {form.formState.isSubmitting ? t("creating") : t("create")}

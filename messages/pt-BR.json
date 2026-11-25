@@ -135,7 +135,9 @@
         "toggle": "Alterar idioma"
     },
     "Home": {
-        "greeting": "Olá, {name}."
+        "greeting": "Olá, {name}.",
+        "noChurchTitle": "Você ainda não está em uma igreja",
+        "noChurchDescription": "Um administrador da igreja precisa adicionar você à igreja. Peça que use este e-mail: {email}"
     },
     "Users": {
         "metaTitle": "Usuários",
@@ -466,9 +468,16 @@
         "defaultLanguage": "Idioma padrão",
         "defaultLanguageHint": "Para quem não escolheu um idioma.",
         "creating": "Criando...",
-        "created": "Igreja {name} criada"
+        "created": "Igreja {name} criada",
+        "administrators": "Administradores",
+        "noAdministrator": "Nenhum",
+        "firstAdministrator": "Primeiro administrador da igreja",
+        "firstAdministratorHint": "Se este e-mail ainda não tiver acesso, ele recebe um convite.",
+        "administratorEmail": "E-mail do administrador",
+        "administratorName": "Nome do administrador"
     },
     "ChurchHome": {
-        "placeholder": "Esta é a página inicial da igreja. Os ministérios, as pessoas e as escalas vão aparecer aqui."
+        "placeholder": "Esta é a página inicial da igreja. Os ministérios, as pessoas e as escalas vão aparecer aqui.",
+        "greeting": "Olá, {name}."
     }
 }

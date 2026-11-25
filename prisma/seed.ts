@@ -3,6 +3,7 @@
 // seed command (prisma.config.ts).
 
 import { faker } from "@faker-js/faker";
+import { suggestSlug } from "@/features/churches/slug";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
@@ -28,6 +29,34 @@ async function seedAdmin() {
     const { user } = await auth.api.createUser({ body: { name, email, password, role: "admin" } });
     await db.user.update({ where: { id: user.id }, data: { emailVerified: true } });
     logger.info({ email }, "admin created");
+}
+
+/**
+ * SEED_CHURCH_NAME (+ SEED_CHURCH_SLUG/COUNTRY/TIMEZONE/LANGUAGE): the first Church, with the seeded admin as its Church
+ * administrator. Without it, the Instance administrator creates the first Church from the empty Church list.
+ */
+async function seedChurch() {
+    const name = process.env.SEED_CHURCH_NAME?.trim();
+    if (!name) return;
+    const slug = process.env.SEED_CHURCH_SLUG?.trim() || suggestSlug(name);
+    const settings = {
+        name,
+        country: process.env.SEED_CHURCH_COUNTRY?.trim() || "US",
+        timeZone: process.env.SEED_CHURCH_TIMEZONE?.trim() || process.env.APP_DEFAULT_TIMEZONE || "UTC",
+        defaultLanguage: process.env.SEED_CHURCH_LANGUAGE?.trim() || process.env.APP_DEFAULT_LOCALE || "en",
+    };
+    const church = await db.church.upsert({ where: { slug }, create: { slug, ...settings }, update: {}, select: { id: true } });
+
+    const email = process.env.SEED_ADMIN_EMAIL?.toLowerCase();
+    const admin = email && (await db.user.findUnique({ where: { email }, select: { id: true } }));
+    if (admin) {
+        await db.link.upsert({
+            where: { userId_churchId: { userId: admin.id, churchId: church.id } },
+            create: { userId: admin.id, churchId: church.id, churchAdministrator: true },
+            update: { active: true, churchAdministrator: true },
+        });
+    }
+    logger.info({ slug }, "church ensured");
 }
 
 /** SEED_SAMPLE_USERS=<n>: realistic fake users for development (deterministic, so re-running doesn't add more). */
@@ -56,6 +85,7 @@ async function seedSampleUsers() {
 
 async function main() {
     await seedAdmin();
+    await seedChurch();
     await seedSampleUsers();
 }
 

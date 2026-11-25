@@ -48,3 +48,38 @@ export async function queuedJobs<N extends JobName>(name: N): Promise<JobPayload
         SELECT data FROM pgboss.job WHERE name = ${name} ORDER BY created_on, id`;
     return rows.map((row) => row.data);
 }
+
+let churchSequence = 0;
+
+export type ChurchOverrides = Partial<{
+    name: string;
+    slug: string;
+    country: string;
+    timeZone: string;
+    defaultLanguage: string;
+    active: boolean;
+}>;
+
+/** A Church, active unless told otherwise, with no Link (add them with `linkLogin`). */
+export async function createChurchRow(overrides: ChurchOverrides = {}) {
+    churchSequence += 1;
+    return db.church.create({
+        data: {
+            name: `Church ${churchSequence}`,
+            slug: `church-${churchSequence}-${randomUUID().slice(0, 8)}`,
+            country: "BR",
+            timeZone: "America/Sao_Paulo",
+            defaultLanguage: "pt-BR",
+            ...overrides,
+        },
+    });
+}
+
+/** Ties a login to a Church: an active Link without the Church administrator role unless told otherwise. */
+export async function linkLogin(
+    login: { id: string },
+    church: { id: string },
+    { active = true, churchAdministrator = false }: { active?: boolean; churchAdministrator?: boolean } = {},
+) {
+    return db.link.create({ data: { userId: login.id, churchId: church.id, active, churchAdministrator } });
+}

@@ -29,6 +29,28 @@ export const churchSchema = z.object({
 
 export type Church = z.infer<typeof churchSchema>;
 
+/** A Church in the Church list. */
+export const churchListItemSchema = churchSchema.extend({
+    /** Active Church administrators — 0 means the Church needs one named */
+    administratorCount: z.number().int(),
+});
+
+export type ChurchListItem = z.infer<typeof churchListItemSchema>;
+
+/** One of the caller's own Churches (`GET /api/v1/me/churches`). */
+export const myChurchSchema = churchSchema.extend({
+    /** Whether the caller is one of its Church administrators */
+    churchAdministrator: z.boolean(),
+});
+
+export type MyChurch = z.infer<typeof myChurchSchema>;
+
+export const myChurchesQuery = paginationQuery.extend({
+    sort: sortQuery(["name", "createdAt"], "name:asc"),
+});
+
+export type MyChurchesQuery = z.infer<typeof myChurchesQuery>;
+
 export const listChurchesQuery = paginationQuery.extend({
     /** Case-insensitive match on name or slug */
     search: z.string().trim().min(1).max(100).optional(),
@@ -58,6 +80,14 @@ export const createChurchSchema = (t: ValidationT) =>
         country: z.string().refine(isCountry, t("countryRequired")),
         timeZone: z.string().refine(isTimeZone, t("timeZoneRequired")),
         defaultLanguage: z.enum(locales, t("languageRequired")),
+        /** The first Church administrator: an existing login is linked, an unknown e-mail is invited */
+        administratorEmail: z.email(t("emailInvalid")),
+        /** Used only when the e-mail has no login yet (the invitation's name) */
+        administratorName: z
+            .string()
+            .trim()
+            .min(2, t("nameRequired"))
+            .max(100, t("maxLength", { max: 100 })),
     });
 
 export type CreateChurchInput = z.infer<ReturnType<typeof createChurchSchema>>;
