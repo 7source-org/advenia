@@ -39,9 +39,11 @@ export function ChurchSwitcher({ churches, showChurchList }: ChurchSwitcherProps
     return (
         <DropdownMenu>
             <DropdownMenuTrigger render={<Button variant="ghost" className="max-w-64 justify-between gap-2" />}>
-                {/* The visible Church name stays in the accessible name ("Switch Church: <name>"), as WCAG 2.5.3 asks */}
-                <span className="sr-only">{t("labelPrefix")}</span>
-                <span className="truncate">{current?.name ?? t("noChurch")}</span>
+                {/* The accessible name keeps the visible Church name ("Switch Church: <name>"), as WCAG 2.5.3 asks */}
+                <span className="sr-only">{t("label", { name: current?.name ?? t("noChurch") })}</span>
+                <span className="truncate" aria-hidden>
+                    {current?.name ?? t("noChurch")}
+                </span>
                 <ChevronsUpDownIcon className="text-muted-foreground" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="min-w-56">

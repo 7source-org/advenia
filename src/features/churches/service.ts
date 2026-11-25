@@ -142,21 +142,27 @@ export async function listMyChurches(actor: Actor, query: MyChurchesQuery): Prom
 
 // ── Last-used Church ─────────────────────────────────────────────────────────
 
-/** Opening a Church more often than this doesn't rewrite its Link (pages are opened far more often than this matters) */
+/**
+ * Reopening the Church that is already the login's most recent doesn't rewrite its Link within this window (every page
+ * opens it); switching to another Church always does, so the last one opened always wins.
+ */
 const LAST_USED_RESOLUTION_MS = 60_000;
 
 /** Records that the actor opened this Church (only through their own Link: an Instance administrator's visit isn't one). */
 export async function markChurchUsed(context: ChurchContext): Promise<void> {
     if (!context.link) return;
     const now = new Date();
-    await db.link.updateMany({
-        where: {
-            ...activeLinkOf(context.actor),
-            churchId: context.church.id,
-            OR: [{ lastUsedAt: null }, { lastUsedAt: { lt: new Date(now.getTime() - LAST_USED_RESOLUTION_MS) } }],
-        },
-        data: { lastUsedAt: now },
+    const latest = await db.link.findFirst({
+        where: activeLinkOf(context.actor),
+        orderBy: { lastUsedAt: { sort: "desc", nulls: "last" } },
+        select: { churchId: true, lastUsedAt: true },
     });
+    const alreadyLatest =
+        latest?.churchId === context.church.id &&
+        latest.lastUsedAt &&
+        now.getTime() - latest.lastUsedAt.getTime() < LAST_USED_RESOLUTION_MS;
+    if (alreadyLatest) return;
+    await db.link.updateMany({ where: { ...activeLinkOf(context.actor), churchId: context.church.id }, data: { lastUsedAt: now } });
 }
 
 /** Where the actor lands after signing in: their last-used reachable Church, else their first by name (null: none). */

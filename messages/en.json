@@ -483,6 +483,6 @@
         "noChurch": "Choose a Church",
         "yourChurches": "Your Churches",
         "allChurches": "All Churches",
-        "labelPrefix": "Switch Church: "
+        "label": "Switch Church: {name}"
     }
 }

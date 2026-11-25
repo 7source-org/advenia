@@ -83,3 +83,9 @@ export async function linkLogin(
 ) {
     return db.link.create({ data: { userId: login.id, churchId: church.id, active, churchAdministrator } });
 }
+
+/** Deactivates a Link (until the Church logins feature does it through its service). */
+export const deactivateLink = (link: { id: string }) => db.link.update({ where: { id: link.id }, data: { active: false } });
+
+/** Deactivates a Church (until deactivating Churches goes through its service). */
+export const deactivateChurchRow = (church: { id: string }) => db.church.update({ where: { id: church.id }, data: { active: false } });

@@ -4,8 +4,17 @@ import { listAuditLogs } from "@/features/audit/service";
 import { listUsersQuery } from "@/features/users/schemas";
 import { listUsers } from "@/features/users/service";
 import { can } from "@/lib/auth/permissions";
-import { db } from "@/lib/db";
-import { actorFor, createChurchRow, createLogin, instanceAdministrator, linkLogin, queuedJobs, regularLogin } from "@/test/db/factories";
+import {
+    actorFor,
+    createChurchRow,
+    deactivateChurchRow,
+    deactivateLink,
+    createLogin,
+    instanceAdministrator,
+    linkLogin,
+    queuedJobs,
+    regularLogin,
+} from "@/test/db/factories";
 import { type CreateChurchInput, listChurchesQuery, myChurchesQuery } from "./schemas";
 import { createChurch, getChurch, landingChurch, listChurches, listMyChurches, markChurchUsed, resolveChurchContext } from "./service";
 
@@ -338,14 +347,16 @@ describe("last-used Church", () => {
 
         await openChurch(actor, vilaNova);
         expect((await landingChurch(actor))?.name).toBe("Vila Nova");
-        await new Promise((resolve) => setTimeout(resolve, 5));
         await openChurch(actor, central);
         expect((await landingChurch(actor))?.name).toBe("Central");
+        // Switching back within seconds still counts: the last one opened wins, however quickly
+        await openChurch(actor, vilaNova);
+        expect((await landingChurch(actor))?.name).toBe("Vila Nova");
 
         const own = await listMyChurches(actor, myChurchesQuery.parse({}));
         const lastUsed = Object.fromEntries(own.data.map((church) => [church.name, church.lastUsedAt]));
-        expect(lastUsed.Central).toBeInstanceOf(Date);
-        expect(lastUsed.Central!.getTime()).toBeGreaterThan(lastUsed["Vila Nova"]!.getTime());
+        expect(lastUsed["Vila Nova"]).toBeInstanceOf(Date);
+        expect(lastUsed["Vila Nova"]!.getTime()).toBeGreaterThan(lastUsed.Central!.getTime());
     });
 
     it.each([
@@ -359,8 +370,8 @@ describe("last-used Church", () => {
         const link = await linkLogin(login, vilaNova);
         await openChurch(actor, vilaNova);
 
-        await db.link.update({ where: { id: link.id }, data: { active: linkActive } });
-        await db.church.update({ where: { id: vilaNova.id }, data: { active: churchActive } });
+        if (!linkActive) await deactivateLink(link);
+        if (!churchActive) await deactivateChurchRow(vilaNova);
 
         expect((await landingChurch(actor))?.name).toBe("Central");
     });
