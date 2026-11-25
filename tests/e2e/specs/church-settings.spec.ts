@@ -43,7 +43,7 @@ test.describe("Church settings (UI)", () => {
         await page.getByRole("button", { name: "Save settings" }).click();
 
         // The person never chose a language: the Church's pages now speak its new default
-        await expect(page.getByRole("heading", { name: "Configurações da Igreja", level: 1 })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Configurações da igreja", level: 1 })).toBeVisible();
         await expect(page.getByLabel("Nome", { exact: true })).toHaveValue(`Igreja Central ${id}`);
         await page.reload();
         await expect(page.getByRole("combobox", { name: "Fuso horário" })).toHaveValue("America/Sao Paulo");

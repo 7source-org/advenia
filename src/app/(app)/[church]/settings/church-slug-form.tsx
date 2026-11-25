@@ -12,11 +12,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { churchSlugSchema } from "@/features/churches/schemas";
+import { type ChurchSlugInput, churchSlugSchema } from "@/features/churches/schemas";
 import { changeChurchSlugAction } from "./actions";
 import type { ChurchSettingsData } from "./church-settings-form";
-
-type SlugInput = { slug: string };
 
 /** The Instance administrator's change of a Church's address, confirmed: links to the old one are not redirected. */
 export function ChurchSlugForm({ church, appUrl }: { church: ChurchSettingsData; appUrl: string }) {
@@ -26,10 +24,10 @@ export function ChurchSlugForm({ church, appUrl }: { church: ChurchSettingsData;
     const router = useRouter();
     const [confirming, setConfirming] = useState<string | null>(null);
     const schema = useMemo(() => churchSlugSchema(tValidation), [tValidation]);
-    const form = useForm<SlugInput>({ resolver: zodResolver(schema), defaultValues: { slug: church.slug } });
+    const form = useForm<ChurchSlugInput>({ resolver: zodResolver(schema), defaultValues: { slug: church.slug } });
     const slug = useWatch({ control: form.control, name: "slug" });
 
-    function onSubmit({ slug: next }: SlugInput) {
+    function onSubmit({ slug: next }: ChurchSlugInput) {
         if (next === church.slug) return;
         setConfirming(next);
     }

@@ -478,7 +478,7 @@
     "ChurchHome": {
         "placeholder": "Esta es la página de inicio de la iglesia. Aquí aparecerán sus ministerios, personas y escalas.",
         "greeting": "Hola, {name}.",
-        "settings": "Configuración de la Iglesia"
+        "settings": "Configuración de la iglesia"
     },
     "ChurchSwitcher": {
         "noChurch": "Elige una iglesia",
@@ -487,16 +487,16 @@
         "label": "Cambiar de iglesia: {name}"
     },
     "ChurchSettings": {
-        "metaTitle": "Configuración de la Iglesia",
-        "title": "Configuración de la Iglesia",
+        "metaTitle": "Configuración de la iglesia",
+        "title": "Configuración de la iglesia",
         "description": "Cómo se llama {name} y los valores predeterminados que recibe su gente.",
         "settingsTitle": "Configuración",
-        "readOnly": "Solo los administradores de esta Iglesia pueden cambiar esta configuración.",
+        "readOnly": "Solo los administradores de esta iglesia pueden cambiar esta configuración.",
         "save": "Guardar configuración",
         "saving": "Guardando...",
         "saved": "Configuración guardada",
         "slugTitle": "Dirección",
-        "slugDescription": "Solo los administradores de la instancia cambian la dirección de una Iglesia.",
+        "slugDescription": "Solo los administradores de la instalación cambian la dirección de una iglesia.",
         "slugWarning": "Los enlaces y marcadores de la dirección actual dejan de funcionar: no se redirigen a la nueva.",
         "changeSlug": "Cambiar dirección",
         "slugConfirmTitle": "¿Cambiar la dirección a {url}?",

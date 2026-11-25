@@ -107,6 +107,8 @@ export type ChurchSettingsInput = z.infer<ReturnType<typeof churchSettingsSchema
 /** Slug form: the Instance administrator's change of address (old links stop working). */
 export const churchSlugSchema = (t: ValidationT) => z.object({ slug: slugSchema(t) });
 
+export type ChurchSlugInput = z.infer<ReturnType<typeof churchSlugSchema>>;
+
 /**
  * PATCH: only the fields sent change. The settings are the Church administrators'; the slug is the Instance
  * administrator's.

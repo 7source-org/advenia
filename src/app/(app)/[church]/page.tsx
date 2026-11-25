@@ -19,7 +19,7 @@ export default async function ChurchHomePage({ params }: ChurchPageProps) {
     const { church } = context;
     const { user } = await requireSession();
     // Until the Church gets its own menu, its settings are reached from here
-    const showSettings = can(context, "church:administer") || can(context.actor, "churches:manage");
+    const showSettings = can(context, "church:settings");
     const t = await getTranslations("ChurchHome");
 
     return (

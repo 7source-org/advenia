@@ -496,7 +496,7 @@
         "saving": "Saving...",
         "saved": "Settings saved",
         "slugTitle": "Address",
-        "slugDescription": "Only Instance administrators change a Church's address.",
+        "slugDescription": "Only the Instance administrators change a Church's address.",
         "slugWarning": "Links and bookmarks to the current address stop working: they are not redirected to the new one.",
         "changeSlug": "Change address",
         "slugConfirmTitle": "Change the address to {url}?",

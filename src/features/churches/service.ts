@@ -241,13 +241,17 @@ export async function createChurch(actor: Actor, input: CreateChurchInput): Prom
  */
 export async function updateChurch(actor: Actor, id: string, input: UpdateChurchInput, expectedUpdatedAt?: Date): Promise<Church> {
     const context = await resolveChurchContext(actor, { id });
-    const { slug, ...settings } = input;
-    if (Object.values(settings).some((value) => value !== undefined)) authorize(context, "church:administer");
+    authorize(context, "church:settings");
+    const { slug, ...sent } = input;
+    const settings = Object.fromEntries(Object.entries(sent).filter(([, value]) => value !== undefined)) as typeof sent;
+    if (Object.keys(settings).length > 0) authorize(context, "church:administer");
+    // Sending the slug it already has (e.g. a whole GET body back) changes nothing, so it needs no permission
     const slugChanges = slug !== undefined && slug !== context.church.slug;
-    if (slug !== undefined) {
+    if (slugChanges) {
         authorize(actor, "churches:manage");
         assertSlugAllowed(slug);
     }
+    if (Object.keys(settings).length === 0 && !slugChanges) return context.church;
 
     try {
         await db.$transaction(async (tx) => {
@@ -262,7 +266,7 @@ export async function updateChurch(actor: Actor, id: string, input: UpdateChurch
                     userId: actor.userId,
                     entity: "church",
                     entityId: id,
-                    metadata: { ...input, ...(slugChanges && { previousSlug: context.church.slug }) },
+                    metadata: { ...settings, ...(slugChanges && { slug, previousSlug: context.church.slug }) },
                 },
                 tx,
             );

@@ -20,9 +20,9 @@ export async function generateMetadata(): Promise<Metadata> {
 /** Church settings: kept by its Church administrators; the Instance administrator sees them and changes the slug. */
 export default async function ChurchSettingsPage({ params }: ChurchSettingsPageProps) {
     const context = await currentChurch((await params).church);
+    if (!can(context, "church:settings")) notFound();
     const canEdit = can(context, "church:administer");
     const canChangeSlug = can(context.actor, "churches:manage");
-    if (!canEdit && !canChangeSlug) notFound();
 
     const t = await getTranslations("ChurchSettings");
     const { church } = context;

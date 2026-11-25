@@ -431,6 +431,15 @@ describe("updateChurch", () => {
         await expect(getChurch(actor, church.id)).resolves.toMatchObject({ name: church.name, slug: church.slug });
     });
 
+    it("lets a Church administrator send back the slug it already has, as a whole GET body would", async () => {
+        const { church, actor } = await administeredChurch();
+
+        await expect(updateChurch(actor, church.id, { ...settings, slug: church.slug })).resolves.toMatchObject({
+            ...settings,
+            slug: church.slug,
+        });
+    });
+
     it("lets an Instance administrator change the slug: the Church moves, the old slug leads nowhere", async () => {
         const church = await createChurchRow();
         const { actor } = await instanceAdministrator();
@@ -488,6 +497,8 @@ describe("updateChurch", () => {
         const stranger = await regularLogin();
 
         await expect(updateChurch(linked.actor, church.id, settings)).rejects.toMatchObject({ status: 403 });
+        // Even a change of nothing: the settings aren't theirs to touch
+        await expect(updateChurch(linked.actor, church.id, {})).rejects.toMatchObject({ status: 403 });
         await expect(updateChurch(stranger.actor, church.id, settings)).rejects.toMatchObject({ status: 404, code: "CHURCH_NOT_FOUND" });
     });
 

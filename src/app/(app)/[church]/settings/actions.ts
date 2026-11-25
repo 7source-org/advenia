@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
-import { type ChurchSettingsInput, churchSettingsSchema, churchSlugSchema } from "@/features/churches/schemas";
+import { type ChurchSettingsInput, type ChurchSlugInput, churchSettingsSchema, churchSlugSchema } from "@/features/churches/schemas";
 import { updateChurch } from "@/features/churches/service";
 import { runAction } from "@/lib/action";
 import { requireActor } from "@/lib/auth";
@@ -20,7 +20,7 @@ export async function updateChurchSettingsAction(churchId: string, input: Church
     });
 }
 
-export async function changeChurchSlugAction(churchId: string, input: { slug: string }, version: string) {
+export async function changeChurchSlugAction(churchId: string, input: ChurchSlugInput, version: string) {
     return runAction(async () => {
         const actor = await requireActor();
         const { slug } = churchSlugSchema(await getTranslations("Validation")).parse(input);
