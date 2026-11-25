@@ -14,8 +14,10 @@ paths:
   never by the app (`TEST_DATABASE_URL`, read by `vitest.config.mts`), go only into `.env.example`.
 - Logs: `const log = await getLogger()` (JSON + `requestId`). Never `console.*` (lint). Don't log expected client
   errors (4xx) as errors; never log secrets (the logger redacts `password`, `token`, auth headers).
-- Audit: `audit({ action: "entity.action", userId, entity, entityId, metadata })` inside services, for create/update/
-  delete, sign-in and permission changes.
+- Audit: `audit({ action: "entity.action", userId, entity, entityId, metadata, churchId })` inside services, for
+  create/update/delete, sign-in and permission changes. `churchId` for every act inside a Church (its audit log shows
+  it, and it is deleted with the Church); omit it for instance-level acts. Metadata is read by Church administrators:
+  never secrets or session ids.
 - Files: the bucket is **private** — never signed URLs or public access. `uploadFile` (small, in memory) /
   `uploadStream` (request bodies) / `getFile` / `deleteFile` from `@/lib/storage`. Store the object `key` in the
   database; serve files through an API route that checks access, with `fileResponse` (`@/lib/api/download`: always an

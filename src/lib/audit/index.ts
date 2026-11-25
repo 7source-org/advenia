@@ -10,6 +10,8 @@ export type AuditEvent = {
     entity?: string;
     entityId?: string;
     metadata?: Prisma.InputJsonValue;
+    /** The Church the act happened in — its audit log shows it; omitted for an instance-level act */
+    churchId?: string;
 };
 
 /**

@@ -402,7 +402,7 @@
     "AuditLog": {
         "metaTitle": "Auditoria",
         "title": "Auditoria",
-        "description": "Quem fez o quê e quando. Os registros são mantidos por tempo limitado (AUDIT_LOG_RETENTION_DAYS).",
+        "description": "Quem fez o quê e quando fora de qualquer igreja: acessos, logins, administradores da instalação e igrejas criadas ou com endereço alterado. O registro de cada igreja fica na própria igreja.",
         "filterLabel": "Filtrar por ação",
         "filterPlaceholder": "Ação, ex.: user.update ou user.",
         "filter": "Filtrar",
@@ -478,7 +478,9 @@
     "ChurchHome": {
         "placeholder": "Esta é a página inicial da igreja. Os ministérios, as pessoas e as escalas vão aparecer aqui.",
         "greeting": "Olá, {name}.",
-        "settings": "Configurações da igreja"
+        "settings": "Configurações da igreja",
+        "auditLog": "Auditoria da igreja",
+        "churchLinks": "Igreja"
     },
     "ChurchSwitcher": {
         "noChurch": "Escolha uma igreja",
@@ -502,5 +504,10 @@
         "slugConfirmTitle": "Alterar o endereço para {url}?",
         "slugConfirmDescription": "Todo link para {url} deixa de funcionar. As pessoas da igreja vão precisar do novo endereço.",
         "slugChanged": "Endereço alterado para {url}"
+    },
+    "ChurchAuditLog": {
+        "metaTitle": "Auditoria da igreja",
+        "title": "Auditoria",
+        "description": "Quem fez o quê em {name} e quando, incluindo as visitas dos administradores da instalação. Os registros ficam guardados por um tempo limitado."
     }
 }

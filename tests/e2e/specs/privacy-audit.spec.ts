@@ -71,7 +71,7 @@ test("the audit log lists who did what, filtered by action", async ({ page, brow
     await context.close();
 
     await page.goto("/");
-    await page.getByRole("link", { name: "Audit log" }).click();
+    await page.getByRole("link", { name: "Audit log", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Audit log" })).toBeVisible();
     await page.getByLabel("Filter by action").fill("user.create");
     await page.getByRole("button", { name: "Filter" }).click();

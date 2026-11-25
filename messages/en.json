@@ -402,7 +402,7 @@
     "AuditLog": {
         "metaTitle": "Audit log",
         "title": "Audit log",
-        "description": "Who did what and when. Entries are kept for a limited time (AUDIT_LOG_RETENTION_DAYS).",
+        "description": "Who did what and when outside any Church: sign-ins, logins, Instance administrators and Churches created or moved. Each Church's own log is in that Church.",
         "filterLabel": "Filter by action",
         "filterPlaceholder": "Action, e.g. user.update or user.",
         "filter": "Filter",
@@ -478,7 +478,9 @@
     "ChurchHome": {
         "placeholder": "This is the Church's home. Its ministries, people and schedules will show up here.",
         "greeting": "Hello, {name}.",
-        "settings": "Church settings"
+        "settings": "Church settings",
+        "auditLog": "Church audit log",
+        "churchLinks": "Church"
     },
     "ChurchSwitcher": {
         "noChurch": "Choose a Church",
@@ -502,5 +504,10 @@
         "slugConfirmTitle": "Change the address to {url}?",
         "slugConfirmDescription": "Every link to {url} stops working. Its people will need the new address.",
         "slugChanged": "Address changed to {url}"
+    },
+    "ChurchAuditLog": {
+        "metaTitle": "Church audit log",
+        "title": "Audit log",
+        "description": "Who did what in {name} and when, including the Instance administrators' visits. Entries are kept for a limited time."
     }
 }

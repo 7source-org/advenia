@@ -12,7 +12,7 @@ const permissions = {
     "users:read": ["admin"],
     /** Invite users, change roles, deactivate/reactivate accounts */
     "users:manage": ["admin"],
-    /** Read the audit log */
+    /** Read the instance-level audit log (what happens inside a Church is in that Church's: `church:audit`) */
     "audit:read": ["admin"],
     /** Instance administrator: list every Church, create, configure, deactivate and delete Churches */
     "churches:manage": ["admin"],
@@ -40,6 +40,8 @@ const churchPermissions = {
     "church:view": ["churchAdministrator", "linked", "instanceAdministrator"],
     /** Run the Church: its settings, logins, administrators and webhooks */
     "church:administer": ["churchAdministrator"],
+    /** Read the Church's audit log (the Instance administrator may read any Church's) */
+    "church:audit": ["churchAdministrator", "instanceAdministrator"],
     /** Open the Church's settings: its administrators keep them; the Instance administrator reads them and changes the slug */
     "church:settings": ["churchAdministrator", "instanceAdministrator"],
 } satisfies Record<string, ChurchRole[]>;

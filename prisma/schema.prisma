@@ -23,8 +23,12 @@ model AuditLog {
   entityId  String?
   metadata  Json?
   requestId String?
+  /// The Church the act happened in (null: an instance-level act); its entries are deleted with it
+  churchId  String?
+  church    Church?  @relation(fields: [churchId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
 
+  @@index([churchId, createdAt])
   @@index([userId])
   @@index([entity, entityId])
   @@index([createdAt])
@@ -78,6 +82,7 @@ model Church {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
   links           Link[]
+  auditLogs       AuditLog[]
 
   @@index([name])
   @@map("church")

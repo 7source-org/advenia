@@ -96,6 +96,14 @@ describe("Church-scoped URLs (ADR 0001)", () => {
             .filter((entry) => entry.isDirectory())
             .flatMap((entry) => (/^\(.*\)$/.test(entry.name) ? topLevelSegments(path.join(dir, entry.name)) : [entry.name]));
 
+    it("every API route inside a Church resolves it through the churches feature's context resolver", () => {
+        const nested = apiRoutes.filter(
+            (route) => route.file.startsWith("src/app/api/v1/churches/[id]/") && !route.file.endsWith("[id]/route.ts"),
+        );
+        expect(nested.length).toBeGreaterThan(0);
+        expect(nested.filter((route) => !route.source.includes("resolveChurchContext(")).map((route) => route.file)).toEqual([]);
+    });
+
     it("no top-level page or route can be shadowed by a Church slug (RESERVED_SLUGS in src/features/churches/slug.ts)", () => {
         const segments = topLevelSegments("src/app").filter((segment) => !/^\[.*\]$/.test(segment));
         expect(segments.length).toBeGreaterThan(0);

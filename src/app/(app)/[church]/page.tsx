@@ -18,19 +18,26 @@ export default async function ChurchHomePage({ params }: ChurchPageProps) {
     const context = await currentChurch((await params).church);
     const { church } = context;
     const { user } = await requireSession();
-    // Until the Church gets its own menu, its settings are reached from here
-    const showSettings = can(context, "church:settings");
     const t = await getTranslations("ChurchHome");
+    // Until the Church gets its own menu, its screens are reached from here
+    const links = [
+        { href: `/${church.slug}/settings`, label: t("settings"), show: can(context, "church:settings") },
+        { href: `/${church.slug}/audit-log`, label: t("auditLog"), show: can(context, "church:audit") },
+    ].filter((link) => link.show);
 
     return (
         <div className="flex flex-col gap-1">
             <h1 className="text-2xl font-semibold tracking-tight">{church.name}</h1>
             <p className="text-muted-foreground">{t("greeting", { name: user.name })}</p>
             <p className="text-muted-foreground">{t("placeholder")}</p>
-            {showSettings && (
-                <Link href={`/${church.slug}/settings`} className={buttonVariants({ variant: "outline", className: "mt-4 self-start" })}>
-                    {t("settings")}
-                </Link>
+            {links.length > 0 && (
+                <nav aria-label={t("churchLinks")} className="mt-4 flex flex-wrap gap-2">
+                    {links.map((link) => (
+                        <Link key={link.href} href={link.href} className={buttonVariants({ variant: "outline" })}>
+                            {link.label}
+                        </Link>
+                    ))}
+                </nav>
             )}
         </div>
     );

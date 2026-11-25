@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { ApiError } from "@/lib/api/errors";
 import { type Paginated, toPrismaOrderBy, toPrismaPage } from "@/lib/api/pagination";
@@ -149,9 +150,16 @@ export async function listMyChurches(actor: Actor, query: MyChurchesQuery): Prom
  */
 const LAST_USED_RESOLUTION_MS = 60_000;
 
-/** Records that the actor opened this Church (only through their own Link: an Instance administrator's visit isn't one). */
-export async function markChurchUsed(context: ChurchContext): Promise<void> {
-    if (!context.link) return;
+/**
+ * The actor opened this Church's pages: through their own Link it becomes the Church they land on next; an Instance
+ * administrator without a Link is recorded in the Church's audit log instead, once per session, so the Church sees it.
+ */
+export async function openChurch(context: ChurchContext): Promise<void> {
+    if (context.link) await markLinkUsed(context);
+    else if (can(context, "church:audit")) await auditVisit(context);
+}
+
+async function markLinkUsed(context: ChurchContext) {
     const now = new Date();
     const latest = await db.link.findFirst({
         where: activeLinkOf(context.actor),
@@ -164,6 +172,26 @@ export async function markChurchUsed(context: ChurchContext): Promise<void> {
         now.getTime() - latest.lastUsedAt.getTime() < LAST_USED_RESOLUTION_MS;
     if (alreadyLatest) return;
     await db.link.updateMany({ where: { ...activeLinkOf(context.actor), churchId: context.church.id }, data: { lastUsedAt: now } });
+}
+
+async function auditVisit({ actor, church }: ChurchContext) {
+    // Pages, not API calls, are visits: only a session has one to count by
+    if (!actor.sessionId) return;
+    // The Church's administrators read this entry: it carries a digest of the session, never its id
+    const session = createHash("sha256").update(actor.sessionId).digest("hex").slice(0, 16);
+    const visited = await db.auditLog.findFirst({
+        where: { action: "church.visit", churchId: church.id, userId: actor.userId, metadata: { path: ["session"], equals: session } },
+        select: { id: true },
+    });
+    if (visited) return;
+    await audit({
+        action: "church.visit",
+        userId: actor.userId,
+        entity: "church",
+        entityId: church.id,
+        churchId: church.id,
+        metadata: { session },
+    });
 }
 
 /** Where the actor lands after signing in: their last-used reachable Church, else their first by name (null: none). */
@@ -260,16 +288,12 @@ export async function updateChurch(actor: Actor, id: string, input: UpdateChurch
                 data: { ...settings, ...(slugChanges && { slug }) },
             });
             if (!count) throw ApiError.preconditionFailed();
-            await audit(
-                {
-                    action: "church.update",
-                    userId: actor.userId,
-                    entity: "church",
-                    entityId: id,
-                    metadata: { ...settings, ...(slugChanges && { slug, previousSlug: context.church.slug }) },
-                },
-                tx,
-            );
+            const entry = { userId: actor.userId, entity: "church", entityId: id };
+            // The settings are the Church's own business; its address is the Instance's, like its creation
+            if (Object.keys(settings).length > 0) await audit({ ...entry, action: "church.update", churchId: id, metadata: settings }, tx);
+            if (slugChanges) {
+                await audit({ ...entry, action: "church.slug-change", metadata: { slug, previousSlug: context.church.slug } }, tx);
+            }
         });
     } catch (error) {
         throw isSlugTaken(error) ? slugTaken() : error;

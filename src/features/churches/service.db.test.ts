@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { listAuditLogsQuery } from "@/features/audit/schemas";
-import { listAuditLogs } from "@/features/audit/service";
+import { listAuditLogs, listChurchAuditLogs } from "@/features/audit/service";
 import { listUsersQuery } from "@/features/users/schemas";
 import { listUsers } from "@/features/users/service";
 import { can } from "@/lib/auth/permissions";
@@ -22,7 +22,7 @@ import {
     landingChurch,
     listChurches,
     listMyChurches,
-    markChurchUsed,
+    openChurch,
     resolveChurchContext,
     updateChurch,
 } from "./service";
@@ -331,8 +331,8 @@ describe("Churches of a login", () => {
 });
 
 describe("last-used Church", () => {
-    const openChurch = async (actor: Parameters<typeof resolveChurchContext>[0], church: { id: string }) =>
-        markChurchUsed(await resolveChurchContext(actor, { id: church.id }));
+    const visit = async (actor: Parameters<typeof resolveChurchContext>[0], church: { id: string }) =>
+        openChurch(await resolveChurchContext(actor, { id: church.id }));
 
     it("lands a login with no Church nowhere", async () => {
         const { actor } = await regularLogin();
@@ -354,12 +354,12 @@ describe("last-used Church", () => {
         await linkLogin(login, central);
         await linkLogin(login, vilaNova);
 
-        await openChurch(actor, vilaNova);
+        await visit(actor, vilaNova);
         expect((await landingChurch(actor))?.name).toBe("Vila Nova");
-        await openChurch(actor, central);
+        await visit(actor, central);
         expect((await landingChurch(actor))?.name).toBe("Central");
         // Switching back within seconds still counts: the last one opened wins, however quickly
-        await openChurch(actor, vilaNova);
+        await visit(actor, vilaNova);
         expect((await landingChurch(actor))?.name).toBe("Vila Nova");
 
         const own = await listMyChurches(actor, myChurchesQuery.parse({}));
@@ -377,7 +377,7 @@ describe("last-used Church", () => {
         const vilaNova = await createChurchRow({ name: "Vila Nova" });
         await linkLogin(login, central);
         const link = await linkLogin(login, vilaNova);
-        await openChurch(actor, vilaNova);
+        await visit(actor, vilaNova);
 
         if (!linkActive) await deactivateLink(link);
         if (!churchActive) await deactivateChurchRow(vilaNova);
@@ -389,7 +389,7 @@ describe("last-used Church", () => {
         const { actor } = await instanceAdministrator();
         const church = await createChurchRow();
 
-        await openChurch(actor, church);
+        await visit(actor, church);
         await expect(landingChurch(actor)).resolves.toBeNull();
     });
 });
@@ -513,22 +513,67 @@ describe("updateChurch", () => {
         await expect(updateChurch(actor, church.id, settings, current.updatedAt)).resolves.toMatchObject(settings);
     });
 
-    it("records the change in the audit log", async () => {
+    it("records settings in the Church's audit log and a slug change in the instance-level one", async () => {
         const church = await createChurchRow({ slug: "iasd-before" });
         const { login, actor } = await instanceAdministrator();
         await linkLogin(login, church, { churchAdministrator: true });
 
         await updateChurch(actor, church.id, { name: "IASD Renamed", slug: "iasd-after" });
 
-        const entries = await listAuditLogs(actor, listAuditLogsQuery.parse({ action: "church.update" }));
-        expect(entries.data).toEqual([
+        const context = await resolveChurchContext(actor, { id: church.id });
+        expect((await listChurchAuditLogs(context, listAuditLogsQuery.parse({}))).data).toEqual([
             expect.objectContaining({
                 action: "church.update",
                 entity: "church",
                 entityId: church.id,
                 user: expect.objectContaining({ id: actor.userId }),
-                metadata: { name: "IASD Renamed", slug: "iasd-after", previousSlug: "iasd-before" },
+                metadata: { name: "IASD Renamed" },
             }),
         ]);
+        expect((await listAuditLogs(actor, listAuditLogsQuery.parse({ action: "church.slug-change" }))).data).toEqual([
+            expect.objectContaining({ entityId: church.id, metadata: { slug: "iasd-after", previousSlug: "iasd-before" } }),
+        ]);
+    });
+});
+
+describe("an Instance administrator's visit", () => {
+    const visits = async (actor: Parameters<typeof resolveChurchContext>[0], church: { id: string }) =>
+        (
+            await listChurchAuditLogs(
+                await resolveChurchContext(actor, { id: church.id }),
+                listAuditLogsQuery.parse({ action: "church.visit" }),
+            )
+        ).data;
+
+    it("is recorded in the Church's audit log once per session", async () => {
+        const church = await createChurchRow();
+        const { login } = await instanceAdministrator();
+        const morning = { ...actorFor(login), sessionId: "session-morning" };
+        const evening = { ...actorFor(login), sessionId: "session-evening" };
+
+        await openChurch(await resolveChurchContext(morning, { id: church.id }));
+        await openChurch(await resolveChurchContext(morning, { id: church.id }));
+        expect(await visits(morning, church)).toEqual([expect.objectContaining({ user: expect.objectContaining({ id: login.id }) })]);
+
+        await openChurch(await resolveChurchContext(evening, { id: church.id }));
+        expect(await visits(morning, church)).toHaveLength(2);
+    });
+
+    it("isn't recorded when they are linked to the Church", async () => {
+        const church = await createChurchRow();
+        const { login, actor } = await instanceAdministrator();
+        await linkLogin(login, church, { churchAdministrator: true });
+
+        await openChurch(await resolveChurchContext({ ...actor, sessionId: "session" }, { id: church.id }));
+        expect(await visits(actor, church)).toEqual([]);
+    });
+
+    it("never shows up in another Church's log", async () => {
+        const visited = await createChurchRow();
+        const other = await createChurchRow();
+        const { actor } = await instanceAdministrator();
+
+        await openChurch(await resolveChurchContext({ ...actor, sessionId: "session" }, { id: visited.id }));
+        expect(await visits(actor, other)).toEqual([]);
     });
 });

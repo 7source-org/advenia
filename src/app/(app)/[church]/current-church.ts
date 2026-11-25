@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { markChurchUsed, resolveChurchContext } from "@/features/churches/service";
+import { openChurch, resolveChurchContext } from "@/features/churches/service";
 import { ApiError } from "@/lib/api/errors";
 import { requireActor } from "@/lib/auth";
 
@@ -16,7 +16,7 @@ export const currentChurch = cache(async (slug: string) => {
         if (error instanceof ApiError && error.status === 404) notFound();
         throw error;
     }
-    // Opening a Church makes it the one the person lands on next time
-    await markChurchUsed(context);
+    // Opening a Church makes it the one the person lands on next time (an Instance administrator's visit is audited)
+    await openChurch(context);
     return context;
 });
