@@ -1,0 +1,98 @@
+# Advenia
+
+The local life of Seventh-day Adventist churches that ACMS does not cover: ministries, the people who serve in them
+and the schedules that organise that service.
+
+## Language
+
+**Instance**:
+One installation of Advenia, run by whoever deploys it, serving one Church or several (_instalação_).
+_Avoid_: Server, deployment, site
+
+**Church**:
+A local congregation, the unit whose data an Instance keeps apart from every other Church's (_igreja_).
+_Avoid_: Tenant, organization, congregation
+
+**Instance administrator**:
+The person who operates an Instance: creates and deactivates its Churches and names their first administrators, with
+access to every Church's data (_administrador da instalação_).
+_Avoid_: System admin, super admin, Multi-Church Admin
+
+**Church administrator**:
+A person with a login who runs one Church: its people, Ministries, Services, settings and every Schedule, and who names
+or removes the Church's other administrators; a Church always keeps at least one (_administrador da igreja_).
+_Avoid_: Church Admin, owner, manager
+
+**Ministry**:
+A group of people in a Church who serve in its Services, such as sound or reception (_ministério_).
+_Avoid_: Department, team
+
+**Ministry leader**:
+A person with a login who coordinates one Ministry and builds its Schedules, named by a Church administrator or by
+another leader of that Ministry; a Ministry may have several, and leading one Ministry says nothing about the others
+(_líder de ministério_).
+_Avoid_: Ministry Admin, coordinator, director
+
+**Position**:
+A function within a Ministry that people fill in a Service, such as projection or keyboard; a Ministry with no declared
+Positions has a single implicit one (_função_).
+_Avoid_: Role, slot
+
+**Service**:
+A gathering of a Church on a date, with a start and end time, that Ministries serve in; regular ones repeat weekly,
+special ones happen once (_culto_).
+_Avoid_: Event, meeting
+
+**Schedule**:
+Who from one Ministry fills which Position in one Service; it is a Draft until published, and only then seen by the
+people on it (_escala_).
+_Avoid_: Roster, rota
+
+**Assignment**:
+One Person filling one Position in a Schedule, which that person confirms or declines (_escalação_).
+_Avoid_: Slot, schedule member
+
+**Person**:
+Someone a Church schedules, kept once per Instance whether or not they have a login: a member of that Church, a child,
+a guest from another church or a non-Adventist speaker alike; baptism or church membership is not recorded. Without a
+login a Person belongs to the Church that registered them; with one, to themselves (_pessoa_).
+_Avoid_: Member, Volunteer, User, Account
+
+**Link**:
+A Person's tie to one Church, holding what that Church knows of them: Ministries, notes, consent, guardian and whether
+they are active there; deactivating or removing someone in a Church acts on their Link (_vínculo_).
+_Avoid_: Membership, enrollment
+
+**Guest**:
+A Person who serves a Church without being part of it, such as a visiting preacher or singer (_convidado_).
+_Avoid_: Visitor, external
+
+**Unavailability**:
+A time a Person cannot serve, as a date range or a weekday that repeats, all day or within hours; declared by the
+person, it holds in every Church they serve, while one a Church records for them holds only there (_indisponibilidade_).
+_Avoid_: Absence, block, availability
+
+**Conflict**:
+A warning on an Assignment whose Person is unavailable then or holds another Assignment in an overlapping Service of
+the same Church; it never prevents the Assignment (_conflito_).
+_Avoid_: Clash, impediment
+
+**Swap**:
+Two Persons of the same Ministry trading their Assignments, asked by one and accepted by the other, with no leader's
+approval (_troca_).
+_Avoid_: Exchange, substitution
+
+**Handover**:
+A Person passing their Assignment to another Person of the same Ministry who was not on it, once that person accepts
+(_repasse_).
+_Avoid_: Transfer, substitution, replacement
+
+**Notification**:
+A message Advenia sends a Person about their Assignments, swaps or consent, delivered at once to every channel they
+have on: e-mail, WhatsApp, and in the app for people with a login (_notificação_).
+_Avoid_: Alert, message
+
+**Reminder**:
+A Notification sent a set number of days before a Service starts, or before its confirmation deadline, to people on
+it who have not declined; a Person may turn reminders off (_lembrete_).
+_Avoid_: Alert, follow-up
