@@ -1,21 +1,10 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
+import { kenyaChurch, unique } from "../setup/churches";
 import { CHURCH } from "../setup/accounts";
 import { waitForEmail } from "../setup/mailpit";
 import { newUserContext, signedInContext } from "../setup/users";
 
-const unique = () => `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
 const signedOut = { storageState: { cookies: [], origins: [] } };
-
-/** A Church whose first administrator is a new e-mail (invited), so the shared admin's Links never change. */
-const kenyaChurch = (id: string, administratorEmail = `admin-${id}@example.com`) => ({
-    name: `Nairobi ${id}`,
-    slug: `nairobi-${id}`,
-    country: "KE",
-    timeZone: "Africa/Nairobi",
-    defaultLanguage: "en",
-    administratorEmail,
-    administratorName: `Admin ${id}`,
-});
 
 test.describe("Church list (UI)", () => {
     test("an Instance administrator creates a Church; its invited administrator lands on it", async ({ page, browser, baseURL }) => {

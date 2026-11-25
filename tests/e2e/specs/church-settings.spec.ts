@@ -1,19 +1,8 @@
 import { expect, test } from "@playwright/test";
+import { kenyaChurch, unique } from "../setup/churches";
 import { newUserContext } from "../setup/users";
 
-const unique = () => `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
 const signedOut = { storageState: { cookies: [], origins: [] } };
-
-/** An English-speaking Church in Kenya; its first administrator is `administratorEmail` (invited when it has no login). */
-const kenyaChurch = (id: string, administratorEmail = `admin-${id}@example.com`) => ({
-    name: `Nairobi ${id}`,
-    slug: `nairobi-${id}`,
-    country: "KE",
-    timeZone: "Africa/Nairobi",
-    defaultLanguage: "en",
-    administratorEmail,
-    administratorName: `Admin ${id}`,
-});
 
 test.describe("Church settings (UI)", () => {
     test("a Church administrator edits the settings; without a preference they see the Church's language", async ({

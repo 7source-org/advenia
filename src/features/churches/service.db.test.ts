@@ -559,6 +559,16 @@ describe("an Instance administrator's visit", () => {
         expect(await visits(morning, church)).toHaveLength(2);
     });
 
+    it("is recorded once even when the session opens several pages at the same time", async () => {
+        const church = await createChurchRow();
+        const { login } = await instanceAdministrator();
+        const actor = { ...actorFor(login), sessionId: "session-tabs" };
+
+        const context = await resolveChurchContext(actor, { id: church.id });
+        await Promise.all([openChurch(context), openChurch(context), openChurch(context)]);
+        expect(await visits(actor, church)).toHaveLength(1);
+    });
+
     it("isn't recorded when they are linked to the Church", async () => {
         const church = await createChurchRow();
         const { login, actor } = await instanceAdministrator();

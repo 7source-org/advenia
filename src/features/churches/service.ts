@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { ApiError } from "@/lib/api/errors";
 import { type Paginated, toPrismaOrderBy, toPrismaPage } from "@/lib/api/pagination";
-import { audit } from "@/lib/audit";
+import { audit, auditOnce } from "@/lib/audit";
 import { createInvitedLogin, discardInvitedLogin, sendInvitation } from "@/features/users/service";
 import type { Actor } from "@/lib/auth";
 import { authorize } from "@/lib/auth/authorize";
@@ -156,7 +156,7 @@ const LAST_USED_RESOLUTION_MS = 60_000;
  */
 export async function openChurch(context: ChurchContext): Promise<void> {
     if (context.link) await markLinkUsed(context);
-    else if (can(context, "church:audit")) await auditVisit(context);
+    else if (can(context.actor, "churches:manage")) await auditVisit(context);
 }
 
 async function markLinkUsed(context: ChurchContext) {
@@ -179,19 +179,7 @@ async function auditVisit({ actor, church }: ChurchContext) {
     if (!actor.sessionId) return;
     // The Church's administrators read this entry: it carries a digest of the session, never its id
     const session = createHash("sha256").update(actor.sessionId).digest("hex").slice(0, 16);
-    const visited = await db.auditLog.findFirst({
-        where: { action: "church.visit", churchId: church.id, userId: actor.userId, metadata: { path: ["session"], equals: session } },
-        select: { id: true },
-    });
-    if (visited) return;
-    await audit({
-        action: "church.visit",
-        userId: actor.userId,
-        entity: "church",
-        entityId: church.id,
-        churchId: church.id,
-        metadata: { session },
-    });
+    await auditOnce({ action: "church.visit", userId: actor.userId, entity: "church", entityId: church.id, churchId: church.id }, session);
 }
 
 /** Where the actor lands after signing in: their last-used reachable Church, else their first by name (null: none). */

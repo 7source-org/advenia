@@ -35,6 +35,28 @@ export async function audit(event: AuditEvent, tx?: Prisma.TransactionClient) {
     }
 }
 
+/**
+ * Records `event` unless an entry of the same action, user and Church already carries this `key` (in `metadata.once`):
+ * e.g. a visit once per session. Concurrent calls with one key wait for each other, so only one entry is written.
+ */
+export async function auditOnce(event: AuditEvent, key: string) {
+    if (!env.AUDIT_LOG_ENABLED) return;
+    await db.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`audit:${event.action}:${key}`}))`;
+        const recorded = await tx.auditLog.findFirst({
+            where: {
+                action: event.action,
+                userId: event.userId,
+                churchId: event.churchId ?? null,
+                metadata: { path: ["once"], equals: key },
+            },
+            select: { id: true },
+        });
+        const metadata = { ...(event.metadata as Prisma.JsonObject | undefined), once: key };
+        if (!recorded) await audit({ ...event, metadata }, tx);
+    });
+}
+
 /** Maintenance: entries older than AUDIT_LOG_RETENTION_DAYS (0 keeps everything). */
 export async function deleteOldAuditLogs() {
     if (env.AUDIT_LOG_RETENTION_DAYS === 0) return 0;
