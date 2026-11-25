@@ -82,12 +82,12 @@ export const createChurchSchema = (t: ValidationT) =>
         defaultLanguage: z.enum(locales, t("languageRequired")),
         /** The first Church administrator: an existing login is linked, an unknown e-mail is invited */
         administratorEmail: z.email(t("emailInvalid")),
-        /** Used only when the e-mail has no login yet (the invitation's name) */
+        /** Used only when the e-mail has no login yet (the invitation's name; default: the e-mail before the "@") */
         administratorName: z
             .string()
             .trim()
-            .min(2, t("nameRequired"))
-            .max(100, t("maxLength", { max: 100 })),
+            .max(100, t("maxLength", { max: 100 }))
+            .optional(),
     });
 
 export type CreateChurchInput = z.infer<ReturnType<typeof createChurchSchema>>;

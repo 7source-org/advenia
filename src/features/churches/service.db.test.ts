@@ -145,7 +145,7 @@ describe("createChurch names the first Church administrator", () => {
 
         const context = await resolveChurchContext(ana, { slug: church.slug });
         expect(context.church.id).toBe(church.id);
-        expect(context.link).toEqual({ active: true, churchAdministrator: true });
+        expect(context.link).toEqual({ churchAdministrator: true });
         expect(can(context, "church:administer")).toBe(true);
         expect(login.id).toBe(ana.userId);
         expect(await queuedJobs("email.send")).toEqual([]);
@@ -163,7 +163,51 @@ describe("createChurch names the first Church administrator", () => {
         const [invited] = (await listUsers(actor, listUsersQuery.parse({ search: "ana@example.com" }))).data;
         expect(invited).toMatchObject({ name: "Ana Souza", role: "user" });
         const context = await resolveChurchContext(actorFor({ id: invited!.id, role: "user" }), { id: church.id });
-        expect(context.link).toEqual({ active: true, churchAdministrator: true });
+        expect(context.link).toEqual({ churchAdministrator: true });
+    });
+
+    it("names an invited login after its e-mail when no name is given", async () => {
+        const { actor } = await instanceAdministrator();
+        await createChurch(actor, { ...central, administratorEmail: "joao.silva@example.com", administratorName: undefined });
+
+        const [invited] = (await listUsers(actor, listUsersQuery.parse({ search: "joao.silva@example.com" }))).data;
+        expect(invited?.name).toBe("joao.silva");
+    });
+
+    it("records who was named, and the invitation, in the audit log", async () => {
+        const { actor } = await instanceAdministrator();
+        const church = await createChurch(actor, central);
+        const [invited] = (await listUsers(actor, listUsersQuery.parse({ search: "ana@example.com" }))).data;
+
+        const entries = await listAuditLogs(actor, listAuditLogsQuery.parse({}));
+        expect(entries.data).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({
+                    action: "church.create",
+                    entityId: church.id,
+                    metadata: expect.objectContaining({ administratorId: invited!.id, invited: true }),
+                }),
+                expect.objectContaining({ action: "user.invite", entityId: invited!.id }),
+            ]),
+        );
+    });
+
+    it("leaves no invited login behind when two Churches race for one slug", async () => {
+        const { actor } = await instanceAdministrator();
+
+        const results = await Promise.allSettled([
+            createChurch(actor, { ...central, administratorEmail: "first@example.com" }),
+            createChurch(actor, { ...central, administratorEmail: "second@example.com" }),
+        ]);
+
+        expect(results.map((result) => result.status).sort()).toEqual(["fulfilled", "rejected"]);
+        const logins = await Promise.all(
+            ["first@example.com", "second@example.com"].map(
+                async (email) => (await listUsers(actor, listUsersQuery.parse({ search: email }))).data,
+            ),
+        );
+        expect(logins.flat()).toHaveLength(1);
+        expect(await queuedJobs("email.send")).toHaveLength(1);
     });
 
     it("creates nothing when the slug is taken, not even the invited login", async () => {
@@ -187,7 +231,7 @@ describe("Church context", () => {
         const bySlug = await resolveChurchContext(actor, { slug: church.slug });
         const byId = await resolveChurchContext(actor, { id: church.id });
         expect(bySlug).toEqual(byId);
-        expect(bySlug.link).toEqual({ active: true, churchAdministrator: false });
+        expect(bySlug.link).toEqual({ churchAdministrator: false });
         expect(can(bySlug, "church:view")).toBe(true);
         expect(can(bySlug, "church:administer")).toBe(false);
     });

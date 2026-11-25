@@ -2,13 +2,11 @@ import { Prisma } from "@prisma/client";
 import { ApiError } from "@/lib/api/errors";
 import { type Paginated, toPrismaOrderBy, toPrismaPage } from "@/lib/api/pagination";
 import { audit } from "@/lib/audit";
-import { type Actor, auth } from "@/lib/auth";
+import { createInvitedLogin, discardInvitedLogin, sendInvitation } from "@/features/users/service";
+import type { Actor } from "@/lib/auth";
 import { authorize } from "@/lib/auth/authorize";
 import { type ChurchRole, can } from "@/lib/auth/permissions";
-import { createPasswordSetupLink } from "@/lib/auth/tokens";
 import { db } from "@/lib/db";
-import { queueEmail } from "@/lib/email";
-import { consumeRateLimit } from "@/lib/rate-limit";
 import {
     type Church,
     type ChurchListItem,
@@ -47,7 +45,7 @@ const toChurch = (row: ChurchRow): Church => ({ ...row, defaultLanguage: churchS
 
 const churchNotFound = () => ApiError.notFound("Church not found", "CHURCH_NOT_FOUND");
 
-/** A Link that gives access: active, in an active Church. */
+/** The actor's active Links (whether their Church is active is filtered where it matters). */
 const activeLinkOf = (actor: Actor): Prisma.LinkWhereInput => ({ userId: actor.userId, active: true });
 
 /**
@@ -64,7 +62,7 @@ export type ChurchContext = {
     church: Church;
     actor: Actor;
     /** The actor's active Link in this Church (null: not linked — only an Instance administrator gets that far) */
-    link: { active: boolean; churchAdministrator: boolean } | null;
+    link: { churchAdministrator: boolean } | null;
     /** Checked with `can(context, "church:...")` / `authorize(context, ...)` (src/lib/auth/permissions.ts) */
     churchRoles: readonly ChurchRole[];
 };
@@ -77,7 +75,7 @@ export type ChurchContext = {
 export async function resolveChurchContext(actor: Actor, where: { slug: string } | { id: string }): Promise<ChurchContext> {
     const row = await db.church.findFirst({
         where: { ...where, ...visibleChurches(actor) },
-        select: { ...churchSelect, links: { where: activeLinkOf(actor), select: { active: true, churchAdministrator: true } } },
+        select: { ...churchSelect, links: { where: activeLinkOf(actor), select: { churchAdministrator: true } } },
     });
     if (!row) throw churchNotFound();
 
@@ -156,36 +154,36 @@ export async function createChurch(actor: Actor, input: CreateChurchInput): Prom
     if (await db.church.findUnique({ where: { slug: settings.slug }, select: { id: true } })) throw slugTaken();
 
     const email = administratorEmail.toLowerCase();
-    let administrator = await db.user.findUnique({ where: { email }, select: { id: true } });
-    const invited = !administrator;
-    if (!administrator) {
-        // Each invitation sends an e-mail: same budget as inviting from the Users screen
-        await consumeRateLimit(`invite:${actor.userId}`, { points: 30, duration: 60 * 60 });
-        administrator = (await auth.api.createUser({ body: { email, name: administratorName, role: "user" } })).user;
-    }
+    const existing = await db.user.findUnique({ where: { email }, select: { id: true } });
+    const invited = existing
+        ? null
+        : await createInvitedLogin(actor, { email, name: administratorName || email.split("@")[0]!, role: "user" });
+    const administratorId = existing?.id ?? invited!.id;
 
-    const row = await db
-        .$transaction(async (tx) => {
+    let row: ChurchRow;
+    try {
+        row = await db.$transaction(async (tx) => {
             const created = await tx.church.create({ data: settings, select: churchSelect });
-            await tx.link.create({ data: { userId: administrator.id, churchId: created.id, churchAdministrator: true } });
+            await tx.link.create({ data: { userId: administratorId, churchId: created.id, churchAdministrator: true } });
             await audit(
-                { action: "church.create", userId: actor.userId, entity: "church", entityId: created.id, metadata: { slug: created.slug } },
+                {
+                    action: "church.create",
+                    userId: actor.userId,
+                    entity: "church",
+                    entityId: created.id,
+                    metadata: { slug: created.slug, administratorId, invited: Boolean(invited) },
+                },
                 tx,
             );
             return created;
-        })
-        .catch((error: unknown) => {
-            throw isSlugTaken(error) ? slugTaken() : error;
         });
-
-    if (invited) {
-        const inviter = await db.user.findUnique({ where: { id: actor.userId }, select: { name: true } });
-        await queueEmail({
-            template: "invite",
-            to: email,
-            locale: toChurch(row).defaultLanguage,
-            props: { name: administratorName, inviter: inviter?.name ?? "", url: await createPasswordSetupLink(administrator.id) },
-        });
+    } catch (error) {
+        // No Church, no administrator: an invited login must not outlive the failed creation (no e-mail went out yet)
+        if (invited) await discardInvitedLogin(invited);
+        throw isSlugTaken(error) ? slugTaken() : error;
     }
-    return toChurch(row);
+
+    const church = toChurch(row);
+    if (invited) await sendInvitation(actor, invited, church.defaultLanguage);
+    return church;
 }

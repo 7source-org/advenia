@@ -4,8 +4,9 @@ import { type Paginated, toPrismaOrderBy, toPrismaPage } from "@/lib/api/paginat
 import { audit } from "@/lib/audit";
 import { type Actor, auth } from "@/lib/auth";
 import { authorize } from "@/lib/auth/authorize";
-import { toRole } from "@/lib/auth/permissions";
+import { type Role, toRole } from "@/lib/auth/permissions";
 import { createPasswordSetupLink } from "@/lib/auth/tokens";
+import type { Locale } from "@/i18n/config";
 import { db } from "@/lib/db";
 import { queueEmail } from "@/lib/email";
 import { env } from "@/lib/env";
@@ -64,25 +65,46 @@ export const getCurrentUser = (actor: Actor) => getUser(actor, actor.userId);
 /** Creates the account without a password and e-mails a link (valid 7 days) to choose one. */
 export async function inviteUser(actor: Actor, input: InviteUserInput): Promise<User> {
     authorize(actor, "users:manage");
-    // Each invite sends an e-mail: cap it per admin (UI and API alike), so a leaked key can't spam from our domain
-    await consumeRateLimit(`invite:${actor.userId}`, { points: 30, duration: 60 * 60 });
     const email = input.email.toLowerCase();
     if (await db.user.findUnique({ where: { email }, select: { id: true } })) {
         throw ApiError.conflict("A user with this e-mail already exists", "EMAIL_TAKEN");
     }
 
-    const { user } = await auth.api.createUser({ body: { email, name: input.name, role: input.role } });
-    const inviter = await db.user.findUnique({ where: { id: actor.userId }, select: { name: true } });
+    const invited = await createInvitedLogin(actor, { email, name: input.name, role: input.role });
+    await sendInvitation(actor, invited, input.locale ?? env.APP_DEFAULT_LOCALE);
+    return getUser(actor, invited.id);
+}
 
+export type InvitedLogin = { id: string; email: string; name: string; role: Role };
+
+/**
+ * First half of an invitation, for features that invite as part of their own operation (e.g. a Church's first
+ * administrator): the login, without a password, for an e-mail the caller checked has none. Counts against the
+ * inviter's invitation budget. Authorization is the caller's; if the caller's operation fails, it removes the login
+ * with `discardInvitedLogin`, and on success sends `sendInvitation`.
+ */
+export async function createInvitedLogin(actor: Actor, input: { email: string; name: string; role: Role }): Promise<InvitedLogin> {
+    // Each invite sends an e-mail: cap it per admin (UI and API alike), so a leaked key can't spam from our domain
+    await consumeRateLimit(`invite:${actor.userId}`, { points: 30, duration: 60 * 60 });
+    const { user } = await auth.api.createUser({ body: input });
+    return { id: user.id, ...input };
+}
+
+/** Undoes `createInvitedLogin` when the operation it was part of failed (no e-mail was sent yet). */
+export async function discardInvitedLogin(login: { id: string }) {
+    await db.user.delete({ where: { id: login.id } }); // cascades to its accounts
+}
+
+/** Second half of an invitation: the e-mail with a link (valid 7 days) to choose a password, in `locale`. */
+export async function sendInvitation(actor: Actor, login: InvitedLogin, locale: Locale) {
+    const inviter = await db.user.findUnique({ where: { id: actor.userId }, select: { name: true } });
     await queueEmail({
         template: "invite",
-        to: email,
-        locale: input.locale ?? env.APP_DEFAULT_LOCALE,
-        props: { name: input.name, inviter: inviter?.name ?? "", url: await createPasswordSetupLink(user.id) },
+        to: login.email,
+        locale,
+        props: { name: login.name, inviter: inviter?.name ?? "", url: await createPasswordSetupLink(login.id) },
     });
-    await audit({ action: "user.invite", userId: actor.userId, entity: "user", entityId: user.id, metadata: { role: input.role } });
-
-    return getUser(actor, user.id);
+    await audit({ action: "user.invite", userId: actor.userId, entity: "user", entityId: login.id, metadata: { role: login.role } });
 }
 
 /**

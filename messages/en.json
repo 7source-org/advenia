@@ -135,7 +135,6 @@
         "toggle": "Change language"
     },
     "Home": {
-        "greeting": "Hello, {name}.",
         "noChurchTitle": "You're not in a Church yet",
         "noChurchDescription": "A Church administrator needs to add you to their Church. Ask them to use this e-mail: {email}"
     },

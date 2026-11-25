@@ -135,7 +135,6 @@
         "toggle": "Alterar idioma"
     },
     "Home": {
-        "greeting": "Olá, {name}.",
         "noChurchTitle": "Você ainda não está em uma igreja",
         "noChurchDescription": "Um administrador da igreja precisa adicionar você à igreja. Peça que use este e-mail: {email}"
     },

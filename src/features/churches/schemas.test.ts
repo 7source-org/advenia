@@ -43,10 +43,9 @@ describe("createChurchSchema", () => {
         });
     });
 
-    it("requires the first Church administrator's e-mail and name", () => {
-        expect(messagesFor({ ...valid, administratorEmail: "ana", administratorName: " " })).toEqual({
-            administratorEmail: "emailInvalid",
-            administratorName: "nameRequired",
-        });
+    it("requires the first Church administrator's e-mail; the name is optional", () => {
+        expect(messagesFor({ ...valid, administratorEmail: "ana" })).toEqual({ administratorEmail: "emailInvalid" });
+        const { administratorName: _name, ...withoutName } = valid;
+        expect(schema.parse(withoutName)).toEqual(withoutName);
     });
 });
