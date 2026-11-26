@@ -1,11 +1,34 @@
-import { expect, test } from "@playwright/test";
-import { ADMIN } from "../setup/accounts";
+import { type Page, expect, test } from "@playwright/test";
+import { ADMIN, CHURCH } from "../setup/accounts";
+import { churchRunByNewLogin, kenyaChurch, unique } from "../setup/churches";
+import { newUserContext } from "../setup/users";
+
+const signedOut = { storageState: { cookies: [], origins: [] } };
+
+/** Creates a key on the API keys screen (reached from the menu of `churchSlug`) and returns its value. */
+async function createKey(page: Page, churchSlug: string, name: string, access: "Read only" | "Read and write" = "Read and write") {
+    await page.goto(`/${churchSlug}`);
+    await page.getByRole("link", { name: "API keys" }).click();
+    await expect(page).toHaveURL("/api-keys");
+    await page.getByRole("button", { name: "New API key" }).click();
+    await page.getByLabel("Name").fill(name);
+    if (access === "Read only") {
+        await page.getByLabel("Access").click();
+        await page.getByRole("option", { name: access }).click();
+    }
+    await page.getByRole("button", { name: "Create key" }).click();
+    const key = await page.getByLabel("Key", { exact: true }).inputValue();
+    await page.getByRole("button", { name: "Done" }).click();
+    return key;
+}
 
 test("an API key created in the UI authenticates API calls until it is revoked", async ({ page, playwright, baseURL }) => {
     const name = `Integration ${Date.now()}`;
 
-    // Create the key in the UI (the full value is shown only once)
-    await page.goto("/api-keys");
+    // Create the key in the UI, reached from the Church's menu (the full value is shown only once)
+    await page.goto(`/${CHURCH.slug}`);
+    await page.getByRole("link", { name: "API keys" }).click();
+    await expect(page).toHaveURL("/api-keys");
     await page.getByRole("button", { name: "New API key" }).click();
     await page.getByLabel("Name").fill(name);
     await page.getByLabel("Expiration").click();
@@ -23,7 +46,7 @@ test("an API key created in the UI authenticates API calls until it is revoked",
     const integration = await playwright.request.newContext({
         baseURL,
         // no cookies: only the key authenticates
-        storageState: { cookies: [], origins: [] },
+        ...signedOut,
         extraHTTPHeaders: { "x-api-key": key },
     });
     const me = await integration.get("/api/v1/me");
@@ -41,4 +64,55 @@ test("an API key created in the UI authenticates API calls until it is revoked",
     // The key no longer works
     expect((await integration.get("/api/v1/me")).status()).toBe(401);
     await integration.dispose();
+});
+
+test("an API key acts with its owner's standing, Church by Church", async ({ request, browser, playwright, baseURL }) => {
+    const owner = await newUserContext(browser, baseURL!);
+    // Run by the key's owner, merely linked, and out of reach
+    const runs = await (await request.post("/api/v1/churches", { data: kenyaChurch(unique(), owner.user.email) })).json();
+    const { church: linked, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const access = await administrator.context.request.post(`/api/v1/churches/${linked.id}/users`, { data: { email: owner.user.email } });
+    expect(access.status()).toBe(201);
+    const outside = await (await request.post("/api/v1/churches", { data: kenyaChurch(unique()) })).json();
+
+    const page = await owner.context.newPage();
+    const writeKey = await createKey(page, runs.slug, `Write ${unique()}`);
+    const readKey = await createKey(page, runs.slug, `Read ${unique()}`, "Read only");
+    const asKey = (key: string) => playwright.request.newContext({ baseURL, ...signedOut, extraHTTPHeaders: { "x-api-key": key } });
+    const write = await asKey(writeKey);
+    const read = await asKey(readKey);
+
+    // It sees the owner's Churches only
+    const mine = await (await write.get("/api/v1/me/churches")).json();
+    expect(mine.data.map((church: { id: string }) => church.id).sort()).toEqual([runs.id, linked.id].sort());
+
+    // Where the owner is Church administrator, a write key runs the Church
+    const renamed = await write.patch(`/api/v1/churches/${runs.id}`, { data: { name: `${runs.name} renamed` } });
+    expect(renamed.status()).toBe(200);
+    expect((await write.get(`/api/v1/churches/${runs.id}/users`)).status()).toBe(200);
+
+    // Where the owner is only linked: reads the Church, any act of the role is 403
+    expect((await write.get(`/api/v1/churches/${linked.id}`)).status()).toBe(200);
+    const forbidden = await write.patch(`/api/v1/churches/${linked.id}`, { data: { name: "Taken over" } });
+    expect(forbidden.status()).toBe(403);
+    expect((await forbidden.json()).error.code).toBe("FORBIDDEN");
+    expect((await write.get(`/api/v1/churches/${linked.id}/users`)).status()).toBe(403);
+
+    // Outside the owner's Churches, the Church doesn't exist for the key
+    for (const call of [
+        write.get(`/api/v1/churches/${outside.id}`),
+        write.patch(`/api/v1/churches/${outside.id}`, { data: { name: "Taken over" } }),
+    ]) {
+        const response = await call;
+        expect(response.status()).toBe(404);
+        expect((await response.json()).error.code).toBe("CHURCH_NOT_FOUND");
+    }
+
+    // A read key reads what its owner may, and changes nothing even where the owner could
+    expect((await read.get(`/api/v1/churches/${runs.id}/users`)).status()).toBe(200);
+    const readOnly = await read.patch(`/api/v1/churches/${runs.id}`, { data: { name: "Read only" } });
+    expect(readOnly.status()).toBe(403);
+    expect((await readOnly.json()).error.code).toBe("INSUFFICIENT_SCOPE");
+
+    await Promise.all([write.dispose(), read.dispose(), owner.context.close(), administrator.context.close()]);
 });

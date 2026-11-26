@@ -15,7 +15,8 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-export type SwitcherChurch = { slug: string; name: string };
+/** One of the person's own Churches (their role in it shows its screens in the menu). */
+export type SwitcherChurch = { slug: string; name: string; churchAdministrator: boolean };
 
 type ChurchSwitcherProps = {
     /** The person's own Churches, by name */

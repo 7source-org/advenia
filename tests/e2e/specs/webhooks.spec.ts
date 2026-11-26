@@ -206,12 +206,15 @@ test.describe("webhooks API", () => {
         });
         await central.context.request.patch(`/api/v1/churches/${central.church.id}/users/${login.id}`, { data: { active: false } });
 
-        await centralReceiver.waitFor((w) => w.payload.type === "church.user_deactivated");
-        expect(centralReceiver.received.map((w) => [w.payload.type, w.payload.churchId, w.payload.data.email])).toEqual([
-            ["church.user_linked", central.church.id, member.user.email],
-            ["church.administrator_added", central.church.id, member.user.email],
-            ["church.user_deactivated", central.church.id, member.user.email],
-        ]);
+        // Each event is its own delivery job: they arrive in any order
+        await expect.poll(() => centralReceiver.received.length).toBe(3);
+        expect(centralReceiver.received.map((w) => [w.payload.type, w.payload.churchId, w.payload.data.email])).toEqual(
+            expect.arrayContaining([
+                ["church.user_linked", central.church.id, member.user.email],
+                ["church.administrator_added", central.church.id, member.user.email],
+                ["church.user_deactivated", central.church.id, member.user.email],
+            ]),
+        );
         expect(otherReceiver.received).toEqual([]);
 
         // Another Church's administrator: the Church doesn't exist for them; a linked login without the role: forbidden

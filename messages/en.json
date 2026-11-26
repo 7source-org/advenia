@@ -45,7 +45,7 @@
             "API_KEY_SESSION_REQUIRED": "API keys can only be managed while signed in",
             "EMAIL_TAKEN": "A user with this e-mail already exists",
             "SELF_CHANGE_NOT_ALLOWED": "You can't change your own role or deactivate yourself",
-            "LAST_ADMIN": "There must be at least one active admin",
+            "LAST_ADMIN": "The Instance must keep at least one active Instance administrator",
             "STALE_RESOURCE": "This was changed by someone else. Reload the page and try again.",
             "INSUFFICIENT_SCOPE": "This API key doesn't allow this operation",
             "FILE_REQUIRED": "Choose a file",
@@ -120,7 +120,14 @@
         "users": "Users",
         "apiKeys": "API keys",
         "auditLog": "Audit log",
-        "churches": "Churches"
+        "churches": "Churches",
+        "churchSettings": "Church settings",
+        "churchLogins": "Church logins",
+        "churchAuditLog": "Church audit log",
+        "churchWebhooks": "Church webhooks",
+        "church": "Church",
+        "instance": "Instance",
+        "personal": "Your account"
     },
     "UserMenu": {
         "label": "User menu",
@@ -145,7 +152,7 @@
     "Users": {
         "metaTitle": "Users",
         "title": "Users",
-        "description": "Accounts registered in the system.",
+        "description": "Every login of this Instance. Instance administrators operate it: they create Churches and can open any of them.",
         "name": "Name",
         "email": "Email",
         "createdAt": "Created",
@@ -154,7 +161,7 @@
         "actions": "Actions",
         "actionsFor": "Actions for {name}",
         "roleUser": "User",
-        "roleAdmin": "Admin",
+        "roleAdmin": "Instance administrator",
         "active": "Active",
         "inactive": "Inactive",
         "you": "(you)",
@@ -163,8 +170,8 @@
         "inviting": "Sending...",
         "sendInvite": "Send invite",
         "invited": "Invitation sent to {email}",
-        "makeAdmin": "Make admin",
-        "makeUser": "Remove admin",
+        "makeAdmin": "Name Instance administrator",
+        "makeUser": "Remove Instance administrator",
         "deactivate": "Deactivate",
         "reactivate": "Reactivate",
         "deactivateTitle": "Deactivate {name}?",
@@ -501,12 +508,7 @@
     },
     "ChurchHome": {
         "placeholder": "This is the Church's home. Its ministries, people and schedules will show up here.",
-        "greeting": "Hello, {name}.",
-        "settings": "Church settings",
-        "auditLog": "Church audit log",
-        "churchLinks": "Church",
-        "logins": "Church logins",
-        "webhooks": "Church webhooks"
+        "greeting": "Hello, {name}."
     },
     "ChurchSwitcher": {
         "noChurch": "Choose a Church",

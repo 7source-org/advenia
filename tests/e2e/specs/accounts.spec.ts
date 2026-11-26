@@ -84,6 +84,32 @@ test("a deactivated user is signed out and can't sign in until reactivated", asy
     await victim.close();
 });
 
+test("an Instance administrator names another one from the users screen, who then operates the Instance", async ({
+    page,
+    browser,
+    baseURL,
+}) => {
+    const { context, user } = await newUserContext(browser, baseURL!);
+
+    await page.goto(`/users?search=${encodeURIComponent(user.email)}`);
+    const row = page.getByRole("row", { name: new RegExp(user.email) });
+    await row.getByRole("button", { name: `Actions for ${user.name}` }).click();
+    await page.getByRole("menuitem", { name: "Name Instance administrator" }).click();
+    await expect(page.getByText("User updated")).toBeVisible();
+    await expect(row).toContainText("Instance administrator");
+
+    // Linked to no Church, the new Instance administrator lands on the Church list and has the Instance's menu
+    const named = await context.newPage();
+    await named.goto("/");
+    await expect(named).toHaveURL("/churches");
+    await expect(named.getByRole("link", { name: "Users", exact: true })).toBeVisible();
+
+    await row.getByRole("button", { name: `Actions for ${user.name}` }).click();
+    await page.getByRole("menuitem", { name: "Remove Instance administrator" }).click();
+    await expect(row).not.toContainText("Instance administrator");
+    await context.close();
+});
+
 test.describe("regular users", () => {
     test.use(signedOut);
 

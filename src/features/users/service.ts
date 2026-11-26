@@ -13,8 +13,10 @@ import { env } from "@/lib/env";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import type { InviteUserInput, ListUsersQuery, UpdateUserInput, User } from "./schemas";
 
-// Business rules of the users feature. Called by the UI (server components/actions) and by the API
-// (src/app/api/v1) — never duplicate this logic in either of them.
+// Business rules of the users feature: the Instance's logins, at instance level only (list, invite, name Instance
+// administrators, deactivate accounts). A Church's logins and invitations into a Church are the churches feature's,
+// which reuses this invitation. Called by the UI (server components/actions) and by the API (src/app/api/v1) — never
+// duplicate this logic in either of them.
 
 const userSelect = {
     id: true,

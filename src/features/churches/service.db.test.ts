@@ -6,6 +6,7 @@ import { listUsers } from "@/features/users/service";
 import { can } from "@/lib/auth/permissions";
 import {
     actorFor,
+    apiKeyActorFor,
     createChurchRow,
     deactivateChurchRow,
     deactivateLink,
@@ -290,6 +291,65 @@ describe("Church context", () => {
         await linkLogin(login, church, { churchAdministrator: true });
 
         expect(can(await resolveChurchContext(actor, { id: church.id }), "church:administer")).toBe(true);
+    });
+});
+
+describe("an API key's reach, Church by Church", () => {
+    it("acts with its owner's standing: their own Church, not another one", async () => {
+        const [own, other] = [await createChurchRow(), await createChurchRow()];
+        const { login } = await regularLogin();
+        await linkLogin(login, own);
+        const key = apiKeyActorFor(login);
+
+        const context = await resolveChurchContext(key, { id: own.id });
+        expect(can(context, "church:view")).toBe(true);
+        await expect(resolveChurchContext(key, { id: other.id })).rejects.toMatchObject({ status: 404, code: "CHURCH_NOT_FOUND" });
+        expect((await listMyChurches(key, myChurchesQuery.parse({}))).data.map((church) => church.id)).toEqual([own.id]);
+    });
+
+    it("is forbidden what its owner's role in the Church doesn't allow", async () => {
+        const church = await createChurchRow();
+        const { login } = await regularLogin();
+        await linkLogin(login, church);
+        const key = apiKeyActorFor(login);
+
+        await expect(updateChurch(key, church.id, { name: "Renamed" })).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+        await expect(
+            listChurchLogins(await resolveChurchContext(key, { id: church.id }), listChurchLoginsQuery.parse({})),
+        ).rejects.toMatchObject({
+            status: 403,
+        });
+    });
+
+    it("runs the Church its owner administers, and only that one", async () => {
+        const [own, other] = [await createChurchRow(), await createChurchRow()];
+        const { login } = await regularLogin();
+        await linkLogin(login, own, { churchAdministrator: true });
+        const key = apiKeyActorFor(login);
+
+        await expect(updateChurch(key, own.id, { name: "Renamed" })).resolves.toMatchObject({ name: "Renamed" });
+        await expect(updateChurch(key, other.id, { name: "Renamed" })).rejects.toMatchObject({ status: 404 });
+    });
+
+    it("follows its owner's Link: once it is deactivated, the Church is gone for the key too", async () => {
+        const church = await createChurchRow();
+        const { login } = await regularLogin();
+        const link = await linkLogin(login, church, { churchAdministrator: true });
+        const key = apiKeyActorFor(login);
+        await deactivateLink(link);
+
+        await expect(resolveChurchContext(key, { id: church.id })).rejects.toMatchObject({ status: 404 });
+    });
+
+    it("gives an Instance administrator's key read-only access to a Church they don't run", async () => {
+        const church = await createChurchRow();
+        const { login } = await instanceAdministrator();
+        const key = apiKeyActorFor(login, ["read"]);
+
+        const context = await resolveChurchContext(key, { id: church.id });
+        expect(can(context, "church:view")).toBe(true);
+        expect(can(context, "church:administer")).toBe(false);
+        await expect(updateChurch(key, church.id, { name: "Renamed" })).rejects.toMatchObject({ status: 403 });
     });
 });
 

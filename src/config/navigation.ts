@@ -1,21 +1,55 @@
-import { ChurchIcon, HouseIcon, KeyRoundIcon, ScrollTextIcon, type LucideIcon, UsersIcon } from "lucide-react";
+import {
+    ChurchIcon,
+    HouseIcon,
+    KeyRoundIcon,
+    type LucideIcon,
+    ScrollTextIcon,
+    SettingsIcon,
+    UserRoundCogIcon,
+    UsersIcon,
+    WebhookIcon,
+} from "lucide-react";
 import type { Messages } from "next-intl";
-import type { Permission } from "@/lib/auth/permissions";
+import type { ChurchPermission, Permission } from "@/lib/auth/permissions";
+
+type NavTitle = keyof Messages["Nav"];
 
 export type NavItem = {
     /** Translation key in the "Nav" namespace of messages/*.json */
-    titleKey: keyof Messages["Nav"];
+    titleKey: NavTitle;
     href: string;
     icon: LucideIcon;
     /** Hidden for users without it (the page and the service check it too) */
     permission?: Permission;
 };
 
-// Main menu of the authenticated area. Add one entry per feature (and its "Nav" translation).
-export const navigation: NavItem[] = [
-    { titleKey: "home", href: "/", icon: HouseIcon },
+export type ChurchNavItem = {
+    titleKey: NavTitle;
+    /** Path inside the Church: `/<slug>` + this ("" is the Church's Home) */
+    path: string;
+    icon: LucideIcon;
+    /** Hidden without it in the current Church (the page and the service check it too) */
+    permission: ChurchPermission;
+};
+
+// Menu of the authenticated area, in three groups. Add one entry per feature (and its "Nav" translation): Church-scoped
+// screens go into `churchNavigation`, the Instance administrator's into `instanceNavigation`.
+
+/** The screens of the Church in the URL (`/<slug>/...`), shown while one is open. */
+export const churchNavigation: ChurchNavItem[] = [
+    { titleKey: "home", path: "", icon: HouseIcon, permission: "church:view" },
+    { titleKey: "churchSettings", path: "/settings", icon: SettingsIcon, permission: "church:settings" },
+    { titleKey: "churchLogins", path: "/users", icon: UsersIcon, permission: "church:logins" },
+    { titleKey: "churchAuditLog", path: "/audit-log", icon: ScrollTextIcon, permission: "church:audit" },
+    { titleKey: "churchWebhooks", path: "/webhooks", icon: WebhookIcon, permission: "church:webhooks" },
+];
+
+/** Operating the Instance itself (outside any Church). */
+export const instanceNavigation: NavItem[] = [
     { titleKey: "churches", href: "/churches", icon: ChurchIcon, permission: "churches:manage" },
-    { titleKey: "users", href: "/users", icon: UsersIcon, permission: "users:read" },
-    { titleKey: "apiKeys", href: "/api-keys", icon: KeyRoundIcon },
+    { titleKey: "users", href: "/users", icon: UserRoundCogIcon, permission: "users:read" },
     { titleKey: "auditLog", href: "/audit-log", icon: ScrollTextIcon, permission: "audit:read" },
 ];
+
+/** The person's own screens, the same in every Church (account settings are in the user menu). */
+export const personalNavigation: NavItem[] = [{ titleKey: "apiKeys", href: "/api-keys", icon: KeyRoundIcon }];

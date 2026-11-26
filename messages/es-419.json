@@ -45,7 +45,7 @@
             "API_KEY_SESSION_REQUIRED": "Las claves de API solo se pueden gestionar con una sesión iniciada",
             "EMAIL_TAKEN": "Ya existe un usuario con este correo",
             "SELF_CHANGE_NOT_ALLOWED": "No puedes cambiar tu propio rol ni desactivarte",
-            "LAST_ADMIN": "Debe haber al menos un administrador activo",
+            "LAST_ADMIN": "La instalación debe mantener al menos un administrador de la instalación activo",
             "STALE_RESOURCE": "Otra persona cambió esto. Recarga la página e intenta de nuevo.",
             "INSUFFICIENT_SCOPE": "Esta clave de API no permite esta operación",
             "FILE_REQUIRED": "Elige un archivo",
@@ -120,7 +120,14 @@
         "users": "Usuarios",
         "apiKeys": "Claves de API",
         "auditLog": "Auditoría",
-        "churches": "Iglesias"
+        "churches": "Iglesias",
+        "churchSettings": "Configuración de la iglesia",
+        "churchLogins": "Accesos de la iglesia",
+        "churchAuditLog": "Auditoría de la iglesia",
+        "churchWebhooks": "Webhooks de la iglesia",
+        "church": "Iglesia",
+        "instance": "Instalación",
+        "personal": "Tu cuenta"
     },
     "UserMenu": {
         "label": "Menú del usuario",
@@ -145,7 +152,7 @@
     "Users": {
         "metaTitle": "Usuarios",
         "title": "Usuarios",
-        "description": "Cuentas registradas en el sistema.",
+        "description": "Todos los accesos de esta instalación. Los administradores de la instalación la operan: crean iglesias y pueden abrir cualquiera.",
         "name": "Nombre",
         "email": "Correo electrónico",
         "createdAt": "Registro",
@@ -154,7 +161,7 @@
         "actions": "Acciones",
         "actionsFor": "Acciones para {name}",
         "roleUser": "Usuario",
-        "roleAdmin": "Administrador",
+        "roleAdmin": "Administrador de la instalación",
         "active": "Activo",
         "inactive": "Inactivo",
         "you": "(tú)",
@@ -163,8 +170,8 @@
         "inviting": "Enviando...",
         "sendInvite": "Enviar invitación",
         "invited": "Invitación enviada a {email}",
-        "makeAdmin": "Hacer administrador",
-        "makeUser": "Quitar administrador",
+        "makeAdmin": "Nombrar administrador de la instalación",
+        "makeUser": "Quitar administrador de la instalación",
         "deactivate": "Desactivar",
         "reactivate": "Reactivar",
         "deactivateTitle": "¿Desactivar a {name}?",
@@ -501,12 +508,7 @@
     },
     "ChurchHome": {
         "placeholder": "Esta es la página de inicio de la iglesia. Aquí aparecerán sus ministerios, personas y escalas.",
-        "greeting": "Hola, {name}.",
-        "settings": "Configuración de la iglesia",
-        "auditLog": "Auditoría de la iglesia",
-        "churchLinks": "Iglesia",
-        "logins": "Accesos de la iglesia",
-        "webhooks": "Webhooks de la iglesia"
+        "greeting": "Hola, {name}."
     },
     "ChurchSwitcher": {
         "noChurch": "Elige una iglesia",

@@ -19,8 +19,9 @@ registry.registerPath({
     method: "get",
     path: "/api/v1/users",
     tags: ["Users"],
-    summary: "List users",
-    description: "Requires the `users:read` permission (admins).",
+    summary: "List the Instance's logins",
+    description:
+        "Instance-level: every login of the Instance, whatever Churches it belongs to (a Church's own logins are `GET /api/v1/churches/{churchId}/users`). Requires `users:read` (Instance administrators).",
     security: authenticated,
     request: { query: listUsersQuery },
     responses: {
@@ -36,8 +37,9 @@ registry.registerPath({
     method: "post",
     path: "/api/v1/users",
     tags: ["Users"],
-    summary: "Invite a user",
-    description: "Creates the account and e-mails a link (valid 7 days) to choose the password. Requires `users:manage`.",
+    summary: "Invite a login to the Instance",
+    description:
+        "Creates the account and e-mails a link (valid 7 days) to choose the password; `role: admin` makes them an Instance administrator. Linked to no Church: invite into a Church with `POST /api/v1/churches/{churchId}/users`. Requires `users:manage` (Instance administrators).",
     security: authenticated,
     request: { body: { content: { "application/json": { schema: InviteUser } } } },
     responses: {
@@ -89,9 +91,9 @@ registry.registerPath({
     method: "patch",
     path: "/api/v1/users/{id}",
     tags: ["Users"],
-    summary: "Change a user's role or deactivate/reactivate them",
+    summary: "Name or remove an Instance administrator, or deactivate/reactivate an account",
     description:
-        "Only the fields sent change. Send the ETag in `If-Match` to avoid overwriting someone else's change (412 when it changed). Deactivating signs the user out everywhere. Requires `users:manage`.",
+        "Instance-level: `role: admin` names an Instance administrator, `role: user` removes them; `active: false` deactivates the account in every Church (a single Church's access is `PATCH /api/v1/churches/{churchId}/users/{userId}`). Only the fields sent change. Send the ETag in `If-Match` to avoid overwriting someone else's change (412 when it changed). Deactivating signs the user out everywhere. Requires `users:manage`.",
     security: authenticated,
     request: {
         params: idParam,
@@ -104,7 +106,7 @@ registry.registerPath({
         401: error("Missing or invalid credentials"),
         403: error("Missing permission, API key scope, or changing your own account (SELF_CHANGE_NOT_ALLOWED)"),
         404: error("User not found"),
-        409: error("LAST_ADMIN: the last active admin can't be demoted or deactivated"),
+        409: error("LAST_ADMIN: the last active Instance administrator can't be removed or deactivated"),
         412: error("STALE_RESOURCE: the user changed since your If-Match version"),
     },
 });

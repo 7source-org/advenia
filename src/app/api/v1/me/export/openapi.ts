@@ -11,7 +11,8 @@ registry.registerPath({
     path: "/api/v1/me/export",
     tags: ["Users"],
     summary: "Export all data about the current user (data portability)",
-    description: "Profile, preferences, API keys (without secrets), sessions and activity, as a downloadable JSON file.",
+    description:
+        "Profile, preferences, API keys (without secrets), sessions, activity and Links (every Church the user belongs to), as a downloadable JSON file.",
     security: authenticated,
     responses: {
         200: { description: "The export", content: { "application/json": { schema: AccountExport } } },

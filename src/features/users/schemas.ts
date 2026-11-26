@@ -14,6 +14,7 @@ export const userSchema = z.object({
     email: z.email(),
     /** Profile picture URL (`GET /api/v1/users/{id}/avatar?v=...`); null = no picture */
     image: z.string().nullable(),
+    /** Global role: `admin` is an Instance administrator (a Church administrator is a role in that Church, on its Link) */
     role: z.enum(ROLES),
     /** false = deactivated: can't sign in, sessions and API keys stop working */
     active: z.boolean(),

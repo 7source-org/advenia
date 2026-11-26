@@ -40,6 +40,17 @@ export async function regularLogin(overrides: Omit<LoginOverrides, "role"> = {})
 /** The actor of a signed-in session of this login (every API scope). */
 export const actorFor = (login: { id: string; role?: string | null }): Actor => sessionActor(login);
 
+/**
+ * The actor of one of this login's API keys, as `getRequestActor` builds it. The scope itself (read = GET only) is
+ * checked by `apiHandler` before any service runs; services see whose key it is and act with that login's standing.
+ */
+export const apiKeyActorFor = (login: { id: string; role?: string | null }, scopes: Actor["scopes"] = ["read", "write"]): Actor => ({
+    ...sessionActor(login),
+    via: "apiKey",
+    apiKeyId: randomUUID(),
+    scopes,
+});
+
 /** Jobs a service enqueued during the test (e.g. "email.send"), oldest first. */
 export async function queuedJobs<N extends JobName>(name: N): Promise<JobPayloads[N][]> {
     const exists = await db.$queryRaw<{ exists: boolean }[]>`SELECT to_regclass('pgboss.job') IS NOT NULL AS exists`;

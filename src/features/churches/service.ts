@@ -6,7 +6,7 @@ import { audit, auditOnce } from "@/lib/audit";
 import { createInvitedLogin, discardInvitedLogin, sendInvitation } from "@/features/users/service";
 import type { Actor } from "@/lib/auth";
 import { authorize } from "@/lib/auth/authorize";
-import { type ChurchRole, can } from "@/lib/auth/permissions";
+import { type ChurchRole, can, churchRolesOf } from "@/lib/auth/permissions";
 import { db } from "@/lib/db";
 import { emitEvent } from "@/lib/webhooks";
 import type { WebhookEventType } from "@/lib/webhooks/events";
@@ -91,12 +91,7 @@ export async function resolveChurchContext(actor: Actor, where: { slug: string }
     const { links, ...church } = row;
     // An inactive Church hides even an active Link: only the Instance administrator's own role reaches it then
     const link = church.active ? (links[0] ?? null) : null;
-    const churchRoles: ChurchRole[] = [
-        ...(link ? (["linked"] as const) : []),
-        ...(link?.churchAdministrator ? (["churchAdministrator"] as const) : []),
-        ...(can(actor, "churches:manage") ? (["instanceAdministrator"] as const) : []),
-    ];
-    return { church: toChurch(church), actor, link, churchRoles };
+    return { church: toChurch(church), actor, link, churchRoles: churchRolesOf(link, actor) };
 }
 
 export async function getChurch(actor: Actor, id: string): Promise<Church> {

@@ -54,6 +54,19 @@ export type ChurchPermission = keyof typeof churchPermissions;
 
 type ChurchSubject = { churchRoles: readonly ChurchRole[] };
 
+/**
+ * The Church roles of an actor's standing in one Church: their active Link in it (null: none, or the Church is
+ * inactive) and whether they are an Instance administrator. The Church context resolves it on the server; the AppShell
+ * uses it to show the Church's screens a person may open.
+ */
+export function churchRolesOf(link: { churchAdministrator: boolean } | null, actor: Subject): ChurchRole[] {
+    return [
+        ...(link ? (["linked"] as const) : []),
+        ...(link?.churchAdministrator ? (["churchAdministrator"] as const) : []),
+        ...(can(actor, "churches:manage") ? (["instanceAdministrator"] as const) : []),
+    ];
+}
+
 /** Global permission of an actor, or a Church permission of an actor's Church context. */
 export function can(actor: Subject, permission: Permission): boolean;
 export function can(context: ChurchSubject, permission: ChurchPermission): boolean;

@@ -1,10 +1,20 @@
 import { expect, test } from "@playwright/test";
 import { ADMIN } from "../setup/accounts";
+import { churchRunByNewLogin, kenyaChurch, unique } from "../setup/churches";
 import { newUserContext } from "../setup/users";
 
 test("users download their data and can delete their account", async ({ browser, baseURL, request }) => {
     const { context, user } = await newUserContext(browser, baseURL!);
     const { id } = await (await context.request.get("/api/v1/me")).json();
+    // The person runs one Church and was linked to another (then lost access to it)
+    const runs = await (await request.post("/api/v1/churches", { data: kenyaChurch(unique(), user.email) })).json();
+    const { church: left, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    expect((await administrator.context.request.post(`/api/v1/churches/${left.id}/users`, { data: { email: user.email } })).status()).toBe(
+        201,
+    );
+    const deactivated = await administrator.context.request.patch(`/api/v1/churches/${left.id}/users/${id}`, { data: { active: false } });
+    expect(deactivated.status()).toBe(200);
+    await administrator.context.close();
     const page = await context.newPage();
     await page.goto("/settings");
 
@@ -14,6 +24,13 @@ test("users download their data and can delete their account", async ({ browser,
     expect(exported.user).toMatchObject({ id, email: user.email });
     expect(exported.sessions.length).toBeGreaterThan(0);
     expect(exported.activity.map((entry: { action: string }) => entry.action)).toContain("user.create");
+    expect(exported.links).toEqual(
+        expect.arrayContaining([
+            expect.objectContaining({ churchId: runs.id, churchName: runs.name, churchAdministrator: true, active: true }),
+            expect.objectContaining({ churchId: left.id, churchName: left.name, churchAdministrator: false, active: false }),
+        ]),
+    );
+    expect(exported.links).toHaveLength(2);
 
     await page.getByRole("button", { name: "Delete my account" }).click();
     const dialog = page.getByRole("dialog");

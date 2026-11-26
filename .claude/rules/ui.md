@@ -27,7 +27,9 @@ paths:
 - Church-scoped screens live under `src/app/(app)/[church]/` (`/<church-slug>/...`, ADR 0001). A new top-level page
   or route segment must be added to `RESERVED_SLUGS` (`src/features/churches/slug.ts`), or a Church could take its
   path; the architecture test enforces it.
-- Menu: `src/config/navigation.ts` + key in the `Nav` namespace; `permission` hides it from users without it.
+- Menu: `src/config/navigation.ts` + key in the `Nav` namespace. A Church screen goes into `churchNavigation` (shown
+  while its Church is open, hidden without its Church `permission` there), an Instance administrator's into
+  `instanceNavigation`, the person's own into `personalNavigation`; `permission` hides it from users without it.
 - Permissions: pages check `can(actor, "<permission>")` and call `notFound()` without it; client components receive
   booleans (`canManage`) from the page. The service checks again (`authorize`).
 - Accessibility (WCAG 2.2 AA): icon-only buttons have `aria-label`; one `h1` per page; new screens go into the list of

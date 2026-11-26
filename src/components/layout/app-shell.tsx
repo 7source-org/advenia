@@ -8,7 +8,7 @@ import type { SessionUser } from "./user-menu";
 
 type AppShellProps = {
     user: SessionUser;
-    /** The person's own Churches, for the Church switcher */
+    /** The person's own Churches, for the Church switcher and the menu */
     churches: SwitcherChurch[];
     /** Whether the switcher links to the Church list (Instance administrator) */
     showChurchList: boolean;
@@ -23,7 +23,7 @@ type AppShellProps = {
 export function AppShell({ user, churches, showChurchList, children }: AppShellProps) {
     return (
         <SidebarProvider>
-            <AppSidebar user={user} />
+            <AppSidebar user={user} churches={churches} />
             <SidebarInset>
                 <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
                     <SidebarTrigger className="-ml-1" />
