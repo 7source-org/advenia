@@ -25,7 +25,9 @@
         "languageRequired": "Choose the language",
         "ministryNameRequired": "Enter the Ministry's name",
         "ministryIconInvalid": "Choose one of the icons",
-        "ministryColorInvalid": "Choose one of the colors"
+        "ministryColorInvalid": "Choose one of the colors",
+        "ministryCatalogKeyInvalid": "Choose one of the default Ministries",
+        "ministryCatalogKeysRequired": "Choose at least one Ministry"
     },
     "Errors": {
         "title": "Something went wrong",
@@ -78,7 +80,8 @@
             "LAST_CHURCH_ADMINISTRATOR": "The Church needs at least one active administrator: name another one first",
             "CHURCH_NAME_MISMATCH": "The name typed isn't the Church's: type it exactly to delete",
             "MINISTRY_NAME_TAKEN": "Another Ministry of this Church already has this name, choose another",
-            "MINISTRY_NOT_FOUND": "Ministry not found"
+            "MINISTRY_NOT_FOUND": "Ministry not found",
+            "MINISTRY_CATALOG_ENTRY_UNAVAILABLE": "This default Ministry is already in the Church: someone added it meanwhile"
         }
     },
     "SignIn": {
@@ -515,7 +518,9 @@
         "deleteConfirmHint": "Type {name} to confirm.",
         "deleting": "Deleting...",
         "deleteForGood": "Delete for good",
-        "deleted": "{name} deleted"
+        "deleted": "{name} deleted",
+        "defaultMinistries": "Default Ministries",
+        "defaultMinistriesHint": "The Church starts with the ones ticked, named in its default language. Its administrators can add the others later."
     },
     "ChurchHome": {
         "placeholder": "This is the Church's home. Its ministries, people and schedules will show up here.",
@@ -625,6 +630,13 @@
         "pagination": "Pages",
         "previous": "Previous",
         "next": "Next",
+        "addFromCatalog": "Add from catalog",
+        "addFromCatalogTitle": "Add default Ministries",
+        "addFromCatalogDescription": "The usual Ministries your Church doesn't have yet. Each one becomes an ordinary Ministry you can rename, recolor or delete.",
+        "catalogEmpty": "Your Church already has every default Ministry.",
+        "addSelected": "Add Ministries",
+        "adding": "Adding…",
+        "added": "{count, plural, one {# Ministry added} other {# Ministries added}}",
         "colors": {
             "red": "Red",
             "orange": "Orange",
@@ -668,5 +680,15 @@
             "utensils": "Utensils",
             "flower-2": "Flower"
         }
+    },
+    "MinistryCatalog": {
+        "sound": "Audio/Visual",
+        "music": "Music",
+        "welcome": "Greeters",
+        "preaching": "Preaching",
+        "cleaning": "Cleaning",
+        "sabbath-school": "Sabbath School",
+        "deacons": "Deacons",
+        "deaconesses": "Deaconesses"
     }
 }

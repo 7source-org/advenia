@@ -6,11 +6,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { listChurchesQuery } from "@/features/churches/schemas";
 import { listChurches } from "@/features/churches/service";
+import { ministryCatalogIn } from "@/features/ministries/service";
+import { type Locale, locales } from "@/i18n/config";
 import { countryOptions } from "@/i18n/countries";
 import { TIME_ZONE_COOKIE, isTimeZone } from "@/i18n/time-zone";
 import { requireActor } from "@/lib/auth";
 import { can } from "@/lib/auth/permissions";
 import { env } from "@/lib/env";
+import type { MinistryCatalogOption } from "@/app/(app)/[church]/ministries/ministry-catalog-checklist";
 import { ChurchesTable } from "./churches-table";
 import { CreateChurchDialog } from "./create-church-dialog";
 
@@ -37,12 +40,17 @@ export default async function ChurchesPage({ searchParams }: ChurchesPageProps) 
     const countries = countryOptions(locale);
     const countryNames = Object.fromEntries(countries.map(({ code, name }) => [code, name]));
     const detected = (await cookies()).get(TIME_ZONE_COOKIE)?.value;
+    // In every language: the checklist follows the default language chosen for the new Church
+    const ministryCatalog = Object.fromEntries(
+        await Promise.all(locales.map(async (language) => [language, await ministryCatalogIn(language)] as const)),
+    ) as Record<Locale, MinistryCatalogOption[]>;
 
     const dialog = (
         <CreateChurchDialog
             countries={countries}
             detectedTimeZone={isTimeZone(detected) ? detected : null}
             appUrl={env.NEXT_PUBLIC_APP_URL}
+            ministryCatalog={ministryCatalog}
             label={isEmpty ? t("createFirst") : t("create")}
         />
     );

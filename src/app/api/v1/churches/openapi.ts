@@ -57,12 +57,12 @@ registry.registerPath({
     tags: ["Churches"],
     summary: "Create a Church",
     description:
-        "Instance administrators only (`churches:manage`). `administratorEmail` becomes the first Church administrator: an e-mail that already has a login is linked at once; an unknown one gets a login (named `administratorName`) and an invitation e-mail in the Church's language. The slug becomes the first segment of the Church's pages: 3–63 lowercase letters, digits and single hyphens, never one of the app's own paths.",
+        "Instance administrators only (`churches:manage`). `administratorEmail` becomes the first Church administrator: an e-mail that already has a login is linked at once; an unknown one gets a login (named `administratorName`) and an invitation e-mail in the Church's language. The slug becomes the first segment of the Church's pages: 3–63 lowercase letters, digits and single hyphens, never one of the app's own paths. `defaultMinistries` lists the default Ministries it starts with (keys of `GET /api/v1/churches/{id}/ministry-catalog`), named in its default language and created together with it: omitted means all eight, `[]` none. They are recorded in the Church's audit log and sent as no webhook event (the Church has no endpoints yet).",
     security: authenticated,
     request: { body: { content: { "application/json": { schema: CreateChurch } } } },
     responses: {
         201: { ...json("Created Church", Church), headers: withEtag },
-        400: error("Invalid body (slug format or reserved slug, unknown country, time zone or language)"),
+        400: error("Invalid body (slug format or reserved slug, unknown country, time zone, language or default Ministry key)"),
         401: error("Missing or invalid credentials"),
         403: error("Missing permission or API key scope"),
         409: error("CHURCH_SLUG_TAKEN: another Church already has this slug"),

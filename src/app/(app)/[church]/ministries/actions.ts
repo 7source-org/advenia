@@ -4,12 +4,14 @@ import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 import { resolveChurchContext } from "@/features/churches/service";
 import {
+    type AddFromMinistryCatalogFormValues,
     type CreateMinistryFormValues,
     type UpdateMinistryFormValues,
+    addFromMinistryCatalogSchema,
     createMinistrySchema,
     updateMinistrySchema,
 } from "@/features/ministries/schemas";
-import { createMinistry, deleteMinistry, updateMinistry } from "@/features/ministries/service";
+import { addFromMinistryCatalog, createMinistry, deleteMinistry, updateMinistry } from "@/features/ministries/service";
 import { runAction } from "@/lib/action";
 import { requireActor } from "@/lib/auth";
 
@@ -34,6 +36,14 @@ export async function deleteMinistryAction(churchId: string, id: string) {
     return runAction(async () => {
         const context = await resolveChurchContext(await requireActor(), { id: churchId });
         await deleteMinistry(context, id);
+        revalidatePath(`/${context.church.slug}/ministries`);
+    });
+}
+
+export async function addFromMinistryCatalogAction(churchId: string, input: AddFromMinistryCatalogFormValues) {
+    return runAction(async () => {
+        const context = await resolveChurchContext(await requireActor(), { id: churchId });
+        await addFromMinistryCatalog(context, addFromMinistryCatalogSchema(await getTranslations("Validation")).parse(input));
         revalidatePath(`/${context.church.slug}/ministries`);
     });
 }

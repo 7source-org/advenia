@@ -1,5 +1,8 @@
 import { Prisma } from "@prisma/client";
+import { createTranslator } from "next-intl";
+import type { Church } from "@/features/churches/schemas";
 import type { ChurchContext } from "@/features/churches/service";
+import type { Locale } from "@/i18n/config";
 import { ApiError } from "@/lib/api/errors";
 import { type Paginated, toPrismaPage } from "@/lib/api/pagination";
 import { audit } from "@/lib/audit";
@@ -7,9 +10,14 @@ import { authorize } from "@/lib/auth/authorize";
 import { db, notDeleted } from "@/lib/db";
 import { emitEvent } from "@/lib/webhooks";
 import {
+    type AddFromMinistryCatalogInput,
     type CreateMinistryInput,
     type ListMinistriesQuery,
+    MINISTRY_CATALOG,
+    MINISTRY_CATALOG_KEYS,
     MINISTRY_COLORS,
+    type MinistryCatalogEntry,
+    type MinistryCatalogKey,
     type Ministry,
     type MinistryColor,
     type UpdateMinistryInput,
@@ -204,4 +212,89 @@ export async function deleteMinistry(context: ChurchContext, id: string): Promis
         );
     });
     await emitEvent({ churchId: church.id, type: "ministry.deleted", data: ministry });
+}
+
+// ── Catalogue of default Ministries ──────────────────────────────────────────
+
+/** The default Ministries, in catalogue order, named in a language (`MinistryCatalog` in `messages/<locale>.json`). */
+export async function ministryCatalogIn(locale: Locale): Promise<Omit<MinistryCatalogEntry, "available">[]> {
+    const messages = (await import(`../../../messages/${locale}.json`)).default;
+    const t = createTranslator({ locale, messages, namespace: "MinistryCatalog" });
+    return MINISTRY_CATALOG_KEYS.map((key) => ({ key, name: t(key), ...MINISTRY_CATALOG[key] }));
+}
+
+/**
+ * The catalogue in the Church's current default language. An entry is available when no Ministry of the Church (not
+ * deleted) has its name, compared as names are (ignoring case and surrounding spaces).
+ */
+async function catalogOf(church: Pick<Church, "id" | "defaultLanguage">, tx: Prisma.TransactionClient | typeof db) {
+    const entries = await ministryCatalogIn(church.defaultLanguage);
+    const taken = await tx.ministry.findMany({
+        where: { churchId: church.id, ...notDeleted, nameKey: { in: entries.map(({ name }) => nameKeyOf(name)) } },
+        select: { nameKey: true },
+    });
+    const takenKeys = new Set(taken.map(({ nameKey }) => nameKey));
+    return entries.map((entry): MinistryCatalogEntry => ({ ...entry, available: !takenKeys.has(nameKeyOf(entry.name)) }));
+}
+
+/** The eight default Ministries, named in the Church's default language, with whether the Church can still add each. */
+export async function getMinistryCatalog(context: ChurchContext): Promise<MinistryCatalogEntry[]> {
+    authorize(context, "church:ministries");
+    return catalogOf(context.church, db);
+}
+
+const catalogEntryUnavailable = () =>
+    ApiError.conflict("A Ministry of this Church already has the name of this default Ministry", "MINISTRY_CATALOG_ENTRY_UNAVAILABLE");
+
+/**
+ * Adds catalogue entries to a Church **inside the given transaction** (the churches feature uses it while creating a
+ * Church, so the Church and its Ministries are created together): each named in the Church's default language, with
+ * its icon and colour, no description, audited as `ministry.create`. Emits no event: the caller does, after commit,
+ * when the Church can have endpoints. An entry the Church already has is a conflict.
+ */
+export async function addCatalogMinistries(
+    tx: Prisma.TransactionClient,
+    church: Pick<Church, "id" | "defaultLanguage">,
+    /** Who adds them (null: the seed) */
+    userId: string | null,
+    keys: readonly MinistryCatalogKey[],
+): Promise<Ministry[]> {
+    const entries = (await catalogOf(church, tx)).filter(({ key }) => keys.includes(key));
+    if (entries.some(({ available }) => !available)) throw catalogEntryUnavailable();
+    const ministries: Ministry[] = [];
+    for (const { name, icon, color } of entries) {
+        const row = await tx.ministry.create({
+            data: { name, nameKey: nameKeyOf(name), icon, color, churchId: church.id },
+            select: ministrySelect,
+        });
+        await audit(
+            {
+                action: "ministry.create",
+                userId,
+                entity: "ministry",
+                entityId: row.id,
+                churchId: church.id,
+                metadata: { name: row.name, icon: row.icon, color: row.color },
+            },
+            tx,
+        );
+        ministries.push(toMinistry(row));
+    }
+    return ministries;
+}
+
+/** Adds default Ministries the Church does not have yet (in catalogue order), each sent as `ministry.created`. */
+export async function addFromMinistryCatalog(context: ChurchContext, input: AddFromMinistryCatalogInput): Promise<Ministry[]> {
+    authorize(context, "church:manage-ministries");
+    const { actor, church } = context;
+    let ministries: Ministry[];
+    try {
+        ministries = await db.$transaction((tx) => addCatalogMinistries(tx, church, actor.userId, input.keys));
+    } catch (error) {
+        // Added meanwhile by someone else: the unique name index refused it
+        if (isNameTaken(error)) throw catalogEntryUnavailable();
+        throw error;
+    }
+    for (const ministry of ministries) await emitEvent({ churchId: church.id, type: "ministry.created", data: ministry });
+    return ministries;
 }

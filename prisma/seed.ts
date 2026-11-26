@@ -4,6 +4,9 @@
 
 import { faker } from "@faker-js/faker";
 import { suggestSlug } from "@/features/churches/slug";
+import { MINISTRY_CATALOG_KEYS } from "@/features/ministries/schemas";
+import { addCatalogMinistries } from "@/features/ministries/service";
+import { isLocale } from "@/i18n/config";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
@@ -45,7 +48,13 @@ async function seedChurch() {
         timeZone: process.env.SEED_CHURCH_TIMEZONE?.trim() || process.env.APP_DEFAULT_TIMEZONE || "UTC",
         defaultLanguage: process.env.SEED_CHURCH_LANGUAGE?.trim() || process.env.APP_DEFAULT_LOCALE || "en",
     };
-    const church = await db.church.upsert({ where: { slug }, create: { slug, ...settings }, update: {}, select: { id: true } });
+    const church = await db.church.upsert({
+        where: { slug },
+        create: { slug, ...settings },
+        update: {},
+        select: { id: true, defaultLanguage: true },
+    });
+    await seedDefaultMinistries(church);
 
     const email = process.env.SEED_ADMIN_EMAIL?.toLowerCase();
     const admin = email && (await db.user.findUnique({ where: { email }, select: { id: true } }));
@@ -57,6 +66,14 @@ async function seedChurch() {
         });
     }
     logger.info({ slug }, "church ensured");
+}
+
+/** A Church the seed creates starts like one created in the app: with the eight default Ministries (once). */
+async function seedDefaultMinistries(church: { id: string; defaultLanguage: string }) {
+    if (!isLocale(church.defaultLanguage)) return;
+    const defaultLanguage = church.defaultLanguage;
+    if (await db.ministry.count({ where: { churchId: church.id } })) return;
+    await db.$transaction((tx) => addCatalogMinistries(tx, { id: church.id, defaultLanguage }, null, MINISTRY_CATALOG_KEYS));
 }
 
 /** SEED_SAMPLE_USERS=<n>: realistic fake users for development (deterministic, so re-running doesn't add more). */
@@ -95,9 +112,10 @@ async function seedDemoChurches() {
     ];
     const churches = await Promise.all(
         demos.map(({ slug, ...settings }) =>
-            db.church.upsert({ where: { slug }, create: { slug, ...settings }, update: {}, select: { id: true } }),
+            db.church.upsert({ where: { slug }, create: { slug, ...settings }, update: {}, select: { id: true, defaultLanguage: true } }),
         ),
     );
+    for (const church of churches) await seedDefaultMinistries(church);
 
     // Each sample user serves one Church, every fifth a second one too; the first of each Church administers it
     const links = Array.from({ length: count }, (_, index) => {

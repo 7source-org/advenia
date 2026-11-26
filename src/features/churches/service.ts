@@ -4,6 +4,8 @@ import { ApiError } from "@/lib/api/errors";
 import { type Paginated, toPrismaOrderBy, toPrismaPage } from "@/lib/api/pagination";
 import { audit, auditOnce } from "@/lib/audit";
 import { createInvitedLogin, discardInvitedLogin, sendInvitation } from "@/features/users/service";
+import { MINISTRY_CATALOG_KEYS } from "@/features/ministries/schemas";
+import { addCatalogMinistries } from "@/features/ministries/service";
 import type { Actor } from "@/lib/auth";
 import { authorize } from "@/lib/auth/authorize";
 import { type ChurchRole, can, churchRolesOf } from "@/lib/auth/permissions";
@@ -234,7 +236,7 @@ function assertSlugAllowed(slug: string) {
  */
 export async function createChurch(actor: Actor, input: CreateChurchInput): Promise<Church> {
     authorize(actor, "churches:manage");
-    const { administratorEmail, administratorName, ...settings } = input;
+    const { administratorEmail, administratorName, defaultMinistries = MINISTRY_CATALOG_KEYS, ...settings } = input;
     assertSlugAllowed(settings.slug);
     // Checked before inviting, so a taken slug never leaves an invited login behind (the unique index still decides)
     if (await db.church.findFirst({ where: { slug: settings.slug, ...notDeleted }, select: { id: true } })) throw slugTaken();
@@ -251,6 +253,8 @@ export async function createChurch(actor: Actor, input: CreateChurchInput): Prom
         row = await db.$transaction(async (tx) => {
             const created = await tx.church.create({ data: settings, select: churchSelect });
             await tx.link.create({ data: { userId: administratorId, churchId: created.id, churchAdministrator: true } });
+            // No events for them: the new Church has no webhook endpoints yet
+            await addCatalogMinistries(tx, toChurch(created), actor.userId, defaultMinistries);
             await audit(
                 {
                     action: "church.create",

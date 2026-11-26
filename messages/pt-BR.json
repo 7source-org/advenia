@@ -25,7 +25,9 @@
         "languageRequired": "Escolha o idioma",
         "ministryNameRequired": "Informe o nome do ministério",
         "ministryIconInvalid": "Escolha um dos ícones",
-        "ministryColorInvalid": "Escolha uma das cores"
+        "ministryColorInvalid": "Escolha uma das cores",
+        "ministryCatalogKeyInvalid": "Escolha um dos ministérios padrão",
+        "ministryCatalogKeysRequired": "Escolha pelo menos um ministério"
     },
     "Errors": {
         "title": "Algo deu errado",
@@ -78,7 +80,8 @@
             "LAST_CHURCH_ADMINISTRATOR": "A igreja precisa de pelo menos um administrador ativo: nomeie outro antes",
             "CHURCH_NAME_MISMATCH": "O nome digitado não é o da igreja: digite-o exatamente para excluir",
             "MINISTRY_NAME_TAKEN": "Outro ministério desta igreja já tem este nome, escolha outro",
-            "MINISTRY_NOT_FOUND": "Ministério não encontrado"
+            "MINISTRY_NOT_FOUND": "Ministério não encontrado",
+            "MINISTRY_CATALOG_ENTRY_UNAVAILABLE": "Este ministério padrão já está na igreja: alguém o adicionou enquanto isso"
         }
     },
     "SignIn": {
@@ -515,7 +518,9 @@
         "deleteConfirmHint": "Digite {name} para confirmar.",
         "deleting": "Excluindo...",
         "deleteForGood": "Excluir para sempre",
-        "deleted": "{name} excluída"
+        "deleted": "{name} excluída",
+        "defaultMinistries": "Ministérios padrão",
+        "defaultMinistriesHint": "A igreja começa com os marcados, com os nomes no idioma padrão dela. Os administradores dela podem adicionar os outros depois."
     },
     "ChurchHome": {
         "placeholder": "Esta é a página inicial da igreja. Os ministérios, as pessoas e as escalas vão aparecer aqui.",
@@ -625,6 +630,13 @@
         "pagination": "Páginas",
         "previous": "Anterior",
         "next": "Próxima",
+        "addFromCatalog": "Adicionar do catálogo",
+        "addFromCatalogTitle": "Adicionar ministérios padrão",
+        "addFromCatalogDescription": "Os ministérios de costume que a sua igreja ainda não tem. Cada um vira um ministério comum, que você pode renomear, mudar de cor ou excluir.",
+        "catalogEmpty": "A sua igreja já tem todos os ministérios padrão.",
+        "addSelected": "Adicionar ministérios",
+        "adding": "Adicionando…",
+        "added": "{count, plural, one {# ministério adicionado} other {# ministérios adicionados}}",
         "colors": {
             "red": "Vermelho",
             "orange": "Laranja",
@@ -668,5 +680,15 @@
             "utensils": "Talheres",
             "flower-2": "Flor"
         }
+    },
+    "MinistryCatalog": {
+        "sound": "Sonoplastia",
+        "music": "Louvor",
+        "welcome": "Recepção",
+        "preaching": "Pregação",
+        "cleaning": "Limpeza",
+        "sabbath-school": "Escola Sabatina",
+        "deacons": "Diáconos",
+        "deaconesses": "Diaconisas"
     }
 }

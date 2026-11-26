@@ -5,10 +5,11 @@ import { getTranslations } from "next-intl/server";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { listMinistriesQuery } from "@/features/ministries/schemas";
-import { listMinistries, suggestedMinistryColor } from "@/features/ministries/service";
+import { getMinistryCatalog, listMinistries, suggestedMinistryColor } from "@/features/ministries/service";
 import { MAX_PAGE_SIZE } from "@/lib/api/pagination";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../current-church";
+import { AddFromCatalogDialog } from "./add-from-catalog-dialog";
 import { CreateMinistryDialog } from "./create-ministry-dialog";
 import { MinistryCard } from "./ministry-card";
 import { MinistryCardActions } from "./ministry-card-actions";
@@ -33,9 +34,10 @@ export default async function MinistriesPage({ params, searchParams }: Ministrie
     // Same filters as GET /api/v1/churches/{id}/ministries, a whole grid per page; invalid params fall back to page 1
     const pageQuery = listMinistriesQuery.extend({ pageSize: listMinistriesQuery.shape.pageSize.default(MAX_PAGE_SIZE) });
     const query = pageQuery.catch(pageQuery.parse({})).parse(await searchParams);
-    const [ministries, suggestedColor] = await Promise.all([
+    const [ministries, suggestedColor, catalog] = await Promise.all([
         listMinistries(context, query),
         canManage ? suggestedMinistryColor(context) : null,
+        canManage ? getMinistryCatalog(context) : [],
     ]);
     const { church } = context;
     // No Ministry at all (not just none matching a search): the page invites the first one
@@ -54,11 +56,17 @@ export default async function MinistriesPage({ params, searchParams }: Ministrie
                     <p className="max-w-prose text-muted-foreground">{t("description", { name: church.name })}</p>
                 </div>
                 {canManage && suggestedColor && (
-                    <CreateMinistryDialog
-                        churchId={church.id}
-                        suggestedColor={suggestedColor}
-                        label={isEmpty ? t("createFirst") : t("new")}
-                    />
+                    <div className="flex flex-wrap gap-2">
+                        <AddFromCatalogDialog
+                            churchId={church.id}
+                            available={catalog.filter(({ available }) => available).map(({ available: _, ...entry }) => entry)}
+                        />
+                        <CreateMinistryDialog
+                            churchId={church.id}
+                            suggestedColor={suggestedColor}
+                            label={isEmpty ? t("createFirst") : t("new")}
+                        />
+                    </div>
                 )}
             </div>
             {isEmpty ? (

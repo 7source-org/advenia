@@ -10,9 +10,11 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { MinistryCatalogChecklist, type MinistryCatalogOption } from "@/app/(app)/[church]/ministries/ministry-catalog-checklist";
 import { type CreateChurchInput, createChurchSchema } from "@/features/churches/schemas";
 import { suggestSlug } from "@/features/churches/slug";
-import { isLocale } from "@/i18n/config";
+import { MINISTRY_CATALOG_KEYS } from "@/features/ministries/schemas";
+import { type Locale, isLocale } from "@/i18n/config";
 import type { CountryOption } from "@/i18n/countries";
 import { createChurchAction } from "./actions";
 import { ChurchSettingsFields } from "./church-settings-fields";
@@ -24,10 +26,12 @@ type CreateChurchDialogProps = {
     detectedTimeZone: string | null;
     /** Base URL shown in the slug hint */
     appUrl: string;
+    /** The default Ministries, named in each language (the checklist follows the chosen default language) */
+    ministryCatalog: Record<Locale, MinistryCatalogOption[]>;
     label: string;
 };
 
-export function CreateChurchDialog({ countries, detectedTimeZone, appUrl, label }: CreateChurchDialogProps) {
+export function CreateChurchDialog({ countries, detectedTimeZone, appUrl, ministryCatalog, label }: CreateChurchDialogProps) {
     const t = useTranslations("Churches");
     const tValidation = useTranslations("Validation");
     const locale = useLocale();
@@ -43,10 +47,13 @@ export function CreateChurchDialog({ countries, detectedTimeZone, appUrl, label 
         defaultLanguage: isLocale(locale) ? locale : "en",
         administratorEmail: "",
         administratorName: "",
+        // A new Church starts with every default Ministry ticked
+        defaultMinistries: [...MINISTRY_CATALOG_KEYS],
     };
     const form = useForm<CreateChurchInput>({ resolver: zodResolver(schema), defaultValues });
 
     const slug = useWatch({ control: form.control, name: "slug" });
+    const defaultLanguage = useWatch({ control: form.control, name: "defaultLanguage" });
 
     async function onSubmit(values: CreateChurchInput) {
         const result = await createChurchAction(values);
@@ -158,6 +165,23 @@ export function CreateChurchDialog({ countries, detectedTimeZone, appUrl, label 
                             />
                         </FieldGroup>
                     </FieldSet>
+                    <Controller
+                        name="defaultMinistries"
+                        control={form.control}
+                        render={({ field, fieldState }) => (
+                            <FieldSet data-invalid={fieldState.invalid}>
+                                <FieldLegend>{t("defaultMinistries")}</FieldLegend>
+                                <FieldDescription>{t("defaultMinistriesHint")}</FieldDescription>
+                                <MinistryCatalogChecklist
+                                    options={ministryCatalog[isLocale(defaultLanguage) ? defaultLanguage : "en"]}
+                                    value={field.value ?? []}
+                                    onChange={field.onChange}
+                                    idPrefix="church-ministry"
+                                />
+                                {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+                            </FieldSet>
+                        )}
+                    />
                     <DialogFooter>
                         <Button type="submit" disabled={form.formState.isSubmitting}>
                             {form.formState.isSubmitting ? t("creating") : t("create")}

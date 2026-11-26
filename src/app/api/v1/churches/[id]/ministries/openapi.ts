@@ -10,7 +10,7 @@ import {
 import { paginatedSchema } from "@/lib/api/pagination";
 import { ErrorResponseSchema, authenticated, registry } from "@/lib/openapi";
 
-const Ministry = ministrySchema.meta({ id: "Ministry" });
+export const Ministry = ministrySchema.meta({ id: "Ministry" });
 // Documentation only: the English translator isn't needed to describe the shape
 const noTranslation = ((key: string) => key) as never;
 const CreateMinistry = createMinistrySchema(noTranslation).meta({ id: "CreateMinistry" });

@@ -25,7 +25,9 @@
         "languageRequired": "Elige el idioma",
         "ministryNameRequired": "Escribe el nombre del ministerio",
         "ministryIconInvalid": "Elige uno de los íconos",
-        "ministryColorInvalid": "Elige uno de los colores"
+        "ministryColorInvalid": "Elige uno de los colores",
+        "ministryCatalogKeyInvalid": "Elige uno de los ministerios predeterminados",
+        "ministryCatalogKeysRequired": "Elige al menos un ministerio"
     },
     "Errors": {
         "title": "Algo salió mal",
@@ -78,7 +80,8 @@
             "LAST_CHURCH_ADMINISTRATOR": "La iglesia necesita al menos un administrador activo: nombra a otro antes",
             "CHURCH_NAME_MISMATCH": "El nombre escrito no es el de la iglesia: escríbelo exactamente para eliminarla",
             "MINISTRY_NAME_TAKEN": "Otro ministerio de esta iglesia ya tiene este nombre, elige otro",
-            "MINISTRY_NOT_FOUND": "Ministerio no encontrado"
+            "MINISTRY_NOT_FOUND": "Ministerio no encontrado",
+            "MINISTRY_CATALOG_ENTRY_UNAVAILABLE": "Este ministerio predeterminado ya está en la iglesia: alguien lo agregó mientras tanto"
         }
     },
     "SignIn": {
@@ -515,7 +518,9 @@
         "deleteConfirmHint": "Escribe {name} para confirmar.",
         "deleting": "Eliminando...",
         "deleteForGood": "Eliminar para siempre",
-        "deleted": "{name} eliminada"
+        "deleted": "{name} eliminada",
+        "defaultMinistries": "Ministerios predeterminados",
+        "defaultMinistriesHint": "La iglesia empieza con los marcados, con los nombres en su idioma predeterminado. Sus administradores pueden agregar los demás después."
     },
     "ChurchHome": {
         "placeholder": "Esta es la página de inicio de la iglesia. Aquí aparecerán sus ministerios, personas y escalas.",
@@ -625,6 +630,13 @@
         "pagination": "Páginas",
         "previous": "Anterior",
         "next": "Siguiente",
+        "addFromCatalog": "Agregar del catálogo",
+        "addFromCatalogTitle": "Agregar ministerios predeterminados",
+        "addFromCatalogDescription": "Los ministerios habituales que tu iglesia todavía no tiene. Cada uno se vuelve un ministerio común que puedes renombrar, cambiar de color o eliminar.",
+        "catalogEmpty": "Tu iglesia ya tiene todos los ministerios predeterminados.",
+        "addSelected": "Agregar ministerios",
+        "adding": "Agregando…",
+        "added": "{count, plural, one {# ministerio agregado} other {# ministerios agregados}}",
         "colors": {
             "red": "Rojo",
             "orange": "Naranja",
@@ -668,5 +680,15 @@
             "utensils": "Cubiertos",
             "flower-2": "Flor"
         }
+    },
+    "MinistryCatalog": {
+        "sound": "Sonido",
+        "music": "Música",
+        "welcome": "Recepción",
+        "preaching": "Predicación",
+        "cleaning": "Limpieza",
+        "sabbath-school": "Escuela Sabática",
+        "deacons": "Diáconos",
+        "deaconesses": "Diaconisas"
     }
 }

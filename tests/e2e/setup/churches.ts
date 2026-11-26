@@ -1,7 +1,10 @@
 import { type APIRequestContext, type Browser, expect } from "@playwright/test";
 import { newUserContext } from "./users";
 
-/** An English-speaking Church in Kenya; its first administrator is `administratorEmail` (invited when it has no login). */
+/**
+ * An English-speaking Church in Kenya; its first administrator is `administratorEmail` (invited when it has no login).
+ * It starts with no default Ministry, so tests see only the Ministries they create.
+ */
 export const kenyaChurch = (id: string, administratorEmail = `admin-${id}@example.com`) => ({
     name: `Nairobi ${id}`,
     slug: `nairobi-${id}`,
@@ -10,6 +13,7 @@ export const kenyaChurch = (id: string, administratorEmail = `admin-${id}@exampl
     defaultLanguage: "en",
     administratorEmail,
     administratorName: `Admin ${id}`,
+    defaultMinistries: [] as string[],
 });
 
 /** Unique suffix for names and slugs (tests run in parallel against one database). */

@@ -1,5 +1,5 @@
 import { type APIRequestContext, type Browser, expect, test } from "@playwright/test";
-import { churchRunByNewLogin } from "../setup/churches";
+import { churchRunByNewLogin, kenyaChurch, unique } from "../setup/churches";
 import { newUserContext } from "../setup/users";
 
 // A Church's Ministries: seen by everyone linked to it (and read-only by the Instance administrator), created by its
@@ -9,6 +9,9 @@ import { newUserContext } from "../setup/users";
 type Church = { id: string; slug: string; name: string };
 
 let churches: Church[] = [];
+
+/** The default Ministries in English, in catalogue order. */
+const ENGLISH = ["Audio/Visual", "Music", "Greeters", "Preaching", "Cleaning", "Sabbath School", "Deacons", "Deaconesses"];
 
 async function newChurch(request: APIRequestContext, browser: Browser, baseURL: string) {
     const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL);
@@ -174,7 +177,124 @@ test("a plain Link sees the Ministries without creating them; the Instance admin
     await Promise.all([administrator.context.close(), member.context.close(), stranger.context.close()]);
 });
 
+test.describe("Catalogue of default Ministries", () => {
+    test("the create-Church dialog offers the eight defaults, all ticked, named in the chosen default language", async ({
+        page,
+        request,
+    }) => {
+        const id = unique();
+        await page.goto("/churches");
+        await page.getByRole("button", { name: /^Create (Church|the first Church)$/ }).click();
+        const dialog = page.getByRole("dialog");
+        const defaults = dialog.getByRole("group", { name: "Default Ministries" });
+
+        for (const name of ENGLISH) await expect(defaults.getByRole("checkbox", { name, exact: true })).toBeChecked();
+        await dialog.getByRole("combobox", { name: "Default language" }).click();
+        await page.getByRole("option", { name: "Português (Brasil)" }).click();
+        await expect(defaults.getByRole("checkbox", { name: "Sonoplastia" })).toBeChecked();
+        await defaults.getByRole("checkbox", { name: "Limpeza" }).click();
+        await expect(defaults.getByRole("checkbox", { name: "Limpeza" })).not.toBeChecked();
+
+        await dialog.getByLabel("Name", { exact: true }).fill(`Catálogo ${id}`);
+        await dialog.getByRole("combobox", { name: "Country" }).fill("Kenya");
+        await page.getByRole("option", { name: "Kenya" }).click();
+        await dialog.getByLabel("Administrator's e-mail").fill(`catalog-${id}@example.com`);
+        await dialog.getByRole("button", { name: "Create Church" }).click();
+        await expect(page.getByText(`Church Catálogo ${id} created`)).toBeVisible();
+
+        const [church] = (await (await request.get(`/api/v1/churches?search=catalogo-${id}`)).json()).data;
+        churches.push(church);
+        const ministries = (await (await request.get(`/api/v1/churches/${church.id}/ministries`)).json()).data;
+        expect(ministries.map((m: { name: string }) => m.name)).toEqual([
+            "Diaconisas",
+            "Diáconos",
+            "Escola Sabatina",
+            "Louvor",
+            "Pregação",
+            "Recepção",
+            "Sonoplastia",
+        ]);
+        expect(ministries.find((m: { name: string }) => m.name === "Louvor")).toMatchObject({ icon: "music", color: "violet" });
+    });
+
+    test("a Church administrator adds from the catalogue the defaults the Church doesn't have", async ({ request, browser, baseURL }) => {
+        const { church, administrator } = await newChurch(request, browser, baseURL!);
+        // Named as the default is, ignoring case and spaces: that entry is no longer offered
+        await administrator.context.request.post(`/api/v1/churches/${church.id}/ministries`, { data: { name: " music " } });
+        const page = await administrator.context.newPage();
+        await page.goto(`/${church.slug}/ministries`);
+        const dialog = page.getByRole("dialog");
+        const list = page.getByRole("list", { name: "Ministries of the Church" });
+
+        await page.getByRole("button", { name: "Add from catalog" }).click();
+        await expect(dialog.getByRole("checkbox")).toHaveCount(7);
+        await expect(dialog.getByRole("checkbox", { name: "Music", exact: true })).toHaveCount(0);
+        await dialog.getByRole("button", { name: "Add Ministries" }).click();
+        await expect(dialog.getByText("Choose at least one Ministry")).toBeVisible();
+        await dialog.getByRole("checkbox", { name: "Greeters" }).click();
+        await dialog.getByRole("checkbox", { name: "Preaching" }).click();
+        await dialog.getByRole("button", { name: "Add Ministries" }).click();
+        await expect(dialog).toBeHidden();
+        await expect(page.getByText("2 Ministries added")).toBeVisible();
+        await expect(list.getByRole("heading")).toHaveText(["Greeters", "music", "Preaching"]);
+
+        await page.getByRole("button", { name: "Add from catalog" }).click();
+        await expect(dialog.getByRole("checkbox")).toHaveCount(5);
+        await administrator.context.close();
+    });
+});
+
 test.describe("Ministries API", () => {
+    test("creates a Church with all, some or none of the defaults; reads and adds from the catalogue", async ({
+        request,
+        browser,
+        baseURL,
+    }) => {
+        const omitted = { ...kenyaChurch(unique()), defaultMinistries: undefined };
+        const all = await request.post("/api/v1/churches", { data: omitted });
+        expect(all.status()).toBe(201);
+        const allChurch = await all.json();
+        churches.push(allChurch);
+        const allNames = (await (await request.get(`/api/v1/churches/${allChurch.id}/ministries`)).json()).data.map(
+            (m: { name: string }) => m.name,
+        );
+        expect(allNames).toHaveLength(8);
+        const unknown = await request.post("/api/v1/churches", {
+            data: { ...kenyaChurch(unique()), defaultMinistries: ["music", "choir"] },
+        });
+        expect(unknown.status()).toBe(400);
+
+        const { church, administrator } = await newChurch(request, browser, baseURL!);
+        const api = administrator.context.request;
+        const base = `/api/v1/churches/${church.id}/ministry-catalog`;
+        const catalog = (await (await api.get(base)).json()).data;
+        expect(catalog.map((entry: { name: string }) => entry.name)).toEqual(ENGLISH);
+        expect(catalog[0]).toEqual({ key: "sound", name: "Audio/Visual", icon: "audio-lines", color: "slate", available: true });
+
+        const added = await api.post(base, { data: { keys: ["music", "sound"] } });
+        expect(added.status()).toBe(201);
+        expect((await added.json()).data).toEqual([
+            expect.objectContaining({ name: "Audio/Visual", description: null, icon: "audio-lines", color: "slate" }),
+            expect.objectContaining({ name: "Music", description: null, icon: "music", color: "violet" }),
+        ]);
+        const after = (await (await api.get(base)).json()).data;
+        expect(after.filter((entry: { available: boolean }) => !entry.available).map((entry: { key: string }) => entry.key)).toEqual([
+            "sound",
+            "music",
+        ]);
+        const unavailable = await api.post(base, { data: { keys: ["music", "welcome"] } });
+        expect(unavailable.status()).toBe(409);
+        expect((await unavailable.json()).error.code).toBe("MINISTRY_CATALOG_ENTRY_UNAVAILABLE");
+        expect((await api.post(base, { data: { keys: [] } })).status()).toBe(400);
+        expect((await api.post(base, { data: { keys: ["choir"] } })).status()).toBe(400);
+        // The Instance administrator reads it, but doesn't add to a Church they don't run
+        expect((await request.get(base)).status()).toBe(200);
+        expect((await request.post(base, { data: { keys: ["welcome"] } })).status()).toBe(403);
+        const stranger = await newUserContext(browser, baseURL!);
+        expect((await stranger.context.request.get(base)).status()).toBe(404);
+        await Promise.all([administrator.context.close(), stranger.context.close()]);
+    });
+
     test("lists, reads and creates a Church's Ministries with an API key", async ({ request, browser, baseURL, playwright }) => {
         const { church, administrator } = await newChurch(request, browser, baseURL!);
         const page = await administrator.context.newPage();

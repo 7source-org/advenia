@@ -135,3 +135,59 @@ export const updateMinistrySchema = (t: ValidationT) => {
 
 export type UpdateMinistryInput = z.infer<ReturnType<typeof updateMinistrySchema>>;
 export type UpdateMinistryFormValues = z.input<ReturnType<typeof updateMinistrySchema>>;
+
+// ── Catalogue of default Ministries ──────────────────────────────────────────
+
+/** The keys of the eight default Ministries, in the order they are offered. */
+export const MINISTRY_CATALOG_KEYS = [
+    "sound",
+    "music",
+    "welcome",
+    "preaching",
+    "cleaning",
+    "sabbath-school",
+    "deacons",
+    "deaconesses",
+] as const;
+
+export type MinistryCatalogKey = (typeof MINISTRY_CATALOG_KEYS)[number];
+
+/**
+ * Icon and colour of each default Ministry. Names are translations (`MinistryCatalog.<key>` in `messages/*.json`),
+ * resolved in the Church's default language when the Ministry is added and then stored as plain text.
+ */
+export const MINISTRY_CATALOG: Record<MinistryCatalogKey, { icon: MinistryIcon; color: MinistryColor }> = {
+    sound: { icon: "audio-lines", color: "slate" },
+    music: { icon: "music", color: "violet" },
+    welcome: { icon: "door-open", color: "amber" },
+    preaching: { icon: "book-open", color: "blue" },
+    cleaning: { icon: "sparkles", color: "teal" },
+    "sabbath-school": { icon: "graduation-cap", color: "green" },
+    deacons: { icon: "hand-helping", color: "orange" },
+    deaconesses: { icon: "heart-handshake", color: "rose" },
+};
+
+/** A default Ministry, named in the Church's default language. */
+export const ministryCatalogEntrySchema = z.object({
+    key: z.enum(MINISTRY_CATALOG_KEYS),
+    name: z.string(),
+    icon: z.enum(MINISTRY_ICONS),
+    color: z.enum(MINISTRY_COLORS),
+    /** false = a Ministry of the Church (not deleted) already has this name, ignoring case and surrounding spaces */
+    available: z.boolean(),
+});
+
+export type MinistryCatalogEntry = z.infer<typeof ministryCatalogEntrySchema>;
+
+/** Catalogue keys, each kept once, in catalogue order. */
+export const ministryCatalogKeysSchema = (t: ValidationT) =>
+    z
+        .array(z.enum(MINISTRY_CATALOG_KEYS, t("ministryCatalogKeyInvalid")))
+        .transform((keys) => MINISTRY_CATALOG_KEYS.filter((key) => keys.includes(key)));
+
+/** Add from the catalogue: at least one entry, each available to the Church. */
+export const addFromMinistryCatalogSchema = (t: ValidationT) =>
+    z.object({ keys: ministryCatalogKeysSchema(t).refine((keys) => keys.length > 0, t("ministryCatalogKeysRequired")) });
+
+export type AddFromMinistryCatalogInput = z.infer<ReturnType<typeof addFromMinistryCatalogSchema>>;
+export type AddFromMinistryCatalogFormValues = z.input<ReturnType<typeof addFromMinistryCatalogSchema>>;

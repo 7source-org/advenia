@@ -1,5 +1,6 @@
 import type { useTranslations } from "next-intl";
 import { z } from "zod";
+import { ministryCatalogKeysSchema } from "@/features/ministries/schemas";
 import { locales } from "@/i18n/config";
 import { isCountry } from "@/i18n/countries";
 import { isTimeZone } from "@/i18n/time-zone";
@@ -108,6 +109,8 @@ export const createChurchSchema = (t: ValidationT) =>
             .trim()
             .max(100, t("maxLength", { max: 100 }))
             .optional(),
+        /** Keys of the default Ministries it starts with (default: all eight; `[]`: none), named in its default language */
+        defaultMinistries: ministryCatalogKeysSchema(t).optional(),
     });
 
 export type CreateChurchInput = z.infer<ReturnType<typeof createChurchSchema>>;

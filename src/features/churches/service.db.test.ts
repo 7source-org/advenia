@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { listAuditLogsQuery } from "@/features/audit/schemas";
 import { listAuditLogs, listChurchAuditLogs } from "@/features/audit/service";
+import { listMinistriesQuery } from "@/features/ministries/schemas";
+import { listMinistries } from "@/features/ministries/service";
 import { listUsersQuery } from "@/features/users/schemas";
 import { listUsers } from "@/features/users/service";
 import { can } from "@/lib/auth/permissions";
@@ -17,7 +19,7 @@ import {
     queuedJobs,
     regularLogin,
 } from "@/test/db/factories";
-import { type CreateChurchInput, listChurchLoginsQuery, listChurchesQuery, myChurchesQuery } from "./schemas";
+import { type CreateChurchInput, createChurchSchema, listChurchLoginsQuery, listChurchesQuery, myChurchesQuery } from "./schemas";
 import {
     createChurch,
     deleteChurch,
@@ -96,6 +98,74 @@ describe("createChurch", () => {
     it("is forbidden to anyone but an Instance administrator", async () => {
         const { actor } = await regularLogin();
         await expect(createChurch(actor, central)).rejects.toMatchObject({ status: 403 });
+    });
+});
+
+describe("createChurch with the default Ministries", () => {
+    const ministryNames = async (actor: Parameters<typeof resolveChurchContext>[0], churchId: string) => {
+        const context = await resolveChurchContext(actor, { id: churchId });
+        return (await listMinistries(context, listMinistriesQuery.parse({}))).data.map(({ name, icon, color }) => ({ name, icon, color }));
+    };
+
+    it("creates all eight when none are chosen, named in the Church's default language, with their icon and colour", async () => {
+        const { actor } = await instanceAdministrator();
+
+        const church = await createChurch(actor, { ...central, defaultLanguage: "es-419" });
+
+        expect(await ministryNames(actor, church.id)).toEqual([
+            { name: "Diaconisas", icon: "heart-handshake", color: "rose" },
+            { name: "Diáconos", icon: "hand-helping", color: "orange" },
+            { name: "Escuela Sabática", icon: "graduation-cap", color: "green" },
+            { name: "Limpieza", icon: "sparkles", color: "teal" },
+            { name: "Música", icon: "music", color: "violet" },
+            { name: "Predicación", icon: "book-open", color: "blue" },
+            { name: "Recepción", icon: "door-open", color: "amber" },
+            { name: "Sonido", icon: "audio-lines", color: "slate" },
+        ]);
+    });
+
+    it("creates only the chosen ones, or none", async () => {
+        const { actor } = await instanceAdministrator();
+
+        const some = await createChurch(actor, { ...central, defaultMinistries: ["music", "deacons"] });
+        const none = await createChurch(actor, { ...central, slug: "vila-nova", defaultMinistries: [] });
+
+        expect((await ministryNames(actor, some.id)).map(({ name }) => name)).toEqual(["Diáconos", "Louvor"]);
+        expect(await ministryNames(actor, none.id)).toEqual([]);
+    });
+
+    it("refuses an unknown key in the contract", () => {
+        const schema = createChurchSchema(((key: string) => key) as never);
+        expect(schema.safeParse({ ...central, defaultMinistries: ["music", "choir"] }).success).toBe(false);
+    });
+
+    it("records each Ministry in the new Church's audit log and sends no event", async () => {
+        const { actor } = await instanceAdministrator();
+        const church = await createChurch(actor, { ...central, defaultMinistries: ["music", "sound"] });
+
+        const context = await resolveChurchContext(actor, { id: church.id });
+        const { data: entries } = await listChurchAuditLogs(context, listAuditLogsQuery.parse({ action: "ministry." }));
+        expect(entries.map(({ action, user }) => ({ action, userId: user?.id }))).toEqual([
+            { action: "ministry.create", userId: actor.userId },
+            { action: "ministry.create", userId: actor.userId },
+        ]);
+        expect(await queuedJobs("webhook.deliver")).toEqual([]);
+    });
+
+    it("leaves no Ministry behind when the Church's creation fails", async () => {
+        const { actor } = await instanceAdministrator();
+
+        const results = await Promise.allSettled([
+            createChurch(actor, { ...central, administratorEmail: "first@example.com" }),
+            createChurch(actor, { ...central, administratorEmail: "second@example.com" }),
+        ]);
+
+        const [winner] = results.filter((result) => result.status === "fulfilled");
+        expect(results.filter((result) => result.status === "rejected")).toHaveLength(1);
+        expect(await ministryNames(actor, winner!.value.id)).toHaveLength(8);
+        // The only Church holds the only Ministries: the failed one created none of its own
+        const { data: churches } = await listChurches(actor, listChurchesQuery.parse({}));
+        expect(churches).toHaveLength(1);
     });
 });
 

@@ -169,7 +169,7 @@ test.describe("Churches API", () => {
     test("creates, lists and gets Churches", async ({ request }) => {
         const id = unique();
         const input = kenyaChurch(id);
-        const { administratorEmail: _email, administratorName: _name, ...settings } = input;
+        const { administratorEmail: _email, administratorName: _name, defaultMinistries: _ministries, ...settings } = input;
 
         const created = await request.post("/api/v1/churches", { data: input });
         expect(created.status()).toBe(201);
