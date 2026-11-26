@@ -70,8 +70,8 @@ async function seedChurch() {
 
 /** A Church the seed creates starts like one created in the app: with the eight default Ministries (once). */
 async function seedDefaultMinistries(church: { id: string; defaultLanguage: string }) {
-    if (!isLocale(church.defaultLanguage)) return;
     const defaultLanguage = church.defaultLanguage;
+    if (!isLocale(defaultLanguage)) throw new Error(`Unknown default language "${defaultLanguage}" (SEED_CHURCH_LANGUAGE?)`);
     if (await db.ministry.count({ where: { churchId: church.id } })) return;
     await db.$transaction((tx) => addCatalogMinistries(tx, { id: church.id, defaultLanguage }, null, MINISTRY_CATALOG_KEYS));
 }

@@ -20,6 +20,7 @@ import {
     type MinistryCatalogKey,
     type Ministry,
     type MinistryColor,
+    type MinistryIcon,
     type UpdateMinistryInput,
     ministrySchema,
 } from "./schemas";
@@ -69,6 +70,28 @@ const isNameTaken = (error: unknown) => error instanceof Prisma.PrismaClientKnow
 
 const nameTaken = () => ApiError.conflict("Another Ministry of this Church already has this name", "MINISTRY_NAME_TAKEN");
 
+/** Writes a new Ministry of the Church and its `ministry.create` audit entry, inside the given transaction. */
+async function insertMinistry(
+    tx: Prisma.TransactionClient,
+    churchId: string,
+    userId: string | null,
+    data: { name: string; description?: string | null; icon: MinistryIcon; color: MinistryColor },
+): Promise<Ministry> {
+    const row = await tx.ministry.create({ data: { ...data, nameKey: nameKeyOf(data.name), churchId }, select: ministrySelect });
+    await audit(
+        {
+            action: "ministry.create",
+            userId,
+            entity: "ministry",
+            entityId: row.id,
+            churchId,
+            metadata: { name: row.name, icon: row.icon, color: row.color },
+        },
+        tx,
+    );
+    return toMinistry(row);
+}
+
 /** The first colour, in palette order, no Ministry of the Church uses; the first one when all are used. */
 async function firstFreeColor(churchId: string, tx: Prisma.TransactionClient | typeof db): Promise<MinistryColor> {
     const used = await tx.ministry.findMany({ where: { churchId, ...notDeleted }, select: { color: true }, distinct: ["color"] });
@@ -98,25 +121,9 @@ export async function createMinistry(context: ChurchContext, input: CreateMinist
     const { actor, church } = context;
     let ministry: Ministry;
     try {
-        ministry = await db.$transaction(async (tx) => {
-            const color = input.color ?? (await firstFreeColor(church.id, tx));
-            const row = await tx.ministry.create({
-                data: { ...input, nameKey: nameKeyOf(input.name), color, churchId: church.id },
-                select: ministrySelect,
-            });
-            await audit(
-                {
-                    action: "ministry.create",
-                    userId: actor.userId,
-                    entity: "ministry",
-                    entityId: row.id,
-                    churchId: church.id,
-                    metadata: { name: row.name, icon: row.icon, color: row.color },
-                },
-                tx,
-            );
-            return toMinistry(row);
-        });
+        ministry = await db.$transaction(async (tx) =>
+            insertMinistry(tx, church.id, actor.userId, { ...input, color: input.color ?? (await firstFreeColor(church.id, tx)) }),
+        );
     } catch (error) {
         if (isNameTaken(error)) throw nameTaken();
         throw error;
@@ -262,24 +269,8 @@ export async function addCatalogMinistries(
     const entries = (await catalogOf(church, tx)).filter(({ key }) => keys.includes(key));
     if (entries.some(({ available }) => !available)) throw catalogEntryUnavailable();
     const ministries: Ministry[] = [];
-    for (const { name, icon, color } of entries) {
-        const row = await tx.ministry.create({
-            data: { name, nameKey: nameKeyOf(name), icon, color, churchId: church.id },
-            select: ministrySelect,
-        });
-        await audit(
-            {
-                action: "ministry.create",
-                userId,
-                entity: "ministry",
-                entityId: row.id,
-                churchId: church.id,
-                metadata: { name: row.name, icon: row.icon, color: row.color },
-            },
-            tx,
-        );
-        ministries.push(toMinistry(row));
-    }
+    // One at a time, in catalogue order (at most eight): their audit entries keep that order
+    for (const { name, icon, color } of entries) ministries.push(await insertMinistry(tx, church.id, userId, { name, icon, color }));
     return ministries;
 }
 

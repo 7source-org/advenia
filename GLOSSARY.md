@@ -23,6 +23,12 @@ A person with a login who runs one Church: its people, Ministries, Services, set
 or removes the Church's other administrators; a Church always keeps at least one (_administrador da igreja_).
 _Avoid_: Church Admin, owner, manager
 
+**Default Ministry**:
+One of the eight Ministries a Church is offered when it is created and may add later from the catalogue (Sound, Music,
+Welcome, Preaching, Cleaning, Sabbath School, Deacons, Deaconesses), named in the Church's default language; once
+added it is an ordinary Ministry, with no mark of where it came from (_ministério padrão_).
+_Avoid_: Template, preset
+
 **Ministry**:
 A group of people in a Church who serve in its Services, such as sound or reception (_ministério_).
 _Avoid_: Department, team

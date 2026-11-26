@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { listAuditLogsQuery } from "@/features/audit/schemas";
 import { listAuditLogs, listChurchAuditLogs } from "@/features/audit/service";
 import { listMinistriesQuery } from "@/features/ministries/schemas";
@@ -35,6 +35,22 @@ import {
     updateChurch,
     updateChurchLogin,
 } from "./service";
+
+// Fault injection for the atomicity test: the audit entry with this action fails (every other call is the real one)
+const failingAuditAction = vi.hoisted(() => ({ value: null as string | null }));
+vi.mock("@/lib/audit", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@/lib/audit")>();
+    return {
+        ...actual,
+        audit: (async (event, tx) => {
+            if (event.action === failingAuditAction.value) throw new Error("audit unavailable");
+            return actual.audit(event, tx);
+        }) satisfies typeof actual.audit,
+    };
+});
+afterEach(() => {
+    failingAuditAction.value = null;
+});
 
 const central: CreateChurchInput = {
     name: "IASD Central",
@@ -152,20 +168,17 @@ describe("createChurch with the default Ministries", () => {
         expect(await queuedJobs("webhook.deliver")).toEqual([]);
     });
 
-    it("leaves no Ministry behind when the Church's creation fails", async () => {
+    it("leaves no Ministry behind when the Church's creation fails after they were written", async () => {
         const { actor } = await instanceAdministrator();
+        // The creation's own audit entry is written after the Ministries, in the same transaction
+        failingAuditAction.value = "church.create";
 
-        const results = await Promise.allSettled([
-            createChurch(actor, { ...central, administratorEmail: "first@example.com" }),
-            createChurch(actor, { ...central, administratorEmail: "second@example.com" }),
-        ]);
+        await expect(createChurch(actor, central)).rejects.toThrow("audit unavailable");
 
-        const [winner] = results.filter((result) => result.status === "fulfilled");
-        expect(results.filter((result) => result.status === "rejected")).toHaveLength(1);
-        expect(await ministryNames(actor, winner!.value.id)).toHaveLength(8);
-        // The only Church holds the only Ministries: the failed one created none of its own
-        const { data: churches } = await listChurches(actor, listChurchesQuery.parse({}));
-        expect(churches).toHaveLength(1);
+        failingAuditAction.value = null;
+        expect((await listChurches(actor, listChurchesQuery.parse({}))).data).toEqual([]);
+        // No service lists Ministries without their Church: counted directly, deleted or not
+        expect(await db.ministry.count()).toBe(0);
     });
 });
 

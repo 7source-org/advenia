@@ -249,6 +249,7 @@ test.describe("Ministries API", () => {
         request,
         browser,
         baseURL,
+        playwright,
     }) => {
         const omitted = { ...kenyaChurch(unique()), defaultMinistries: undefined };
         const all = await request.post("/api/v1/churches", { data: omitted });
@@ -292,7 +293,10 @@ test.describe("Ministries API", () => {
         expect((await request.post(base, { data: { keys: ["welcome"] } })).status()).toBe(403);
         const stranger = await newUserContext(browser, baseURL!);
         expect((await stranger.context.request.get(base)).status()).toBe(404);
-        await Promise.all([administrator.context.close(), stranger.context.close()]);
+        const anonymous = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+        expect((await anonymous.get(base)).status()).toBe(401);
+        expect((await anonymous.post(base, { data: { keys: ["welcome"] } })).status()).toBe(401);
+        await Promise.all([anonymous.dispose(), administrator.context.close(), stranger.context.close()]);
     });
 
     test("lists, reads and creates a Church's Ministries with an API key", async ({ request, browser, baseURL, playwright }) => {
@@ -338,6 +342,14 @@ test.describe("Ministries API", () => {
         const missing = await api.get(`${base}/not-a-ministry`);
         expect(missing.status()).toBe(404);
         expect((await missing.json()).error.code).toBe("MINISTRY_NOT_FOUND");
+
+        // The catalogue too: "Greeters" is not "Welcome", so it is still available
+        const catalog = `/api/v1/churches/${church.id}/ministry-catalog`;
+        const greeters = (await (await api.get(catalog)).json()).data.find((entry: { key: string }) => entry.key === "welcome");
+        expect(greeters).toMatchObject({ name: "Greeters", available: true });
+        const added = await api.post(catalog, { data: { keys: ["welcome"] } });
+        expect(added.status()).toBe(201);
+        expect((await added.json()).data).toEqual([expect.objectContaining({ name: "Greeters", icon: "door-open", color: "amber" })]);
         await Promise.all([api.dispose(), administrator.context.close()]);
     });
 
