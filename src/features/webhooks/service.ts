@@ -2,8 +2,8 @@ import { isIP } from "node:net";
 import type { Prisma } from "@prisma/client";
 import { ApiError } from "@/lib/api/errors";
 import { type Paginated, toPrismaOrderBy, toPrismaPage } from "@/lib/api/pagination";
+import type { ChurchContext } from "@/features/churches/service";
 import { audit } from "@/lib/audit";
-import type { Actor } from "@/lib/auth";
 import { authorize } from "@/lib/auth/authorize";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
@@ -21,7 +21,8 @@ import type {
     WebhookEndpointInput,
 } from "./schemas";
 
-// Webhook endpoints: URLs (of other systems) that receive signed events. Delivery itself lives in src/lib/webhooks.
+// Webhook endpoints of a Church: URLs (of other systems) that receive its signed events, and only its. Kept by its
+// Church administrators. Delivery itself lives in src/lib/webhooks.
 
 const endpointSelect = {
     id: true,
@@ -49,83 +50,119 @@ function assertAllowedUrl(url: string) {
     }
 }
 
-async function findEndpoint(id: string) {
-    const row = await db.webhookEndpoint.findUnique({ where: { id }, select: endpointSelect });
+/** An endpoint of this Church — another Church's is "not found", like an unknown one. */
+async function findEndpoint({ church }: ChurchContext, id: string) {
+    const row = await db.webhookEndpoint.findFirst({ where: { id, churchId: church.id }, select: endpointSelect });
     if (!row) throw ApiError.notFound("Webhook endpoint not found", "WEBHOOK_NOT_FOUND");
     return toEndpoint(row);
 }
 
-export async function listWebhookEndpoints(actor: Actor, query: ListWebhookEndpointsQuery): Promise<Paginated<WebhookEndpoint>> {
-    authorize(actor, "webhooks:manage");
+export async function listWebhookEndpoints(context: ChurchContext, query: ListWebhookEndpointsQuery): Promise<Paginated<WebhookEndpoint>> {
+    authorize(context, "church:administer");
+    const where = { churchId: context.church.id };
     const [rows, total] = await Promise.all([
-        db.webhookEndpoint.findMany({ select: endpointSelect, orderBy: toPrismaOrderBy(query.sort), ...toPrismaPage(query) }),
-        db.webhookEndpoint.count(),
+        db.webhookEndpoint.findMany({ where, select: endpointSelect, orderBy: toPrismaOrderBy(query.sort), ...toPrismaPage(query) }),
+        db.webhookEndpoint.count({ where }),
     ]);
     return { data: rows.map(toEndpoint), pagination: { page: query.page, pageSize: query.pageSize, total } };
 }
 
-export async function getWebhookEndpoint(actor: Actor, id: string) {
-    authorize(actor, "webhooks:manage");
-    return findEndpoint(id);
+export async function getWebhookEndpoint(context: ChurchContext, id: string) {
+    authorize(context, "church:administer");
+    return findEndpoint(context, id);
 }
 
 /** Returns the signing secret — the only time it is shown. */
-export async function createWebhookEndpoint(actor: Actor, input: WebhookEndpointInput) {
-    authorize(actor, "webhooks:manage");
+export async function createWebhookEndpoint(context: ChurchContext, input: WebhookEndpointInput) {
+    authorize(context, "church:administer");
+    const { actor, church } = context;
     assertAllowedUrl(input.url);
     const secret = generateWebhookSecret();
-    const row = await db.webhookEndpoint.create({
-        data: { ...input, secret, createdById: actor.userId },
-        select: endpointSelect,
-    });
-    await audit({
-        action: "webhook.create",
-        userId: actor.userId,
-        entity: "webhookEndpoint",
-        entityId: row.id,
-        metadata: { url: row.url },
+    const row = await db.$transaction(async (tx) => {
+        const created = await tx.webhookEndpoint.create({
+            data: { ...input, secret, churchId: church.id, createdById: actor.userId },
+            select: endpointSelect,
+        });
+        await audit(
+            {
+                action: "webhook.create",
+                userId: actor.userId,
+                entity: "webhookEndpoint",
+                entityId: created.id,
+                churchId: church.id,
+                metadata: { url: created.url },
+            },
+            tx,
+        );
+        return created;
     });
     return { ...toEndpoint(row), secret };
 }
 
-export async function updateWebhookEndpoint(actor: Actor, id: string, input: UpdateWebhookEndpointInput) {
-    authorize(actor, "webhooks:manage");
+/**
+ * Changes an endpoint (URL, description, events, pause/resume). `expectedUpdatedAt` (from If-Match) makes it fail with
+ * 412 when another administrator changed it meanwhile.
+ */
+export async function updateWebhookEndpoint(
+    context: ChurchContext,
+    id: string,
+    input: UpdateWebhookEndpointInput,
+    expectedUpdatedAt?: Date,
+) {
+    authorize(context, "church:administer");
+    const { actor, church } = context;
     if (input.url) assertAllowedUrl(input.url);
-    await findEndpoint(id);
-    const row = await db.webhookEndpoint.update({ where: { id }, data: input, select: endpointSelect });
-    await audit({
-        action: "webhook.update",
-        userId: actor.userId,
-        entity: "webhookEndpoint",
-        entityId: id,
-        metadata: input as Prisma.InputJsonObject,
+    await findEndpoint(context, id);
+    await db.$transaction(async (tx) => {
+        const { count } = await tx.webhookEndpoint.updateMany({
+            where: { id, churchId: church.id, ...(expectedUpdatedAt && { updatedAt: expectedUpdatedAt }) },
+            data: input,
+        });
+        if (!count) throw ApiError.preconditionFailed();
+        await audit(
+            {
+                action: "webhook.update",
+                userId: actor.userId,
+                entity: "webhookEndpoint",
+                entityId: id,
+                churchId: church.id,
+                metadata: input as Prisma.InputJsonObject,
+            },
+            tx,
+        );
     });
-    return toEndpoint(row);
+    return findEndpoint(context, id);
 }
 
-export async function deleteWebhookEndpoint(actor: Actor, id: string) {
-    authorize(actor, "webhooks:manage");
-    const { count } = await db.webhookEndpoint.deleteMany({ where: { id } });
-    if (!count) throw ApiError.notFound("Webhook endpoint not found", "WEBHOOK_NOT_FOUND");
-    await audit({ action: "webhook.delete", userId: actor.userId, entity: "webhookEndpoint", entityId: id });
+export async function deleteWebhookEndpoint(context: ChurchContext, id: string) {
+    authorize(context, "church:administer");
+    const { actor, church } = context;
+    await db.$transaction(async (tx) => {
+        const { count } = await tx.webhookEndpoint.deleteMany({ where: { id, churchId: church.id } });
+        if (!count) throw ApiError.notFound("Webhook endpoint not found", "WEBHOOK_NOT_FOUND");
+        await audit({ action: "webhook.delete", userId: actor.userId, entity: "webhookEndpoint", entityId: id, churchId: church.id }, tx);
+    });
 }
 
 /** Sends a `webhook.test` event to this endpoint only (even when paused) — check the result in its deliveries. */
-export async function sendTestWebhook(actor: Actor, id: string) {
-    authorize(actor, "webhooks:manage");
+export async function sendTestWebhook(context: ChurchContext, id: string) {
+    authorize(context, "church:administer");
     // Test events hit a URL chosen by the user: don't let them be used to flood it
-    await consumeRateLimit(`webhook-test:${actor.userId}`, { points: 10, duration: 60 });
-    const endpoint = await findEndpoint(id);
-    await emitEvent({ type: WEBHOOK_TEST_EVENT, data: { endpointId: endpoint.id, message: "Test event" } }, { endpointId: id });
+    await consumeRateLimit(`webhook-test:${context.actor.userId}`, { points: 10, duration: 60 });
+    const endpoint = await findEndpoint(context, id);
+    await emitEvent(
+        { churchId: context.church.id, type: WEBHOOK_TEST_EVENT, data: { endpointId: endpoint.id, message: "Test event" } },
+        { endpointId: id },
+    );
 }
 
 export async function listWebhookDeliveries(
-    actor: Actor,
+    context: ChurchContext,
     endpointId: string,
     query: ListWebhookDeliveriesQuery,
 ): Promise<Paginated<WebhookDelivery>> {
-    authorize(actor, "webhooks:manage");
-    await findEndpoint(endpointId);
+    authorize(context, "church:administer");
+    await findEndpoint(context, endpointId);
     const where: Prisma.WebhookDeliveryWhereInput = { endpointId, ...(query.status && { status: query.status }) };
     const [rows, total] = await Promise.all([
         db.webhookDelivery.findMany({
@@ -153,10 +190,20 @@ export async function listWebhookDeliveries(
     };
 }
 
-export async function redeliverWebhook(actor: Actor, endpointId: string, deliveryId: string) {
-    authorize(actor, "webhooks:manage");
-    const delivery = await db.webhookDelivery.findFirst({ where: { id: deliveryId, endpointId }, select: { id: true } });
+export async function redeliverWebhook(context: ChurchContext, endpointId: string, deliveryId: string) {
+    authorize(context, "church:administer");
+    const { actor, church } = context;
+    const delivery = await db.webhookDelivery.findFirst({
+        where: { id: deliveryId, endpointId, endpoint: { churchId: church.id } },
+        select: { id: true },
+    });
     if (!delivery) throw ApiError.notFound("Delivery not found", "WEBHOOK_DELIVERY_NOT_FOUND");
     await redeliver(deliveryId);
-    await audit({ action: "webhook.redeliver", userId: actor.userId, entity: "webhookDelivery", entityId: deliveryId });
+    await audit({
+        action: "webhook.redeliver",
+        userId: actor.userId,
+        entity: "webhookDelivery",
+        entityId: deliveryId,
+        churchId: church.id,
+    });
 }

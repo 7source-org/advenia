@@ -1,4 +1,4 @@
-import { ChurchIcon, HouseIcon, KeyRoundIcon, ScrollTextIcon, type LucideIcon, UsersIcon, WebhookIcon } from "lucide-react";
+import { ChurchIcon, HouseIcon, KeyRoundIcon, ScrollTextIcon, type LucideIcon, UsersIcon } from "lucide-react";
 import type { Messages } from "next-intl";
 import type { Permission } from "@/lib/auth/permissions";
 
@@ -17,6 +17,5 @@ export const navigation: NavItem[] = [
     { titleKey: "churches", href: "/churches", icon: ChurchIcon, permission: "churches:manage" },
     { titleKey: "users", href: "/users", icon: UsersIcon, permission: "users:read" },
     { titleKey: "apiKeys", href: "/api-keys", icon: KeyRoundIcon },
-    { titleKey: "webhooks", href: "/webhooks", icon: WebhookIcon, permission: "webhooks:manage" },
     { titleKey: "auditLog", href: "/audit-log", icon: ScrollTextIcon, permission: "audit:read" },
 ];

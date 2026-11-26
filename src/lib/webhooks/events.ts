@@ -1,11 +1,16 @@
 // Catalog of the events other systems can subscribe to (safe to import in client components).
 // Add one line per event and emit it from the service with `emitEvent` (./index.ts) after the change is committed.
-// Payloads use the same public contract as the API (e.g. `User` from src/features/users/schemas.ts).
+// Every event belongs to one Church and reaches only that Church's endpoints. Payloads use the same public contract
+// as the API (e.g. `Church` and `ChurchLogin` from src/features/churches/schemas.ts).
 
 export const WEBHOOK_EVENTS = {
-    "user.created": "A user signed up or was invited",
-    "user.updated": "A user's role or status changed",
-    "user.deleted": "A user deleted their account",
+    "church.updated": "The Church's settings or slug changed (data: Church)",
+    "church.deactivated": "The Church was deactivated: the last event it delivers until reactivated (data: Church)",
+    "church.reactivated": "The Church was reactivated (data: Church)",
+    "church.administrator_added": "A login became a Church administrator (data: ChurchLogin)",
+    "church.administrator_removed": "A login stopped being a Church administrator (data: ChurchLogin)",
+    "church.user_linked": "A login gained access to the Church: linked, invited or reactivated (data: ChurchLogin)",
+    "church.user_deactivated": "A login's access to the Church was deactivated, with any role it held (data: ChurchLogin)",
 } as const;
 
 export type WebhookEventType = keyof typeof WEBHOOK_EVENTS;

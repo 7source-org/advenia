@@ -43,7 +43,7 @@ Server Action (UI)     API route /api/v1/<feature> (other systems)
 - **Updates**: `GET /{id}` returns `ETag: etagOf(updatedAt)`; `PATCH` passes `expectedVersion(request)` to the
   service, which updates with `where: { id, updatedAt: expected }` and throws `ApiError.preconditionFailed()` when
   nothing matched (see `updateUser`). `Idempotency-Key` and CORS are handled by `apiHandler`/`proxy.ts` — nothing to do.
-- **Events**: after a change is committed, `emitEvent({ type: "<entity>.<action>", data: <public contract> })`
+- **Events**: after a change is committed, `emitEvent({ churchId, type: "<entity>.<action>", data: <public contract> })`
   (`src/lib/webhooks`); add the type to `src/lib/webhooks/events.ts` and its description to `Webhooks.eventTypes`.
 - **Async work** (e-mail, calls to other systems, heavy processing): queue a job (`enqueue`, `src/lib/jobs`) instead
   of doing it in the request.

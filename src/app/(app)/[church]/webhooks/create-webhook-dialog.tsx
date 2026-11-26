@@ -16,7 +16,7 @@ import { WEBHOOK_EVENT_TYPES } from "@/lib/webhooks/events";
 import { createWebhookAction } from "./actions";
 import { EventLabel } from "./event-label";
 
-export function CreateWebhookDialog() {
+export function CreateWebhookDialog({ churchId }: { churchId: string }) {
     const t = useTranslations("Webhooks");
     const tValidation = useTranslations("Validation");
     const [open, setOpen] = useState(false);
@@ -40,7 +40,7 @@ export function CreateWebhookDialog() {
     }
 
     async function onSubmit(values: WebhookEndpointInput) {
-        const result = await createWebhookAction(values);
+        const result = await createWebhookAction(churchId, values);
         if (!result.ok) return void toast.error(result.error);
         setSecret(result.data.secret);
     }

@@ -2,7 +2,11 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect } from "@playwright/test";
 
-export type ReceivedWebhook = { headers: Record<string, string>; body: string; payload: { type: string; data: Record<string, unknown> } };
+export type ReceivedWebhook = {
+    headers: Record<string, string>;
+    body: string;
+    payload: { type: string; churchId?: string; data: Record<string, unknown> };
+};
 
 /**
  * Local HTTP server that plays "the other system" receiving webhooks. The dev server started by Playwright allows

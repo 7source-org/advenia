@@ -11,7 +11,6 @@ import { db } from "@/lib/db";
 import { queueEmail } from "@/lib/email";
 import { env } from "@/lib/env";
 import { consumeRateLimit } from "@/lib/rate-limit";
-import { emitEvent } from "@/lib/webhooks";
 import type { InviteUserInput, ListUsersQuery, UpdateUserInput, User } from "./schemas";
 
 // Business rules of the users feature. Called by the UI (server components/actions) and by the API
@@ -137,7 +136,5 @@ export async function updateUser(actor: Actor, id: string, input: UpdateUserInpu
         await audit({ action: "user.update", userId: actor.userId, entity: "user", entityId: id, metadata: input }, tx);
     });
 
-    const user = await getUser(actor, id);
-    await emitEvent({ type: "user.updated", data: user });
-    return user;
+    return getUser(actor, id);
 }

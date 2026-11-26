@@ -39,7 +39,7 @@ function CreatedAt({ value }: { value: Date }) {
     return format.dateTime(value, { dateStyle: "short", timeStyle: "medium" });
 }
 
-function Redeliver({ endpointId, delivery }: { endpointId: string; delivery: WebhookDelivery }) {
+function Redeliver({ churchId, endpointId, delivery }: { churchId: string; endpointId: string; delivery: WebhookDelivery }) {
     const t = useTranslations("Webhooks");
     const [pending, startTransition] = useTransition();
     if (delivery.status === "pending") return null;
@@ -51,7 +51,7 @@ function Redeliver({ endpointId, delivery }: { endpointId: string; delivery: Web
             disabled={pending}
             onClick={() =>
                 startTransition(async () => {
-                    const result = await redeliverWebhookAction(endpointId, delivery.id);
+                    const result = await redeliverWebhookAction(churchId, endpointId, delivery.id);
                     if (result.ok) toast.success(t("redelivered"));
                     else toast.error(result.error);
                 })
@@ -62,12 +62,13 @@ function Redeliver({ endpointId, delivery }: { endpointId: string; delivery: Web
 }
 
 type DeliveriesTableProps = {
+    churchId: string;
     endpointId: string;
     data: WebhookDelivery[];
     pagination: Paginated<WebhookDelivery>["pagination"];
 };
 
-export function DeliveriesTable({ endpointId, data, pagination }: DeliveriesTableProps) {
+export function DeliveriesTable({ churchId, endpointId, data, pagination }: DeliveriesTableProps) {
     const t = useTranslations("Webhooks");
     const columns: DataTableColumn<WebhookDelivery>[] = [
         {
@@ -95,7 +96,7 @@ export function DeliveriesTable({ endpointId, data, pagination }: DeliveriesTabl
             id: "actions",
             header: () => <Header column="actions" />,
             enableSorting: false,
-            cell: ({ row }) => <Redeliver endpointId={endpointId} delivery={row.original} />,
+            cell: ({ row }) => <Redeliver churchId={churchId} endpointId={endpointId} delivery={row.original} />,
         },
     ];
     return <DataTable columns={columns} data={data} serverPagination={pagination} emptyMessage={t("noDeliveries")} />;

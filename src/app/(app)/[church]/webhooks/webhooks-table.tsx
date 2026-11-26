@@ -3,7 +3,7 @@
 import { MoreHorizontalIcon } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
-import { useTransition } from "react";
+import { useMemo, useTransition } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
@@ -19,6 +19,11 @@ import {
 import type { WebhookEndpoint } from "@/features/webhooks/schemas";
 import type { Paginated } from "@/lib/api/pagination";
 import { deleteWebhookAction, sendTestWebhookAction, updateWebhookAction } from "./actions";
+
+/** An endpoint as the page sends it: its version (updatedAt) as ISO, sent back to update it safely. */
+type EndpointRow = Omit<WebhookEndpoint, "updatedAt"> & { updatedAt: string };
+
+type ChurchRef = { id: string; slug: string };
 
 type Column = "columnUrl" | "columnEvents" | "columnStatus" | "columnCreated" | "actions";
 
@@ -37,7 +42,7 @@ function CreatedAt({ value }: { value: Date }) {
     return format.dateTime(value, { dateStyle: "medium" });
 }
 
-function EndpointActions({ endpoint }: { endpoint: WebhookEndpoint }) {
+function EndpointActions({ church, endpoint }: { church: ChurchRef; endpoint: EndpointRow }) {
     const t = useTranslations("Webhooks");
     const [pending, startTransition] = useTransition();
     const confirmDelete = useConfirmDialog();
@@ -57,12 +62,19 @@ function EndpointActions({ endpoint }: { endpoint: WebhookEndpoint }) {
                     <MoreHorizontalIcon />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                    <DropdownMenuItem render={<Link href={`/webhooks/${endpoint.id}`} />}>{t("viewDeliveries")}</DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => run(() => sendTestWebhookAction(endpoint.id), t("testSent"))}>
+                    <DropdownMenuItem render={<Link href={`/${church.slug}/webhooks/${endpoint.id}`} />}>
+                        {t("viewDeliveries")}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => run(() => sendTestWebhookAction(church.id, endpoint.id), t("testSent"))}>
                         {t("sendTest")}
                     </DropdownMenuItem>
                     <DropdownMenuItem
-                        onClick={() => run(() => updateWebhookAction(endpoint.id, { active: !endpoint.active }), t("updated"))}>
+                        onClick={() =>
+                            run(
+                                () => updateWebhookAction(church.id, endpoint.id, { active: !endpoint.active }, endpoint.updatedAt),
+                                t("updated"),
+                            )
+                        }>
                         {endpoint.active ? t("pause") : t("resume")}
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
@@ -78,19 +90,21 @@ function EndpointActions({ endpoint }: { endpoint: WebhookEndpoint }) {
                 description={t("deleteDescription")}
                 confirmLabel={t("delete")}
                 destructive
-                onConfirm={() => run(() => deleteWebhookAction(endpoint.id), t("deleted"))}
+                onConfirm={() => run(() => deleteWebhookAction(church.id, endpoint.id), t("deleted"))}
             />
         </>
     );
 }
 
-const columns: DataTableColumn<WebhookEndpoint>[] = [
+const columnsFor = (church: ChurchRef): DataTableColumn<EndpointRow>[] => [
     {
         accessorKey: "url",
         header: () => <Header column="columnUrl" />,
         cell: ({ row }) => (
             <div className="flex max-w-md flex-col">
-                <Link href={`/webhooks/${row.original.id}`} className="truncate font-medium underline-offset-4 hover:underline">
+                <Link
+                    href={`/${church.slug}/webhooks/${row.original.id}`}
+                    className="truncate font-medium underline-offset-4 hover:underline">
                     {row.original.url}
                 </Link>
                 {row.original.description && <span className="truncate text-xs text-muted-foreground">{row.original.description}</span>}
@@ -125,14 +139,20 @@ const columns: DataTableColumn<WebhookEndpoint>[] = [
         id: "actions",
         header: () => <Header column="actions" />,
         enableSorting: false,
-        cell: ({ row }) => <EndpointActions endpoint={row.original} />,
+        cell: ({ row }) => <EndpointActions church={church} endpoint={row.original} />,
     },
 ];
 
-type WebhooksTableProps = { data: WebhookEndpoint[]; pagination: Paginated<WebhookEndpoint>["pagination"]; sort: string };
+type WebhooksTableProps = {
+    church: ChurchRef;
+    data: EndpointRow[];
+    pagination: Paginated<WebhookEndpoint>["pagination"];
+    sort: string;
+};
 
-export function WebhooksTable({ data, pagination, sort }: WebhooksTableProps) {
+export function WebhooksTable({ church, data, pagination, sort }: WebhooksTableProps) {
     const t = useTranslations("Webhooks");
+    const columns = useMemo(() => columnsFor(church), [church]);
     return (
         <DataTable
             columns={columns}

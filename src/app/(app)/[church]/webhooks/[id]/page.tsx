@@ -7,8 +7,8 @@ import { buttonVariants } from "@/components/ui/button";
 import { listWebhookDeliveriesQuery } from "@/features/webhooks/schemas";
 import { getWebhookEndpoint, listWebhookDeliveries } from "@/features/webhooks/service";
 import { ApiError } from "@/lib/api/errors";
-import { requireActor } from "@/lib/auth";
 import { can } from "@/lib/auth/permissions";
+import { currentChurch } from "../../current-church";
 import { EventLabel } from "../event-label";
 import { StatusBadge } from "../webhooks-table";
 import { DeliveriesTable } from "./deliveries-table";
@@ -19,27 +19,27 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 type WebhookPageProps = {
-    params: Promise<{ id: string }>;
+    params: Promise<{ church: string; id: string }>;
     searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
 export default async function WebhookPage({ params, searchParams }: WebhookPageProps) {
-    const actor = await requireActor();
-    if (!can(actor, "webhooks:manage")) notFound();
+    const { church: slug, id } = await params;
+    const context = await currentChurch(slug);
+    if (!can(context, "church:administer")) notFound();
 
-    const { id } = await params;
     const t = await getTranslations("Webhooks");
-    const endpoint = await getWebhookEndpoint(actor, id).catch((error) => {
+    const endpoint = await getWebhookEndpoint(context, id).catch((error) => {
         if (error instanceof ApiError && error.status === 404) notFound();
         throw error;
     });
     const query = listWebhookDeliveriesQuery.catch(listWebhookDeliveriesQuery.parse({})).parse(await searchParams);
-    const deliveries = await listWebhookDeliveries(actor, id, query);
+    const deliveries = await listWebhookDeliveries(context, id, query);
 
     return (
         <>
             <div className="flex flex-col gap-3">
-                <Link href="/webhooks" className={buttonVariants({ variant: "ghost", size: "sm", className: "self-start" })}>
+                <Link href={`/${slug}/webhooks`} className={buttonVariants({ variant: "ghost", size: "sm", className: "self-start" })}>
                     <ArrowLeftIcon /> {t("back")}
                 </Link>
                 <div className="flex flex-wrap items-center gap-2">
@@ -59,7 +59,7 @@ export default async function WebhookPage({ params, searchParams }: WebhookPageP
                 <h2 className="text-lg font-semibold">{t("deliveriesTitle")}</h2>
                 <p className="text-sm text-muted-foreground">{t("deliveriesDescription")}</p>
             </div>
-            <DeliveriesTable endpointId={id} data={deliveries.data} pagination={deliveries.pagination} />
+            <DeliveriesTable churchId={context.church.id} endpointId={id} data={deliveries.data} pagination={deliveries.pagination} />
         </>
     );
 }

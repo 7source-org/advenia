@@ -15,26 +15,36 @@ import { signWebhook } from "./signature";
 export const WEBHOOK_MAX_ATTEMPTS = 8;
 const TIMEOUT_MS = 10_000;
 
-/** `data` is the public contract of the entity (the same object the API returns) — dates become ISO strings */
-export type WebhookEvent = { type: WebhookEventType | typeof WEBHOOK_TEST_EVENT; data: object };
+/**
+ * `churchId`: the Church the event belongs to — only its endpoints receive it. `data` is the public contract of the
+ * entity (the same object the API returns) — dates become ISO strings.
+ */
+export type WebhookEvent = { churchId: string; type: WebhookEventType | typeof WEBHOOK_TEST_EVENT; data: object };
+
+/** The one event a deactivated Church still delivers: the one announcing it (then nothing until it is reactivated). */
+const DELIVERED_WHILE_INACTIVE: readonly string[] = ["church.deactivated"];
 
 /**
- * Notifies the endpoints subscribed to the event. Call it **after** the change is committed (never inside a
+ * Notifies the Church's endpoints subscribed to the event. Call it **after** the change is committed (never inside a
  * transaction that may roll back). Never throws: a webhook problem must not fail the user's operation.
- * `endpointId` restricts it to one endpoint (test events).
  */
 export async function emitEvent(event: WebhookEvent, { endpointId }: { endpointId?: string } = {}) {
     try {
         const endpoints = await db.webhookEndpoint.findMany({
-            where: endpointId ? { id: endpointId } : { active: true, events: { has: event.type } },
+            where: {
+                churchId: event.churchId,
+                ...(endpointId ? { id: endpointId } : { active: true, events: { has: event.type } }),
+                ...(!DELIVERED_WHILE_INACTIVE.includes(event.type) && { church: { active: true } }),
+            },
             select: { id: true },
         });
         if (endpoints.length === 0) return;
 
-        // Standard Webhooks payload: { type, timestamp, data }; the event id is shared by every endpoint
+        // Standard Webhooks payload: { type, timestamp, data } + the Church it belongs to; the event id is shared by
+        // every endpoint
         const eventId = `evt_${randomUUID()}`;
         const payload = JSON.parse(
-            JSON.stringify({ type: event.type, timestamp: new Date().toISOString(), data: event.data }),
+            JSON.stringify({ type: event.type, timestamp: new Date().toISOString(), churchId: event.churchId, data: event.data }),
         ) as Prisma.InputJsonObject;
         const deliveries = await db.webhookDelivery.createManyAndReturn({
             data: endpoints.map(({ id }) => ({ endpointId: id, eventId, eventType: event.type, payload })),
@@ -54,9 +64,20 @@ export async function redeliver(deliveryId: string) {
 
 /** Job handler: one attempt. Throws to let the queue retry, until the last attempt marks it as failed. */
 export async function deliverWebhook({ deliveryId }: { deliveryId: string }) {
-    const delivery = await db.webhookDelivery.findUnique({ where: { id: deliveryId }, include: { endpoint: true } });
+    const delivery = await db.webhookDelivery.findUnique({
+        where: { id: deliveryId },
+        include: { endpoint: { include: { church: { select: { active: true } } } } },
+    });
     // Deleted endpoint (deliveries cascade), or already delivered by a previous run of this job
     if (!delivery || delivery.status === "succeeded") return;
+    // A deactivated Church delivers nothing, not even what was queued before (it can be redelivered once reactivated)
+    if (!delivery.endpoint.church.active && !DELIVERED_WHILE_INACTIVE.includes(delivery.eventType)) {
+        await db.webhookDelivery.update({
+            where: { id: deliveryId },
+            data: { status: "failed", lastError: "Not sent: the Church is deactivated", deliveredAt: null },
+        });
+        return;
+    }
 
     const attempt = delivery.attempts + 1;
     const body = JSON.stringify(delivery.payload);

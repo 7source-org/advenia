@@ -7,7 +7,6 @@ import { audit } from "@/lib/audit";
 import type { Actor } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { getLogger } from "@/lib/logger";
-import { emitEvent } from "@/lib/webhooks";
 import type { AccountExport, DeleteAccountInput } from "./schemas";
 
 // Privacy self-service (LGPD/GDPR): data portability (export) and the right to erasure (delete).
@@ -71,5 +70,4 @@ export async function deleteAccount(actor: Actor, input: DeleteAccountInput) {
             (await getLogger()).warn({ err: error, userId: user.id }, "failed to delete the avatar of a deleted account"),
         );
     }
-    await emitEvent({ type: "user.deleted", data: { id: user.id } });
 }

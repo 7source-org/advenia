@@ -119,7 +119,6 @@
         "home": "Inicio",
         "users": "Usuarios",
         "apiKeys": "Claves de API",
-        "webhooks": "Webhooks",
         "auditLog": "Auditoría",
         "churches": "Iglesias"
     },
@@ -349,7 +348,7 @@
     "Webhooks": {
         "metaTitle": "Webhooks",
         "title": "Webhooks",
-        "description": "Avisa a otros sistemas cuando algo pasa aquí. Cada entrega va firmada para que el destino confirme que vino de esta app.",
+        "description": "Avisa a otros sistemas cuando algo pasa en {name}. Reciben solo los eventos de esta iglesia, y cada entrega va firmada para que el destino confirme que vino de esta app.",
         "new": "Nuevo endpoint",
         "newDescription": "La URL recibe un POST firmado por cada evento seleccionado.",
         "url": "URL",
@@ -397,10 +396,14 @@
         "redelivered": "Entrega en cola nuevamente",
         "noDeliveries": "Todavía no hay entregas.",
         "eventTypes": {
-            "user": {
-                "created": "un usuario se registró o fue invitado",
-                "updated": "cambió el rol o el estado de un usuario",
-                "deleted": "un usuario eliminó su cuenta"
+            "church": {
+                "updated": "cambió la configuración o la dirección de la iglesia",
+                "deactivated": "la iglesia fue desactivada (no se envía nada más hasta que se reactive)",
+                "reactivated": "la iglesia fue reactivada",
+                "administrator_added": "alguien pasó a administrar la iglesia",
+                "administrator_removed": "alguien dejó de administrar la iglesia",
+                "user_linked": "alguien obtuvo acceso a la iglesia",
+                "user_deactivated": "se desactivó el acceso de alguien a la iglesia"
             }
         }
     },
@@ -502,7 +505,8 @@
         "settings": "Configuración de la iglesia",
         "auditLog": "Auditoría de la iglesia",
         "churchLinks": "Iglesia",
-        "logins": "Accesos de la iglesia"
+        "logins": "Accesos de la iglesia",
+        "webhooks": "Webhooks de la iglesia"
     },
     "ChurchSwitcher": {
         "noChurch": "Elige una iglesia",

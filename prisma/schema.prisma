@@ -83,6 +83,7 @@ model Church {
   updatedAt       DateTime @updatedAt
   links           Link[]
   auditLogs       AuditLog[]
+  webhooks        WebhookEndpoint[]
 
   @@index([name])
   @@map("church")
@@ -134,6 +135,9 @@ model Upload {
 
 model WebhookEndpoint {
   id          String            @id @default(uuid(7))
+  /// The Church whose events it receives (only those): deleted with it
+  churchId    String
+  church      Church            @relation(fields: [churchId], references: [id], onDelete: Cascade)
   url         String
   description String?
   /// Event types it receives (src/lib/webhooks/events.ts)
@@ -146,6 +150,7 @@ model WebhookEndpoint {
   updatedAt   DateTime          @updatedAt
   deliveries  WebhookDelivery[]
 
+  @@index([churchId])
   @@map("webhookEndpoint")
 }
 

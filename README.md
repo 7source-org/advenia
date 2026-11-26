@@ -104,9 +104,10 @@ Every feature exposes the same operations the UI uses under `/api/v1` — the sc
 - **No lost updates**: `GET` returns an `ETag`; send it back in `If-Match` and the update fails with 412 if someone
   changed the record meanwhile.
 - **Browser apps** on other origins: list them in `API_CORS_ORIGINS`.
-- **Webhooks**: admins register URLs (Webhooks page or `/api/v1/webhooks`) that receive events such as
-  `user.created`, signed with [Standard Webhooks](https://www.standardwebhooks.com) — verify them with any Standard
-  Webhooks library and the endpoint secret. Failed deliveries are retried for about an hour.
+- **Webhooks**: a Church's administrators register URLs (the Church's Webhooks page or
+  `/api/v1/churches/{id}/webhooks`) that receive that Church's events only, such as `church.updated` or
+  `church.user_linked`, signed with [Standard Webhooks](https://www.standardwebhooks.com) — verify them with any
+  Standard Webhooks library and the endpoint secret. Failed deliveries are retried for about an hour.
 
 ```bash
 curl -H "x-api-key: sk_..." http://localhost:3000/api/v1/me

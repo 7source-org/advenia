@@ -13,7 +13,6 @@ import { socialProviders } from "@/lib/auth/social";
 import { db } from "@/lib/db";
 import { queueEmail, recipientLocale } from "@/lib/email";
 import { env } from "@/lib/env";
-import { emitEvent } from "@/lib/webhooks";
 
 export { API_KEY_HEADER };
 
@@ -85,11 +84,6 @@ export const auth = betterAuth({
                 }),
                 after: async (user) => {
                     await audit({ action: "user.create", userId: user.id, entity: "user", entityId: user.id });
-                    // Same shape as the User of the API (src/features/users/schemas.ts)
-                    const { id, name, email, image, emailVerified, createdAt, updatedAt } = user;
-                    const role = toRole((user as { role?: string }).role);
-                    const data = { id, name, email, image: image ?? null, role, active: true, emailVerified, createdAt, updatedAt };
-                    await emitEvent({ type: "user.created", data });
                 },
             },
         },

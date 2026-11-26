@@ -8,6 +8,8 @@ import type { Actor } from "@/lib/auth";
 import { authorize } from "@/lib/auth/authorize";
 import { type ChurchRole, can } from "@/lib/auth/permissions";
 import { db } from "@/lib/db";
+import { emitEvent } from "@/lib/webhooks";
+import type { WebhookEventType } from "@/lib/webhooks/events";
 import {
     type Church,
     type ChurchListItem,
@@ -298,7 +300,10 @@ export async function updateChurch(actor: Actor, id: string, input: UpdateChurch
         throw isSlugTaken(error) ? slugTaken() : error;
     }
 
-    return getChurch(actor, id);
+    const church = await getChurch(actor, id);
+    if (Object.keys(settings).length > 0 || slugChanges) await emitEvent({ churchId: id, type: "church.updated", data: church });
+    if (activeChanges) await emitEvent({ churchId: id, type: active ? "church.reactivated" : "church.deactivated", data: church });
+    return church;
 }
 
 /**
@@ -415,7 +420,7 @@ export async function inviteToChurch(context: ChurchContext, input: InviteToChur
             else await tx.link.create({ data: { userId: existing.id, churchId: church.id } });
             await audit({ ...entry, action: link ? "church.user-reactivate" : "church.user-link", entityId: existing.id }, tx);
         });
-        return readChurchLogin(church.id, existing.id);
+        return announceLinked(church.id, existing.id);
     }
 
     const invited = await createInvitedLogin(actor, { email, name: input.name || email.split("@")[0]!, role: "user" });
@@ -430,7 +435,14 @@ export async function inviteToChurch(context: ChurchContext, input: InviteToChur
         throw error;
     }
     await sendInvitation(actor, invited, church.defaultLanguage);
-    return readChurchLogin(church.id, invited.id);
+    return announceLinked(church.id, invited.id);
+}
+
+/** A login gained access to the Church (linked, invited or reactivated): its webhooks hear of it. */
+async function announceLinked(churchId: string, userId: string): Promise<ChurchLogin> {
+    const login = await readChurchLogin(churchId, userId);
+    await emitEvent({ churchId, type: "church.user_linked", data: login });
+    return login;
 }
 
 /**
@@ -456,7 +468,7 @@ export async function updateChurchLogin(
     // Nothing asked: nothing written (the Link's version stays, so no one else's edit turns stale)
     if (input.churchAdministrator === undefined && input.active === undefined) return readChurchLogin(church.id, userId);
 
-    await db.$transaction(async (tx) => {
+    const events = await db.$transaction(async (tx) => {
         // One change at a time per Church: two administrators removing each other can't leave it with none
         await tx.$executeRaw`SELECT 1 FROM "church" WHERE "id" = ${church.id} FOR UPDATE`;
         const link = await tx.link.findUnique({ where: { userId_churchId: { userId, churchId: church.id } }, select: linkSelect });
@@ -482,14 +494,22 @@ export async function updateChurchLogin(
         if (!count) throw ApiError.preconditionFailed();
 
         const entry = { userId: actor.userId, entity: "user", entityId: userId, churchId: church.id };
-        if (active !== link.active) await audit({ ...entry, action: active ? "church.user-reactivate" : "church.user-deactivate" }, tx);
+        const happened: WebhookEventType[] = [];
+        if (active !== link.active) {
+            await audit({ ...entry, action: active ? "church.user-reactivate" : "church.user-deactivate" }, tx);
+            happened.push(active ? "church.user_linked" : "church.user_deactivated");
+        }
         // A deactivation's dropped role is part of the deactivation, not an act of its own
         if (active && churchAdministrator !== link.churchAdministrator) {
             await audit({ ...entry, action: churchAdministrator ? "church.administrator-add" : "church.administrator-remove" }, tx);
+            happened.push(churchAdministrator ? "church.administrator_added" : "church.administrator_removed");
         }
+        return happened;
     });
 
-    return readChurchLogin(church.id, userId);
+    const login = await readChurchLogin(church.id, userId);
+    for (const type of events) await emitEvent({ churchId: church.id, type, data: login });
+    return login;
 }
 
 /**
@@ -497,14 +517,12 @@ export async function updateChurchLogin(
  * rescuing a Church is the point. The Church's log shows it as such, not as any naming.
  */
 async function nameMyselfAdministrator({ actor, church }: ChurchContext, expectedUpdatedAt?: Date): Promise<ChurchLogin> {
-    await db.$transaction(async (tx) => {
-        if (expectedUpdatedAt) {
-            const link = await tx.link.findUnique({
-                where: { userId_churchId: { userId: actor.userId, churchId: church.id } },
-                select: linkSelect,
-            });
-            if (link && link.updatedAt.getTime() !== expectedUpdatedAt.getTime()) throw ApiError.preconditionFailed();
-        }
+    const wasLinked = await db.$transaction(async (tx) => {
+        const link = await tx.link.findUnique({
+            where: { userId_churchId: { userId: actor.userId, churchId: church.id } },
+            select: linkSelect,
+        });
+        if (expectedUpdatedAt && link && link.updatedAt.getTime() !== expectedUpdatedAt.getTime()) throw ApiError.preconditionFailed();
         await tx.link.upsert({
             where: { userId_churchId: { userId: actor.userId, churchId: church.id } },
             create: { userId: actor.userId, churchId: church.id, churchAdministrator: true },
@@ -514,6 +532,10 @@ async function nameMyselfAdministrator({ actor, church }: ChurchContext, expecte
             { action: "church.administrator-self-name", userId: actor.userId, entity: "user", entityId: actor.userId, churchId: church.id },
             tx,
         );
+        return Boolean(link?.active);
     });
-    return readChurchLogin(church.id, actor.userId);
+    const login = await readChurchLogin(church.id, actor.userId);
+    if (!wasLinked) await emitEvent({ churchId: church.id, type: "church.user_linked", data: login });
+    await emitEvent({ churchId: church.id, type: "church.administrator_added", data: login });
+    return login;
 }

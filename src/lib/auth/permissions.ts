@@ -16,8 +16,6 @@ const permissions = {
     "audit:read": ["admin"],
     /** Instance administrator: list every Church, create, configure, deactivate and delete Churches */
     "churches:manage": ["admin"],
-    /** Manage outbound webhooks */
-    "webhooks:manage": ["admin"],
 } satisfies Record<string, Role[]>;
 
 export type Permission = keyof typeof permissions;

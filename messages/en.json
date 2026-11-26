@@ -119,7 +119,6 @@
         "home": "Home",
         "users": "Users",
         "apiKeys": "API keys",
-        "webhooks": "Webhooks",
         "auditLog": "Audit log",
         "churches": "Churches"
     },
@@ -349,7 +348,7 @@
     "Webhooks": {
         "metaTitle": "Webhooks",
         "title": "Webhooks",
-        "description": "Notify other systems when something happens here. Every delivery is signed so the receiver can check it came from this app.",
+        "description": "Notify other systems when something happens in {name}. They receive this Church's events only, and every delivery is signed so the receiver can check it came from this app.",
         "new": "New endpoint",
         "newDescription": "The URL receives a signed POST for each selected event.",
         "url": "URL",
@@ -397,10 +396,14 @@
         "redelivered": "Delivery queued again",
         "noDeliveries": "No deliveries yet.",
         "eventTypes": {
-            "user": {
-                "created": "a user signed up or was invited",
-                "updated": "a user's role or status changed",
-                "deleted": "a user deleted their account"
+            "church": {
+                "updated": "the Church's settings or address changed",
+                "deactivated": "the Church was deactivated (nothing else is sent until it is reactivated)",
+                "reactivated": "the Church was reactivated",
+                "administrator_added": "someone became a Church administrator",
+                "administrator_removed": "someone stopped being a Church administrator",
+                "user_linked": "someone gained access to the Church",
+                "user_deactivated": "someone's access to the Church was deactivated"
             }
         }
     },
@@ -502,7 +505,8 @@
         "settings": "Church settings",
         "auditLog": "Church audit log",
         "churchLinks": "Church",
-        "logins": "Church logins"
+        "logins": "Church logins",
+        "webhooks": "Church webhooks"
     },
     "ChurchSwitcher": {
         "noChurch": "Choose a Church",
