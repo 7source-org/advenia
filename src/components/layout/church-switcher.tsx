@@ -15,8 +15,7 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-/** One of the person's own Churches (their role in it shows its screens in the menu). */
-export type SwitcherChurch = { slug: string; name: string; churchAdministrator: boolean };
+export type SwitcherChurch = { slug: string; name: string };
 
 type ChurchSwitcherProps = {
     /** The person's own Churches, by name */
@@ -52,7 +51,7 @@ export function ChurchSwitcher({ churches, showChurchList }: ChurchSwitcherProps
                     <DropdownMenuGroup>
                         <DropdownMenuLabel>{t("yourChurches")}</DropdownMenuLabel>
                         {churches.map((church) => (
-                            <DropdownMenuItem key={church.slug} render={<Link href={`/${church.slug}`} />}>
+                            <DropdownMenuItem key={church.slug} render={<Link href={`/${church.slug}`} prefetch={false} />}>
                                 <span className="truncate">{church.name}</span>
                                 {church.slug === current?.slug && <CheckIcon className="ml-auto" aria-hidden />}
                             </DropdownMenuItem>

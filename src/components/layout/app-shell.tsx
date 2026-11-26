@@ -3,13 +3,19 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { Separator } from "@/components/ui/separator";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "./app-sidebar";
-import { ChurchSwitcher, type SwitcherChurch } from "./church-switcher";
+import type { ChurchRole } from "@/lib/auth/permissions";
+import { ChurchSwitcher } from "./church-switcher";
 import type { SessionUser } from "./user-menu";
+
+/** One of the person's own Churches, with their roles in it as its Church context resolves them (the menu shows them). */
+export type ShellChurch = { slug: string; name: string; churchRoles: readonly ChurchRole[] };
 
 type AppShellProps = {
     user: SessionUser;
     /** The person's own Churches, for the Church switcher and the menu */
-    churches: SwitcherChurch[];
+    churches: ShellChurch[];
+    /** The person's roles in a Church that isn't one of their own: an Instance administrator's, read-only; else none */
+    visitingChurchRoles: readonly ChurchRole[];
     /** Whether the switcher links to the Church list (Instance administrator) */
     showChurchList: boolean;
     children: React.ReactNode;
@@ -20,10 +26,10 @@ type AppShellProps = {
  * To use a different layout in a project (top navigation, no sidebar...), replace this component —
  * e.g. start from a shadcn block (`npx shadcn@latest add sidebar-07`) — and keep its props.
  */
-export function AppShell({ user, churches, showChurchList, children }: AppShellProps) {
+export function AppShell({ user, churches, visitingChurchRoles, showChurchList, children }: AppShellProps) {
     return (
         <SidebarProvider>
-            <AppSidebar user={user} churches={churches} />
+            <AppSidebar user={user} churches={churches} visitingChurchRoles={visitingChurchRoles} />
             <SidebarInset>
                 <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
                     <SidebarTrigger className="-ml-1" />

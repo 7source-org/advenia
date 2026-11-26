@@ -33,7 +33,8 @@ export type ChurchNavItem = {
 };
 
 // Menu of the authenticated area, in three groups. Add one entry per feature (and its "Nav" translation): Church-scoped
-// screens go into `churchNavigation`, the Instance administrator's into `instanceNavigation`.
+// screens go into `churchNavigation`, the Instance administrator's into `instanceNavigation`, the person's own into
+// `personalNavigation`.
 
 /** The screens of the Church in the URL (`/<slug>/...`), shown while one is open. */
 export const churchNavigation: ChurchNavItem[] = [

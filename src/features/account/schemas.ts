@@ -1,5 +1,6 @@
 import type { useTranslations } from "next-intl";
 import { z } from "zod";
+import { myLinkSchema } from "@/features/churches/schemas";
 import { preferencesResponseSchema } from "@/features/preferences/schemas";
 import { userSchema } from "@/features/users/schemas";
 
@@ -33,17 +34,7 @@ export const accountExportSchema = z.object({
         z.object({ action: z.string(), entity: z.string().nullable(), entityId: z.string().nullable(), createdAt: z.date() }),
     ),
     /** The person's Links: every Church they belong to, by name */
-    links: z.array(
-        z.object({
-            churchId: z.string(),
-            churchName: z.string(),
-            /** Whether they are one of its Church administrators */
-            churchAdministrator: z.boolean(),
-            /** false = their Link was deactivated: no access to that Church */
-            active: z.boolean(),
-            linkedAt: z.date(),
-        }),
-    ),
+    links: z.array(myLinkSchema),
 });
 
 export type AccountExport = z.infer<typeof accountExportSchema>;

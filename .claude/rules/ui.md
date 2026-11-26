@@ -27,6 +27,8 @@ paths:
 - Church-scoped screens live under `src/app/(app)/[church]/` (`/<church-slug>/...`, ADR 0001). A new top-level page
   or route segment must be added to `RESERVED_SLUGS` (`src/features/churches/slug.ts`), or a Church could take its
   path; the architecture test enforces it.
+- Links that open a Church (`/<slug>...`) from a list, the switcher or the menu take `prefetch={false}`: rendering a
+  Church page, a prefetch too, records it as the last used or audits an Instance administrator's visit.
 - Menu: `src/config/navigation.ts` + key in the `Nav` namespace. A Church screen goes into `churchNavigation` (shown
   while its Church is open, hidden without its Church `permission` there), an Instance administrator's into
   `instanceNavigation`, the person's own into `personalNavigation`; `permission` hides it from users without it.

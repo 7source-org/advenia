@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createLogin, instanceAdministrator, queuedJobs, regularLogin } from "@/test/db/factories";
+import { createChurchRow, createLogin, instanceAdministrator, linkLogin, queuedJobs, regularLogin } from "@/test/db/factories";
 import { listUsersQuery } from "./schemas";
 import { getUser, inviteUser, listUsers, updateUser } from "./service";
 
@@ -83,5 +83,21 @@ describe("updateUser", () => {
     it("refuses to change one's own account", async () => {
         const { actor } = await instanceAdministrator();
         await expect(updateUser(actor, actor.userId, { active: false })).rejects.toMatchObject({ code: "SELF_CHANGE_NOT_ALLOWED" });
+    });
+});
+
+describe("instance level only", () => {
+    it("refuses a Church administrator every instance-level act: Churches are run from their own logins", async () => {
+        const church = await createChurchRow();
+        const { login, actor } = await regularLogin();
+        await linkLogin(login, church, { churchAdministrator: true });
+        const other = await createLogin();
+
+        await expect(listUsers(actor, firstPage)).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+        await expect(getUser(actor, other.id)).rejects.toMatchObject({ status: 403 });
+        await expect(inviteUser(actor, { name: "Fábio", email: "fabio@example.com", role: "user" })).rejects.toMatchObject({ status: 403 });
+        await expect(updateUser(actor, other.id, { role: "admin" })).rejects.toMatchObject({ status: 403 });
+        await expect(updateUser(actor, other.id, { active: false })).rejects.toMatchObject({ status: 403 });
+        expect(await queuedJobs("email.send")).toEqual([]);
     });
 });

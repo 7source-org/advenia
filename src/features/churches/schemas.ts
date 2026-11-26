@@ -47,6 +47,19 @@ export const myChurchSchema = churchSchema.extend({
 
 export type MyChurch = z.infer<typeof myChurchSchema>;
 
+/** One of the caller's Links, as their account export lists it. */
+export const myLinkSchema = z.object({
+    churchId: z.string(),
+    churchName: z.string(),
+    /** Whether they are one of its Church administrators */
+    churchAdministrator: z.boolean(),
+    /** false = their Link was deactivated: no access to that Church */
+    active: z.boolean(),
+    linkedAt: z.date(),
+});
+
+export type MyLink = z.infer<typeof myLinkSchema>;
+
 export const myChurchesQuery = paginationQuery.extend({
     sort: sortQuery(["name", "createdAt"], "name:asc"),
 });

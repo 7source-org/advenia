@@ -20,17 +20,24 @@ import {
 } from "@/components/ui/sidebar";
 import { type NavItem, churchNavigation, instanceNavigation, personalNavigation } from "@/config/navigation";
 import { churchSlugOfPath } from "@/features/churches/slug";
-import { can, churchRolesOf } from "@/lib/auth/permissions";
-import type { SwitcherChurch } from "./church-switcher";
+import { type ChurchRole, can } from "@/lib/auth/permissions";
+import type { ShellChurch } from "./app-shell";
 import { type SessionUser, UserMenu } from "./user-menu";
 
 type AppSidebarProps = {
     user: SessionUser;
-    /** The person's own Churches, with their role in each */
-    churches: SwitcherChurch[];
+    /** The person's own Churches, with their roles in each */
+    churches: ShellChurch[];
+    /** Their roles in a Church that isn't one of their own (an Instance administrator's read-only standing; else none) */
+    visitingChurchRoles: readonly ChurchRole[];
 };
 
-type MenuEntry = Pick<NavItem, "titleKey" | "href" | "icon">;
+/**
+ * `prefetch: false` for a Church's screens: rendering one (a prefetch too) opens the Church, which records it as the
+ * last used, or the Instance administrator's visit (src/app/(app)/[church]/current-church.ts). A late prefetch must
+ * not undo a switch to another Church.
+ */
+type MenuEntry = Pick<NavItem, "titleKey" | "href" | "icon"> & { prefetch?: false };
 
 const landingEntry: MenuEntry = { titleKey: "home", href: "/", icon: HouseIcon };
 
@@ -38,26 +45,28 @@ const landingEntry: MenuEntry = { titleKey: "home", href: "/", icon: HouseIcon }
  * The menu: the screens of the Church in the URL (ADR 0001: two tabs, two Churches), the Instance administrator's
  * instance-level screens, and the person's own. Each Church screen shows only with its permission in that Church.
  */
-export function AppSidebar({ user, churches }: AppSidebarProps) {
+export function AppSidebar({ user, churches, visitingChurchRoles }: AppSidebarProps) {
     const t = useTranslations("Nav");
     const pathname = usePathname();
 
-    // The current Church and the person's standing in it, as the Church context resolves it on the server. A Church
+    // The current Church and the person's roles in it, resolved on the server (src/app/(app)/layout.tsx). A Church
     // that isn't one of the person's own is reachable only by an Instance administrator (read-only); for anyone else
     // that URL is the 404 page and shows no Church menu.
     const slug = churchSlugOfPath(pathname);
-    const own = churches.find((church) => church.slug === slug);
-    const churchRoles = slug && (own || can(user, "churches:manage")) ? churchRolesOf(own ?? null, user) : [];
+    const own = slug ? churches.find((church) => church.slug === slug) : undefined;
+    const churchRoles = slug ? (own?.churchRoles ?? visitingChurchRoles) : [];
+    const churchHome = slug ? `/${slug}` : null;
     const churchEntries: MenuEntry[] = churchNavigation
         .filter((item) => can({ churchRoles }, item.permission))
-        .map((item) => ({ ...item, href: `/${slug}${item.path}` }));
+        .map((item) => ({ ...item, href: `${churchHome}${item.path}`, prefetch: false }));
     const allowed = (item: NavItem) => !item.permission || can(user, item.permission);
     const instanceEntries = instanceNavigation.filter(allowed);
     // Outside a Church, Home is the landing page (the person's Church, the Church list or the "not linked" page)
     const landingEntries = churchEntries.length ? [] : [landingEntry];
     const personalEntries = personalNavigation.filter(allowed);
 
-    const isActive = (href: string) => pathname === href || (href !== "/" && href !== `/${slug}` && pathname.startsWith(`${href}/`));
+    // Home pages are active only on themselves; any other screen also on the pages below it
+    const isActive = (href: string) => pathname === href || (href !== "/" && href !== churchHome && pathname.startsWith(`${href}/`));
 
     const group = (key: string, entries: MenuEntry[], label?: string) =>
         entries.length > 0 && (
@@ -72,7 +81,7 @@ export function AppSidebar({ user, churches }: AppSidebarProps) {
                                     className="hover:bg-sidebar-hover hover:text-sidebar-foreground data-active:hover:bg-sidebar-accent data-active:hover:text-sidebar-accent-foreground"
                                     isActive={isActive(item.href)}
                                     tooltip={t(item.titleKey)}
-                                    render={<Link href={item.href} />}>
+                                    render={<Link href={item.href} prefetch={item.prefetch} />}>
                                     <item.icon />
                                     <span>{t(item.titleKey)}</span>
                                 </SidebarMenuButton>

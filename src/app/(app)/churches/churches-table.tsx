@@ -48,8 +48,9 @@ export function ChurchesTable({ data, pagination, sort, countryNames, emptyMessa
         {
             accessorKey: "name",
             header: () => <Header column="name" />,
+            // No prefetch: opening a Church records the visit (src/app/(app)/[church]/current-church.ts)
             cell: ({ row }) => (
-                <Link href={pathOf(row.original.slug)} className="font-medium underline-offset-4 hover:underline">
+                <Link href={pathOf(row.original.slug)} prefetch={false} className="font-medium underline-offset-4 hover:underline">
                     {row.original.name}
                 </Link>
             ),

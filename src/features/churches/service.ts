@@ -20,6 +20,7 @@ import {
     type ListChurchLoginsQuery,
     type ListChurchesQuery,
     type MyChurch,
+    type MyLink,
     type MyChurchesQuery,
     type UpdateChurchInput,
     type UpdateChurchLoginInput,
@@ -142,6 +143,25 @@ export async function listMyChurches(actor: Actor, query: MyChurchesQuery): Prom
         })),
         pagination: { page: query.page, pageSize: query.pageSize, total },
     };
+}
+
+/**
+ * Every Link of the actor, inactive ones and those of deactivated Churches too (the account export: data kept about the
+ * person). Unpaginated: a person has one Link per Church they ever joined.
+ */
+export async function listMyLinks(actor: Actor): Promise<MyLink[]> {
+    const links = await db.link.findMany({
+        where: { userId: actor.userId },
+        select: { churchId: true, churchAdministrator: true, active: true, createdAt: true, church: { select: { name: true } } },
+        orderBy: [{ church: { name: "asc" } }, { churchId: "asc" }],
+    });
+    return links.map(({ churchId, church, churchAdministrator, active, createdAt }) => ({
+        churchId,
+        churchName: church.name,
+        churchAdministrator,
+        active,
+        linkedAt: createdAt,
+    }));
 }
 
 // ── Last-used Church ─────────────────────────────────────────────────────────

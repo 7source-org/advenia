@@ -4,24 +4,29 @@ import { myChurchesQuery } from "@/features/churches/schemas";
 import { listMyChurches } from "@/features/churches/service";
 import { isLocale } from "@/i18n/config";
 import { requireActor, requireSession } from "@/lib/auth";
-import { can, toRole } from "@/lib/auth/permissions";
+import { can, churchRolesOf, toRole } from "@/lib/auth/permissions";
 
 // Authenticated area: the session is validated on the server here (proxy.ts only does an optimistic redirect)
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
     const { user } = await requireSession();
     const actor = await requireActor();
     const shellUser = { name: user.name, email: user.email, image: user.image, role: toRole(user.role) };
-    // The Church switcher and menu: the person's own Churches (the Instance administrator also reaches every one from the list)
+    // The Church switcher and menu: the person's own Churches (active Link, active Church) with their roles in each, as
+    // the Church context resolves them; the Instance administrator also reaches every other one, read-only
     const churches = (await listMyChurches(actor, myChurchesQuery.parse({ pageSize: 100 }))).data.map(
         ({ slug, name, churchAdministrator }) => ({
             slug,
             name,
-            churchAdministrator,
+            churchRoles: churchRolesOf({ churchAdministrator }, actor),
         }),
     );
 
     return (
-        <AppShell user={shellUser} churches={churches} showChurchList={can(actor, "churches:manage")}>
+        <AppShell
+            user={shellUser}
+            churches={churches}
+            visitingChurchRoles={churchRolesOf(null, actor)}
+            showChurchList={can(actor, "churches:manage")}>
             <ChurchLanguageSync enabled={!isLocale(user.locale)} />
             {children}
         </AppShell>
