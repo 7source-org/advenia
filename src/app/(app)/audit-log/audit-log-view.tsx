@@ -14,7 +14,7 @@ export async function AuditLogView({ title, description, entries, query }: Audit
     return (
         <>
             <div className="flex flex-col gap-1">
-                <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+                <h1 className="type-title">{title}</h1>
                 <p className="max-w-prose text-muted-foreground">{description}</p>
             </div>
             {/* Plain GET form: the filter lives in the URL (shareable, works without JavaScript) */}

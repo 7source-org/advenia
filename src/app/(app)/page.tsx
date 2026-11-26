@@ -18,7 +18,7 @@ export default async function LandingPage() {
     const t = await getTranslations("Home");
     return (
         <div className="flex flex-col gap-1">
-            <h1 className="text-2xl font-semibold tracking-tight">{t("noChurchTitle")}</h1>
+            <h1 className="type-title">{t("noChurchTitle")}</h1>
             <p className="text-muted-foreground">{t("noChurchDescription", { email: user.email })}</p>
         </div>
     );

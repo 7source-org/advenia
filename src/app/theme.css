@@ -1,78 +1,74 @@
 /*
- * Visual identity of the app: colors, radius and other design tokens (light and dark).
- * To rebrand a project, replace this file — components read these variables and need no changes.
- * Values must follow the Advenia design system (see docs/product/README.md, "Visual identity").
+ * Visual identity of the app: the Advenia design system's tokens, mapped onto the semantic tokens the components read. Each value names the design
+ * system token it comes from (docs/product/README.md, "Visual identity").
+ * Light under :root, dark under .dark (next-themes sets the class: the design system's [data-theme] is the same switch).
  * Fonts are configured in src/app/fonts.ts.
  * Keep text/background pairs at WCAG AA contrast (4.5:1) — tests/e2e/specs/accessibility.spec.ts checks every screen.
  */
 
 :root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    /* Darker than shadcn's default (0.556), which is below 4.5:1 on --muted */
-    --muted-foreground: oklch(0.52 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
-    /* Darker than shadcn's default (0.577): red text on its 10% tint (badges, buttons) must reach 4.5:1 */
-    --destructive: oklch(0.505 0.213 27.518);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --radius: 0.625rem;
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.205 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
+    --background: #f3f6fd; /* surface-base */
+    --foreground: #14254d; /* ink */
+    --card: #ffffff; /* surface-raised */
+    --card-foreground: #14254d; /* ink */
+    --popover: #ffffff; /* surface-raised */
+    --popover-foreground: #14254d; /* ink */
+    --primary: #2457d6; /* primary */
+    --primary-foreground: #ffffff; /* on-primary */
+    --secondary: #dce6fb; /* primary-soft */
+    --secondary-foreground: #1a3f9e; /* primary-ink */
+    --muted: #e9effb; /* surface-subtle */
+    --muted-foreground: #56637e; /* ink-muted */
+    --accent: #e9effb; /* surface-subtle */
+    --accent-foreground: #14254d; /* ink */
+    --destructive: #b42323; /* danger */
+    --border: #e1e7f3; /* border */
+    --input: #7f8aa4; /* border-strong: a control's edge must reach 3:1 */
+    --ring: #2457d6; /* focus */
+    --inverse: #14254d; /* surface-inverse: the informative Banner */
+    --inverse-foreground: #ffffff; /* ink-inverse */
+    --logo: #2457d6; /* nav-logo: royal on light backgrounds */
+    --radius: 14px; /* radius-control */
+    --sidebar: #ffffff; /* nav-bg */
+    --sidebar-foreground: #14254d; /* nav-ink */
+    --sidebar-primary: #2457d6; /* primary */
+    --sidebar-primary-foreground: #ffffff; /* on-primary */
+    --sidebar-accent: #dce6fb; /* nav-active-bg */
+    --sidebar-accent-foreground: #1a3f9e; /* nav-active-ink */
+    --sidebar-border: #e1e7f3; /* nav-border */
+    --sidebar-ring: #2457d6; /* focus */
+    color-scheme: light;
 }
 
 .dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
+    --background: #0e1a36; /* surface-base */
+    --foreground: #eef3ff; /* ink */
+    --card: #172952; /* surface-raised */
+    --card-foreground: #eef3ff; /* ink */
+    --popover: #172952; /* surface-raised */
+    --popover-foreground: #eef3ff; /* ink */
+    --primary: #6f95f5; /* primary */
+    --primary-foreground: #0e1a36; /* on-primary */
+    --secondary: #22397a; /* primary-soft */
+    --secondary-foreground: #d3dfff; /* primary-ink */
+    --muted: #132247; /* surface-subtle */
+    --muted-foreground: #aab7d4; /* ink-muted */
+    --accent: #132247; /* surface-subtle */
+    --accent-foreground: #eef3ff; /* ink */
+    --destructive: #ff9494; /* danger */
+    --border: #24386a; /* border */
+    --input: #7183ae; /* border-strong */
+    --ring: #93b3ff; /* focus */
+    --inverse: #dce6fb; /* surface-inverse */
+    --inverse-foreground: #14254d; /* ink-inverse */
+    --logo: #ffffff; /* nav-logo: white on dark backgrounds */
+    --sidebar: #0b1530; /* nav-bg */
+    --sidebar-foreground: #e3eafa; /* nav-ink */
+    --sidebar-primary: #6f95f5; /* primary */
+    --sidebar-primary-foreground: #0e1a36; /* on-primary */
+    --sidebar-accent: #22397a; /* nav-active-bg */
+    --sidebar-accent-foreground: #ffffff; /* nav-active-ink */
+    --sidebar-border: #1c2d5a; /* nav-border */
+    --sidebar-ring: #93b3ff; /* focus */
+    color-scheme: dark;
 }

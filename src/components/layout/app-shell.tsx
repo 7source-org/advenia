@@ -7,7 +7,6 @@ import { ChurchSwitcher, type SwitcherChurch } from "./church-switcher";
 import type { SessionUser } from "./user-menu";
 
 type AppShellProps = {
-    appName: string;
     user: SessionUser;
     /** The person's own Churches, for the Church switcher */
     churches: SwitcherChurch[];
@@ -21,10 +20,10 @@ type AppShellProps = {
  * To use a different layout in a project (top navigation, no sidebar...), replace this component —
  * e.g. start from a shadcn block (`npx shadcn@latest add sidebar-07`) — and keep its props.
  */
-export function AppShell({ appName, user, churches, showChurchList, children }: AppShellProps) {
+export function AppShell({ user, churches, showChurchList, children }: AppShellProps) {
     return (
         <SidebarProvider>
-            <AppSidebar appName={appName} user={user} />
+            <AppSidebar user={user} />
             <SidebarInset>
                 <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
                     <SidebarTrigger className="-ml-1" />

@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { LocaleSwitcher } from "@/components/locale-switcher";
+import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { getSession } from "@/lib/auth";
 
@@ -13,7 +14,10 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
                 <LocaleSwitcher />
                 <ThemeToggle />
             </div>
-            <div className="w-full max-w-sm">{children}</div>
+            <div className="flex w-full max-w-sm flex-col gap-6">
+                <Logo className="justify-center" />
+                {children}
+            </div>
         </div>
     );
 }

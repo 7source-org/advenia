@@ -9,7 +9,7 @@ export default async function NotFound() {
     return (
         <div className="flex min-h-svh flex-col items-center justify-center gap-4 p-6 text-center">
             <div className="flex flex-col gap-1">
-                <h1 className="text-2xl font-semibold tracking-tight">{t("notFoundTitle")}</h1>
+                <h1 className="type-title">{t("notFoundTitle")}</h1>
                 <p className="text-muted-foreground">{t("notFoundDescription")}</p>
             </div>
             <Link href="/" className={buttonVariants()}>

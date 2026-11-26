@@ -18,7 +18,7 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
     return (
         <div className="flex min-h-[60svh] flex-col items-center justify-center gap-4 p-6 text-center">
             <div className="flex flex-col gap-1">
-                <h1 className="text-2xl font-semibold tracking-tight">{t("title")}</h1>
+                <h1 className="type-title">{t("title")}</h1>
                 <p className="text-muted-foreground">{t("description")}</p>
                 {error.digest && <p className="text-xs text-muted-foreground">{t("code", { digest: error.digest })}</p>}
             </div>

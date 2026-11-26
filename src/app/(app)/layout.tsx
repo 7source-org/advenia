@@ -5,7 +5,6 @@ import { listMyChurches } from "@/features/churches/service";
 import { isLocale } from "@/i18n/config";
 import { requireActor, requireSession } from "@/lib/auth";
 import { can, toRole } from "@/lib/auth/permissions";
-import { env } from "@/lib/env";
 
 // Authenticated area: the session is validated on the server here (proxy.ts only does an optimistic redirect)
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -16,7 +15,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     const churches = (await listMyChurches(actor, myChurchesQuery.parse({ pageSize: 100 }))).data.map(({ slug, name }) => ({ slug, name }));
 
     return (
-        <AppShell appName={env.NEXT_PUBLIC_APP_NAME} user={shellUser} churches={churches} showChurchList={can(actor, "churches:manage")}>
+        <AppShell user={shellUser} churches={churches} showChurchList={can(actor, "churches:manage")}>
             <ChurchLanguageSync enabled={!isLocale(user.locale)} />
             {children}
         </AppShell>

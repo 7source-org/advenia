@@ -28,7 +28,7 @@ export default async function ChurchHomePage({ params }: ChurchPageProps) {
 
     return (
         <div className="flex flex-col gap-1">
-            <h1 className="text-2xl font-semibold tracking-tight">{church.name}</h1>
+            <h1 className="type-title">{church.name}</h1>
             <p className="text-muted-foreground">{t("greeting", { name: user.name })}</p>
             <p className="text-muted-foreground">{t("placeholder")}</p>
             {links.length > 0 && (

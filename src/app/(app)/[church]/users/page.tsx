@@ -35,7 +35,7 @@ export default async function ChurchLoginsPage({ params, searchParams }: ChurchL
         <>
             <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="flex flex-col gap-1">
-                    <h1 className="text-2xl font-semibold tracking-tight">{t("title")}</h1>
+                    <h1 className="type-title">{t("title")}</h1>
                     <p className="text-muted-foreground">{t("description", { name: context.church.name })}</p>
                 </div>
                 {canAdminister && <InviteToChurchDialog churchId={context.church.id} />}

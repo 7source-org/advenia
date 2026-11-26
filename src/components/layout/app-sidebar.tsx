@@ -21,11 +21,10 @@ import { can } from "@/lib/auth/permissions";
 import { type SessionUser, UserMenu } from "./user-menu";
 
 type AppSidebarProps = {
-    appName: string;
     user: SessionUser;
 };
 
-export function AppSidebar({ appName, user }: AppSidebarProps) {
+export function AppSidebar({ user }: AppSidebarProps) {
     const t = useTranslations("Nav");
     const pathname = usePathname();
     const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
@@ -33,13 +32,12 @@ export function AppSidebar({ appName, user }: AppSidebarProps) {
     return (
         <Sidebar collapsible="icon">
             <SidebarHeader>
-                <SidebarMenu>
-                    <SidebarMenuItem>
-                        <SidebarMenuButton size="lg" render={<Link href="/" />}>
-                            <Logo appName={appName} />
-                        </SidebarMenuButton>
-                    </SidebarMenuItem>
-                </SidebarMenu>
+                {/* Not a SidebarMenuButton: it shrinks every icon inside it to 16 px, below the logo's minimum */}
+                <Link
+                    href="/"
+                    className="flex h-12 items-center rounded-md px-2 outline-hidden focus-visible:ring-2 focus-visible:ring-sidebar-ring group-data-[collapsible=icon]:px-0">
+                    <Logo />
+                </Link>
             </SidebarHeader>
             <SidebarContent>
                 <SidebarGroup>
