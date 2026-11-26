@@ -14,9 +14,10 @@ export default async function ChurchLayout({ children, params }: ChurchLayoutPro
     return (
         <>
             {readOnly && (
+                // The design system's Banner (informative): a full-width strip atop every screen of the Church
                 <aside
                     aria-label={t("label")}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted px-4 py-3 text-sm">
+                    className="-mx-6 -mt-6 flex flex-wrap items-center gap-3 bg-foreground px-5 py-3 text-sm text-background">
                     <p>{t("readOnly", { name: context.church.name })}</p>
                     {/* A deactivated Church has no one to run it: reactivating comes first */}
                     {context.church.active && <NameMyselfButton churchId={context.church.id} />}

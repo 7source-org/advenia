@@ -311,9 +311,9 @@ const linkSelect = {
 const loginSelect = { id: true, name: true, email: true, image: true } satisfies Prisma.UserSelect;
 
 type LinkRow = Prisma.LinkGetPayload<{ select: typeof linkSelect }>;
-type LoginRow = Prisma.UserGetPayload<{ select: typeof loginSelect }>;
+type LoginUserRow = Prisma.UserGetPayload<{ select: typeof loginSelect }>;
 
-const toChurchLogin = (user: LoginRow, link: LinkRow): ChurchLogin => ({
+const toChurchLogin = (user: LoginUserRow, link: LinkRow): ChurchLogin => ({
     ...user,
     churchAdministrator: link.churchAdministrator,
     active: link.active,
@@ -415,13 +415,16 @@ export async function updateChurchLogin(
     input: UpdateChurchLoginInput,
     expectedUpdatedAt?: Date,
 ): Promise<ChurchLogin> {
+    authorize(context, "church:logins");
     const { actor, church } = context;
-    const namingThemselves =
+    const selfNaming =
         userId === actor.userId && input.churchAdministrator === true && input.active !== false && can(actor, "churches:manage");
-    if (namingThemselves && !context.link?.churchAdministrator) return nameThemselves(context);
+    if (selfNaming && !context.link?.churchAdministrator) return nameMyselfAdministrator(context, expectedUpdatedAt);
 
     if (input.churchAdministrator !== undefined) authorize(context, "church:administrators");
     if (input.active !== undefined) authorize(context, "church:administer");
+    // Nothing asked: nothing written (the Link's version stays, so no one else's edit turns stale)
+    if (input.churchAdministrator === undefined && input.active === undefined) return readChurchLogin(church.id, userId);
 
     await db.$transaction(async (tx) => {
         // One change at a time per Church: two administrators removing each other can't leave it with none
@@ -459,9 +462,19 @@ export async function updateChurchLogin(
     return readChurchLogin(church.id, userId);
 }
 
-/** An Instance administrator becomes the Church's administrator: the Church's log shows it as such, not as any naming. */
-async function nameThemselves({ actor, church }: ChurchContext): Promise<ChurchLogin> {
+/**
+ * An Instance administrator becomes the Church's administrator — even after its administrators deactivated their Link:
+ * rescuing a Church is the point. The Church's log shows it as such, not as any naming.
+ */
+async function nameMyselfAdministrator({ actor, church }: ChurchContext, expectedUpdatedAt?: Date): Promise<ChurchLogin> {
     await db.$transaction(async (tx) => {
+        if (expectedUpdatedAt) {
+            const link = await tx.link.findUnique({
+                where: { userId_churchId: { userId: actor.userId, churchId: church.id } },
+                select: linkSelect,
+            });
+            if (link && link.updatedAt.getTime() !== expectedUpdatedAt.getTime()) throw ApiError.preconditionFailed();
+        }
         await tx.link.upsert({
             where: { userId_churchId: { userId: actor.userId, churchId: church.id } },
             create: { userId: actor.userId, churchId: church.id, churchAdministrator: true },

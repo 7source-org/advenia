@@ -51,7 +51,7 @@ test.describe("Church logins (UI)", () => {
         await expect(page.getByText(`${bruno.user.email} now has access`)).toBeVisible();
 
         const row = page.getByRole("row", { name: new RegExp(bruno.user.email) });
-        await expect(row).toContainText("Member");
+        await expect(row).toContainText("No role");
         await row.getByRole("button", { name: /^Actions for/ }).click();
         await page.getByRole("menuitem", { name: "Name Church administrator" }).click();
         await expect(page.getByText("Access updated")).toBeVisible();
@@ -66,7 +66,7 @@ test.describe("Church logins (UI)", () => {
         await page.getByRole("alertdialog").getByRole("button", { name: "Deactivate access" }).click();
         await expect(page.getByText("Access updated").last()).toBeVisible();
         await expect(row).toContainText("Deactivated");
-        await expect(row).toContainText("Member");
+        await expect(row).toContainText("No role");
         expect((await brunoPage.goto(`/${church.slug}`))?.status()).toBe(404);
 
         await admin.context.close();

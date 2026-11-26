@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useTransition } from "react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
 import { nameMyselfAdministratorAction } from "./users/actions";
 
 /** The read-only banner's way out: the Instance administrator becomes this Church's administrator (the Church sees it). */
@@ -25,8 +24,13 @@ export function NameMyselfButton({ churchId }: { churchId: string }) {
         });
 
     return (
-        <Button size="sm" variant="outline" onClick={nameMyself} disabled={pending}>
+        // The Banner's action: underlined text in the strip's own color
+        <button
+            type="button"
+            onClick={nameMyself}
+            disabled={pending}
+            className="ml-auto cursor-pointer font-semibold underline underline-offset-3 disabled:opacity-50">
             {t("nameMyself")}
-        </Button>
+        </button>
     );
 }

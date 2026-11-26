@@ -529,9 +529,7 @@
         "status": "Acesso",
         "actions": "Ações",
         "actionsFor": "Ações para {name}",
-        "you": "(você)",
         "administrator": "Administrador da igreja",
-        "member": "Membro",
         "active": "Ativo",
         "inactive": "Desativado",
         "nameAdministrator": "Nomear administrador da igreja",
@@ -546,7 +544,9 @@
         "nameHint": "Usado só quando este e-mail ainda não entra no sistema.",
         "inviting": "Enviando...",
         "sendInvite": "Dar acesso",
-        "invited": "{email} agora tem acesso"
+        "invited": "{email} agora tem acesso",
+        "nameYou": "{name} (você)",
+        "noRole": "Sem papel"
     },
     "ChurchBanner": {
         "label": "Visualização somente leitura",

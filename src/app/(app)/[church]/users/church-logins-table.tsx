@@ -105,7 +105,7 @@ export function ChurchLoginsTable({ churchId, data, pagination, sort, currentUse
             cell: ({ row }) => (
                 <div className="flex items-center gap-2">
                     <UserAvatar user={row.original} className="size-7" />
-                    {row.original.id === currentUserId ? `${row.original.name} ${t("you")}` : row.original.name}
+                    {row.original.id === currentUserId ? t("nameYou", { name: row.original.name }) : row.original.name}
                 </div>
             ),
         },
@@ -114,7 +114,7 @@ export function ChurchLoginsTable({ churchId, data, pagination, sort, currentUse
             accessorKey: "churchAdministrator",
             header: () => <Header column="role" />,
             cell: ({ row }) =>
-                row.original.churchAdministrator ? <Badge>{t("administrator")}</Badge> : <Badge variant="secondary">{t("member")}</Badge>,
+                row.original.churchAdministrator ? <Badge>{t("administrator")}</Badge> : <Badge variant="secondary">{t("noRole")}</Badge>,
         },
         {
             accessorKey: "active",

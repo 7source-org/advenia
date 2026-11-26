@@ -529,9 +529,7 @@
         "status": "Access",
         "actions": "Actions",
         "actionsFor": "Actions for {name}",
-        "you": "(you)",
         "administrator": "Church administrator",
-        "member": "Member",
         "active": "Active",
         "inactive": "Deactivated",
         "nameAdministrator": "Name Church administrator",
@@ -546,7 +544,9 @@
         "nameHint": "Only used when this e-mail doesn't sign in yet.",
         "inviting": "Sending...",
         "sendInvite": "Give access",
-        "invited": "{email} now has access"
+        "invited": "{email} now has access",
+        "nameYou": "{name} (you)",
+        "noRole": "No role"
     },
     "ChurchBanner": {
         "label": "Read-only view",

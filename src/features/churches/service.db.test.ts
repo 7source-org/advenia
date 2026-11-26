@@ -761,6 +761,18 @@ describe("Church logins", () => {
             });
         });
 
+        it("refuses even a change of nothing to a linked login without the role, and writes nothing for anyone", async () => {
+            const { church, context } = await runChurch();
+            const member = await regularLogin();
+            await linkLogin(member.login, church);
+            const before = await getChurchLogin(context, member.login.id);
+
+            await expect(updateChurchLogin(await contextOf(member.actor, church), member.login.id, {})).rejects.toMatchObject({
+                status: 403,
+            });
+            await expect(updateChurchLogin(context, member.login.id, {})).resolves.toEqual(before);
+        });
+
         it("reports a login without a Link in the Church as not found", async () => {
             const { context } = await runChurch();
             const stranger = await createLogin();
