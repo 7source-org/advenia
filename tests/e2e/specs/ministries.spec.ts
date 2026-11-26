@@ -19,12 +19,12 @@ async function newChurch(request: APIRequestContext, browser: Browser, baseURL: 
     return { church: church as Church, administrator };
 }
 
-/** A new login with a plain Link in the Church (given by its administrator). */
-async function plainLink(browser: Browser, baseURL: string, church: Church, administrator: APIRequestContext) {
-    const member = await newUserContext(browser, baseURL);
+/** A new login with a plain Link in the Church (given by its administrator), with its login id. */
+async function plainLink(browser: Browser, baseURL: string, church: Church, administrator: APIRequestContext, name?: string) {
+    const member = await newUserContext(browser, baseURL, {}, name);
     const linked = await administrator.post(`/api/v1/churches/${church.id}/users`, { data: { email: member.user.email } });
     expect(linked.status()).toBe(201);
-    return member;
+    return { ...member, id: (await linked.json()).id as string };
 }
 
 test.afterEach(async ({ request }) => {
@@ -436,5 +436,185 @@ test.describe("Ministries API", () => {
         expect((await stranger.context.request.delete(`${base}/${music.id}`)).status()).toBe(404);
         expect((await anonymous.patch(`${base}/${music.id}`, { data: { name: "Praise" } })).status()).toBe(401);
         await Promise.all([anonymous.dispose(), administrator.context.close(), stranger.context.close(), member.context.close()]);
+    });
+});
+
+test.describe("Ministry leaders", () => {
+    test("a Church administrator names leaders; a leader names and removes a co-leader and steps down", async ({
+        request,
+        browser,
+        baseURL,
+    }) => {
+        const { church, administrator } = await newChurch(request, browser, baseURL!);
+        const base = `/api/v1/churches/${church.id}/ministries`;
+        for (const name of ["Music", "Sound"]) {
+            expect((await administrator.context.request.post(base, { data: { name } })).status()).toBe(201);
+        }
+        const suffix = unique();
+        const ana = await plainLink(browser, baseURL!, church, administrator.context.request, `Ana ${suffix}`);
+        const bruno = await plainLink(browser, baseURL!, church, administrator.context.request, `Bruno ${suffix}`);
+
+        // The administrator opens Music from its card and names Ana
+        const page = await administrator.context.newPage();
+        await page.goto(`/${church.slug}/ministries`);
+        await page.getByRole("link", { name: "Music", exact: true }).click();
+        await expect(page.getByRole("heading", { level: 1, name: "Music" })).toBeVisible();
+        await expect(page.getByText("No leader yet")).toBeVisible();
+        await page.getByRole("button", { name: "Name leader" }).click();
+        const dialog = page.getByRole("dialog");
+        await dialog.getByRole("button", { name: "Name leader" }).click();
+        await expect(dialog.getByText("Choose the person to name leader")).toBeVisible();
+        await dialog.getByLabel("Person").fill("ana");
+        await dialog
+            .page()
+            .getByRole("option", { name: `Ana ${suffix}` })
+            .click();
+        await dialog.getByRole("button", { name: "Name leader" }).click();
+        await expect(dialog).toBeHidden();
+        const leaders = page.getByRole("list", { name: "Leaders" });
+        await expect(leaders.getByRole("listitem")).toHaveCount(1);
+        await expect(leaders.getByText(`Ana ${suffix}`)).toBeVisible();
+        await expect(leaders.getByRole("button", { name: `Remove Ana ${suffix} as leader` })).toBeVisible();
+
+        // Ana sees she leads Music (only Music), and names Bruno as co-leader
+        const anaPage = await ana.context.newPage();
+        await anaPage.goto(`/${church.slug}/ministries`);
+        const cards = anaPage.getByRole("list", { name: "Ministries of the Church" }).getByRole("listitem");
+        await expect(cards.filter({ hasText: "Music" }).getByText("You lead")).toBeVisible();
+        await expect(cards.filter({ hasText: "Music" }).getByText(`Ana ${suffix}`)).toBeVisible();
+        await expect(cards.filter({ hasText: "Sound" }).getByText("You lead")).toHaveCount(0);
+        await anaPage.getByRole("link", { name: "Sound", exact: true }).click();
+        await expect(anaPage.getByRole("heading", { level: 1, name: "Sound" })).toBeVisible();
+        await expect(anaPage.getByRole("button", { name: "Name leader" })).toHaveCount(0);
+
+        await anaPage.goto(`/${church.slug}/ministries`);
+        await anaPage.getByRole("link", { name: "Music", exact: true }).click();
+        await anaPage.getByRole("button", { name: "Name leader" }).click();
+        const anaDialog = anaPage.getByRole("dialog");
+        await anaDialog.getByLabel("Person").fill("bruno");
+        await anaPage.getByRole("option", { name: `Bruno ${suffix}` }).click();
+        await anaDialog.getByRole("button", { name: "Name leader" }).click();
+        await expect(anaDialog).toBeHidden();
+        await expect(anaPage.getByText(`Bruno ${suffix} now leads Music`)).toBeVisible();
+
+        // Ana removes Bruno, then steps down, leaving Music without a leader
+        await anaPage.getByRole("button", { name: `Remove Bruno ${suffix} as leader` }).click();
+        await anaPage.getByRole("alertdialog").getByRole("button", { name: "Remove leader" }).click();
+        await expect(anaPage.getByText(`Bruno ${suffix} no longer leads Music`)).toBeVisible();
+        await anaPage.getByRole("button", { name: "Step down" }).click();
+        await anaPage.getByRole("alertdialog").getByRole("button", { name: "Step down" }).click();
+        await expect(anaPage.getByText("You no longer lead Music")).toBeVisible();
+        await expect(anaPage.getByText("No leader yet")).toBeVisible();
+        await expect(anaPage.getByRole("button", { name: "Name leader" })).toHaveCount(0);
+        await Promise.all([administrator.context.close(), ana.context.close(), bruno.context.close()]);
+    });
+
+    test("a plain Link sees leaders without managing them; the Instance administrator reads them", async ({
+        page,
+        request,
+        browser,
+        baseURL,
+    }) => {
+        const { church, administrator } = await newChurch(request, browser, baseURL!);
+        const base = `/api/v1/churches/${church.id}/ministries`;
+        const music = await (await administrator.context.request.post(base, { data: { name: "Music" } })).json();
+        const suffix = unique();
+        const ana = await plainLink(browser, baseURL!, church, administrator.context.request, `Ana ${suffix}`);
+        expect((await administrator.context.request.post(`${base}/${music.id}/leaders`, { data: { userId: ana.id } })).status()).toBe(201);
+        const member = await plainLink(browser, baseURL!, church, administrator.context.request);
+
+        const memberPage = await member.context.newPage();
+        await memberPage.goto(`/${church.slug}/ministries/${music.id}`);
+        await expect(memberPage.getByRole("list", { name: "Leaders" }).getByText(`Ana ${suffix}`)).toBeVisible();
+        await expect(memberPage.getByRole("button", { name: "Name leader" })).toHaveCount(0);
+        await expect(memberPage.getByRole("button", { name: /Remove/ })).toHaveCount(0);
+
+        await page.goto(`/${church.slug}/ministries/${music.id}`);
+        await expect(page.getByRole("complementary", { name: "Read-only view" })).toBeVisible();
+        await expect(page.getByRole("list", { name: "Leaders" }).getByText(`Ana ${suffix}`)).toBeVisible();
+        await expect(page.getByRole("button", { name: "Name leader" })).toHaveCount(0);
+
+        // Another Church's or an unknown Ministry is not found
+        expect((await memberPage.goto(`/${church.slug}/ministries/unknown`))?.status()).toBe(404);
+        await Promise.all([administrator.context.close(), ana.context.close(), member.context.close()]);
+    });
+
+    test("names, lists and removes leaders and searches candidates with an API key", async ({ request, browser, baseURL, playwright }) => {
+        const { church, administrator } = await newChurch(request, browser, baseURL!);
+        const page = await administrator.context.newPage();
+        await page.goto("/api-keys");
+        await page.getByRole("button", { name: "New API key" }).click();
+        await page.getByLabel("Name").fill("Leaders sync");
+        await page.getByRole("button", { name: "Create key" }).click();
+        const key = await page.getByLabel("Key", { exact: true }).inputValue();
+        const api = await playwright.request.newContext({
+            baseURL,
+            storageState: { cookies: [], origins: [] },
+            extraHTTPHeaders: { "x-api-key": key },
+        });
+        const base = `/api/v1/churches/${church.id}/ministries`;
+        const music = await (await api.post(base, { data: { name: "Music" } })).json();
+        const suffix = unique();
+        const ana = await plainLink(browser, baseURL!, church, administrator.context.request, `Ana ${suffix}`);
+
+        // Candidates: id, name and photo, never the e-mail
+        const candidates = await (await api.get(`${base}/${music.id}/leader-candidates?search=ana`)).json();
+        expect(candidates.data).toEqual([{ id: ana.id, name: `Ana ${suffix}`, image: null }]);
+        expect((await (await api.get(`${base}/${music.id}/leader-candidates?search=${ana.user.email}`)).json()).data).toEqual([]);
+
+        const named = await api.post(`${base}/${music.id}/leaders`, { data: { userId: ana.id } });
+        expect(named.status()).toBe(201);
+        expect(await named.json()).toEqual({ id: ana.id, name: `Ana ${suffix}`, image: null });
+        // Naming again changes nothing
+        expect((await api.post(`${base}/${music.id}/leaders`, { data: { userId: ana.id } })).status()).toBe(201);
+        expect(await (await api.get(`${base}/${music.id}/leaders`)).json()).toMatchObject({
+            data: [{ id: ana.id, name: `Ana ${suffix}` }],
+            pagination: { total: 1 },
+        });
+        const list = await (await api.get(base)).json();
+        expect(list.data[0]).toMatchObject({ leaders: [{ id: ana.id }], leading: false, canManageLeaders: true });
+
+        expect((await api.delete(`${base}/${music.id}/leaders/${ana.id}`)).status()).toBe(204);
+        const gone = await api.delete(`${base}/${music.id}/leaders/${ana.id}`);
+        expect(gone.status()).toBe(404);
+        expect((await gone.json()).error.code).toBe("MINISTRY_LEADER_NOT_FOUND");
+        await Promise.all([api.dispose(), administrator.context.close(), ana.context.close()]);
+    });
+
+    test("answers 400, 401, 403 to a plain Link and the Instance administrator, and 404 for anyone without an active Link", async ({
+        request,
+        browser,
+        baseURL,
+        playwright,
+    }) => {
+        const { church, administrator } = await newChurch(request, browser, baseURL!);
+        const base = `/api/v1/churches/${church.id}/ministries`;
+        const music = await (await administrator.context.request.post(base, { data: { name: "Music" } })).json();
+        const leaders = `${base}/${music.id}/leaders`;
+        const member = await plainLink(browser, baseURL!, church, administrator.context.request);
+
+        expect((await administrator.context.request.post(leaders, { data: {} })).status()).toBe(400);
+        const anonymous = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+        expect((await anonymous.get(leaders)).status()).toBe(401);
+        expect((await anonymous.post(leaders, { data: { userId: member.id } })).status()).toBe(401);
+
+        // A plain Link and the Instance administrator see the leaders but can't name, remove or search
+        for (const caller of [member.context.request, request]) {
+            expect((await caller.get(leaders)).status()).toBe(200);
+            expect((await caller.post(leaders, { data: { userId: member.id } })).status()).toBe(403);
+            expect((await caller.get(`${base}/${music.id}/leader-candidates`)).status()).toBe(403);
+            expect((await caller.delete(`${leaders}/${member.id}`)).status()).toBe(403);
+        }
+
+        // A login without an active Link in the Church can't be named
+        const stranger = await newUserContext(browser, baseURL!);
+        const strangerId = (await (await stranger.context.request.get("/api/v1/me")).json()).id;
+        const notLinked = await administrator.context.request.post(leaders, { data: { userId: strangerId } });
+        expect(notLinked.status()).toBe(404);
+        expect((await notLinked.json()).error.code).toBe("LEADER_CANDIDATE_NOT_FOUND");
+        // Nor do they reach the Church
+        expect((await stranger.context.request.get(leaders)).status()).toBe(404);
+        expect((await administrator.context.request.get(`${base}/unknown/leaders`)).status()).toBe(404);
+        await Promise.all([anonymous.dispose(), administrator.context.close(), member.context.close(), stranger.context.close()]);
     });
 });

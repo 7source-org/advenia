@@ -191,3 +191,51 @@ export const addFromMinistryCatalogSchema = (t: ValidationT) =>
 
 export type AddFromMinistryCatalogInput = z.infer<ReturnType<typeof addFromMinistryCatalogSchema>>;
 export type AddFromMinistryCatalogFormValues = z.input<ReturnType<typeof addFromMinistryCatalogSchema>>;
+
+// ── Ministry leaders ─────────────────────────────────────────────────────────
+
+/** A Ministry leader as everyone linked to the Church sees them: name and photo only, never contact details. */
+export const ministryLeaderSchema = z.object({
+    /** The leader's login (user) id */
+    id: z.string(),
+    name: z.string(),
+    /** Profile picture URL (null: none) */
+    image: z.string().nullable(),
+});
+
+export type MinistryLeader = z.infer<typeof ministryLeaderSchema>;
+
+/** A Ministry in the Church's list: with its leaders and the viewer's standing in it. */
+export const ministryListItemSchema = ministrySchema.extend({
+    /** Its leaders, by name */
+    leaders: z.array(ministryLeaderSchema),
+    /** Whether the caller leads it */
+    leading: z.boolean(),
+    /** Whether the caller may name and remove its leaders (a Church administrator or one of its leaders) */
+    canManageLeaders: z.boolean(),
+});
+
+export type MinistryListItem = z.infer<typeof ministryListItemSchema>;
+
+/** Data of `ministry.leader_added` and `ministry.leader_removed`. */
+export const ministryLeaderEventSchema = z.object({ ministryId: z.string(), leader: ministryLeaderSchema });
+
+export type MinistryLeaderEvent = z.infer<typeof ministryLeaderEventSchema>;
+
+export const listMinistryLeadersQuery = paginationQuery;
+
+export type ListMinistryLeadersQuery = z.infer<typeof listMinistryLeadersQuery>;
+
+/** Who may be named leader: the Church's active Links not leading the Ministry yet, by name. */
+export const listLeaderCandidatesQuery = paginationQuery.extend({
+    /** Case-insensitive match on the name (never the e-mail) */
+    search: z.string().trim().min(1).max(100).optional(),
+});
+
+export type ListLeaderCandidatesQuery = z.infer<typeof listLeaderCandidatesQuery>;
+
+export const nameMinistryLeaderSchema = (t: ValidationT) =>
+    z.object({ userId: z.string(t("ministryLeaderRequired")).trim().min(1, t("ministryLeaderRequired")) });
+
+export type NameMinistryLeaderInput = z.infer<ReturnType<typeof nameMinistryLeaderSchema>>;
+export type NameMinistryLeaderFormValues = z.input<ReturnType<typeof nameMinistryLeaderSchema>>;

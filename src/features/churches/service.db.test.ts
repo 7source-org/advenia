@@ -254,7 +254,7 @@ describe("createChurch names the first Church administrator", () => {
 
         const context = await resolveChurchContext(ana, { slug: church.slug });
         expect(context.church.id).toBe(church.id);
-        expect(context.link).toEqual({ churchAdministrator: true });
+        expect(context.link).toEqual({ id: expect.any(String), churchAdministrator: true });
         expect(can(context, "church:administer")).toBe(true);
         expect(login.id).toBe(ana.userId);
         expect(await queuedJobs("email.send")).toEqual([]);
@@ -272,7 +272,7 @@ describe("createChurch names the first Church administrator", () => {
         const [invited] = (await listUsers(actor, listUsersQuery.parse({ search: "ana@example.com" }))).data;
         expect(invited).toMatchObject({ name: "Ana Souza", role: "user" });
         const context = await resolveChurchContext(actorFor({ id: invited!.id, role: "user" }), { id: church.id });
-        expect(context.link).toEqual({ churchAdministrator: true });
+        expect(context.link).toEqual({ id: expect.any(String), churchAdministrator: true });
     });
 
     it("names an invited login after its e-mail when no name is given", async () => {
@@ -340,7 +340,7 @@ describe("Church context", () => {
         const bySlug = await resolveChurchContext(actor, { slug: church.slug });
         const byId = await resolveChurchContext(actor, { id: church.id });
         expect(bySlug).toEqual(byId);
-        expect(bySlug.link).toEqual({ churchAdministrator: false });
+        expect(bySlug.link).toEqual({ id: expect.any(String), churchAdministrator: false });
         expect(can(bySlug, "church:view")).toBe(true);
         expect(can(bySlug, "church:administer")).toBe(false);
     });

@@ -56,7 +56,7 @@ export function CreateWebhookDialog({ churchId }: { churchId: string }) {
             <DialogTrigger render={<Button />}>
                 <PlusIcon /> {t("new")}
             </DialogTrigger>
-            <DialogContent>
+            <DialogContent className="max-h-[90dvh] overflow-y-auto">
                 {secret ? (
                     <>
                         <DialogHeader>

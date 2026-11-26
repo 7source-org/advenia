@@ -14,6 +14,9 @@ export const WEBHOOK_EVENTS = {
     "ministry.created": "A Ministry was created in the Church (data: Ministry)",
     "ministry.updated": "A Ministry's name, description, icon or colour changed (data: Ministry)",
     "ministry.deleted": "A Ministry was deleted: it is gone for everyone (data: Ministry, as it was)",
+    "ministry.leader_added": "A login was named leader of a Ministry (data: { ministryId, leader: MinistryLeader })",
+    "ministry.leader_removed":
+        "A login stopped leading a Ministry: removed, stepped down or its Link deactivated (data: { ministryId, leader: MinistryLeader })",
 } as const;
 
 export type WebhookEventType = keyof typeof WEBHOOK_EVENTS;

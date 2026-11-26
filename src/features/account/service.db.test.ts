@@ -18,8 +18,22 @@ describe("exportAccountData", () => {
         const data = await exportAccountData(actor);
 
         expect(data.links).toEqual([
-            { churchId: central.id, churchName: "IASD Central", churchAdministrator: true, active: true, linkedAt: expect.any(Date) },
-            { churchId: norte.id, churchName: "IASD Norte", churchAdministrator: false, active: false, linkedAt: expect.any(Date) },
+            {
+                churchId: central.id,
+                churchName: "IASD Central",
+                churchAdministrator: true,
+                active: true,
+                linkedAt: expect.any(Date),
+                ledMinistries: [],
+            },
+            {
+                churchId: norte.id,
+                churchName: "IASD Norte",
+                churchAdministrator: false,
+                active: false,
+                linkedAt: expect.any(Date),
+                ledMinistries: [],
+            },
         ]);
     });
 

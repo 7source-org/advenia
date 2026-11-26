@@ -57,6 +57,8 @@ export const myLinkSchema = z.object({
     /** false = their Link was deactivated: no access to that Church */
     active: z.boolean(),
     linkedAt: z.date(),
+    /** The Ministries of that Church they lead (not deleted), by name */
+    ledMinistries: z.array(z.object({ id: z.string(), name: z.string() })),
 });
 
 export type MyLink = z.infer<typeof myLinkSchema>;

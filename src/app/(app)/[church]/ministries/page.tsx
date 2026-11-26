@@ -96,6 +96,7 @@ export default async function MinistriesPage({ params, searchParams }: Ministrie
                                 <li key={ministry.id}>
                                     <MinistryCard
                                         ministry={ministry}
+                                        href={`/${church.slug}/ministries/${ministry.id}`}
                                         actions={
                                             canManage && (
                                                 <MinistryCardActions

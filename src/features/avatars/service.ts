@@ -2,7 +2,8 @@ import { ApiError } from "@/lib/api/errors";
 import { audit } from "@/lib/audit";
 import type { Actor } from "@/lib/auth";
 import { authorize } from "@/lib/auth/authorize";
-import { db } from "@/lib/db";
+import { can } from "@/lib/auth/permissions";
+import { db, notDeleted } from "@/lib/db";
 import { deleteFile, getFile, uploadFile } from "@/lib/storage";
 import { AVATAR_MAX_BYTES, AVATAR_MAX_SIZE_MB, type Avatar, type AvatarType } from "./schemas";
 
@@ -25,6 +26,19 @@ const SIGNATURES: { type: AvatarType; matches: (bytes: Uint8Array) => boolean }[
 /** Image type from the file's magic bytes (the declared content type can't be trusted). */
 export function detectImageType(bytes: Uint8Array): AvatarType | null {
     return SIGNATURES.find(({ matches }) => matches(bytes))?.type ?? null;
+}
+
+/** Both logins hold an active Link in the same active Church. */
+async function sharesActiveChurch(userId: string, otherUserId: string): Promise<boolean> {
+    const church = await db.church.findFirst({
+        where: {
+            ...notDeleted,
+            active: true,
+            AND: [{ links: { some: { userId, active: true } } }, { links: { some: { userId: otherUserId, active: true } } }],
+        },
+        select: { id: true },
+    });
+    return Boolean(church);
 }
 
 /** `file` is the `file` field of the multipart form (API and Server Action alike). */
@@ -59,8 +73,14 @@ export async function removeAvatar(actor: Actor): Promise<void> {
 export const deleteAvatarFile = (userId: string) => deleteFile(avatarKey(userId));
 
 /** The picture itself — the user's own, or anyone's with `users:read` (same rule as reading the user). */
+/**
+ * A login's picture: seen by its owner, by whoever may see every user, and by whoever shares an active Church with them
+ * (both with an active Link: its people see each other's faces, e.g. a Ministry's leaders).
+ */
 export async function getAvatar(actor: Actor, userId: string) {
-    if (userId !== actor.userId) authorize(actor, "users:read");
+    if (userId !== actor.userId && !can(actor, "users:read") && !(await sharesActiveChurch(actor.userId, userId))) {
+        authorize(actor, "users:read");
+    }
     const user = await db.user.findUnique({ where: { id: userId }, select: { image: true } });
     const file = user?.image ? await getFile(avatarKey(userId)) : null;
     if (!file) throw ApiError.notFound("This user has no picture", "AVATAR_NOT_FOUND");

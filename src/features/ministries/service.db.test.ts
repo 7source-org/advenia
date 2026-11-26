@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { listAuditLogsQuery } from "@/features/audit/schemas";
 import { listChurchAuditLogs } from "@/features/audit/service";
-import { resolveChurchContext, updateChurch } from "@/features/churches/service";
+import { exportAccountData } from "@/features/account/service";
+import { resolveChurchContext, updateChurch, updateChurchLogin } from "@/features/churches/service";
 import { listWebhookDeliveriesQuery } from "@/features/webhooks/schemas";
 import { createWebhookEndpoint, listWebhookDeliveries } from "@/features/webhooks/service";
-import { createChurchRow, instanceAdministrator, linkLogin, regularLogin } from "@/test/db/factories";
+import { createChurchRow, deactivateLink, instanceAdministrator, linkLogin, regularLogin } from "@/test/db/factories";
 import {
     type AddFromMinistryCatalogFormValues,
     type CreateMinistryFormValues,
@@ -12,7 +13,9 @@ import {
     type UpdateMinistryFormValues,
     addFromMinistryCatalogSchema,
     createMinistrySchema,
+    listLeaderCandidatesQuery,
     listMinistriesQuery,
+    listMinistryLeadersQuery,
     updateMinistrySchema,
 } from "./schemas";
 import {
@@ -21,7 +24,12 @@ import {
     deleteMinistry,
     getMinistry,
     getMinistryCatalog,
+    listLeaderCandidates,
     listMinistries,
+    listMinistryLeaders,
+    nameMinistryLeader,
+    removeMinistryLeader,
+    resolveMinistryContext,
     suggestedMinistryColor,
     updateMinistry,
 } from "./service";
@@ -466,5 +474,326 @@ describe("Catalogue of default Ministries", () => {
             await expect(addFromMinistryCatalog(reader, catalogKeys({ keys: ["music"] }))).rejects.toMatchObject({ status: 403 });
         }
         expect(await names(context)).toEqual([]);
+    });
+});
+
+// ── Ministry leaders ─────────────────────────────────────────────────────────
+
+type Context = Parameters<typeof listMinistries>[0];
+
+/** A login with an active Link in the Church (no role), and their Church context. */
+async function linkedLogin(church: { id: string }, name?: string) {
+    const person = await regularLogin(name ? { name } : {});
+    const link = await linkLogin(person.login, church);
+    return { ...person, link, context: await resolveChurchContext(person.actor, { id: church.id }) };
+}
+
+const leaderNames = async (context: Context, ministryId: string) =>
+    (await listMinistryLeaders(context, ministryId, listMinistryLeadersQuery.parse({}))).data.map(({ name }) => name);
+
+const candidateNames = async (context: Context, ministryId: string, query = {}) =>
+    (await listLeaderCandidates(context, ministryId, listLeaderCandidatesQuery.parse(query))).data.map(({ name }) => name);
+
+/** The Church's Ministries as the context sees them: name, leaders, whether it leads and may manage leaders. */
+const standings = async (context: Context) =>
+    (await listMinistries(context, listMinistriesQuery.parse({}))).data.map(({ name, leaders, leading, canManageLeaders }) => ({
+        name,
+        leaders: leaders.map((leader) => leader.name),
+        leading,
+        canManageLeaders,
+    }));
+
+/** A Church with an administrator, Sound and Music, and two plain Links (Ana and Bruno). */
+async function churchWithMinistries() {
+    const base = await administeredChurch();
+    const sound = await createMinistry(base.context, input({ name: "Sound" }));
+    const music = await createMinistry(base.context, input({ name: "Music" }));
+    const ana = await linkedLogin(base.church, "Ana Souza");
+    const bruno = await linkedLogin(base.church, "Bruno Lima");
+    return { ...base, sound, music, ana, bruno };
+}
+
+/** Re-reads a login's Church context (its standing changed). */
+const contextOf = (person: { actor: Context["actor"] }, church: { id: string }) => resolveChurchContext(person.actor, { id: church.id });
+
+describe("Ministry leaders", () => {
+    it("are named by a Church administrator, several per Ministry, and seen by everyone by name and photo", async () => {
+        const { church, context, admin, sound, music, ana, bruno } = await churchWithMinistries();
+
+        const named = await nameMinistryLeader(context, sound.id, { userId: ana.login.id });
+        await nameMinistryLeader(context, sound.id, { userId: bruno.login.id });
+        // A Church administrator may name themselves
+        await nameMinistryLeader(context, music.id, { userId: admin.login.id });
+
+        expect(named).toEqual({ id: ana.login.id, name: "Ana Souza", image: null });
+        expect(await leaderNames(context, sound.id)).toEqual(["Ana Souza", "Bruno Lima"]);
+        const member = await linkedLogin(church);
+        expect(await leaderNames(member.context, sound.id)).toEqual(["Ana Souza", "Bruno Lima"]);
+        expect(await standings(member.context)).toEqual([
+            { name: "Music", leaders: [admin.login.name], leading: false, canManageLeaders: false },
+            { name: "Sound", leaders: ["Ana Souza", "Bruno Lima"], leading: false, canManageLeaders: false },
+        ]);
+        // No contact detail travels with a leader
+        const { data } = await listMinistryLeaders(member.context, sound.id, listMinistryLeadersQuery.parse({}));
+        expect(data.map((leader) => Object.keys(leader).toSorted())).toEqual([
+            ["id", "image", "name"],
+            ["id", "image", "name"],
+        ]);
+    });
+
+    it("show a leader which Ministries they lead, and let them manage only those", async () => {
+        const { church, context, sound, ana } = await churchWithMinistries();
+        await nameMinistryLeader(context, sound.id, { userId: ana.login.id });
+        const leader = await contextOf(ana, church);
+
+        expect(await standings(leader)).toEqual([
+            { name: "Music", leaders: [], leading: false, canManageLeaders: false },
+            { name: "Sound", leaders: ["Ana Souza"], leading: true, canManageLeaders: true },
+        ]);
+        expect(await resolveMinistryContext(leader, sound.id)).toMatchObject({ ministry: { id: sound.id }, leading: true });
+        // A Church administrator holds every leader power without being marked as leader
+        expect(await standings(context)).toEqual([
+            { name: "Music", leaders: [], leading: false, canManageLeaders: true },
+            { name: "Sound", leaders: ["Ana Souza"], leading: false, canManageLeaders: true },
+        ]);
+    });
+
+    it("can be named by a co-leader, while leading another Ministry or just being linked gives nothing", async () => {
+        const { church, context, sound, music, ana, bruno } = await churchWithMinistries();
+        await nameMinistryLeader(context, sound.id, { userId: ana.login.id });
+        const leader = await contextOf(ana, church);
+        const carla = await linkedLogin(church, "Carla Dias");
+
+        await expect(nameMinistryLeader(leader, sound.id, { userId: bruno.login.id })).resolves.toMatchObject({ name: "Bruno Lima" });
+        await expect(nameMinistryLeader(leader, music.id, { userId: bruno.login.id })).rejects.toMatchObject({
+            status: 403,
+            code: "FORBIDDEN",
+        });
+        await expect(nameMinistryLeader(carla.context, sound.id, { userId: carla.login.id })).rejects.toMatchObject({ status: 403 });
+        await expect(removeMinistryLeader(carla.context, sound.id, ana.login.id)).rejects.toMatchObject({ status: 403 });
+        await expect(listLeaderCandidates(carla.context, sound.id, listLeaderCandidatesQuery.parse({}))).rejects.toMatchObject({
+            status: 403,
+        });
+        expect(await leaderNames(context, sound.id)).toEqual(["Ana Souza", "Bruno Lima"]);
+        expect(await leaderNames(context, music.id)).toEqual([]);
+    });
+
+    it("are read-only for the Instance administrator until they are named the Church's administrator", async () => {
+        const { church, context, sound, ana } = await churchWithMinistries();
+        await nameMinistryLeader(context, sound.id, { userId: ana.login.id });
+        const instance = await instanceAdministrator();
+        const readOnly = await contextOf(instance, church);
+
+        expect(await leaderNames(readOnly, sound.id)).toEqual(["Ana Souza"]);
+        expect((await standings(readOnly)).map(({ canManageLeaders }) => canManageLeaders)).toEqual([false, false]);
+        await expect(removeMinistryLeader(readOnly, sound.id, ana.login.id)).rejects.toMatchObject({ status: 403 });
+        await expect(listLeaderCandidates(readOnly, sound.id, listLeaderCandidatesQuery.parse({}))).rejects.toMatchObject({
+            status: 403,
+        });
+
+        await updateChurchLogin(readOnly, instance.login.id, { churchAdministrator: true });
+        const named = await contextOf(instance, church);
+        await removeMinistryLeader(named, sound.id, ana.login.id);
+        expect(await leaderNames(named, sound.id)).toEqual([]);
+    });
+
+    it("are out of reach of another Church and of a deleted Ministry", async () => {
+        const { context, sound, ana } = await churchWithMinistries();
+        const other = await administeredChurch("Vila Nova");
+
+        await expect(nameMinistryLeader(other.context, sound.id, { userId: ana.login.id })).rejects.toMatchObject({
+            status: 404,
+            code: "MINISTRY_NOT_FOUND",
+        });
+        await expect(listMinistryLeaders(other.context, sound.id, listMinistryLeadersQuery.parse({}))).rejects.toMatchObject({
+            status: 404,
+            code: "MINISTRY_NOT_FOUND",
+        });
+        await deleteMinistry(context, sound.id);
+        await expect(resolveMinistryContext(context, sound.id)).rejects.toMatchObject({ status: 404, code: "MINISTRY_NOT_FOUND" });
+    });
+
+    it("are named once: naming someone already leading changes nothing", async () => {
+        const { context, sound, ana } = await churchWithMinistries();
+        const endpoint = await createWebhookEndpoint(context, {
+            url: "https://hooks.example.com/advenia",
+            description: null,
+            events: ["ministry.leader_added"],
+        });
+
+        await nameMinistryLeader(context, sound.id, { userId: ana.login.id });
+        await expect(nameMinistryLeader(context, sound.id, { userId: ana.login.id })).resolves.toMatchObject({ id: ana.login.id });
+
+        expect(await leaderNames(context, sound.id)).toEqual(["Ana Souza"]);
+        const { data: entries } = await listChurchAuditLogs(context, listAuditLogsQuery.parse({ entityId: sound.id }));
+        expect(entries.filter(({ action }) => action === "ministry.leader-add")).toHaveLength(1);
+        const { data: deliveries } = await listWebhookDeliveries(context, endpoint.id, listWebhookDeliveriesQuery.parse({}));
+        expect(deliveries).toHaveLength(1);
+    });
+
+    it("are chosen among the Church's active Links: anyone else is not found", async () => {
+        const { church, context, sound, ana } = await churchWithMinistries();
+        const stranger = await regularLogin();
+        const other = await administeredChurch("Vila Nova");
+        const elsewhere = await linkedLogin(other.church);
+        await deactivateLink(ana.link);
+        const instance = await instanceAdministrator();
+        await contextOf(instance, church);
+
+        for (const userId of [stranger.login.id, elsewhere.login.id, ana.login.id, instance.login.id, "unknown"]) {
+            await expect(nameMinistryLeader(context, sound.id, { userId })).rejects.toMatchObject({
+                status: 404,
+                code: "LEADER_CANDIDATE_NOT_FOUND",
+            });
+        }
+        expect(await leaderNames(context, sound.id)).toEqual([]);
+    });
+
+    it("are found by name among the active Links not leading yet, with no e-mail", async () => {
+        const { church, context, admin, sound, ana, bruno } = await churchWithMinistries();
+        await nameMinistryLeader(context, sound.id, { userId: bruno.login.id });
+        const inactive = await linkedLogin(church, "Ana Inactive");
+        await deactivateLink(inactive.link);
+        await linkedLogin((await administeredChurch("Vila Nova")).church, "Ana Elsewhere");
+
+        // Church administrators are candidates too; Bruno already leads
+        expect(await candidateNames(context, sound.id)).toEqual([admin.login.name, "Ana Souza"].toSorted());
+        expect(await candidateNames(context, sound.id, { search: "ana" })).toEqual(["Ana Souza"]);
+        // The e-mail is neither shown nor searched
+        expect(await candidateNames(context, sound.id, { search: ana.login.email.split("@")[0] })).toEqual([]);
+        const { data } = await listLeaderCandidates(context, sound.id, listLeaderCandidatesQuery.parse({ search: "ana" }));
+        expect(data).toEqual([{ id: ana.login.id, name: "Ana Souza", image: null }]);
+        // A leader searches too
+        expect(await candidateNames(await contextOf(bruno, church), sound.id, { search: "ana" })).toEqual(["Ana Souza"]);
+    });
+
+    it("are removed by a Church administrator or a co-leader, and a leader may step down leaving none", async () => {
+        const { church, context, sound, ana, bruno } = await churchWithMinistries();
+        await nameMinistryLeader(context, sound.id, { userId: ana.login.id });
+        await nameMinistryLeader(context, sound.id, { userId: bruno.login.id });
+
+        // Bruno removes his co-leader, then steps down himself
+        const leader = await contextOf(bruno, church);
+        await removeMinistryLeader(leader, sound.id, ana.login.id);
+        await removeMinistryLeader(leader, sound.id, bruno.login.id);
+
+        expect(await leaderNames(context, sound.id)).toEqual([]);
+        expect(await standings(await contextOf(bruno, church))).toContainEqual({
+            name: "Sound",
+            leaders: [],
+            leading: false,
+            canManageLeaders: false,
+        });
+        await expect(removeMinistryLeader(context, sound.id, bruno.login.id)).rejects.toMatchObject({
+            status: 404,
+            code: "MINISTRY_LEADER_NOT_FOUND",
+        });
+        // Named again after stepping down: a new leadership
+        await nameMinistryLeader(context, sound.id, { userId: bruno.login.id });
+        expect(await leaderNames(context, sound.id)).toEqual(["Bruno Lima"]);
+    });
+
+    it("record namings and removals (stepping down said so) and send `ministry.leader_added` and `ministry.leader_removed`", async () => {
+        const { church, context, admin, sound, ana } = await churchWithMinistries();
+        const endpoint = await createWebhookEndpoint(context, {
+            url: "https://hooks.example.com/advenia",
+            description: null,
+            events: ["ministry.leader_added", "ministry.leader_removed"],
+        });
+
+        await nameMinistryLeader(context, sound.id, { userId: ana.login.id });
+        await nameMinistryLeader(context, sound.id, { userId: admin.login.id });
+        await removeMinistryLeader(context, sound.id, admin.login.id);
+        await removeMinistryLeader(await contextOf(ana, church), sound.id, ana.login.id);
+
+        const { data: entries } = await listChurchAuditLogs(context, listAuditLogsQuery.parse({ entityId: sound.id }));
+        expect(
+            entries
+                .map(({ action, user, metadata }) => ({ action, userId: user?.id, metadata }))
+                .toReversed()
+                .slice(1),
+        ).toEqual([
+            { action: "ministry.leader-add", userId: admin.login.id, metadata: { leaderId: ana.login.id } },
+            { action: "ministry.leader-add", userId: admin.login.id, metadata: { leaderId: admin.login.id } },
+            { action: "ministry.leader-remove", userId: admin.login.id, metadata: { leaderId: admin.login.id, steppingDown: true } },
+            { action: "ministry.leader-remove", userId: ana.login.id, metadata: { leaderId: ana.login.id, steppingDown: true } },
+        ]);
+        const { data: deliveries } = await listWebhookDeliveries(context, endpoint.id, listWebhookDeliveriesQuery.parse({}));
+        const leaderOf = (login: { id: string; name: string }) => ({
+            ministryId: sound.id,
+            leader: { id: login.id, name: login.name, image: null },
+        });
+        expect(deliveries.map(({ eventType, payload }) => ({ eventType, data: (payload as { data: unknown }).data })).toReversed()).toEqual(
+            [
+                { eventType: "ministry.leader_added", data: leaderOf(ana.login) },
+                { eventType: "ministry.leader_added", data: leaderOf(admin.login) },
+                { eventType: "ministry.leader_removed", data: leaderOf(admin.login) },
+                { eventType: "ministry.leader_removed", data: leaderOf(ana.login) },
+            ],
+        );
+    });
+
+    it("end when the leader's Link is deactivated, sent as `ministry.leader_removed`, and reactivating restores none", async () => {
+        const { church, context, sound, music, ana, bruno } = await churchWithMinistries();
+        await nameMinistryLeader(context, sound.id, { userId: ana.login.id });
+        await nameMinistryLeader(context, music.id, { userId: ana.login.id });
+        await nameMinistryLeader(context, music.id, { userId: bruno.login.id });
+        const endpoint = await createWebhookEndpoint(context, {
+            url: "https://hooks.example.com/advenia",
+            description: null,
+            events: ["ministry.leader_removed"],
+        });
+
+        await updateChurchLogin(context, ana.login.id, { active: false });
+
+        expect((await standings(context)).map(({ name, leaders }) => ({ name, leaders }))).toEqual([
+            { name: "Music", leaders: ["Bruno Lima"] },
+            { name: "Sound", leaders: [] },
+        ]);
+        const { data: deliveries } = await listWebhookDeliveries(context, endpoint.id, listWebhookDeliveriesQuery.parse({}));
+        const leader = { id: ana.login.id, name: "Ana Souza", image: null };
+        expect(deliveries.map(({ payload }) => (payload as { data: unknown }).data)).toEqual(
+            expect.arrayContaining([
+                { ministryId: sound.id, leader },
+                { ministryId: music.id, leader },
+            ]),
+        );
+        expect(deliveries).toHaveLength(2);
+
+        await updateChurchLogin(context, ana.login.id, { active: true });
+        expect(await standings(await contextOf(ana, church))).toEqual([
+            { name: "Music", leaders: ["Bruno Lima"], leading: false, canManageLeaders: false },
+            { name: "Sound", leaders: [], leading: false, canManageLeaders: false },
+        ]);
+    });
+
+    it("end when their Ministry is deleted", async () => {
+        const { context, sound, ana } = await churchWithMinistries();
+        await nameMinistryLeader(context, sound.id, { userId: ana.login.id });
+
+        await deleteMinistry(context, sound.id);
+
+        // A new Ministry with the same name starts with no leader, and the person leads nothing
+        const again = await createMinistry(context, input({ name: "Sound" }));
+        expect(await leaderNames(context, again.id)).toEqual([]);
+        expect((await exportAccountData(ana.actor)).links).toEqual([expect.objectContaining({ ledMinistries: [] })]);
+    });
+
+    it("appear in the leader's account export, per Link", async () => {
+        const { context, church, sound, music, ana } = await churchWithMinistries();
+        await nameMinistryLeader(context, sound.id, { userId: ana.login.id });
+        await nameMinistryLeader(context, music.id, { userId: ana.login.id });
+
+        const { links } = await exportAccountData(ana.actor);
+
+        expect(links).toEqual([
+            expect.objectContaining({
+                churchId: church.id,
+                ledMinistries: [
+                    { id: music.id, name: "Music" },
+                    { id: sound.id, name: "Sound" },
+                ],
+            }),
+        ]);
     });
 });

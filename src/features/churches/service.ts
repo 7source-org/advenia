@@ -5,7 +5,7 @@ import { type Paginated, toPrismaOrderBy, toPrismaPage } from "@/lib/api/paginat
 import { audit, auditOnce } from "@/lib/audit";
 import { createInvitedLogin, discardInvitedLogin, sendInvitation } from "@/features/users/service";
 import { MINISTRY_CATALOG_KEYS } from "@/features/ministries/schemas";
-import { addCatalogMinistries } from "@/features/ministries/service";
+import { addCatalogMinistries, announceEndedLeaderships, endLinkLeaderships } from "@/features/ministries/service";
 import type { Actor } from "@/lib/auth";
 import { authorize } from "@/lib/auth/authorize";
 import { type ChurchRole, can, churchRolesOf } from "@/lib/auth/permissions";
@@ -74,7 +74,7 @@ export type ChurchContext = {
     church: Church;
     actor: Actor;
     /** The actor's active Link in this Church (null: not linked — only an Instance administrator gets that far) */
-    link: { churchAdministrator: boolean } | null;
+    link: { id: string; churchAdministrator: boolean } | null;
     /** Checked with `can(context, "church:...")` / `authorize(context, ...)` (src/lib/auth/permissions.ts) */
     churchRoles: readonly ChurchRole[];
 };
@@ -87,7 +87,7 @@ export type ChurchContext = {
 export async function resolveChurchContext(actor: Actor, where: { slug: string } | { id: string }): Promise<ChurchContext> {
     const row = await db.church.findFirst({
         where: { ...where, ...visibleChurches(actor) },
-        select: { ...churchSelect, links: { where: activeLinkOf(actor), select: { churchAdministrator: true } } },
+        select: { ...churchSelect, links: { where: activeLinkOf(actor), select: { id: true, churchAdministrator: true } } },
     });
     if (!row) throw churchNotFound();
 
@@ -149,20 +149,32 @@ export async function listMyChurches(actor: Actor, query: MyChurchesQuery): Prom
 
 /**
  * Every Link of the actor, inactive ones and those of deactivated or deleted Churches too (the account export: data
- * still kept about the person, ADR 0004). Unpaginated: a person has one Link per Church they ever joined.
+ * still kept about the person, ADR 0004), with the Ministries it leads. Unpaginated: a person has one Link per Church they ever joined.
  */
 export async function listMyLinks(actor: Actor): Promise<MyLink[]> {
     const links = await db.link.findMany({
         where: { userId: actor.userId },
-        select: { churchId: true, churchAdministrator: true, active: true, createdAt: true, church: { select: { name: true } } },
+        select: {
+            churchId: true,
+            churchAdministrator: true,
+            active: true,
+            createdAt: true,
+            church: { select: { name: true } },
+            ministryLeaders: {
+                where: { ...notDeleted, ministry: notDeleted },
+                select: { ministry: { select: { id: true, name: true } } },
+                orderBy: [{ ministry: { nameKey: "asc" } }, { ministryId: "asc" }],
+            },
+        },
         orderBy: [{ church: { name: "asc" } }, { churchId: "asc" }],
     });
-    return links.map(({ churchId, church, churchAdministrator, active, createdAt }) => ({
+    return links.map(({ churchId, church, churchAdministrator, active, createdAt, ministryLeaders }) => ({
         churchId,
         churchName: church.name,
         churchAdministrator,
         active,
         linkedAt: createdAt,
+        ledMinistries: ministryLeaders.map(({ ministry }) => ministry),
     }));
 }
 
@@ -471,7 +483,7 @@ async function announceLinked(churchId: string, userId: string): Promise<ChurchL
 /**
  * Changes a login's tie to the Church. `churchAdministrator`: its administrators and the Instance administrator (who
  * may name themselves, tying them to the Church); `active`: its administrators only. Deactivating drops the role and
- * reactivating restores none. The Church always keeps an active administrator, whoever asks. `expectedUpdatedAt` (from
+ * reactivating restores none (nor any Ministry leadership it ended). The Church always keeps an active administrator, whoever asks. `expectedUpdatedAt` (from
  * If-Match) makes it fail with 412 when the Link changed meanwhile.
  */
 export async function updateChurchLogin(
@@ -491,7 +503,7 @@ export async function updateChurchLogin(
     // Nothing asked: nothing written (the Link's version stays, so no one else's edit turns stale)
     if (input.churchAdministrator === undefined && input.active === undefined) return readChurchLogin(church.id, userId);
 
-    const eventTypes = await db.$transaction(async (tx) => {
+    const { eventTypes, endedLeaderships } = await db.$transaction(async (tx) => {
         // One change at a time per Church: two administrators removing each other can't leave it with none
         await tx.$executeRaw`SELECT 1 FROM "church" WHERE "id" = ${church.id} FOR UPDATE`;
         const link = await tx.link.findUnique({ where: { userId_churchId: { userId, churchId: church.id } }, select: linkSelect });
@@ -527,11 +539,14 @@ export async function updateChurchLogin(
             await audit({ ...entry, action: churchAdministrator ? "church.administrator-add" : "church.administrator-remove" }, tx);
             eventTypes.push(churchAdministrator ? "church.administrator_added" : "church.administrator_removed");
         }
-        return eventTypes;
+        // Like the role, a deactivation ends every Ministry leadership; reactivating restores none
+        const endedLeaderships = link.active && !active ? await endLinkLeaderships(tx, link.id) : [];
+        return { eventTypes, endedLeaderships };
     });
 
     const login = await readChurchLogin(church.id, userId);
     for (const type of eventTypes) await emitEvent({ churchId: church.id, type, data: login });
+    await announceEndedLeaderships(church.id, userId, endedLeaderships);
     return login;
 }
 

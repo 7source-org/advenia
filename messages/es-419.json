@@ -27,7 +27,8 @@
         "ministryIconInvalid": "Elige uno de los íconos",
         "ministryColorInvalid": "Elige uno de los colores",
         "ministryCatalogKeyInvalid": "Elige uno de los ministerios predeterminados",
-        "ministryCatalogKeysRequired": "Elige al menos un ministerio"
+        "ministryCatalogKeysRequired": "Elige al menos un ministerio",
+        "ministryLeaderRequired": "Elige a la persona que va a liderar"
     },
     "Errors": {
         "title": "Algo salió mal",
@@ -81,7 +82,9 @@
             "CHURCH_NAME_MISMATCH": "El nombre escrito no es el de la iglesia: escríbelo exactamente para eliminarla",
             "MINISTRY_NAME_TAKEN": "Otro ministerio de esta iglesia ya tiene este nombre, elige otro",
             "MINISTRY_NOT_FOUND": "Ministerio no encontrado",
-            "MINISTRY_CATALOG_ENTRY_UNAVAILABLE": "Este ministerio predeterminado ya está en la iglesia: alguien lo agregó mientras tanto"
+            "MINISTRY_CATALOG_ENTRY_UNAVAILABLE": "Este ministerio predeterminado ya está en la iglesia: alguien lo agregó mientras tanto",
+            "LEADER_CANDIDATE_NOT_FOUND": "Esta persona no tiene acceso activo a la iglesia, así que no puede liderar sus ministerios",
+            "MINISTRY_LEADER_NOT_FOUND": "Esta persona ya no lidera el ministerio: quizá alguien la quitó mientras tanto"
         }
     },
     "SignIn": {
@@ -424,7 +427,9 @@
             "ministry": {
                 "created": "se creó un ministerio",
                 "updated": "cambió el nombre, la descripción, el ícono o el color de un ministerio",
-                "deleted": "se eliminó un ministerio"
+                "deleted": "se eliminó un ministerio",
+                "leader_added": "alguien pasó a liderar un ministerio",
+                "leader_removed": "alguien dejó de liderar un ministerio (quitado, dejó el liderazgo o se desactivó su acceso)"
             }
         }
     },
@@ -679,7 +684,35 @@
             "stethoscope": "Estetoscopio",
             "utensils": "Cubiertos",
             "flower-2": "Flor"
-        }
+        },
+        "youLead": "Tú lideras",
+        "noLeader": "Todavía sin líder",
+        "leadersLabel": "Líderes:",
+        "backToList": "Todos los ministerios",
+        "leadersTitle": "Líderes",
+        "leadersDescription": "Quién coordina este ministerio. Todos en la iglesia ven su nombre y su foto, nunca su correo.",
+        "you": "(tú)",
+        "nameLeader": "Nombrar líder",
+        "nameLeaderTitle": "Nombrar líder de {ministry}",
+        "nameLeaderDescription": "Busca por nombre entre las personas con acceso a la iglesia. Un ministerio puede tener varios líderes.",
+        "leaderPerson": "Persona",
+        "leaderSearchPlaceholder": "Escribe un nombre",
+        "searchingPeople": "Buscando…",
+        "noCandidates": "No se encontró a nadie: aquí aparecen solo personas con acceso activo a la iglesia que todavía no lideran este ministerio.",
+        "nameLeaderConfirm": "Nombrar líder",
+        "namingLeader": "Nombrando…",
+        "leaderNamed": "{name} ahora lidera {ministry}",
+        "removeLeader": "Quitar",
+        "removeLeaderFor": "Quitar a {name} del liderazgo",
+        "removeLeaderTitle": "¿Quitar a {name} del liderazgo de {ministry}?",
+        "removeLeaderDescription": "La persona mantiene su acceso a la iglesia; solo termina su liderazgo de este ministerio.",
+        "removeLeaderConfirm": "Quitar del liderazgo",
+        "leaderRemoved": "{name} ya no lidera {ministry}",
+        "stepDown": "Dejar el liderazgo",
+        "stepDownTitle": "¿Dejar el liderazgo de {ministry}?",
+        "stepDownDescription": "Mantienes tu acceso a la iglesia. Para liderarlo de nuevo, un administrador de la iglesia u otro líder tiene que nombrarte.",
+        "stepDownConfirm": "Dejar el liderazgo",
+        "steppedDown": "Ya no lideras {ministry}"
     },
     "MinistryCatalog": {
         "sound": "Sonido",

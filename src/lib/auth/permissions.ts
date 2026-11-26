@@ -59,6 +59,26 @@ export type ChurchPermission = keyof typeof churchPermissions;
 type ChurchSubject = { churchRoles: readonly ChurchRole[] };
 
 /**
+ * An actor's standing in one Ministry of a Church (the Ministry context, src/features/ministries): their Church roles
+ * plus `ministryLeader` when their active Link leads this Ministry. Leading one Ministry says nothing about the others.
+ */
+export type MinistryRole = ChurchRole | "ministryLeader";
+
+const ministryPermissions = {
+    /** Name and remove the Ministry's leaders (a leader may step down): its Church administrators and its own leaders */
+    "ministry:manage-leaders": ["churchAdministrator", "ministryLeader"],
+} satisfies Record<string, MinistryRole[]>;
+
+export type MinistryPermission = keyof typeof ministryPermissions;
+
+type MinistrySubject = { ministryRoles: readonly MinistryRole[] };
+
+/** The Ministry roles of an actor whose Church roles are `churchRoles` and who leads (or not) the Ministry. */
+export function ministryRolesOf(churchRoles: readonly ChurchRole[], leads: boolean): MinistryRole[] {
+    return [...churchRoles, ...(leads ? (["ministryLeader"] as const) : [])];
+}
+
+/**
  * The Church roles of an actor's standing in one Church: their active Link in it (null: none, or the Church is
  * inactive) and whether they are an Instance administrator. The Church context resolves it on the server; the AppShell
  * uses it to show the Church's screens a person may open.
@@ -71,13 +91,22 @@ export function churchRolesOf(link: { churchAdministrator: boolean } | null, act
     ];
 }
 
-/** Global permission of an actor, or a Church permission of an actor's Church context. */
+/** Global permission of an actor, a Church permission of a Church context, or a Ministry permission of a Ministry context. */
 export function can(actor: Subject, permission: Permission): boolean;
 export function can(context: ChurchSubject, permission: ChurchPermission): boolean;
-export function can(subject: Subject | ChurchSubject, permission: Permission | ChurchPermission): boolean {
-    if ("churchRoles" in subject) {
-        const allowed: readonly ChurchRole[] = churchPermissions[permission as ChurchPermission];
-        return subject.churchRoles.some((role) => allowed.includes(role));
+export function can(context: MinistrySubject, permission: MinistryPermission): boolean;
+export function can(
+    subject: Subject | ChurchSubject | MinistrySubject,
+    permission: Permission | ChurchPermission | MinistryPermission,
+): boolean {
+    // By the permission, not the subject: a Ministry context is also a Church context
+    if (permission in ministryPermissions) {
+        const allowed: readonly MinistryRole[] = ministryPermissions[permission as MinistryPermission];
+        return (subject as MinistrySubject).ministryRoles.some((role) => allowed.includes(role));
     }
-    return (permissions[permission as Permission] as readonly Role[]).includes(subject.role);
+    if (permission in churchPermissions) {
+        const allowed: readonly ChurchRole[] = churchPermissions[permission as ChurchPermission];
+        return (subject as ChurchSubject).churchRoles.some((role) => allowed.includes(role));
+    }
+    return (permissions[permission as Permission] as readonly Role[]).includes((subject as Subject).role);
 }

@@ -134,6 +134,31 @@ async function seedDemoChurches() {
 
     const { count: created } = await db.link.createMany({ data: links, skipDuplicates: true });
     logger.info({ churches: churches.length, links: created }, "demo churches");
+    for (const church of churches) await seedDemoLeaders(church);
+}
+
+/**
+ * Demo Ministry leaders (once per Church): the first linked person leads two Ministries, the next ones one each, and
+ * the last Ministry (alphabetically) has none.
+ */
+async function seedDemoLeaders(church: { id: string }) {
+    if (await db.ministryLeader.count({ where: { ministry: { churchId: church.id } } })) return;
+    const [ministries, links] = await Promise.all([
+        db.ministry.findMany({ where: { churchId: church.id, deletedAt: null }, select: { id: true }, orderBy: { nameKey: "asc" } }),
+        db.link.findMany({
+            where: { churchId: church.id, active: true, churchAdministrator: false, userId: { startsWith: "sample-user-" } },
+            select: { id: true },
+            orderBy: { userId: "asc" },
+        }),
+    ]);
+    if (ministries.length < 3 || links.length === 0) return;
+    // Every Ministry but the last; the first two share the first person, then one person each (reused if few)
+    const marks = ministries.slice(0, -1).map((ministry, index) => ({
+        ministryId: ministry.id,
+        linkId: links[Math.max(0, index - 1) % links.length]!.id,
+    }));
+    const { count } = await db.ministryLeader.createMany({ data: marks });
+    logger.info({ churchId: church.id, leaders: count }, "demo ministry leaders");
 }
 
 async function main() {

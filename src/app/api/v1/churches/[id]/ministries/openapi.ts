@@ -4,6 +4,7 @@ import {
     MINISTRY_ICONS,
     createMinistrySchema,
     listMinistriesQuery,
+    ministryListItemSchema,
     ministrySchema,
     updateMinistrySchema,
 } from "@/features/ministries/schemas";
@@ -11,6 +12,7 @@ import { paginatedSchema } from "@/lib/api/pagination";
 import { ErrorResponseSchema, authenticated, registry } from "@/lib/openapi";
 
 export const Ministry = ministrySchema.meta({ id: "Ministry" });
+const MinistryListItem = ministryListItemSchema.meta({ id: "MinistryListItem" });
 // Documentation only: the English translator isn't needed to describe the shape
 const noTranslation = ((key: string) => key) as never;
 const CreateMinistry = createMinistrySchema(noTranslation).meta({ id: "CreateMinistry" });
@@ -29,6 +31,7 @@ const notFound = (what: string) =>
 
 const DOCS = `A Ministry is a group of people in a Church who serve in its Services, such as sound or reception. Everyone with an
 active Link in the Church (and an Instance administrator) sees them; only its Church administrators create, edit and delete them.
+Each may have Ministry leaders (\`/leaders\`).
 
 - \`icon\`: one of ${MINISTRY_ICONS.map((icon) => `\`${icon}\``).join(", ")} ([lucide](https://lucide.dev) names).
 - \`color\`: one of ${MINISTRY_COLORS.map((color) => `\`${color}\``).join(", ")} (a palette key, in hue order).`;
@@ -44,7 +47,10 @@ registry.registerPath({
     security: authenticated,
     request: { params: churchParam, query: listMinistriesQuery },
     responses: {
-        200: json("Ministries in alphabetical order", paginatedSchema(Ministry)),
+        200: json(
+            "Ministries in alphabetical order, each with its leaders and the caller's standing in it",
+            paginatedSchema(MinistryListItem),
+        ),
         400: error("Invalid query"),
         ...common,
         403: error("An API key without the required scope"),

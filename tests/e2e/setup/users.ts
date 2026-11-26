@@ -6,9 +6,9 @@ export type TestUser = { name: string; email: string; password: string };
  * Signs up a brand-new user in a fresh browser context (already signed in). Use it for tests that change
  * user state (preferences, profile...) — never change the shared E2E_USER, other tests run in parallel with it.
  */
-export async function newUserContext(browser: Browser, baseURL: string, options: BrowserContextOptions = {}) {
+export async function newUserContext(browser: Browser, baseURL: string, options: BrowserContextOptions = {}, name = "Test User") {
     const user: TestUser = {
-        name: "Test User",
+        name,
         email: `user-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`,
         password: "secure-password-123",
     };

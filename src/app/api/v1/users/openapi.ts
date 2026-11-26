@@ -82,7 +82,7 @@ registry.registerPath({
             ),
         },
         401: error("Missing or invalid credentials"),
-        403: error("Missing permission (only your own picture without users:read)"),
+        403: error("Not your own picture, not users:read, and no active Church shared with the user (both with an active Link)"),
         404: error("User or picture not found (AVATAR_NOT_FOUND)"),
     },
 });

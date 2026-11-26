@@ -111,6 +111,7 @@ model Link {
   lastUsedAt          DateTime?
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
+  ministryLeaders     MinistryLeader[]
 
   @@unique([userId, churchId])
   @@index([churchId])
@@ -137,10 +138,31 @@ model Ministry {
   deletedAt   DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
+  leaders     MinistryLeader[]
 
   @@unique([churchId, nameKey], where: raw("\"deletedAt\" IS NULL"))
   @@index([churchId])
   @@map("ministry")
+}
+
+/// A Ministry leader mark (GLOSSARY.md): this Link leads this Ministry. Ended logically (deleted-at) when removed, when
+/// the Link is deactivated or when the Ministry is deleted; erased with its Link only when the Link itself is (privacy).
+model MinistryLeader {
+  id         String    @id @default(uuid(7))
+  ministryId String
+  ministry   Ministry  @relation(fields: [ministryId], references: [id], onDelete: Cascade)
+  /// The Link (login + Church) that leads: the Persons and Links feature may re-key it to the Person later
+  linkId     String
+  link       Link      @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  /// Set when the leadership ended (ADR 0004)
+  deletedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@unique([ministryId, linkId], where: raw("\"deletedAt\" IS NULL"))
+  @@index([ministryId])
+  @@index([linkId])
+  @@map("ministryLeader")
 }
 
 // ── Uploads (src/features/uploads) ───────────────────────────────────────────
