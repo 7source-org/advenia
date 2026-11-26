@@ -33,8 +33,10 @@ export async function emitEvent(event: WebhookEvent, { endpointId }: { endpointI
         const endpoints = await db.webhookEndpoint.findMany({
             where: {
                 churchId: event.churchId,
+                // Deleted endpoints and Churches (ADR 0004) receive nothing, not even a test event
+                deletedAt: null,
+                church: { deletedAt: null, ...(!deliveredWhileInactive(event.type) && { active: true }) },
                 ...(endpointId ? { id: endpointId } : { active: true, events: { has: event.type } }),
-                ...(!deliveredWhileInactive(event.type) && { church: { active: true } }),
             },
             select: { id: true },
         });
@@ -66,10 +68,18 @@ export async function redeliver(deliveryId: string) {
 export async function deliverWebhook({ deliveryId }: { deliveryId: string }) {
     const delivery = await db.webhookDelivery.findUnique({
         where: { id: deliveryId },
-        include: { endpoint: { include: { church: { select: { active: true } } } } },
+        include: { endpoint: { include: { church: { select: { active: true, deletedAt: true } } } } },
     });
-    // Deleted endpoint (deliveries cascade), or already delivered by a previous run of this job
+    // Delivery history already pruned, or already delivered by a previous run of this job
     if (!delivery || delivery.status === "succeeded") return;
+    // A deleted endpoint or Church (ADR 0004) sends nothing more, not even what was queued before
+    if (delivery.endpoint.deletedAt || delivery.endpoint.church.deletedAt) {
+        await db.webhookDelivery.update({
+            where: { id: deliveryId },
+            data: { status: "failed", lastError: "Not sent: the endpoint or its Church was deleted", deliveredAt: null },
+        });
+        return;
+    }
     // A deactivated Church delivers nothing, not even what was queued before (it can be redelivered once reactivated)
     if (!delivery.endpoint.church.active && !deliveredWhileInactive(delivery.eventType)) {
         await db.webhookDelivery.update({

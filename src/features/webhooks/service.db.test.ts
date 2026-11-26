@@ -136,15 +136,50 @@ describe("webhook endpoints of a Church", () => {
         expect(data.map((entry) => entry.action).sort()).toEqual(["webhook.create", "webhook.delete", "webhook.update"]);
     });
 
-    it("are deleted with their Church", async () => {
-        const { church, context } = await administeredChurch("Vila Nova");
-        await subscribe(context, ["church.updated"]);
+    it("are deleted logically: gone from the Church and sent nothing more, their deliveries kept", async () => {
+        const { church, admin, context } = await administeredChurch("Central");
+        const endpoint = await subscribe(context, ["church.updated"]);
+        await updateChurch(admin.actor, church.id, { name: "IASD Central" });
+        const [queued] = (await listWebhookDeliveries(context, endpoint.id, listWebhookDeliveriesQuery.parse({}))).data;
+
+        await deleteWebhookEndpoint(context, endpoint.id);
+
+        const notFound = { status: 404, code: "WEBHOOK_NOT_FOUND" };
+        await expect(getWebhookEndpoint(context, endpoint.id)).rejects.toMatchObject(notFound);
+        await expect(deleteWebhookEndpoint(context, endpoint.id)).rejects.toMatchObject(notFound);
+        await expect(updateWebhookEndpoint(context, endpoint.id, { active: false })).rejects.toMatchObject(notFound);
+        await expect(sendTestWebhook(context, endpoint.id)).rejects.toMatchObject(notFound);
+        expect((await listWebhookEndpoints(context, listWebhookEndpointsQuery.parse({}))).data).toEqual([]);
+
+        // What was queued before is not sent, and new events don't reach it
+        await deliverWebhook({ deliveryId: queued!.id });
+        await updateChurch(admin.actor, church.id, { name: "Central" });
+        // ADR 0004: the endpoint and its deliveries remain in the database, nothing new was added
+        const deliveries = await db.webhookDelivery.findMany({
+            where: { endpointId: endpoint.id },
+            select: { status: true, attempts: true },
+        });
+        expect(deliveries).toEqual([{ status: "failed", attempts: 0 }]);
+        await expect(db.webhookEndpoint.count({ where: { id: endpoint.id } })).resolves.toBe(1);
+    });
+
+    it("stay in the database when their Church is deleted, and send nothing more", async () => {
+        const { church, admin, context } = await administeredChurch("Vila Nova");
+        const endpoint = await subscribe(context, ["church.updated"]);
+        await updateChurch(admin.actor, church.id, { name: "IASD Vila Nova" });
         const instance = await instanceAdministrator();
 
-        await deleteChurch(instance.actor, church.id, { name: "Vila Nova" });
+        await deleteChurch(instance.actor, church.id, { name: "IASD Vila Nova" });
+        const [queued] = await db.webhookDelivery.findMany({ where: { endpointId: endpoint.id }, select: { id: true } });
+        await deliverWebhook({ deliveryId: queued!.id });
 
-        // No Church is left to list them through: the table is the only place they could remain
-        await expect(db.webhookEndpoint.count({ where: { churchId: church.id } })).resolves.toBe(0);
+        await expect(db.webhookEndpoint.count({ where: { churchId: church.id } })).resolves.toBe(1);
+        await expect(
+            db.webhookDelivery.findUnique({ where: { id: queued!.id }, select: { status: true, attempts: true } }),
+        ).resolves.toEqual({
+            status: "failed",
+            attempts: 0,
+        });
     });
 });
 

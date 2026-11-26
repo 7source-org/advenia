@@ -2,7 +2,9 @@
 // Docs: https://pris.ly/d/prisma-schema
 
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  // Uniqueness among rows not deleted (ADR 0004: deleting is logical)
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
@@ -23,7 +25,7 @@ model AuditLog {
   entityId  String?
   metadata  Json?
   requestId String?
-  /// The Church the act happened in (null: an instance-level act); its entries are deleted with it
+  /// The Church the act happened in (null: an instance-level act); its entries are kept when it is deleted (ADR 0004)
   churchId  String?
   church    Church?  @relation(fields: [churchId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
@@ -67,10 +69,11 @@ model IdempotencyKey {
 
 /// A local congregation: the unit whose data the Instance keeps apart from every other Church's (GLOSSARY.md).
 model Church {
-  id              String   @id @default(uuid(7))
+  id              String            @id @default(uuid(7))
   name            String
-  /// In every Church-scoped UI path (`/<slug>`, ADR 0001): unique, never a reserved top-level segment
-  slug            String   @unique
+  /// In every Church-scoped UI path (`/<slug>`, ADR 0001): unique among Churches not deleted, never a reserved
+  /// top-level segment
+  slug            String
   /// IANA time zone of the Church's Services
   timeZone        String
   /// ISO 3166-1 alpha-2 — defaults and display only, never a rule (ADR 0003)
@@ -78,13 +81,16 @@ model Church {
   /// Locale used when a person has no language preference (en | pt-BR | es-419)
   defaultLanguage String
   /// false = deactivated by the Instance administrator: hidden from its people, data intact
-  active          Boolean  @default(true)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  active          Boolean           @default(true)
+  /// Set when deleted (ADR 0004): gone for everyone, the Instance administrator included, its rows kept
+  deletedAt       DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
   links           Link[]
   auditLogs       AuditLog[]
   webhooks        WebhookEndpoint[]
 
+  @@unique([slug], where: raw("\"deletedAt\" IS NULL"))
   @@index([name])
   @@map("church")
 }
@@ -135,7 +141,7 @@ model Upload {
 
 model WebhookEndpoint {
   id          String            @id @default(uuid(7))
-  /// The Church whose events it receives (only those): deleted with it
+  /// The Church whose events it receives (only those); a deleted Church delivers nothing
   churchId    String
   church      Church            @relation(fields: [churchId], references: [id], onDelete: Cascade)
   url         String
@@ -145,6 +151,8 @@ model WebhookEndpoint {
   /// Signing secret (Standard Webhooks, "whsec_..."). Kept in clear text: it is needed to sign every delivery
   secret      String
   active      Boolean           @default(true)
+  /// Set when deleted (ADR 0004): gone from the Church and sent nothing more, its deliveries kept
+  deletedAt   DateTime?
   createdById String?
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt

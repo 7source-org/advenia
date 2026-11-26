@@ -16,7 +16,7 @@ paths:
   errors (4xx) as errors; never log secrets (the logger redacts `password`, `token`, auth headers).
 - Audit: `audit({ action: "entity.action", userId, entity, entityId, metadata, churchId })` inside services, for
   create/update/delete, sign-in and permission changes. `churchId` for every act inside a Church (its audit log shows
-  it, and it is deleted with the Church); omit it for instance-level acts. Metadata is read by Church administrators:
+  it, and it is kept when the Church is deleted, ADR 0004); omit it for instance-level acts. Metadata is read by Church administrators:
   never secrets or session ids.
 - Files: the bucket is **private** — never signed URLs or public access. `uploadFile` (small, in memory) /
   `uploadStream` (request bodies) / `getFile` / `deleteFile` from `@/lib/storage`. Store the object `key` in the

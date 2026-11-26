@@ -58,12 +58,15 @@ const churchNotFound = () => ApiError.notFound("Church not found", "CHURCH_NOT_F
 /** The actor's active Links (whether their Church is active is filtered where it matters). */
 const activeLinkOf = (actor: Actor): Prisma.LinkWhereInput => ({ userId: actor.userId, active: true });
 
+/** Deleting a Church is logical (ADR 0004): a deleted one is gone for everyone, the Instance administrator included. */
+const notDeleted = { deletedAt: null } satisfies Prisma.ChurchWhereInput;
+
 /**
- * Churches the actor can see: every one (inactive included) for an Instance administrator; otherwise the active
- * Churches where they hold an active Link.
+ * Churches the actor can see: every one not deleted (inactive included) for an Instance administrator; otherwise the
+ * active Churches where they hold an active Link.
  */
 const visibleChurches = (actor: Actor): Prisma.ChurchWhereInput =>
-    can(actor, "churches:manage") ? {} : { active: true, links: { some: activeLinkOf(actor) } };
+    can(actor, "churches:manage") ? notDeleted : { ...notDeleted, active: true, links: { some: activeLinkOf(actor) } };
 
 // ── Church context ───────────────────────────────────────────────────────────
 
@@ -125,7 +128,7 @@ export async function listChurches(actor: Actor, query: ListChurchesQuery): Prom
 
 /** The actor's own Churches (active Link, active Church) — an Instance administrator's too, never every Church. */
 export async function listMyChurches(actor: Actor, query: MyChurchesQuery): Promise<Paginated<MyChurch>> {
-    const where: Prisma.ChurchWhereInput = { active: true, links: { some: activeLinkOf(actor) } };
+    const where: Prisma.ChurchWhereInput = { ...notDeleted, active: true, links: { some: activeLinkOf(actor) } };
     const [rows, total] = await Promise.all([
         db.church.findMany({
             where,
@@ -146,8 +149,8 @@ export async function listMyChurches(actor: Actor, query: MyChurchesQuery): Prom
 }
 
 /**
- * Every Link of the actor, inactive ones and those of deactivated Churches too (the account export: data kept about the
- * person). Unpaginated: a person has one Link per Church they ever joined.
+ * Every Link of the actor, inactive ones and those of deactivated or deleted Churches too (the account export: data
+ * still kept about the person, ADR 0004). Unpaginated: a person has one Link per Church they ever joined.
  */
 export async function listMyLinks(actor: Actor): Promise<MyLink[]> {
     const links = await db.link.findMany({
@@ -211,7 +214,7 @@ async function auditVisit({ actor, church }: ChurchContext) {
 /** Where the actor lands after signing in: their last-used reachable Church, else their first by name (null: none). */
 export async function landingChurch(actor: Actor): Promise<Church | null> {
     const link = await db.link.findFirst({
-        where: { ...activeLinkOf(actor), church: { active: true } },
+        where: { ...activeLinkOf(actor), church: { ...notDeleted, active: true } },
         orderBy: [{ lastUsedAt: { sort: "desc", nulls: "last" } }, { church: { name: "asc" } }],
         select: { church: { select: churchSelect } },
     });
@@ -237,7 +240,7 @@ export async function createChurch(actor: Actor, input: CreateChurchInput): Prom
     const { administratorEmail, administratorName, ...settings } = input;
     assertSlugAllowed(settings.slug);
     // Checked before inviting, so a taken slug never leaves an invited login behind (the unique index still decides)
-    if (await db.church.findUnique({ where: { slug: settings.slug }, select: { id: true } })) throw slugTaken();
+    if (await db.church.findFirst({ where: { slug: settings.slug, ...notDeleted }, select: { id: true } })) throw slugTaken();
 
     const email = administratorEmail.toLowerCase();
     const existing = await db.user.findUnique({ where: { email }, select: { id: true } });
@@ -324,19 +327,20 @@ export async function updateChurch(actor: Actor, id: string, input: UpdateChurch
 }
 
 /**
- * Deletes a Church for good (Instance administrator only), confirmed by its name: every Church-scoped row goes with it
- * (Links, its audit log...); an instance-level audit entry keeps its id and name.
+ * Deletes a Church (Instance administrator only), confirmed by its name. Logical (ADR 0004): it is gone for everyone and
+ * frees its slug, while its rows (Links, audit log, webhook endpoints...) stay untouched; an instance-level audit entry
+ * keeps its id and name.
  */
 export async function deleteChurch(actor: Actor, id: string, confirmation: DeleteChurchInput): Promise<void> {
     authorize(actor, "churches:manage");
-    // Irreversible: a leaked API key must not be able to erase a Church
+    // Irreversible from the app (no restore): a leaked API key must not be able to delete a Church
     if (actor.via !== "session") throw ApiError.forbidden("Deleting a Church requires a signed-in session", "SESSION_REQUIRED");
     const { church } = await resolveChurchContext(actor, { id });
     if (confirmation.name.trim() !== church.name) {
         throw ApiError.badRequest("The name typed isn't the Church's: nothing was deleted", "CHURCH_NAME_MISMATCH");
     }
     await db.$transaction(async (tx) => {
-        await tx.church.delete({ where: { id } });
+        await tx.church.update({ where: { id }, data: { deletedAt: new Date() } });
         await audit(
             {
                 action: "church.delete",

@@ -39,7 +39,7 @@ const eventList = Object.entries(WEBHOOK_EVENTS)
     .join("\n");
 
 const DELIVERY_DOCS = `A Church's endpoints receive that Church's events, and only its: they are kept by its Church administrators,
-and deleted with the Church. A deactivated Church delivers its \`church.deactivated\` event, then nothing (not even what
+and a deleted Church or endpoint receives nothing more. A deactivated Church delivers its \`church.deactivated\` event, then nothing (not even what
 was still queued) until it is reactivated.
 
 Deliveries are \`POST\` requests with a JSON body \`{ type, timestamp, churchId, data }\` signed with the
@@ -120,7 +120,7 @@ registry.registerPath({
     method: "delete",
     path: `${base}/{webhookId}`,
     tags: ["Webhooks"],
-    summary: "Delete a webhook endpoint (and its delivery history)",
+    summary: "Delete a webhook endpoint (it receives nothing more; its deliveries are kept)",
     security: authenticated,
     request: { params: webhookParams },
     responses: { 204: { description: "Deleted" }, ...common, 404: notFound("or WEBHOOK_NOT_FOUND: no such endpoint in this Church") },

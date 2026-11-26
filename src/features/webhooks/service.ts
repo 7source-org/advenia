@@ -50,16 +50,19 @@ function assertAllowedUrl(url: string) {
     }
 }
 
-/** An endpoint of this Church — another Church's is "not found", like an unknown one. */
+/** Deleting an endpoint is logical (ADR 0004): a deleted one is gone from its Church, its deliveries kept. */
+const notDeleted = { deletedAt: null } satisfies Prisma.WebhookEndpointWhereInput;
+
+/** An endpoint of this Church — another Church's, or a deleted one, is "not found", like an unknown one. */
 async function findEndpoint({ church }: ChurchContext, id: string) {
-    const row = await db.webhookEndpoint.findFirst({ where: { id, churchId: church.id }, select: endpointSelect });
+    const row = await db.webhookEndpoint.findFirst({ where: { id, churchId: church.id, ...notDeleted }, select: endpointSelect });
     if (!row) throw ApiError.notFound("Webhook endpoint not found", "WEBHOOK_NOT_FOUND");
     return toEndpoint(row);
 }
 
 export async function listWebhookEndpoints(context: ChurchContext, query: ListWebhookEndpointsQuery): Promise<Paginated<WebhookEndpoint>> {
     authorize(context, "church:webhooks");
-    const where = { churchId: context.church.id };
+    const where = { churchId: context.church.id, ...notDeleted };
     const [rows, total] = await Promise.all([
         db.webhookEndpoint.findMany({ where, select: endpointSelect, orderBy: toPrismaOrderBy(query.sort), ...toPrismaPage(query) }),
         db.webhookEndpoint.count({ where }),
@@ -115,7 +118,7 @@ export async function updateWebhookEndpoint(
     await findEndpoint(context, id);
     await db.$transaction(async (tx) => {
         const { count } = await tx.webhookEndpoint.updateMany({
-            where: { id, churchId: church.id, ...(expectedUpdatedAt && { updatedAt: expectedUpdatedAt }) },
+            where: { id, churchId: church.id, ...notDeleted, ...(expectedUpdatedAt && { updatedAt: expectedUpdatedAt }) },
             data: input,
         });
         if (!count) throw ApiError.preconditionFailed();
@@ -138,7 +141,10 @@ export async function deleteWebhookEndpoint(context: ChurchContext, id: string) 
     authorize(context, "church:administer");
     const { actor, church } = context;
     await db.$transaction(async (tx) => {
-        const { count } = await tx.webhookEndpoint.deleteMany({ where: { id, churchId: church.id } });
+        const { count } = await tx.webhookEndpoint.updateMany({
+            where: { id, churchId: church.id, ...notDeleted },
+            data: { deletedAt: new Date() },
+        });
         if (!count) throw ApiError.notFound("Webhook endpoint not found", "WEBHOOK_NOT_FOUND");
         await audit({ action: "webhook.delete", userId: actor.userId, entity: "webhookEndpoint", entityId: id, churchId: church.id }, tx);
     });
@@ -194,7 +200,7 @@ export async function redeliverWebhook(context: ChurchContext, endpointId: strin
     authorize(context, "church:administer");
     const { actor, church } = context;
     const delivery = await db.webhookDelivery.findFirst({
-        where: { id: deliveryId, endpointId, endpoint: { churchId: church.id } },
+        where: { id: deliveryId, endpointId, endpoint: { churchId: church.id, ...notDeleted } },
         select: { id: true },
     });
     if (!delivery) throw ApiError.notFound("Delivery not found", "WEBHOOK_DELIVERY_NOT_FOUND");

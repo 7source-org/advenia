@@ -4,6 +4,7 @@ import { listAuditLogs, listChurchAuditLogs } from "@/features/audit/service";
 import { listUsersQuery } from "@/features/users/schemas";
 import { listUsers } from "@/features/users/service";
 import { can } from "@/lib/auth/permissions";
+import { db } from "@/lib/db";
 import {
     actorFor,
     apiKeyActorFor,
@@ -1044,20 +1045,20 @@ describe("deactivating, reactivating and deleting a Church", () => {
         await expect(getChurch(actor, church.id)).resolves.toMatchObject({ id: church.id });
     });
 
-    it("deletes every row of the Church and leaves an instance-level entry with its id and name", async () => {
+    it("deletes logically: the Church is gone for everyone, its rows stay, and an instance-level entry keeps its name", async () => {
         const { church, admin, member } = await populatedChurch();
         const { actor } = await instanceAdministrator();
         await updateChurch(admin.actor, church.id, { timeZone: "America/Manaus" });
         const other = await createChurchRow({ name: "Central" });
         await linkLogin(member.login, other);
 
-        const context = await resolveChurchContext(actor, { id: church.id });
-        expect((await listChurchAuditLogs(context, listAuditLogsQuery.parse({}))).pagination.total).toBeGreaterThan(0);
-
         await deleteChurch(actor, church.id, { name: " Vila Nova " });
 
-        await expect(getChurch(actor, church.id)).rejects.toMatchObject({ status: 404 });
-        // Its Links are gone: no one has the Church any more, the member keeps their other one
+        // Gone for everyone, the Instance administrator included
+        await expect(getChurch(actor, church.id)).rejects.toMatchObject({ status: 404, code: "CHURCH_NOT_FOUND" });
+        await expect(resolveChurchContext(admin.actor, { slug: church.slug })).rejects.toMatchObject({ status: 404 });
+        expect((await listChurches(actor, listChurchesQuery.parse({}))).data.map((c) => c.id)).toEqual([other.id]);
+        await expect(deleteChurch(actor, church.id, { name: "Vila Nova" })).rejects.toMatchObject({ status: 404 });
         expect((await listMyChurches(admin.actor, myChurchesQuery.parse({}))).pagination.total).toBe(0);
         expect((await listMyChurches(member.actor, myChurchesQuery.parse({}))).data.map((c) => c.id)).toEqual([other.id]);
         await expect(landingChurch(admin.actor)).resolves.toBeNull();
@@ -1066,5 +1067,29 @@ describe("deactivating, reactivating and deleting a Church", () => {
         expect(deleted.data).toEqual([
             expect.objectContaining({ action: "church.delete", metadata: expect.objectContaining({ name: "Vila Nova" }) }),
         ]);
+
+        // ADR 0004: nothing is erased — the Church, its Links and its audit log remain in the database
+        await expect(db.church.findUnique({ where: { id: church.id }, select: { deletedAt: true } })).resolves.toEqual({
+            deletedAt: expect.any(Date),
+        });
+        await expect(db.link.count({ where: { churchId: church.id } })).resolves.toBe(2);
+        await expect(db.auditLog.count({ where: { churchId: church.id } })).resolves.toBeGreaterThan(0);
+    });
+
+    it("frees a deleted Church's slug for a new Church or another Church's new slug", async () => {
+        const { church } = await populatedChurch();
+        const { actor } = await instanceAdministrator();
+        const other = await createChurchRow({ name: "Central" });
+        await deleteChurch(actor, church.id, { name: "Vila Nova" });
+
+        const reborn = await createChurch(actor, { ...central, name: "Vila Nova", slug: church.slug, administratorEmail: "a@example.com" });
+        expect(reborn).toMatchObject({ slug: church.slug });
+        await deleteChurch(actor, reborn.id, { name: "Vila Nova" });
+        await expect(updateChurch(actor, other.id, { slug: church.slug })).resolves.toMatchObject({ slug: church.slug });
+        // Among Churches not deleted the slug is still unique
+        await expect(createChurch(actor, { ...central, slug: church.slug, administratorEmail: "b@example.com" })).rejects.toMatchObject({
+            status: 409,
+            code: "CHURCH_SLUG_TAKEN",
+        });
     });
 });

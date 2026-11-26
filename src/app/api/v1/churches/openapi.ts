@@ -228,7 +228,7 @@ registry.registerPath({
     tags: ["Churches"],
     summary: "Delete a Church for good",
     description:
-        "Instance administrators only, from a signed-in session (an API key gets 403 SESSION_REQUIRED). The body confirms with the Church's exact name (surrounding spaces ignored). Every row of the Church goes with it (its logins' access, its audit log...); the logins themselves stay. An instance-level audit entry (`church.delete`) keeps its id and name.",
+        "Instance administrators only, from a signed-in session (an API key gets 403 SESSION_REQUIRED). The body confirms with the Church's exact name (surrounding spaces ignored). Deleting is logical: the Church is gone for everyone, the Instance administrator included, and its slug is free again, while its data stays in the database (there is no restore); the logins themselves stay. An instance-level audit entry (`church.delete`) keeps its id and name.",
     security: authenticated,
     request: { params: z.object({ id: z.string() }), body: { content: { "application/json": { schema: DeleteChurch } } } },
     responses: {

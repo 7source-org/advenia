@@ -110,3 +110,35 @@ describe("Church-scoped URLs (ADR 0001)", () => {
         expect(segments.filter((segment) => !RESERVED_SLUGS.has(segment))).toEqual([]);
     });
 });
+
+describe("Logical deletion (ADR 0004)", () => {
+    /**
+     * Models a service or library may erase, each with why. Everything else is domain data or Church configuration:
+     * deleting it sets `deletedAt` and every read filters it out.
+     */
+    const PHYSICALLY_DELETABLE: Record<string, string> = {
+        user: "privacy: a deleted login, or an invited one discarded before it was used",
+        link: "privacy: a Person or Link removed, a login deleted",
+        session: "Better Auth",
+        apikey: "Better Auth",
+        upload: "platform: unclaimed uploads and replaced files",
+        idempotencyKey: "platform: expired keys",
+        auditLog: "platform: retention period",
+        webhookDelivery: "platform: delivery log retention period",
+    };
+    const sources = [...filesUnder("src/features", /\.tsx?$/), ...filesUnder("src/lib", /\.tsx?$/)].filter(
+        (file) => !/\.test\.tsx?$/.test(file),
+    );
+
+    it("services and libraries erase only the models listed as privacy or infrastructure exceptions", () => {
+        const erased = sources.flatMap((file) =>
+            [...read(file).matchAll(/\b\w+\.(\w+)\.(?:delete|deleteMany)\(/g)].map(([, model]) => ({ file, model: model! })),
+        );
+        expect(erased.length).toBeGreaterThan(0);
+        expect(erased.filter(({ model }) => !(model in PHYSICALLY_DELETABLE))).toEqual([]);
+    });
+
+    it("no raw SQL deletes rows behind the rule's back", () => {
+        expect(sources.filter((file) => /\bDELETE\s+FROM\b/i.test(read(file)))).toEqual([]);
+    });
+});
