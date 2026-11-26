@@ -11,6 +11,7 @@ import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../current-church";
 import { CreateMinistryDialog } from "./create-ministry-dialog";
 import { MinistryCard } from "./ministry-card";
+import { MinistryCardActions } from "./ministry-card-actions";
 
 export async function generateMetadata(): Promise<Metadata> {
     const t = await getTranslations("Ministries");
@@ -22,7 +23,7 @@ type MinistriesPageProps = {
     searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
-/** The Church's Ministries as cards, alphabetical: seen by everyone linked to it, created by its administrators. */
+/** The Church's Ministries as cards, alphabetical: seen by everyone linked to it, created, edited and deleted by its administrators. */
 export default async function MinistriesPage({ params, searchParams }: MinistriesPageProps) {
     const context = await currentChurch((await params).church);
     if (!can(context, "church:ministries")) notFound();
@@ -85,7 +86,17 @@ export default async function MinistriesPage({ params, searchParams }: Ministrie
                         <ul aria-label={t("listLabel")} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                             {ministries.data.map((ministry) => (
                                 <li key={ministry.id}>
-                                    <MinistryCard ministry={ministry} />
+                                    <MinistryCard
+                                        ministry={ministry}
+                                        actions={
+                                            canManage && (
+                                                <MinistryCardActions
+                                                    churchId={church.id}
+                                                    ministry={{ ...ministry, updatedAt: ministry.updatedAt.toISOString() }}
+                                                />
+                                            )
+                                        }
+                                    />
                                 </li>
                             ))}
                         </ul>

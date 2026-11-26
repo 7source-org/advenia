@@ -419,7 +419,9 @@
                 "user_deactivated": "someone's access to the Church was deactivated"
             },
             "ministry": {
-                "created": "a Ministry was created"
+                "created": "a Ministry was created",
+                "updated": "a Ministry's name, description, icon or color changed",
+                "deleted": "a Ministry was deleted"
             }
         }
     },
@@ -600,6 +602,18 @@
         "create": "Create Ministry",
         "creating": "Creating…",
         "created": "Ministry {name} created",
+        "actionsFor": "Actions for {name}",
+        "edit": "Edit",
+        "editTitle": "Edit Ministry",
+        "editDescription": "Changes show for everyone in the Church.",
+        "save": "Save changes",
+        "saving": "Saving…",
+        "updated": "Ministry {name} updated",
+        "delete": "Delete",
+        "deleteTitle": "Delete the Ministry {name}?",
+        "deleteDescription": "It disappears for everyone in the Church and can't be undone from the screen. Its name becomes free for another Ministry.",
+        "deleteConfirm": "Delete Ministry",
+        "deleted": "Ministry {name} deleted",
         "emptyTitle": "No Ministry yet",
         "emptyDescription": "The Church administrators haven't created its Ministries yet.",
         "emptyDescriptionManage": "Create the Ministries your Church serves in, such as Music or Greeters.",

@@ -12,6 +12,7 @@ import {
     MINISTRY_COLORS,
     type Ministry,
     type MinistryColor,
+    type UpdateMinistryInput,
     ministrySchema,
 } from "./schemas";
 
@@ -73,11 +74,13 @@ export async function suggestedMinistryColor(context: ChurchContext): Promise<Mi
     return firstFreeColor(context.church.id, db);
 }
 
+const ministryNotFound = () => ApiError.notFound("Ministry not found", "MINISTRY_NOT_FOUND");
+
 /** A Ministry of this Church — another Church's, or a deleted one (ADR 0004), is "not found", like an unknown one. */
 export async function getMinistry(context: ChurchContext, id: string): Promise<Ministry> {
     authorize(context, "church:ministries");
     const row = await db.ministry.findFirst({ where: { id, churchId: context.church.id, ...notDeleted }, select: ministrySelect });
-    if (!row) throw ApiError.notFound("Ministry not found", "MINISTRY_NOT_FOUND");
+    if (!row) throw ministryNotFound();
     return toMinistry(row);
 }
 
@@ -112,4 +115,84 @@ export async function createMinistry(context: ChurchContext, input: CreateMinist
     }
     await emitEvent({ churchId: church.id, type: "ministry.created", data: ministry });
     return ministry;
+}
+
+/**
+ * Changes only the fields sent, under the same name rule as creation. `expectedUpdatedAt` (from If-Match) makes it fail
+ * with 412 when someone else changed the Ministry meanwhile.
+ */
+export async function updateMinistry(
+    context: ChurchContext,
+    id: string,
+    input: UpdateMinistryInput,
+    expectedUpdatedAt?: Date,
+): Promise<Ministry> {
+    authorize(context, "church:manage-ministries");
+    const { actor, church } = context;
+    const current = await getMinistry(context, id);
+    // Only what actually changes is written, audited and announced (a whole GET body sent back changes nothing)
+    const changed = Object.fromEntries(
+        Object.entries(input).filter(([field, value]) => value !== undefined && value !== current[field as keyof Ministry]),
+    ) as UpdateMinistryInput;
+    if (Object.keys(changed).length === 0) {
+        if (expectedUpdatedAt && expectedUpdatedAt.getTime() !== current.updatedAt.getTime()) throw ApiError.preconditionFailed();
+        return current;
+    }
+
+    try {
+        await db.$transaction(async (tx) => {
+            const { count } = await tx.ministry.updateMany({
+                where: { id, churchId: church.id, ...notDeleted, ...(expectedUpdatedAt && { updatedAt: expectedUpdatedAt }) },
+                data: { ...changed, ...(changed.name !== undefined && { nameKey: nameKeyOf(changed.name) }) },
+            });
+            if (!count) throw ApiError.preconditionFailed();
+            await audit(
+                {
+                    action: "ministry.update",
+                    userId: actor.userId,
+                    entity: "ministry",
+                    entityId: id,
+                    churchId: church.id,
+                    metadata: changed,
+                },
+                tx,
+            );
+        });
+    } catch (error) {
+        if (isNameTaken(error)) throw nameTaken();
+        throw error;
+    }
+    const ministry = await getMinistry(context, id);
+    await emitEvent({ churchId: church.id, type: "ministry.updated", data: ministry });
+    return ministry;
+}
+
+/**
+ * Deletes a Ministry. Logical (ADR 0004): it is not found for anyone afterwards and its name is free again, while its
+ * row stays for history and audit.
+ */
+export async function deleteMinistry(context: ChurchContext, id: string): Promise<void> {
+    authorize(context, "church:manage-ministries");
+    const { actor, church } = context;
+    const ministry = await getMinistry(context, id);
+    await db.$transaction(async (tx) => {
+        const { count } = await tx.ministry.updateMany({
+            where: { id, churchId: church.id, ...notDeleted },
+            data: { deletedAt: new Date() },
+        });
+        // Deleted meanwhile by someone else
+        if (!count) throw ministryNotFound();
+        await audit(
+            {
+                action: "ministry.delete",
+                userId: actor.userId,
+                entity: "ministry",
+                entityId: id,
+                churchId: church.id,
+                metadata: { name: ministry.name },
+            },
+            tx,
+        );
+    });
+    await emitEvent({ churchId: church.id, type: "ministry.deleted", data: ministry });
 }

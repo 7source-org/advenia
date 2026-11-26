@@ -5,12 +5,20 @@ import { resolveChurchContext } from "@/features/churches/service";
 import { listWebhookDeliveriesQuery } from "@/features/webhooks/schemas";
 import { createWebhookEndpoint, listWebhookDeliveries } from "@/features/webhooks/service";
 import { createChurchRow, instanceAdministrator, linkLogin, regularLogin } from "@/test/db/factories";
-import { type CreateMinistryFormValues, MINISTRY_COLORS, createMinistrySchema, listMinistriesQuery } from "./schemas";
-import { createMinistry, getMinistry, listMinistries, suggestedMinistryColor } from "./service";
+import {
+    type CreateMinistryFormValues,
+    MINISTRY_COLORS,
+    type UpdateMinistryFormValues,
+    createMinistrySchema,
+    listMinistriesQuery,
+    updateMinistrySchema,
+} from "./schemas";
+import { createMinistry, deleteMinistry, getMinistry, listMinistries, suggestedMinistryColor, updateMinistry } from "./service";
 
 // The service receives validated input: parse it as the action and the route do (messages don't matter here)
 const noTranslation = ((key: string) => key) as never;
 const input = (values: CreateMinistryFormValues) => createMinistrySchema(noTranslation).parse(values);
+const changes = (values: UpdateMinistryFormValues) => updateMinistrySchema(noTranslation).parse(values);
 
 /** A Church with one Church administrator, and the administrator's Church context. */
 async function administeredChurch(name = "Central") {
@@ -156,5 +164,144 @@ describe("Ministries of a Church", () => {
                 }),
             },
         ]);
+    });
+});
+
+describe("Editing a Ministry", () => {
+    it("renames it and changes its description, icon and colour, keeping what wasn't sent", async () => {
+        const { context } = await administeredChurch();
+        const music = await createMinistry(context, input({ name: "Music", description: "Sabbath worship", color: "violet" }));
+
+        const renamed = await updateMinistry(context, music.id, changes({ name: "  Praise ", icon: "guitar" }));
+
+        expect(renamed).toMatchObject({ id: music.id, name: "Praise", description: "Sabbath worship", icon: "guitar", color: "violet" });
+        expect(await getMinistry(context, music.id)).toEqual(renamed);
+        expect(await updateMinistry(context, music.id, changes({ description: " ", color: "rose" }))).toMatchObject({
+            name: "Praise",
+            description: null,
+            color: "rose",
+        });
+    });
+
+    it("keeps the name unique in the Church, ignoring case and surrounding spaces, though it may change its own case", async () => {
+        const { context } = await administeredChurch();
+        await createMinistry(context, input({ name: "Music" }));
+        const sound = await createMinistry(context, input({ name: "Sound" }));
+
+        await expect(updateMinistry(context, sound.id, changes({ name: " MUSIC " }))).rejects.toMatchObject({
+            status: 409,
+            code: "MINISTRY_NAME_TAKEN",
+        });
+        expect(await updateMinistry(context, sound.id, changes({ name: "SOUND" }))).toMatchObject({ name: "SOUND" });
+    });
+
+    it("fails with 412 when someone else changed it meanwhile, and succeeds with the version just read", async () => {
+        const { context } = await administeredChurch();
+        const music = await createMinistry(context, input({ name: "Music" }));
+        const praise = await updateMinistry(context, music.id, changes({ name: "Praise" }), music.updatedAt);
+
+        await expect(updateMinistry(context, music.id, changes({ color: "rose" }), music.updatedAt)).rejects.toMatchObject({
+            status: 412,
+            code: "STALE_RESOURCE",
+        });
+        // Even sending back what it already has, a stale version is refused
+        await expect(updateMinistry(context, music.id, changes({ name: "Praise" }), music.updatedAt)).rejects.toMatchObject({
+            status: 412,
+        });
+        expect(await updateMinistry(context, music.id, changes({ color: "rose" }), praise.updatedAt)).toMatchObject({
+            name: "Praise",
+            color: "rose",
+        });
+    });
+});
+
+describe("Deleting a Ministry", () => {
+    it("makes it not found for everyone, the Instance administrator included, and frees its name", async () => {
+        const { church, context } = await administeredChurch();
+        const music = await createMinistry(context, input({ name: "Music" }));
+        const sound = await createMinistry(context, input({ name: "Sound" }));
+        const instance = await resolveChurchContext((await instanceAdministrator()).actor, { id: church.id });
+
+        await deleteMinistry(context, music.id);
+
+        expect(await names(context)).toEqual(["Sound"]);
+        expect(await names(instance)).toEqual(["Sound"]);
+        for (const reader of [context, instance]) {
+            await expect(getMinistry(reader, music.id)).rejects.toMatchObject({ status: 404, code: "MINISTRY_NOT_FOUND" });
+        }
+        await expect(updateMinistry(context, music.id, changes({ color: "rose" }))).rejects.toMatchObject({ status: 404 });
+        await expect(deleteMinistry(context, music.id)).rejects.toMatchObject({ status: 404, code: "MINISTRY_NOT_FOUND" });
+        // Its name is free again, for a new Ministry or a rename
+        const again = await createMinistry(context, input({ name: "music" }));
+        expect(again.id).not.toBe(music.id);
+        await deleteMinistry(context, again.id);
+        expect(await updateMinistry(context, sound.id, changes({ name: "Music" }))).toMatchObject({ name: "Music" });
+    });
+});
+
+describe("Editing and deleting Ministries", () => {
+    it("are only for the Church's administrators: a plain Link and the read-only Instance administrator get 403", async () => {
+        const { church, context } = await administeredChurch();
+        const music = await createMinistry(context, input({ name: "Music" }));
+        const member = await regularLogin();
+        await linkLogin(member.login, church);
+        const instance = await instanceAdministrator();
+
+        for (const actor of [member.actor, instance.actor]) {
+            const outsider = await resolveChurchContext(actor, { id: church.id });
+            await expect(updateMinistry(outsider, music.id, changes({ name: "Praise" }))).rejects.toMatchObject({
+                status: 403,
+                code: "FORBIDDEN",
+            });
+            await expect(deleteMinistry(outsider, music.id)).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+        }
+        expect(await getMinistry(context, music.id)).toEqual(music);
+
+        // Once named the Church's administrator, the Instance administrator may
+        await linkLogin(instance.login, church, { churchAdministrator: true });
+        const named = await resolveChurchContext(instance.actor, { id: church.id });
+        expect(await updateMinistry(named, music.id, changes({ name: "Praise" }))).toMatchObject({ name: "Praise" });
+        await expect(deleteMinistry(named, music.id)).resolves.toBeUndefined();
+    });
+
+    it("can't reach another Church's Ministry", async () => {
+        const central = await administeredChurch("Central");
+        const vilaNova = await administeredChurch("Vila Nova");
+        const music = await createMinistry(central.context, input({ name: "Music" }));
+
+        await expect(updateMinistry(vilaNova.context, music.id, changes({ name: "Praise" }))).rejects.toMatchObject({ status: 404 });
+        await expect(deleteMinistry(vilaNova.context, music.id)).rejects.toMatchObject({ status: 404 });
+        expect(await getMinistry(central.context, music.id)).toEqual(music);
+    });
+
+    it("record the changed fields and the deletion in the Church's audit log and send `ministry.updated` and `ministry.deleted`", async () => {
+        const { context } = await administeredChurch();
+        const endpoint = await createWebhookEndpoint(context, {
+            url: "https://hooks.example.com/advenia",
+            description: null,
+            events: ["ministry.updated", "ministry.deleted"],
+        });
+        const music = await createMinistry(context, input({ name: "Music", color: "violet" }));
+
+        // The colour sent is the one it has: only the name changed
+        const praise = await updateMinistry(context, music.id, changes({ name: "Praise", color: "violet" }));
+        // Nothing changes: nothing recorded nor sent
+        await updateMinistry(context, music.id, changes({ name: "Praise" }));
+        await deleteMinistry(context, music.id);
+
+        const { data: entries } = await listChurchAuditLogs(context, listAuditLogsQuery.parse({ entityId: music.id }));
+        expect(entries.map(({ action, metadata }) => ({ action, metadata }))).toEqual([
+            { action: "ministry.delete", metadata: { name: "Praise" } },
+            { action: "ministry.update", metadata: { name: "Praise" } },
+            { action: "ministry.create", metadata: expect.anything() },
+        ]);
+        const { data: deliveries } = await listWebhookDeliveries(context, endpoint.id, listWebhookDeliveriesQuery.parse({}));
+        const data = { ...praise, createdAt: praise.createdAt.toISOString(), updatedAt: praise.updatedAt.toISOString() };
+        expect(deliveries.map(({ eventType, payload }) => ({ eventType, data: (payload as { data: unknown }).data })).toReversed()).toEqual(
+            [
+                { eventType: "ministry.updated", data },
+                { eventType: "ministry.deleted", data },
+            ],
+        );
     });
 });

@@ -82,6 +82,64 @@ test("a Church administrator creates Ministries, listed as cards in alphabetical
     await administrator.context.close();
 });
 
+test("a Church administrator edits a Ministry, is told when someone changed it meanwhile, and deletes it", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const { church, administrator } = await newChurch(request, browser, baseURL!);
+    const api = administrator.context.request;
+    const base = `/api/v1/churches/${church.id}/ministries`;
+    const music = await (await api.post(base, { data: { name: "Music", color: "violet" } })).json();
+    await api.post(base, { data: { name: "Sound" } });
+    const page = await administrator.context.newPage();
+    await page.goto(`/${church.slug}/ministries`);
+    const list = page.getByRole("list", { name: "Ministries of the Church" });
+    const dialog = page.getByRole("dialog");
+
+    await page.getByRole("button", { name: "Actions for Music" }).click();
+    await page.getByRole("menuitem", { name: "Edit" }).click();
+    await expect(dialog.getByLabel("Name")).toHaveValue("Music");
+    await expect(dialog.getByRole("radio", { name: "Violet" })).toBeChecked();
+    // Same name rule as creation
+    await dialog.getByLabel("Name").fill(" sound ");
+    await dialog.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByText("Another Ministry of this Church already has this name, choose another")).toBeVisible();
+    await dialog.getByLabel("Name").fill("Praise");
+    await dialog.getByLabel("Description (optional)").fill("Sabbath worship");
+    await dialog.getByRole("radio", { name: "Guitar" }).check();
+    await dialog.getByRole("radio", { name: "Rose" }).check();
+    await dialog.getByRole("button", { name: "Save changes" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(list.getByRole("heading")).toHaveText(["Praise", "Sound"]);
+    await expect(list.getByText("Sabbath worship")).toBeVisible();
+    expect(await (await api.get(`${base}/${music.id}`)).json()).toMatchObject({ name: "Praise", icon: "guitar", color: "rose" });
+
+    // Someone else changes it while the dialog is open: saving is refused, nothing is overwritten
+    await page.getByRole("button", { name: "Actions for Praise" }).click();
+    await page.getByRole("menuitem", { name: "Edit" }).click();
+    expect((await api.patch(`${base}/${music.id}`, { data: { description: "Changed elsewhere" } })).status()).toBe(200);
+    await dialog.getByLabel("Name").fill("Worship");
+    await dialog.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByText("This was changed by someone else. Reload the page and try again.")).toBeVisible();
+    expect(await (await api.get(`${base}/${music.id}`)).json()).toMatchObject({ name: "Praise", description: "Changed elsewhere" });
+    await page.keyboard.press("Escape");
+
+    await page.reload();
+    await page.getByRole("button", { name: "Actions for Praise" }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    const confirm = page.getByRole("alertdialog");
+    await expect(confirm.getByText("It disappears for everyone in the Church and can't be undone from the screen.")).toBeVisible();
+    await confirm.getByRole("button", { name: "Delete Ministry" }).click();
+    await expect(confirm).toBeHidden();
+    await expect(list.getByRole("heading")).toHaveText(["Sound"]);
+    // Gone for everyone, and its name is free again
+    expect((await api.get(`${base}/${music.id}`)).status()).toBe(404);
+    expect((await request.get(`${base}/${music.id}`)).status()).toBe(404);
+    expect((await api.post(base, { data: { name: "Praise" } })).status()).toBe(201);
+    await administrator.context.close();
+});
+
 test("a plain Link sees the Ministries without creating them; the Instance administrator sees them read-only", async ({
     page,
     request,
@@ -99,12 +157,14 @@ test("a plain Link sees the Ministries without creating them; the Instance admin
     await memberPage.getByRole("link", { name: "Ministries" }).click();
     await expect(memberPage.getByRole("heading", { name: "Music" })).toBeVisible();
     await expect(memberPage.getByRole("button", { name: "New Ministry" })).toHaveCount(0);
+    await expect(memberPage.getByRole("button", { name: "Actions for Music" })).toHaveCount(0);
 
     // The shared admin is the Instance administrator, not this Church's administrator
     await page.goto(`/${church.slug}/ministries`);
     await expect(page.getByRole("complementary", { name: "Read-only view" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Music" })).toBeVisible();
     await expect(page.getByRole("button", { name: "New Ministry" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Actions for Music" })).toHaveCount(0);
 
     // Someone not linked to the Church doesn't find it
     const stranger = await newUserContext(browser, baseURL!);
@@ -161,7 +221,56 @@ test.describe("Ministries API", () => {
         await Promise.all([api.dispose(), administrator.context.close()]);
     });
 
-    test("answers 401 without credentials, 404 to a login not linked and 403 to a Link creating", async ({
+    test("updates (If-Match) and deletes a Ministry with an API key", async ({ request, browser, baseURL, playwright }) => {
+        const { church, administrator } = await newChurch(request, browser, baseURL!);
+        const page = await administrator.context.newPage();
+        await page.goto("/api-keys");
+        await page.getByRole("button", { name: "New API key" }).click();
+        await page.getByLabel("Name").fill("Ministries sync");
+        await page.getByRole("button", { name: "Create key" }).click();
+        const key = await page.getByLabel("Key", { exact: true }).inputValue();
+        const api = await playwright.request.newContext({
+            baseURL,
+            storageState: { cookies: [], origins: [] },
+            extraHTTPHeaders: { "x-api-key": key },
+        });
+        const base = `/api/v1/churches/${church.id}/ministries`;
+        const created = await api.post(base, { data: { name: "Music", description: "Sabbath worship", color: "violet" } });
+        const music = await created.json();
+        await api.post(base, { data: { name: "Sound" } });
+
+        // Only the fields sent change; null clears the description
+        const updated = await api.patch(`${base}/${music.id}`, {
+            data: { name: " Praise ", description: null },
+            headers: { "If-Match": created.headers().etag! },
+        });
+        expect(updated.status()).toBe(200);
+        expect(await updated.json()).toMatchObject({ name: "Praise", description: null, icon: "users", color: "violet" });
+        expect(updated.headers().etag).not.toBe(created.headers().etag);
+        // A stale If-Match changes nothing
+        const stale = await api.patch(`${base}/${music.id}`, { data: { color: "rose" }, headers: { "If-Match": created.headers().etag! } });
+        expect(stale.status()).toBe(412);
+        expect((await stale.json()).error.code).toBe("STALE_RESOURCE");
+        const taken = await api.patch(`${base}/${music.id}`, { data: { name: "SOUND" } });
+        expect(taken.status()).toBe(409);
+        expect((await taken.json()).error.code).toBe("MINISTRY_NAME_TAKEN");
+        expect((await api.patch(`${base}/${music.id}`, { data: { name: " " } })).status()).toBe(400);
+        expect((await api.patch(`${base}/${music.id}`, { data: { color: "not-a-color" } })).status()).toBe(400);
+        expect((await api.get(`${base}/${music.id}`)).headers().etag).toBe(updated.headers().etag);
+
+        expect((await api.delete(`${base}/${music.id}`)).status()).toBe(204);
+        const gone = await api.get(`${base}/${music.id}`);
+        expect(gone.status()).toBe(404);
+        expect((await gone.json()).error.code).toBe("MINISTRY_NOT_FOUND");
+        expect((await api.patch(`${base}/${music.id}`, { data: { name: "Music" } })).status()).toBe(404);
+        expect((await api.delete(`${base}/${music.id}`)).status()).toBe(404);
+        expect((await (await api.get(base)).json()).data.map((m: { name: string }) => m.name)).toEqual(["Sound"]);
+        // Its name is free again
+        expect((await api.post(base, { data: { name: "Praise" } })).status()).toBe(201);
+        await Promise.all([api.dispose(), administrator.context.close()]);
+    });
+
+    test("answers 401 without credentials, 404 to a login not linked and 403 to a Link creating, editing or deleting", async ({
         request,
         browser,
         baseURL,
@@ -187,6 +296,13 @@ test.describe("Ministries API", () => {
         // The Instance administrator reads it, but doesn't create in a Church they don't run
         expect((await request.get(`${base}/${music.id}`)).status()).toBe(200);
         expect((await request.post(base, { data: { name: "Sound" } })).status()).toBe(403);
+        // Nor do they, or a Link, edit or delete it
+        for (const caller of [member.context.request, request]) {
+            expect((await caller.patch(`${base}/${music.id}`, { data: { name: "Praise" } })).status()).toBe(403);
+            expect((await caller.delete(`${base}/${music.id}`)).status()).toBe(403);
+        }
+        expect((await stranger.context.request.delete(`${base}/${music.id}`)).status()).toBe(404);
+        expect((await anonymous.patch(`${base}/${music.id}`, { data: { name: "Praise" } })).status()).toBe(401);
         await Promise.all([anonymous.dispose(), administrator.context.close(), stranger.context.close(), member.context.close()]);
     });
 });

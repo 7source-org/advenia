@@ -91,25 +91,48 @@ export const listMinistriesQuery = paginationQuery.extend({
 
 export type ListMinistriesQuery = z.infer<typeof listMinistriesQuery>;
 
-export const createMinistrySchema = (t: ValidationT) =>
-    z.object({
-        name: z
-            .string()
-            .trim()
-            .min(1, t("ministryNameRequired"))
-            .max(MINISTRY_NAME_MAX_LENGTH, t("maxLength", { max: MINISTRY_NAME_MAX_LENGTH })),
-        description: z
-            .string()
-            .trim()
-            .max(MINISTRY_DESCRIPTION_MAX_LENGTH, t("maxLength", { max: MINISTRY_DESCRIPTION_MAX_LENGTH }))
-            .nullish()
-            .transform((value) => value || null),
+const ministryFields = (t: ValidationT) => ({
+    name: z
+        .string()
+        .trim()
+        .min(1, t("ministryNameRequired"))
+        .max(MINISTRY_NAME_MAX_LENGTH, t("maxLength", { max: MINISTRY_NAME_MAX_LENGTH })),
+    /** Blank means none */
+    description: z
+        .string()
+        .trim()
+        .max(MINISTRY_DESCRIPTION_MAX_LENGTH, t("maxLength", { max: MINISTRY_DESCRIPTION_MAX_LENGTH }))
+        .nullable(),
+    icon: z.enum(MINISTRY_ICONS, t("ministryIconInvalid")),
+    color: z.enum(MINISTRY_COLORS, t("ministryColorInvalid")),
+});
+
+export const createMinistrySchema = (t: ValidationT) => {
+    const fields = ministryFields(t);
+    return z.object({
+        name: fields.name,
+        description: fields.description.optional().transform((value) => value || null),
         /** Default: `users` */
-        icon: z.enum(MINISTRY_ICONS, t("ministryIconInvalid")).default(DEFAULT_MINISTRY_ICON),
+        icon: fields.icon.default(DEFAULT_MINISTRY_ICON),
         /** Default: the first colour, in palette order, no other Ministry of the Church uses (the first one when all are) */
-        color: z.enum(MINISTRY_COLORS, t("ministryColorInvalid")).optional(),
+        color: fields.color.optional(),
     });
+};
 
 export type CreateMinistryInput = z.infer<ReturnType<typeof createMinistrySchema>>;
 /** Before parsing (what a form holds / a client sends) */
 export type CreateMinistryFormValues = z.input<ReturnType<typeof createMinistrySchema>>;
+
+/** Only the fields sent change; `description: null` (or blank) clears it. */
+export const updateMinistrySchema = (t: ValidationT) => {
+    const fields = ministryFields(t);
+    return z.object({
+        name: fields.name.optional(),
+        description: fields.description.optional().transform((value) => (value === undefined ? undefined : value || null)),
+        icon: fields.icon.optional(),
+        color: fields.color.optional(),
+    });
+};
+
+export type UpdateMinistryInput = z.infer<ReturnType<typeof updateMinistrySchema>>;
+export type UpdateMinistryFormValues = z.input<ReturnType<typeof updateMinistrySchema>>;

@@ -419,7 +419,9 @@
                 "user_deactivated": "se desactivó el acceso de alguien a la iglesia"
             },
             "ministry": {
-                "created": "se creó un ministerio"
+                "created": "se creó un ministerio",
+                "updated": "cambió el nombre, la descripción, el ícono o el color de un ministerio",
+                "deleted": "se eliminó un ministerio"
             }
         }
     },
@@ -600,6 +602,18 @@
         "create": "Crear ministerio",
         "creating": "Creando…",
         "created": "Ministerio {name} creado",
+        "actionsFor": "Acciones de {name}",
+        "edit": "Editar",
+        "editTitle": "Editar ministerio",
+        "editDescription": "Los cambios se muestran para todos en la iglesia.",
+        "save": "Guardar cambios",
+        "saving": "Guardando…",
+        "updated": "Ministerio {name} actualizado",
+        "delete": "Eliminar",
+        "deleteTitle": "¿Eliminar el ministerio {name}?",
+        "deleteDescription": "Desaparece para todos en la iglesia y no se puede deshacer desde la pantalla. Su nombre queda libre para otro ministerio.",
+        "deleteConfirm": "Eliminar ministerio",
+        "deleted": "Ministerio {name} eliminado",
         "emptyTitle": "Todavía no hay ministerios",
         "emptyDescription": "Los administradores de la iglesia todavía no crearon sus ministerios.",
         "emptyDescriptionManage": "Crea los ministerios en los que sirve tu iglesia, como Música o Recepción.",
