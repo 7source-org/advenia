@@ -18,7 +18,7 @@ const common = { 401: error("Missing or invalid credentials"), 429: error("Rate 
 const notFound = (what: string) =>
     error(`CHURCH_NOT_FOUND: the Church is out of the caller's reach (no active Link in it, unless an Instance administrator); ${what}`);
 
-const DOCS = `A Ministry is one of the Church's organized areas of service: every Schedule belongs to one. Everyone with an
+const DOCS = `A Ministry is a group of people in a Church who serve in its Services, such as sound or reception. Everyone with an
 active Link in the Church (and an Instance administrator) sees them; only its Church administrators create them.
 
 - \`icon\`: one of ${MINISTRY_ICONS.map((icon) => `\`${icon}\``).join(", ")} ([lucide](https://lucide.dev) names).

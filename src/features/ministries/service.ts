@@ -37,8 +37,8 @@ const toMinistry = (row: MinistryRow): Ministry => ({
     color: ministrySchema.shape.color.parse(row.color),
 });
 
-/** Names are compared trimmed and lower-cased. */
-const nameKeyOf = (name: string) => name.trim().toLowerCase();
+/** Names (already trimmed by the contract) are compared lower-cased. */
+const nameKeyOf = (name: string) => name.toLowerCase();
 
 /** The Church's Ministries in alphabetical order (case-insensitive), optionally only those whose name matches `search`. */
 export async function listMinistries(context: ChurchContext, query: ListMinistriesQuery): Promise<Paginated<Ministry>> {
@@ -89,9 +89,8 @@ export async function createMinistry(context: ChurchContext, input: CreateMinist
     try {
         ministry = await db.$transaction(async (tx) => {
             const color = input.color ?? (await firstFreeColor(church.id, tx));
-            const name = input.name.trim();
             const row = await tx.ministry.create({
-                data: { ...input, name, nameKey: nameKeyOf(name), color, churchId: church.id },
+                data: { ...input, nameKey: nameKeyOf(input.name), color, churchId: church.id },
                 select: ministrySelect,
             });
             await audit(

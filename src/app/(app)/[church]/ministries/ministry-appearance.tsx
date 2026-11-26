@@ -78,10 +78,10 @@ export const MINISTRY_COLOR_CLASSES: Record<MinistryColor, string> = {
 };
 
 /** The Ministry's icon on its coloured tile (decorative: the name next to it says which Ministry it is). */
-export function MinistryTile({ icon, color, className }: { icon: MinistryIcon; color: MinistryColor; className?: string }) {
+export function MinistryTile({ icon, color }: { icon: MinistryIcon; color: MinistryColor }) {
     const Icon = MINISTRY_ICON_COMPONENTS[icon];
     return (
-        <span className={cn("grid size-12 shrink-0 place-items-center rounded-[1rem]", MINISTRY_COLOR_CLASSES[color], className)}>
+        <span className={cn("grid size-12 shrink-0 place-items-center rounded-[1rem]", MINISTRY_COLOR_CLASSES[color])}>
             <Icon aria-hidden className="size-6" />
         </span>
     );

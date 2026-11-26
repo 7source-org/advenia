@@ -52,7 +52,7 @@ export default async function MinistriesPage({ params, searchParams }: Ministrie
                     <h1 className="type-title">{t("title")}</h1>
                     <p className="max-w-prose text-muted-foreground">{t("description", { name: church.name })}</p>
                 </div>
-                {suggestedColor && (
+                {canManage && suggestedColor && (
                     <CreateMinistryDialog
                         churchId={church.id}
                         suggestedColor={suggestedColor}

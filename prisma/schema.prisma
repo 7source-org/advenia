@@ -119,7 +119,7 @@ model Link {
 
 // ── Ministries (src/features/ministries) ─────────────────────────────────────
 
-/// A Church's organized area of service (GLOSSARY.md): every Schedule belongs to one.
+/// A group of people in a Church who serve in its Services, such as sound or reception (GLOSSARY.md).
 model Ministry {
   id          String    @id @default(uuid(7))
   churchId    String
