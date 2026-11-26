@@ -9,6 +9,7 @@
     --font-heading: var(--font-sans);
     --font-sans: var(--font-sans);
     --color-sidebar-ring: var(--sidebar-ring);
+    --color-sidebar-hover: var(--sidebar-hover);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
     --color-sidebar-accent: var(--sidebar-accent);
@@ -37,23 +38,23 @@
     --color-card: var(--card);
     --color-foreground: var(--foreground);
     --color-background: var(--background);
-    /* The design system's radii: sm, control (lg, the base --radius), card (xl), xl (2xl) */
-    --radius-sm: 8px;
-    --radius-md: calc(var(--radius) * 0.8);
+    /* The design system's radii (theme.css): sm and md small, lg the control, xl the card, beyond that its largest */
+    --radius-sm: var(--radius-small);
+    --radius-md: var(--radius-small);
     --radius-lg: var(--radius);
-    --radius-xl: 22px;
-    --radius-2xl: 28px;
-    --radius-3xl: 28px;
-    --radius-4xl: 28px;
+    --radius-xl: var(--radius-card);
+    --radius-2xl: var(--radius-large);
+    --radius-3xl: var(--radius-large);
+    --radius-4xl: var(--radius-large);
 }
 
-/* The design system's type scale (tokens.css .t-*): a page's title is `type-title` */
+/* The design system's type scale (tokens.css .t-*, values in theme.css): a page's title is `type-title` */
 @utility type-title {
     font-family: var(--font-heading);
-    font-size: 30px;
-    line-height: 36px;
+    font-size: var(--type-title-size);
+    line-height: var(--type-title-line);
     font-weight: 600;
-    letter-spacing: -0.01em;
+    letter-spacing: var(--type-title-tracking);
 }
 
 @layer base {
@@ -61,7 +62,10 @@
         @apply border-border outline-ring/50;
     }
     body {
-        @apply bg-background text-foreground;
+        @apply bg-background text-foreground antialiased;
+        /* .t-body: components that set their own size (text-sm…) keep it */
+        font-size: var(--type-body-size);
+        line-height: var(--type-body-line);
     }
     html {
         @apply font-sans;

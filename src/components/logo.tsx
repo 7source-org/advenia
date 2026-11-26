@@ -1,14 +1,10 @@
 import { cn } from "@/lib/utils";
-import { horizontalMark, smallSymbolMark } from "./brand-marks";
+import { horizontalMark, mediumSymbolMark } from "./brand-marks";
 
 /** What the marks read — their accessible name too (WCAG 2.5.3: the name matches what is seen). A brand: not translated. */
 const BRAND = "Advenia";
 
-type LogoProps = {
-    /** Only the symbol, without the name (favicons, small spaces) */
-    iconOnly?: boolean;
-    className?: string;
-};
+type LogoProps = { className?: string };
 
 type Mark = { viewBox: string; paths: readonly string[] };
 
@@ -31,13 +27,13 @@ function BrandMark({ mark, className }: { mark: Mark; className: string }) {
 
 /**
  * The Advenia logo (design system, logos.md): the horizontal logo — at 32 px high it keeps its 120 px minimum width —
- * and, in a collapsed sidebar or with `iconOnly`, the symbol framed for small sizes.
+ * and, in a collapsed sidebar, the symbol framed for its 32 px.
  */
-export function Logo({ iconOnly = false, className }: LogoProps) {
+export function Logo({ className }: LogoProps) {
     return (
         <span role="img" aria-label={BRAND} className={cn("flex items-center", className)}>
-            {!iconOnly && <BrandMark mark={horizontalMark} className="h-8 w-auto group-data-[collapsible=icon]:hidden" />}
-            <BrandMark mark={smallSymbolMark} className={cn("size-8", !iconOnly && "hidden group-data-[collapsible=icon]:block")} />
+            <BrandMark mark={horizontalMark} className="h-8 w-auto group-data-[collapsible=icon]:hidden" />
+            <BrandMark mark={mediumSymbolMark} className="hidden size-8 group-data-[collapsible=icon]:block" />
         </span>
     );
 }

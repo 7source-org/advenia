@@ -48,6 +48,8 @@ export function AppSidebar({ user }: AppSidebarProps) {
                                 .map((item) => (
                                     <SidebarMenuItem key={item.href}>
                                         <SidebarMenuButton
+                                            // The design system tells hovering (nav-hover-bg) from the current page (nav-active-bg)
+                                            className="hover:bg-sidebar-hover hover:text-sidebar-foreground data-active:hover:bg-sidebar-accent data-active:hover:text-sidebar-accent-foreground"
                                             isActive={isActive(item.href)}
                                             tooltip={t(item.titleKey)}
                                             render={<Link href={item.href} />}>

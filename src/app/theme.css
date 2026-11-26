@@ -29,10 +29,19 @@
     --inverse-foreground: #ffffff; /* ink-inverse */
     --logo: #2457d6; /* nav-logo: royal on light backgrounds */
     --radius: 14px; /* radius-control */
+    --radius-small: 8px; /* radius-sm */
+    --radius-card: 22px; /* radius-card */
+    --radius-large: 28px; /* radius-xl */
+    --type-title-size: 30px; /* .t-title */
+    --type-title-line: 36px;
+    --type-title-tracking: -0.01em;
+    --type-body-size: 16px; /* .t-body */
+    --type-body-line: 24px;
     --sidebar: #ffffff; /* nav-bg */
     --sidebar-foreground: #14254d; /* nav-ink */
     --sidebar-primary: #2457d6; /* primary */
     --sidebar-primary-foreground: #ffffff; /* on-primary */
+    --sidebar-hover: #f3f6fd; /* nav-hover-bg */
     --sidebar-accent: #dce6fb; /* nav-active-bg */
     --sidebar-accent-foreground: #1a3f9e; /* nav-active-ink */
     --sidebar-border: #e1e7f3; /* nav-border */
@@ -66,6 +75,7 @@
     --sidebar-foreground: #e3eafa; /* nav-ink */
     --sidebar-primary: #6f95f5; /* primary */
     --sidebar-primary-foreground: #0e1a36; /* on-primary */
+    --sidebar-hover: #132247; /* nav-hover-bg */
     --sidebar-accent: #22397a; /* nav-active-bg */
     --sidebar-accent-foreground: #ffffff; /* nav-active-ink */
     --sidebar-border: #1c2d5a; /* nav-border */
