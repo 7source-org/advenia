@@ -22,7 +22,10 @@
         "slugReserved": "Esta dirección está reservada por el sistema, elige otra",
         "countryRequired": "Elige el país",
         "timeZoneRequired": "Elige la zona horaria",
-        "languageRequired": "Elige el idioma"
+        "languageRequired": "Elige el idioma",
+        "ministryNameRequired": "Escribe el nombre del ministerio",
+        "ministryIconInvalid": "Elige uno de los íconos",
+        "ministryColorInvalid": "Elige uno de los colores"
     },
     "Errors": {
         "title": "Algo salió mal",
@@ -73,7 +76,9 @@
             "CHURCH_LOGIN_EXISTS": "Esta persona ya tiene acceso a esta iglesia",
             "CHURCH_LOGIN_INACTIVE": "Reactiva el acceso de esta persona antes de nombrarla administradora",
             "LAST_CHURCH_ADMINISTRATOR": "La iglesia necesita al menos un administrador activo: nombra a otro antes",
-            "CHURCH_NAME_MISMATCH": "El nombre escrito no es el de la iglesia: escríbelo exactamente para eliminarla"
+            "CHURCH_NAME_MISMATCH": "El nombre escrito no es el de la iglesia: escríbelo exactamente para eliminarla",
+            "MINISTRY_NAME_TAKEN": "Otro ministerio de esta iglesia ya tiene este nombre, elige otro",
+            "MINISTRY_NOT_FOUND": "Ministerio no encontrado"
         }
     },
     "SignIn": {
@@ -127,7 +132,8 @@
         "churchWebhooks": "Webhooks de la iglesia",
         "church": "Iglesia",
         "instance": "Instalación",
-        "personal": "Tu cuenta"
+        "personal": "Tu cuenta",
+        "churchMinistries": "Ministerios"
     },
     "UserMenu": {
         "label": "Menú del usuario",
@@ -411,6 +417,9 @@
                 "administrator_removed": "alguien dejó de administrar la iglesia",
                 "user_linked": "alguien obtuvo acceso a la iglesia",
                 "user_deactivated": "se desactivó el acceso de alguien a la iglesia"
+            },
+            "ministry": {
+                "created": "se creó un ministerio"
             }
         }
     },
@@ -576,5 +585,74 @@
         "readOnly": "Estás viendo {name} como administrador de la instalación: puedes verla, pero no administrarla.",
         "nameMyself": "Nombrarme administrador",
         "named": "Ahora eres uno de los administradores de esta iglesia"
+    },
+    "Ministries": {
+        "metaTitle": "Ministerios",
+        "title": "Ministerios",
+        "description": "Cómo {name} organiza su servicio. Cada escala pertenece a uno de estos ministerios.",
+        "new": "Nuevo ministerio",
+        "createFirst": "Crear el primer ministerio",
+        "newDescription": "Solo el nombre es obligatorio: el ícono y el color se pueden cambiar después.",
+        "name": "Nombre",
+        "descriptionLabel": "Descripción (opcional)",
+        "color": "Color",
+        "icon": "Ícono",
+        "create": "Crear ministerio",
+        "creating": "Creando…",
+        "created": "Ministerio {name} creado",
+        "emptyTitle": "Todavía no hay ministerios",
+        "emptyDescription": "Los administradores de la iglesia todavía no crearon sus ministerios.",
+        "emptyDescriptionManage": "Crea los ministerios en los que sirve tu iglesia, como Música o Recepción.",
+        "search": "Buscar ministerios",
+        "searchPlaceholder": "Nombre del ministerio",
+        "searchSubmit": "Buscar",
+        "noResults": "Ningún ministerio coincide con esta búsqueda.",
+        "listLabel": "Ministerios de la iglesia",
+        "pagination": "Páginas",
+        "previous": "Anterior",
+        "next": "Siguiente",
+        "colors": {
+            "red": "Rojo",
+            "orange": "Naranja",
+            "amber": "Ámbar",
+            "yellow": "Amarillo",
+            "lime": "Lima",
+            "green": "Verde",
+            "teal": "Verde azulado",
+            "cyan": "Cian",
+            "sky": "Celeste",
+            "blue": "Azul",
+            "indigo": "Índigo",
+            "violet": "Violeta",
+            "fuchsia": "Fucsia",
+            "rose": "Rosa",
+            "slate": "Pizarra"
+        },
+        "icons": {
+            "users": "Personas",
+            "audio-lines": "Sonido",
+            "music": "Música",
+            "door-open": "Puerta abierta",
+            "book-open": "Libro abierto",
+            "sparkles": "Destellos",
+            "graduation-cap": "Birrete",
+            "hand-helping": "Mano que ayuda",
+            "heart-handshake": "Apretón de manos con corazón",
+            "mic": "Micrófono",
+            "guitar": "Guitarra",
+            "video": "Videocámara",
+            "camera": "Cámara",
+            "megaphone": "Megáfono",
+            "baby": "Bebé",
+            "hand-heart": "Mano con corazón",
+            "heart": "Corazón",
+            "book-heart": "Libro con corazón",
+            "church": "Iglesia",
+            "globe": "Globo terráqueo",
+            "tent": "Carpa",
+            "stethoscope": "Estetoscopio",
+            "utensils": "Cubiertos",
+            "flower-2": "Flor"
+        }
     }
 }

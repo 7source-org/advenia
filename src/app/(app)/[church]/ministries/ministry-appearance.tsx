@@ -1,0 +1,88 @@
+import {
+    AudioLinesIcon,
+    BabyIcon,
+    BookHeartIcon,
+    BookOpenIcon,
+    CameraIcon,
+    ChurchIcon,
+    DoorOpenIcon,
+    Flower2Icon,
+    GlobeIcon,
+    GraduationCapIcon,
+    GuitarIcon,
+    HandHeartIcon,
+    HandHelpingIcon,
+    HeartHandshakeIcon,
+    HeartIcon,
+    type LucideIcon,
+    MegaphoneIcon,
+    MicIcon,
+    MusicIcon,
+    SparklesIcon,
+    StethoscopeIcon,
+    TentIcon,
+    UsersIcon,
+    UtensilsIcon,
+    VideoIcon,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+import type { MinistryColor, MinistryIcon } from "@/features/ministries/schemas";
+
+// How a Ministry looks: its icon (a curated lucide icon) on a tile in its colour (a pair of theme tokens). The design
+// system's MinistryCard tile (`adv-ministry__icon`), in the Ministry's colour.
+
+export const MINISTRY_ICON_COMPONENTS: Record<MinistryIcon, LucideIcon> = {
+    users: UsersIcon,
+    "audio-lines": AudioLinesIcon,
+    music: MusicIcon,
+    "door-open": DoorOpenIcon,
+    "book-open": BookOpenIcon,
+    sparkles: SparklesIcon,
+    "graduation-cap": GraduationCapIcon,
+    "hand-helping": HandHelpingIcon,
+    "heart-handshake": HeartHandshakeIcon,
+    mic: MicIcon,
+    guitar: GuitarIcon,
+    video: VideoIcon,
+    camera: CameraIcon,
+    megaphone: MegaphoneIcon,
+    baby: BabyIcon,
+    "hand-heart": HandHeartIcon,
+    heart: HeartIcon,
+    "book-heart": BookHeartIcon,
+    church: ChurchIcon,
+    globe: GlobeIcon,
+    tent: TentIcon,
+    stethoscope: StethoscopeIcon,
+    utensils: UtensilsIcon,
+    "flower-2": Flower2Icon,
+};
+
+/** Soft background + ink of each colour (theme tokens `ministry-<key>-soft` / `-ink`, light and dark). */
+export const MINISTRY_COLOR_CLASSES: Record<MinistryColor, string> = {
+    red: "bg-ministry-red-soft text-ministry-red-ink",
+    orange: "bg-ministry-orange-soft text-ministry-orange-ink",
+    amber: "bg-ministry-amber-soft text-ministry-amber-ink",
+    yellow: "bg-ministry-yellow-soft text-ministry-yellow-ink",
+    lime: "bg-ministry-lime-soft text-ministry-lime-ink",
+    green: "bg-ministry-green-soft text-ministry-green-ink",
+    teal: "bg-ministry-teal-soft text-ministry-teal-ink",
+    cyan: "bg-ministry-cyan-soft text-ministry-cyan-ink",
+    sky: "bg-ministry-sky-soft text-ministry-sky-ink",
+    blue: "bg-ministry-blue-soft text-ministry-blue-ink",
+    indigo: "bg-ministry-indigo-soft text-ministry-indigo-ink",
+    violet: "bg-ministry-violet-soft text-ministry-violet-ink",
+    fuchsia: "bg-ministry-fuchsia-soft text-ministry-fuchsia-ink",
+    rose: "bg-ministry-rose-soft text-ministry-rose-ink",
+    slate: "bg-ministry-slate-soft text-ministry-slate-ink",
+};
+
+/** The Ministry's icon on its coloured tile (decorative: the name next to it says which Ministry it is). */
+export function MinistryTile({ icon, color, className }: { icon: MinistryIcon; color: MinistryColor; className?: string }) {
+    const Icon = MINISTRY_ICON_COMPONENTS[icon];
+    return (
+        <span className={cn("grid size-12 shrink-0 place-items-center rounded-[1rem]", MINISTRY_COLOR_CLASSES[color], className)}>
+            <Icon aria-hidden className="size-6" />
+        </span>
+    );
+}

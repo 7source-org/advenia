@@ -48,6 +48,10 @@ const churchPermissions = {
     "church:audit": ["churchAdministrator", "instanceAdministrator"],
     /** Open the Church's settings: its administrators keep them; the Instance administrator reads them and changes the slug */
     "church:settings": ["churchAdministrator", "instanceAdministrator"],
+    /** See the Church's Ministries */
+    "church:ministries": ["churchAdministrator", "linked", "instanceAdministrator"],
+    /** Create, edit and delete the Church's Ministries (the Instance administrator only once named its administrator) */
+    "church:manage-ministries": ["churchAdministrator"],
 } satisfies Record<string, ChurchRole[]>;
 
 export type ChurchPermission = keyof typeof churchPermissions;

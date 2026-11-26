@@ -89,6 +89,7 @@ model Church {
   links           Link[]
   auditLogs       AuditLog[]
   webhooks        WebhookEndpoint[]
+  ministries      Ministry[]
 
   @@unique([slug], where: raw("\"deletedAt\" IS NULL"))
   @@index([name])
@@ -114,6 +115,32 @@ model Link {
   @@unique([userId, churchId])
   @@index([churchId])
   @@map("link")
+}
+
+// ── Ministries (src/features/ministries) ─────────────────────────────────────
+
+/// A Church's organized area of service (GLOSSARY.md): every Schedule belongs to one.
+model Ministry {
+  id          String    @id @default(uuid(7))
+  churchId    String
+  church      Church    @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  /// Trimmed, as shown
+  name        String
+  /// The name as compared (trimmed, lower-cased): unique per Church among Ministries not deleted
+  nameKey     String
+  description String?
+  /// One of the curated `lucide` icon keys (MINISTRY_ICONS, src/features/ministries/schemas.ts)
+  icon        String
+  /// One of the 15 palette keys (MINISTRY_COLORS), each a pair of theme tokens
+  color       String
+  /// Set when deleted (ADR 0004): gone for everyone, its name free again
+  deletedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([churchId, nameKey], where: raw("\"deletedAt\" IS NULL"))
+  @@index([churchId])
+  @@map("ministry")
 }
 
 // ── Uploads (src/features/uploads) ───────────────────────────────────────────

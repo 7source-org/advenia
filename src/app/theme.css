@@ -46,6 +46,37 @@
     --sidebar-accent-foreground: #1a3f9e; /* nav-active-ink */
     --sidebar-border: #e1e7f3; /* nav-border */
     --sidebar-ring: #2457d6; /* focus */
+    /* A Ministry's colour (src/features/ministries/schemas.ts MINISTRY_COLORS): soft tile + ink of its icon */
+    --ministry-red-soft: #fee2e2; /* ministry-red-soft */
+    --ministry-red-ink: #991b1b; /* ministry-red-ink */
+    --ministry-orange-soft: #ffedd5; /* ministry-orange-soft */
+    --ministry-orange-ink: #9a3412; /* ministry-orange-ink */
+    --ministry-amber-soft: #fef3c7; /* ministry-amber-soft */
+    --ministry-amber-ink: #92400e; /* ministry-amber-ink */
+    --ministry-yellow-soft: #fef9c3; /* ministry-yellow-soft */
+    --ministry-yellow-ink: #854d0e; /* ministry-yellow-ink */
+    --ministry-lime-soft: #ecfccb; /* ministry-lime-soft */
+    --ministry-lime-ink: #3f6212; /* ministry-lime-ink */
+    --ministry-green-soft: #dcfce7; /* ministry-green-soft */
+    --ministry-green-ink: #166534; /* ministry-green-ink */
+    --ministry-teal-soft: #ccfbf1; /* ministry-teal-soft */
+    --ministry-teal-ink: #115e59; /* ministry-teal-ink */
+    --ministry-cyan-soft: #cffafe; /* ministry-cyan-soft */
+    --ministry-cyan-ink: #155e75; /* ministry-cyan-ink */
+    --ministry-sky-soft: #e0f2fe; /* ministry-sky-soft */
+    --ministry-sky-ink: #075985; /* ministry-sky-ink */
+    --ministry-blue-soft: #dbeafe; /* ministry-blue-soft */
+    --ministry-blue-ink: #1e40af; /* ministry-blue-ink */
+    --ministry-indigo-soft: #e0e7ff; /* ministry-indigo-soft */
+    --ministry-indigo-ink: #3730a3; /* ministry-indigo-ink */
+    --ministry-violet-soft: #ede9fe; /* ministry-violet-soft */
+    --ministry-violet-ink: #5b21b6; /* ministry-violet-ink */
+    --ministry-fuchsia-soft: #fae8ff; /* ministry-fuchsia-soft */
+    --ministry-fuchsia-ink: #86198f; /* ministry-fuchsia-ink */
+    --ministry-rose-soft: #ffe4e6; /* ministry-rose-soft */
+    --ministry-rose-ink: #9f1239; /* ministry-rose-ink */
+    --ministry-slate-soft: #e2e8f0; /* ministry-slate-soft */
+    --ministry-slate-ink: #1e293b; /* ministry-slate-ink */
     color-scheme: light;
 }
 
@@ -80,5 +111,35 @@
     --sidebar-accent-foreground: #ffffff; /* nav-active-ink */
     --sidebar-border: #1c2d5a; /* nav-border */
     --sidebar-ring: #93b3ff; /* focus */
+    --ministry-red-soft: #7f1d1d; /* ministry-red-soft */
+    --ministry-red-ink: #fecaca; /* ministry-red-ink */
+    --ministry-orange-soft: #7c2d12; /* ministry-orange-soft */
+    --ministry-orange-ink: #fed7aa; /* ministry-orange-ink */
+    --ministry-amber-soft: #78350f; /* ministry-amber-soft */
+    --ministry-amber-ink: #fde68a; /* ministry-amber-ink */
+    --ministry-yellow-soft: #713f12; /* ministry-yellow-soft */
+    --ministry-yellow-ink: #fef08a; /* ministry-yellow-ink */
+    --ministry-lime-soft: #365314; /* ministry-lime-soft */
+    --ministry-lime-ink: #d9f99d; /* ministry-lime-ink */
+    --ministry-green-soft: #14532d; /* ministry-green-soft */
+    --ministry-green-ink: #bbf7d0; /* ministry-green-ink */
+    --ministry-teal-soft: #134e4a; /* ministry-teal-soft */
+    --ministry-teal-ink: #99f6e4; /* ministry-teal-ink */
+    --ministry-cyan-soft: #164e63; /* ministry-cyan-soft */
+    --ministry-cyan-ink: #a5f3fc; /* ministry-cyan-ink */
+    --ministry-sky-soft: #0c4a6e; /* ministry-sky-soft */
+    --ministry-sky-ink: #bae6fd; /* ministry-sky-ink */
+    --ministry-blue-soft: #1e3a8a; /* ministry-blue-soft */
+    --ministry-blue-ink: #bfdbfe; /* ministry-blue-ink */
+    --ministry-indigo-soft: #312e81; /* ministry-indigo-soft */
+    --ministry-indigo-ink: #c7d2fe; /* ministry-indigo-ink */
+    --ministry-violet-soft: #4c1d95; /* ministry-violet-soft */
+    --ministry-violet-ink: #ddd6fe; /* ministry-violet-ink */
+    --ministry-fuchsia-soft: #701a75; /* ministry-fuchsia-soft */
+    --ministry-fuchsia-ink: #f5d0fe; /* ministry-fuchsia-ink */
+    --ministry-rose-soft: #881337; /* ministry-rose-soft */
+    --ministry-rose-ink: #fecdd3; /* ministry-rose-ink */
+    --ministry-slate-soft: #0f172a; /* ministry-slate-soft */
+    --ministry-slate-ink: #e2e8f0; /* ministry-slate-ink */
     color-scheme: dark;
 }

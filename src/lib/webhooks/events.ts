@@ -11,6 +11,7 @@ export const WEBHOOK_EVENTS = {
     "church.administrator_removed": "A login stopped being a Church administrator (data: ChurchLogin)",
     "church.user_linked": "A login gained access to the Church: linked, invited or reactivated (data: ChurchLogin)",
     "church.user_deactivated": "A login's access to the Church was deactivated, with any role it held (data: ChurchLogin)",
+    "ministry.created": "A Ministry was created in the Church (data: Ministry)",
 } as const;
 
 export type WebhookEventType = keyof typeof WEBHOOK_EVENTS;

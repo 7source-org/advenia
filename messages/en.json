@@ -22,7 +22,10 @@
         "slugReserved": "This address is reserved by the app, choose another",
         "countryRequired": "Choose the country",
         "timeZoneRequired": "Choose the time zone",
-        "languageRequired": "Choose the language"
+        "languageRequired": "Choose the language",
+        "ministryNameRequired": "Enter the Ministry's name",
+        "ministryIconInvalid": "Choose one of the icons",
+        "ministryColorInvalid": "Choose one of the colors"
     },
     "Errors": {
         "title": "Something went wrong",
@@ -73,7 +76,9 @@
             "CHURCH_LOGIN_EXISTS": "This person already has access to this Church",
             "CHURCH_LOGIN_INACTIVE": "Reactivate this person's access before naming them administrator",
             "LAST_CHURCH_ADMINISTRATOR": "The Church needs at least one active administrator: name another one first",
-            "CHURCH_NAME_MISMATCH": "The name typed isn't the Church's: type it exactly to delete"
+            "CHURCH_NAME_MISMATCH": "The name typed isn't the Church's: type it exactly to delete",
+            "MINISTRY_NAME_TAKEN": "Another Ministry of this Church already has this name, choose another",
+            "MINISTRY_NOT_FOUND": "Ministry not found"
         }
     },
     "SignIn": {
@@ -127,7 +132,8 @@
         "churchWebhooks": "Church webhooks",
         "church": "Church",
         "instance": "Instance",
-        "personal": "Your account"
+        "personal": "Your account",
+        "churchMinistries": "Ministries"
     },
     "UserMenu": {
         "label": "User menu",
@@ -411,6 +417,9 @@
                 "administrator_removed": "someone stopped being a Church administrator",
                 "user_linked": "someone gained access to the Church",
                 "user_deactivated": "someone's access to the Church was deactivated"
+            },
+            "ministry": {
+                "created": "a Ministry was created"
             }
         }
     },
@@ -576,5 +585,74 @@
         "readOnly": "You're viewing {name} as the Instance administrator: you can see it, but not run it.",
         "nameMyself": "Name myself administrator",
         "named": "You're now one of this Church's administrators"
+    },
+    "Ministries": {
+        "metaTitle": "Ministries",
+        "title": "Ministries",
+        "description": "How {name} organizes its service. Every Schedule belongs to one of these Ministries.",
+        "new": "New Ministry",
+        "createFirst": "Create the first Ministry",
+        "newDescription": "Only the name is required: the icon and color can be changed later.",
+        "name": "Name",
+        "descriptionLabel": "Description (optional)",
+        "color": "Color",
+        "icon": "Icon",
+        "create": "Create Ministry",
+        "creating": "Creating…",
+        "created": "Ministry {name} created",
+        "emptyTitle": "No Ministry yet",
+        "emptyDescription": "The Church administrators haven't created its Ministries yet.",
+        "emptyDescriptionManage": "Create the Ministries your Church serves in, such as Music or Greeters.",
+        "search": "Search Ministries",
+        "searchPlaceholder": "Ministry name",
+        "searchSubmit": "Search",
+        "noResults": "No Ministry matches this search.",
+        "listLabel": "Ministries of the Church",
+        "pagination": "Pages",
+        "previous": "Previous",
+        "next": "Next",
+        "colors": {
+            "red": "Red",
+            "orange": "Orange",
+            "amber": "Amber",
+            "yellow": "Yellow",
+            "lime": "Lime",
+            "green": "Green",
+            "teal": "Teal",
+            "cyan": "Cyan",
+            "sky": "Sky",
+            "blue": "Blue",
+            "indigo": "Indigo",
+            "violet": "Violet",
+            "fuchsia": "Fuchsia",
+            "rose": "Rose",
+            "slate": "Slate"
+        },
+        "icons": {
+            "users": "People",
+            "audio-lines": "Sound",
+            "music": "Music",
+            "door-open": "Open door",
+            "book-open": "Open book",
+            "sparkles": "Sparkles",
+            "graduation-cap": "Graduation cap",
+            "hand-helping": "Helping hand",
+            "heart-handshake": "Handshake with heart",
+            "mic": "Microphone",
+            "guitar": "Guitar",
+            "video": "Video camera",
+            "camera": "Camera",
+            "megaphone": "Megaphone",
+            "baby": "Baby",
+            "hand-heart": "Hand with heart",
+            "heart": "Heart",
+            "book-heart": "Book with heart",
+            "church": "Church",
+            "globe": "Globe",
+            "tent": "Tent",
+            "stethoscope": "Stethoscope",
+            "utensils": "Utensils",
+            "flower-2": "Flower"
+        }
     }
 }

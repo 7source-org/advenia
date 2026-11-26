@@ -1,5 +1,6 @@
 import {
     ChurchIcon,
+    HeartHandshakeIcon,
     HouseIcon,
     KeyRoundIcon,
     type LucideIcon,
@@ -39,6 +40,7 @@ export type ChurchNavItem = {
 /** The screens of the Church in the URL (`/<slug>/...`), shown while one is open. */
 export const churchNavigation: ChurchNavItem[] = [
     { titleKey: "home", path: "", icon: HouseIcon, permission: "church:view" },
+    { titleKey: "churchMinistries", path: "/ministries", icon: HeartHandshakeIcon, permission: "church:ministries" },
     { titleKey: "churchSettings", path: "/settings", icon: SettingsIcon, permission: "church:settings" },
     { titleKey: "churchLogins", path: "/users", icon: UsersIcon, permission: "church:logins" },
     { titleKey: "churchAuditLog", path: "/audit-log", icon: ScrollTextIcon, permission: "church:audit" },
