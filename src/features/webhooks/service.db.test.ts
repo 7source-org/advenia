@@ -154,7 +154,8 @@ describe("webhook endpoints of a Church", () => {
         // What was queued before is not sent, and new events don't reach it
         await deliverWebhook({ deliveryId: queued!.id });
         await updateChurch(admin.actor, church.id, { name: "Central" });
-        // ADR 0004: the endpoint and its deliveries remain in the database, nothing new was added
+        // ADR 0004: the endpoint and its deliveries remain in the database, nothing new was added (read straight from it:
+        // no service can reach a deleted endpoint any more)
         const deliveries = await db.webhookDelivery.findMany({
             where: { endpointId: endpoint.id },
             select: { status: true, attempts: true },
@@ -170,6 +171,7 @@ describe("webhook endpoints of a Church", () => {
         const instance = await instanceAdministrator();
 
         await deleteChurch(instance.actor, church.id, { name: "IASD Vila Nova" });
+        // Read straight from the database: no service can reach a deleted Church's endpoints any more
         const [queued] = await db.webhookDelivery.findMany({ where: { endpointId: endpoint.id }, select: { id: true } });
         await deliverWebhook({ deliveryId: queued!.id });
 

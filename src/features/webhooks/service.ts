@@ -5,7 +5,7 @@ import { type Paginated, toPrismaOrderBy, toPrismaPage } from "@/lib/api/paginat
 import type { ChurchContext } from "@/features/churches/service";
 import { audit } from "@/lib/audit";
 import { authorize } from "@/lib/auth/authorize";
-import { db } from "@/lib/db";
+import { db, notDeleted } from "@/lib/db";
 import { env } from "@/lib/env";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { emitEvent, redeliver } from "@/lib/webhooks";
@@ -50,10 +50,10 @@ function assertAllowedUrl(url: string) {
     }
 }
 
-/** Deleting an endpoint is logical (ADR 0004): a deleted one is gone from its Church, its deliveries kept. */
-const notDeleted = { deletedAt: null } satisfies Prisma.WebhookEndpointWhereInput;
-
-/** An endpoint of this Church — another Church's, or a deleted one, is "not found", like an unknown one. */
+/**
+ * An endpoint of this Church — another Church's, or a deleted one (ADR 0004: its deliveries are kept), is "not found",
+ * like an unknown one.
+ */
 async function findEndpoint({ church }: ChurchContext, id: string) {
     const row = await db.webhookEndpoint.findFirst({ where: { id, churchId: church.id, ...notDeleted }, select: endpointSelect });
     if (!row) throw ApiError.notFound("Webhook endpoint not found", "WEBHOOK_NOT_FOUND");

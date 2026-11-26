@@ -120,6 +120,10 @@ describe("Logical deletion (ADR 0004)", () => {
         user: "privacy: a deleted login, or an invited one discarded before it was used",
         link: "privacy: a Person or Link removed, a login deleted",
         session: "Better Auth",
+        account: "Better Auth",
+        verification: "Better Auth",
+        twoFactor: "Better Auth",
+        rateLimit: "Better Auth",
         apikey: "Better Auth",
         upload: "platform: unclaimed uploads and replaced files",
         idempotencyKey: "platform: expired keys",
@@ -132,13 +136,16 @@ describe("Logical deletion (ADR 0004)", () => {
 
     it("services and libraries erase only the models listed as privacy or infrastructure exceptions", () => {
         const erased = sources.flatMap((file) =>
-            [...read(file).matchAll(/\b\w+\.(\w+)\.(?:delete|deleteMany)\(/g)].map(([, model]) => ({ file, model: model! })),
+            // `db.model.delete(`, also chained over several lines
+            [...read(file).matchAll(/\b\w+\s*\.\s*(\w+)\s*\.\s*(?:delete|deleteMany)\s*\(/g)].map(([, model]) => ({ file, model: model! })),
         );
         expect(erased.length).toBeGreaterThan(0);
         expect(erased.filter(({ model }) => !(model in PHYSICALLY_DELETABLE))).toEqual([]);
     });
 
-    it("no raw SQL deletes rows behind the rule's back", () => {
+    it("no nested write or raw SQL deletes rows behind the rule's back", () => {
+        // A nested `{ relation: { delete/deleteMany: ... } }` names no model, so it is never allowed
+        expect(sources.filter((file) => /\b(?:delete|deleteMany)\s*:/.test(read(file)))).toEqual([]);
         expect(sources.filter((file) => /\bDELETE\s+FROM\b/i.test(read(file)))).toEqual([]);
     });
 });

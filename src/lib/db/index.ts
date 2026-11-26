@@ -21,3 +21,9 @@ export const db = globalForPrisma.prisma ?? createPrismaClient();
 if (env.NODE_ENV !== "production") {
     globalForPrisma.prisma = db;
 }
+
+/**
+ * Deleting domain data is logical (ADR 0004): spread this into the `where` of every read and write of a soft-deletable
+ * model (and of the relations filtered on), so a deleted row is "not found" for everyone.
+ */
+export const notDeleted = { deletedAt: null } as const;

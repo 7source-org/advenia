@@ -1057,6 +1057,8 @@ describe("deactivating, reactivating and deleting a Church", () => {
         // Gone for everyone, the Instance administrator included
         await expect(getChurch(actor, church.id)).rejects.toMatchObject({ status: 404, code: "CHURCH_NOT_FOUND" });
         await expect(resolveChurchContext(admin.actor, { slug: church.slug })).rejects.toMatchObject({ status: 404 });
+        await expect(resolveChurchContext(member.actor, { id: church.id })).rejects.toMatchObject({ status: 404 });
+        await expect(resolveChurchContext(await apiKeyActorFor(admin.login), { id: church.id })).rejects.toMatchObject({ status: 404 });
         expect((await listChurches(actor, listChurchesQuery.parse({}))).data.map((c) => c.id)).toEqual([other.id]);
         await expect(deleteChurch(actor, church.id, { name: "Vila Nova" })).rejects.toMatchObject({ status: 404 });
         expect((await listMyChurches(admin.actor, myChurchesQuery.parse({}))).pagination.total).toBe(0);
@@ -1068,7 +1070,8 @@ describe("deactivating, reactivating and deleting a Church", () => {
             expect.objectContaining({ action: "church.delete", metadata: expect.objectContaining({ name: "Vila Nova" }) }),
         ]);
 
-        // ADR 0004: nothing is erased — the Church, its Links and its audit log remain in the database
+        // ADR 0004: nothing is erased — the Church, its Links and its audit log remain in the database. Read straight from
+        // it: no service can reach a deleted row any more
         await expect(db.church.findUnique({ where: { id: church.id }, select: { deletedAt: true } })).resolves.toEqual({
             deletedAt: expect.any(Date),
         });
@@ -1082,9 +1085,14 @@ describe("deactivating, reactivating and deleting a Church", () => {
         const other = await createChurchRow({ name: "Central" });
         await deleteChurch(actor, church.id, { name: "Vila Nova" });
 
-        const reborn = await createChurch(actor, { ...central, name: "Vila Nova", slug: church.slug, administratorEmail: "a@example.com" });
-        expect(reborn).toMatchObject({ slug: church.slug });
-        await deleteChurch(actor, reborn.id, { name: "Vila Nova" });
+        const recreated = await createChurch(actor, {
+            ...central,
+            name: "Vila Nova",
+            slug: church.slug,
+            administratorEmail: "a@example.com",
+        });
+        expect(recreated).toMatchObject({ slug: church.slug });
+        await deleteChurch(actor, recreated.id, { name: "Vila Nova" });
         await expect(updateChurch(actor, other.id, { slug: church.slug })).resolves.toMatchObject({ slug: church.slug });
         // Among Churches not deleted the slug is still unique
         await expect(createChurch(actor, { ...central, slug: church.slug, administratorEmail: "b@example.com" })).rejects.toMatchObject({

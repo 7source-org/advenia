@@ -7,7 +7,7 @@ import { createInvitedLogin, discardInvitedLogin, sendInvitation } from "@/featu
 import type { Actor } from "@/lib/auth";
 import { authorize } from "@/lib/auth/authorize";
 import { type ChurchRole, can, churchRolesOf } from "@/lib/auth/permissions";
-import { db } from "@/lib/db";
+import { db, notDeleted } from "@/lib/db";
 import { emitEvent } from "@/lib/webhooks";
 import type { WebhookEventType } from "@/lib/webhooks/events";
 import {
@@ -57,9 +57,6 @@ const churchNotFound = () => ApiError.notFound("Church not found", "CHURCH_NOT_F
 
 /** The actor's active Links (whether their Church is active is filtered where it matters). */
 const activeLinkOf = (actor: Actor): Prisma.LinkWhereInput => ({ userId: actor.userId, active: true });
-
-/** Deleting a Church is logical (ADR 0004): a deleted one is gone for everyone, the Instance administrator included. */
-const notDeleted = { deletedAt: null } satisfies Prisma.ChurchWhereInput;
 
 /**
  * Churches the actor can see: every one not deleted (inactive included) for an Instance administrator; otherwise the
@@ -301,7 +298,7 @@ export async function updateChurch(actor: Actor, id: string, input: UpdateChurch
     try {
         await db.$transaction(async (tx) => {
             const { count } = await tx.church.updateMany({
-                where: { id, ...(expectedUpdatedAt && { updatedAt: expectedUpdatedAt }) },
+                where: { id, ...notDeleted, ...(expectedUpdatedAt && { updatedAt: expectedUpdatedAt }) },
                 data: { ...settings, ...(slugChanges && { slug }), ...(activeChanges && { active }) },
             });
             if (!count) throw ApiError.preconditionFailed();
@@ -340,7 +337,8 @@ export async function deleteChurch(actor: Actor, id: string, confirmation: Delet
         throw ApiError.badRequest("The name typed isn't the Church's: nothing was deleted", "CHURCH_NAME_MISMATCH");
     }
     await db.$transaction(async (tx) => {
-        await tx.church.update({ where: { id }, data: { deletedAt: new Date() } });
+        const { count } = await tx.church.updateMany({ where: { id, ...notDeleted }, data: { deletedAt: new Date() } });
+        if (!count) throw churchNotFound();
         await audit(
             {
                 action: "church.delete",

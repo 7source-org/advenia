@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
-import { db } from "@/lib/db";
+import { db, notDeleted } from "@/lib/db";
 import { env } from "@/lib/env";
 import { enqueue } from "@/lib/jobs";
 import { getLogger } from "@/lib/logger";
@@ -34,8 +34,8 @@ export async function emitEvent(event: WebhookEvent, { endpointId }: { endpointI
             where: {
                 churchId: event.churchId,
                 // Deleted endpoints and Churches (ADR 0004) receive nothing, not even a test event
-                deletedAt: null,
-                church: { deletedAt: null, ...(!deliveredWhileInactive(event.type) && { active: true }) },
+                ...notDeleted,
+                church: { ...notDeleted, ...(!deliveredWhileInactive(event.type) && { active: true }) },
                 ...(endpointId ? { id: endpointId } : { active: true, events: { has: event.type } }),
             },
             select: { id: true },
@@ -73,20 +73,11 @@ export async function deliverWebhook({ deliveryId }: { deliveryId: string }) {
     // Delivery history already pruned, or already delivered by a previous run of this job
     if (!delivery || delivery.status === "succeeded") return;
     // A deleted endpoint or Church (ADR 0004) sends nothing more, not even what was queued before
-    if (delivery.endpoint.deletedAt || delivery.endpoint.church.deletedAt) {
-        await db.webhookDelivery.update({
-            where: { id: deliveryId },
-            data: { status: "failed", lastError: "Not sent: the endpoint or its Church was deleted", deliveredAt: null },
-        });
-        return;
-    }
+    if (delivery.endpoint.deletedAt || delivery.endpoint.church.deletedAt)
+        return markNotSent(deliveryId, "the endpoint or its Church was deleted");
     // A deactivated Church delivers nothing, not even what was queued before (it can be redelivered once reactivated)
     if (!delivery.endpoint.church.active && !deliveredWhileInactive(delivery.eventType)) {
-        await db.webhookDelivery.update({
-            where: { id: deliveryId },
-            data: { status: "failed", lastError: "Not sent: the Church is deactivated", deliveredAt: null },
-        });
-        return;
+        return markNotSent(deliveryId, "the Church is deactivated");
     }
 
     const attempt = delivery.attempts + 1;
@@ -125,6 +116,14 @@ export async function deliverWebhook({ deliveryId }: { deliveryId: string }) {
     });
 
     if (!final) throw new Error(`Webhook delivery ${deliveryId} failed (attempt ${attempt}): ${outcome.error}`);
+}
+
+/** A queued delivery that will not go out: failed without an attempt, kept in the history with why. */
+async function markNotSent(deliveryId: string, reason: string) {
+    await db.webhookDelivery.update({
+        where: { id: deliveryId },
+        data: { status: "failed", lastError: `Not sent: ${reason}`, deliveredAt: null },
+    });
 }
 
 /** Maintenance: delivery history older than WEBHOOK_DELIVERY_RETENTION_DAYS. */

@@ -7,7 +7,8 @@ deactivating, where an entity has it. The one exception is removal on privacy gr
 (by the person, by a Church administrator or by the retention period) and deleting a login erase and anonymise, as
 [ADR 0003](0003-privacy-mechanisms-not-law.md) and the people model require, because keeping that data would defeat
 the right to erasure. Records the auth library and the platform manage themselves (sessions, verifications, rate
-limits, idempotency keys, revoked API keys) keep their own behaviour.
+limits, idempotency keys, revoked API keys, unclaimed uploads, the audit log and webhook delivery history past their
+retention periods, an invited login discarded before it was used) keep their own behaviour.
 
 ## Considered Options
 

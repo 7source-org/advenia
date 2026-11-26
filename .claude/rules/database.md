@@ -24,9 +24,10 @@ paths:
   model has a nullable `deletedAt`, deleting sets it, and **every read filters `deletedAt: null`** (lists, lookups by
   id, relations used as filters, jobs). A deleted row answers "not found" to everyone, the Instance administrator
   included; there is no restore.
-- Uniqueness holds only among rows not deleted: a partial unique index, `@@unique([...], where: raw("\"deletedAt\" IS
-NULL"))` (preview feature `partialIndexes`). Look such rows up with `findFirst` + `deletedAt: null`, not
-  `findUnique`.
+- Spread `notDeleted` (`@/lib/db`) into those `where`s, writes included.
+- Uniqueness holds only among rows not deleted: a partial unique index declared in the schema with
+  `@@unique([...], where: raw(...))` (preview feature `partialIndexes`). Look such rows up with `findFirst` +
+  `notDeleted`, not `findUnique`.
 - Physical deletion only for privacy removals (a Person or Link removed, a login deleted, retention of inactive
   people) and records owned by Better Auth or the platform (sessions, API keys, idempotency keys, uploads, audit and
   delivery-log retention). The allowlist lives in `src/test/architecture.test.ts`: adding a model to it needs one of
