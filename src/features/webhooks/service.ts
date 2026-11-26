@@ -22,7 +22,7 @@ import type {
 } from "./schemas";
 
 // Webhook endpoints of a Church: URLs (of other systems) that receive its signed events, and only its. Kept by its
-// Church administrators. Delivery itself lives in src/lib/webhooks.
+// Church administrators (an Instance administrator reads them). Delivery itself lives in src/lib/webhooks.
 
 const endpointSelect = {
     id: true,
@@ -58,7 +58,7 @@ async function findEndpoint({ church }: ChurchContext, id: string) {
 }
 
 export async function listWebhookEndpoints(context: ChurchContext, query: ListWebhookEndpointsQuery): Promise<Paginated<WebhookEndpoint>> {
-    authorize(context, "church:administer");
+    authorize(context, "church:webhooks");
     const where = { churchId: context.church.id };
     const [rows, total] = await Promise.all([
         db.webhookEndpoint.findMany({ where, select: endpointSelect, orderBy: toPrismaOrderBy(query.sort), ...toPrismaPage(query) }),
@@ -68,7 +68,7 @@ export async function listWebhookEndpoints(context: ChurchContext, query: ListWe
 }
 
 export async function getWebhookEndpoint(context: ChurchContext, id: string) {
-    authorize(context, "church:administer");
+    authorize(context, "church:webhooks");
     return findEndpoint(context, id);
 }
 
@@ -161,7 +161,7 @@ export async function listWebhookDeliveries(
     endpointId: string,
     query: ListWebhookDeliveriesQuery,
 ): Promise<Paginated<WebhookDelivery>> {
-    authorize(context, "church:administer");
+    authorize(context, "church:webhooks");
     await findEndpoint(context, endpointId);
     const where: Prisma.WebhookDeliveryWhereInput = { endpointId, ...(query.status && { status: query.status }) };
     const [rows, total] = await Promise.all([

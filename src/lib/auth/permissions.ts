@@ -42,6 +42,8 @@ const churchPermissions = {
     "church:logins": ["churchAdministrator", "instanceAdministrator"],
     /** Name and remove the Church's administrators — the Instance administrator may in any Church */
     "church:administrators": ["churchAdministrator", "instanceAdministrator"],
+    /** See the Church's webhook endpoints and their deliveries (managing them is `church:administer`) */
+    "church:webhooks": ["churchAdministrator", "instanceAdministrator"],
     /** Read the Church's audit log (the Instance administrator may read any Church's) */
     "church:audit": ["churchAdministrator", "instanceAdministrator"],
     /** Open the Church's settings: its administrators keep them; the Instance administrator reads them and changes the slug */

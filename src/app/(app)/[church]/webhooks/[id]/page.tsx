@@ -26,7 +26,7 @@ type WebhookPageProps = {
 export default async function WebhookPage({ params, searchParams }: WebhookPageProps) {
     const { church: slug, id } = await params;
     const context = await currentChurch(slug);
-    if (!can(context, "church:administer")) notFound();
+    if (!can(context, "church:webhooks")) notFound();
 
     const t = await getTranslations("Webhooks");
     const endpoint = await getWebhookEndpoint(context, id).catch((error) => {
@@ -59,7 +59,13 @@ export default async function WebhookPage({ params, searchParams }: WebhookPageP
                 <h2 className="text-lg font-semibold">{t("deliveriesTitle")}</h2>
                 <p className="text-sm text-muted-foreground">{t("deliveriesDescription")}</p>
             </div>
-            <DeliveriesTable churchId={context.church.id} endpointId={id} data={deliveries.data} pagination={deliveries.pagination} />
+            <DeliveriesTable
+                churchId={context.church.id}
+                canManage={can(context, "church:administer")}
+                endpointId={id}
+                data={deliveries.data}
+                pagination={deliveries.pagination}
+            />
         </>
     );
 }

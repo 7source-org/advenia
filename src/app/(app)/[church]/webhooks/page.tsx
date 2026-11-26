@@ -18,10 +18,11 @@ type WebhooksPageProps = {
     searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
-/** The Church's webhook endpoints: its Church administrators' alone. */
+/** The Church's webhook endpoints: kept by its Church administrators, read-only for the Instance administrator. */
 export default async function WebhooksPage({ params, searchParams }: WebhooksPageProps) {
     const context = await currentChurch((await params).church);
-    if (!can(context, "church:administer")) notFound();
+    if (!can(context, "church:webhooks")) notFound();
+    const canManage = can(context, "church:administer");
 
     const t = await getTranslations("Webhooks");
     // Same filters as GET /api/v1/churches/{id}/webhooks; invalid params fall back to the first page
@@ -36,10 +37,11 @@ export default async function WebhooksPage({ params, searchParams }: WebhooksPag
                     <h1 className="type-title">{t("title")}</h1>
                     <p className="max-w-prose text-muted-foreground">{t("description", { name: church.name })}</p>
                 </div>
-                <CreateWebhookDialog churchId={church.id} />
+                {canManage && <CreateWebhookDialog churchId={church.id} />}
             </div>
             <WebhooksTable
                 church={{ id: church.id, slug: church.slug }}
+                canManage={canManage}
                 data={endpoints.data.map((endpoint) => ({ ...endpoint, updatedAt: endpoint.updatedAt.toISOString() }))}
                 pagination={endpoints.pagination}
                 sort={query.sort}

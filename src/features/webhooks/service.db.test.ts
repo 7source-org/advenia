@@ -82,21 +82,37 @@ describe("webhook endpoints of a Church", () => {
         await expect(getWebhookEndpoint(central.context, endpoint.id)).resolves.toMatchObject({ active: true });
     });
 
-    it("are the Church administrators' alone: not a linked login's, not a read-only Instance administrator's", async () => {
+    it("are managed by the Church administrators alone, and hidden from a linked login without the role", async () => {
         const { church, context } = await administeredChurch("Central");
         const endpoint = await subscribe(context, ["church.updated"]);
         const member = await regularLogin();
         await linkLogin(member.login, church);
-        const instance = await instanceAdministrator();
+        const other = await resolveChurchContext(member.actor, { id: church.id });
 
-        for (const actor of [member.actor, instance.actor]) {
-            const other = await resolveChurchContext(actor, { id: church.id });
-            await expect(listWebhookEndpoints(other, listWebhookEndpointsQuery.parse({}))).rejects.toMatchObject({ status: 403 });
-            await expect(getWebhookEndpoint(other, endpoint.id)).rejects.toMatchObject({ status: 403 });
-            await expect(subscribe(other, ["church.updated"])).rejects.toMatchObject({ status: 403 });
-            await expect(updateWebhookEndpoint(other, endpoint.id, { active: false })).rejects.toMatchObject({ status: 403 });
-            await expect(deleteWebhookEndpoint(other, endpoint.id)).rejects.toMatchObject({ status: 403 });
-        }
+        await expect(listWebhookEndpoints(other, listWebhookEndpointsQuery.parse({}))).rejects.toMatchObject({ status: 403 });
+        await expect(getWebhookEndpoint(other, endpoint.id)).rejects.toMatchObject({ status: 403 });
+        await expect(listWebhookDeliveries(other, endpoint.id, listWebhookDeliveriesQuery.parse({}))).rejects.toMatchObject({
+            status: 403,
+        });
+        await expect(subscribe(other, ["church.updated"])).rejects.toMatchObject({ status: 403 });
+    });
+
+    it("are read-only for an Instance administrator who doesn't run the Church", async () => {
+        const { church, context } = await administeredChurch("Central");
+        const endpoint = await subscribe(context, ["church.updated"]);
+        await sendTestWebhook(context, endpoint.id);
+        const [delivery] = (await listWebhookDeliveries(context, endpoint.id, listWebhookDeliveriesQuery.parse({}))).data;
+        const instance = await instanceAdministrator();
+        const readOnly = await resolveChurchContext(instance.actor, { id: church.id });
+
+        expect((await listWebhookEndpoints(readOnly, listWebhookEndpointsQuery.parse({}))).data.map((e) => e.id)).toEqual([endpoint.id]);
+        await expect(getWebhookEndpoint(readOnly, endpoint.id)).resolves.toMatchObject({ id: endpoint.id });
+        expect((await listWebhookDeliveries(readOnly, endpoint.id, listWebhookDeliveriesQuery.parse({}))).data).toHaveLength(1);
+        await expect(subscribe(readOnly, ["church.updated"])).rejects.toMatchObject({ status: 403 });
+        await expect(updateWebhookEndpoint(readOnly, endpoint.id, { active: false })).rejects.toMatchObject({ status: 403 });
+        await expect(sendTestWebhook(readOnly, endpoint.id)).rejects.toMatchObject({ status: 403 });
+        await expect(redeliverWebhook(readOnly, endpoint.id, delivery!.id)).rejects.toMatchObject({ status: 403 });
+        await expect(deleteWebhookEndpoint(readOnly, endpoint.id)).rejects.toMatchObject({ status: 403 });
     });
 
     it("fail to update on a stale version and update on the current one", async () => {
@@ -218,6 +234,20 @@ describe("a deactivated Church", () => {
         await updateChurch(instance.actor, church.id, { active: true });
 
         expect((await received(context, endpoint.id)).map((e) => e.eventType)).toEqual(["church.deactivated", "church.reactivated"]);
+    });
+
+    it("carries the settings changed together with its deactivation in that event alone", async () => {
+        const { church, context } = await administeredChurch("Central");
+        const endpoint = await subscribe(context, ["church.updated", "church.deactivated", "church.reactivated"]);
+        const instance = await instanceAdministrator();
+        await linkLogin(instance.login, church, { churchAdministrator: true });
+
+        await updateChurch(instance.actor, church.id, { active: false, name: "Central (closed)" });
+        await updateChurch(instance.actor, church.id, { active: true });
+
+        const events = await received(context, endpoint.id);
+        expect(events.map((e) => e.eventType)).toEqual(["church.deactivated", "church.reactivated"]);
+        expect(events[0]!.payload).toMatchObject({ data: { name: "Central (closed)", active: false } });
     });
 
     it("doesn't send what was queued before it was deactivated", async () => {

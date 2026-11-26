@@ -42,7 +42,7 @@ function CreatedAt({ value }: { value: Date }) {
     return format.dateTime(value, { dateStyle: "medium" });
 }
 
-function EndpointActions({ church, endpoint }: { church: ChurchRef; endpoint: EndpointRow }) {
+function EndpointActions({ church, endpoint, canManage }: { church: ChurchRef; endpoint: EndpointRow; canManage: boolean }) {
     const t = useTranslations("Webhooks");
     const [pending, startTransition] = useTransition();
     const confirmDelete = useConfirmDialog();
@@ -65,22 +65,26 @@ function EndpointActions({ church, endpoint }: { church: ChurchRef; endpoint: En
                     <DropdownMenuItem render={<Link href={`/${church.slug}/webhooks/${endpoint.id}`} />}>
                         {t("viewDeliveries")}
                     </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => run(() => sendTestWebhookAction(church.id, endpoint.id), t("testSent"))}>
-                        {t("sendTest")}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                        onClick={() =>
-                            run(
-                                () => updateWebhookAction(church.id, endpoint.id, { active: !endpoint.active }, endpoint.updatedAt),
-                                t("updated"),
-                            )
-                        }>
-                        {endpoint.active ? t("pause") : t("resume")}
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem variant="destructive" onClick={confirmDelete.show}>
-                        {t("delete")}
-                    </DropdownMenuItem>
+                    {canManage && (
+                        <>
+                            <DropdownMenuItem onClick={() => run(() => sendTestWebhookAction(church.id, endpoint.id), t("testSent"))}>
+                                {t("sendTest")}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                                onClick={() =>
+                                    run(
+                                        () => updateWebhookAction(church.id, endpoint.id, { active: !endpoint.active }, endpoint.updatedAt),
+                                        t("updated"),
+                                    )
+                                }>
+                                {endpoint.active ? t("pause") : t("resume")}
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem variant="destructive" onClick={confirmDelete.show}>
+                                {t("delete")}
+                            </DropdownMenuItem>
+                        </>
+                    )}
                 </DropdownMenuContent>
             </DropdownMenu>
             <ConfirmDialog
@@ -96,7 +100,7 @@ function EndpointActions({ church, endpoint }: { church: ChurchRef; endpoint: En
     );
 }
 
-const columnsFor = (church: ChurchRef): DataTableColumn<EndpointRow>[] => [
+const columnsFor = (church: ChurchRef, canManage: boolean): DataTableColumn<EndpointRow>[] => [
     {
         accessorKey: "url",
         header: () => <Header column="columnUrl" />,
@@ -139,20 +143,22 @@ const columnsFor = (church: ChurchRef): DataTableColumn<EndpointRow>[] => [
         id: "actions",
         header: () => <Header column="actions" />,
         enableSorting: false,
-        cell: ({ row }) => <EndpointActions church={church} endpoint={row.original} />,
+        cell: ({ row }) => <EndpointActions church={church} endpoint={row.original} canManage={canManage} />,
     },
 ];
 
 type WebhooksTableProps = {
     church: ChurchRef;
+    /** false: read-only (an Instance administrator who doesn't run the Church) — only "View deliveries" is offered */
+    canManage: boolean;
     data: EndpointRow[];
     pagination: Paginated<WebhookEndpoint>["pagination"];
     sort: string;
 };
 
-export function WebhooksTable({ church, data, pagination, sort }: WebhooksTableProps) {
+export function WebhooksTable({ church, canManage, data, pagination, sort }: WebhooksTableProps) {
     const t = useTranslations("Webhooks");
-    const columns = useMemo(() => columnsFor(church), [church]);
+    const columns = useMemo(() => columnsFor(church, canManage), [church, canManage]);
     return (
         <DataTable
             columns={columns}

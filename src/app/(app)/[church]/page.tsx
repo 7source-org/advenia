@@ -24,7 +24,7 @@ export default async function ChurchHomePage({ params }: ChurchPageProps) {
         { href: `/${church.slug}/settings`, label: t("settings"), show: can(context, "church:settings") },
         { href: `/${church.slug}/users`, label: t("logins"), show: can(context, "church:logins") },
         { href: `/${church.slug}/audit-log`, label: t("auditLog"), show: can(context, "church:audit") },
-        { href: `/${church.slug}/webhooks`, label: t("webhooks"), show: can(context, "church:administer") },
+        { href: `/${church.slug}/webhooks`, label: t("webhooks"), show: can(context, "church:webhooks") },
     ].filter((link) => link.show);
 
     return (

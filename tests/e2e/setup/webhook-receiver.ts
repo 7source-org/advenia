@@ -5,7 +5,7 @@ import { expect } from "@playwright/test";
 export type ReceivedWebhook = {
     headers: Record<string, string>;
     body: string;
-    payload: { type: string; churchId?: string; data: Record<string, unknown> };
+    payload: { type: string; churchId: string; data: Record<string, unknown> };
 };
 
 /**

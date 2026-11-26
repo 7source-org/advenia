@@ -40,14 +40,22 @@ for (const colorScheme of ["light", "dark"] as const) {
             }
         });
 
-        test("a Church's webhooks page has no WCAG violations", async ({ request, browser, baseURL }) => {
-            // The shared admin only reads a Church it doesn't run: a new login runs this one
+        test("a Church's webhook pages have no WCAG violations", async ({ request, browser, baseURL }) => {
+            // The shared admin only reads a Church it doesn't run: a new login runs this one, with every action offered
             const { context, user } = await newUserContext(browser, baseURL!, { colorScheme });
             const church = await (await request.post("/api/v1/churches", { data: kenyaChurch(unique(), user.email) })).json();
+            const created = await context.request.post(`/api/v1/churches/${church.id}/webhooks`, {
+                data: { url: "https://example.com/a11y", events: ["church.updated"] },
+            });
+            const endpoint = await created.json();
             const page = await context.newPage();
-            await page.goto(`/${church.slug}/webhooks`);
-            await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-            expect(summarize((await scan(page)).violations)).toEqual([]);
+            for (const path of [`/${church.slug}/webhooks`, `/${church.slug}/webhooks/${endpoint.id}`]) {
+                await page.goto(path);
+                await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+                expect(summarize((await scan(page)).violations), path).toEqual([]);
+            }
+            // Deleting the Church deletes its endpoint
+            await request.delete(`/api/v1/churches/${church.id}`, { data: { name: church.name } });
             await context.close();
         });
 

@@ -21,8 +21,8 @@ const TIMEOUT_MS = 10_000;
  */
 export type WebhookEvent = { churchId: string; type: WebhookEventType | typeof WEBHOOK_TEST_EVENT; data: object };
 
-/** The one event a deactivated Church still delivers: the one announcing it (then nothing until it is reactivated). */
-const DELIVERED_WHILE_INACTIVE: readonly string[] = ["church.deactivated"];
+/** A deactivated Church delivers only the event announcing it (then nothing until it is reactivated). */
+const deliveredWhileInactive = (type: string) => type === ("church.deactivated" satisfies WebhookEventType);
 
 /**
  * Notifies the Church's endpoints subscribed to the event. Call it **after** the change is committed (never inside a
@@ -34,7 +34,7 @@ export async function emitEvent(event: WebhookEvent, { endpointId }: { endpointI
             where: {
                 churchId: event.churchId,
                 ...(endpointId ? { id: endpointId } : { active: true, events: { has: event.type } }),
-                ...(!DELIVERED_WHILE_INACTIVE.includes(event.type) && { church: { active: true } }),
+                ...(!deliveredWhileInactive(event.type) && { church: { active: true } }),
             },
             select: { id: true },
         });
@@ -71,7 +71,7 @@ export async function deliverWebhook({ deliveryId }: { deliveryId: string }) {
     // Deleted endpoint (deliveries cascade), or already delivered by a previous run of this job
     if (!delivery || delivery.status === "succeeded") return;
     // A deactivated Church delivers nothing, not even what was queued before (it can be redelivered once reactivated)
-    if (!delivery.endpoint.church.active && !DELIVERED_WHILE_INACTIVE.includes(delivery.eventType)) {
+    if (!delivery.endpoint.church.active && !deliveredWhileInactive(delivery.eventType)) {
         await db.webhookDelivery.update({
             where: { id: deliveryId },
             data: { status: "failed", lastError: "Not sent: the Church is deactivated", deliveredAt: null },

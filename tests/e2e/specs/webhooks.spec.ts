@@ -101,15 +101,35 @@ test("a Church administrator registers an endpoint in the UI that receives the C
     await context.close();
 });
 
-test("the screen exists only for the Church's administrators", async ({ request, browser, baseURL }) => {
+test("a linked login without the role finds no screen; the Instance administrator reads it without managing", async ({
+    page,
+    request,
+    browser,
+    baseURL,
+}) => {
+    const receiver = await startWebhookReceiver();
     const { context, church } = await administeredChurch(request, browser, baseURL!);
+    const base = `/api/v1/churches/${church.id}/webhooks`;
+    const endpoint = await (await context.request.post(base, { data: { url: receiver.url, events: ["church.updated"] } })).json();
+    await context.request.post(`${base}/${endpoint.id}/test`);
+    await receiver.waitFor((w) => w.payload.type === "webhook.test");
     const member = await newUserContext(browser, baseURL!);
     await context.request.post(`/api/v1/churches/${church.id}/users`, { data: { email: member.user.email } });
 
-    // A linked login without the role, and the Instance administrator who doesn't run the Church
     expect((await (await member.context.newPage()).goto(`/${church.slug}/webhooks`))?.status()).toBe(404);
-    expect((await (await browser.newPage({ baseURL })).goto(`/${church.slug}/webhooks`))?.status()).toBe(404);
-    expect((await (await context.newPage()).goto(`/${church.slug}/webhooks`))?.status()).toBe(200);
+
+    // The shared admin is the Instance administrator, not running this Church: it reads, and is offered nothing else
+    await page.goto(`/${church.slug}/webhooks`);
+    await expect(page.getByRole("link", { name: receiver.url })).toBeVisible();
+    await expect(page.getByRole("button", { name: "New endpoint" })).toHaveCount(0);
+    await page.getByRole("button", { name: `Actions for ${receiver.url}` }).click();
+    await expect(page.getByRole("menuitem")).toHaveText(["Deliveries"]);
+    await page.getByRole("menuitem", { name: "Deliveries" }).click();
+    await expect(page.getByRole("row", { name: /webhook\.test/ })).toContainText("Delivered");
+    await expect(page.getByRole("button", { name: "Redeliver" })).toHaveCount(0);
+    expect((await request.get(base)).status()).toBe(200);
+    expect((await request.patch(`${base}/${endpoint.id}`, { data: { active: false } })).status()).toBe(403);
+
     await member.context.close();
     await context.close();
 });

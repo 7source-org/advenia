@@ -63,12 +63,14 @@ function Redeliver({ churchId, endpointId, delivery }: { churchId: string; endpo
 
 type DeliveriesTableProps = {
     churchId: string;
+    /** false: read-only — no "Redeliver" */
+    canManage: boolean;
     endpointId: string;
     data: WebhookDelivery[];
     pagination: Paginated<WebhookDelivery>["pagination"];
 };
 
-export function DeliveriesTable({ churchId, endpointId, data, pagination }: DeliveriesTableProps) {
+export function DeliveriesTable({ churchId, canManage, endpointId, data, pagination }: DeliveriesTableProps) {
     const t = useTranslations("Webhooks");
     const columns: DataTableColumn<WebhookDelivery>[] = [
         {
@@ -96,7 +98,7 @@ export function DeliveriesTable({ churchId, endpointId, data, pagination }: Deli
             id: "actions",
             header: () => <Header column="actions" />,
             enableSorting: false,
-            cell: ({ row }) => <Redeliver churchId={churchId} endpointId={endpointId} delivery={row.original} />,
+            cell: ({ row }) => (canManage ? <Redeliver churchId={churchId} endpointId={endpointId} delivery={row.original} /> : null),
         },
     ];
     return <DataTable columns={columns} data={data} serverPagination={pagination} emptyMessage={t("noDeliveries")} />;

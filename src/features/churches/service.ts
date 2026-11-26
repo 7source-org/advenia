@@ -301,6 +301,8 @@ export async function updateChurch(actor: Actor, id: string, input: UpdateChurch
     }
 
     const church = await getChurch(actor, id);
+    // Settings changed together with a deactivation travel only in church.deactivated's data: the Church is already
+    // inactive, so church.updated is dropped (no one can change settings while reactivating: its Links are hidden then)
     if (Object.keys(settings).length > 0 || slugChanges) await emitEvent({ churchId: id, type: "church.updated", data: church });
     if (activeChanges) await emitEvent({ churchId: id, type: active ? "church.reactivated" : "church.deactivated", data: church });
     return church;
@@ -468,7 +470,7 @@ export async function updateChurchLogin(
     // Nothing asked: nothing written (the Link's version stays, so no one else's edit turns stale)
     if (input.churchAdministrator === undefined && input.active === undefined) return readChurchLogin(church.id, userId);
 
-    const events = await db.$transaction(async (tx) => {
+    const eventTypes = await db.$transaction(async (tx) => {
         // One change at a time per Church: two administrators removing each other can't leave it with none
         await tx.$executeRaw`SELECT 1 FROM "church" WHERE "id" = ${church.id} FOR UPDATE`;
         const link = await tx.link.findUnique({ where: { userId_churchId: { userId, churchId: church.id } }, select: linkSelect });
@@ -494,21 +496,21 @@ export async function updateChurchLogin(
         if (!count) throw ApiError.preconditionFailed();
 
         const entry = { userId: actor.userId, entity: "user", entityId: userId, churchId: church.id };
-        const happened: WebhookEventType[] = [];
+        const eventTypes: WebhookEventType[] = [];
         if (active !== link.active) {
             await audit({ ...entry, action: active ? "church.user-reactivate" : "church.user-deactivate" }, tx);
-            happened.push(active ? "church.user_linked" : "church.user_deactivated");
+            eventTypes.push(active ? "church.user_linked" : "church.user_deactivated");
         }
         // A deactivation's dropped role is part of the deactivation, not an act of its own
         if (active && churchAdministrator !== link.churchAdministrator) {
             await audit({ ...entry, action: churchAdministrator ? "church.administrator-add" : "church.administrator-remove" }, tx);
-            happened.push(churchAdministrator ? "church.administrator_added" : "church.administrator_removed");
+            eventTypes.push(churchAdministrator ? "church.administrator_added" : "church.administrator_removed");
         }
-        return happened;
+        return eventTypes;
     });
 
     const login = await readChurchLogin(church.id, userId);
-    for (const type of events) await emitEvent({ churchId: church.id, type, data: login });
+    for (const type of eventTypes) await emitEvent({ churchId: church.id, type, data: login });
     return login;
 }
 
