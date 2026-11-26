@@ -110,12 +110,25 @@ export const churchSlugSchema = (t: ValidationT) => z.object({ slug: slugSchema(
 export type ChurchSlugInput = z.infer<ReturnType<typeof churchSlugSchema>>;
 
 /**
- * PATCH: only the fields sent change. The settings are the Church administrators'; the slug is the Instance
- * administrator's.
+ * PATCH: only the fields sent change. The settings are the Church administrators'; the slug and `active` are the
+ * Instance administrator's.
  */
-export const updateChurchSchema = (t: ValidationT) => z.object({ ...churchSettingsShape(t), slug: slugSchema(t) }).partial();
+export const updateChurchSchema = (t: ValidationT) =>
+    z
+        .object({
+            ...churchSettingsShape(t),
+            slug: slugSchema(t),
+            /** false = deactivated (Instance administrator only): hidden from its people, data intact */
+            active: z.boolean(),
+        })
+        .partial();
 
 export type UpdateChurchInput = z.infer<ReturnType<typeof updateChurchSchema>>;
+
+/** DELETE: the Church's name, typed as confirmation (surrounding spaces ignored, case kept). */
+export const deleteChurchSchema = (t: ValidationT) => z.object({ name: z.string().trim().min(1, t("churchNameRequired")) });
+
+export type DeleteChurchInput = z.infer<ReturnType<typeof deleteChurchSchema>>;
 
 // ── Church logins ────────────────────────────────────────────────────────────
 

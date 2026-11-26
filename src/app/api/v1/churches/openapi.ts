@@ -4,6 +4,7 @@ import {
     churchLoginSchema,
     churchSchema,
     createChurchSchema,
+    deleteChurchSchema,
     inviteToChurchSchema,
     listChurchLoginsQuery,
     listChurchesQuery,
@@ -24,6 +25,7 @@ const CreateChurch = createChurchSchema(((key: string) => key) as never).meta({ 
 const ChurchLogin = churchLoginSchema.meta({ id: "ChurchLogin" });
 const InviteToChurch = inviteToChurchSchema(((key: string) => key) as never).meta({ id: "InviteToChurch" });
 const UpdateChurchLogin = updateChurchLoginSchema.meta({ id: "UpdateChurchLogin" });
+const DeleteChurch = deleteChurchSchema(((key: string) => key) as never).meta({ id: "DeleteChurch" });
 const UpdateChurch = updateChurchSchema(((key: string) => key) as never).meta({ id: "UpdateChurch" });
 
 const json = <T extends z.ZodType>(description: string, schema: T) => ({ description, content: { "application/json": { schema } } });
@@ -89,7 +91,7 @@ registry.registerPath({
     tags: ["Churches"],
     summary: "Update a Church",
     description:
-        "Only the fields sent change. `name`, `timeZone`, `country` and `defaultLanguage` are the Church administrators' (an Instance administrator who isn't one gets 403). `slug` is the Instance administrator's only, with the creation's rules; the old slug is not redirected, so links to it stop working. Send the ETag of `GET` in `If-Match` to fail with 412 when someone else changed the Church meanwhile.",
+        "Only the fields sent change. `name`, `timeZone`, `country` and `defaultLanguage` are the Church administrators' (an Instance administrator who isn't one gets 403). `slug` and `active` are the Instance administrator's only: the slug with the creation's rules (the old one is not redirected, so links to it stop working); `active: false` deactivates the Church (hidden from its people, data intact, its logins frozen until it is reactivated). Send the ETag of `GET` in `If-Match` to fail with 412 when someone else changed the Church meanwhile.",
     security: authenticated,
     request: {
         params: z.object({ id: z.string() }),
@@ -216,6 +218,25 @@ registry.registerPath({
         404: error("CHURCH_NOT_FOUND / CHURCH_LOGIN_NOT_FOUND: no such Church, or the login has no access to it"),
         409: error("LAST_CHURCH_ADMINISTRATOR, or CHURCH_LOGIN_INACTIVE: naming a deactivated login administrator"),
         412: error("STALE_RESOURCE: the access changed since the ETag sent in If-Match"),
+        429: error("Rate limit exceeded"),
+    },
+});
+
+registry.registerPath({
+    method: "delete",
+    path: "/api/v1/churches/{id}",
+    tags: ["Churches"],
+    summary: "Delete a Church for good",
+    description:
+        "Instance administrators only. The body confirms with the Church's exact name (surrounding spaces ignored). Every row of the Church goes with it (its logins' access, its audit log...); the logins themselves stay. An instance-level audit entry (`church.delete`) keeps its id and name.",
+    security: authenticated,
+    request: { params: z.object({ id: z.string() }), body: { content: { "application/json": { schema: DeleteChurch } } } },
+    responses: {
+        204: { description: "Deleted" },
+        400: error("CHURCH_NAME_MISMATCH: the name sent isn't the Church's; or an invalid body"),
+        401: error("Missing or invalid credentials"),
+        403: error("Not an Instance administrator"),
+        404: error("CHURCH_NOT_FOUND: no such Church, or none the caller can see"),
         429: error("Rate limit exceeded"),
     },
 });

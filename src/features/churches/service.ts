@@ -13,6 +13,7 @@ import {
     type ChurchListItem,
     type ChurchLogin,
     type CreateChurchInput,
+    type DeleteChurchInput,
     type InviteToChurchInput,
     type ListChurchLoginsQuery,
     type ListChurchesQuery,
@@ -266,22 +267,24 @@ export async function createChurch(actor: Actor, input: CreateChurchInput): Prom
 export async function updateChurch(actor: Actor, id: string, input: UpdateChurchInput, expectedUpdatedAt?: Date): Promise<Church> {
     const context = await resolveChurchContext(actor, { id });
     authorize(context, "church:settings");
-    const { slug, ...sent } = input;
+    const { slug, active, ...sent } = input;
     const settings = Object.fromEntries(Object.entries(sent).filter(([, value]) => value !== undefined)) as typeof sent;
     if (Object.keys(settings).length > 0) authorize(context, "church:administer");
-    // Sending the slug it already has (e.g. a whole GET body back) changes nothing, so it needs no permission
+    // Sending the slug or state it already has (e.g. a whole GET body back) changes nothing, so it needs no permission
     const slugChanges = slug !== undefined && slug !== context.church.slug;
     if (slugChanges) {
         authorize(actor, "churches:manage");
         assertSlugAllowed(slug);
     }
-    if (Object.keys(settings).length === 0 && !slugChanges) return context.church;
+    const activeChanges = active !== undefined && active !== context.church.active;
+    if (activeChanges) authorize(actor, "churches:manage");
+    if (Object.keys(settings).length === 0 && !slugChanges && !activeChanges) return context.church;
 
     try {
         await db.$transaction(async (tx) => {
             const { count } = await tx.church.updateMany({
                 where: { id, ...(expectedUpdatedAt && { updatedAt: expectedUpdatedAt }) },
-                data: { ...settings, ...(slugChanges && { slug }) },
+                data: { ...settings, ...(slugChanges && { slug }), ...(activeChanges && { active }) },
             });
             if (!count) throw ApiError.preconditionFailed();
             const entry = { userId: actor.userId, entity: "church", entityId: id };
@@ -290,6 +293,8 @@ export async function updateChurch(actor: Actor, id: string, input: UpdateChurch
             if (slugChanges) {
                 await audit({ ...entry, action: "church.slug-change", metadata: { slug, previousSlug: context.church.slug } }, tx);
             }
+            // Like its creation, a Church's being in service is the Instance's business (its people can't see it then)
+            if (activeChanges) await audit({ ...entry, action: active ? "church.reactivate" : "church.deactivate" }, tx);
         });
     } catch (error) {
         throw isSlugTaken(error) ? slugTaken() : error;
@@ -297,6 +302,33 @@ export async function updateChurch(actor: Actor, id: string, input: UpdateChurch
 
     return getChurch(actor, id);
 }
+
+/**
+ * Deletes a Church for good (Instance administrator only), confirmed by its name: every Church-scoped row goes with it
+ * (Links, its audit log...); an instance-level audit entry keeps its id and name.
+ */
+export async function deleteChurch(actor: Actor, id: string, confirmation: DeleteChurchInput): Promise<void> {
+    authorize(actor, "churches:manage");
+    const { church } = await resolveChurchContext(actor, { id });
+    if (confirmation.name.trim() !== church.name) {
+        throw ApiError.badRequest("The name typed isn't the Church's: nothing was deleted", "CHURCH_NAME_MISMATCH");
+    }
+    await db.$transaction(async (tx) => {
+        await tx.church.delete({ where: { id } });
+        await audit(
+            {
+                action: "church.delete",
+                userId: actor.userId,
+                entity: "church",
+                entityId: id,
+                metadata: { name: church.name, slug: church.slug },
+            },
+            tx,
+        );
+    });
+}
+
+const churchInactive = () => ApiError.conflict("The Church is deactivated: reactivate it first", "CHURCH_INACTIVE");
 
 // ── Church logins ────────────────────────────────────────────────────────────
 
@@ -417,6 +449,8 @@ export async function updateChurchLogin(
 ): Promise<ChurchLogin> {
     authorize(context, "church:logins");
     const { actor, church } = context;
+    // A deactivated Church stays as it was until it is reactivated: no one is named, added or removed meanwhile
+    if (!church.active) throw churchInactive();
     const selfNaming =
         userId === actor.userId && input.churchAdministrator === true && input.active !== false && can(actor, "churches:manage");
     if (selfNaming && !context.link?.churchAdministrator) return nameMyselfAdministrator(context, expectedUpdatedAt);

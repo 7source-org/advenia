@@ -72,7 +72,9 @@
             "CHURCH_LOGIN_NOT_FOUND": "This person has no access to this Church",
             "CHURCH_LOGIN_EXISTS": "This person already has access to this Church",
             "CHURCH_LOGIN_INACTIVE": "Reactivate this person's access before naming them administrator",
-            "LAST_CHURCH_ADMINISTRATOR": "The Church needs at least one active administrator: name another one first"
+            "LAST_CHURCH_ADMINISTRATOR": "The Church needs at least one active administrator: name another one first",
+            "CHURCH_NAME_MISMATCH": "The name typed isn't the Church's: type it exactly to delete",
+            "CHURCH_INACTIVE": "This Church is deactivated: reactivate it first"
         }
     },
     "SignIn": {
@@ -477,7 +479,23 @@
         "firstAdministrator": "First Church administrator",
         "firstAdministratorHint": "If this e-mail has no login yet, an invitation is sent to it.",
         "administratorEmail": "Administrator's e-mail",
-        "administratorName": "Administrator's name"
+        "administratorName": "Administrator's name",
+        "actions": "Actions",
+        "actionsFor": "Actions for {name}",
+        "deactivate": "Deactivate",
+        "reactivate": "Reactivate",
+        "deactivateTitle": "Deactivate {name}?",
+        "deactivateDescription": "It disappears for its people and stops sending anything; its data stays as it is. Reactivating brings it back with nothing lost.",
+        "deactivated": "{name} deactivated",
+        "reactivated": "{name} reactivated",
+        "delete": "Delete",
+        "deleteTitle": "Delete {name} for good?",
+        "deleteDescription": "Everything of this Church is erased: its people's access, its settings and its audit log. This can't be undone. The logins themselves stay.",
+        "deleteConfirmLabel": "Church name",
+        "deleteConfirmHint": "Type {name} to confirm.",
+        "deleting": "Deleting...",
+        "deleteForGood": "Delete for good",
+        "deleted": "{name} deleted"
     },
     "ChurchHome": {
         "placeholder": "This is the Church's home. Its ministries, people and schedules will show up here.",

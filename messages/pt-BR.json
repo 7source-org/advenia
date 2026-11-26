@@ -72,7 +72,9 @@
             "CHURCH_LOGIN_NOT_FOUND": "Esta pessoa não tem acesso a esta igreja",
             "CHURCH_LOGIN_EXISTS": "Esta pessoa já tem acesso a esta igreja",
             "CHURCH_LOGIN_INACTIVE": "Reative o acesso desta pessoa antes de nomeá-la administradora",
-            "LAST_CHURCH_ADMINISTRATOR": "A igreja precisa de pelo menos um administrador ativo: nomeie outro antes"
+            "LAST_CHURCH_ADMINISTRATOR": "A igreja precisa de pelo menos um administrador ativo: nomeie outro antes",
+            "CHURCH_NAME_MISMATCH": "O nome digitado não é o da igreja: digite-o exatamente para excluir",
+            "CHURCH_INACTIVE": "Esta igreja está desativada: reative-a primeiro"
         }
     },
     "SignIn": {
@@ -477,7 +479,23 @@
         "firstAdministrator": "Primeiro administrador da igreja",
         "firstAdministratorHint": "Se este e-mail ainda não tiver acesso, ele recebe um convite.",
         "administratorEmail": "E-mail do administrador",
-        "administratorName": "Nome do administrador"
+        "administratorName": "Nome do administrador",
+        "actions": "Ações",
+        "actionsFor": "Ações para {name}",
+        "deactivate": "Desativar",
+        "reactivate": "Reativar",
+        "deactivateTitle": "Desativar {name}?",
+        "deactivateDescription": "Ela some para as pessoas dela e para de enviar qualquer coisa; os dados ficam como estão. Reativar a traz de volta sem perder nada.",
+        "deactivated": "{name} desativada",
+        "reactivated": "{name} reativada",
+        "delete": "Excluir",
+        "deleteTitle": "Excluir {name} para sempre?",
+        "deleteDescription": "Tudo desta igreja é apagado: o acesso das pessoas, as configurações e o registro de auditoria. Não dá para desfazer. Os logins continuam existindo.",
+        "deleteConfirmLabel": "Nome da igreja",
+        "deleteConfirmHint": "Digite {name} para confirmar.",
+        "deleting": "Excluindo...",
+        "deleteForGood": "Excluir para sempre",
+        "deleted": "{name} excluída"
     },
     "ChurchHome": {
         "placeholder": "Esta é a página inicial da igreja. Os ministérios, as pessoas e as escalas vão aparecer aqui.",

@@ -6,6 +6,7 @@ import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import type { ChurchListItem } from "@/features/churches/schemas";
 import type { Paginated } from "@/lib/api/pagination";
+import { ChurchActions } from "./church-actions";
 
 type ChurchesTableProps = {
     data: ChurchListItem[];
@@ -19,7 +20,7 @@ type ChurchesTableProps = {
 
 const pathOf = (slug: string) => `/${slug}`;
 
-type Column = "name" | "slug" | "country" | "administrators" | "status" | "createdAt";
+type Column = "name" | "slug" | "country" | "administrators" | "status" | "createdAt" | "actions";
 
 function Header({ column }: { column: Column }) {
     const t = useTranslations("Churches");
@@ -78,6 +79,7 @@ export function ChurchesTable({ data, pagination, sort, countryNames, emptyMessa
             header: () => <Header column="createdAt" />,
             cell: ({ row }) => <DateTime value={row.original.createdAt} />,
         },
+        { id: "actions", header: () => <Header column="actions" />, cell: ({ row }) => <ChurchActions church={row.original} /> },
     ];
 
     return (

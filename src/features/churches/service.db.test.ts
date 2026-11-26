@@ -18,6 +18,7 @@ import {
 import { type CreateChurchInput, listChurchLoginsQuery, listChurchesQuery, myChurchesQuery } from "./schemas";
 import {
     createChurch,
+    deleteChurch,
     getChurch,
     getChurchLogin,
     inviteToChurch,
@@ -891,6 +892,103 @@ describe("Church logins", () => {
             "church.administrator-add",
             "church.user-deactivate",
             "church.user-reactivate",
+        ]);
+    });
+});
+
+describe("deactivating, reactivating and deleting a Church", () => {
+    /** A Church with an administrator and a member, each also tied to another Church they land on otherwise. */
+    async function populatedChurch() {
+        const church = await createChurchRow({ name: "Vila Nova" });
+        const admin = await regularLogin();
+        const member = await regularLogin();
+        await linkLogin(admin.login, church, { churchAdministrator: true });
+        await linkLogin(member.login, church);
+        await openChurch(await resolveChurchContext(member.actor, { id: church.id }));
+        return { church, admin, member };
+    }
+
+    it("hides a deactivated Church from its people, data intact, and brings it back on reactivation", async () => {
+        const { church, admin, member } = await populatedChurch();
+        const { actor } = await instanceAdministrator();
+
+        await expect(updateChurch(actor, church.id, { active: false })).resolves.toMatchObject({ active: false });
+
+        for (const someone of [admin, member]) {
+            await expect(resolveChurchContext(someone.actor, { id: church.id })).rejects.toMatchObject({ status: 404 });
+            expect((await listMyChurches(someone.actor, myChurchesQuery.parse({}))).data).toEqual([]);
+            await expect(landingChurch(someone.actor)).resolves.toBeNull();
+        }
+        expect((await listChurches(actor, listChurchesQuery.parse({}))).data).toEqual([
+            expect.objectContaining({ id: church.id, active: false, administratorCount: 1 }),
+        ]);
+
+        await updateChurch(actor, church.id, { active: true });
+        await expect(resolveChurchContext(admin.actor, { id: church.id })).resolves.toMatchObject({ link: { churchAdministrator: true } });
+        await expect(landingChurch(member.actor)).resolves.toMatchObject({ id: church.id });
+    });
+
+    it("records deactivation and reactivation in the instance-level audit log", async () => {
+        const { church } = await populatedChurch();
+        const { actor } = await instanceAdministrator();
+
+        await updateChurch(actor, church.id, { active: false });
+        await updateChurch(actor, church.id, { active: true });
+
+        const entries = await listAuditLogs(actor, listAuditLogsQuery.parse({ entityId: church.id, sort: "createdAt:asc" }));
+        expect(entries.data.map((entry) => entry.action)).toEqual(["church.deactivate", "church.reactivate"]);
+    });
+
+    it("keeps a deactivated Church's logins as they are until it is reactivated", async () => {
+        const { church, member } = await populatedChurch();
+        const { login, actor } = await instanceAdministrator();
+        await updateChurch(actor, church.id, { active: false });
+        const context = await resolveChurchContext(actor, { id: church.id });
+
+        await expect(updateChurchLogin(context, login.id, { churchAdministrator: true })).rejects.toMatchObject({
+            status: 409,
+            code: "CHURCH_INACTIVE",
+        });
+        await expect(updateChurchLogin(context, member.login.id, { churchAdministrator: true })).rejects.toMatchObject({
+            status: 409,
+            code: "CHURCH_INACTIVE",
+        });
+    });
+
+    it("is the Instance administrator's alone: a Church administrator can neither deactivate nor delete their Church", async () => {
+        const { church, admin } = await populatedChurch();
+
+        await expect(updateChurch(admin.actor, church.id, { active: false })).rejects.toMatchObject({ status: 403 });
+        await expect(deleteChurch(admin.actor, church.id, { name: church.name })).rejects.toMatchObject({ status: 403 });
+        await expect(resolveChurchContext(admin.actor, { id: church.id })).resolves.toMatchObject({ church: { active: true } });
+    });
+
+    it("refuses to delete when the name typed isn't the Church's, deleting nothing", async () => {
+        const { church } = await populatedChurch();
+        const { actor } = await instanceAdministrator();
+
+        await expect(deleteChurch(actor, church.id, { name: "vila nova" })).rejects.toMatchObject({
+            status: 400,
+            code: "CHURCH_NAME_MISMATCH",
+        });
+        await expect(getChurch(actor, church.id)).resolves.toMatchObject({ id: church.id });
+    });
+
+    it("deletes every row of the Church and leaves an instance-level entry with its id and name", async () => {
+        const { church, admin, member } = await populatedChurch();
+        const { actor } = await instanceAdministrator();
+        await updateChurch(admin.actor, church.id, { timeZone: "America/Manaus" });
+        const other = await createChurchRow({ name: "Central" });
+        await linkLogin(member.login, other);
+
+        await deleteChurch(actor, church.id, { name: " Vila Nova " });
+
+        await expect(getChurch(actor, church.id)).rejects.toMatchObject({ status: 404 });
+        await expect(landingChurch(admin.actor)).resolves.toBeNull();
+        await expect(landingChurch(member.actor)).resolves.toMatchObject({ id: other.id });
+        const deleted = await listAuditLogs(actor, listAuditLogsQuery.parse({ entityId: church.id }));
+        expect(deleted.data).toEqual([
+            expect.objectContaining({ action: "church.delete", metadata: expect.objectContaining({ name: "Vila Nova" }) }),
         ]);
     });
 });

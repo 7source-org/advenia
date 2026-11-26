@@ -72,7 +72,9 @@
             "CHURCH_LOGIN_NOT_FOUND": "Esta persona no tiene acceso a esta iglesia",
             "CHURCH_LOGIN_EXISTS": "Esta persona ya tiene acceso a esta iglesia",
             "CHURCH_LOGIN_INACTIVE": "Reactiva el acceso de esta persona antes de nombrarla administradora",
-            "LAST_CHURCH_ADMINISTRATOR": "La iglesia necesita al menos un administrador activo: nombra a otro antes"
+            "LAST_CHURCH_ADMINISTRATOR": "La iglesia necesita al menos un administrador activo: nombra a otro antes",
+            "CHURCH_NAME_MISMATCH": "El nombre escrito no es el de la iglesia: escríbelo exactamente para eliminarla",
+            "CHURCH_INACTIVE": "Esta iglesia está desactivada: reactívala primero"
         }
     },
     "SignIn": {
@@ -477,7 +479,23 @@
         "firstAdministrator": "Primer administrador de la iglesia",
         "firstAdministratorHint": "Si este correo aún no tiene acceso, recibirá una invitación.",
         "administratorEmail": "Correo del administrador",
-        "administratorName": "Nombre del administrador"
+        "administratorName": "Nombre del administrador",
+        "actions": "Acciones",
+        "actionsFor": "Acciones para {name}",
+        "deactivate": "Desactivar",
+        "reactivate": "Reactivar",
+        "deactivateTitle": "¿Desactivar {name}?",
+        "deactivateDescription": "Desaparece para su gente y deja de enviar cualquier cosa; sus datos quedan como están. Reactivarla la trae de vuelta sin perder nada.",
+        "deactivated": "{name} desactivada",
+        "reactivated": "{name} reactivada",
+        "delete": "Eliminar",
+        "deleteTitle": "¿Eliminar {name} para siempre?",
+        "deleteDescription": "Todo de esta iglesia se borra: el acceso de su gente, su configuración y su registro de auditoría. No se puede deshacer. Las cuentas siguen existiendo.",
+        "deleteConfirmLabel": "Nombre de la iglesia",
+        "deleteConfirmHint": "Escribe {name} para confirmar.",
+        "deleting": "Eliminando...",
+        "deleteForGood": "Eliminar para siempre",
+        "deleted": "{name} eliminada"
     },
     "ChurchHome": {
         "placeholder": "Esta es la página de inicio de la iglesia. Aquí aparecerán sus ministerios, personas y escalas.",
