@@ -19,8 +19,8 @@ export default async function ChurchLayout({ children, params }: ChurchLayoutPro
                     aria-label={t("label")}
                     className="-mx-6 -mt-6 flex flex-wrap items-center gap-3 bg-inverse px-5 py-3 text-sm text-inverse-foreground">
                     <p>{t("readOnly", { name: context.church.name })}</p>
-                    {/* A deactivated Church is frozen as it was: reactivating it (from the Church list) comes first */}
-                    {context.church.active && <NameMyselfButton churchId={context.church.id} />}
+                    {/* Deactivated Churches too: naming someone (themselves) before reactivating is how one is rescued */}
+                    <NameMyselfButton churchId={context.church.id} />
                 </aside>
             )}
             {children}

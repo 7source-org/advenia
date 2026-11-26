@@ -73,8 +73,7 @@
             "CHURCH_LOGIN_EXISTS": "This person already has access to this Church",
             "CHURCH_LOGIN_INACTIVE": "Reactivate this person's access before naming them administrator",
             "LAST_CHURCH_ADMINISTRATOR": "The Church needs at least one active administrator: name another one first",
-            "CHURCH_NAME_MISMATCH": "The name typed isn't the Church's: type it exactly to delete",
-            "CHURCH_INACTIVE": "This Church is deactivated: reactivate it first"
+            "CHURCH_NAME_MISMATCH": "The name typed isn't the Church's: type it exactly to delete"
         }
     },
     "SignIn": {

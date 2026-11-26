@@ -91,7 +91,7 @@ registry.registerPath({
     tags: ["Churches"],
     summary: "Update a Church",
     description:
-        "Only the fields sent change. `name`, `timeZone`, `country` and `defaultLanguage` are the Church administrators' (an Instance administrator who isn't one gets 403). `slug` and `active` are the Instance administrator's only: the slug with the creation's rules (the old one is not redirected, so links to it stop working); `active: false` deactivates the Church (hidden from its people, data intact, its logins frozen until it is reactivated). Send the ETag of `GET` in `If-Match` to fail with 412 when someone else changed the Church meanwhile.",
+        "Only the fields sent change. `name`, `timeZone`, `country` and `defaultLanguage` are the Church administrators' (an Instance administrator who isn't one gets 403). `slug` and `active` are the Instance administrator's only: the slug with the creation's rules (the old one is not redirected, so links to it stop working); `active: false` deactivates the Church (hidden from its people, data intact; the Instance administrator may still name its administrators). Send the ETag of `GET` in `If-Match` to fail with 412 when someone else changed the Church meanwhile.",
     security: authenticated,
     request: {
         params: z.object({ id: z.string() }),
@@ -228,14 +228,14 @@ registry.registerPath({
     tags: ["Churches"],
     summary: "Delete a Church for good",
     description:
-        "Instance administrators only. The body confirms with the Church's exact name (surrounding spaces ignored). Every row of the Church goes with it (its logins' access, its audit log...); the logins themselves stay. An instance-level audit entry (`church.delete`) keeps its id and name.",
+        "Instance administrators only, from a signed-in session (an API key gets 403 SESSION_REQUIRED). The body confirms with the Church's exact name (surrounding spaces ignored). Every row of the Church goes with it (its logins' access, its audit log...); the logins themselves stay. An instance-level audit entry (`church.delete`) keeps its id and name.",
     security: authenticated,
     request: { params: z.object({ id: z.string() }), body: { content: { "application/json": { schema: DeleteChurch } } } },
     responses: {
         204: { description: "Deleted" },
         400: error("CHURCH_NAME_MISMATCH: the name sent isn't the Church's; or an invalid body"),
         401: error("Missing or invalid credentials"),
-        403: error("Not an Instance administrator"),
+        403: error("Not an Instance administrator, or SESSION_REQUIRED: called with an API key"),
         404: error("CHURCH_NOT_FOUND: no such Church, or none the caller can see"),
         429: error("Rate limit exceeded"),
     },

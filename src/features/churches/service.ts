@@ -272,12 +272,10 @@ export async function updateChurch(actor: Actor, id: string, input: UpdateChurch
     if (Object.keys(settings).length > 0) authorize(context, "church:administer");
     // Sending the slug or state it already has (e.g. a whole GET body back) changes nothing, so it needs no permission
     const slugChanges = slug !== undefined && slug !== context.church.slug;
-    if (slugChanges) {
-        authorize(actor, "churches:manage");
-        assertSlugAllowed(slug);
-    }
     const activeChanges = active !== undefined && active !== context.church.active;
-    if (activeChanges) authorize(actor, "churches:manage");
+    // Its address and whether it is in service are the Instance administrator's
+    if (slugChanges || activeChanges) authorize(actor, "churches:manage");
+    if (slugChanges) assertSlugAllowed(slug);
     if (Object.keys(settings).length === 0 && !slugChanges && !activeChanges) return context.church;
 
     try {
@@ -309,6 +307,8 @@ export async function updateChurch(actor: Actor, id: string, input: UpdateChurch
  */
 export async function deleteChurch(actor: Actor, id: string, confirmation: DeleteChurchInput): Promise<void> {
     authorize(actor, "churches:manage");
+    // Irreversible: a leaked API key must not be able to erase a Church
+    if (actor.via !== "session") throw ApiError.forbidden("Deleting a Church requires a signed-in session", "SESSION_REQUIRED");
     const { church } = await resolveChurchContext(actor, { id });
     if (confirmation.name.trim() !== church.name) {
         throw ApiError.badRequest("The name typed isn't the Church's: nothing was deleted", "CHURCH_NAME_MISMATCH");
@@ -327,8 +327,6 @@ export async function deleteChurch(actor: Actor, id: string, confirmation: Delet
         );
     });
 }
-
-const churchInactive = () => ApiError.conflict("The Church is deactivated: reactivate it first", "CHURCH_INACTIVE");
 
 // ── Church logins ────────────────────────────────────────────────────────────
 
@@ -449,8 +447,6 @@ export async function updateChurchLogin(
 ): Promise<ChurchLogin> {
     authorize(context, "church:logins");
     const { actor, church } = context;
-    // A deactivated Church stays as it was until it is reactivated: no one is named, added or removed meanwhile
-    if (!church.active) throw churchInactive();
     const selfNaming =
         userId === actor.userId && input.churchAdministrator === true && input.active !== false && can(actor, "churches:manage");
     if (selfNaming && !context.link?.churchAdministrator) return nameMyselfAdministrator(context, expectedUpdatedAt);

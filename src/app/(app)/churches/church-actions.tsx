@@ -1,8 +1,10 @@
 "use client";
 
+import { zodResolver } from "@hookform/resolvers/zod";
 import { MoreHorizontalIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
@@ -14,8 +16,9 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { type DeleteChurchInput, deleteChurchSchema } from "@/features/churches/schemas";
 import { deleteChurchAction, setChurchActiveAction } from "./actions";
 
 type ChurchActionsProps = { church: { id: string; name: string; active: boolean; updatedAt: Date } };
@@ -23,10 +26,14 @@ type ChurchActionsProps = { church: { id: string; name: string; active: boolean;
 /** The Instance administrator's acts on one Church of the list: deactivate or reactivate it, or delete it for good. */
 export function ChurchActions({ church }: ChurchActionsProps) {
     const t = useTranslations("Churches");
+    const tValidation = useTranslations("Validation");
     const [pending, startTransition] = useTransition();
     const confirmDeactivate = useConfirmDialog();
-    const [deleting, setDeleting] = useState(false);
-    const [typed, setTyped] = useState("");
+    // Deleting is a Dialog, not a ConfirmDialog: it asks for the Church's name to be typed
+    const [deleteOpen, setDeleteOpen] = useState(false);
+    const schema = useMemo(() => deleteChurchSchema(tValidation), [tValidation]);
+    const form = useForm<DeleteChurchInput>({ resolver: zodResolver(schema), defaultValues: { name: "" } });
+    const typed = useWatch({ control: form.control, name: "name" });
 
     const setActive = (active: boolean) =>
         startTransition(async () => {
@@ -35,16 +42,18 @@ export function ChurchActions({ church }: ChurchActionsProps) {
             else toast.error(result.error);
         });
 
-    const remove = () =>
-        startTransition(async () => {
-            const result = await deleteChurchAction(church.id, { name: typed });
-            if (!result.ok) {
-                toast.error(result.error);
-                return;
+    async function remove(values: DeleteChurchInput) {
+        const result = await deleteChurchAction(church.id, values);
+        if (!result.ok) {
+            for (const [field, messages] of Object.entries(result.fieldErrors ?? {})) {
+                form.setError(field as keyof DeleteChurchInput, { message: messages?.[0] });
             }
-            toast.success(t("deleted", { name: church.name }));
-            setDeleting(false);
-        });
+            toast.error(result.error);
+            return;
+        }
+        toast.success(t("deleted", { name: church.name }));
+        setDeleteOpen(false);
+    }
 
     return (
         <>
@@ -63,8 +72,8 @@ export function ChurchActions({ church }: ChurchActionsProps) {
                     <DropdownMenuItem
                         variant="destructive"
                         onClick={() => {
-                            setTyped("");
-                            setDeleting(true);
+                            form.reset();
+                            setDeleteOpen(true);
                         }}>
                         {t("delete")}
                     </DropdownMenuItem>
@@ -78,31 +87,32 @@ export function ChurchActions({ church }: ChurchActionsProps) {
                 confirmLabel={t("deactivate")}
                 onConfirm={() => setActive(false)}
             />
-            <Dialog open={deleting} onOpenChange={setDeleting}>
+            <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
                 <DialogContent>
-                    <form
-                        className="grid gap-4"
-                        onSubmit={(event) => {
-                            event.preventDefault();
-                            remove();
-                        }}>
+                    <form onSubmit={form.handleSubmit(remove)} noValidate className="grid gap-4">
                         <DialogHeader>
                             <DialogTitle>{t("deleteTitle", { name: church.name })}</DialogTitle>
                             <DialogDescription>{t("deleteDescription")}</DialogDescription>
                         </DialogHeader>
-                        <Field>
-                            <FieldLabel htmlFor={`delete-${church.id}`}>{t("deleteConfirmLabel")}</FieldLabel>
-                            <Input
-                                id={`delete-${church.id}`}
-                                value={typed}
-                                onChange={(event) => setTyped(event.target.value)}
-                                autoComplete="off"
-                            />
-                            <FieldDescription>{t("deleteConfirmHint", { name: church.name })}</FieldDescription>
-                        </Field>
+                        <Controller
+                            name="name"
+                            control={form.control}
+                            render={({ field, fieldState }) => (
+                                <Field data-invalid={fieldState.invalid}>
+                                    <FieldLabel htmlFor={`delete-${church.id}`}>{t("deleteConfirmLabel")}</FieldLabel>
+                                    <Input {...field} id={`delete-${church.id}`} autoComplete="off" aria-invalid={fieldState.invalid} />
+                                    <FieldDescription>{t("deleteConfirmHint", { name: church.name })}</FieldDescription>
+                                    {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+                                </Field>
+                            )}
+                        />
                         <DialogFooter>
-                            <Button type="submit" variant="destructive" disabled={pending || typed.trim() !== church.name}>
-                                {pending ? t("deleting") : t("deleteForGood")}
+                            {/* The service checks the name too: this only saves a round trip */}
+                            <Button
+                                type="submit"
+                                variant="destructive"
+                                disabled={form.formState.isSubmitting || typed.trim() !== church.name}>
+                                {form.formState.isSubmitting ? t("deleting") : t("deleteForGood")}
                             </Button>
                         </DialogFooter>
                     </form>

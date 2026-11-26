@@ -939,20 +939,20 @@ describe("deactivating, reactivating and deleting a Church", () => {
         expect(entries.data.map((entry) => entry.action)).toEqual(["church.deactivate", "church.reactivate"]);
     });
 
-    it("keeps a deactivated Church's logins as they are until it is reactivated", async () => {
+    it("still lets an Instance administrator name administrators in a deactivated Church, to rescue it before reactivating", async () => {
         const { church, member } = await populatedChurch();
         const { login, actor } = await instanceAdministrator();
         await updateChurch(actor, church.id, { active: false });
         const context = await resolveChurchContext(actor, { id: church.id });
 
-        await expect(updateChurchLogin(context, login.id, { churchAdministrator: true })).rejects.toMatchObject({
-            status: 409,
-            code: "CHURCH_INACTIVE",
+        await expect(updateChurchLogin(context, member.login.id, { churchAdministrator: true })).resolves.toMatchObject({
+            churchAdministrator: true,
         });
-        await expect(updateChurchLogin(context, member.login.id, { churchAdministrator: true })).rejects.toMatchObject({
-            status: 409,
-            code: "CHURCH_INACTIVE",
+        await expect(updateChurchLogin(context, login.id, { churchAdministrator: true })).resolves.toMatchObject({
+            churchAdministrator: true,
         });
+        // Their people still can't reach it until it is reactivated
+        await expect(resolveChurchContext(member.actor, { id: church.id })).rejects.toMatchObject({ status: 404 });
     });
 
     it("is the Instance administrator's alone: a Church administrator can neither deactivate nor delete their Church", async () => {
@@ -961,6 +961,16 @@ describe("deactivating, reactivating and deleting a Church", () => {
         await expect(updateChurch(admin.actor, church.id, { active: false })).rejects.toMatchObject({ status: 403 });
         await expect(deleteChurch(admin.actor, church.id, { name: church.name })).rejects.toMatchObject({ status: 403 });
         await expect(resolveChurchContext(admin.actor, { id: church.id })).resolves.toMatchObject({ church: { active: true } });
+    });
+
+    it("refuses to delete through an API key: an irreversible act needs a signed-in session", async () => {
+        const { church } = await populatedChurch();
+        const { actor } = await instanceAdministrator();
+
+        await expect(deleteChurch({ ...actor, via: "apiKey" }, church.id, { name: church.name })).rejects.toMatchObject({
+            status: 403,
+            code: "SESSION_REQUIRED",
+        });
     });
 
     it("refuses to delete when the name typed isn't the Church's, deleting nothing", async () => {
@@ -981,9 +991,15 @@ describe("deactivating, reactivating and deleting a Church", () => {
         const other = await createChurchRow({ name: "Central" });
         await linkLogin(member.login, other);
 
+        const context = await resolveChurchContext(actor, { id: church.id });
+        expect((await listChurchAuditLogs(context, listAuditLogsQuery.parse({}))).pagination.total).toBeGreaterThan(0);
+
         await deleteChurch(actor, church.id, { name: " Vila Nova " });
 
         await expect(getChurch(actor, church.id)).rejects.toMatchObject({ status: 404 });
+        // Its Links are gone: no one has the Church any more, the member keeps their other one
+        expect((await listMyChurches(admin.actor, myChurchesQuery.parse({}))).pagination.total).toBe(0);
+        expect((await listMyChurches(member.actor, myChurchesQuery.parse({}))).data.map((c) => c.id)).toEqual([other.id]);
         await expect(landingChurch(admin.actor)).resolves.toBeNull();
         await expect(landingChurch(member.actor)).resolves.toMatchObject({ id: other.id });
         const deleted = await listAuditLogs(actor, listAuditLogsQuery.parse({ entityId: church.id }));

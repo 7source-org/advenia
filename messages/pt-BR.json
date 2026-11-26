@@ -73,8 +73,7 @@
             "CHURCH_LOGIN_EXISTS": "Esta pessoa já tem acesso a esta igreja",
             "CHURCH_LOGIN_INACTIVE": "Reative o acesso desta pessoa antes de nomeá-la administradora",
             "LAST_CHURCH_ADMINISTRATOR": "A igreja precisa de pelo menos um administrador ativo: nomeie outro antes",
-            "CHURCH_NAME_MISMATCH": "O nome digitado não é o da igreja: digite-o exatamente para excluir",
-            "CHURCH_INACTIVE": "Esta igreja está desativada: reative-a primeiro"
+            "CHURCH_NAME_MISMATCH": "O nome digitado não é o da igreja: digite-o exatamente para excluir"
         }
     },
     "SignIn": {

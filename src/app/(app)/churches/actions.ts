@@ -2,7 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
-import { type CreateChurchInput, type DeleteChurchInput, createChurchSchema, deleteChurchSchema } from "@/features/churches/schemas";
+import {
+    type CreateChurchInput,
+    type DeleteChurchInput,
+    createChurchSchema,
+    deleteChurchSchema,
+    updateChurchSchema,
+} from "@/features/churches/schemas";
 import { createChurch, deleteChurch, updateChurch } from "@/features/churches/service";
 import { runAction } from "@/lib/action";
 import { requireActor } from "@/lib/auth";
@@ -19,7 +25,11 @@ export async function createChurchAction(input: CreateChurchInput) {
 /** Deactivates or reactivates a Church. `version` = its updatedAt when the list loaded (STALE_RESOURCE if it changed). */
 export async function setChurchActiveAction(id: string, active: boolean, version: string) {
     return runAction(async () => {
-        const church = await updateChurch(await requireActor(), id, { active }, new Date(version));
+        const input = updateChurchSchema(await getTranslations("Validation"))
+            .pick({ active: true })
+            .required()
+            .parse({ active });
+        const church = await updateChurch(await requireActor(), id, input, new Date(version));
         // Its people's switchers and landing change too
         revalidatePath("/", "layout");
         return church;
