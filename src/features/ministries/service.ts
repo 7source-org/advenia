@@ -117,6 +117,17 @@ export async function createMinistry(context: ChurchContext, input: CreateMinist
     return ministry;
 }
 
+/** The fields of `input` whose value differs from the Ministry's (those not sent are left out). */
+function changedFields(input: UpdateMinistryInput, current: Ministry): UpdateMinistryInput {
+    const { name, description, icon, color } = input;
+    return {
+        ...(name !== undefined && name !== current.name && { name }),
+        ...(description !== undefined && description !== current.description && { description }),
+        ...(icon !== undefined && icon !== current.icon && { icon }),
+        ...(color !== undefined && color !== current.color && { color }),
+    };
+}
+
 /**
  * Changes only the fields sent, under the same name rule as creation. `expectedUpdatedAt` (from If-Match) makes it fail
  * with 412 when someone else changed the Ministry meanwhile.
@@ -131,9 +142,7 @@ export async function updateMinistry(
     const { actor, church } = context;
     const current = await getMinistry(context, id);
     // Only what actually changes is written, audited and announced (a whole GET body sent back changes nothing)
-    const changed = Object.fromEntries(
-        Object.entries(input).filter(([field, value]) => value !== undefined && value !== current[field as keyof Ministry]),
-    ) as UpdateMinistryInput;
+    const changed = changedFields(input, current);
     if (Object.keys(changed).length === 0) {
         if (expectedUpdatedAt && expectedUpdatedAt.getTime() !== current.updatedAt.getTime()) throw ApiError.preconditionFailed();
         return current;

@@ -420,7 +420,7 @@
             },
             "ministry": {
                 "created": "um ministério foi criado",
-                "updated": "o nome, a descrição, o ícone ou a cor de um ministério mudou",
+                "updated": "um ministério teve o nome, a descrição, o ícone ou a cor alterados",
                 "deleted": "um ministério foi excluído"
             }
         }

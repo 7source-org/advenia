@@ -97,7 +97,6 @@ const ministryFields = (t: ValidationT) => ({
         .trim()
         .min(1, t("ministryNameRequired"))
         .max(MINISTRY_NAME_MAX_LENGTH, t("maxLength", { max: MINISTRY_NAME_MAX_LENGTH })),
-    /** Blank means none */
     description: z
         .string()
         .trim()
@@ -128,7 +127,7 @@ export const updateMinistrySchema = (t: ValidationT) => {
     const fields = ministryFields(t);
     return z.object({
         name: fields.name.optional(),
-        description: fields.description.optional().transform((value) => (value === undefined ? undefined : value || null)),
+        description: fields.description.transform((value) => value || null).optional(),
         icon: fields.icon.optional(),
         color: fields.color.optional(),
     });
