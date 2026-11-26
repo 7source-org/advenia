@@ -1,0 +1,28 @@
+import { getTranslations } from "next-intl/server";
+import { can } from "@/lib/auth/permissions";
+import { currentChurch } from "./current-church";
+import { NameMyselfButton } from "./name-myself-button";
+
+type ChurchLayoutProps = { children: React.ReactNode; params: Promise<{ church: string }> };
+
+/** Every page of a Church. An Instance administrator who doesn't run it sees it read-only, and is told so. */
+export default async function ChurchLayout({ children, params }: ChurchLayoutProps) {
+    const context = await currentChurch((await params).church);
+    const readOnly = can(context.actor, "churches:manage") && !can(context, "church:administer");
+    const t = await getTranslations("ChurchBanner");
+
+    return (
+        <>
+            {readOnly && (
+                <aside
+                    aria-label={t("label")}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted px-4 py-3 text-sm">
+                    <p>{t("readOnly", { name: context.church.name })}</p>
+                    {/* A deactivated Church has no one to run it: reactivating comes first */}
+                    {context.church.active && <NameMyselfButton churchId={context.church.id} />}
+                </aside>
+            )}
+            {children}
+        </>
+    );
+}

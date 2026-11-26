@@ -1,11 +1,15 @@
 import { z } from "zod";
 import {
     churchListItemSchema,
+    churchLoginSchema,
     churchSchema,
     createChurchSchema,
+    inviteToChurchSchema,
+    listChurchLoginsQuery,
     listChurchesQuery,
     myChurchSchema,
     myChurchesQuery,
+    updateChurchLoginSchema,
     updateChurchSchema,
 } from "@/features/churches/schemas";
 import { auditLogEntrySchema, listAuditLogsQuery } from "@/features/audit/schemas";
@@ -17,6 +21,9 @@ const ChurchListItem = churchListItemSchema.meta({ id: "ChurchListItem" });
 const MyChurch = myChurchSchema.meta({ id: "MyChurch" });
 // Documentation only: the English translator isn't needed to describe the shape
 const CreateChurch = createChurchSchema(((key: string) => key) as never).meta({ id: "CreateChurch" });
+const ChurchLogin = churchLoginSchema.meta({ id: "ChurchLogin" });
+const InviteToChurch = inviteToChurchSchema(((key: string) => key) as never).meta({ id: "InviteToChurch" });
+const UpdateChurchLogin = updateChurchLoginSchema.meta({ id: "UpdateChurchLogin" });
 const UpdateChurch = updateChurchSchema(((key: string) => key) as never).meta({ id: "UpdateChurch" });
 
 const json = <T extends z.ZodType>(description: string, schema: T) => ({ description, content: { "application/json": { schema } } });
@@ -132,5 +139,83 @@ registry.registerPath({
         401: error("Missing or invalid credentials"),
         403: error("Linked to the Church without being one of its administrators"),
         404: error("CHURCH_NOT_FOUND: no such Church, or none the caller can see"),
+    },
+});
+
+const loginParams = z.object({ id: z.string(), userId: z.string() });
+
+registry.registerPath({
+    method: "get",
+    path: "/api/v1/churches/{id}/users",
+    tags: ["Churches"],
+    summary: "Who has access to a Church",
+    description:
+        "The logins tied to the Church, deactivated ones included, with whether each is a Church administrator. Its Church administrators and the Instance administrator read it.",
+    security: authenticated,
+    request: { params: z.object({ id: z.string() }), query: listChurchLoginsQuery },
+    responses: {
+        200: json("Page of the Church's logins", paginatedSchema(ChurchLogin)),
+        400: error("Invalid query"),
+        401: error("Missing or invalid credentials"),
+        403: error("Linked to the Church without being one of its administrators"),
+        404: error("CHURCH_NOT_FOUND: no such Church, or none the caller can see"),
+        429: error("Rate limit exceeded"),
+    },
+});
+
+registry.registerPath({
+    method: "post",
+    path: "/api/v1/churches/{id}/users",
+    tags: ["Churches"],
+    summary: "Give an e-mail access to a Church",
+    description:
+        "Church administrators only. An e-mail that has a login is linked at once (a deactivated Link is reactivated, without its old role); an unknown one gets a login (named `name`) and an invitation e-mail in the Church's language.",
+    security: authenticated,
+    request: { params: z.object({ id: z.string() }), body: { content: { "application/json": { schema: InviteToChurch } } } },
+    responses: {
+        201: { ...json("The login's access to the Church", ChurchLogin), headers: withEtag },
+        400: error("Invalid body"),
+        401: error("Missing or invalid credentials"),
+        403: error("Not one of the Church's administrators"),
+        404: error("CHURCH_NOT_FOUND: no such Church, or none the caller can see"),
+        409: error("CHURCH_LOGIN_EXISTS: the login already has access to the Church"),
+        429: error("Rate limit exceeded, or too many invitations sent"),
+    },
+});
+
+registry.registerPath({
+    method: "get",
+    path: "/api/v1/churches/{id}/users/{userId}",
+    tags: ["Churches"],
+    summary: "A login's access to a Church",
+    security: authenticated,
+    request: { params: loginParams },
+    responses: {
+        200: { ...json("The login's access to the Church", ChurchLogin), headers: withEtag },
+        401: error("Missing or invalid credentials"),
+        403: error("Linked to the Church without being one of its administrators"),
+        404: error("CHURCH_NOT_FOUND / CHURCH_LOGIN_NOT_FOUND: no such Church, or the login has no access to it"),
+        429: error("Rate limit exceeded"),
+    },
+});
+
+registry.registerPath({
+    method: "patch",
+    path: "/api/v1/churches/{id}/users/{userId}",
+    tags: ["Churches"],
+    summary: "Change a login's access to a Church",
+    description:
+        "Only the fields sent change. `churchAdministrator`: the Church administrators and the Instance administrator, who may name themselves in any Church (tying them to it; recorded as `church.administrator-self-name`). `active`: the Church administrators only. Deactivating drops the role and reactivating restores none. The Church's last active administrator can't lose the role or be deactivated, whoever asks. Send the ETag in `If-Match` to fail with 412 when the access changed meanwhile.",
+    security: authenticated,
+    request: { params: loginParams, body: { content: { "application/json": { schema: UpdateChurchLogin } } } },
+    responses: {
+        200: { ...json("The login's access to the Church", ChurchLogin), headers: withEtag },
+        400: error("Invalid body or If-Match"),
+        401: error("Missing or invalid credentials"),
+        403: error("Missing permission for the field sent"),
+        404: error("CHURCH_NOT_FOUND / CHURCH_LOGIN_NOT_FOUND: no such Church, or the login has no access to it"),
+        409: error("LAST_CHURCH_ADMINISTRATOR, or CHURCH_LOGIN_INACTIVE: naming a deactivated login administrator"),
+        412: error("STALE_RESOURCE: the access changed since the ETag sent in If-Match"),
+        429: error("Rate limit exceeded"),
     },
 });

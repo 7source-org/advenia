@@ -38,8 +38,12 @@ export type ChurchRole = (typeof CHURCH_ROLES)[number];
 const churchPermissions = {
     /** See the Church: its Home and every read-only screen */
     "church:view": ["churchAdministrator", "linked", "instanceAdministrator"],
-    /** Run the Church: its settings, logins, administrators and webhooks */
+    /** Run the Church: its settings, invitations, logins' access and webhooks */
     "church:administer": ["churchAdministrator"],
+    /** See who has access to the Church (its logins and administrators) */
+    "church:logins": ["churchAdministrator", "instanceAdministrator"],
+    /** Name and remove the Church's administrators — the Instance administrator may in any Church */
+    "church:administrators": ["churchAdministrator", "instanceAdministrator"],
     /** Read the Church's audit log (the Instance administrator may read any Church's) */
     "church:audit": ["churchAdministrator", "instanceAdministrator"],
     /** Open the Church's settings: its administrators keep them; the Instance administrator reads them and changes the slug */

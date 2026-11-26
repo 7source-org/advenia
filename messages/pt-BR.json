@@ -68,7 +68,11 @@
             "CHURCH_NOT_FOUND": "Igreja não encontrada",
             "CHURCH_SLUG_TAKEN": "Outra igreja já usa este endereço, escolha outro",
             "CHURCH_SLUG_INVALID": "Use de 3 a 63 letras minúsculas, números e hífens simples no endereço",
-            "CHURCH_SLUG_RESERVED": "Este endereço é reservado pelo sistema, escolha outro"
+            "CHURCH_SLUG_RESERVED": "Este endereço é reservado pelo sistema, escolha outro",
+            "CHURCH_LOGIN_NOT_FOUND": "Esta pessoa não tem acesso a esta igreja",
+            "CHURCH_LOGIN_EXISTS": "Esta pessoa já tem acesso a esta igreja",
+            "CHURCH_LOGIN_INACTIVE": "Reative o acesso desta pessoa antes de nomeá-la administradora",
+            "LAST_CHURCH_ADMINISTRATOR": "A igreja precisa de pelo menos um administrador ativo: nomeie outro antes"
         }
     },
     "SignIn": {
@@ -480,7 +484,8 @@
         "greeting": "Olá, {name}.",
         "settings": "Configurações da igreja",
         "auditLog": "Auditoria da igreja",
-        "churchLinks": "Igreja"
+        "churchLinks": "Igreja",
+        "logins": "Acessos da igreja"
     },
     "ChurchSwitcher": {
         "noChurch": "Escolha uma igreja",
@@ -509,5 +514,44 @@
         "metaTitle": "Auditoria da igreja",
         "title": "Auditoria",
         "description": "Quem fez o quê em {name} e quando, incluindo as visitas dos administradores da instalação. Os registros ficam guardados por um tempo limitado."
+    },
+    "ChurchLogins": {
+        "metaTitle": "Acessos da igreja",
+        "title": "Pessoas com acesso",
+        "description": "Quem pode entrar em {name} e quem a administra.",
+        "search": "Buscar pessoas",
+        "searchPlaceholder": "Nome ou e-mail",
+        "searchSubmit": "Buscar",
+        "noResults": "Ninguém corresponde a esta busca.",
+        "name": "Nome",
+        "email": "E-mail",
+        "role": "Papel",
+        "status": "Acesso",
+        "actions": "Ações",
+        "actionsFor": "Ações para {name}",
+        "you": "(você)",
+        "administrator": "Administrador da igreja",
+        "member": "Membro",
+        "active": "Ativo",
+        "inactive": "Desativado",
+        "nameAdministrator": "Nomear administrador da igreja",
+        "removeAdministrator": "Remover administrador da igreja",
+        "deactivate": "Desativar acesso",
+        "reactivate": "Reativar acesso",
+        "deactivateTitle": "Desativar o acesso de {name}?",
+        "deactivateDescription": "A pessoa perde o acesso só a esta igreja, e o papel de administrador se tiver. Reativar devolve o acesso, não o papel.",
+        "updated": "Acesso atualizado",
+        "invite": "Dar acesso",
+        "inviteDescription": "Quem já entra no sistema recebe o acesso na hora; um e-mail novo recebe um convite para escolher a senha.",
+        "nameHint": "Usado só quando este e-mail ainda não entra no sistema.",
+        "inviting": "Enviando...",
+        "sendInvite": "Dar acesso",
+        "invited": "{email} agora tem acesso"
+    },
+    "ChurchBanner": {
+        "label": "Visualização somente leitura",
+        "readOnly": "Você está vendo {name} como administrador da instalação: pode ver, mas não administrar.",
+        "nameMyself": "Me nomear administrador",
+        "named": "Agora você é um dos administradores desta igreja"
     }
 }

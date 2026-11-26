@@ -68,7 +68,11 @@
             "CHURCH_NOT_FOUND": "Church not found",
             "CHURCH_SLUG_TAKEN": "Another Church already uses this address, choose another",
             "CHURCH_SLUG_INVALID": "Use 3 to 63 lowercase letters, digits and single hyphens for the address",
-            "CHURCH_SLUG_RESERVED": "This address is reserved by the app, choose another"
+            "CHURCH_SLUG_RESERVED": "This address is reserved by the app, choose another",
+            "CHURCH_LOGIN_NOT_FOUND": "This person has no access to this Church",
+            "CHURCH_LOGIN_EXISTS": "This person already has access to this Church",
+            "CHURCH_LOGIN_INACTIVE": "Reactivate this person's access before naming them administrator",
+            "LAST_CHURCH_ADMINISTRATOR": "The Church needs at least one active administrator: name another one first"
         }
     },
     "SignIn": {
@@ -480,7 +484,8 @@
         "greeting": "Hello, {name}.",
         "settings": "Church settings",
         "auditLog": "Church audit log",
-        "churchLinks": "Church"
+        "churchLinks": "Church",
+        "logins": "Church logins"
     },
     "ChurchSwitcher": {
         "noChurch": "Choose a Church",
@@ -509,5 +514,44 @@
         "metaTitle": "Church audit log",
         "title": "Audit log",
         "description": "Who did what in {name} and when, including the Instance administrators' visits. Entries are kept for a limited time."
+    },
+    "ChurchLogins": {
+        "metaTitle": "Church logins",
+        "title": "People with access",
+        "description": "Who can sign in to {name}, and who runs it.",
+        "search": "Search people",
+        "searchPlaceholder": "Name or e-mail",
+        "searchSubmit": "Search",
+        "noResults": "No one matches this search.",
+        "name": "Name",
+        "email": "E-mail",
+        "role": "Role",
+        "status": "Access",
+        "actions": "Actions",
+        "actionsFor": "Actions for {name}",
+        "you": "(you)",
+        "administrator": "Church administrator",
+        "member": "Member",
+        "active": "Active",
+        "inactive": "Deactivated",
+        "nameAdministrator": "Name Church administrator",
+        "removeAdministrator": "Remove Church administrator",
+        "deactivate": "Deactivate access",
+        "reactivate": "Reactivate access",
+        "deactivateTitle": "Deactivate {name}'s access?",
+        "deactivateDescription": "They lose access to this Church only, and its administrator role if they had it. Reactivating restores the access, not the role.",
+        "updated": "Access updated",
+        "invite": "Give access",
+        "inviteDescription": "Someone who already signs in gets access at once; a new e-mail receives an invitation to choose a password.",
+        "nameHint": "Only used when this e-mail doesn't sign in yet.",
+        "inviting": "Sending...",
+        "sendInvite": "Give access",
+        "invited": "{email} now has access"
+    },
+    "ChurchBanner": {
+        "label": "Read-only view",
+        "readOnly": "You're viewing {name} as the Instance administrator: you can see it, but not run it.",
+        "nameMyself": "Name myself administrator",
+        "named": "You're now one of this Church's administrators"
     }
 }

@@ -116,3 +116,51 @@ export type ChurchSlugInput = z.infer<ReturnType<typeof churchSlugSchema>>;
 export const updateChurchSchema = (t: ValidationT) => z.object({ ...churchSettingsShape(t), slug: slugSchema(t) }).partial();
 
 export type UpdateChurchInput = z.infer<ReturnType<typeof updateChurchSchema>>;
+
+// ── Church logins ────────────────────────────────────────────────────────────
+
+/** A login with access to a Church, through its Link (`GET /api/v1/churches/{id}/users`). */
+export const churchLoginSchema = z.object({
+    /** The login's user id */
+    id: z.string(),
+    name: z.string(),
+    email: z.email(),
+    /** Profile picture URL; null = no picture */
+    image: z.string().nullable(),
+    churchAdministrator: z.boolean(),
+    /** false = deactivated in this Church: no access to it and no role there (other Churches are untouched) */
+    active: z.boolean(),
+    /** When the login was tied to the Church */
+    createdAt: z.date(),
+    /** Version of the Link — send it back in If-Match */
+    updatedAt: z.date(),
+});
+
+export type ChurchLogin = z.infer<typeof churchLoginSchema>;
+
+export const listChurchLoginsQuery = paginationQuery.extend({
+    /** Case-insensitive match on name or e-mail */
+    search: z.string().trim().min(1).max(100).optional(),
+    sort: sortQuery(["name", "email"], "name:asc"),
+});
+
+export type ListChurchLoginsQuery = z.infer<typeof listChurchLoginsQuery>;
+
+/** Invite into a Church: an e-mail with a login is linked; an unknown one gets the invitation. */
+export const inviteToChurchSchema = (t: ValidationT) =>
+    z.object({
+        email: z.email(t("emailInvalid")),
+        /** Used only when the e-mail has no login yet (default: the e-mail before the "@") */
+        name: z
+            .string()
+            .trim()
+            .max(100, t("maxLength", { max: 100 }))
+            .optional(),
+    });
+
+export type InviteToChurchInput = z.infer<ReturnType<typeof inviteToChurchSchema>>;
+
+/** PATCH a login's tie to the Church: only the fields sent change. */
+export const updateChurchLoginSchema = z.object({ active: z.boolean(), churchAdministrator: z.boolean() }).partial();
+
+export type UpdateChurchLoginInput = z.infer<typeof updateChurchLoginSchema>;

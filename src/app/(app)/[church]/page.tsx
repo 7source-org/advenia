@@ -22,6 +22,7 @@ export default async function ChurchHomePage({ params }: ChurchPageProps) {
     // Until the Church gets its own menu, its screens are reached from here
     const links = [
         { href: `/${church.slug}/settings`, label: t("settings"), show: can(context, "church:settings") },
+        { href: `/${church.slug}/users`, label: t("logins"), show: can(context, "church:logins") },
         { href: `/${church.slug}/audit-log`, label: t("auditLog"), show: can(context, "church:audit") },
     ].filter((link) => link.show);
 

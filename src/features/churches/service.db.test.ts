@@ -15,16 +15,20 @@ import {
     queuedJobs,
     regularLogin,
 } from "@/test/db/factories";
-import { type CreateChurchInput, listChurchesQuery, myChurchesQuery } from "./schemas";
+import { type CreateChurchInput, listChurchLoginsQuery, listChurchesQuery, myChurchesQuery } from "./schemas";
 import {
     createChurch,
     getChurch,
+    getChurchLogin,
+    inviteToChurch,
     landingChurch,
+    listChurchLogins,
     listChurches,
     listMyChurches,
     openChurch,
     resolveChurchContext,
     updateChurch,
+    updateChurchLogin,
 } from "./service";
 
 const central: CreateChurchInput = {
@@ -585,5 +589,296 @@ describe("an Instance administrator's visit", () => {
 
         await openChurch(await resolveChurchContext({ ...actor, sessionId: "session" }, { id: visited.id }));
         expect(await visits(actor, other)).toEqual([]);
+    });
+});
+
+describe("Church logins", () => {
+    const loginsQuery = listChurchLoginsQuery.parse({});
+
+    /** A Church run by one administrator, as an actor and their context. */
+    async function runChurch() {
+        const church = await createChurchRow();
+        const admin = await regularLogin({ name: "Ana Admin" });
+        await linkLogin(admin.login, church, { churchAdministrator: true });
+        return { church, admin, context: await resolveChurchContext(admin.actor, { id: church.id }) };
+    }
+
+    const contextOf = (actor: Parameters<typeof resolveChurchContext>[0], church: { id: string }) =>
+        resolveChurchContext(actor, { id: church.id });
+
+    it("lists who has access, inactive Links included, searchable and sorted by name", async () => {
+        const { church, context } = await runChurch();
+        await linkLogin(await createLogin({ name: "Bruno", email: "bruno@example.com" }), church);
+        await deactivateLink(await linkLogin(await createLogin({ name: "Carla" }), church));
+        await linkLogin(await createLogin({ name: "Elsewhere" }), await createChurchRow());
+
+        const all = await listChurchLogins(context, loginsQuery);
+        expect(all.data.map(({ name, churchAdministrator, active }) => ({ name, churchAdministrator, active }))).toEqual([
+            { name: "Ana Admin", churchAdministrator: true, active: true },
+            { name: "Bruno", churchAdministrator: false, active: true },
+            { name: "Carla", churchAdministrator: false, active: false },
+        ]);
+        expect(all.pagination.total).toBe(3);
+        expect((await listChurchLogins(context, listChurchLoginsQuery.parse({ search: "BRUNO@" }))).data.map((l) => l.name)).toEqual([
+            "Bruno",
+        ]);
+        expect(
+            (await listChurchLogins(context, listChurchLoginsQuery.parse({ sort: "name:desc", pageSize: 1 }))).data.map((l) => l.name),
+        ).toEqual(["Carla"]);
+    });
+
+    it("hides the list from a linked login without the role, and shows it to an Instance administrator", async () => {
+        const { church } = await runChurch();
+        const member = await regularLogin();
+        await linkLogin(member.login, church);
+        const { actor } = await instanceAdministrator();
+
+        await expect(listChurchLogins(await contextOf(member.actor, church), loginsQuery)).rejects.toMatchObject({ status: 403 });
+        expect((await listChurchLogins(await contextOf(actor, church), loginsQuery)).pagination.total).toBe(2);
+    });
+
+    describe("inviting", () => {
+        it("links an e-mail that has a login, at once and without an e-mail", async () => {
+            const { church, context } = await runChurch();
+            const existing = await createLogin({ email: "maria@example.com" });
+
+            const login = await inviteToChurch(context, { email: "Maria@Example.com" });
+
+            expect(login).toMatchObject({ id: existing.id, churchAdministrator: false, active: true });
+            expect(await queuedJobs("email.send")).toEqual([]);
+            await expect(resolveChurchContext(actorFor(existing), { id: church.id })).resolves.toMatchObject({
+                link: { churchAdministrator: false },
+            });
+        });
+
+        it("invites an unknown e-mail in the Church's language and links the new login", async () => {
+            const { church, context } = await runChurch();
+
+            const login = await inviteToChurch(context, { email: "novo@example.com", name: "Novo" });
+
+            expect(login).toMatchObject({ name: "Novo", email: "novo@example.com", active: true, churchAdministrator: false });
+            expect(await queuedJobs("email.send")).toEqual([
+                expect.objectContaining({ to: "novo@example.com", locale: church.defaultLanguage }),
+            ]);
+        });
+
+        it("reactivates a deactivated Link, without its old role", async () => {
+            const { church, context } = await runChurch();
+            const former = await createLogin();
+            await deactivateLink(await linkLogin(former, church, { churchAdministrator: true }));
+
+            await expect(inviteToChurch(context, { email: former.email })).resolves.toMatchObject({
+                active: true,
+                churchAdministrator: false,
+            });
+        });
+
+        it("refuses a login already active in the Church", async () => {
+            const { admin, context } = await runChurch();
+
+            await expect(inviteToChurch(context, { email: admin.login.email })).rejects.toMatchObject({
+                status: 409,
+                code: "CHURCH_LOGIN_EXISTS",
+            });
+        });
+
+        it("is the Church administrators' alone: not a linked login's, not a read-only Instance administrator's", async () => {
+            const { church } = await runChurch();
+            const member = await regularLogin();
+            await linkLogin(member.login, church);
+            const { actor } = await instanceAdministrator();
+
+            for (const someone of [member.actor, actor]) {
+                await expect(inviteToChurch(await contextOf(someone, church), { email: "x@example.com" })).rejects.toMatchObject({
+                    status: 403,
+                });
+            }
+        });
+    });
+
+    describe("naming and removing Church administrators", () => {
+        it("lets a Church administrator name another, and either remove themselves afterwards", async () => {
+            const { church, admin, context } = await runChurch();
+            const bruno = await createLogin();
+            await linkLogin(bruno, church);
+
+            await expect(updateChurchLogin(context, bruno.id, { churchAdministrator: true })).resolves.toMatchObject({
+                churchAdministrator: true,
+            });
+            await expect(updateChurchLogin(context, admin.login.id, { churchAdministrator: false })).resolves.toMatchObject({
+                churchAdministrator: false,
+            });
+            // No longer an administrator: the role is gone with their own standing
+            await expect(listChurchLogins(await contextOf(admin.actor, church), loginsQuery)).rejects.toMatchObject({ status: 403 });
+        });
+
+        it("never leaves a Church without an active administrator, for any actor", async () => {
+            const { church, admin, context } = await runChurch();
+            const { login, actor } = await instanceAdministrator();
+            await linkLogin(login, church);
+            const instance = await contextOf(actor, church);
+
+            for (const [who, input] of [
+                [context, { churchAdministrator: false }],
+                [context, { active: false }],
+                [instance, { churchAdministrator: false }],
+            ] as const) {
+                await expect(updateChurchLogin(who, admin.login.id, input)).rejects.toMatchObject({
+                    status: 409,
+                    code: "LAST_CHURCH_ADMINISTRATOR",
+                });
+            }
+            await expect(listChurchLogins(context, loginsQuery)).resolves.toMatchObject({
+                data: expect.arrayContaining([expect.objectContaining({ churchAdministrator: true })]),
+            });
+        });
+
+        it("lets an Instance administrator name and remove administrators in any Church", async () => {
+            const { church, admin } = await runChurch();
+            const bruno = await createLogin();
+            await linkLogin(bruno, church);
+            const instance = await contextOf((await instanceAdministrator()).actor, church);
+
+            await updateChurchLogin(instance, bruno.id, { churchAdministrator: true });
+            await expect(updateChurchLogin(instance, admin.login.id, { churchAdministrator: false })).resolves.toMatchObject({
+                churchAdministrator: false,
+            });
+        });
+
+        it("refuses the role to a linked login without it and to a deactivated Link", async () => {
+            const { church, context } = await runChurch();
+            const member = await regularLogin();
+            await linkLogin(member.login, church);
+            const former = await createLogin();
+            await deactivateLink(await linkLogin(former, church));
+
+            await expect(
+                updateChurchLogin(await contextOf(member.actor, church), member.login.id, { churchAdministrator: true }),
+            ).rejects.toMatchObject({ status: 403 });
+            await expect(updateChurchLogin(context, former.id, { churchAdministrator: true })).rejects.toMatchObject({
+                status: 409,
+                code: "CHURCH_LOGIN_INACTIVE",
+            });
+        });
+
+        it("reports a login without a Link in the Church as not found", async () => {
+            const { context } = await runChurch();
+            const stranger = await createLogin();
+
+            await expect(updateChurchLogin(context, stranger.id, { churchAdministrator: true })).rejects.toMatchObject({
+                status: 404,
+                code: "CHURCH_LOGIN_NOT_FOUND",
+            });
+            await expect(getChurchLogin(context, stranger.id)).rejects.toMatchObject({ status: 404 });
+        });
+
+        it("keeps a Link's version when its login merely opens the Church", async () => {
+            const { church, context } = await runChurch();
+            const bruno = await regularLogin();
+            await linkLogin(bruno.login, church);
+            const before = await getChurchLogin(context, bruno.login.id);
+
+            await openChurch(await contextOf(bruno.actor, church));
+
+            await expect(
+                updateChurchLogin(context, bruno.login.id, { churchAdministrator: true }, before.updatedAt),
+            ).resolves.toMatchObject({
+                churchAdministrator: true,
+            });
+        });
+
+        it("fails on a stale version", async () => {
+            const { church, context } = await runChurch();
+            const bruno = await createLogin();
+            await linkLogin(bruno, church);
+            const current = await getChurchLogin(context, bruno.id);
+
+            await expect(
+                updateChurchLogin(context, bruno.id, { churchAdministrator: true }, new Date(current.updatedAt.getTime() - 1000)),
+            ).rejects.toMatchObject({ status: 412 });
+            await expect(updateChurchLogin(context, bruno.id, { churchAdministrator: true }, current.updatedAt)).resolves.toMatchObject({
+                churchAdministrator: true,
+            });
+        });
+    });
+
+    describe("deactivating and reactivating a Link", () => {
+        it("drops the role, cuts access to that Church only, and reactivating restores no role", async () => {
+            const { church, context } = await runChurch();
+            const bruno = await regularLogin();
+            await linkLogin(bruno.login, church, { churchAdministrator: true });
+            const other = await createChurchRow();
+            await linkLogin(bruno.login, other);
+
+            await expect(updateChurchLogin(context, bruno.login.id, { active: false })).resolves.toMatchObject({
+                active: false,
+                churchAdministrator: false,
+            });
+            await expect(contextOf(bruno.actor, church)).rejects.toMatchObject({ status: 404 });
+            await expect(contextOf(bruno.actor, other)).resolves.toMatchObject({ church: { id: other.id } });
+
+            await expect(updateChurchLogin(context, bruno.login.id, { active: true })).resolves.toMatchObject({
+                active: true,
+                churchAdministrator: false,
+            });
+        });
+
+        it("is the Church administrators' alone, not a read-only Instance administrator's", async () => {
+            const { church } = await runChurch();
+            const bruno = await createLogin();
+            await linkLogin(bruno, church);
+            const instance = await contextOf((await instanceAdministrator()).actor, church);
+
+            await expect(updateChurchLogin(instance, bruno.id, { active: false })).rejects.toMatchObject({ status: 403 });
+        });
+    });
+
+    describe("an Instance administrator naming themselves", () => {
+        it("ties them to the Church as its administrator and records it in the Church's log as its own act", async () => {
+            const { church } = await runChurch();
+            const { login, actor } = await instanceAdministrator();
+
+            await expect(updateChurchLogin(await contextOf(actor, church), login.id, { churchAdministrator: true })).resolves.toMatchObject(
+                {
+                    churchAdministrator: true,
+                    active: true,
+                },
+            );
+            const context = await contextOf(actor, church);
+            expect(can(context, "church:administer")).toBe(true);
+            const entries = await listChurchAuditLogs(context, listAuditLogsQuery.parse({ action: "church." }));
+            expect(entries.data.map((entry) => entry.action)).toEqual(["church.administrator-self-name"]);
+        });
+
+        it("is the Instance administrator's alone: no one else can tie themselves to a Church", async () => {
+            const { church } = await runChurch();
+            const { login, actor } = await regularLogin();
+
+            await expect(
+                updateChurchLogin(await contextOf((await instanceAdministrator()).actor, church), login.id, { churchAdministrator: true }),
+            ).rejects.toMatchObject({
+                status: 404,
+            });
+            await expect(contextOf(actor, church)).rejects.toMatchObject({ status: 404 });
+        });
+    });
+
+    it("records each change in the Church's audit log", async () => {
+        const { church, context } = await runChurch();
+        const bruno = await createLogin();
+        await linkLogin(bruno, church);
+
+        await inviteToChurch(context, { email: "novo@example.com" });
+        await updateChurchLogin(context, bruno.id, { churchAdministrator: true });
+        await updateChurchLogin(context, bruno.id, { active: false });
+        await updateChurchLogin(context, bruno.id, { active: true });
+
+        const entries = await listChurchAuditLogs(context, listAuditLogsQuery.parse({ sort: "createdAt:asc" }));
+        expect(entries.data.map((entry) => entry.action)).toEqual([
+            "church.user-invite",
+            "church.administrator-add",
+            "church.user-deactivate",
+            "church.user-reactivate",
+        ]);
     });
 });

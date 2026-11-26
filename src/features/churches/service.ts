@@ -11,11 +11,15 @@ import { db } from "@/lib/db";
 import {
     type Church,
     type ChurchListItem,
+    type ChurchLogin,
     type CreateChurchInput,
+    type InviteToChurchInput,
+    type ListChurchLoginsQuery,
     type ListChurchesQuery,
     type MyChurch,
     type MyChurchesQuery,
     type UpdateChurchInput,
+    type UpdateChurchLoginInput,
     churchSchema,
 } from "./schemas";
 import { isReservedSlug, isValidSlug } from "./slug";
@@ -171,7 +175,11 @@ async function markLinkUsed(context: ChurchContext) {
         latest.lastUsedAt &&
         now.getTime() - latest.lastUsedAt.getTime() < LAST_USED_RESOLUTION_MS;
     if (alreadyLatest) return;
-    await db.link.updateMany({ where: { ...activeLinkOf(context.actor), churchId: context.church.id }, data: { lastUsedAt: now } });
+    // Raw on purpose: Prisma's @updatedAt would bump the Link's version (its ETag), and an administrator editing this
+    // login's access would get 412 just because the person opened the Church
+    await db.$executeRaw`
+        UPDATE "link" SET "lastUsedAt" = ${now}
+        WHERE "userId" = ${context.actor.userId} AND "churchId" = ${context.church.id} AND "active" = true`;
 }
 
 async function auditVisit({ actor, church }: ChurchContext) {
@@ -288,4 +296,181 @@ export async function updateChurch(actor: Actor, id: string, input: UpdateChurch
     }
 
     return getChurch(actor, id);
+}
+
+// ── Church logins ────────────────────────────────────────────────────────────
+
+const linkSelect = {
+    id: true,
+    userId: true,
+    active: true,
+    churchAdministrator: true,
+    createdAt: true,
+    updatedAt: true,
+} satisfies Prisma.LinkSelect;
+const loginSelect = { id: true, name: true, email: true, image: true } satisfies Prisma.UserSelect;
+
+type LinkRow = Prisma.LinkGetPayload<{ select: typeof linkSelect }>;
+type LoginRow = Prisma.UserGetPayload<{ select: typeof loginSelect }>;
+
+const toChurchLogin = (user: LoginRow, link: LinkRow): ChurchLogin => ({
+    ...user,
+    churchAdministrator: link.churchAdministrator,
+    active: link.active,
+    createdAt: link.createdAt,
+    updatedAt: link.updatedAt,
+});
+
+const churchLoginNotFound = () => ApiError.notFound("This login has no access to the Church", "CHURCH_LOGIN_NOT_FOUND");
+
+/**
+ * Who has access to the Church (inactive Links included), for its administrators and the Instance administrator.
+ * Links have no relation to Better Auth's users: the Church's user ids are read first, then paged on the users.
+ */
+export async function listChurchLogins(context: ChurchContext, query: ListChurchLoginsQuery): Promise<Paginated<ChurchLogin>> {
+    authorize(context, "church:logins");
+    const links = new Map(
+        (await db.link.findMany({ where: { churchId: context.church.id }, select: linkSelect })).map((link) => [link.userId, link]),
+    );
+    const where: Prisma.UserWhereInput = {
+        id: { in: [...links.keys()] },
+        ...(query.search && {
+            OR: [{ name: { contains: query.search, mode: "insensitive" } }, { email: { contains: query.search, mode: "insensitive" } }],
+        }),
+    };
+    const [users, total] = await Promise.all([
+        db.user.findMany({ where, select: loginSelect, orderBy: toPrismaOrderBy(query.sort), ...toPrismaPage(query) }),
+        db.user.count({ where }),
+    ]);
+    return {
+        data: users.map((user) => toChurchLogin(user, links.get(user.id)!)),
+        pagination: { page: query.page, pageSize: query.pageSize, total },
+    };
+}
+
+/** One login's access to the Church (not found when it has no Link there). */
+export async function getChurchLogin(context: ChurchContext, userId: string): Promise<ChurchLogin> {
+    authorize(context, "church:logins");
+    return readChurchLogin(context.church.id, userId);
+}
+
+async function readChurchLogin(churchId: string, userId: string): Promise<ChurchLogin> {
+    const [link, user] = await Promise.all([
+        db.link.findUnique({ where: { userId_churchId: { userId, churchId } }, select: linkSelect }),
+        db.user.findUnique({ where: { id: userId }, select: loginSelect }),
+    ]);
+    if (!link || !user) throw churchLoginNotFound();
+    return toChurchLogin(user, link);
+}
+
+/**
+ * Gives an e-mail access to the Church (its administrators only): a login is linked at once (a deactivated Link is
+ * reactivated, without its old role); an unknown e-mail gets a login and the invitation, in the Church's language.
+ */
+export async function inviteToChurch(context: ChurchContext, input: InviteToChurchInput): Promise<ChurchLogin> {
+    authorize(context, "church:administer");
+    const { actor, church } = context;
+    const email = input.email.toLowerCase();
+    const entry = { userId: actor.userId, entity: "user", churchId: church.id };
+
+    const existing = await db.user.findUnique({ where: { email }, select: { id: true } });
+    if (existing) {
+        const link = await db.link.findUnique({
+            where: { userId_churchId: { userId: existing.id, churchId: church.id } },
+            select: linkSelect,
+        });
+        if (link?.active) throw ApiError.conflict("This login already has access to the Church", "CHURCH_LOGIN_EXISTS");
+        await db.$transaction(async (tx) => {
+            if (link) await tx.link.update({ where: { id: link.id }, data: { active: true, churchAdministrator: false } });
+            else await tx.link.create({ data: { userId: existing.id, churchId: church.id } });
+            await audit({ ...entry, action: link ? "church.user-reactivate" : "church.user-link", entityId: existing.id }, tx);
+        });
+        return readChurchLogin(church.id, existing.id);
+    }
+
+    const invited = await createInvitedLogin(actor, { email, name: input.name || email.split("@")[0]!, role: "user" });
+    try {
+        await db.$transaction(async (tx) => {
+            await tx.link.create({ data: { userId: invited.id, churchId: church.id } });
+            await audit({ ...entry, action: "church.user-invite", entityId: invited.id }, tx);
+        });
+    } catch (error) {
+        // No Link, no reason for the login to exist (no e-mail went out yet)
+        await discardInvitedLogin(invited);
+        throw error;
+    }
+    await sendInvitation(actor, invited, church.defaultLanguage);
+    return readChurchLogin(church.id, invited.id);
+}
+
+/**
+ * Changes a login's tie to the Church. `churchAdministrator`: its administrators and the Instance administrator (who
+ * may name themselves, tying them to the Church); `active`: its administrators only. Deactivating drops the role and
+ * reactivating restores none. The Church always keeps an active administrator, whoever asks. `expectedUpdatedAt` (from
+ * If-Match) makes it fail with 412 when the Link changed meanwhile.
+ */
+export async function updateChurchLogin(
+    context: ChurchContext,
+    userId: string,
+    input: UpdateChurchLoginInput,
+    expectedUpdatedAt?: Date,
+): Promise<ChurchLogin> {
+    const { actor, church } = context;
+    const namingThemselves =
+        userId === actor.userId && input.churchAdministrator === true && input.active !== false && can(actor, "churches:manage");
+    if (namingThemselves && !context.link?.churchAdministrator) return nameThemselves(context);
+
+    if (input.churchAdministrator !== undefined) authorize(context, "church:administrators");
+    if (input.active !== undefined) authorize(context, "church:administer");
+
+    await db.$transaction(async (tx) => {
+        // One change at a time per Church: two administrators removing each other can't leave it with none
+        await tx.$executeRaw`SELECT 1 FROM "church" WHERE "id" = ${church.id} FOR UPDATE`;
+        const link = await tx.link.findUnique({ where: { userId_churchId: { userId, churchId: church.id } }, select: linkSelect });
+        if (!link) throw churchLoginNotFound();
+
+        const active = input.active ?? link.active;
+        if (input.churchAdministrator && !active) {
+            throw ApiError.conflict("A deactivated login can't be a Church administrator", "CHURCH_LOGIN_INACTIVE");
+        }
+        const churchAdministrator = active && (input.churchAdministrator ?? link.churchAdministrator);
+        if (link.active && link.churchAdministrator && !churchAdministrator) {
+            const others = await tx.link.count({
+                where: { churchId: church.id, active: true, churchAdministrator: true, id: { not: link.id } },
+            });
+            if (others === 0)
+                throw ApiError.conflict("The Church's last active administrator can't be removed", "LAST_CHURCH_ADMINISTRATOR");
+        }
+
+        const { count } = await tx.link.updateMany({
+            where: { id: link.id, ...(expectedUpdatedAt && { updatedAt: expectedUpdatedAt }) },
+            data: { active, churchAdministrator },
+        });
+        if (!count) throw ApiError.preconditionFailed();
+
+        const entry = { userId: actor.userId, entity: "user", entityId: userId, churchId: church.id };
+        if (active !== link.active) await audit({ ...entry, action: active ? "church.user-reactivate" : "church.user-deactivate" }, tx);
+        // A deactivation's dropped role is part of the deactivation, not an act of its own
+        if (active && churchAdministrator !== link.churchAdministrator) {
+            await audit({ ...entry, action: churchAdministrator ? "church.administrator-add" : "church.administrator-remove" }, tx);
+        }
+    });
+
+    return readChurchLogin(church.id, userId);
+}
+
+/** An Instance administrator becomes the Church's administrator: the Church's log shows it as such, not as any naming. */
+async function nameThemselves({ actor, church }: ChurchContext): Promise<ChurchLogin> {
+    await db.$transaction(async (tx) => {
+        await tx.link.upsert({
+            where: { userId_churchId: { userId: actor.userId, churchId: church.id } },
+            create: { userId: actor.userId, churchId: church.id, churchAdministrator: true },
+            update: { active: true, churchAdministrator: true },
+        });
+        await audit(
+            { action: "church.administrator-self-name", userId: actor.userId, entity: "user", entityId: actor.userId, churchId: church.id },
+            tx,
+        );
+    });
+    return readChurchLogin(church.id, actor.userId);
 }
