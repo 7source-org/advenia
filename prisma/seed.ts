@@ -8,7 +8,7 @@ import { MINISTRY_CATALOG_KEYS } from "@/features/ministries/schemas";
 import { addCatalogMinistries } from "@/features/ministries/service";
 import { isLocale } from "@/i18n/config";
 import { auth } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { db, notDeleted } from "@/lib/db";
 import { logger } from "@/lib/logger";
 
 /** The first admin of the installation (SEED_ADMIN_*). Always ends up as an active admin with a verified e-mail. */
@@ -144,7 +144,7 @@ async function seedDemoChurches() {
 async function seedDemoLeaders(church: { id: string }) {
     if (await db.ministryLeader.count({ where: { ministry: { churchId: church.id } } })) return;
     const [ministries, links] = await Promise.all([
-        db.ministry.findMany({ where: { churchId: church.id, deletedAt: null }, select: { id: true }, orderBy: { nameKey: "asc" } }),
+        db.ministry.findMany({ where: { churchId: church.id, ...notDeleted }, select: { id: true }, orderBy: { nameKey: "asc" } }),
         db.link.findMany({
             where: { churchId: church.id, active: true, churchAdministrator: false, userId: { startsWith: "sample-user-" } },
             select: { id: true },

@@ -429,7 +429,7 @@
                 "updated": "um ministério teve o nome, a descrição, o ícone ou a cor alterados",
                 "deleted": "um ministério foi excluído",
                 "leader_added": "alguém passou a liderar um ministério",
-                "leader_removed": "alguém deixou de liderar um ministério (removido, saiu da liderança ou teve o acesso desativado)"
+                "leader_removed": "alguém deixou de liderar um ministério (foi removido da liderança, saiu dela ou teve o acesso desativado)"
             }
         }
     },

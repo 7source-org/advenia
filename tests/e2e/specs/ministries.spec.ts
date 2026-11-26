@@ -565,8 +565,8 @@ test.describe("Ministry leaders", () => {
         const named = await api.post(`${base}/${music.id}/leaders`, { data: { userId: ana.id } });
         expect(named.status()).toBe(201);
         expect(await named.json()).toEqual({ id: ana.id, name: `Ana ${suffix}`, image: null });
-        // Naming again changes nothing
-        expect((await api.post(`${base}/${music.id}/leaders`, { data: { userId: ana.id } })).status()).toBe(201);
+        // Naming again changes nothing: 200, not 201
+        expect((await api.post(`${base}/${music.id}/leaders`, { data: { userId: ana.id } })).status()).toBe(200);
         expect(await (await api.get(`${base}/${music.id}/leaders`)).json()).toMatchObject({
             data: [{ id: ana.id, name: `Ana ${suffix}` }],
             pagination: { total: 1 },

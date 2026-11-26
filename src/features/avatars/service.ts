@@ -1,7 +1,6 @@
 import { ApiError } from "@/lib/api/errors";
 import { audit } from "@/lib/audit";
 import type { Actor } from "@/lib/auth";
-import { authorize } from "@/lib/auth/authorize";
 import { can } from "@/lib/auth/permissions";
 import { db, notDeleted } from "@/lib/db";
 import { deleteFile, getFile, uploadFile } from "@/lib/storage";
@@ -72,15 +71,13 @@ export async function removeAvatar(actor: Actor): Promise<void> {
 /** Removes the stored picture of a user being deleted (account deletion) — no audit, no user update. */
 export const deleteAvatarFile = (userId: string) => deleteFile(avatarKey(userId));
 
-/** The picture itself — the user's own, or anyone's with `users:read` (same rule as reading the user). */
 /**
  * A login's picture: seen by its owner, by whoever may see every user, and by whoever shares an active Church with them
  * (both with an active Link: its people see each other's faces, e.g. a Ministry's leaders).
  */
 export async function getAvatar(actor: Actor, userId: string) {
-    if (userId !== actor.userId && !can(actor, "users:read") && !(await sharesActiveChurch(actor.userId, userId))) {
-        authorize(actor, "users:read");
-    }
+    const allowed = userId === actor.userId || can(actor, "users:read") || (await sharesActiveChurch(actor.userId, userId));
+    if (!allowed) throw ApiError.forbidden("Not your picture, nor of anyone sharing an active Church with you");
     const user = await db.user.findUnique({ where: { id: userId }, select: { image: true } });
     const file = user?.image ? await getFile(avatarKey(userId)) : null;
     if (!file) throw ApiError.notFound("This user has no picture", "AVATAR_NOT_FOUND");

@@ -230,8 +230,13 @@ export async function deleteMinistry(context: ChurchContext, id: string): Promis
         });
         // Deleted meanwhile by someone else
         if (!count) throw ministryNotFound();
-        // Nobody leads a Ministry that no longer exists
-        await tx.ministryLeader.updateMany({ where: { ministryId: id, ...notDeleted }, data: { deletedAt: new Date() } });
+        // Nobody leads a Ministry that no longer exists: the entry records whose leadership ended with it
+        const leaders = await tx.ministryLeader.findMany({
+            where: { ministryId: id, ...activeLeadership },
+            select: { link: { select: { userId: true } } },
+        });
+        await tx.ministryLeader.updateMany({ where: { ministryId: id, ...activeLeadership }, data: { deletedAt: new Date() } });
+        const leaderIds = leaders.map(({ link }) => link.userId);
         await audit(
             {
                 action: "ministry.delete",
@@ -239,7 +244,7 @@ export async function deleteMinistry(context: ChurchContext, id: string): Promis
                 entity: "ministry",
                 entityId: id,
                 churchId: church.id,
-                metadata: { name: ministry.name },
+                metadata: { name: ministry.name, ...(leaderIds.length > 0 && { leaderIds }) },
             },
             tx,
         );
@@ -333,6 +338,26 @@ async function leadersByUserId(userIds: string[]): Promise<Map<string, MinistryL
     return new Map(users.map((user) => [user.id, user]));
 }
 
+/** A page of logins, by name, as leaders are shown (name and photo only). */
+async function pageOfPeople(where: Prisma.UserWhereInput, query: ListMinistryLeadersQuery): Promise<Paginated<MinistryLeader>> {
+    const [data, total] = await Promise.all([
+        db.user.findMany({ where, select: leaderSelect, orderBy: [{ name: "asc" }, { id: "asc" }], ...toPrismaPage(query) }),
+        db.user.count({ where }),
+    ]);
+    return { data, pagination: { page: query.page, pageSize: query.pageSize, total } };
+}
+
+/** The `ministry.leader-add` / `ministry.leader-remove` entry of a Ministry in its Church's audit log. */
+const auditLeadership = (
+    tx: Prisma.TransactionClient,
+    entry: { action: "ministry.leader-add" | "ministry.leader-remove"; userId: string; churchId: string; ministryId: string },
+    metadata: Prisma.InputJsonObject,
+) =>
+    audit(
+        { action: entry.action, userId: entry.userId, entity: "ministry", entityId: entry.ministryId, churchId: entry.churchId, metadata },
+        tx,
+    );
+
 /** A Ministry of the Church and the actor's standing in it: what every leader operation starts from. */
 export type MinistryContext = ChurchContext & {
     ministry: Ministry;
@@ -367,12 +392,7 @@ export async function listMinistryLeaders(
         where: { ministryId: ministry.id, ...activeLeadership },
         select: { link: { select: { userId: true } } },
     });
-    const where: Prisma.UserWhereInput = { id: { in: marks.map(({ link }) => link.userId) } };
-    const [data, total] = await Promise.all([
-        db.user.findMany({ where, select: leaderSelect, orderBy: [{ name: "asc" }, { id: "asc" }], ...toPrismaPage(query) }),
-        db.user.count({ where }),
-    ]);
-    return { data, pagination: { page: query.page, pageSize: query.pageSize, total } };
+    return pageOfPeople({ id: { in: marks.map(({ link }) => link.userId) } }, query);
 }
 
 /**
@@ -394,15 +414,10 @@ export async function listLeaderCandidates(
         },
         select: { userId: true },
     });
-    const where: Prisma.UserWhereInput = {
-        id: { in: links.map(({ userId }) => userId) },
-        ...(query.search && { name: { contains: query.search, mode: "insensitive" } }),
-    };
-    const [data, total] = await Promise.all([
-        db.user.findMany({ where, select: leaderSelect, orderBy: [{ name: "asc" }, { id: "asc" }], ...toPrismaPage(query) }),
-        db.user.count({ where }),
-    ]);
-    return { data, pagination: { page: query.page, pageSize: query.pageSize, total } };
+    return pageOfPeople(
+        { id: { in: links.map(({ userId }) => userId) }, ...(query.search && { name: { contains: query.search, mode: "insensitive" } }) },
+        query,
+    );
 }
 
 const candidateNotFound = () => ApiError.notFound("This login has no active Link in the Church", "LEADER_CANDIDATE_NOT_FOUND");
@@ -410,13 +425,13 @@ const leaderNotFound = () => ApiError.notFound("This login doesn't lead the Mini
 
 /**
  * Names a login with an active Link in the Church leader of the Ministry (a Church administrator or one of its
- * leaders). Naming someone already leading changes nothing.
+ * leaders). Naming someone already leading changes nothing (`added: false`).
  */
 export async function nameMinistryLeader(
     context: ChurchContext,
     ministryId: string,
     input: NameMinistryLeaderInput,
-): Promise<MinistryLeader> {
+): Promise<{ leader: MinistryLeader; added: boolean }> {
     const ministryContext = await resolveMinistryContext(context, ministryId);
     authorize(ministryContext, "ministry:manage-leaders");
     const { actor, church } = context;
@@ -434,17 +449,8 @@ export async function nameMinistryLeader(
             });
             if (existing) return false;
             await tx.ministryLeader.create({ data: { ministryId, linkId: link.id } });
-            await audit(
-                {
-                    action: "ministry.leader-add",
-                    userId: actor.userId,
-                    entity: "ministry",
-                    entityId: ministryId,
-                    churchId: church.id,
-                    metadata: { leaderId: leader.id },
-                },
-                tx,
-            );
+            const entry = { action: "ministry.leader-add", userId: actor.userId, churchId: church.id, ministryId } as const;
+            await auditLeadership(tx, entry, { leaderId: leader.id });
             return true;
         })
         .catch((error: unknown) => {
@@ -453,7 +459,7 @@ export async function nameMinistryLeader(
             throw error;
         });
     if (added) await emitEvent({ churchId: church.id, type: "ministry.leader_added", data: { ministryId, leader } });
-    return leader;
+    return { leader, added };
 }
 
 /**
@@ -465,38 +471,40 @@ export async function removeMinistryLeader(context: ChurchContext, ministryId: s
     authorize(ministryContext, "ministry:manage-leaders");
     const { actor, church } = context;
     const leader = await db.user.findUnique({ where: { id: userId }, select: leaderSelect });
+    if (!leader) throw leaderNotFound();
     await db.$transaction(async (tx) => {
         const { count } = await tx.ministryLeader.updateMany({
             where: { ministryId, link: { userId, churchId: church.id }, ...activeLeadership },
             data: { deletedAt: new Date() },
         });
         // Not a leader (or removed meanwhile by someone else)
-        if (!count || !leader) throw leaderNotFound();
-        await audit(
-            {
-                action: "ministry.leader-remove",
-                userId: actor.userId,
-                entity: "ministry",
-                entityId: ministryId,
-                churchId: church.id,
-                metadata: { leaderId: userId, steppingDown: userId === actor.userId },
-            },
-            tx,
-        );
+        if (!count) throw leaderNotFound();
+        const entry = { action: "ministry.leader-remove", userId: actor.userId, churchId: church.id, ministryId } as const;
+        await auditLeadership(tx, entry, { leaderId: userId, steppingDown: userId === actor.userId });
     });
-    await emitEvent({ churchId: church.id, type: "ministry.leader_removed", data: { ministryId, leader: leader! } });
+    await emitEvent({ churchId: church.id, type: "ministry.leader_removed", data: { ministryId, leader } });
 }
 
 /**
- * Ends every leadership of a Link **inside the given transaction** (the churches feature, while deactivating it).
- * Returns the Ministries whose leadership ended, for `announceEndedLeaderships` after commit.
+ * Ends every leadership of a Link **inside the given transaction** (the churches feature, while deactivating it), each
+ * in its Ministry's audit entries as a `ministry.leader-remove` caused by the deactivation. Returns the Ministries whose
+ * leadership ended, for `announceEndedLeaderships` after commit.
  */
-export async function endLinkLeaderships(tx: Prisma.TransactionClient, linkId: string): Promise<string[]> {
+export async function endLinkLeaderships(
+    tx: Prisma.TransactionClient,
+    link: { id: string; userId: string; churchId: string },
+    /** Who deactivated the Link */
+    actorId: string,
+): Promise<string[]> {
     const marks = await tx.ministryLeader.findMany({
-        where: { linkId, ...activeLeadership, ministry: notDeleted },
+        where: { linkId: link.id, ...activeLeadership, ministry: notDeleted },
         select: { ministryId: true },
     });
-    await tx.ministryLeader.updateMany({ where: { linkId, ...activeLeadership }, data: { deletedAt: new Date() } });
+    await tx.ministryLeader.updateMany({ where: { linkId: link.id, ...activeLeadership }, data: { deletedAt: new Date() } });
+    for (const { ministryId } of marks) {
+        const entry = { action: "ministry.leader-remove", userId: actorId, churchId: link.churchId, ministryId } as const;
+        await auditLeadership(tx, entry, { leaderId: link.userId, linkDeactivated: true });
+    }
     return marks.map(({ ministryId }) => ministryId);
 }
 

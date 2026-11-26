@@ -62,11 +62,12 @@ registry.registerPath({
     tags: ["Ministries"],
     summary: "Name a leader of a Ministry",
     description: `Names a login with an active Link in the Church (find one with \`leader-candidates\`). Naming someone who
-already leads the Ministry changes nothing and answers the same. Send an \`Idempotency-Key\` to retry safely.`,
+already leads the Ministry changes nothing and answers 200 with the leader. Send an \`Idempotency-Key\` to retry safely.`,
     security: authenticated,
     request: { params: ministryParams, body: { content: { "application/json": { schema: NameMinistryLeader } } } },
     responses: {
-        201: json("The leader", MinistryLeader),
+        200: json("Already leading: nothing changed", MinistryLeader),
+        201: json("Leader named", MinistryLeader),
         400: error("Invalid data (no userId)"),
         ...common,
         403: forbidden,

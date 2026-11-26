@@ -429,7 +429,7 @@
                 "updated": "cambió el nombre, la descripción, el ícono o el color de un ministerio",
                 "deleted": "se eliminó un ministerio",
                 "leader_added": "alguien pasó a liderar un ministerio",
-                "leader_removed": "alguien dejó de liderar un ministerio (quitado, dejó el liderazgo o se desactivó su acceso)"
+                "leader_removed": "alguien dejó de liderar un ministerio (lo quitaron del liderazgo, lo dejó o se desactivó su acceso)"
             }
         }
     },

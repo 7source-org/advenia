@@ -17,6 +17,7 @@ export const GET = apiHandler<Params>({ route }, async (request, { actor, params
 export const POST = apiHandler<Params>({ route }, async (request, { actor, params }) => {
     const context = await resolveChurchContext(actor, { id: params.id });
     const t = await getTranslations({ locale: "en", namespace: "Validation" });
-    const leader = await nameMinistryLeader(context, params.ministryId, nameMinistryLeaderSchema(t).parse(await request.json()));
-    return NextResponse.json(leader, { status: 201 });
+    const { leader, added } = await nameMinistryLeader(context, params.ministryId, nameMinistryLeaderSchema(t).parse(await request.json()));
+    // Already leading: nothing was created
+    return NextResponse.json(leader, { status: added ? 201 : 200 });
 });

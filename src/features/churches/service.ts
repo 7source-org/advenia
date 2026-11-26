@@ -540,7 +540,8 @@ export async function updateChurchLogin(
             eventTypes.push(churchAdministrator ? "church.administrator_added" : "church.administrator_removed");
         }
         // Like the role, a deactivation ends every Ministry leadership; reactivating restores none
-        const endedLeaderships = link.active && !active ? await endLinkLeaderships(tx, link.id) : [];
+        const endedLeaderships =
+            link.active && !active ? await endLinkLeaderships(tx, { id: link.id, userId, churchId: church.id }, actor.userId) : [];
         return { eventTypes, endedLeaderships };
     });
 
