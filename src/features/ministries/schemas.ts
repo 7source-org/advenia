@@ -196,11 +196,11 @@ export type AddFromMinistryCatalogFormValues = z.input<ReturnType<typeof addFrom
 
 /** A Ministry leader as everyone linked to the Church sees them: name and photo only, never contact details. */
 export const ministryLeaderSchema = z.object({
-    /** The leader's login (user) id */
-    id: z.string(),
+    /** The leader's Person */
+    personId: z.string(),
     name: z.string(),
-    /** Profile picture URL (null: none) */
-    image: z.string().nullable(),
+    /** Photo URL (null: none) */
+    photo: z.string().nullable(),
 });
 
 export type MinistryLeader = z.infer<typeof ministryLeaderSchema>;
@@ -235,7 +235,7 @@ export const listLeaderCandidatesQuery = paginationQuery.extend({
 export type ListLeaderCandidatesQuery = z.infer<typeof listLeaderCandidatesQuery>;
 
 export const nameMinistryLeaderSchema = (t: ValidationT) =>
-    z.object({ userId: z.string(t("ministryLeaderRequired")).trim().min(1, t("ministryLeaderRequired")) });
+    z.object({ personId: z.string(t("ministryLeaderRequired")).trim().min(1, t("ministryLeaderRequired")) });
 
 export type NameMinistryLeaderInput = z.infer<ReturnType<typeof nameMinistryLeaderSchema>>;
 export type NameMinistryLeaderFormValues = z.input<ReturnType<typeof nameMinistryLeaderSchema>>;

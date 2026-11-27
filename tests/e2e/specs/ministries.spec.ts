@@ -24,7 +24,8 @@ async function plainLink(browser: Browser, baseURL: string, church: Church, admi
     const member = await newUserContext(browser, baseURL, {}, name);
     const linked = await administrator.post(`/api/v1/churches/${church.id}/users`, { data: { email: member.user.email } });
     expect(linked.status()).toBe(201);
-    return { ...member, id: (await linked.json()).id as string };
+    const personId = (await (await member.context.request.get("/api/v1/me")).json()).personId as string;
+    return { ...member, id: (await linked.json()).id as string, personId };
 }
 
 test.afterEach(async ({ request }) => {
@@ -520,7 +521,9 @@ test.describe("Ministry leaders", () => {
         const music = await (await administrator.context.request.post(base, { data: { name: "Music" } })).json();
         const suffix = unique();
         const ana = await plainLink(browser, baseURL!, church, administrator.context.request, `Ana ${suffix}`);
-        expect((await administrator.context.request.post(`${base}/${music.id}/leaders`, { data: { userId: ana.id } })).status()).toBe(201);
+        expect(
+            (await administrator.context.request.post(`${base}/${music.id}/leaders`, { data: { personId: ana.personId } })).status(),
+        ).toBe(201);
         const member = await plainLink(browser, baseURL!, church, administrator.context.request);
 
         const memberPage = await member.context.newPage();
@@ -557,25 +560,25 @@ test.describe("Ministry leaders", () => {
         const suffix = unique();
         const ana = await plainLink(browser, baseURL!, church, administrator.context.request, `Ana ${suffix}`);
 
-        // Candidates: id, name and photo, never the e-mail
+        // Candidates: Person id, name and photo, never the e-mail
         const candidates = await (await api.get(`${base}/${music.id}/leader-candidates?search=ana`)).json();
-        expect(candidates.data).toEqual([{ id: ana.id, name: `Ana ${suffix}`, image: null }]);
+        expect(candidates.data).toEqual([{ personId: ana.personId, name: `Ana ${suffix}`, photo: null }]);
         expect((await (await api.get(`${base}/${music.id}/leader-candidates?search=${ana.user.email}`)).json()).data).toEqual([]);
 
-        const named = await api.post(`${base}/${music.id}/leaders`, { data: { userId: ana.id } });
+        const named = await api.post(`${base}/${music.id}/leaders`, { data: { personId: ana.personId } });
         expect(named.status()).toBe(201);
-        expect(await named.json()).toEqual({ id: ana.id, name: `Ana ${suffix}`, image: null });
+        expect(await named.json()).toEqual({ personId: ana.personId, name: `Ana ${suffix}`, photo: null });
         // Naming again changes nothing: 200, not 201
-        expect((await api.post(`${base}/${music.id}/leaders`, { data: { userId: ana.id } })).status()).toBe(200);
+        expect((await api.post(`${base}/${music.id}/leaders`, { data: { personId: ana.personId } })).status()).toBe(200);
         expect(await (await api.get(`${base}/${music.id}/leaders`)).json()).toMatchObject({
-            data: [{ id: ana.id, name: `Ana ${suffix}` }],
+            data: [{ personId: ana.personId, name: `Ana ${suffix}` }],
             pagination: { total: 1 },
         });
         const list = await (await api.get(base)).json();
-        expect(list.data[0]).toMatchObject({ leaders: [{ id: ana.id }], leading: false, canManageLeaders: true });
+        expect(list.data[0]).toMatchObject({ leaders: [{ personId: ana.personId }], leading: false, canManageLeaders: true });
 
-        expect((await api.delete(`${base}/${music.id}/leaders/${ana.id}`)).status()).toBe(204);
-        const gone = await api.delete(`${base}/${music.id}/leaders/${ana.id}`);
+        expect((await api.delete(`${base}/${music.id}/leaders/${ana.personId}`)).status()).toBe(204);
+        const gone = await api.delete(`${base}/${music.id}/leaders/${ana.personId}`);
         expect(gone.status()).toBe(404);
         expect((await gone.json()).error.code).toBe("MINISTRY_LEADER_NOT_FOUND");
         await Promise.all([api.dispose(), administrator.context.close(), ana.context.close()]);
@@ -596,20 +599,20 @@ test.describe("Ministry leaders", () => {
         expect((await administrator.context.request.post(leaders, { data: {} })).status()).toBe(400);
         const anonymous = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
         expect((await anonymous.get(leaders)).status()).toBe(401);
-        expect((await anonymous.post(leaders, { data: { userId: member.id } })).status()).toBe(401);
+        expect((await anonymous.post(leaders, { data: { personId: member.personId } })).status()).toBe(401);
 
         // A plain Link and the Instance administrator see the leaders but can't name, remove or search
         for (const caller of [member.context.request, request]) {
             expect((await caller.get(leaders)).status()).toBe(200);
-            expect((await caller.post(leaders, { data: { userId: member.id } })).status()).toBe(403);
+            expect((await caller.post(leaders, { data: { personId: member.personId } })).status()).toBe(403);
             expect((await caller.get(`${base}/${music.id}/leader-candidates`)).status()).toBe(403);
-            expect((await caller.delete(`${leaders}/${member.id}`)).status()).toBe(403);
+            expect((await caller.delete(`${leaders}/${member.personId}`)).status()).toBe(403);
         }
 
         // A login without an active Link in the Church can't be named
         const stranger = await newUserContext(browser, baseURL!);
-        const strangerId = (await (await stranger.context.request.get("/api/v1/me")).json()).id;
-        const notLinked = await administrator.context.request.post(leaders, { data: { userId: strangerId } });
+        const strangerId = (await (await stranger.context.request.get("/api/v1/me")).json()).personId;
+        const notLinked = await administrator.context.request.post(leaders, { data: { personId: strangerId } });
         expect(notLinked.status()).toBe(404);
         expect((await notLinked.json()).error.code).toBe("LEADER_CANDIDATE_NOT_FOUND");
         // Nor do they reach the Church

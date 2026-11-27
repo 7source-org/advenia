@@ -39,7 +39,8 @@ export async function generateMetadata(props: MinistryPageProps): Promise<Metada
 /** A Ministry and its leaders: seen by everyone linked to the Church; its leaders and the Church's administrators manage them. */
 export default async function MinistryPage(props: MinistryPageProps) {
     const context = await currentMinistry(props);
-    const { church, ministry, actor } = context;
+    const { church, ministry } = context;
+    const myPersonId = context.link?.personId;
     const canManageLeaders = can(context, "ministry:manage-leaders");
     const t = await getTranslations("Ministries");
     const leaders = await listMinistryLeaders(context, ministry.id, listMinistryLeadersQuery.parse({ pageSize: MAX_PAGE_SIZE }));
@@ -79,11 +80,11 @@ export default async function MinistryPage(props: MinistryPageProps) {
                 ) : (
                     <ul aria-labelledby="ministry-leaders" className="divide-y rounded-lg border">
                         {leaders.data.map((leader) => (
-                            <li key={leader.id} className="flex items-center gap-3 px-4 py-3">
-                                <UserAvatar user={leader} />
+                            <li key={leader.personId} className="flex items-center gap-3 px-4 py-3">
+                                <UserAvatar user={{ name: leader.name, image: leader.photo }} />
                                 <span className="min-w-0 flex-1 break-words">
                                     {leader.name}
-                                    {leader.id === actor.userId && <span className="ml-1 text-muted-foreground">{t("you")}</span>}
+                                    {leader.personId === myPersonId && <span className="ml-1 text-muted-foreground">{t("you")}</span>}
                                 </span>
                                 {canManageLeaders && (
                                     <LeaderActions
@@ -91,7 +92,7 @@ export default async function MinistryPage(props: MinistryPageProps) {
                                         ministryId={ministry.id}
                                         ministryName={ministry.name}
                                         leader={leader}
-                                        self={leader.id === actor.userId}
+                                        self={leader.personId === myPersonId}
                                     />
                                 )}
                             </li>

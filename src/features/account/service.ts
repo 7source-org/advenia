@@ -1,6 +1,7 @@
 import { listApiKeys } from "@/features/api-keys/service";
 import { deleteAvatarFile } from "@/features/avatars/service";
 import { listMyLinks } from "@/features/churches/service";
+import { deleteLoginPerson } from "@/features/persons/service";
 import { getPreferences } from "@/features/preferences/service";
 import { getCurrentUser } from "@/features/users/service";
 import { ApiError } from "@/lib/api/errors";
@@ -44,7 +45,8 @@ export async function exportAccountData(actor: Actor): Promise<AccountExport> {
 }
 
 /**
- * Deletes the account and what belongs to it (sessions, logins, API keys, avatar). Audit entries stay (they are
+ * Deletes the account and what belongs to it (its Person with its Links and their marks, sessions, logins, API keys,
+ * avatar). Audit entries stay (they are
  * the record that it happened) but no longer resolve to a name. Only from a signed-in session: a leaked API key
  * must not be able to erase an account.
  */
@@ -63,7 +65,7 @@ export async function deleteAccount(actor: Actor, input: DeleteAccountInput) {
 
     await db.$transaction(async (tx) => {
         await tx.apikey.deleteMany({ where: { referenceId: user.id } });
-        await tx.link.deleteMany({ where: { userId: user.id } });
+        await deleteLoginPerson(user.id, tx);
         await tx.user.delete({ where: { id: user.id } }); // cascades to sessions and accounts
         await audit({ action: "user.delete", userId: user.id, entity: "user", entityId: user.id }, tx);
     });

@@ -40,7 +40,7 @@ export function NameLeaderDialog({ churchId, ministryId, ministryName }: NameLea
     const schema = useMemo(() => nameMinistryLeaderSchema(tValidation), [tValidation]);
     const form = useForm<NameMinistryLeaderFormValues, unknown, NameMinistryLeaderInput>({
         resolver: zodResolver(schema),
-        defaultValues: { userId: "" },
+        defaultValues: { personId: "" },
     });
     const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
     // Only the latest search's answer is shown (an earlier one may arrive after it)
@@ -65,7 +65,7 @@ export function NameLeaderDialog({ churchId, ministryId, ministryName }: NameLea
         setOpen(next);
         if (next) {
             setChosen(null);
-            form.reset({ userId: "" });
+            form.reset({ personId: "" });
             searchCandidates("");
         }
     }
@@ -89,7 +89,7 @@ export function NameLeaderDialog({ churchId, ministryId, ministryName }: NameLea
                         <DialogDescription>{t("nameLeaderDescription")}</DialogDescription>
                     </DialogHeader>
                     <Controller
-                        name="userId"
+                        name="personId"
                         control={form.control}
                         render={({ field, fieldState }) => (
                             <Field data-invalid={fieldState.invalid}>
@@ -100,11 +100,11 @@ export function NameLeaderDialog({ churchId, ministryId, ministryName }: NameLea
                                     value={chosen}
                                     onValueChange={(value) => {
                                         setChosen(value ?? null);
-                                        field.onChange(value?.id ?? "");
+                                        field.onChange(value?.personId ?? "");
                                     }}
                                     onInputValueChange={searchCandidates}
                                     itemToStringLabel={(person) => person.name}
-                                    isItemEqualToValue={(a, b) => a.id === b.id}>
+                                    isItemEqualToValue={(a, b) => a.personId === b.personId}>
                                     <ComboboxInput
                                         id={inputId}
                                         placeholder={t("leaderSearchPlaceholder")}
@@ -115,8 +115,8 @@ export function NameLeaderDialog({ churchId, ministryId, ministryName }: NameLea
                                         <ComboboxEmpty>{searching ? t("searchingPeople") : t("noCandidates")}</ComboboxEmpty>
                                         <ComboboxList>
                                             {(person: MinistryLeader) => (
-                                                <ComboboxItem key={person.id} value={person}>
-                                                    <UserAvatar user={person} className="size-6" />
+                                                <ComboboxItem key={person.personId} value={person}>
+                                                    <UserAvatar user={{ name: person.name, image: person.photo }} className="size-6" />
                                                     {person.name}
                                                 </ComboboxItem>
                                             )}

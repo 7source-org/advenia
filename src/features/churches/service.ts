@@ -6,6 +6,7 @@ import { audit, auditOnce } from "@/lib/audit";
 import { createInvitedLogin, discardInvitedLogin, sendInvitation } from "@/features/users/service";
 import { MINISTRY_CATALOG_KEYS } from "@/features/ministries/schemas";
 import { addCatalogMinistries, announceEndedLeaderships, endLinkLeaderships } from "@/features/ministries/service";
+import { personIdOfLogin } from "@/features/persons/service";
 import type { Actor } from "@/lib/auth";
 import { authorize } from "@/lib/auth/authorize";
 import { type ChurchRole, can, churchRolesOf } from "@/lib/auth/permissions";
@@ -58,7 +59,7 @@ const toChurch = (row: ChurchRow): Church => ({ ...row, defaultLanguage: churchS
 const churchNotFound = () => ApiError.notFound("Church not found", "CHURCH_NOT_FOUND");
 
 /** The actor's active Links (whether their Church is active is filtered where it matters). */
-const activeLinkOf = (actor: Actor): Prisma.LinkWhereInput => ({ userId: actor.userId, active: true });
+const activeLinkOf = (actor: Actor): Prisma.LinkWhereInput => ({ person: { userId: actor.userId }, active: true });
 
 /**
  * Churches the actor can see: every one not deleted (inactive included) for an Instance administrator; otherwise the
@@ -74,7 +75,7 @@ export type ChurchContext = {
     church: Church;
     actor: Actor;
     /** The actor's active Link in this Church (null: not linked — only an Instance administrator gets that far) */
-    link: { id: string; churchAdministrator: boolean } | null;
+    link: { id: string; personId: string; churchAdministrator: boolean } | null;
     /** Checked with `can(context, "church:...")` / `authorize(context, ...)` (src/lib/auth/permissions.ts) */
     churchRoles: readonly ChurchRole[];
 };
@@ -87,7 +88,7 @@ export type ChurchContext = {
 export async function resolveChurchContext(actor: Actor, where: { slug: string } | { id: string }): Promise<ChurchContext> {
     const row = await db.church.findFirst({
         where: { ...where, ...visibleChurches(actor) },
-        select: { ...churchSelect, links: { where: activeLinkOf(actor), select: { id: true, churchAdministrator: true } } },
+        select: { ...churchSelect, links: { where: activeLinkOf(actor), select: { id: true, personId: true, churchAdministrator: true } } },
     });
     if (!row) throw churchNotFound();
 
@@ -153,7 +154,7 @@ export async function listMyChurches(actor: Actor, query: MyChurchesQuery): Prom
  */
 export async function listMyLinks(actor: Actor): Promise<MyLink[]> {
     const links = await db.link.findMany({
-        where: { userId: actor.userId },
+        where: { person: { userId: actor.userId } },
         select: {
             churchId: true,
             churchAdministrator: true,
@@ -211,7 +212,8 @@ async function markLinkUsed(context: ChurchContext) {
     // login's access would get 412 just because the person opened the Church
     await db.$executeRaw`
         UPDATE "link" SET "lastUsedAt" = ${now}
-        WHERE "userId" = ${context.actor.userId} AND "churchId" = ${context.church.id} AND "active" = true`;
+        WHERE "personId" = (SELECT "id" FROM "person" WHERE "userId" = ${context.actor.userId})
+          AND "churchId" = ${context.church.id} AND "active" = true`;
 }
 
 async function auditVisit({ actor, church }: ChurchContext) {
@@ -264,7 +266,8 @@ export async function createChurch(actor: Actor, input: CreateChurchInput): Prom
     try {
         row = await db.$transaction(async (tx) => {
             const created = await tx.church.create({ data: settings, select: churchSelect });
-            await tx.link.create({ data: { userId: administratorId, churchId: created.id, churchAdministrator: true } });
+            const personId = await personIdOfLogin(administratorId, tx);
+            await tx.link.create({ data: { personId, churchId: created.id, churchAdministrator: true } });
             // No events for them: the new Church has no webhook endpoints yet
             await addCatalogMinistries(tx, toChurch(created), actor.userId, defaultMinistries);
             await audit(
@@ -372,7 +375,7 @@ export async function deleteChurch(actor: Actor, id: string, confirmation: Delet
 
 const linkSelect = {
     id: true,
-    userId: true,
+    personId: true,
     active: true,
     churchAdministrator: true,
     createdAt: true,
@@ -395,13 +398,15 @@ const churchLoginNotFound = () => ApiError.notFound("This login has no access to
 
 /**
  * Who has access to the Church (inactive Links included), for its administrators and the Instance administrator.
- * Links have no relation to Better Auth's users: the Church's user ids are read first, then paged on the users.
+ * The name of a login's Person lives on the login: the Church's login ids are read first, then paged on the logins.
  */
 export async function listChurchLogins(context: ChurchContext, query: ListChurchLoginsQuery): Promise<Paginated<ChurchLogin>> {
     authorize(context, "church:logins");
-    const links = new Map(
-        (await db.link.findMany({ where: { churchId: context.church.id }, select: linkSelect })).map((link) => [link.userId, link]),
-    );
+    const rows = await db.link.findMany({
+        where: { churchId: context.church.id, person: { userId: { not: null } } },
+        select: { ...linkSelect, person: { select: { userId: true } } },
+    });
+    const links = new Map(rows.map(({ person, ...link }) => [person.userId!, link]));
     const where: Prisma.UserWhereInput = {
         id: { in: [...links.keys()] },
         ...(query.search && {
@@ -426,7 +431,7 @@ export async function getChurchLogin(context: ChurchContext, userId: string): Pr
 
 async function readChurchLogin(churchId: string, userId: string): Promise<ChurchLogin> {
     const [link, user] = await Promise.all([
-        db.link.findUnique({ where: { userId_churchId: { userId, churchId } }, select: linkSelect }),
+        db.link.findFirst({ where: { person: { userId }, churchId }, select: linkSelect }),
         db.user.findUnique({ where: { id: userId }, select: loginSelect }),
     ]);
     if (!link || !user) throw churchLoginNotFound();
@@ -445,14 +450,11 @@ export async function inviteToChurch(context: ChurchContext, input: InviteToChur
 
     const existing = await db.user.findUnique({ where: { email }, select: { id: true } });
     if (existing) {
-        const link = await db.link.findUnique({
-            where: { userId_churchId: { userId: existing.id, churchId: church.id } },
-            select: linkSelect,
-        });
+        const link = await db.link.findFirst({ where: { person: { userId: existing.id }, churchId: church.id }, select: linkSelect });
         if (link?.active) throw ApiError.conflict("This login already has access to the Church", "CHURCH_LOGIN_EXISTS");
         await db.$transaction(async (tx) => {
             if (link) await tx.link.update({ where: { id: link.id }, data: { active: true, churchAdministrator: false } });
-            else await tx.link.create({ data: { userId: existing.id, churchId: church.id } });
+            else await tx.link.create({ data: { personId: await personIdOfLogin(existing.id, tx), churchId: church.id } });
             await audit({ ...entry, action: link ? "church.user-reactivate" : "church.user-link", entityId: existing.id }, tx);
         });
         return announceLinked(church.id, existing.id);
@@ -461,7 +463,7 @@ export async function inviteToChurch(context: ChurchContext, input: InviteToChur
     const invited = await createInvitedLogin(actor, { email, name: input.name || email.split("@")[0]!, role: "user" });
     try {
         await db.$transaction(async (tx) => {
-            await tx.link.create({ data: { userId: invited.id, churchId: church.id } });
+            await tx.link.create({ data: { personId: await personIdOfLogin(invited.id, tx), churchId: church.id } });
             await audit({ ...entry, action: "church.user-invite", entityId: invited.id }, tx);
         });
     } catch (error) {
@@ -503,10 +505,10 @@ export async function updateChurchLogin(
     // Nothing asked: nothing written (the Link's version stays, so no one else's edit turns stale)
     if (input.churchAdministrator === undefined && input.active === undefined) return readChurchLogin(church.id, userId);
 
-    const { eventTypes, endedLeaderships } = await db.$transaction(async (tx) => {
+    const { eventTypes, endedLeaderships, personId } = await db.$transaction(async (tx) => {
         // One change at a time per Church: two administrators removing each other can't leave it with none
         await tx.$executeRaw`SELECT 1 FROM "church" WHERE "id" = ${church.id} FOR UPDATE`;
-        const link = await tx.link.findUnique({ where: { userId_churchId: { userId, churchId: church.id } }, select: linkSelect });
+        const link = await tx.link.findFirst({ where: { person: { userId }, churchId: church.id }, select: linkSelect });
         if (!link) throw churchLoginNotFound();
 
         const active = input.active ?? link.active;
@@ -541,13 +543,15 @@ export async function updateChurchLogin(
         }
         // Like the role, a deactivation ends every Ministry leadership; reactivating restores none
         const endedLeaderships =
-            link.active && !active ? await endLinkLeaderships(tx, { id: link.id, userId, churchId: church.id }, actor.userId) : [];
-        return { eventTypes, endedLeaderships };
+            link.active && !active
+                ? await endLinkLeaderships(tx, { id: link.id, personId: link.personId, churchId: church.id }, actor.userId)
+                : [];
+        return { eventTypes, endedLeaderships, personId: link.personId };
     });
 
     const login = await readChurchLogin(church.id, userId);
     for (const type of eventTypes) await emitEvent({ churchId: church.id, type, data: login });
-    await announceEndedLeaderships(church.id, userId, endedLeaderships);
+    await announceEndedLeaderships(church.id, personId, endedLeaderships);
     return login;
 }
 
@@ -557,14 +561,12 @@ export async function updateChurchLogin(
  */
 async function nameMyselfAdministrator({ actor, church }: ChurchContext, expectedUpdatedAt?: Date): Promise<ChurchLogin> {
     const wasLinked = await db.$transaction(async (tx) => {
-        const link = await tx.link.findUnique({
-            where: { userId_churchId: { userId: actor.userId, churchId: church.id } },
-            select: linkSelect,
-        });
+        const personId = await personIdOfLogin(actor.userId, tx);
+        const link = await tx.link.findUnique({ where: { personId_churchId: { personId, churchId: church.id } }, select: linkSelect });
         if (expectedUpdatedAt && link && link.updatedAt.getTime() !== expectedUpdatedAt.getTime()) throw ApiError.preconditionFailed();
         await tx.link.upsert({
-            where: { userId_churchId: { userId: actor.userId, churchId: church.id } },
-            create: { userId: actor.userId, churchId: church.id, churchAdministrator: true },
+            where: { personId_churchId: { personId, churchId: church.id } },
+            create: { personId, churchId: church.id, churchAdministrator: true },
             update: { active: true, churchAdministrator: true },
         });
         await audit(

@@ -55,7 +55,9 @@ for (const colorScheme of ["light", "dark"] as const) {
             ).json();
             // Its administrator leads it too: the page shows every action (name, remove, step down)
             const me = await (await context.request.get("/api/v1/me")).json();
-            await context.request.post(`/api/v1/churches/${church.id}/ministries/${ministry.id}/leaders`, { data: { userId: me.id } });
+            await context.request.post(`/api/v1/churches/${church.id}/ministries/${ministry.id}/leaders`, {
+                data: { personId: me.personId },
+            });
             const page = await context.newPage();
             const paths = [
                 `/${church.slug}/webhooks`,

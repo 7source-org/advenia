@@ -96,15 +96,43 @@ model Church {
   @@map("church")
 }
 
-/// A login's tie to one Church (GLOSSARY.md). Minimal for now: whether it is active and whether it holds the Church
-/// administrator role. The Persons and Links feature grows it (Person, Guest, consent...).
+// ── Persons (src/features/persons) ───────────────────────────────────────────
+
+/// Someone a Church knows, with or without a Login (GLOSSARY.md, ADR 0005). Every login has exactly one Person. Name,
+/// e-mail, photo and language hold values only while there is no login (then they are read from `user`): a database
+/// check keeps them null once `userId` is set and requires a name while it is not. A Person without a login belongs
+/// to the Church of its only Link and takes that Church's time zone.
+model Person {
+  id        String    @id @default(uuid(7))
+  /// The login (Better Auth user) — no relation: Better Auth owns that model; deleting the login deletes its Person
+  userId    String?   @unique
+  /// Trimmed full name (null once there is a login)
+  name      String?
+  /// Lower-cased, not verified (null once there is a login)
+  email     String?
+  /// Storage key of the Person's own photo (null once there is a login: the login's avatar applies)
+  photoKey  String?
+  /// en | pt-BR | es-419; null = the Church's default language (always null once there is a login)
+  language  String?
+  /// E.164
+  phone     String?
+  birthDate DateTime? @db.Date
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  links     Link[]
+
+  @@map("person")
+}
+
+/// A Person's tie to one Church (GLOSSARY.md): whether it is active and whether it holds the Church administrator
+/// role. The Persons and Links feature grows it (church office, Guest...).
 model Link {
   id                  String    @id @default(uuid(7))
-  /// The login (Better Auth user) — no relation: Better Auth owns that model; account deletion removes its Links
-  userId              String
+  personId            String
+  person              Person    @relation(fields: [personId], references: [id], onDelete: Cascade)
   churchId            String
   church              Church    @relation(fields: [churchId], references: [id], onDelete: Cascade)
-  /// false = deactivated in this Church: the login loses access to it only, and holds no role there
+  /// false = deactivated in this Church: the person loses access to it only, and holds no role there
   active              Boolean   @default(true)
   churchAdministrator Boolean   @default(false)
   /// Last time the login opened this Church: it lands on the most recent one after signing in
@@ -113,7 +141,7 @@ model Link {
   updatedAt           DateTime  @updatedAt
   ministryLeaders     MinistryLeader[]
 
-  @@unique([userId, churchId])
+  @@unique([personId, churchId])
   @@index([churchId])
   @@map("link")
 }
@@ -151,7 +179,7 @@ model MinistryLeader {
   id         String    @id @default(uuid(7))
   ministryId String
   ministry   Ministry  @relation(fields: [ministryId], references: [id], onDelete: Cascade)
-  /// The Link (login + Church) that leads: the Persons and Links feature may re-key it to the Person later
+  /// The Link (Person + Church) that leads
   linkId     String
   link       Link      @relation(fields: [linkId], references: [id], onDelete: Cascade)
   /// Set when the leadership ended (ADR 0004)

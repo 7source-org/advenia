@@ -11,10 +11,10 @@ let sequence = 0;
 
 export type LoginOverrides = { name?: string; email?: string; role?: Role };
 
-/** A login (Better Auth user), active and verified. */
+/** A login (Better Auth user), active and verified, with its Person (`personId`). */
 export async function createLogin({ name, email, role = "user" }: LoginOverrides = {}) {
     sequence += 1;
-    return db.user.create({
+    const login = await db.user.create({
         data: {
             id: randomUUID(),
             name: name ?? `Login ${sequence}`,
@@ -23,6 +23,9 @@ export async function createLogin({ name, email, role = "user" }: LoginOverrides
             role,
         },
     });
+    // Every login has its Person (ADR 0005), as Better Auth's user-creation hook makes it
+    const person = await db.person.create({ data: { userId: login.id }, select: { id: true } });
+    return { ...login, personId: person.id };
 }
 
 /** An Instance administrator (the global `admin` role) and the actor acting as them. */
@@ -92,7 +95,8 @@ export async function linkLogin(
     church: { id: string },
     { active = true, churchAdministrator = false }: { active?: boolean; churchAdministrator?: boolean } = {},
 ) {
-    return db.link.create({ data: { userId: login.id, churchId: church.id, active, churchAdministrator } });
+    const person = await db.person.findUniqueOrThrow({ where: { userId: login.id }, select: { id: true } });
+    return db.link.create({ data: { personId: person.id, churchId: church.id, active, churchAdministrator } });
 }
 
 /** Deactivates a Link directly, for tests about something else (the rule itself is `updateChurchLogin`'s). */

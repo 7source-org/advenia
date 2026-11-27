@@ -33,7 +33,10 @@ async function sharesActiveChurch(userId: string, otherUserId: string): Promise<
         where: {
             ...notDeleted,
             active: true,
-            AND: [{ links: { some: { userId, active: true } } }, { links: { some: { userId: otherUserId, active: true } } }],
+            AND: [
+                { links: { some: { person: { userId }, active: true } } },
+                { links: { some: { person: { userId: otherUserId }, active: true } } },
+            ],
         },
         select: { id: true },
     });

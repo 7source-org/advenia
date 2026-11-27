@@ -8,6 +8,7 @@ import { type Role, toRole } from "@/lib/auth/permissions";
 import { createPasswordSetupLink } from "@/lib/auth/tokens";
 import type { Locale } from "@/i18n/config";
 import { db } from "@/lib/db";
+import { deleteLoginPerson } from "@/features/persons/service";
 import { queueEmail } from "@/lib/email";
 import { env } from "@/lib/env";
 import { consumeRateLimit } from "@/lib/rate-limit";
@@ -93,7 +94,10 @@ export async function createInvitedLogin(actor: Actor, input: { email: string; n
 
 /** Undoes `createInvitedLogin` when the operation it was part of failed (no e-mail was sent yet). */
 export async function discardInvitedLogin(login: { id: string }) {
-    await db.user.delete({ where: { id: login.id } }); // cascades to its accounts
+    await db.$transaction(async (tx) => {
+        await deleteLoginPerson(login.id, tx);
+        await tx.user.delete({ where: { id: login.id } }); // cascades to its accounts
+    });
 }
 
 /** Second half of an invitation: the e-mail with a link (valid 7 days) to choose a password, in `locale`. */

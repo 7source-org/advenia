@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { newUserContext } from "../setup/users";
 
 test("liveness responds ok", async ({ request }) => {
     const response = await request.get("/api/health");
@@ -45,6 +46,15 @@ test.describe("v1 API", () => {
         expect(response.status()).toBe(200);
         expect(body.pagination).toMatchObject({ page: 1, pageSize: 5 });
         expect(body.data.map((user: { email: string }) => user.email)).toContain("e2e@example.com");
+    });
+
+    test("tells the caller who they are, with their Person", async ({ browser, baseURL }) => {
+        const { context, user } = await newUserContext(browser, baseURL!);
+        const me = await (await context.request.get("/api/v1/me")).json();
+
+        expect(me).toMatchObject({ email: user.email, personId: expect.any(String), phone: null, birthDate: null });
+        expect(me.personId).not.toBe(me.id);
+        await context.close();
     });
 
     test("rejects an invalid query with the standard error", async ({ request }) => {

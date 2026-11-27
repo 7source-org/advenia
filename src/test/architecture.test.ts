@@ -118,6 +118,7 @@ describe("Logical deletion (ADR 0004)", () => {
      */
     const PHYSICALLY_DELETABLE: Record<string, string> = {
         user: "privacy: a deleted login, or an invited one discarded before it was used",
+        person: "privacy: a Person removed, a login deleted (its Person goes with it)",
         link: "privacy: a Person or Link removed, a login deleted",
         session: "Better Auth",
         account: "Better Auth",

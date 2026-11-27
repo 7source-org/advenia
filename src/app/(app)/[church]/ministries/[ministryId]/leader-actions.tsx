@@ -22,7 +22,7 @@ export function LeaderActions({ churchId, ministryId, ministryName, leader, self
     const confirm = useConfirmDialog();
 
     async function remove() {
-        const result = await removeMinistryLeaderAction(churchId, ministryId, leader.id);
+        const result = await removeMinistryLeaderAction(churchId, ministryId, leader.personId);
         if (!result.ok) return void toast.error(result.error);
         toast.success(
             self ? t("steppedDown", { ministry: ministryName }) : t("leaderRemoved", { name: leader.name, ministry: ministryName }),

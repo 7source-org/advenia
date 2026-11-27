@@ -53,7 +53,11 @@ function MinistryLeadersSummary({ leaders }: { leaders: MinistryListItem["leader
         <div className="flex items-center gap-2">
             <div className="flex -space-x-2" aria-hidden="true">
                 {leaders.slice(0, 3).map((leader) => (
-                    <UserAvatar key={leader.id} user={leader} className="size-7 ring-2 ring-card" />
+                    <UserAvatar
+                        key={leader.personId}
+                        user={{ name: leader.name, image: leader.photo }}
+                        className="size-7 ring-2 ring-card"
+                    />
                 ))}
             </div>
             <p className="min-w-0 text-sm break-words">

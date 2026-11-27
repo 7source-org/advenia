@@ -80,10 +80,10 @@ export async function nameMinistryLeaderAction(churchId: string, ministryId: str
 }
 
 /** Removes a leader; the actor removing themselves steps down. */
-export async function removeMinistryLeaderAction(churchId: string, ministryId: string, userId: string) {
+export async function removeMinistryLeaderAction(churchId: string, ministryId: string, personId: string) {
     return runAction(async () => {
         const context = await resolveChurchContext(await requireActor(), { id: churchId });
-        await removeMinistryLeader(context, ministryId, userId);
+        await removeMinistryLeader(context, ministryId, personId);
         revalidatePath(`/${context.church.slug}/ministries`, "layout");
     });
 }

@@ -6,6 +6,7 @@ import { faker } from "@faker-js/faker";
 import { suggestSlug } from "@/features/churches/slug";
 import { MINISTRY_CATALOG_KEYS } from "@/features/ministries/schemas";
 import { addCatalogMinistries } from "@/features/ministries/service";
+import { createLoginPerson } from "@/features/persons/service";
 import { isLocale } from "@/i18n/config";
 import { auth } from "@/lib/auth";
 import { db, notDeleted } from "@/lib/db";
@@ -24,6 +25,7 @@ async function seedAdmin() {
     const existing = await db.user.findUnique({ where: { email }, select: { id: true } });
     if (existing) {
         await db.user.update({ where: { id: existing.id }, data: { role: "admin", banned: false, emailVerified: true } });
+        await createLoginPerson(existing.id);
         logger.info({ email }, "admin already exists (role ensured)");
         return;
     }
@@ -59,9 +61,10 @@ async function seedChurch() {
     const email = process.env.SEED_ADMIN_EMAIL?.toLowerCase();
     const admin = email && (await db.user.findUnique({ where: { email }, select: { id: true } }));
     if (admin) {
+        const personId = await createLoginPerson(admin.id);
         await db.link.upsert({
-            where: { userId_churchId: { userId: admin.id, churchId: church.id } },
-            create: { userId: admin.id, churchId: church.id, churchAdministrator: true },
+            where: { personId_churchId: { personId, churchId: church.id } },
+            create: { personId, churchId: church.id, churchAdministrator: true },
             update: { active: true, churchAdministrator: true },
         });
     }
@@ -97,6 +100,8 @@ async function seedSampleUsers() {
     });
     // Sample users have no password (they can't sign in) — they exist to fill lists, filters and pagination
     const { count: created } = await db.user.createMany({ data: users, skipDuplicates: true });
+    // Rows written straight to the database skip Better Auth's hook: every login still gets its Person (ADR 0005)
+    await db.person.createMany({ data: users.map(({ id }) => ({ userId: id })), skipDuplicates: true });
     logger.info({ created, requested: count }, "sample users");
 }
 
@@ -118,19 +123,24 @@ async function seedDemoChurches() {
     for (const church of churches) await seedDefaultMinistries(church);
 
     // Each sample user serves one Church, every fifth a second one too; the first of each Church administers it
+    const persons = new Map(
+        (await db.person.findMany({ where: { userId: { startsWith: "sample-user-" } }, select: { id: true, userId: true } })).map(
+            ({ id, userId }) => [userId!, id],
+        ),
+    );
     const links = Array.from({ length: count }, (_, index) => {
-        const userId = `sample-user-${index + 1}`;
+        const personId = persons.get(`sample-user-${index + 1}`)!;
         const home = churches[index % churches.length]!;
         const second = churches[(index + 1) % churches.length]!;
         return [
-            { userId, churchId: home.id, churchAdministrator: index < churches.length },
-            ...(index % 5 === 0 ? [{ userId, churchId: second.id }] : []),
+            { personId, churchId: home.id, churchAdministrator: index < churches.length },
+            ...(index % 5 === 0 ? [{ personId, churchId: second.id }] : []),
         ];
     }).flat();
     // The seed admin also serves in the first demo Church (without the role), so their switcher lists two Churches
     const email = process.env.SEED_ADMIN_EMAIL?.toLowerCase();
     const admin = email && (await db.user.findUnique({ where: { email }, select: { id: true } }));
-    if (admin) links.push({ userId: admin.id, churchId: churches[0]!.id, churchAdministrator: false });
+    if (admin) links.push({ personId: await createLoginPerson(admin.id), churchId: churches[0]!.id, churchAdministrator: false });
 
     const { count: created } = await db.link.createMany({ data: links, skipDuplicates: true });
     logger.info({ churches: churches.length, links: created }, "demo churches");
@@ -146,9 +156,9 @@ async function seedDemoLeaders(church: { id: string }) {
     const [ministries, links] = await Promise.all([
         db.ministry.findMany({ where: { churchId: church.id, ...notDeleted }, select: { id: true }, orderBy: { nameKey: "asc" } }),
         db.link.findMany({
-            where: { churchId: church.id, active: true, churchAdministrator: false, userId: { startsWith: "sample-user-" } },
+            where: { churchId: church.id, active: true, churchAdministrator: false, person: { userId: { startsWith: "sample-user-" } } },
             select: { id: true },
-            orderBy: { userId: "asc" },
+            orderBy: { person: { userId: "asc" } },
         }),
     ]);
     if (ministries.length < 3 || links.length === 0) return;

@@ -86,6 +86,10 @@ export const auth = betterAuth({
                     data: { ...user, role: bootstrapAdmins.has(user.email.toLowerCase()) ? "admin" : (user.role ?? "user") },
                 }),
                 after: async (user) => {
+                    // Every login has exactly one Person (ADR 0005), whichever path created it. Imported lazily: the
+                    // persons feature itself depends on this module
+                    const { createLoginPerson } = await import("@/features/persons/service");
+                    await createLoginPerson(user.id);
                     await audit({ action: "user.create", userId: user.id, entity: "user", entityId: user.id });
                 },
             },

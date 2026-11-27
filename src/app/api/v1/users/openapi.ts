@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { myPersonSchema } from "@/features/persons/schemas";
 import { inviteUserSchema, listUsersQuery, updateUserSchema, userSchema } from "@/features/users/schemas";
 import { paginatedSchema } from "@/lib/api/pagination";
 import { ErrorResponseSchema, authenticated, registry } from "@/lib/openapi";
@@ -121,6 +122,7 @@ registry.registerPath({
         200: json(
             "Authenticated user",
             userSchema.extend({
+                ...myPersonSchema.shape,
                 authenticatedVia: z.enum(["session", "apiKey"]),
                 scopes: z.array(z.enum(["read", "write"])),
             }),

@@ -8,7 +8,7 @@ import {
 import { paginatedSchema } from "@/lib/api/pagination";
 import { ErrorResponseSchema, authenticated, registry } from "@/lib/openapi";
 
-// Leaders of a Ministry: /leaders (GET, POST), /leaders/{userId} (DELETE) and /leader-candidates (GET)
+// Leaders of a Ministry: /leaders (GET, POST), /leaders/{personId} (DELETE) and /leader-candidates (GET)
 
 export const MinistryLeader = ministryLeaderSchema.meta({ id: "MinistryLeader" });
 // Documentation only: the English translator isn't needed to describe the shape
@@ -21,7 +21,7 @@ const ministryParams = z.object({
     id: z.string().meta({ description: "The Church's id" }),
     ministryId: z.string().meta({ description: "The Ministry's id" }),
 });
-const leaderParams = ministryParams.extend({ userId: z.string().meta({ description: "The leader's login (user) id" }) });
+const leaderParams = ministryParams.extend({ personId: z.string().meta({ description: "The leader's Person id" }) });
 const common = { 401: error("Missing or invalid credentials"), 429: error("Rate limit exceeded") };
 const notFound = (what = "") =>
     error(
@@ -31,11 +31,11 @@ const forbidden = error(
     "Neither one of the Church's administrators nor a leader of this Ministry (`ministry:manage-leaders`), or an API key without the write scope",
 );
 
-const DOCS = `A Ministry may have several Ministry leaders, chosen among the logins with an active Link in the Church (its
+const DOCS = `A Ministry may have several Ministry leaders, chosen among the Persons with a login and an active Link in the Church (its
 administrators included). Everyone linked to the Church sees them by name and photo only, never their e-mail. A Church
 administrator, or a leader of that Ministry, names and removes them; leading one Ministry gives nothing on the others.
 An Instance administrator reads them, and manages them only once named the Church's administrator. Deactivating a
-login's Link ends its leaderships (reactivating restores none); deleting the Ministry ends them all.`;
+Person's Link ends its leaderships (reactivating restores none); deleting the Ministry ends them all.`;
 
 const base = "/api/v1/churches/{id}/ministries/{ministryId}";
 
@@ -61,26 +61,26 @@ registry.registerPath({
     path: `${base}/leaders`,
     tags: ["Ministries"],
     summary: "Name a leader of a Ministry",
-    description: `Names a login with an active Link in the Church (find one with \`leader-candidates\`). Naming someone who
+    description: `Names a Person with an active Link in the Church (find one with \`leader-candidates\`). Naming someone who
 already leads the Ministry changes nothing and answers 200 with the leader. Send an \`Idempotency-Key\` to retry safely.`,
     security: authenticated,
     request: { params: ministryParams, body: { content: { "application/json": { schema: NameMinistryLeader } } } },
     responses: {
         200: json("Already leading: nothing changed", MinistryLeader),
         201: json("Leader named", MinistryLeader),
-        400: error("Invalid data (no userId)"),
+        400: error("Invalid data (no personId)"),
         ...common,
         403: forbidden,
-        404: notFound("; LEADER_CANDIDATE_NOT_FOUND: the login has no active Link in the Church"),
+        404: notFound("; LEADER_CANDIDATE_NOT_FOUND: the Person has no active Link in the Church"),
     },
 });
 
 registry.registerPath({
     method: "delete",
-    path: `${base}/leaders/{userId}`,
+    path: `${base}/leaders/{personId}`,
     tags: ["Ministries"],
     summary: "Remove a leader of a Ministry",
-    description: `Ends the login's leadership of the Ministry; a leader removing themselves steps down, even if that leaves the
+    description: `Ends the Person's leadership of the Ministry; a leader removing themselves steps down, even if that leaves the
 Ministry without a leader.`,
     security: authenticated,
     request: { params: leaderParams },
@@ -88,7 +88,7 @@ Ministry without a leader.`,
         204: { description: "Leadership ended" },
         ...common,
         403: forbidden,
-        404: notFound("; MINISTRY_LEADER_NOT_FOUND: the login doesn't lead this Ministry"),
+        404: notFound("; MINISTRY_LEADER_NOT_FOUND: the Person doesn't lead this Ministry"),
     },
 });
 
@@ -98,7 +98,7 @@ registry.registerPath({
     tags: ["Ministries"],
     summary: "Search who may be named leader of a Ministry",
     description: `The Church's active Links (its administrators included) not leading the Ministry yet, in alphabetical order:
-id, name and photo only, searched by name.`,
+Person id, name and photo only, searched by name.`,
     security: authenticated,
     request: { params: ministryParams, query: listLeaderCandidatesQuery },
     responses: {
