@@ -17,6 +17,10 @@ const nextConfig: NextConfig = {
     // Emits .next/standalone with only what is needed to run in a container (Docker/Kubernetes).
     output: "standalone",
     poweredByHeader: false,
+    // `next dev` only: serve dev assets and the HMR socket to any host, so it works behind a remote proxy (code-server's
+    // port domains, a tunnel). Next.js has no "allow all" switch and rejects a bare `*`/`**`; `**.*` matches any host
+    // with a dot (localhost is always allowed). Production builds ignore this option.
+    allowedDevOrigins: ["**.*"],
     experimental: {
         // Server Actions accept 1 MB by default; avatars go up to 2 MB (src/features/avatars) + multipart overhead
         serverActions: { bodySizeLimit: "3mb" },

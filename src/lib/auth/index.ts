@@ -72,6 +72,9 @@ export const auth = betterAuth({
             "/request-password-reset": { window: 60, max: 3 },
         },
     },
+    // `next dev` only: no Origin/Fetch Metadata check, so signing in works from any address (a remote proxy such as
+    // code-server's port domains, a tunnel) without listing it. Production keeps the full CSRF protection.
+    advanced: { disableCSRFCheck: env.NODE_ENV === "development" },
     socialProviders,
     // A social sign-in with the e-mail of an existing account joins it (the providers verify e-mails)
     account: { accountLinking: { enabled: true, trustedProviders: ["google", "microsoft", "github"] } },
