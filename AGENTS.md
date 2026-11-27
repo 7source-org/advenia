@@ -19,7 +19,9 @@ Built on a **monolithic, API-first** architecture (Next.js App Router): UI, busi
 ## Principles
 
 1. **API-first**: one service per feature (`src/features/<feature>/service.ts`), called by the UI (Server Actions,
-   pages) and by `/api/v1` — never business rules or database access in pages, actions or routes.
+   pages) and by `/api/v1` — never business rules or database access in pages, actions or routes. A native Android/iOS
+   app will call `/api/v1` as the person's session ([ADR 0006](docs/adr/0006-native-app-is-a-session-client.md)):
+   every action a person takes on the web must exist in the API, and nothing may depend on cookies or browser redirects.
 2. **English repository**: code, comments, docs, routes, tests and commits in English. Users see translated text
    (`messages/*.json`: `en`, `pt-BR`, `es-419`) — never hardcoded strings.
 3. **Per-user preferences**: language and time zone per user, falling back to `APP_DEFAULT_*`.
