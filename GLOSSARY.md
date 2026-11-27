@@ -69,6 +69,11 @@ The means by which a Person signs in to Advenia, with an e-mail unique in the In
 having one makes them owner of their identity (_login_, _acesso_).
 _Avoid_: User, Account
 
+**Invitation**:
+A Church's offer to a Person it registered to take a Login, or, when their e-mail already has one, to join that Login;
+nothing changes until the person accepts, and they may decline (_convite_).
+_Avoid_: Sign-up, merge request
+
 **Link**:
 A Person's tie to one Church, holding what that Church knows of them: Ministries, church office, notes, Guest mark,
 consent, guardian and whether they are active there; deactivating or removing someone in a Church acts on their Link (_vínculo_).
