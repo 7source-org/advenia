@@ -35,7 +35,9 @@ Server Action (UI)     API route /api/v1/<feature> (other systems)
 - **Server Action** (`src/app/(app)/<feature>/actions.ts`): `"use server"`; `runAction` → `requireActor()` →
   `schema(await getTranslations("Validation")).parse()` → service → `revalidatePath()`.
 - **Pages** call the service directly with `await requireActor()` — never the database (lint enforces it).
-- Versioning: breaking changes to a contract go to `/api/v2/...`; `/api/v1` keeps working.
+- Versioning: from version 1.0.0 (`package.json`) on, breaking changes to a contract go to `/api/v2/...`; `/api/v1`
+  keeps working. Before 1.0.0 the app is still being built and contracts may change; the spec of the change says what
+  it replaces.
 - API key management is UI-only (a leaked key must not mint keys). Keys never fall back to the session cookie.
 - **Authorization**: the service's first line is `authorize(actor, "<feature>:<action>")` (`src/lib/auth/authorize.ts`)
   unless the data is the actor's own. New permissions: one line in `src/lib/auth/permissions.ts` (roles, never role
@@ -61,8 +63,8 @@ Server Action (UI)     API route /api/v1/<feature> (other systems)
   `If-Match` 412, rate limit 429. Errors always in the standard shape (`toErrorResponse`) with a specific `code`.
 - Lists: `paginationQuery` (+ filters) → `Paginated<T>`, never unbounded. Dates in ISO 8601 UTC, camelCase field
   names, never secrets or internal fields (`select` explicitly in the service).
-- **No breaking changes in `/api/v1`** (removing or renaming fields, changing types or semantics): add a field or an
-  endpoint, or create `/api/v2/...` for that resource.
+- **No breaking changes in `/api/v1` from 1.0.0 on** (removing or renaming fields, changing types or semantics): add a
+  field or an endpoint, or create `/api/v2/...` for that resource. Before 1.0.0, see Versioning above.
 - Tests (`tests/e2e/specs/`): success, 400, 401 (`storageState: { cookies: [], origins: [] }`), 403/404 for another
   user's data, 412 on a stale `If-Match` for updates, and an API key when relevant.
 - **Inbound webhooks**: `/api/v1/webhooks/<provider>` with `apiHandler({ route, auth: false })`; verify the provider's

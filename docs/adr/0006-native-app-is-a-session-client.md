@@ -17,7 +17,7 @@ versions and enabled sign-in methods.
   browser; the app may later open them through universal / app links, the web page always the fallback. Their actions
   (accept or decline an Invitation, give or refuse consent) also exist in `/api/v1`, authenticated by the link's token,
   and an acceptance that creates a login returns a session the app can use.
-- `/api/v1` never breaks (already a rule): an app release must work against Instances of different versions, and reads
+- `/api/v1` never breaks from 1.0.0 on (already a rule, and the app comes after it): an app release must work against Instances of different versions, and reads
   the versions from `GET /api/v1/instance` to warn when an Instance is too old.
 - Required of Notifications: push to the app, with a device registered per session and dropped when the session ends.
 

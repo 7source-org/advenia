@@ -18,7 +18,7 @@ The conventions behind each item are in `.claude/rules/`.
 ## API-first
 
 - Business rules and authorization live in the service, never in pages, actions or routes.
-- No breaking change to an existing `/api/v1` contract.
+- No breaking change to an existing `/api/v1` contract from version 1.0.0 on (before it, the spec says what changes).
 - Records two people can edit support `If-Match` (ETag from `updatedAt`) and the row version in the UI.
 - Changes other systems care about emit a webhook event after the commit; slow side effects run in a job.
 
