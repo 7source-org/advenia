@@ -122,7 +122,8 @@ describe("effective identity", () => {
         expect((await pageOfPersonsWithLogin(ids, { page: 1, pageSize: 20, search: "LIMA" })).data.map(({ personId }) => personId)).toEqual(
             [bruno.login.personId],
         );
-        expect(carla).toBeTruthy();
+        // Only the Persons asked for
+        expect((await pageOfPersonsWithLogin(ids, { page: 1, pageSize: 20, search: carla.login.name })).data).toEqual([]);
     });
 });
 

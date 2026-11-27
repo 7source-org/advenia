@@ -328,7 +328,6 @@ export async function addFromMinistryCatalog(context: ChurchContext, input: AddF
 /** Leader marks still in force (the leadership did not end). */
 const activeLeadership = { ...notDeleted } satisfies Prisma.MinistryLeaderWhereInput;
 
-/** What anyone linked to the Church sees of a leader: name and photo, never contact details. */
 /** A Ministry leader as the contract shows them: name and photo only, never contact details. */
 const toLeader = ({ personId, name, photo }: EffectiveIdentity): MinistryLeader => ({ personId, name, photo });
 

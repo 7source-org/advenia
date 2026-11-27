@@ -6,7 +6,7 @@ import { audit, auditOnce } from "@/lib/audit";
 import { createInvitedLogin, discardInvitedLogin, sendInvitation } from "@/features/users/service";
 import { MINISTRY_CATALOG_KEYS } from "@/features/ministries/schemas";
 import { addCatalogMinistries, announceEndedLeaderships, endLinkLeaderships } from "@/features/ministries/service";
-import { personIdOfLogin } from "@/features/persons/service";
+import { effectiveIdentity, personIdOfLogin } from "@/features/persons/service";
 import type { Actor } from "@/lib/auth";
 import { authorize } from "@/lib/auth/authorize";
 import { type ChurchRole, can, churchRolesOf } from "@/lib/auth/permissions";
@@ -398,7 +398,9 @@ const churchLoginNotFound = () => ApiError.notFound("This login has no access to
 
 /**
  * Who has access to the Church (inactive Links included), for its administrators and the Instance administrator.
- * The name of a login's Person lives on the login: the Church's login ids are read first, then paged on the logins.
+ * The name of a login's Person lives on the login: the Church's login ids are read first, then paged on the logins
+ * (searched by name or e-mail and sorted there, which the effective identity can't do; the list goes with the
+ * Church logins screen).
  */
 export async function listChurchLogins(context: ChurchContext, query: ListChurchLoginsQuery): Promise<Paginated<ChurchLogin>> {
     authorize(context, "church:logins");
@@ -430,12 +432,10 @@ export async function getChurchLogin(context: ChurchContext, userId: string): Pr
 }
 
 async function readChurchLogin(churchId: string, userId: string): Promise<ChurchLogin> {
-    const [link, user] = await Promise.all([
-        db.link.findFirst({ where: { person: { userId }, churchId }, select: linkSelect }),
-        db.user.findUnique({ where: { id: userId }, select: loginSelect }),
-    ]);
-    if (!link || !user) throw churchLoginNotFound();
-    return toChurchLogin(user, link);
+    const link = await db.link.findFirst({ where: { person: { userId }, churchId }, select: linkSelect });
+    const identity = link && (await effectiveIdentity(link.personId));
+    if (!link || !identity) throw churchLoginNotFound();
+    return toChurchLogin({ id: userId, name: identity.name, email: identity.email!, image: identity.photo }, link);
 }
 
 /**

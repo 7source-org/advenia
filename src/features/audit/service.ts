@@ -3,6 +3,7 @@ import type { ChurchContext } from "@/features/churches/service";
 import { type Paginated, toPrismaOrderBy, toPrismaPage } from "@/lib/api/pagination";
 import type { Actor } from "@/lib/auth";
 import { authorize } from "@/lib/auth/authorize";
+import { loginIdentities } from "@/features/persons/service";
 import { db } from "@/lib/db";
 import type { AuditLogEntry, ListAuditLogsQuery } from "./schemas";
 
@@ -50,10 +51,8 @@ async function listEntries(churchId: string | null, query: ListAuditLogsQuery): 
     ]);
 
     // No foreign key (entries outlive deleted users): resolve the names of this page in one query
-    const userIds = [...new Set(rows.map((row) => row.userId).filter((id) => id !== null))];
-    const users = new Map(
-        (await db.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true, email: true } })).map((u) => [u.id, u]),
-    );
+    const identities = await loginIdentities(rows.flatMap(({ userId }) => (userId ? [userId] : [])));
+    const users = new Map([...identities].map(([id, { name, email }]) => [id, { id, name, email }]));
 
     return {
         data: rows.map(({ userId, ...row }) => ({

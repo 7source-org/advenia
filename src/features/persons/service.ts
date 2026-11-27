@@ -20,10 +20,13 @@ export async function createLoginPerson(userId: string, tx: Tx = db): Promise<st
     return id;
 }
 
-/** The Person of a login. Every login has one: a missing one is a bug, not a client error. */
+/** Every login has one Person: a missing one is a bug (a 500), not a client error. */
+const missingPerson = (userId: string) => new Error(`The login ${userId} has no Person`);
+
+/** The Person of a login. */
 export async function personIdOfLogin(userId: string, tx: Tx = db): Promise<string> {
     const person = await tx.person.findUnique({ where: { userId }, select: { id: true } });
-    if (!person) throw new Error(`The login ${userId} has no Person`);
+    if (!person) throw missingPerson(userId);
     return person.id;
 }
 
@@ -36,7 +39,7 @@ export async function deleteLoginPerson(userId: string, tx: Tx): Promise<void> {
 /** The caller's own Person, as `GET /api/v1/me` shows it. */
 export async function getMyPerson(actor: Actor): Promise<MyPerson> {
     const person = await db.person.findUnique({ where: { userId: actor.userId }, select: { id: true, phone: true, birthDate: true } });
-    if (!person) throw new Error(`The login ${actor.userId} has no Person`);
+    if (!person) throw missingPerson(actor.userId);
     return { personId: person.id, phone: person.phone, birthDate: person.birthDate?.toISOString().slice(0, 10) ?? null };
 }
 
@@ -87,6 +90,17 @@ export async function effectiveIdentities(personIds: readonly string[]): Promise
             : [],
     );
     return new Map(persons.map((person) => [person.id, toIdentity(person, person.userId ? logins.get(person.userId) : undefined)]));
+}
+
+/**
+ * The effective identity of each login's Person, keyed by login id, for readers that hold login ids (the audit log's
+ * actors). Deleted logins are left out.
+ */
+export async function loginIdentities(userIds: readonly string[]): Promise<Map<string, EffectiveIdentity>> {
+    if (userIds.length === 0) return new Map();
+    const persons = await db.person.findMany({ where: { userId: { in: [...new Set(userIds)] } }, select: { id: true } });
+    const identities = await effectiveIdentities(persons.map(({ id }) => id));
+    return new Map([...identities.values()].map((identity) => [identity.userId!, identity]));
 }
 
 /** One Person's effective identity (null: no such Person). */

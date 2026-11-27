@@ -46,6 +46,8 @@ serving: every migration must work with both versions (expand → migrate → co
 | Remove a column/table             | First release stops using it; a later release drops it.                                             |
 | New unique index on existing data | Check for duplicates first (and clean them in the migration).                                       |
 
+- Before 1.0.0, with no production data, a spec may approve one migration that reshapes a table at once (add, backfill
+  and drop together); it says so, and the migration still keeps development databases working.
 - Backfills: plain SQL in the migration when simple and fast; otherwise an idempotent script in `prisma/`, run once.
 - Large tables: `CREATE INDEX CONCURRENTLY` in a separate migration (no transaction).
 - Update the seed (`prisma/seed.ts`) when the change needs it, and check `npm run db:reset` still works from scratch.
