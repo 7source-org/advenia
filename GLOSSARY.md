@@ -85,6 +85,11 @@ Erasing a Person's **Link** for good, unlike deactivating it: what the Church kn
 the person leaving the Church, by retention or by deleting the Login (_remoção_).
 _Avoid_: Deletion, purge, anonymisation
 
+**Retention period**:
+How long a Church keeps an inactive **Link** before its **Removal** happens on its own, counted from its deactivation;
+set by the Church, which may choose never (_prazo de retenção_).
+_Avoid_: Expiry, TTL, data lifetime
+
 **Consent**:
 A Person's agreement, given only by them or, for a minor, by their Guardian, that a Church may keep and use their data
 under its privacy notice; it is given, refused or revoked per Link, and no one in the Church can give it for them
