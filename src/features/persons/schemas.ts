@@ -80,7 +80,17 @@ export const personCountsSchema = z.object(
 
 export type PersonCounts = z.infer<typeof personCountsSchema>;
 
-const optionalText = (t: ValidationT, max: number) => z.string().trim().max(max, t("maxLength", { max })).optional();
+export const PERSON_PHONE_MAX_LENGTH = 40;
+export const EMAIL_MAX_LENGTH = 254;
+
+const text = (t: ValidationT, max: number) => z.string().trim().max(max, t("maxLength", { max }));
+const optionalText = (t: ValidationT, max: number) => text(t, max).optional();
+/** Surrounding spaces ignored */
+const email = (t: ValidationT) =>
+    z
+        .string()
+        .trim()
+        .pipe(z.email(t("emailInvalid")).max(EMAIL_MAX_LENGTH));
 
 /**
  * Registering a Person: a name and at least one contact (phone or e-mail; checked by the service, `CONTACT_REQUIRED`).
@@ -93,8 +103,8 @@ export const registerPersonSchema = (t: ValidationT) =>
             .trim()
             .min(1, t("personNameRequired"))
             .max(PERSON_NAME_MAX_LENGTH, t("maxLength", { max: PERSON_NAME_MAX_LENGTH })),
-        phone: optionalText(t, 40),
-        email: z.email(t("emailInvalid")).max(254).optional(),
+        phone: optionalText(t, PERSON_PHONE_MAX_LENGTH),
+        email: email(t).optional(),
         /** Calendar date (YYYY-MM-DD): not in the future nor more than 120 years ago */
         birthDate: z.iso.date(t("dateInvalid")).optional(),
         /** Language of the messages sent to them; null or absent = the Church's (follows it) */
@@ -162,23 +172,14 @@ export const registerPersonFormSchema = (t: ValidationT) => {
     return z.object({
         name: shape.name,
         phone: z.string(),
-        email: z.union([z.literal(""), z.email(t("emailInvalid")).max(254)]),
+        email: z.union([z.literal(""), email(t)]),
         birthDate: z.union([z.literal(""), z.iso.date(t("dateInvalid"))]),
         /** "" = the Church's */
         language: z.union([z.literal(""), z.enum(locales)]),
         guest: z.boolean(),
-        guestFrom: z
-            .string()
-            .trim()
-            .max(GUEST_FROM_MAX_LENGTH, t("maxLength", { max: GUEST_FROM_MAX_LENGTH })),
-        churchOffice: z
-            .string()
-            .trim()
-            .max(CHURCH_OFFICE_MAX_LENGTH, t("maxLength", { max: CHURCH_OFFICE_MAX_LENGTH })),
-        notes: z
-            .string()
-            .trim()
-            .max(PERSON_NOTES_MAX_LENGTH, t("maxLength", { max: PERSON_NOTES_MAX_LENGTH })),
+        guestFrom: text(t, GUEST_FROM_MAX_LENGTH),
+        churchOffice: text(t, CHURCH_OFFICE_MAX_LENGTH),
+        notes: text(t, PERSON_NOTES_MAX_LENGTH),
     });
 };
 

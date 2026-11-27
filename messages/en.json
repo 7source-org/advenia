@@ -627,7 +627,7 @@
         "badgeGuest": "Guest",
         "badgeLogin": "Login",
         "badgeChurchAdministrator": "Church administrator",
-        "member": "Of the Church",
+        "ofTheChurch": "Of the Church",
         "tabData": "Data",
         "personTabs": "About {name}",
         "contacts": "Contacts",

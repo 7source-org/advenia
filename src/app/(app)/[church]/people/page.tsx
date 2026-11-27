@@ -89,6 +89,7 @@ export default async function PeoplePage({ params, searchParams }: PeoplePagePro
             <div className="flex flex-col gap-3">
                 <form role="search" className="flex max-w-md gap-2">
                     {query.filter !== "active" && <input type="hidden" name="filter" value={query.filter} />}
+                    {query.sort !== "name:asc" && <input type="hidden" name="sort" value={query.sort} />}
                     <Input
                         name="search"
                         type="search"

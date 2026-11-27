@@ -55,7 +55,7 @@ type RegisterPersonDialogProps = {
     churchId: string;
     /** The Church's country: the phone starts at its prefix */
     country: string;
-    /** Whether the registrant writes church office and notes (the Church's administrators) */
+    /** Whether the registrant writes notes (the Church's administrators) */
     canWriteNotes: boolean;
 };
 
@@ -265,43 +265,41 @@ export function RegisterPersonDialog({ churchId, country, canWriteNotes }: Regis
                                 )}
                             />
                         )}
+                        <Controller
+                            name="churchOffice"
+                            control={form.control}
+                            render={({ field, fieldState }) => (
+                                <Field data-invalid={fieldState.invalid}>
+                                    <FieldLabel htmlFor="person-church-office">{t("churchOfficeField")}</FieldLabel>
+                                    <Input
+                                        {...field}
+                                        id="person-church-office"
+                                        autoComplete="off"
+                                        placeholder={t("churchOfficePlaceholder")}
+                                        aria-invalid={fieldState.invalid}
+                                    />
+                                    {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+                                </Field>
+                            )}
+                        />
                         {canWriteNotes && (
-                            <>
-                                <Controller
-                                    name="churchOffice"
-                                    control={form.control}
-                                    render={({ field, fieldState }) => (
-                                        <Field data-invalid={fieldState.invalid}>
-                                            <FieldLabel htmlFor="person-church-office">{t("churchOfficeField")}</FieldLabel>
-                                            <Input
-                                                {...field}
-                                                id="person-church-office"
-                                                autoComplete="off"
-                                                placeholder={t("churchOfficePlaceholder")}
-                                                aria-invalid={fieldState.invalid}
-                                            />
-                                            {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
-                                        </Field>
-                                    )}
-                                />
-                                <Controller
-                                    name="notes"
-                                    control={form.control}
-                                    render={({ field, fieldState }) => (
-                                        <Field data-invalid={fieldState.invalid}>
-                                            <FieldLabel htmlFor="person-notes">{t("notesField")}</FieldLabel>
-                                            <Textarea
-                                                {...field}
-                                                id="person-notes"
-                                                aria-invalid={fieldState.invalid}
-                                                aria-describedby="person-notes-hint"
-                                            />
-                                            <FieldDescription id="person-notes-hint">{t("notesHint")}</FieldDescription>
-                                            {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
-                                        </Field>
-                                    )}
-                                />
-                            </>
+                            <Controller
+                                name="notes"
+                                control={form.control}
+                                render={({ field, fieldState }) => (
+                                    <Field data-invalid={fieldState.invalid}>
+                                        <FieldLabel htmlFor="person-notes">{t("notesField")}</FieldLabel>
+                                        <Textarea
+                                            {...field}
+                                            id="person-notes"
+                                            aria-invalid={fieldState.invalid}
+                                            aria-describedby="person-notes-hint"
+                                        />
+                                        <FieldDescription id="person-notes-hint">{t("notesHint")}</FieldDescription>
+                                        {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+                                    </Field>
+                                )}
+                            />
                         )}
                         {duplicate && (
                             <div role="alert" className="flex flex-col gap-2 rounded-lg bg-secondary p-3 text-secondary-foreground">

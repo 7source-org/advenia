@@ -627,7 +627,7 @@
         "badgeGuest": "Invitado",
         "badgeLogin": "Tiene acceso",
         "badgeChurchAdministrator": "Administrador de la Iglesia",
-        "member": "De la Iglesia",
+        "ofTheChurch": "De la Iglesia",
         "tabData": "Datos",
         "personTabs": "Sobre {name}",
         "contacts": "Contactos",

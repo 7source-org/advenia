@@ -101,7 +101,7 @@ export function PersonDialog({ person, tab, country }: PersonDialogProps) {
                                 <div className="flex flex-1 flex-col gap-1.5">
                                     <DialogTitle className="text-xl">{person.name}</DialogTitle>
                                     <DialogDescription>
-                                        {person.churchOffice ?? (person.guest ? t("badgeGuest") : t("member"))}
+                                        {person.churchOffice ?? (person.guest ? t("badgeGuest") : t("ofTheChurch"))}
                                     </DialogDescription>
                                     <PersonBadges person={person} />
                                 </div>
