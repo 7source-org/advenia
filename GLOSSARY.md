@@ -64,9 +64,14 @@ a guest from another church or a non-Adventist speaker alike; baptism or church 
 login a Person belongs to the Church that registered them; with one, to themselves (_pessoa_).
 _Avoid_: Member, Volunteer, User, Account
 
+**Login**:
+The means by which a Person signs in to Advenia, with an e-mail unique in the Instance; a Person has at most one, and
+having one makes them owner of their identity (_login_, _acesso_).
+_Avoid_: User, Account
+
 **Link**:
-A Person's tie to one Church, holding what that Church knows of them: Ministries, notes, consent, guardian and whether
-they are active there; deactivating or removing someone in a Church acts on their Link (_vínculo_).
+A Person's tie to one Church, holding what that Church knows of them: Ministries, church office, notes, Guest mark,
+consent, guardian and whether they are active there; deactivating or removing someone in a Church acts on their Link (_vínculo_).
 _Avoid_: Membership, enrollment
 
 **Guest**:
