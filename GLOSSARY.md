@@ -79,6 +79,22 @@ A Person's tie to one Church, holding what that Church knows of them: Ministries
 consent, guardian and whether they are active there; deactivating or removing someone in a Church acts on their Link (_vínculo_).
 _Avoid_: Membership, enrollment
 
+**Consent**:
+A Person's agreement, given only by them or, for a minor, by their Guardian, that a Church may keep and use their data
+under its privacy notice; it is given, refused or revoked per Link, and no one in the Church can give it for them
+(_consentimento_).
+_Avoid_: Opt-in, acceptance, terms
+
+**Consent request**:
+The message asking a Person, or a minor's Guardian, for Consent, carrying a link to the page where it is given or
+refused (_pedido de consentimento_).
+_Avoid_: Consent invitation, consent form
+
+**Guardian**:
+The adult who answers for a Person a Church marks as a minor there: holds that Person's Consent and is copied on their
+Notifications; recorded on the Link, not a Person (_responsável_).
+_Avoid_: Parent, tutor
+
 **Church office**:
 The post a Church records a Person as holding there, such as elder, deaconess or treasurer, kept on their **Link**;
 informative only, it is not a role and grants nothing (_cargo_).
