@@ -74,6 +74,11 @@ A Person's tie to one Church, holding what that Church knows of them: Ministries
 consent, guardian and whether they are active there; deactivating or removing someone in a Church acts on their Link (_vínculo_).
 _Avoid_: Membership, enrollment
 
+**Church office**:
+The post a Church records a Person as holding there, such as elder, deaconess or treasurer, kept on their **Link**;
+informative only, it is not a role and grants nothing (_cargo_).
+_Avoid_: Position, role, title
+
 **Guest**:
 A Person who serves a Church without being part of it, such as a visiting preacher or singer (_convidado_).
 _Avoid_: Visitor, external
