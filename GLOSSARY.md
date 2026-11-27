@@ -79,6 +79,12 @@ A Person's tie to one Church, holding what that Church knows of them: Ministries
 consent, guardian and whether they are active there; deactivating or removing someone in a Church acts on their Link (_vínculo_).
 _Avoid_: Membership, enrollment
 
+**Removal**:
+Erasing a Person's **Link** for good, unlike deactivating it: what the Church knew of them is gone, a Person without a
+**Login** goes with it, and their past service shows only as a removed person; done by a **Church administrator**, by
+the person leaving the Church, by retention or by deleting the Login (_remoção_).
+_Avoid_: Deletion, purge, anonymisation
+
 **Consent**:
 A Person's agreement, given only by them or, for a minor, by their Guardian, that a Church may keep and use their data
 under its privacy notice; it is given, refused or revoked per Link, and no one in the Church can give it for them
