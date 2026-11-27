@@ -102,8 +102,8 @@ refused (_pedido de consentimento_).
 _Avoid_: Consent invitation, consent form
 
 **Guardian**:
-The adult who answers for a Person a Church marks as a minor there: holds that Person's Consent and is copied on their
-Notifications; recorded on the Link, not a Person (_responsável_).
+The adult who answers for a Person a Church treats as a minor there: recording one on the Link is what marks the
+Person a minor; holds that Person's Consent and is copied on their Notifications; not a Person (_responsável_).
 _Avoid_: Parent, tutor
 
 **Privacy notice**:
