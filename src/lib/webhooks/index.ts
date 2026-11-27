@@ -19,7 +19,13 @@ const TIMEOUT_MS = 10_000;
  * `churchId`: the Church the event belongs to — only its endpoints receive it. `data` is the public contract of the
  * entity (the same object the API returns) — dates become ISO strings.
  */
-export type WebhookEvent = { churchId: string; type: WebhookEventType | typeof WEBHOOK_TEST_EVENT; data: object };
+export type WebhookEvent = {
+    churchId: string;
+    type: WebhookEventType | typeof WEBHOOK_TEST_EVENT;
+    data: object;
+    /** The Person the event names, recorded on its deliveries so removing the Person's data finds them */
+    personId?: string;
+};
 
 /** A deactivated Church delivers only the event announcing it (then nothing until it is reactivated). */
 const deliveredWhileInactive = (type: string) => type === ("church.deactivated" satisfies WebhookEventType);
@@ -49,7 +55,7 @@ export async function emitEvent(event: WebhookEvent, { endpointId }: { endpointI
             JSON.stringify({ type: event.type, timestamp: new Date().toISOString(), churchId: event.churchId, data: event.data }),
         ) as Prisma.InputJsonObject;
         const deliveries = await db.webhookDelivery.createManyAndReturn({
-            data: endpoints.map(({ id }) => ({ endpointId: id, eventId, eventType: event.type, payload })),
+            data: endpoints.map(({ id }) => ({ endpointId: id, eventId, eventType: event.type, payload, personId: event.personId })),
             select: { id: true },
         });
         await Promise.all(deliveries.map(({ id }) => enqueue("webhook.deliver", { deliveryId: id })));

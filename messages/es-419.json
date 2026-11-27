@@ -28,7 +28,9 @@
         "ministryColorInvalid": "Elige uno de los colores",
         "ministryCatalogKeyInvalid": "Elige uno de los ministerios predeterminados",
         "ministryCatalogKeysRequired": "Elige al menos un ministerio",
-        "ministryLeaderRequired": "Elige a la persona que va a liderar"
+        "ministryLeaderRequired": "Elige a la persona que va a liderar",
+        "personNameRequired": "Ingresa el nombre de la persona",
+        "dateInvalid": "Ingresa una fecha válida"
     },
     "Errors": {
         "title": "Algo salió mal",
@@ -49,7 +51,7 @@
             "USER_NOT_FOUND": "Usuario no encontrado",
             "API_KEY_NOT_FOUND": "Clave de API no encontrada",
             "API_KEY_SESSION_REQUIRED": "Las claves de API solo se pueden gestionar con una sesión iniciada",
-            "EMAIL_TAKEN": "Ya existe un usuario con este correo",
+            "EMAIL_TAKEN": "Este correo ya está en uso",
             "SELF_CHANGE_NOT_ALLOWED": "No puedes cambiar tu propio rol ni desactivarte",
             "LAST_ADMIN": "La instalación debe mantener al menos un administrador de la instalación activo",
             "STALE_RESOURCE": "Otra persona cambió esto. Recarga la página e intenta de nuevo.",
@@ -84,7 +86,14 @@
             "MINISTRY_NOT_FOUND": "Ministerio no encontrado",
             "MINISTRY_CATALOG_ENTRY_UNAVAILABLE": "Este ministerio predeterminado ya está en la iglesia: alguien lo agregó mientras tanto",
             "LEADER_CANDIDATE_NOT_FOUND": "Esta persona no tiene acceso activo a la iglesia, así que no puede liderar sus ministerios",
-            "MINISTRY_LEADER_NOT_FOUND": "Esta persona ya no lidera el ministerio: quizá alguien la quitó mientras tanto"
+            "MINISTRY_LEADER_NOT_FOUND": "Esta persona ya no lidera el ministerio: quizá alguien la quitó mientras tanto",
+            "PERSON_NOT_FOUND": "Esta persona no es de esta Iglesia",
+            "PERSON_NAME_REQUIRED": "Ingresa el nombre de la persona",
+            "CONTACT_REQUIRED": "Ingresa un teléfono o un correo, para que la Iglesia pueda comunicarse con la persona",
+            "PHONE_INVALID": "Este teléfono no es válido: revisa el código del país y los dígitos",
+            "EMAIL_INVALID": "Ingresa un correo válido",
+            "BIRTH_DATE_INVALID": "La fecha de nacimiento no puede estar en el futuro ni ser de hace más de 120 años",
+            "POSSIBLE_DUPLICATE": "Alguien de la Iglesia ya tiene este teléfono"
         }
     },
     "SignIn": {
@@ -139,7 +148,8 @@
         "church": "Iglesia",
         "instance": "Instalación",
         "personal": "Tu cuenta",
-        "churchMinistries": "Ministerios"
+        "churchMinistries": "Ministerios",
+        "churchPeople": "Personas"
     },
     "UserMenu": {
         "label": "Menú del usuario",
@@ -424,6 +434,9 @@
                 "user_linked": "alguien obtuvo acceso a la iglesia",
                 "user_deactivated": "se desactivó el acceso de alguien a la iglesia"
             },
+            "person": {
+                "created": "se registró a una persona en la Iglesia"
+            },
             "ministry": {
                 "created": "se creó un ministerio",
                 "updated": "cambió el nombre, la descripción, el ícono o el color de un ministerio",
@@ -591,6 +604,66 @@
         "invited": "{email} ahora tiene acceso",
         "nameYou": "{name} (tú)",
         "noRole": "Sin rol"
+    },
+    "People": {
+        "metaTitle": "Personas",
+        "title": "Personas",
+        "description": "Todos los que {name} programa o acompaña, con o sin acceso a Advenia.",
+        "search": "Buscar personas",
+        "searchPlaceholder": "Buscar por nombre",
+        "searchSubmit": "Buscar",
+        "filters": "Filtrar personas",
+        "filter": {
+            "active": "Activos",
+            "guests": "Invitados",
+            "inactive": "Inactivos"
+        },
+        "noResults": "Nadie en este filtro.",
+        "noResultsSearch": "Nadie con este nombre.",
+        "columnName": "Nombre",
+        "columnContact": "Contacto",
+        "columnStatus": "Situación",
+        "badgeInactive": "Inactivo",
+        "badgeGuest": "Invitado",
+        "badgeLogin": "Tiene acceso",
+        "badgeChurchAdministrator": "Administrador de la Iglesia",
+        "member": "De la Iglesia",
+        "tabData": "Datos",
+        "personTabs": "Sobre {name}",
+        "contacts": "Contactos",
+        "noContact": "Sin contacto",
+        "inTheChurch": "En la Iglesia",
+        "churchOffice": "Cargo",
+        "birthDate": "Nacimiento",
+        "language": "Idioma de los mensajes",
+        "churchLanguage": "El de la Iglesia",
+        "guestFrom": "Invitado de",
+        "notes": "Notas",
+        "registeredAt": "Registro",
+        "nothing": "—",
+        "loginOwnsIdentity": "El nombre, el correo y la foto son de la propia persona, que tiene acceso a Advenia.",
+        "register": "Registrar persona",
+        "registerDescription": "Basta con un nombre y un teléfono o un correo.",
+        "name": "Nombre completo",
+        "phone": "Teléfono (WhatsApp)",
+        "phoneHint": "Empieza con el país de la Iglesia; para otro país, escribe + y el código.",
+        "email": "Correo",
+        "birthDateOptional": "Nacimiento (opcional)",
+        "guest": "Invitado de otra iglesia o lugar",
+        "guestFromField": "De dónde viene (opcional)",
+        "churchOfficeField": "Cargo en la iglesia (opcional)",
+        "churchOfficePlaceholder": "Anciano, diaconisa, tesorero...",
+        "notesField": "Notas (opcional)",
+        "notesHint": "Solo los administradores de la Iglesia leen estas notas, y la propia persona puede verlas.",
+        "submit": "Registrar",
+        "submitting": "Registrando...",
+        "cancel": "Cancelar",
+        "registered": "Se registró a {name}",
+        "emailTaken": "{name} ya usa este correo en esta Iglesia.",
+        "emailTakenInactive": "{name} (inactivo) ya usa este correo en esta Iglesia: reactívalo en lugar de registrarlo de nuevo.",
+        "openPerson": "Abrir {name}",
+        "duplicate": "Ya con este teléfono: {names}. ¿Una familia que comparte el WhatsApp?",
+        "registerAnyway": "Registrar de todos modos"
     },
     "ChurchBanner": {
         "label": "Vista de solo lectura",

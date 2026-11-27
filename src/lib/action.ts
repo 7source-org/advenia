@@ -26,7 +26,15 @@ async function consumeActionLimit({ scope = "all", ...options }: RateLimitOption
 
 /** Standard return value of every Server Action — the form decides what to show based on it. */
 export type ActionResult<T = void> =
-    { ok: true; data: T } | { ok: false; error: string; fieldErrors?: Record<string, string[] | undefined> };
+    | { ok: true; data: T }
+    | {
+          ok: false;
+          error: string;
+          fieldErrors?: Record<string, string[] | undefined>;
+          /** The service's error code and details (an `ApiError`'s), for forms that show more than the message */
+          code?: string;
+          details?: unknown;
+      };
 
 /**
  * Runs the body of a Server Action, converting errors into the standard ActionResult:
@@ -56,7 +64,7 @@ export async function runAction<T>(fn: () => Promise<T>, options: ActionOptions 
         if (error instanceof ApiError) {
             // Services throw English messages (API contract); the UI shows `Errors.codes.<code>` when translated
             const key = `codes.${error.code}` as Parameters<typeof t.has>[0];
-            return { ok: false, error: t.has(key) ? t(key) : error.message };
+            return { ok: false, error: t.has(key) ? t(key) : error.message, code: error.code, details: error.details };
         }
         if (error instanceof z.ZodError) {
             return { ok: false, error: t("invalidData"), fieldErrors: z.flattenError(error).fieldErrors };

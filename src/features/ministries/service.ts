@@ -469,7 +469,8 @@ export async function nameMinistryLeader(
             if (isUniqueViolation(error)) return false;
             throw error;
         });
-    if (added) await emitEvent({ churchId: church.id, type: "ministry.leader_added", data: { ministryId, leader } });
+    if (added)
+        await emitEvent({ churchId: church.id, type: "ministry.leader_added", data: { ministryId, leader }, personId: leader.personId });
     return { leader, added };
 }
 
@@ -493,7 +494,7 @@ export async function removeMinistryLeader(context: ChurchContext, ministryId: s
         const entry = { action: "ministry.leader-remove", userId: actor.userId, churchId: church.id, ministryId } as const;
         await auditLeadership(tx, entry, { leaderId: personId, steppingDown: personId === context.link?.personId });
     });
-    await emitEvent({ churchId: church.id, type: "ministry.leader_removed", data: { ministryId, leader } });
+    await emitEvent({ churchId: church.id, type: "ministry.leader_removed", data: { ministryId, leader }, personId });
 }
 
 /**
@@ -524,5 +525,6 @@ export async function announceEndedLeaderships(churchId: string, personId: strin
     if (ministryIds.length === 0) return;
     const leader = await leaderOf(personId);
     if (!leader) return;
-    for (const ministryId of ministryIds) await emitEvent({ churchId, type: "ministry.leader_removed", data: { ministryId, leader } });
+    for (const ministryId of ministryIds)
+        await emitEvent({ churchId, type: "ministry.leader_removed", data: { ministryId, leader }, personId });
 }

@@ -28,7 +28,9 @@
         "ministryColorInvalid": "Choose one of the colors",
         "ministryCatalogKeyInvalid": "Choose one of the default Ministries",
         "ministryCatalogKeysRequired": "Choose at least one Ministry",
-        "ministryLeaderRequired": "Choose the person to name leader"
+        "ministryLeaderRequired": "Choose the person to name leader",
+        "personNameRequired": "Enter the person's name",
+        "dateInvalid": "Enter a valid date"
     },
     "Errors": {
         "title": "Something went wrong",
@@ -49,7 +51,7 @@
             "USER_NOT_FOUND": "User not found",
             "API_KEY_NOT_FOUND": "API key not found",
             "API_KEY_SESSION_REQUIRED": "API keys can only be managed while signed in",
-            "EMAIL_TAKEN": "A user with this e-mail already exists",
+            "EMAIL_TAKEN": "This e-mail is already in use",
             "SELF_CHANGE_NOT_ALLOWED": "You can't change your own role or deactivate yourself",
             "LAST_ADMIN": "The Instance must keep at least one active Instance administrator",
             "STALE_RESOURCE": "This was changed by someone else. Reload the page and try again.",
@@ -84,7 +86,14 @@
             "MINISTRY_NOT_FOUND": "Ministry not found",
             "MINISTRY_CATALOG_ENTRY_UNAVAILABLE": "This default Ministry is already in the Church: someone added it meanwhile",
             "LEADER_CANDIDATE_NOT_FOUND": "This person has no active access to the Church, so they can't lead its Ministries",
-            "MINISTRY_LEADER_NOT_FOUND": "This person no longer leads the Ministry: someone may have removed them meanwhile"
+            "MINISTRY_LEADER_NOT_FOUND": "This person no longer leads the Ministry: someone may have removed them meanwhile",
+            "PERSON_NOT_FOUND": "This person isn't in this Church",
+            "PERSON_NAME_REQUIRED": "Enter the person's name",
+            "CONTACT_REQUIRED": "Enter a phone or an e-mail, so the Church can reach them",
+            "PHONE_INVALID": "This phone number isn't valid: check the country code and the digits",
+            "EMAIL_INVALID": "Enter a valid e-mail",
+            "BIRTH_DATE_INVALID": "The birth date can't be in the future nor more than 120 years ago",
+            "POSSIBLE_DUPLICATE": "Someone in the Church already has this phone"
         }
     },
     "SignIn": {
@@ -139,7 +148,8 @@
         "church": "Church",
         "instance": "Instance",
         "personal": "Your account",
-        "churchMinistries": "Ministries"
+        "churchMinistries": "Ministries",
+        "churchPeople": "People"
     },
     "UserMenu": {
         "label": "User menu",
@@ -424,6 +434,9 @@
                 "user_linked": "someone gained access to the Church",
                 "user_deactivated": "someone's access to the Church was deactivated"
             },
+            "person": {
+                "created": "a person was registered in the Church"
+            },
             "ministry": {
                 "created": "a Ministry was created",
                 "updated": "a Ministry's name, description, icon or color changed",
@@ -591,6 +604,66 @@
         "invited": "{email} now has access",
         "nameYou": "{name} (you)",
         "noRole": "No role"
+    },
+    "People": {
+        "metaTitle": "People",
+        "title": "People",
+        "description": "Everyone {name} schedules or keeps, with or without a login to Advenia.",
+        "search": "Search people",
+        "searchPlaceholder": "Search by name",
+        "searchSubmit": "Search",
+        "filters": "Filter people",
+        "filter": {
+            "active": "Active",
+            "guests": "Guests",
+            "inactive": "Inactive"
+        },
+        "noResults": "No one in this filter.",
+        "noResultsSearch": "No one matches this search.",
+        "columnName": "Name",
+        "columnContact": "Contact",
+        "columnStatus": "Status",
+        "badgeInactive": "Inactive",
+        "badgeGuest": "Guest",
+        "badgeLogin": "Login",
+        "badgeChurchAdministrator": "Church administrator",
+        "member": "Of the Church",
+        "tabData": "Data",
+        "personTabs": "About {name}",
+        "contacts": "Contacts",
+        "noContact": "No contact",
+        "inTheChurch": "In the Church",
+        "churchOffice": "Church office",
+        "birthDate": "Birth date",
+        "language": "Message language",
+        "churchLanguage": "The Church's",
+        "guestFrom": "Guest from",
+        "notes": "Notes",
+        "registeredAt": "Registered",
+        "nothing": "—",
+        "loginOwnsIdentity": "Name, e-mail and photo are kept by the person, who signs in to Advenia.",
+        "register": "Register person",
+        "registerDescription": "A name and a phone or an e-mail are enough.",
+        "name": "Full name",
+        "phone": "Phone (WhatsApp)",
+        "phoneHint": "Starts with the Church's country; type + and the code for another country.",
+        "email": "E-mail",
+        "birthDateOptional": "Birth date (optional)",
+        "guest": "Guest from another church or place",
+        "guestFromField": "Where they come from (optional)",
+        "churchOfficeField": "Church office (optional)",
+        "churchOfficePlaceholder": "Elder, deaconess, treasurer...",
+        "notesField": "Notes (optional)",
+        "notesHint": "Only the Church's administrators read these notes, and the person can see them.",
+        "submit": "Register",
+        "submitting": "Registering...",
+        "cancel": "Cancel",
+        "registered": "{name} was registered",
+        "emailTaken": "{name} already uses this e-mail in this Church.",
+        "emailTakenInactive": "{name} (inactive) already uses this e-mail in this Church: reactivate them instead of registering again.",
+        "openPerson": "Open {name}",
+        "duplicate": "Already with this phone: {names}. A family sharing one WhatsApp?",
+        "registerAnyway": "Register anyway"
     },
     "ChurchBanner": {
         "label": "Read-only view",

@@ -52,6 +52,14 @@ const churchPermissions = {
     "church:ministries": ["churchAdministrator", "linked", "instanceAdministrator"],
     /** Create, edit and delete the Church's Ministries (the Instance administrator only once named its administrator) */
     "church:manage-ministries": ["churchAdministrator"],
+    /** See the Church's people (the People list and a Person), with or without a login */
+    "church:people": ["churchAdministrator", "instanceAdministrator"],
+    /** Register a Person in the Church */
+    "church:register-people": ["churchAdministrator"],
+    /** Edit, deactivate, reactivate and invite the Church's people */
+    "church:manage-people": ["churchAdministrator"],
+    /** Read and write the private notes the Church keeps on its people (the person can see them; the Instance can't) */
+    "church:people-notes": ["churchAdministrator"],
 } satisfies Record<string, ChurchRole[]>;
 
 export type ChurchPermission = keyof typeof churchPermissions;

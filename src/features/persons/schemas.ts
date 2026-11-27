@@ -1,8 +1,127 @@
+import type { useTranslations } from "next-intl";
 import { z } from "zod";
-import type { Locale } from "@/i18n/config";
+import { type Locale, locales } from "@/i18n/config";
+import { paginationQuery, sortQuery } from "@/lib/api/pagination";
 
 // Contract of the persons feature (ADR 0005): a Person is kept once per Instance, with or without a Login, and a Link
-// ties it to one Church. Used by the service, the API routes and the OpenAPI documentation.
+// ties it to one Church. Used by the service, the API routes, the UI and the OpenAPI documentation (safe to import in
+// client components).
+
+type ValidationT = ReturnType<typeof useTranslations<"Validation">>;
+
+export const PERSON_NAME_MAX_LENGTH = 100;
+export const CHURCH_OFFICE_MAX_LENGTH = 100;
+export const PERSON_NOTES_MAX_LENGTH = 1000;
+export const GUEST_FROM_MAX_LENGTH = 100;
+
+/** A Person as one Church sees it: the effective identity plus its Link in that Church. */
+export const personSchema = z.object({
+    /** The Person's id (`personId`): how every Church-scoped contract refers to people, with or without a login */
+    id: z.string(),
+    name: z.string(),
+    /** Picture URL; null = none (initials stand in) */
+    photo: z.string().nullable(),
+    /** Free text (elder, deaconess...) that grants nothing; null = none */
+    churchOffice: z.string().nullable(),
+    /** A Guest: someone from another church or place */
+    guest: z.boolean(),
+    /** Where a Guest comes from; null unless `guest` (and even then optional) */
+    guestFrom: z.string().nullable(),
+    /** false = deactivated in this Church */
+    active: z.boolean(),
+    // Omitted (never null) for a reader who may not read them
+    /** E.164; null = none */
+    phone: z.string().nullable().optional(),
+    email: z.email().nullable().optional(),
+    /** Language of the messages sent to them; null = the Church's default language (follows it) */
+    language: z.enum(locales).nullable().optional(),
+    /** Calendar date (YYYY-MM-DD); null = not given */
+    birthDate: z.iso.date().nullable().optional(),
+    /** Whether the Person has a login (then name, e-mail, photo and language are theirs to keep) */
+    hasLogin: z.boolean().optional(),
+    /** Whether the Person is one of the Church's administrators */
+    churchAdministrator: z.boolean().optional(),
+    /** Private to the Church's administrators (the person can see them); null = none */
+    notes: z.string().nullable().optional(),
+    /** When the Person was tied to the Church */
+    createdAt: z.date(),
+    /** Version of the Person and its Link in this Church — send it back in If-Match */
+    updatedAt: z.date(),
+});
+
+export type Person = z.infer<typeof personSchema>;
+
+/** The filter chips of the People list (`?filter=`): who is active (default), active Guests, who is inactive. */
+export const PERSON_FILTERS = ["active", "guests", "inactive"] as const;
+
+export type PersonFilter = (typeof PERSON_FILTERS)[number];
+
+const personSearch = z.string().trim().min(1).max(100).optional();
+
+export const listPersonsQuery = paginationQuery.extend({
+    /** Case-insensitive match on the name (never the e-mail or the phone) */
+    search: personSearch,
+    filter: z.enum(PERSON_FILTERS).default("active"),
+    sort: sortQuery(["name", "createdAt"], "name:asc"),
+});
+
+export type ListPersonsQuery = z.infer<typeof listPersonsQuery>;
+
+export const personCountsQuery = z.object({ search: personSearch });
+
+export type PersonCountsQuery = z.infer<typeof personCountsQuery>;
+
+/** How many people each filter of the list shows for a search. */
+export const personCountsSchema = z.object(
+    Object.fromEntries(PERSON_FILTERS.map((filter) => [filter, z.number().int()])) as {
+        [F in PersonFilter]: z.ZodNumber;
+    },
+);
+
+export type PersonCounts = z.infer<typeof personCountsSchema>;
+
+const optionalText = (t: ValidationT, max: number) => z.string().trim().max(max, t("maxLength", { max })).optional();
+
+/**
+ * Registering a Person: a name and at least one contact (phone or e-mail; checked by the service, `CONTACT_REQUIRED`).
+ * The phone may be typed national (read as one of the Church's country) or international; it is stored in E.164.
+ */
+export const registerPersonSchema = (t: ValidationT) =>
+    z.object({
+        name: z
+            .string()
+            .trim()
+            .min(1, t("personNameRequired"))
+            .max(PERSON_NAME_MAX_LENGTH, t("maxLength", { max: PERSON_NAME_MAX_LENGTH })),
+        phone: optionalText(t, 40),
+        email: z.email(t("emailInvalid")).max(254).optional(),
+        /** Calendar date (YYYY-MM-DD): not in the future nor more than 120 years ago */
+        birthDate: z.iso.date(t("dateInvalid")).optional(),
+        /** Language of the messages sent to them; null or absent = the Church's (follows it) */
+        language: z.enum(locales).nullable().optional(),
+        guest: z.boolean().optional(),
+        /** Kept only with `guest` */
+        guestFrom: optionalText(t, GUEST_FROM_MAX_LENGTH),
+        churchOffice: optionalText(t, CHURCH_OFFICE_MAX_LENGTH),
+        /** Read only by the Church's administrators; the person can see them */
+        notes: optionalText(t, PERSON_NOTES_MAX_LENGTH),
+        /** Register even though another Person of the Church has this phone (`POSSIBLE_DUPLICATE`) */
+        confirmDuplicate: z.boolean().optional(),
+    });
+
+export type RegisterPersonInput = z.infer<ReturnType<typeof registerPersonSchema>>;
+
+/** `details` of a `409 EMAIL_TAKEN`: who in the Church already has the e-mail. */
+export type EmailTakenDetails = {
+    name: string;
+    /** Their Link is inactive: reactivate them instead of registering again */
+    inactive: boolean;
+    /** Only for a reader who may reactivate them */
+    personId?: string;
+};
+
+/** `details` of a `409 POSSIBLE_DUPLICATE`: who in the Church already has the phone (names only). */
+export type PossibleDuplicateDetails = { names: string[] };
 
 /**
  * A Person's effective identity: name, e-mail, photo, language and time zone come from the login when there is one,
@@ -36,3 +155,46 @@ export const myPersonSchema = z.object({
 });
 
 export type MyPerson = z.infer<typeof myPersonSchema>;
+
+/** The register form: every text field a string (empty = not given), turned into the contract by `toRegisterPersonInput`. */
+export const registerPersonFormSchema = (t: ValidationT) => {
+    const shape = registerPersonSchema(t).shape;
+    return z.object({
+        name: shape.name,
+        phone: z.string(),
+        email: z.union([z.literal(""), z.email(t("emailInvalid")).max(254)]),
+        birthDate: z.union([z.literal(""), z.iso.date(t("dateInvalid"))]),
+        /** "" = the Church's */
+        language: z.union([z.literal(""), z.enum(locales)]),
+        guest: z.boolean(),
+        guestFrom: z
+            .string()
+            .trim()
+            .max(GUEST_FROM_MAX_LENGTH, t("maxLength", { max: GUEST_FROM_MAX_LENGTH })),
+        churchOffice: z
+            .string()
+            .trim()
+            .max(CHURCH_OFFICE_MAX_LENGTH, t("maxLength", { max: CHURCH_OFFICE_MAX_LENGTH })),
+        notes: z
+            .string()
+            .trim()
+            .max(PERSON_NOTES_MAX_LENGTH, t("maxLength", { max: PERSON_NOTES_MAX_LENGTH })),
+    });
+};
+
+export type RegisterPersonFormValues = z.infer<ReturnType<typeof registerPersonFormSchema>>;
+
+const given = (value: string) => value.trim() || undefined;
+
+export const toRegisterPersonInput = (values: RegisterPersonFormValues, confirmDuplicate = false): RegisterPersonInput => ({
+    name: values.name,
+    phone: given(values.phone),
+    email: given(values.email),
+    birthDate: given(values.birthDate),
+    language: values.language || null,
+    guest: values.guest,
+    guestFrom: values.guest ? given(values.guestFrom) : undefined,
+    churchOffice: given(values.churchOffice),
+    notes: given(values.notes),
+    ...(confirmDuplicate && { confirmDuplicate }),
+});

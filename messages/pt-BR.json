@@ -28,7 +28,9 @@
         "ministryColorInvalid": "Escolha uma das cores",
         "ministryCatalogKeyInvalid": "Escolha um dos ministérios padrão",
         "ministryCatalogKeysRequired": "Escolha pelo menos um ministério",
-        "ministryLeaderRequired": "Escolha a pessoa que vai liderar"
+        "ministryLeaderRequired": "Escolha a pessoa que vai liderar",
+        "personNameRequired": "Informe o nome da pessoa",
+        "dateInvalid": "Informe uma data válida"
     },
     "Errors": {
         "title": "Algo deu errado",
@@ -49,7 +51,7 @@
             "USER_NOT_FOUND": "Usuário não encontrado",
             "API_KEY_NOT_FOUND": "Chave de API não encontrada",
             "API_KEY_SESSION_REQUIRED": "Chaves de API só podem ser gerenciadas com uma sessão ativa",
-            "EMAIL_TAKEN": "Já existe um usuário com este e-mail",
+            "EMAIL_TAKEN": "Este e-mail já está em uso",
             "SELF_CHANGE_NOT_ALLOWED": "Você não pode alterar o próprio perfil nem se desativar",
             "LAST_ADMIN": "A instalação precisa manter pelo menos um administrador da instalação ativo",
             "STALE_RESOURCE": "Isto foi alterado por outra pessoa. Recarregue a página e tente de novo.",
@@ -84,7 +86,14 @@
             "MINISTRY_NOT_FOUND": "Ministério não encontrado",
             "MINISTRY_CATALOG_ENTRY_UNAVAILABLE": "Este ministério padrão já está na igreja: alguém o adicionou enquanto isso",
             "LEADER_CANDIDATE_NOT_FOUND": "Essa pessoa não tem acesso ativo à igreja, por isso não pode liderar seus ministérios",
-            "MINISTRY_LEADER_NOT_FOUND": "Essa pessoa não lidera mais o ministério: talvez alguém a tenha removido enquanto isso"
+            "MINISTRY_LEADER_NOT_FOUND": "Essa pessoa não lidera mais o ministério: talvez alguém a tenha removido enquanto isso",
+            "PERSON_NOT_FOUND": "Esta pessoa não é desta Igreja",
+            "PERSON_NAME_REQUIRED": "Informe o nome da pessoa",
+            "CONTACT_REQUIRED": "Informe um telefone ou um e-mail, para a Igreja conseguir falar com a pessoa",
+            "PHONE_INVALID": "Este telefone não é válido: confira o código do país e os dígitos",
+            "EMAIL_INVALID": "Informe um e-mail válido",
+            "BIRTH_DATE_INVALID": "A data de nascimento não pode estar no futuro nem ser de mais de 120 anos atrás",
+            "POSSIBLE_DUPLICATE": "Alguém da Igreja já tem este telefone"
         }
     },
     "SignIn": {
@@ -139,7 +148,8 @@
         "church": "Igreja",
         "instance": "Instalação",
         "personal": "Sua conta",
-        "churchMinistries": "Ministérios"
+        "churchMinistries": "Ministérios",
+        "churchPeople": "Pessoas"
     },
     "UserMenu": {
         "label": "Menu do usuário",
@@ -424,6 +434,9 @@
                 "user_linked": "alguém ganhou acesso à igreja",
                 "user_deactivated": "o acesso de alguém à igreja foi desativado"
             },
+            "person": {
+                "created": "uma pessoa foi cadastrada na Igreja"
+            },
             "ministry": {
                 "created": "um ministério foi criado",
                 "updated": "um ministério teve o nome, a descrição, o ícone ou a cor alterados",
@@ -591,6 +604,66 @@
         "invited": "{email} agora tem acesso",
         "nameYou": "{name} (você)",
         "noRole": "Sem papel"
+    },
+    "People": {
+        "metaTitle": "Pessoas",
+        "title": "Pessoas",
+        "description": "Todos que {name} escala ou acompanha, com ou sem acesso ao Advenia.",
+        "search": "Buscar pessoas",
+        "searchPlaceholder": "Buscar pelo nome",
+        "searchSubmit": "Buscar",
+        "filters": "Filtrar pessoas",
+        "filter": {
+            "active": "Ativos",
+            "guests": "Convidados",
+            "inactive": "Inativos"
+        },
+        "noResults": "Ninguém neste filtro.",
+        "noResultsSearch": "Ninguém com este nome.",
+        "columnName": "Nome",
+        "columnContact": "Contato",
+        "columnStatus": "Situação",
+        "badgeInactive": "Inativo",
+        "badgeGuest": "Convidado",
+        "badgeLogin": "Tem acesso",
+        "badgeChurchAdministrator": "Administrador da Igreja",
+        "member": "Da Igreja",
+        "tabData": "Dados",
+        "personTabs": "Sobre {name}",
+        "contacts": "Contatos",
+        "noContact": "Sem contato",
+        "inTheChurch": "Na Igreja",
+        "churchOffice": "Cargo",
+        "birthDate": "Nascimento",
+        "language": "Idioma das mensagens",
+        "churchLanguage": "O da Igreja",
+        "guestFrom": "Convidado de",
+        "notes": "Observações",
+        "registeredAt": "Cadastro",
+        "nothing": "—",
+        "loginOwnsIdentity": "Nome, e-mail e foto são da própria pessoa, que tem acesso ao Advenia.",
+        "register": "Cadastrar pessoa",
+        "registerDescription": "Nome e um telefone ou e-mail bastam.",
+        "name": "Nome completo",
+        "phone": "Telefone (WhatsApp)",
+        "phoneHint": "Começa com o país da Igreja; para outro país, digite + e o código.",
+        "email": "E-mail",
+        "birthDateOptional": "Nascimento (opcional)",
+        "guest": "Convidado de outra igreja ou lugar",
+        "guestFromField": "De onde vem (opcional)",
+        "churchOfficeField": "Cargo na igreja (opcional)",
+        "churchOfficePlaceholder": "Ancião, diaconisa, tesoureiro...",
+        "notesField": "Observações (opcional)",
+        "notesHint": "Só os administradores da Igreja leem estas observações, e a própria pessoa pode vê-las.",
+        "submit": "Cadastrar",
+        "submitting": "Cadastrando...",
+        "cancel": "Cancelar",
+        "registered": "Cadastro de {name} salvo",
+        "emailTaken": "{name} já usa este e-mail nesta Igreja.",
+        "emailTakenInactive": "{name} (inativo) já usa este e-mail nesta Igreja: reative em vez de cadastrar de novo.",
+        "openPerson": "Abrir {name}",
+        "duplicate": "Já com este telefone: {names}. É uma família que divide o WhatsApp?",
+        "registerAnyway": "Cadastrar mesmo assim"
     },
     "ChurchBanner": {
         "label": "Visualização somente leitura",

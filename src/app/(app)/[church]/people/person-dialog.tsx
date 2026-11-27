@@ -1,0 +1,127 @@
+"use client";
+
+import { MailIcon, PhoneIcon } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useFormatter, useTranslations } from "next-intl";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { UserAvatar } from "@/components/user-avatar";
+import { localeNames } from "@/i18n/config";
+import { formatPhone } from "@/lib/phone";
+import { PersonBadges } from "./person-badges";
+import { type PersonTab, type PersonView, peopleHref } from "./person-view";
+
+function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+    return (
+        <div className="contents">
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="break-words whitespace-pre-line">{children}</dd>
+        </div>
+    );
+}
+
+function DataTab({ person, country }: { person: PersonView; country: string }) {
+    const t = useTranslations("People");
+    const format = useFormatter();
+    // A calendar date: shown as written, whatever the reader's time zone
+    const birthDate =
+        person.birthDate && format.dateTime(new Date(`${person.birthDate}T00:00:00Z`), { dateStyle: "long", timeZone: "UTC" });
+    const hasContact = person.phone || person.email;
+    return (
+        <div className="grid gap-6 sm:grid-cols-2">
+            <section className="flex flex-col gap-2">
+                <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{t("contacts")}</h3>
+                {hasContact ? (
+                    <ul className="flex flex-col gap-1.5">
+                        {person.phone && (
+                            <li className="flex items-center gap-2">
+                                <PhoneIcon className="size-4 text-muted-foreground" aria-hidden />
+                                <a href={`tel:${person.phone}`} className="hover:underline">
+                                    {formatPhone(person.phone, country)}
+                                </a>
+                            </li>
+                        )}
+                        {person.email && (
+                            <li className="flex items-center gap-2">
+                                <MailIcon className="size-4 text-muted-foreground" aria-hidden />
+                                <a href={`mailto:${person.email}`} className="break-all hover:underline">
+                                    {person.email}
+                                </a>
+                            </li>
+                        )}
+                    </ul>
+                ) : (
+                    <p className="text-muted-foreground">{t("noContact")}</p>
+                )}
+                {person.hasLogin && <p className="text-xs text-muted-foreground">{t("loginOwnsIdentity")}</p>}
+            </section>
+            <section className="flex flex-col gap-2">
+                <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{t("inTheChurch")}</h3>
+                <dl className="grid grid-cols-[minmax(7rem,auto)_1fr] gap-x-3 gap-y-1.5">
+                    <Fact label={t("churchOffice")}>{person.churchOffice ?? t("nothing")}</Fact>
+                    {person.guest && <Fact label={t("guestFrom")}>{person.guestFrom ?? t("nothing")}</Fact>}
+                    {person.birthDate !== undefined && <Fact label={t("birthDate")}>{birthDate || t("nothing")}</Fact>}
+                    {person.language !== undefined && (
+                        <Fact label={t("language")}>{person.language ? localeNames[person.language] : t("churchLanguage")}</Fact>
+                    )}
+                    <Fact label={t("registeredAt")}>{format.dateTime(new Date(person.createdAt), { dateStyle: "long" })}</Fact>
+                    {person.notes !== undefined && <Fact label={t("notes")}>{person.notes ?? t("nothing")}</Fact>}
+                </dl>
+            </section>
+        </div>
+    );
+}
+
+type PersonDialogProps = {
+    /** The Person open (`?person=`); null: closed */
+    person: PersonView | null;
+    tab: PersonTab;
+    country: string;
+};
+
+/**
+ * The Person over the People list, in a centred dialog (the whole screen on a phone) with tabs. The open Person and
+ * tab live in the URL, so a link opens them directly; closing goes back to the list as it was.
+ */
+export function PersonDialog({ person, tab, country }: PersonDialogProps) {
+    const t = useTranslations("People");
+    const router = useRouter();
+    const pathname = usePathname();
+    const searchParams = useSearchParams();
+    const close = () => router.push(peopleHref(pathname, searchParams, { person: null, tab: null }), { scroll: false });
+
+    return (
+        <Dialog open={person !== null} onOpenChange={(open) => !open && close()}>
+            <DialogContent className="max-sm:h-dvh max-sm:max-w-none max-sm:content-start max-sm:rounded-none max-sm:ring-0 sm:max-h-[85vh] sm:max-w-3xl overflow-y-auto">
+                {person && (
+                    <>
+                        <DialogHeader>
+                            <div className="flex flex-wrap items-center gap-4 pr-8">
+                                <UserAvatar user={{ name: person.name, image: person.photo }} className="size-14 text-lg" />
+                                <div className="flex flex-1 flex-col gap-1.5">
+                                    <DialogTitle className="text-xl">{person.name}</DialogTitle>
+                                    <DialogDescription>
+                                        {person.churchOffice ?? (person.guest ? t("badgeGuest") : t("member"))}
+                                    </DialogDescription>
+                                    <PersonBadges person={person} />
+                                </div>
+                            </div>
+                        </DialogHeader>
+                        <Tabs
+                            value={tab}
+                            onValueChange={(value) =>
+                                router.replace(peopleHref(pathname, searchParams, { tab: String(value) }), { scroll: false })
+                            }>
+                            <TabsList aria-label={t("personTabs", { name: person.name })}>
+                                <TabsTrigger value="data">{t("tabData")}</TabsTrigger>
+                            </TabsList>
+                            <TabsContent value="data" className="pt-4">
+                                <DataTab person={person} country={country} />
+                            </TabsContent>
+                        </Tabs>
+                    </>
+                )}
+            </DialogContent>
+        </Dialog>
+    );
+}

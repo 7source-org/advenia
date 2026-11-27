@@ -8,6 +8,7 @@ import {
     SettingsIcon,
     UserRoundCogIcon,
     UsersIcon,
+    UsersRoundIcon,
     WebhookIcon,
 } from "lucide-react";
 import type { Messages } from "next-intl";
@@ -40,6 +41,7 @@ export type ChurchNavItem = {
 /** The screens of the Church in the URL (`/<slug>/...`), shown while one is open. */
 export const churchNavigation: ChurchNavItem[] = [
     { titleKey: "home", path: "", icon: HouseIcon, permission: "church:view" },
+    { titleKey: "churchPeople", path: "/people", icon: UsersRoundIcon, permission: "church:people" },
     { titleKey: "churchMinistries", path: "/ministries", icon: HeartHandshakeIcon, permission: "church:ministries" },
     { titleKey: "churchSettings", path: "/settings", icon: SettingsIcon, permission: "church:settings" },
     { titleKey: "churchLogins", path: "/users", icon: UsersIcon, permission: "church:logins" },

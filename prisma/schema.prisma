@@ -124,8 +124,9 @@ model Person {
   @@map("person")
 }
 
-/// A Person's tie to one Church (GLOSSARY.md): whether it is active and whether it holds the Church administrator
-/// role. The Persons and Links feature grows it (church office, Guest...).
+/// A Person's tie to one Church (GLOSSARY.md): whether it is active, whether it holds the Church administrator role,
+/// and what the Church keeps about the Person (church office, notes, the Guest mark). A database check keeps "where
+/// from" null unless the Guest mark is on.
 model Link {
   id                  String    @id @default(uuid(7))
   personId            String
@@ -135,6 +136,14 @@ model Link {
   /// false = deactivated in this Church: the person loses access to it only, and holds no role there
   active              Boolean   @default(true)
   churchAdministrator Boolean   @default(false)
+  /// Free text (elder, deaconess, treasurer...) that grants nothing; max 100
+  churchOffice        String?
+  /// Private to the Church's administrators (the person can see them); max 1000
+  notes               String?
+  /// A Guest: someone from another church or place (a visiting preacher, a singer)
+  guest               Boolean   @default(false)
+  /// Where a Guest comes from; max 100, null unless `guest`
+  guestFrom           String?
   /// Last time the login opened this Church: it lands on the most recent one after signing in
   lastUsedAt          DateTime?
   createdAt           DateTime  @default(now())
@@ -255,11 +264,14 @@ model WebhookDelivery {
   responseStatus Int?
   lastError      String?
   deliveredAt    DateTime?
+  /// The Person the event names, if any (no relation: removing a Person's data deletes these deliveries by it)
+  personId       String?
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
 
   @@index([endpointId, createdAt])
   @@index([createdAt])
+  @@index([personId])
   @@map("webhookDelivery")
 }
 

@@ -478,7 +478,7 @@ export async function inviteToChurch(context: ChurchContext, input: InviteToChur
 /** A login gained access to the Church (linked, invited or reactivated): its webhooks hear of it. */
 async function announceLinked(churchId: string, userId: string): Promise<ChurchLogin> {
     const login = await readChurchLogin(churchId, userId);
-    await emitEvent({ churchId, type: "church.user_linked", data: login });
+    await emitEvent({ churchId, type: "church.user_linked", data: login, personId: await personIdOfLogin(userId) });
     return login;
 }
 
@@ -550,7 +550,7 @@ export async function updateChurchLogin(
     });
 
     const login = await readChurchLogin(church.id, userId);
-    for (const type of eventTypes) await emitEvent({ churchId: church.id, type, data: login });
+    for (const type of eventTypes) await emitEvent({ churchId: church.id, type, data: login, personId });
     await announceEndedLeaderships(church.id, personId, endedLeaderships);
     return login;
 }
@@ -560,8 +560,8 @@ export async function updateChurchLogin(
  * rescuing a Church is the point. The Church's log shows it as such, not as any naming.
  */
 async function nameMyselfAdministrator({ actor, church }: ChurchContext, expectedUpdatedAt?: Date): Promise<ChurchLogin> {
+    const personId = await personIdOfLogin(actor.userId);
     const wasLinked = await db.$transaction(async (tx) => {
-        const personId = await personIdOfLogin(actor.userId, tx);
         const link = await tx.link.findUnique({ where: { personId_churchId: { personId, churchId: church.id } }, select: linkSelect });
         if (expectedUpdatedAt && link && link.updatedAt.getTime() !== expectedUpdatedAt.getTime()) throw ApiError.preconditionFailed();
         await tx.link.upsert({
@@ -576,7 +576,7 @@ async function nameMyselfAdministrator({ actor, church }: ChurchContext, expecte
         return Boolean(link?.active);
     });
     const login = await readChurchLogin(church.id, actor.userId);
-    if (!wasLinked) await emitEvent({ churchId: church.id, type: "church.user_linked", data: login });
-    await emitEvent({ churchId: church.id, type: "church.administrator_added", data: login });
+    if (!wasLinked) await emitEvent({ churchId: church.id, type: "church.user_linked", data: login, personId });
+    await emitEvent({ churchId: church.id, type: "church.administrator_added", data: login, personId });
     return login;
 }

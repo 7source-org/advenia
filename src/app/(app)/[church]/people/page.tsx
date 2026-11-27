@@ -1,0 +1,115 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { getTranslations } from "next-intl/server";
+import { FilterChips } from "@/components/filter-chips";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { PERSON_FILTERS, type Person, listPersonsQuery } from "@/features/persons/schemas";
+import { countPersons, getPerson, listPersons } from "@/features/persons/service";
+import { ApiError } from "@/lib/api/errors";
+import { can } from "@/lib/auth/permissions";
+import { currentChurch } from "../current-church";
+import type { ChurchContext } from "@/features/churches/service";
+import { PeopleTable } from "./people-table";
+import { PersonDialog } from "./person-dialog";
+import { PERSON_TABS, type PersonTab, peopleHref, toPersonView } from "./person-view";
+import { RegisterPersonDialog } from "./register-person-dialog";
+
+type PeoplePageProps = {
+    params: Promise<{ church: string }>;
+    searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
+
+export async function generateMetadata(): Promise<Metadata> {
+    const t = await getTranslations("People");
+    return { title: t("metaTitle") };
+}
+
+const single = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
+
+/** The Person of `?person=`: an unknown one (or another Church's) just leaves the dialog closed. */
+async function openPerson(context: ChurchContext, personId: string | undefined): Promise<Person | null> {
+    if (!personId) return null;
+    try {
+        return await getPerson(context, personId);
+    } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return null;
+        throw error;
+    }
+}
+
+/**
+ * The Church's people, with or without a login, in one table: its administrators register them; the Instance
+ * administrator reads them. Filters, search and the open Person (`?person=&tab=`) live in the URL, mirroring the
+ * query of `GET /api/v1/churches/{id}/persons`.
+ */
+export default async function PeoplePage({ params, searchParams }: PeoplePageProps) {
+    const context = await currentChurch((await params).church);
+    if (!can(context, "church:people")) notFound();
+
+    const t = await getTranslations("People");
+    const raw = await searchParams;
+    // Invalid params fall back to the defaults (the active people, page 1)
+    const query = listPersonsQuery.catch(listPersonsQuery.parse({})).parse(raw);
+    const tab: PersonTab = PERSON_TABS.find((value) => value === single(raw.tab)) ?? "data";
+    const [persons, counts, person] = await Promise.all([
+        listPersons(context, query),
+        countPersons(context, { search: query.search }),
+        openPerson(context, single(raw.person)),
+    ]);
+
+    const { church } = context;
+    const path = `/${church.slug}/people`;
+    const listParams = new URLSearchParams({
+        ...(query.search && { search: query.search }),
+        ...(query.sort !== "name:asc" && { sort: query.sort }),
+    });
+    const chips = PERSON_FILTERS.map((filter) => ({
+        key: filter,
+        label: t(`filter.${filter}`),
+        count: counts[filter],
+        href: peopleHref(path, listParams, { filter: filter === "active" ? null : filter }),
+    }));
+
+    return (
+        <>
+            <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="flex flex-col gap-1">
+                    <h1 className="type-title">{t("title")}</h1>
+                    <p className="max-w-prose text-muted-foreground">{t("description", { name: church.name })}</p>
+                </div>
+                {can(context, "church:register-people") && (
+                    <RegisterPersonDialog
+                        churchId={church.id}
+                        country={church.country}
+                        canWriteNotes={can(context, "church:people-notes")}
+                    />
+                )}
+            </div>
+            <div className="flex flex-col gap-3">
+                <form role="search" className="flex max-w-md gap-2">
+                    {query.filter !== "active" && <input type="hidden" name="filter" value={query.filter} />}
+                    <Input
+                        name="search"
+                        type="search"
+                        defaultValue={query.search}
+                        placeholder={t("searchPlaceholder")}
+                        aria-label={t("search")}
+                    />
+                    <Button type="submit" variant="outline">
+                        {t("searchSubmit")}
+                    </Button>
+                </form>
+                <FilterChips chips={chips} selected={query.filter} label={t("filters")} />
+            </div>
+            <PeopleTable
+                data={persons.data.map(toPersonView)}
+                pagination={persons.pagination}
+                sort={query.sort}
+                country={church.country}
+                emptyMessage={query.search ? t("noResultsSearch") : t("noResults")}
+            />
+            <PersonDialog person={person && toPersonView(person)} tab={tab} country={church.country} />
+        </>
+    );
+}

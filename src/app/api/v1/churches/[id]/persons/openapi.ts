@@ -1,0 +1,114 @@
+import { z } from "zod";
+import { listPersonsQuery, personCountsQuery, personCountsSchema, personSchema, registerPersonSchema } from "@/features/persons/schemas";
+import { paginatedSchema } from "@/lib/api/pagination";
+import { ErrorResponseSchema, authenticated, registry } from "@/lib/openapi";
+
+export const Person = personSchema.meta({ id: "Person" });
+const PersonCounts = personCountsSchema.meta({ id: "PersonCounts" });
+// Documentation only: the English translator isn't needed to describe the shape
+const noTranslation = ((key: string) => key) as never;
+const RegisterPerson = registerPersonSchema(noTranslation).meta({ id: "RegisterPerson" });
+
+const json = <T extends z.ZodType>(description: string, schema: T) => ({ description, content: { "application/json": { schema } } });
+const error = (description: string) => json(description, ErrorResponseSchema);
+const withEtag = {
+    ETag: {
+        description: "Version of the Person and its Link in this Church — send it back in If-Match",
+        schema: { type: "string" as const },
+    },
+};
+const churchParam = z.object({ id: z.string().meta({ description: "The Church's id" }) });
+const personParams = churchParam.extend({ personId: z.string().meta({ description: "The Person's id" }) });
+const common = { 401: error("Missing or invalid credentials"), 429: error("Rate limit exceeded") };
+const notFound = (what: string) =>
+    error(`CHURCH_NOT_FOUND: the Church is out of the caller's reach (no active Link in it, unless an Instance administrator); ${what}`);
+const readers =
+    "Not one of the Church's administrators nor an Instance administrator (`church:people`), or an API key without the read scope";
+
+const DOCS = `A Person is someone the Church knows, with or without a login; their Link holds what the Church keeps about them
+(church office, notes, the Guest mark, whether they are active). People are referred to by \`personId\` everywhere.
+
+- The Church's administrators read every field; an Instance administrator every field but \`notes\`. Fields a reader may
+  not read are **omitted**, never sent as null. An API key sees exactly what its owner sees.
+- A login's Person shows the login's own name, e-mail, photo and language; phone and birth date are always the Person's.
+- \`phone\` is E.164; \`language\` null means the Church's default language (and follows it).`;
+
+const base = "/api/v1/churches/{id}/persons";
+
+registry.registerPath({
+    method: "get",
+    path: base,
+    tags: ["People"],
+    summary: "List the Church's people",
+    description: `${DOCS}
+
+\`filter\`: \`active\` (default), \`guests\` (active Guests) or \`inactive\`. \`search\` matches the name only, never the
+e-mail or the phone.`,
+    security: authenticated,
+    request: { params: churchParam, query: listPersonsQuery },
+    responses: {
+        200: json("A page of the Church's people", paginatedSchema(Person)),
+        400: error("Invalid query"),
+        ...common,
+        403: error(readers),
+        404: notFound("no one is listed"),
+    },
+});
+
+registry.registerPath({
+    method: "get",
+    path: `${base}/counts`,
+    tags: ["People"],
+    summary: "How many people each filter shows",
+    description: "The count per `filter` of `GET /persons` for the same `search`: the People screen's filter chips.",
+    security: authenticated,
+    request: { params: churchParam, query: personCountsQuery },
+    responses: {
+        200: json("Count per filter", PersonCounts),
+        400: error("Invalid query"),
+        ...common,
+        403: error(readers),
+        404: notFound("nothing is counted"),
+    },
+});
+
+registry.registerPath({
+    method: "post",
+    path: base,
+    tags: ["People"],
+    summary: "Register a Person in the Church",
+    description: `Registers a Person without a login (the Church's administrators only): a \`name\` and at least a \`phone\` or an
+\`email\`. The phone may be national (read as one of the Church's country) or international, and is stored in E.164; the
+e-mail is lower-cased. \`guestFrom\` is kept only with \`guest\`. An e-mail with a login in another Church is registered
+as any new e-mail: logins are joined only through an invitation. Send an \`Idempotency-Key\` to retry safely.`,
+    security: authenticated,
+    request: { params: churchParam, body: { content: { "application/json": { schema: RegisterPerson } } } },
+    responses: {
+        201: { ...json("Person registered", Person), headers: withEtag },
+        400: error(
+            "Invalid data; CONTACT_REQUIRED: neither phone nor e-mail; PHONE_INVALID; BIRTH_DATE_INVALID: in the future or more than 120 years ago",
+        ),
+        ...common,
+        403: error("Not one of the Church's administrators (`church:register-people`), or an API key without the write scope"),
+        404: notFound("nothing was registered"),
+        409: error(`EMAIL_TAKEN: another Person of the Church (inactive ones included) has this e-mail; \`details\` gives their
+\`name\`, whether they are \`inactive\` and, for an administrator, their \`personId\` to reactivate them instead.
+POSSIBLE_DUPLICATE: other Persons of the Church have this phone; \`details.names\` lists them; send \`confirmDuplicate: true\` to register anyway.`),
+    },
+});
+
+registry.registerPath({
+    method: "get",
+    path: `${base}/{personId}`,
+    tags: ["People"],
+    summary: "Get a Person of the Church",
+    description: DOCS,
+    security: authenticated,
+    request: { params: personParams },
+    responses: {
+        200: { ...json("Person", Person), headers: withEtag },
+        ...common,
+        403: error(readers),
+        404: notFound("or PERSON_NOT_FOUND: the Person has no Link in this Church"),
+    },
+});

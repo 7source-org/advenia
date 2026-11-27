@@ -13,6 +13,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   administrators create, edit and delete them, in the app and through `/api/v1`, with audit entries and webhook events.
 - Persons: every login now has a Person, and a Church's Links belong to Persons (the ground for people without a login).
   `GET /api/v1/me` gains `personId`, `phone` and `birthDate`.
+- People: a Church's administrators register people with or without a login (a name plus a phone or an e-mail, Guest
+  mark, church office, notes) and see the whole Church in one list with filter chips, the Person opening in a dialog;
+  the Instance administrator reads it without notes. Also in `/api/v1/churches/{id}/persons`, with the audit entry
+  `person.create` and the `person.created` webhook event.
 
 ### Changed
 

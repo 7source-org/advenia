@@ -117,7 +117,12 @@ async function seedDemoChurches() {
     ];
     const churches = await Promise.all(
         demos.map(({ slug, ...settings }) =>
-            db.church.upsert({ where: { slug }, create: { slug, ...settings }, update: {}, select: { id: true, defaultLanguage: true } }),
+            db.church.upsert({
+                where: { slug },
+                create: { slug, ...settings },
+                update: {},
+                select: { id: true, slug: true, country: true, defaultLanguage: true },
+            }),
         ),
     );
     for (const church of churches) await seedDefaultMinistries(church);
@@ -145,6 +150,43 @@ async function seedDemoChurches() {
     const { count: created } = await db.link.createMany({ data: links, skipDuplicates: true });
     logger.info({ churches: churches.length, links: created }, "demo churches");
     for (const church of churches) await seedDemoLeaders(church);
+    for (const church of churches) await seedDemoPersons(church);
+}
+
+/** Demo phones per country (E.164), so each Church's numbers read national. */
+const DEMO_PHONES: Record<string, string[]> = {
+    BR: ["+5511987650001", "+5511987650002", "+5511987650003"],
+    KE: ["+254712650001", "+254712650002", "+254712650003"],
+};
+
+/**
+ * Demo Persons without a login (once per Church): one with only a phone, a Guest with "where from", and one with a
+ * church office and notes. Written as `registerPerson` leaves them: a Person and its Link.
+ */
+async function seedDemoPersons(church: { id: string; slug: string; country: string }) {
+    if (await db.link.count({ where: { churchId: church.id, person: { userId: null } } })) return;
+    const [phoneOnly, guest, office] = DEMO_PHONES[church.country] ?? DEMO_PHONES.BR!;
+    const demo = [
+        { person: { name: "Davi Ramos", phone: phoneOnly }, link: {} },
+        {
+            person: { name: "Grace Wanjiru", email: `grace.${church.slug}@example.com`, phone: guest, language: "en" },
+            link: { guest: true, guestFrom: "Nairobi Central SDA Church" },
+        },
+        {
+            person: { name: "Marta Oliveira", email: `marta.${church.slug}@example.com`, phone: office },
+            link:
+                church.country === "BR"
+                    ? { churchOffice: "Diaconisa", notes: "Coordena a preparação da Santa Ceia." }
+                    : { churchOffice: "Deaconess", notes: "Coordinates the Lord's Supper preparation." },
+        },
+    ];
+    await db.$transaction(async (tx) => {
+        for (const { person, link } of demo) {
+            const { id } = await tx.person.create({ data: person, select: { id: true } });
+            await tx.link.create({ data: { ...link, personId: id, churchId: church.id } });
+        }
+    });
+    logger.info({ churchId: church.id, persons: demo.length }, "demo persons without a login");
 }
 
 /**

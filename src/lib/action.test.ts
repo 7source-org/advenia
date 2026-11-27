@@ -33,7 +33,7 @@ describe("runAction", () => {
             throw ApiError.conflict("A document with this number already exists", "DOCUMENT_TAKEN");
         });
 
-        expect(result).toEqual({ ok: false, error: "codes.DOCUMENT_TAKEN" });
+        expect(result).toEqual({ ok: false, error: "codes.DOCUMENT_TAKEN", code: "DOCUMENT_TAKEN" });
     });
 
     it("falls back to the ApiError message", async () => {
@@ -41,7 +41,7 @@ describe("runAction", () => {
             throw ApiError.conflict("A document with this number already exists");
         });
 
-        expect(result).toEqual({ ok: false, error: "A document with this number already exists" });
+        expect(result).toEqual({ ok: false, error: "A document with this number already exists", code: "CONFLICT" });
     });
 
     it("hides the details of unexpected errors", async () => {
@@ -74,7 +74,7 @@ describe("runAction", () => {
         consumeRateLimit.mockRejectedValueOnce(ApiError.tooManyRequests(30));
         const fn = vi.fn();
 
-        expect(await runAction(fn)).toEqual({ ok: false, error: "codes.TOO_MANY_REQUESTS" });
+        expect(await runAction(fn)).toEqual({ ok: false, error: "codes.TOO_MANY_REQUESTS", code: "TOO_MANY_REQUESTS" });
         expect(fn).not.toHaveBeenCalled();
     });
 });

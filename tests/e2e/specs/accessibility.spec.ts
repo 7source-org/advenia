@@ -40,7 +40,7 @@ for (const colorScheme of ["light", "dark"] as const) {
             }
         });
 
-        test("a Church's webhook, Ministries and Ministry pages have no WCAG violations", async ({ request, browser, baseURL }) => {
+        test("a Church's webhook, Ministries, Ministry and People pages have no WCAG violations", async ({ request, browser, baseURL }) => {
             // The shared admin only reads a Church it doesn't run: a new login runs this one, with every action offered
             const { context, user } = await newUserContext(browser, baseURL!, { colorScheme });
             const church = await (await request.post("/api/v1/churches", { data: kenyaChurch(unique(), user.email) })).json();
@@ -64,6 +64,9 @@ for (const colorScheme of ["light", "dark"] as const) {
                 `/${church.slug}/webhooks/${endpoint.id}`,
                 `/${church.slug}/ministries`,
                 `/${church.slug}/ministries/${ministry.id}`,
+                `/${church.slug}/people`,
+                // The Person dialog open over the list
+                `/${church.slug}/people?person=${me.personId}&tab=data`,
             ];
             for (const path of paths) {
                 await page.goto(path);
