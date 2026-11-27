@@ -19,3 +19,5 @@ documentation may show how to configure a Church for LGPD or GDPR as examples, n
 - Consent can only be given by its holder, through the link they receive or their login: it is the one record a Church
   can prove (the burden of proof sits with the controller under LGPD art. 8 §2 and GDPR art. 7(1)). No one in the
   Church can mark someone as having consented.
+- A country may ship a ready privacy notice text (Brazil first, in pt-BR, written for the LGPD). It is a default text,
+  not a rule: the Church adopts it as controller when it publishes it, and may edit it like any other.

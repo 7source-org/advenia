@@ -95,6 +95,16 @@ The adult who answers for a Person a Church marks as a minor there: holds that P
 Notifications; recorded on the Link, not a Person (_responsável_).
 _Avoid_: Parent, tutor
 
+**Privacy notice**:
+The text a **Church** publishes telling people what it does with their data, in numbered versions that never change once
+published; **Consent** is always given to one version (_aviso de privacidade_).
+_Avoid_: Terms, privacy policy, terms of use
+
+**Data protection contact**:
+Who answers a **Church**'s people about their data (a person or a role, such as an _encarregado_ or DPO), shown beside
+its **Privacy notice** (_contato de proteção de dados_).
+_Avoid_: DPO, encarregado (as the term itself), privacy officer
+
 **Church office**:
 The post a Church records a Person as holding there, such as elder, deaconess or treasurer, kept on their **Link**;
 informative only, it is not a role and grants nothing (_cargo_).
