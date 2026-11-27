@@ -31,6 +31,9 @@ containers (Kubernetes) and built to be developed with Claude Code. Its look com
 
 - Node.js 24 (`nvm use` reads `.nvmrc`)
 - Docker with Docker Compose
+- For AI agents: the [Playwright MCP server](https://github.com/microsoft/playwright-mcp) available in your agent
+  (in Claude Code, the Playwright plugin). The project doesn't ship it in `.mcp.json`, so it never runs twice next to
+  an agent's own.
 
 ## Getting started
 
@@ -167,7 +170,7 @@ The project is built so an AI assistant keeps following the same reasoning on ev
   (`/grill-with-docs`, `/to-spec`, `/to-tickets`, `/implement`, `code-review`...); see `.agents/skills/README.md`.
   The reviewer checks `CODING_STANDARDS.md`.
 - **Hooks** — Prettier/ESLint after each file Claude edits (`.claude/settings.json`).
-- **MCP** (`.mcp.json`) — `next-devtools`, `playwright` and `shadcn`.
+- **MCP** (`.mcp.json`) — `next-devtools` and `shadcn`; Playwright comes from your agent (see Requirements).
 
 ## npm
 
