@@ -89,6 +89,15 @@ export async function removeAvatar(actor: Actor): Promise<void> {
     await audit({ action: "user.avatar-remove", userId: actor.userId, entity: "user", entityId: actor.userId });
 }
 
+/**
+ * Stores an image already checked (type and size) as a login's picture, for features that give a new login one (a
+ * Person's photo moving to the login made on accepting an Invitation). Returns the `user.image` URL to save; no audit.
+ */
+export async function storeAvatarFile(userId: string, bytes: Uint8Array, contentType: AvatarType): Promise<string> {
+    await uploadFile({ key: avatarKey(userId), body: bytes, contentType });
+    return avatarUrl(userId);
+}
+
 /** A login's stored picture (null: none), for features that check access themselves (a Church's Person photo). */
 export const avatarFile = (userId: string) => getFile(avatarKey(userId));
 

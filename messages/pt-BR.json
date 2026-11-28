@@ -12,6 +12,7 @@
         "passwordRequired": "Informe a senha",
         "nameRequired": "Informe seu nome",
         "passwordMin": "A senha deve ter pelo menos {min} caracteres",
+        "passwordMax": "A senha deve ter no máximo {max} caracteres",
         "passwordsMismatch": "As senhas não conferem",
         "required": "Campo obrigatório",
         "maxLength": "Use no máximo {max} caracteres",
@@ -99,7 +100,13 @@
             "PERSON_WITHOUT_LOGIN": "Só uma pessoa com login pode ter este papel",
             "EMAIL_REQUIRED": "Cadastre um e-mail para esta pessoa antes de convidá-la",
             "INVITATION_NOT_FOUND": "Este convite não existe mais: já foi usado ou cancelado",
-            "INVALID_JSON": "O corpo da requisição não é um JSON válido"
+            "INVALID_JSON": "O corpo da requisição não é um JSON válido",
+            "INVITATION_EXPIRED": "Este convite expirou: peça um novo à igreja",
+            "CHURCH_INACTIVE": "Esta igreja está inativa: não é possível entrar nela agora",
+            "PASSWORD_REQUIRED": "Escolha uma senha",
+            "PASSWORD_TOO_SHORT": "A senha é curta demais",
+            "PASSWORD_TOO_LONG": "A senha é longa demais",
+            "INVITATION_SIGN_IN_REQUIRED": "Este e-mail já tem um acesso: entre com ele para aceitar"
         }
     },
     "SignIn": {
@@ -387,6 +394,31 @@
         "success": "Senha salva. Entre com a nova senha.",
         "invalidLink": "Este link é inválido ou expirou.",
         "requestNew": "Pedir um novo link"
+    },
+    "Invitation": {
+        "metaTitle": "Convite",
+        "title": "Entre na {church} pelo Advenia",
+        "invitedBy": "{inviter} convidou você para a {church}.",
+        "invitedByChurch": "A {church} convidou você.",
+        "expires": "O convite expira em {date}.",
+        "name": "Nome",
+        "email": "E-mail",
+        "password": "Escolha uma senha",
+        "confirmPassword": "Confirme a senha",
+        "passwordHint": "Use pelo menos {min} caracteres. Você vai entrar com este e-mail e esta senha.",
+        "accept": "Aceitar e entrar",
+        "accepting": "Aceitando...",
+        "accepted": "Bem-vindo à {church}!",
+        "hasLogin": "{email} já tem um acesso. Entre com ele para aceitar, ou recuse o convite.",
+        "decline": "Recusar",
+        "declineTitle": "Recusar o convite da {church}?",
+        "declineDescription": "O link deixa de funcionar. A igreja pode convidar você de novo depois.",
+        "declinedTitle": "Convite recusado",
+        "declinedDescription": "Você recusou o convite. Nada foi vinculado a você.",
+        "expiredTitle": "Este convite expirou",
+        "expiredDescription": "Peça um novo convite à igreja.",
+        "invalidTitle": "Este link de convite não é válido",
+        "invalidDescription": "Ele já foi usado, cancelado ou substituído por um mais novo. Peça um novo convite à igreja, se precisar."
     },
     "Webhooks": {
         "metaTitle": "Webhooks",

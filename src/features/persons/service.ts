@@ -1,7 +1,14 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
-import { assertAvatarSize, avatarFile, avatarTypeOf, storedAvatarVersion } from "@/features/avatars/service";
+import {
+    assertAvatarSize,
+    avatarFile,
+    avatarTypeOf,
+    deleteAvatarFile,
+    storeAvatarFile,
+    storedAvatarVersion,
+} from "@/features/avatars/service";
 import type { ChurchContext } from "@/features/churches/service";
 import { announceEndedLeaderships, endLinkLeaderships } from "@/features/ministries/service";
 import { claimUpload, discardUpload, findClaimableUpload } from "@/features/uploads/service";
@@ -9,7 +16,8 @@ import { type Locale, isLocale } from "@/i18n/config";
 import { ApiError } from "@/lib/api/errors";
 import { type Paginated, type PaginationQuery, type SortDirection, toPrismaPage } from "@/lib/api/pagination";
 import { audit } from "@/lib/audit";
-import type { Actor } from "@/lib/auth";
+import { type Actor, auth, initialRole } from "@/lib/auth";
+import { PASSWORD_MIN_LENGTH } from "@/lib/auth/schemas";
 import { authorize } from "@/lib/auth/authorize";
 import { can } from "@/lib/auth/permissions";
 import { db } from "@/lib/db";
@@ -22,11 +30,15 @@ import { deleteFile, getFile, uploadFile } from "@/lib/storage";
 import { emitEvent } from "@/lib/webhooks";
 import type { WebhookEventType } from "@/lib/webhooks/events";
 import {
+    type AcceptInvitationInput,
     type EffectiveIdentity,
     type EmailTakenDetails,
+    type InvitationAcceptance,
+    type InvitationDetails,
     INVITATION_DAYS,
     type ListPersonsQuery,
     type MyPerson,
+    PASSWORD_MAX_LENGTH,
     PERSON_FILTERS,
     type Person,
     type PersonCounts,
@@ -469,6 +481,218 @@ export async function cancelInvitation(context: ChurchContext, personId: string)
         if (!(await endInvitation(tx, context, personId, "cancelled"))) {
             throw ApiError.notFound("This Person has no Invitation in the Church", "INVITATION_NOT_FOUND");
         }
+    });
+}
+
+// ── Accepting and declining ──────────────────────────────────────────────────
+
+const heldInvitationSelect = {
+    id: true,
+    personId: true,
+    inviterId: true,
+    asChurchAdministrator: true,
+    expiresAt: true,
+    declinedAt: true,
+    church: { select: { id: true, name: true, slug: true, active: true, deletedAt: true, defaultLanguage: true } },
+    person: { select: { userId: true, name: true, email: true, photoKey: true, language: true } },
+} satisfies Prisma.InvitationSelect;
+
+type HeldInvitation = Prisma.InvitationGetPayload<{ select: typeof heldInvitationSelect }>;
+
+/**
+ * The Invitation a link's token opens, still open to its holder: an unknown, resent (the old token), cancelled,
+ * accepted or declined one — or one of a deleted Church — is not found; one past its expiry is expired.
+ */
+async function heldInvitation(token: string, tx: Tx = db): Promise<HeldInvitation> {
+    const invitation = await tx.invitation.findUnique({ where: { tokenHash: hashInvitationToken(token) }, select: heldInvitationSelect });
+    if (!invitation || invitation.declinedAt || invitation.church.deletedAt || invitation.person.userId || !invitation.person.email) {
+        throw ApiError.notFound("This invitation link isn't valid: it was used, cancelled or replaced", "INVITATION_NOT_FOUND");
+    }
+    if (invitation.expiresAt.getTime() <= Date.now()) {
+        throw ApiError.conflict("This invitation link has expired: ask the Church for a new one", "INVITATION_EXPIRED");
+    }
+    return invitation;
+}
+
+/**
+ * What an Invitation's link shows whoever holds it (no credentials: the token is the proof): the Church, who invited,
+ * the invitee as registered and whether their e-mail already has a login, which decides how accepting goes.
+ */
+export async function getInvitationByToken(token: string): Promise<InvitationDetails> {
+    const invitation = await heldInvitation(token);
+    const email = invitation.person.email!;
+    const [inviter, login] = await Promise.all([
+        invitation.inviterId ? effectiveIdentity(invitation.inviterId) : null,
+        db.user.findUnique({ where: { email }, select: { id: true } }),
+    ]);
+    return {
+        churchName: invitation.church.name,
+        inviterName: inviter?.name ?? null,
+        name: invitation.person.name ?? "",
+        email,
+        hasLogin: login !== null,
+        expiresAt: invitation.expiresAt,
+    };
+}
+
+/** Accepting and declining take the link's token, or a signed-in session: never an API key, whoever's it is. */
+function assertNotApiKey(actor: Actor | null) {
+    if (actor?.via === "apiKey") {
+        throw ApiError.forbidden("Invitations are accepted or declined from the link or a signed-in session", "SESSION_REQUIRED");
+    }
+}
+
+/** The password of the login an Invitation creates, checked whoever calls (the contract checks it for the UI and the API). */
+function newPasswordOf(password: string | undefined): string {
+    if (!password) throw ApiError.badRequest("Choose a password for the new login", "PASSWORD_REQUIRED");
+    if (password.length < PASSWORD_MIN_LENGTH) {
+        throw ApiError.badRequest(`The password needs at least ${PASSWORD_MIN_LENGTH} characters`, "PASSWORD_TOO_SHORT");
+    }
+    if (password.length > PASSWORD_MAX_LENGTH) {
+        throw ApiError.badRequest(`The password can't exceed ${PASSWORD_MAX_LENGTH} characters`, "PASSWORD_TOO_LONG");
+    }
+    return password;
+}
+
+/** A Person's own photo, read to become a new login's avatar (null: none, or its file is gone). */
+async function photoBytes(key: string | null): Promise<{ bytes: Uint8Array; type: ReturnType<typeof avatarTypeOf> } | null> {
+    const file = key ? await getFile(key) : null;
+    if (!file) return null;
+    const bytes = new Uint8Array(await new Response(file.body).arrayBuffer());
+    return { bytes, type: avatarTypeOf(bytes) };
+}
+
+/**
+ * Accepts an Invitation whose e-mail has no login: the login is made from what the Church registered (name, e-mail,
+ * photo as its avatar, language or else the Church's), verified since the link reached the address, with the chosen
+ * password. The Person keeps its id and its identity moves to the login (its columns cleared); "as Church
+ * administrator" is applied and the Invitation goes. The person is then signed in: the session as Better Auth's
+ * sign-in opens it (its cookie set for a browser, its token returned for a native app). Refused while the Church is
+ * inactive. `requestHeaders` give the session its IP and user agent.
+ */
+export async function acceptInvitation(
+    actor: Actor | null,
+    token: string,
+    input: AcceptInvitationInput,
+    requestHeaders?: Headers,
+): Promise<InvitationAcceptance> {
+    assertNotApiKey(actor);
+    const held = await heldInvitation(token);
+    if (held.church.active === false) throw ApiError.conflict("The Church is inactive: it can't be joined now", "CHURCH_INACTIVE");
+    const email = held.person.email!;
+    if (await db.user.findUnique({ where: { email }, select: { id: true } })) {
+        throw ApiError.forbidden("This e-mail already has a login: sign in as it to accept", "INVITATION_SIGN_IN_REQUIRED");
+    }
+    const password = newPasswordOf(input.password);
+
+    const context = await auth.$context;
+    const userId = context.generateId({ model: "user" }) || randomUUID();
+    const passwordHash = await context.password.hash(password);
+    // The photo becomes the login's avatar before the transaction; if it fails, the copy goes and the Person keeps its own
+    const photo = await photoBytes(held.person.photoKey);
+    const image = photo ? await storeAvatarFile(userId, photo.bytes, photo.type) : null;
+
+    let accepted;
+    try {
+        accepted = await db.$transaction(async (tx) => {
+            await lockChurch(tx, held.church.id);
+            // Read again under the lock: a resend, a cancel or another acceptance may have come first
+            const invitation = await heldInvitation(token, tx);
+            if (!invitation.church.active) throw ApiError.conflict("The Church is inactive: it can't be joined now", "CHURCH_INACTIVE");
+            const { person, church } = invitation;
+            const language = person.language ?? (isLocale(church.defaultLanguage) ? church.defaultLanguage : null);
+
+            await tx.user.create({
+                data: {
+                    id: userId,
+                    name: person.name!,
+                    email,
+                    emailVerified: true,
+                    image,
+                    locale: language,
+                    role: initialRole(email),
+                },
+                select: { id: true },
+            });
+            await tx.account.create({
+                data: {
+                    id: context.generateId({ model: "account" }) || randomUUID(),
+                    accountId: userId,
+                    providerId: "credential",
+                    userId,
+                    password: passwordHash,
+                },
+                select: { id: true },
+            });
+            // The identity now lives on the login; phone and birth date stay the Person's
+            await tx.person.update({
+                where: { id: invitation.personId },
+                data: { userId, name: null, email: null, photoKey: null, language: null },
+                select: { id: true },
+            });
+            if (invitation.asChurchAdministrator) {
+                await tx.link.update({
+                    where: { personId_churchId: { personId: invitation.personId, churchId: church.id } },
+                    data: { churchAdministrator: true },
+                    select: { id: true },
+                });
+            }
+            await tx.invitation.delete({ where: { id: invitation.id } });
+
+            const entry = { userId, entity: "person", entityId: invitation.personId, churchId: church.id };
+            await audit({ action: "user.create", userId, entity: "user", entityId: userId }, tx);
+            await audit({ ...entry, action: "person.login-link" }, tx);
+            if (invitation.asChurchAdministrator) await audit({ ...entry, action: "church.administrator-add" }, tx);
+            return { personId: invitation.personId, church, administrator: invitation.asChurchAdministrator, photoKey: person.photoKey };
+        });
+    } catch (error) {
+        if (image) await deleteAvatarFile(userId).catch(() => undefined);
+        // The e-mail got a login meanwhile (a sign-up): that login accepts by signing in
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+            throw ApiError.forbidden("This e-mail already has a login: sign in as it to accept", "INVITATION_SIGN_IN_REQUIRED");
+        }
+        throw error;
+    }
+    // Its file now lives as the login's avatar
+    if (accepted.photoKey) await deleteQuietly(accepted.photoKey);
+
+    const { church, personId } = accepted;
+    const [data] = await readPersons(church.id, [personId], webhookVisibility);
+    await emitEvent({ churchId: church.id, type: "person.updated", data: data!, personId });
+    if (accepted.administrator) await emitEvent({ churchId: church.id, type: "church.administrator_added", data: data!, personId });
+
+    // Signed in as Better Auth signs in: the session's cookie (set on the response by its Next.js plugin) and token
+    const session = await auth.api.signInEmail({ body: { email, password }, headers: requestHeaders ?? new Headers() });
+    return {
+        token: session.token,
+        personId,
+        user: { id: userId, name: session.user.name, email },
+        church: { id: church.id, slug: church.slug },
+    };
+}
+
+/**
+ * Declines an Invitation: it stays, marked declined, for the Church's administrators to see (and resend), and its link
+ * is dead. Only the token is needed, even while the Church is inactive: anyone may turn a Church down.
+ */
+export async function declineInvitation(actor: Actor | null, token: string): Promise<void> {
+    assertNotApiKey(actor);
+    const held = await heldInvitation(token);
+    await db.$transaction(async (tx) => {
+        await lockChurch(tx, held.church.id);
+        const invitation = await heldInvitation(token, tx);
+        await tx.invitation.update({ where: { id: invitation.id }, data: { declinedAt: new Date() }, select: { id: true } });
+        await audit(
+            {
+                action: "person.invite-decline",
+                // The link's holder: no one's login, unless a signed-in session declined
+                userId: actor?.userId ?? null,
+                entity: "person",
+                entityId: invitation.personId,
+                churchId: invitation.church.id,
+            },
+            tx,
+        );
     });
 }
 

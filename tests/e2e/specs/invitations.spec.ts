@@ -1,0 +1,155 @@
+import { type APIRequestContext, type Browser, expect, test } from "@playwright/test";
+import { churchRunByNewLogin, unique } from "../setup/churches";
+import { waitForEmail } from "../setup/mailpit";
+
+const signedOut = { storageState: { cookies: [], origins: [] } };
+
+/** A Church run by a new login, and a Person without a login it registered and invited: the e-mail's link and token. */
+async function invitedPerson(request: APIRequestContext, browser: Browser, baseURL: string, asChurchAdministrator = false) {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL);
+    const id = unique();
+    const email = `invitee-${id}@example.com`;
+    const name = `Rosa ${id}`;
+    const api = administrator.context.request;
+    const registered = await api.post(`/api/v1/churches/${church.id}/persons`, { data: { name, email, language: "en" } });
+    expect(registered.status()).toBe(201);
+    const person = await registered.json();
+    const sent = await api.post(`/api/v1/churches/${church.id}/persons/${person.id}/invitation`, { data: { asChurchAdministrator } });
+    expect(sent.status()).toBe(201);
+    const { link } = await waitForEmail(email, { subject: /invited you to/ });
+    const path = new URL(link!).pathname;
+    return { church, administrator, person, email, name, path, token: path.slice(path.lastIndexOf("/") + 1) };
+}
+
+/** The invitee's browser: signed out, whoever runs the test. */
+const inviteePage = async (browser: Browser) => (await browser.newContext(signedOut)).newPage();
+
+test.describe("Invitations (UI)", () => {
+    test("an invitee without a login chooses a password and lands signed in on the Church", async ({ request, browser, baseURL }) => {
+        const { church, administrator, person, email, name, path } = await invitedPerson(request, browser, baseURL!, true);
+        const page = await inviteePage(browser);
+
+        await page.goto(path);
+        await expect(page.getByRole("heading", { level: 1, name: `Join ${church.name} on Advenia` })).toBeVisible();
+        await expect(page.getByText(`${administrator.user.name} invited you to ${church.name}.`)).toBeVisible();
+        await expect(page.getByText(email)).toBeVisible();
+
+        // The passwords must match
+        await page.getByLabel("Choose a password").fill("a-long-password");
+        await page.getByLabel("Confirm password").fill("another-password");
+        await page.getByRole("button", { name: "Accept and sign in" }).click();
+        await expect(page.getByText("Passwords do not match")).toBeVisible();
+
+        await page.getByLabel("Confirm password").fill("a-long-password");
+        await page.getByRole("button", { name: "Accept and sign in" }).click();
+        await expect(page).toHaveURL(new RegExp(`/${church.slug}$`));
+
+        // Signed in as the new login, made from what the Church registered, "as Church administrator" applied
+        const me = await (await page.request.get("/api/v1/me")).json();
+        expect(me).toMatchObject({ name, email, personId: person.id });
+        const read = await administrator.context.request.get(`/api/v1/churches/${church.id}/persons/${person.id}`);
+        expect(await read.json()).toMatchObject({ hasLogin: true, churchAdministrator: true, invitation: null });
+
+        // The link is used up
+        await page.goto(path);
+        await expect(page.getByRole("heading", { level: 1, name: "This invitation link isn't valid" })).toBeVisible();
+    });
+
+    test("an invitee declines, and the Church's administrators see it declined", async ({ request, browser, baseURL }) => {
+        const { church, administrator, person, path } = await invitedPerson(request, browser, baseURL!);
+        const page = await inviteePage(browser);
+
+        await page.goto(path);
+        await page.getByRole("button", { name: "Decline" }).click();
+        await page.getByRole("alertdialog").getByRole("button", { name: "Decline" }).click();
+        await expect(page.getByRole("heading", { level: 1, name: "Invitation declined" })).toBeVisible();
+
+        const read = await administrator.context.request.get(`/api/v1/churches/${church.id}/persons/${person.id}`);
+        expect((await read.json()).invitation).toMatchObject({ state: "declined" });
+        await page.goto(path);
+        await expect(page.getByRole("heading", { level: 1, name: "This invitation link isn't valid" })).toBeVisible();
+    });
+
+    test("an unknown link says so", async ({ browser }) => {
+        const page = await inviteePage(browser);
+        await page.goto("/invitation/no-such-token");
+        await expect(page.getByRole("heading", { level: 1, name: "This invitation link isn't valid" })).toBeVisible();
+    });
+});
+
+test.describe("Invitations API", () => {
+    test("reads, accepts with a session in the body and the cookie, and refuses API keys", async ({
+        request,
+        browser,
+        baseURL,
+        playwright,
+    }) => {
+        const { church, administrator, person, email, name, token } = await invitedPerson(request, browser, baseURL!);
+        const app = await playwright.request.newContext({ baseURL, ...signedOut });
+
+        const read = await app.get(`/api/v1/invitations/${token}`);
+        expect(read.status()).toBe(200);
+        expect(await read.json()).toEqual({
+            churchName: church.name,
+            inviterName: administrator.user.name,
+            name,
+            email,
+            hasLogin: false,
+            expiresAt: expect.any(String),
+        });
+        expect((await app.get("/api/v1/invitations/no-such-token")).status()).toBe(404);
+
+        // Never with an API key, even the Church administrator's
+        const page = await administrator.context.newPage();
+        await page.goto("/api-keys");
+        await page.getByRole("button", { name: "New API key" }).click();
+        await page.getByLabel("Name").fill("Onboarding");
+        await page.getByRole("button", { name: "Create key" }).click();
+        const key = await page.getByLabel("Key", { exact: true }).inputValue();
+        const withKey = await playwright.request.newContext({ baseURL, ...signedOut, extraHTTPHeaders: { "x-api-key": key } });
+        const refused = await withKey.post(`/api/v1/invitations/${token}/accept`, { data: { password: "a-long-password" } });
+        expect(refused.status()).toBe(403);
+        expect((await refused.json()).error.code).toBe("SESSION_REQUIRED");
+        expect((await withKey.post(`/api/v1/invitations/${token}/decline`)).status()).toBe(403);
+        const badKey = await playwright.request.newContext({ baseURL, ...signedOut, extraHTTPHeaders: { "x-api-key": "sk_invalid" } });
+        expect((await badKey.post(`/api/v1/invitations/${token}/decline`)).status()).toBe(401);
+
+        // A password is required, at least 8 characters
+        const missing = await app.post(`/api/v1/invitations/${token}/accept`, { data: {} });
+        expect(missing.status()).toBe(400);
+        expect((await missing.json()).error.code).toBe("PASSWORD_REQUIRED");
+        expect((await app.post(`/api/v1/invitations/${token}/accept`, { data: { password: "short" } })).status()).toBe(400);
+
+        // Accepting answers as a sign-in: the session's token in the body, its cookie on the response
+        const accepted = await app.post(`/api/v1/invitations/${token}/accept`, { data: { password: "a-long-password" } });
+        expect(accepted.status()).toBe(200);
+        const body = await accepted.json();
+        expect(body).toEqual({
+            token: expect.any(String),
+            personId: person.id,
+            user: { id: expect.any(String), name, email },
+            church: { id: church.id, slug: church.slug },
+        });
+        expect(accepted.headers()["set-cookie"]).toContain("session_token");
+        const me = await app.get("/api/v1/me");
+        expect(await me.json()).toMatchObject({ email, personId: person.id });
+
+        // Used up
+        expect((await app.get(`/api/v1/invitations/${token}`)).status()).toBe(404);
+        const again = await app.post(`/api/v1/invitations/${token}/accept`, { data: { password: "a-long-password" } });
+        expect((await again.json()).error.code).toBe("INVITATION_NOT_FOUND");
+        await Promise.all([app.dispose(), withKey.dispose(), badKey.dispose()]);
+    });
+
+    test("declines with the token alone", async ({ request, browser, baseURL, playwright }) => {
+        const { church, administrator, person, token } = await invitedPerson(request, browser, baseURL!);
+        const app = await playwright.request.newContext({ baseURL, ...signedOut });
+
+        expect((await app.post(`/api/v1/invitations/${token}/decline`)).status()).toBe(204);
+
+        const read = await administrator.context.request.get(`/api/v1/churches/${church.id}/persons/${person.id}`);
+        expect((await read.json()).invitation).toMatchObject({ state: "declined" });
+        expect((await app.post(`/api/v1/invitations/${token}/decline`)).status()).toBe(404);
+        await app.dispose();
+    });
+});

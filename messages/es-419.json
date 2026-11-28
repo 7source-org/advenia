@@ -12,6 +12,7 @@
         "passwordRequired": "Ingresa tu contraseña",
         "nameRequired": "Ingresa tu nombre",
         "passwordMin": "La contraseña debe tener al menos {min} caracteres",
+        "passwordMax": "La contraseña debe tener como máximo {max} caracteres",
         "passwordsMismatch": "Las contraseñas no coinciden",
         "required": "Este campo es obligatorio",
         "maxLength": "Usa como máximo {max} caracteres",
@@ -99,7 +100,13 @@
             "PERSON_WITHOUT_LOGIN": "Solo una persona con inicio de sesión puede tener este rol",
             "EMAIL_REQUIRED": "Registra un correo para esta persona antes de invitarla",
             "INVITATION_NOT_FOUND": "Esta invitación ya no existe: se usó o se canceló",
-            "INVALID_JSON": "El cuerpo de la solicitud no es un JSON válido"
+            "INVALID_JSON": "El cuerpo de la solicitud no es un JSON válido",
+            "INVITATION_EXPIRED": "Esta invitación expiró: pide una nueva a la iglesia",
+            "CHURCH_INACTIVE": "Esta iglesia está inactiva: no es posible unirse ahora",
+            "PASSWORD_REQUIRED": "Elige una contraseña",
+            "PASSWORD_TOO_SHORT": "La contraseña es demasiado corta",
+            "PASSWORD_TOO_LONG": "La contraseña es demasiado larga",
+            "INVITATION_SIGN_IN_REQUIRED": "Este correo ya tiene un acceso: inicia sesión con él para aceptar"
         }
     },
     "SignIn": {
@@ -387,6 +394,31 @@
         "success": "Contraseña guardada. Inicia sesión con tu nueva contraseña.",
         "invalidLink": "Este enlace no es válido o ya venció.",
         "requestNew": "Pedir un nuevo enlace"
+    },
+    "Invitation": {
+        "metaTitle": "Invitación",
+        "title": "Únete a {church} en Advenia",
+        "invitedBy": "{inviter} te invitó a {church}.",
+        "invitedByChurch": "{church} te invitó.",
+        "expires": "La invitación vence el {date}.",
+        "name": "Nombre",
+        "email": "Correo electrónico",
+        "password": "Elige una contraseña",
+        "confirmPassword": "Confirma la contraseña",
+        "passwordHint": "Usa al menos {min} caracteres. Iniciarás sesión con este correo y esta contraseña.",
+        "accept": "Aceptar e iniciar sesión",
+        "accepting": "Aceptando...",
+        "accepted": "¡Bienvenido a {church}!",
+        "hasLogin": "{email} ya tiene un acceso. Inicia sesión con él para aceptar, o rechaza la invitación.",
+        "decline": "Rechazar",
+        "declineTitle": "¿Rechazar la invitación de {church}?",
+        "declineDescription": "El enlace deja de funcionar. La iglesia puede invitarte de nuevo más adelante.",
+        "declinedTitle": "Invitación rechazada",
+        "declinedDescription": "Rechazaste la invitación. No se vinculó nada a ti.",
+        "expiredTitle": "Esta invitación expiró",
+        "expiredDescription": "Pide una nueva invitación a la iglesia.",
+        "invalidTitle": "Este enlace de invitación no es válido",
+        "invalidDescription": "Ya se usó, se canceló o fue reemplazado por uno más reciente. Pide una nueva invitación a la iglesia si la necesitas."
     },
     "Webhooks": {
         "metaTitle": "Webhooks",

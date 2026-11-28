@@ -1,0 +1,26 @@
+import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
+import { getInvitationByToken } from "@/features/persons/service";
+import { ApiError } from "@/lib/api/errors";
+import { InvitationCard, InvitationGone } from "./invitation-card";
+
+export async function generateMetadata(): Promise<Metadata> {
+    const t = await getTranslations("Invitation");
+    return { title: t("metaTitle") };
+}
+
+type InvitationPageProps = { params: Promise<{ token: string }> };
+
+/** Reached from a Church's invitation e-mail: public, the link's token is the proof. */
+export default async function InvitationPage({ params }: InvitationPageProps) {
+    const { token } = await params;
+    let invitation;
+    try {
+        invitation = await getInvitationByToken(token);
+    } catch (error) {
+        if (error instanceof ApiError && error.code === "INVITATION_EXPIRED") return <InvitationGone reason="expired" />;
+        if (error instanceof ApiError && error.status === 404) return <InvitationGone reason="invalid" />;
+        throw error;
+    }
+    return <InvitationCard token={token} invitation={invitation} />;
+}

@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { type Page, expect, test } from "@playwright/test";
-import { kenyaChurch, unique } from "../setup/churches";
+import { churchRunByNewLogin, kenyaChurch, unique } from "../setup/churches";
+import { waitForEmail } from "../setup/mailpit";
 import { newUserContext } from "../setup/users";
 
 // Automated WCAG 2.2 AA checks (axe-core) on every screen, light and dark. Automated tools catch roughly a third
@@ -16,7 +17,7 @@ const summarize = (violations: Awaited<ReturnType<typeof scan>>["violations"]) =
     violations.map(({ id, impact, nodes }) => `${impact} ${id}: ${nodes.map((node) => node.html).join(" | ")}`);
 
 const signedInPages = ["/", "/churches", "/users", "/api-keys", "/audit-log", "/settings"];
-const signedOutPages = ["/sign-in", "/sign-up", "/forgot-password", "/reset-password?token=invalid", "/two-factor"];
+const signedOutPages = ["/sign-in", "/sign-up", "/forgot-password", "/reset-password?token=invalid", "/two-factor", "/invitation/invalid"];
 
 for (const colorScheme of ["light", "dark"] as const) {
     test.describe(`${colorScheme} theme`, () => {
@@ -81,6 +82,23 @@ for (const colorScheme of ["light", "dark"] as const) {
             }
             // Deleting the Church deletes its endpoint
             await request.delete(`/api/v1/churches/${church.id}`, { data: { name: church.name } });
+            await context.close();
+        });
+
+        test("an invitation page has no WCAG violations", async ({ request, browser, baseURL }) => {
+            const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+            const email = `a11y-invitee-${unique()}@example.com`;
+            const person = await (
+                await administrator.context.request.post(`/api/v1/churches/${church.id}/persons`, { data: { name: "Rosa", email } })
+            ).json();
+            await administrator.context.request.post(`/api/v1/churches/${church.id}/persons/${person.id}/invitation`);
+            const { link } = await waitForEmail(email, { subject: /invited you to/ });
+            // The invitee opens it signed out
+            const context = await browser.newContext({ storageState: { cookies: [], origins: [] }, colorScheme });
+            const page = await context.newPage();
+            await page.goto(new URL(link!).pathname);
+            await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+            expect(summarize((await scan(page)).violations)).toEqual([]);
             await context.close();
         });
 

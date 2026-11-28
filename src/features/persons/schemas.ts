@@ -2,6 +2,7 @@ import type { useTranslations } from "next-intl";
 import { z } from "zod";
 import { type Locale, locales } from "@/i18n/config";
 import { paginationQuery, sortQuery } from "@/lib/api/pagination";
+import { PASSWORD_MIN_LENGTH } from "@/lib/auth/schemas";
 
 // Contract of the persons feature (ADR 0005): a Person is kept once per Instance, with or without a Login, and a Link
 // ties it to one Church. Used by the service, the API routes, the UI and the OpenAPI documentation (safe to import in
@@ -208,6 +209,51 @@ export const sendInvitationSchema = z.object({
 });
 
 export type SendInvitationInput = z.input<typeof sendInvitationSchema>;
+
+/** What an Invitation's link shows its holder (`GET /invitations/{token}`): enough to know it is genuine. */
+export const invitationDetailsSchema = z
+    .object({
+        churchName: z.string(),
+        /** Who sent it last; null once that Person is gone */
+        inviterName: z.string().nullable(),
+        /** The invitee as the Church registered them */
+        name: z.string(),
+        email: z.email(),
+        /** The e-mail already has a login: accepting needs that login's session */
+        hasLogin: z.boolean(),
+        expiresAt: z.date(),
+    })
+    .meta({ id: "InvitationDetails" });
+
+export type InvitationDetails = z.infer<typeof invitationDetailsSchema>;
+
+/** Same limit as Better Auth's own (`maxPasswordLength`). */
+export const PASSWORD_MAX_LENGTH = 128;
+
+/** Accepting an Invitation: the password of the login it creates (required when the e-mail has no login). */
+export const acceptInvitationSchema = (t: ValidationT) =>
+    z.object({
+        password: z
+            .string()
+            .min(PASSWORD_MIN_LENGTH, t("passwordMin", { min: PASSWORD_MIN_LENGTH }))
+            .max(PASSWORD_MAX_LENGTH, t("passwordMax", { max: PASSWORD_MAX_LENGTH }))
+            .optional(),
+    });
+
+export type AcceptInvitationInput = z.infer<ReturnType<typeof acceptInvitationSchema>>;
+
+/** An accepted Invitation: the session it opened, as Better Auth's sign-in answers, and the Church to land on. */
+export const invitationAcceptanceSchema = z
+    .object({
+        /** The session token (also set as the session cookie for browsers): a native app sends it as its session */
+        token: z.string(),
+        personId: z.string(),
+        user: z.object({ id: z.string(), name: z.string(), email: z.email() }),
+        church: z.object({ id: z.string(), slug: z.string() }),
+    })
+    .meta({ id: "InvitationAcceptance" });
+
+export type InvitationAcceptance = z.infer<typeof invitationAcceptanceSchema>;
 
 /** A Person's standing in the Church: active or not, Church administrator or not (the Privacy and Access tabs). */
 export type PersonStandingInput = Pick<UpdatePersonInput, "active" | "churchAdministrator">;

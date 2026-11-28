@@ -1,0 +1,79 @@
+import { z } from "zod";
+import { acceptInvitationSchema, invitationAcceptanceSchema, invitationDetailsSchema } from "@/features/persons/schemas";
+import { ErrorResponseSchema, registry } from "@/lib/openapi";
+
+// Documentation only: the English translator isn't needed to describe the shape
+const noTranslation = ((key: string) => key) as never;
+const AcceptInvitation = acceptInvitationSchema(noTranslation).meta({ id: "AcceptInvitation" });
+
+const json = <T extends z.ZodType>(description: string, schema: T) => ({ description, content: { "application/json": { schema } } });
+const error = (description: string) => json(description, ErrorResponseSchema);
+const tokenParam = z.object({ token: z.string().meta({ description: "The token at the end of the invitation e-mail's link" }) });
+
+const DOCS = `A Church's administrators invite a Person without a login to Advenia; the e-mail's link
+(\`/invitation/<token>\`) carries a token, and the token alone is the proof: these routes take no API key (\`403
+SESSION_REQUIRED\`) and need no session. Unknown, used, replaced (resent), cancelled or declined tokens are \`404
+INVITATION_NOT_FOUND\`; one past its expiry (7 days) is \`409 INVITATION_EXPIRED\`.`;
+
+const common = {
+    401: error("An API key that isn't valid"),
+    404: error("INVITATION_NOT_FOUND: unknown, used, resent, cancelled or declined"),
+    409: error("INVITATION_EXPIRED: past its expiry"),
+    429: error("Rate limit exceeded"),
+};
+
+registry.registerPath({
+    method: "get",
+    path: "/api/v1/invitations/{token}",
+    tags: ["Invitations"],
+    summary: "Read an Invitation by its link's token",
+    description: `${DOCS}
+
+What the invitation page shows: the Church, who invited, the invitee as the Church registered them, whether their
+e-mail already has a login (which decides how accepting goes) and when the link expires.`,
+    security: [],
+    request: { params: tokenParam },
+    responses: { 200: json("The Invitation", invitationDetailsSchema), ...common },
+});
+
+registry.registerPath({
+    method: "post",
+    path: "/api/v1/invitations/{token}/accept",
+    tags: ["Invitations"],
+    summary: "Accept an Invitation, creating the login",
+    description: `${DOCS}
+
+When the e-mail has no login, \`password\` (8 to 128 characters) creates it from what the Church registered: name,
+e-mail (verified), photo as its avatar and language (the Church's default when none). The Person keeps its id
+(\`person.updated\` is sent to the Church's webhooks) and "as Church administrator" is applied. The answer is a signed-in
+session, as Better Auth's sign-in gives it: its token in the body (a native app sends it as its session) and its cookie
+on the response (a browser). Refused while the Church is inactive (\`409 CHURCH_INACTIVE\`). When the e-mail already has
+a login, that login must accept from its own session (\`403 INVITATION_SIGN_IN_REQUIRED\` otherwise).`,
+    security: [],
+    request: { params: tokenParam, body: { content: { "application/json": { schema: AcceptInvitation } } } },
+    responses: {
+        200: json("Accepted and signed in", invitationAcceptanceSchema),
+        400: error("Invalid body, PASSWORD_REQUIRED, PASSWORD_TOO_SHORT or PASSWORD_TOO_LONG"),
+        403: error("SESSION_REQUIRED: called with an API key; INVITATION_SIGN_IN_REQUIRED: the e-mail already has a login"),
+        ...common,
+        409: error("INVITATION_EXPIRED: past its expiry; CHURCH_INACTIVE: the Church is inactive"),
+    },
+});
+
+registry.registerPath({
+    method: "post",
+    path: "/api/v1/invitations/{token}/decline",
+    tags: ["Invitations"],
+    summary: "Decline an Invitation",
+    description: `${DOCS}
+
+The Invitation is marked declined: its link stops working and the Church's administrators see it as declined (they may
+resend it). Allowed even while the Church is inactive.`,
+    security: [],
+    request: { params: tokenParam },
+    responses: {
+        204: { description: "Declined" },
+        403: error("SESSION_REQUIRED: called with an API key"),
+        ...common,
+    },
+});

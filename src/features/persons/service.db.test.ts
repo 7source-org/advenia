@@ -20,6 +20,7 @@ import {
     actorFor,
     apiKeyActorFor,
     createChurchRow,
+    deactivateChurchRow,
     deactivateLink,
     instanceAdministrator,
     linkLogin,
@@ -32,9 +33,12 @@ import {
     countPersons,
     effectiveIdentities,
     effectiveIdentity,
+    acceptInvitation,
+    getInvitationByToken,
     getMyPerson,
     getPerson,
     cancelInvitation,
+    declineInvitation,
     getPersonPhoto,
     listPersons,
     pageOfPersonsWithLogin,
@@ -1408,5 +1412,192 @@ describe("Invitations", () => {
         const { data } = await listPersons(context, listPersonsQuery.parse({ filter: "invitation" }));
         expect(data.map(({ id }) => id)).toEqual([davi.id]);
         expect(await countPersons(context, personCountsQuery.parse({}))).toMatchObject({ active: 3, invitation: 1 });
+    });
+});
+
+// Accepting or declining an Invitation: the invitee holds only the link's token.
+
+describe("an Invitation's link", () => {
+    /** A Church with an administrator and Davi, a Person without a login, invited: the token from the e-mail's link. */
+    async function invited(input: Partial<RegisterPersonInput> = {}, asChurchAdministrator = false) {
+        const setup = await churchWithAdministrator({ name: "IASD Central", defaultLanguage: "pt-BR" });
+        const davi = await register(setup.context, { name: "Davi Lima", email: "davi@example.com", ...input });
+        await sendInvitation(setup.context, davi.id, { asChurchAdministrator });
+        const emails = await queuedJobs("email.send");
+        const url = emails.at(-1)!.props.url as string;
+        return { ...setup, davi, token: url.slice(url.lastIndexOf("/") + 1) };
+    }
+
+    it("names the Church, the inviter, the invitee and the expiry, saying whether the e-mail has a login", async () => {
+        const { davi, token } = await invited();
+
+        expect(await getInvitationByToken(token)).toEqual({
+            churchName: "IASD Central",
+            inviterName: "Ana Admin",
+            name: "Davi Lima",
+            email: "davi@example.com",
+            hasLogin: false,
+            expiresAt: (await db.invitation.findUniqueOrThrow({ where: { personId: davi.id } })).expiresAt,
+        });
+
+        await regularLogin({ name: "Davi's own", email: "davi@example.com" });
+        expect(await getInvitationByToken(token)).toMatchObject({ hasLogin: true });
+    });
+
+    it("is not found when unknown, resent, cancelled or declined, and expired past its expiry", async () => {
+        const { context, davi, token } = await invited();
+        await failure(getInvitationByToken("unknown-token"), 404, "INVITATION_NOT_FOUND");
+
+        await db.invitation.update({ where: { personId: davi.id }, data: { expiresAt: new Date(Date.now() - 1000) } });
+        await failure(getInvitationByToken(token), 409, "INVITATION_EXPIRED");
+
+        // Resent: the old link dies, the new one works until cancelled
+        await sendInvitation(context, davi.id, {});
+        await failure(getInvitationByToken(token), 404, "INVITATION_NOT_FOUND");
+        const url = (await queuedJobs("email.send")).at(-1)!.props.url as string;
+        const resent = url.slice(url.lastIndexOf("/") + 1);
+        expect(await getInvitationByToken(resent)).toMatchObject({ name: "Davi Lima" });
+        await cancelInvitation(context, davi.id);
+        await failure(getInvitationByToken(resent), 404, "INVITATION_NOT_FOUND");
+    });
+
+    it("accepted with a password, makes the login from what the Church registered, keeping the Person's id", async () => {
+        const { church, context, davi, token } = await invited({ phone: "+5511988887777", birthDate: "1990-05-17" });
+
+        const accepted = await acceptInvitation(null, token, { password: "a-long-password" });
+
+        const login = await db.user.findUniqueOrThrow({ where: { email: "davi@example.com" } });
+        expect(accepted).toEqual({
+            token: expect.any(String),
+            personId: davi.id,
+            user: { id: login.id, name: "Davi Lima", email: "davi@example.com" },
+            church: { id: church.id, slug: church.slug },
+        });
+        // The Church's language when the Person had none; verified: the link reached the address
+        expect(login).toMatchObject({ name: "Davi Lima", locale: "pt-BR", emailVerified: true, role: "user", image: null });
+        // The session opened is the new login's
+        const session = await db.session.findFirstOrThrow({ where: { token: accepted.token } });
+        expect(session.userId).toBe(login.id);
+        // The identity moved to the login: the Person's columns are cleared, phone and birth date stay
+        expect(await db.person.findUniqueOrThrow({ where: { id: davi.id } })).toMatchObject({
+            userId: login.id,
+            name: null,
+            email: null,
+            photoKey: null,
+            language: null,
+            phone: "+5511988887777",
+            birthDate: new Date("1990-05-17"),
+        });
+        expect(await personIdOfLogin(login.id)).toBe(davi.id);
+        expect(await getPerson(context, davi.id)).toMatchObject({
+            hasLogin: true,
+            name: "Davi Lima",
+            invitation: null,
+            churchAdministrator: false,
+        });
+        // The link is used once
+        expect(await db.invitation.count()).toBe(0);
+        await failure(acceptInvitation(null, token, { password: "a-long-password" }), 404, "INVITATION_NOT_FOUND");
+        // And the new password signs in
+        await expect(auth.api.signInEmail({ body: { email: "davi@example.com", password: "a-long-password" } })).resolves.toBeTruthy();
+    });
+
+    it("keeps the Person's own language and moves its photo to the login's avatar", async () => {
+        const setup = await churchWithAdministrator();
+        const upload = await uploaded(setup.admin.actor, PNG);
+        const davi = await register(setup.context, { email: "davi@example.com", language: "es-419", photoUploadId: upload.id });
+        const { photoKey } = await db.person.findUniqueOrThrow({ where: { id: davi.id } });
+        await sendInvitation(setup.context, davi.id, {});
+        const url = (await queuedJobs("email.send"))[0]!.props.url as string;
+
+        const { user } = await acceptInvitation(null, url.slice(url.lastIndexOf("/") + 1), { password: "a-long-password" });
+
+        const login = await db.user.findUniqueOrThrow({ where: { id: user.id } });
+        expect(login.locale).toBe("es-419");
+        expect(login.image).toMatch(new RegExp(`^/api/v1/users/${user.id}/avatar\\?v=`));
+        expect(storedFiles.get(`avatars/${user.id}`)).toEqual({ body: PNG, contentType: "image/png" });
+        expect(storedFiles.has(photoKey!)).toBe(false);
+        expect(await bytesOf(await getPersonPhoto(setup.context, davi.id))).toEqual(PNG);
+        expect((await getPerson(setup.context, davi.id)).photo).toMatch(/\/photo\?v=/);
+    });
+
+    it("applies the Church administrator role it was sent with", async () => {
+        const { context, davi, token } = await invited({}, true);
+
+        await acceptInvitation(null, token, { password: "a-long-password" });
+
+        expect(await getPerson(context, davi.id)).toMatchObject({ hasLogin: true, churchAdministrator: true });
+    });
+
+    it("is audited, and tells the Church's webhooks the Person was updated", async () => {
+        const { context, davi, token } = await invited({}, true);
+        const endpoint = await createWebhookEndpoint(context, {
+            url: "https://hooks.example.com/advenia",
+            description: null,
+            events: ["person.updated", "church.administrator_added"],
+        });
+
+        const { user } = await acceptInvitation(null, token, { password: "a-long-password" });
+
+        const { data: entries } = await listChurchAuditLogs(
+            context,
+            listAuditLogsQuery.parse({ entityId: davi.id, sort: "createdAt:asc" }),
+        );
+        expect(entries.map(({ action, user: by, metadata }) => ({ action, userId: by?.id, metadata })).slice(-2)).toEqual([
+            { action: "person.login-link", userId: user.id, metadata: null },
+            { action: "church.administrator-add", userId: user.id, metadata: null },
+        ]);
+        const { data: deliveries } = await listWebhookDeliveries(
+            context,
+            endpoint.id,
+            listWebhookDeliveriesQuery.parse({ sort: "createdAt:asc" }),
+        );
+        expect(deliveries.map(({ eventType }) => eventType).sort()).toEqual(["church.administrator_added", "person.updated"]);
+        expect((deliveries[0]!.payload as { data: { id: string; hasLogin: boolean } }).data).toMatchObject({ id: davi.id, hasLogin: true });
+    });
+
+    it("needs a password of 8 characters or more when the e-mail has no login", async () => {
+        const { token } = await invited();
+
+        await failure(acceptInvitation(null, token, {}), 400, "PASSWORD_REQUIRED");
+        await failure(acceptInvitation(null, token, { password: "short" }), 400, "PASSWORD_TOO_SHORT");
+        expect(await db.user.count({ where: { email: "davi@example.com" } })).toBe(0);
+    });
+
+    it("is refused while the Church is inactive, past its expiry and with an API key", async () => {
+        const { admin, church, davi, token } = await invited();
+        await failure(acceptInvitation(apiKeyActorFor(admin.login), token, { password: "a-long-password" }), 403, "SESSION_REQUIRED");
+
+        await deactivateChurchRow(church);
+        await failure(acceptInvitation(null, token, { password: "a-long-password" }), 409, "CHURCH_INACTIVE");
+
+        await db.church.update({ where: { id: church.id }, data: { active: true } });
+        await db.invitation.update({ where: { personId: davi.id }, data: { expiresAt: new Date(Date.now() - 1000) } });
+        await failure(acceptInvitation(null, token, { password: "a-long-password" }), 409, "INVITATION_EXPIRED");
+        expect(await db.user.count({ where: { email: "davi@example.com" } })).toBe(0);
+    });
+
+    it("declined, shows as declined to the administrators, is audited and its link is dead", async () => {
+        const { context, davi, token } = await invited();
+
+        await declineInvitation(null, token);
+
+        expect((await getPerson(context, davi.id)).invitation).toMatchObject({ state: "declined" });
+        expect(await getPerson(context, davi.id)).toMatchObject({ hasLogin: false });
+        const { data } = await listChurchAuditLogs(context, listAuditLogsQuery.parse({ entityId: davi.id, sort: "createdAt:asc" }));
+        expect(data.at(-1)).toMatchObject({ action: "person.invite-decline", user: null });
+        await failure(getInvitationByToken(token), 404, "INVITATION_NOT_FOUND");
+        await failure(declineInvitation(null, token), 404, "INVITATION_NOT_FOUND");
+        await failure(acceptInvitation(null, token, { password: "a-long-password" }), 404, "INVITATION_NOT_FOUND");
+    });
+
+    it("is declined even while the Church is inactive, but never with an API key", async () => {
+        const { admin, church, davi, token } = await invited();
+        await failure(declineInvitation(apiKeyActorFor(admin.login), token), 403, "SESSION_REQUIRED");
+
+        await deactivateChurchRow(church);
+        await declineInvitation(null, token);
+
+        expect(await db.invitation.findUniqueOrThrow({ where: { personId: davi.id } })).toMatchObject({ declinedAt: expect.any(Date) });
     });
 });

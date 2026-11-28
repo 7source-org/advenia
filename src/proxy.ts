@@ -6,7 +6,7 @@ import { REQUEST_ID_HEADER, REQUEST_PATH_HEADER } from "@/lib/request-id";
 import { contentSecurityPolicy } from "@/lib/security/csp";
 
 // Pages reachable without signing in. APIs are not handled here: each route validates the session (apiHandler).
-const PUBLIC_PAGES = ["/sign-in", "/sign-up", "/forgot-password", "/reset-password", "/two-factor"];
+const PUBLIC_PAGES = ["/sign-in", "/sign-up", "/forgot-password", "/reset-password", "/two-factor", "/invitation"];
 const API_DOCS_PATHS = ["/api/docs", "/api-docs"];
 
 const matches = (pathname: string, paths: string[]) => paths.some((p) => pathname === p || pathname.startsWith(`${p}/`));

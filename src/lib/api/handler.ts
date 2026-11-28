@@ -2,7 +2,7 @@ import { z } from "zod";
 import { corsHeaders } from "@/lib/api/cors";
 import { ApiError, toErrorResponse } from "@/lib/api/errors";
 import { claimIdempotencyKey, completeIdempotencyKey } from "@/lib/api/idempotency";
-import { type Actor, getRequestActor } from "@/lib/auth";
+import { API_KEY_HEADER, type Actor, getRequestActor } from "@/lib/auth";
 import { getLogger } from "@/lib/logger";
 import { metrics } from "@/lib/metrics";
 import { DEFAULT_RATE_LIMIT, type RateLimitOptions, consumeRateLimit, getClientIp } from "@/lib/rate-limit";
@@ -106,4 +106,13 @@ export function apiHandler<Params = Record<string, string>, RequireAuth extends 
 /** Query string of the request as a plain object, ready for `schema.parse()`. */
 export function searchParams(request: Request) {
     return Object.fromEntries(new URL(request.url).searchParams);
+}
+
+/**
+ * The caller of a public route (`auth: false`), if any. An API key that isn't valid makes no anonymous caller: 401, as
+ * on any other route, rather than acting as if no key were sent.
+ */
+export function publicCaller(request: Request, actor: Actor | null): Actor | null {
+    if (!actor && request.headers.has(API_KEY_HEADER)) throw ApiError.unauthorized("Invalid or revoked API key");
+    return actor;
 }

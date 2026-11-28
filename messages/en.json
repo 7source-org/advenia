@@ -12,6 +12,7 @@
         "passwordRequired": "Enter your password",
         "nameRequired": "Enter your name",
         "passwordMin": "Password must be at least {min} characters",
+        "passwordMax": "Password must be at most {max} characters",
         "passwordsMismatch": "Passwords do not match",
         "required": "This field is required",
         "maxLength": "Use at most {max} characters",
@@ -99,7 +100,13 @@
             "PERSON_WITHOUT_LOGIN": "Only a person with a login can have this role",
             "EMAIL_REQUIRED": "Register an e-mail for this person first, then invite them",
             "INVITATION_NOT_FOUND": "This invitation no longer exists: it was used or cancelled",
-            "INVALID_JSON": "The request body isn't valid JSON"
+            "INVALID_JSON": "The request body isn't valid JSON",
+            "INVITATION_EXPIRED": "This invitation has expired: ask the Church for a new one",
+            "CHURCH_INACTIVE": "This Church is inactive: it can't be joined now",
+            "PASSWORD_REQUIRED": "Choose a password",
+            "PASSWORD_TOO_SHORT": "The password is too short",
+            "PASSWORD_TOO_LONG": "The password is too long",
+            "INVITATION_SIGN_IN_REQUIRED": "This e-mail already has a login: sign in with it to accept"
         }
     },
     "SignIn": {
@@ -387,6 +394,31 @@
         "success": "Password saved. Sign in with your new password.",
         "invalidLink": "This link is invalid or has expired.",
         "requestNew": "Request a new link"
+    },
+    "Invitation": {
+        "metaTitle": "Invitation",
+        "title": "Join {church} on Advenia",
+        "invitedBy": "{inviter} invited you to {church}.",
+        "invitedByChurch": "{church} invited you.",
+        "expires": "The invitation expires on {date}.",
+        "name": "Name",
+        "email": "E-mail",
+        "password": "Choose a password",
+        "confirmPassword": "Confirm password",
+        "passwordHint": "Use at least {min} characters. You sign in with this e-mail and this password.",
+        "accept": "Accept and sign in",
+        "accepting": "Accepting...",
+        "accepted": "Welcome to {church}!",
+        "hasLogin": "{email} already has a login. Sign in with it to accept, or decline the invitation.",
+        "decline": "Decline",
+        "declineTitle": "Decline the invitation to {church}?",
+        "declineDescription": "The link stops working. The Church can invite you again later.",
+        "declinedTitle": "Invitation declined",
+        "declinedDescription": "You declined the invitation. Nothing was tied to you.",
+        "expiredTitle": "This invitation has expired",
+        "expiredDescription": "Ask the Church for a new invitation.",
+        "invalidTitle": "This invitation link isn't valid",
+        "invalidDescription": "It was already used, cancelled or replaced by a newer one. Ask the Church for a new invitation if you need one."
     },
     "Webhooks": {
         "metaTitle": "Webhooks",

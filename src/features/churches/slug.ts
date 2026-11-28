@@ -17,6 +17,7 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
     "audit-log",
     "churches",
     "forgot-password",
+    "invitation",
     "reset-password",
     "settings",
     "sign-in",

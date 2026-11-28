@@ -18,6 +18,13 @@ export { API_KEY_HEADER };
 
 const bootstrapAdmins = new Set(env.AUTH_ADMIN_EMAILS);
 
+/**
+ * The global role of a new login: `AUTH_ADMIN_EMAILS` become admins (bootstraps the first admin of a new installation).
+ * Paths that create logins without Better Auth's hooks (accepting an Invitation) apply it too.
+ */
+export const initialRole = (email: string, requested?: string | null) =>
+    bootstrapAdmins.has(email.toLowerCase()) ? "admin" : (requested ?? "user");
+
 export const auth = betterAuth({
     appName: env.NEXT_PUBLIC_APP_NAME,
     baseURL: env.BETTER_AUTH_URL,
@@ -81,9 +88,8 @@ export const auth = betterAuth({
     databaseHooks: {
         user: {
             create: {
-                // AUTH_ADMIN_EMAILS become admins on sign-up — bootstraps the first admin of a new installation
                 before: async (user) => ({
-                    data: { ...user, role: bootstrapAdmins.has(user.email.toLowerCase()) ? "admin" : (user.role ?? "user") },
+                    data: { ...user, role: initialRole(user.email, typeof user.role === "string" ? user.role : null) },
                 }),
                 after: async (user) => {
                     // Every login has exactly one Person (ADR 0005), whichever path created it. Imported lazily: the
