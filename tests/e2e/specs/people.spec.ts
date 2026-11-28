@@ -513,7 +513,7 @@ test.describe("Invitations (UI)", () => {
         expect(first.link).toMatch(/\/invitation\/[\w-]+$/);
 
         const person = page.getByRole("dialog", { name, exact: true });
-        await expect(person.getByText("Invited", { exact: true })).toBeVisible();
+        await expect(person.getByText("Invitation pending", { exact: true })).toBeVisible();
         await person.getByRole("tab", { name: "Access" }).click();
         await expect(person).toContainText("Pending");
         await expect(person).toContainText("Expires");
@@ -535,7 +535,7 @@ test.describe("Invitations (UI)", () => {
         await person.getByRole("button", { name: "Close" }).click();
         const filters = page.getByRole("navigation", { name: "Filter people" });
         await filters.getByRole("link", { name: "Login invitation 1" }).click();
-        await expect(page.getByRole("row", { name: new RegExp(name) })).toContainText("Invited");
+        await expect(page.getByRole("row", { name: new RegExp(name) })).toContainText("Invitation pending");
 
         // Changing the e-mail warns before saving, and cancels the Invitation
         await page

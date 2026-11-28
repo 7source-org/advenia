@@ -726,7 +726,7 @@
         "administratorAdded": "{name} agora é administrador(a) da Igreja",
         "administratorRemoved": "{name} não é mais administrador(a) da Igreja",
         "inactiveNoRole": "Reative esta pessoa para dar a ela um papel.",
-        "badgeInvitationPending": "Convidado",
+        "badgeInvitationPending": "Convite pendente",
         "badgeInvitationExpired": "Convite expirado",
         "badgeInvitationDeclined": "Convite recusado",
         "noLogin": "Esta pessoa não entra no Advenia.",
