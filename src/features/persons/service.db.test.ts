@@ -30,6 +30,7 @@ import {
     pageOfPersonsWithLogin,
     personIdOfLogin,
     registerPerson,
+    updatePerson,
 } from "./service";
 
 /** Logins that have no Person: the rule "every login has exactly one Person" (ADR 0005) says there are none. */
@@ -520,5 +521,229 @@ describe("getPerson", () => {
             hasLogin: true,
             churchAdministrator: false,
         });
+    });
+});
+
+// Editing a Person: every field of a Person without a login, only the Link fields of a login's Person.
+
+describe("updatePerson", () => {
+    it("edits every field of a Person without a login, with the registration's rules", async () => {
+        const { context } = await churchWithAdministrator();
+        const davi = await register(context, { email: "davi@example.com" });
+
+        const edited = await updatePerson(context, davi.id, {
+            name: " Davi Lima Souza ",
+            phone: "(11) 97777-6666",
+            email: "DAVI.SOUZA@example.com",
+            birthDate: "1990-05-17",
+            language: "en",
+            guest: true,
+            guestFrom: " IASD Vila Mariana ",
+            churchOffice: "Deacon",
+            notes: "Prefers WhatsApp",
+        });
+
+        expect(edited).toMatchObject({
+            id: davi.id,
+            name: "Davi Lima Souza",
+            phone: "+5511977776666",
+            email: "davi.souza@example.com",
+            birthDate: "1990-05-17",
+            language: "en",
+            guest: true,
+            guestFrom: "IASD Vila Mariana",
+            churchOffice: "Deacon",
+            notes: "Prefers WhatsApp",
+        });
+        expect(await getPerson(context, davi.id)).toEqual(edited);
+    });
+
+    it("changes only the fields sent, and null clears one", async () => {
+        const { context } = await churchWithAdministrator();
+        const davi = await register(context, { email: "davi@example.com", churchOffice: "Deacon", birthDate: "1990-05-17" });
+
+        const edited = await updatePerson(context, davi.id, { phone: null, churchOffice: null, birthDate: null });
+
+        expect(edited).toMatchObject({ name: "Davi Lima", phone: null, email: "davi@example.com", churchOffice: null, birthDate: null });
+    });
+
+    it("keeps at least one contact, and refuses what registration refuses", async () => {
+        const { context } = await churchWithAdministrator();
+        const davi = await register(context, { email: "davi@example.com" });
+
+        await failure(updatePerson(context, davi.id, { phone: null, email: null }), 400, "CONTACT_REQUIRED");
+        await failure(updatePerson(context, davi.id, { phone: "123" }), 400, "PHONE_INVALID");
+        await failure(updatePerson(context, davi.id, { name: "  " }), 400, "PERSON_NAME_REQUIRED");
+        await failure(updatePerson(context, davi.id, { birthDate: "2999-01-01" }), 400, "BIRTH_DATE_INVALID");
+        expect(await getPerson(context, davi.id)).toEqual(davi);
+    });
+
+    it("keeps the e-mail unique in the Church, the Person's own excepted", async () => {
+        const { church, context } = await churchWithAdministrator();
+        await personWithoutLogin(church, { name: "Grace Hopper", email: "grace@example.com" });
+        const davi = await register(context, { email: "davi@example.com" });
+
+        const error = await failure(updatePerson(context, davi.id, { email: "Grace@example.com" }), 409, "EMAIL_TAKEN");
+        expect(error.details).toMatchObject({ name: "Grace Hopper", inactive: false });
+        // Its own e-mail, sent again, is no conflict
+        expect(await updatePerson(context, davi.id, { email: "DAVI@example.com", name: "Davi" })).toMatchObject({ name: "Davi" });
+    });
+
+    it("warns of a new phone already used in the Church, and saves when confirmed", async () => {
+        const { church, context } = await churchWithAdministrator();
+        await personWithoutLogin(church, { name: "Marta Lima", phone: "+5511977776666" });
+        const davi = await register(context);
+
+        const error = await failure(updatePerson(context, davi.id, { phone: "11 97777-6666" }), 409, "POSSIBLE_DUPLICATE");
+        expect(error.details).toEqual({ names: ["Marta Lima"] });
+        expect(await updatePerson(context, davi.id, { phone: "11 97777-6666", confirmDuplicate: true })).toMatchObject({
+            phone: "+5511977776666",
+        });
+        // Their own phone kept: no warning
+        expect(await updatePerson(context, davi.id, { phone: "+5511977776666", churchOffice: "Deacon" })).toMatchObject({
+            churchOffice: "Deacon",
+        });
+    });
+
+    it("clears where a Guest comes from when the mark is turned off", async () => {
+        const { context } = await churchWithAdministrator();
+        const guest = await register(context, { guest: true, guestFrom: "IASD Vila Mariana" });
+
+        expect(await updatePerson(context, guest.id, { churchOffice: "Singer" })).toMatchObject({ guestFrom: "IASD Vila Mariana" });
+        expect(await updatePerson(context, guest.id, { guest: false })).toMatchObject({ guest: false, guestFrom: null });
+        expect(await updatePerson(context, guest.id, { guestFrom: "Somewhere" })).toMatchObject({ guest: false, guestFrom: null });
+    });
+
+    describe("a Person with a login", () => {
+        async function withLogin() {
+            const setup = await churchWithAdministrator();
+            const bruno = await regularLogin({ name: "Bruno Lima", email: "bruno@example.com" });
+            await linkLogin(bruno.login, setup.church);
+            return { ...setup, personId: bruno.login.personId };
+        }
+
+        it("edits only church office, notes and the Guest mark", async () => {
+            const { context, personId } = await withLogin();
+
+            const edited = await updatePerson(context, personId, {
+                churchOffice: "Elder",
+                notes: "Leads the choir",
+                guest: true,
+                guestFrom: "IASD Centro",
+            });
+
+            expect(edited).toMatchObject({
+                name: "Bruno Lima",
+                email: "bruno@example.com",
+                hasLogin: true,
+                churchOffice: "Elder",
+                notes: "Leads the choir",
+                guest: true,
+                guestFrom: "IASD Centro",
+            });
+        });
+
+        it("refuses the identity fields: name and contacts are the person's own", async () => {
+            const { context, personId } = await withLogin();
+
+            for (const input of [
+                { name: "Bruno" },
+                { email: "b@example.com" },
+                { phone: "+5511977776666" },
+                { phone: null },
+                { birthDate: "1990-05-17" },
+                { language: "en" as const },
+            ]) {
+                await failure(updatePerson(context, personId, { churchOffice: "Elder", ...input }), 409, "PERSON_HAS_LOGIN");
+            }
+            expect((await getPerson(context, personId)).churchOffice).toBeNull();
+        });
+    });
+
+    describe("concurrency", () => {
+        it("refuses a stale version of the Person or of its Link in this Church", async () => {
+            const { context } = await churchWithAdministrator();
+            const davi = await register(context);
+
+            const edited = await updatePerson(context, davi.id, { churchOffice: "Deacon" }, davi.updatedAt);
+            expect(edited.updatedAt.getTime()).toBeGreaterThan(davi.updatedAt.getTime());
+            // A Link change makes the old version stale…
+            await failure(updatePerson(context, davi.id, { name: "Davi L." }, davi.updatedAt), 412, "STALE_RESOURCE");
+            // …and so does an identity change
+            const renamed = await updatePerson(context, davi.id, { name: "Davi L." }, edited.updatedAt);
+            await failure(updatePerson(context, davi.id, { churchOffice: "Elder" }, edited.updatedAt), 412, "STALE_RESOURCE");
+            expect(await updatePerson(context, davi.id, { churchOffice: "Elder" }, renamed.updatedAt)).toMatchObject({
+                churchOffice: "Elder",
+            });
+        });
+
+        it("lets only one of two simultaneous edits of the same version win", async () => {
+            const { context } = await churchWithAdministrator();
+            const davi = await register(context);
+
+            const results = await Promise.allSettled([
+                updatePerson(context, davi.id, { churchOffice: "Deacon" }, davi.updatedAt),
+                updatePerson(context, davi.id, { name: "Davi L." }, davi.updatedAt),
+            ]);
+            expect(results.filter(({ status }) => status === "fulfilled")).toHaveLength(1);
+            expect(results.find(({ status }) => status === "rejected")).toMatchObject({ reason: { code: "STALE_RESOURCE" } });
+        });
+    });
+
+    it("is for the Church's administrators only, and for the Church's own people", async () => {
+        const { church, context } = await churchWithAdministrator();
+        const davi = await register(context);
+        const plainLink = await regularLogin();
+        await linkLogin(plainLink.login, church);
+        const instance = await instanceAdministrator();
+        const { person: elsewhere } = await personWithoutLogin(await createChurchRow());
+
+        for (const actor of [plainLink.actor, instance.actor]) {
+            await failure(
+                updatePerson(await resolveChurchContext(actor, { id: church.id }), davi.id, { churchOffice: "Elder" }),
+                403,
+                "FORBIDDEN",
+            );
+        }
+        await failure(updatePerson(context, elsewhere.id, { churchOffice: "Elder" }), 404, "PERSON_NOT_FOUND");
+        expect((await getPerson(context, davi.id)).churchOffice).toBeNull();
+    });
+
+    it("is audited with the changed field names, never their values", async () => {
+        const { context, admin } = await churchWithAdministrator();
+        const davi = await register(context, { email: "davi@example.com", guest: true, guestFrom: "IASD Centro" });
+
+        await updatePerson(context, davi.id, { name: "Davi Souza", email: "davi@example.com", guest: false, notes: "Secret note" });
+
+        const { data } = await listChurchAuditLogs(context, listAuditLogsQuery.parse({ entityId: davi.id, action: "person.update" }));
+        expect(data.map(({ action, user, metadata }) => ({ action, userId: user?.id, metadata }))).toEqual([
+            { action: "person.update", userId: admin.login.id, metadata: { fields: ["name", "guest", "guestFrom", "notes"] } },
+        ]);
+        expect(JSON.stringify(data)).not.toMatch(/Davi|davi@|Secret|IASD/);
+    });
+
+    it("tells the Church's webhooks, without notes, and changes nothing when nothing changed", async () => {
+        const { context } = await churchWithAdministrator();
+        const endpoint = await createWebhookEndpoint(context, {
+            url: "https://hooks.example.com/advenia",
+            description: null,
+            events: ["person.updated"],
+        });
+        const davi = await register(context);
+
+        const edited = await updatePerson(context, davi.id, { churchOffice: "Deacon", notes: "Secret note" });
+        const unchanged = await updatePerson(context, davi.id, { churchOffice: "Deacon" }, edited.updatedAt);
+
+        expect(unchanged.updatedAt).toEqual(edited.updatedAt);
+        const { data: deliveries } = await listWebhookDeliveries(context, endpoint.id, listWebhookDeliveriesQuery.parse({}));
+        const { notes: _notes, ...withoutNotes } = edited;
+        expect(deliveries.map(({ eventType, payload }) => ({ eventType, data: (payload as { data: unknown }).data }))).toEqual([
+            {
+                eventType: "person.updated",
+                data: { ...withoutNotes, createdAt: edited.createdAt.toISOString(), updatedAt: edited.updatedAt.toISOString() },
+            },
+        ]);
+        const [delivery] = await db.webhookDelivery.findMany({ where: { endpointId: endpoint.id }, select: { personId: true } });
+        expect(delivery?.personId).toBe(davi.id);
     });
 });

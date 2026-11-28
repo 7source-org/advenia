@@ -4,12 +4,14 @@ import { newUserContext } from "../setup/users";
 
 const signedOut = { storageState: { cookies: [], origins: [] } };
 
-/** A Kenyan Church run by a new login, with one more login linked to it as a plain member. */
+/** A Kenyan Church run by a new login, with one more login linked to it as a plain member (with its Person's id). */
 async function churchWithMember(request: APIRequestContext, browser: Browser, baseURL: string) {
     const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL);
-    const member = await newUserContext(browser, baseURL);
-    const linked = await administrator.context.request.post(`/api/v1/churches/${church.id}/users`, { data: { email: member.user.email } });
+    const login = await newUserContext(browser, baseURL, {}, `Member ${unique()}`);
+    const linked = await administrator.context.request.post(`/api/v1/churches/${church.id}/users`, { data: { email: login.user.email } });
     expect(linked.status()).toBe(201);
+    const { personId } = await (await login.context.request.get("/api/v1/me")).json();
+    const member = { ...login, user: { ...login.user, personId: personId as string } };
     return { church, administrator, member };
 }
 
@@ -92,6 +94,67 @@ test.describe("People (UI)", () => {
         await other.goto(url);
         await expect(other.getByRole("dialog", { name: `Davi ${id}` })).toContainText("0712 345678");
         await administrator.context.close();
+    });
+
+    test("a Church administrator edits a Person, a login's Person only in what the Church keeps", async ({ request, browser, baseURL }) => {
+        const { church, administrator, member } = await churchWithMember(request, browser, baseURL!);
+        const id = unique();
+        const davi = await (
+            await administrator.context.request.post(`/api/v1/churches/${church.id}/persons`, {
+                data: { name: `Davi ${id}`, phone: "+254712345678", guest: true, guestFrom: "Kisumu" },
+            })
+        ).json();
+        const page = await administrator.context.newPage();
+
+        // Every field of a Person without a login, from the registration's form, filled
+        await page.goto(`/${church.slug}/people?person=${davi.id}&tab=data`);
+        let person = page.getByRole("dialog", { name: `Davi ${id}` });
+        await person.getByRole("button", { name: "Edit" }).click();
+        let edit = page.getByRole("dialog", { name: `Edit Davi ${id}` });
+        await expect(edit.getByLabel("Phone (WhatsApp)")).toHaveValue("0712 345678");
+        await edit.getByLabel("Full name").fill(`Davi Souza ${id}`);
+        await edit.getByLabel("Phone (WhatsApp)").fill("");
+        await edit.getByRole("button", { name: "Save", exact: true }).click();
+        await expect(edit.getByText("Enter a phone or an e-mail, so the Church can reach them")).toBeVisible();
+        await edit.getByLabel("E-mail").fill(`davi-${id}@example.com`);
+        // Turning the Guest mark off clears where from
+        await edit.getByText("Guest from another church or place").click();
+        await edit.getByRole("button", { name: "Save", exact: true }).click();
+        await expect(page.getByText(`Davi Souza ${id} was saved`)).toBeVisible();
+        person = page.getByRole("dialog", { name: `Davi Souza ${id}`, exact: true });
+        await expect(person).toContainText(`davi-${id}@example.com`);
+        await expect(person).not.toContainText("Kisumu");
+
+        // Someone else's change in the meantime is reported, not overwritten
+        const other = await administrator.context.newPage();
+        await other.goto(page.url());
+        await person.getByRole("button", { name: "Edit" }).click();
+        edit = page.getByRole("dialog", { name: `Edit Davi Souza ${id}` });
+        await other
+            .getByRole("dialog", { name: `Davi Souza ${id}`, exact: true })
+            .getByRole("button", { name: "Edit" })
+            .click();
+        const otherEdit = other.getByRole("dialog", { name: `Edit Davi Souza ${id}` });
+        await otherEdit.getByLabel("Church office (optional)").fill("Deacon");
+        await otherEdit.getByRole("button", { name: "Save", exact: true }).click();
+        await expect(other.getByText(`Davi Souza ${id} was saved`)).toBeVisible();
+        await edit.getByLabel("Church office (optional)").fill("Elder");
+        await edit.getByRole("button", { name: "Save", exact: true }).click();
+        await expect(edit.getByRole("alert")).toContainText(`Someone else changed Davi Souza ${id} while you were editing`);
+        await edit.getByRole("button", { name: "Reload" }).click();
+        await expect(page.getByRole("dialog", { name: `Davi Souza ${id}`, exact: true })).toContainText("Deacon");
+
+        // A login's Person: name and contacts are their own
+        await page.goto(`/${church.slug}/people?person=${member.user.personId}&tab=data`);
+        await page.getByRole("dialog", { name: member.user.name, exact: true }).getByRole("button", { name: "Edit" }).click();
+        edit = page.getByRole("dialog", { name: `Edit ${member.user.name}` });
+        await expect(edit).toContainText("Name and contacts are the person's own");
+        await expect(edit.getByLabel("Full name")).toHaveCount(0);
+        await expect(edit.getByLabel("E-mail")).toHaveCount(0);
+        await edit.getByLabel("Church office (optional)").fill("Treasurer");
+        await edit.getByRole("button", { name: "Save", exact: true }).click();
+        await expect(page.getByRole("dialog", { name: member.user.name, exact: true })).toContainText("Treasurer");
+        await Promise.all([administrator.context.close(), member.context.close()]);
     });
 
     test("the Instance administrator reads the Church's people without notes nor registering", async ({
@@ -193,6 +256,52 @@ test.describe("People API", () => {
         expect(missing.status()).toBe(404);
         expect((await missing.json()).error.code).toBe("PERSON_NOT_FOUND");
         await Promise.all([api.dispose(), administrator.context.close()]);
+    });
+
+    test("edits a Person with If-Match, only the Link fields of a login's Person", async ({ request, browser, baseURL }) => {
+        const { church, administrator, member } = await churchWithMember(request, browser, baseURL!);
+        const api = administrator.context.request;
+        const base = `/api/v1/churches/${church.id}/persons`;
+        const id = unique();
+        const created = await api.post(base, { data: { name: `Davi ${id}`, phone: "+254712345678", guest: true, guestFrom: "Kisumu" } });
+        const etag = created.headers().etag!;
+        const davi = await created.json();
+
+        const edited = await api.patch(`${base}/${davi.id}`, {
+            headers: { "If-Match": etag },
+            data: { name: `Davi Souza ${id}`, email: `DAVI-${id}@example.com`, guest: false, churchOffice: "Deacon" },
+        });
+        expect(edited.status()).toBe(200);
+        expect(edited.headers().etag).not.toBe(etag);
+        expect(await edited.json()).toMatchObject({
+            name: `Davi Souza ${id}`,
+            phone: "+254712345678",
+            email: `davi-${id}@example.com`,
+            guest: false,
+            guestFrom: null,
+            churchOffice: "Deacon",
+        });
+
+        const stale = await api.patch(`${base}/${davi.id}`, { headers: { "If-Match": etag }, data: { churchOffice: "Elder" } });
+        expect(stale.status()).toBe(412);
+        expect((await stale.json()).error.code).toBe("STALE_RESOURCE");
+        const noContact = await api.patch(`${base}/${davi.id}`, { data: { phone: null, email: null } });
+        expect(noContact.status()).toBe(400);
+        expect((await noContact.json()).error.code).toBe("CONTACT_REQUIRED");
+
+        const own = await api.patch(`${base}/${member.user.personId}`, { data: { name: "Renamed", churchOffice: "Elder" } });
+        expect(own.status()).toBe(409);
+        expect((await own.json()).error.code).toBe("PERSON_HAS_LOGIN");
+        const link = await api.patch(`${base}/${member.user.personId}`, { data: { churchOffice: "Elder", notes: "Leads the choir" } });
+        expect(await link.json()).toMatchObject({ name: member.user.name, churchOffice: "Elder", notes: "Leads the choir" });
+
+        // The Instance administrator reads but doesn't edit; a member is refused; another Church's Person is unknown
+        expect((await request.patch(`${base}/${davi.id}`, { data: { churchOffice: "X" } })).status()).toBe(403);
+        expect((await member.context.request.patch(`${base}/${davi.id}`, { data: { churchOffice: "X" } })).status()).toBe(403);
+        const missing = await api.patch(`${base}/no-such-person`, { data: { churchOffice: "X" } });
+        expect(missing.status()).toBe(404);
+        expect((await missing.json()).error.code).toBe("PERSON_NOT_FOUND");
+        await Promise.all([administrator.context.close(), member.context.close()]);
     });
 
     test("is read-only without notes for the Instance administrator, forbidden to a member and requires credentials", async ({

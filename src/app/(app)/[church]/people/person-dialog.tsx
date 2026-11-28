@@ -9,6 +9,7 @@ import { UserAvatar } from "@/components/user-avatar";
 import { localeNames } from "@/i18n/config";
 import { formatPhone } from "@/lib/phone";
 import { PersonBadges } from "./person-badges";
+import { EditPersonDialog } from "./person-form-dialog";
 import { type PersonTab, type PersonView, peopleHref } from "./person-view";
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
@@ -76,14 +77,19 @@ type PersonDialogProps = {
     /** The Person open (`?person=`); null: closed */
     person: PersonView | null;
     tab: PersonTab;
+    churchId: string;
     country: string;
+    /** Whether the viewer edits the Person (the Church's administrators) */
+    canManage: boolean;
+    /** Whether the viewer writes notes */
+    canWriteNotes: boolean;
 };
 
 /**
  * The Person over the People list, in a centred dialog (the whole screen on a phone) with tabs. The open Person and
  * tab live in the URL, so a link opens them directly; closing goes back to the list as it was.
  */
-export function PersonDialog({ person, tab, country }: PersonDialogProps) {
+export function PersonDialog({ person, tab, churchId, country, canManage, canWriteNotes }: PersonDialogProps) {
     const t = useTranslations("People");
     const router = useRouter();
     const pathname = usePathname();
@@ -105,6 +111,9 @@ export function PersonDialog({ person, tab, country }: PersonDialogProps) {
                                     </DialogDescription>
                                     <PersonBadges person={person} />
                                 </div>
+                                {canManage && (
+                                    <EditPersonDialog churchId={churchId} country={country} canWriteNotes={canWriteNotes} person={person} />
+                                )}
                             </div>
                         </DialogHeader>
                         <Tabs

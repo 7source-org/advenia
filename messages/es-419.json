@@ -93,7 +93,8 @@
             "PHONE_INVALID": "Este teléfono no es válido: revisa el código del país y los dígitos",
             "EMAIL_INVALID": "Ingresa un correo válido",
             "BIRTH_DATE_INVALID": "La fecha de nacimiento no puede estar en el futuro ni ser de hace más de 120 años",
-            "POSSIBLE_DUPLICATE": "Alguien de la Iglesia ya tiene este teléfono"
+            "POSSIBLE_DUPLICATE": "Alguien de la Iglesia ya tiene este teléfono",
+            "PERSON_HAS_LOGIN": "El nombre y los contactos de una persona con login son suyos para cambiar"
         }
     },
     "SignIn": {
@@ -435,7 +436,8 @@
                 "user_deactivated": "se desactivó el acceso de alguien a la iglesia"
             },
             "person": {
-                "created": "se registró a una persona en la Iglesia"
+                "created": "se registró a una persona en la Iglesia",
+                "updated": "los datos de una persona o lo que la Iglesia guarda sobre ella cambiaron"
             },
             "ministry": {
                 "created": "se creó un ministerio",
@@ -663,7 +665,17 @@
         "emailTakenInactive": "{name} (inactivo) ya usa este correo en esta Iglesia: reactívalo en lugar de registrarlo de nuevo.",
         "openPerson": "Abrir {name}",
         "duplicate": "Ya con este teléfono: {names}. ¿Una familia que comparte el WhatsApp?",
-        "registerAnyway": "Registrar de todos modos"
+        "registerAnyway": "Registrar de todos modos",
+        "edit": "Editar",
+        "editTitle": "Editar a {name}",
+        "editDescription": "Un nombre y un teléfono o un correo siguen siendo obligatorios.",
+        "editLoginDescription": "El nombre y los contactos son de la propia persona: los mantiene en Advenia. Aquí editas lo que la Iglesia guarda sobre ella.",
+        "save": "Guardar",
+        "saving": "Guardando...",
+        "saved": "Se guardó a {name}",
+        "saveAnyway": "Guardar de todos modos",
+        "stale": "Alguien más cambió a {name} mientras editabas. Recarga para ver los cambios y vuelve a editar.",
+        "reload": "Recargar"
     },
     "ChurchBanner": {
         "label": "Vista de solo lectura",

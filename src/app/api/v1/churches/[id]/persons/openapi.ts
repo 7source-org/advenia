@@ -1,5 +1,12 @@
 import { z } from "zod";
-import { listPersonsQuery, personCountsQuery, personCountsSchema, personSchema, registerPersonSchema } from "@/features/persons/schemas";
+import {
+    listPersonsQuery,
+    personCountsQuery,
+    personCountsSchema,
+    personSchema,
+    registerPersonSchema,
+    updatePersonSchema,
+} from "@/features/persons/schemas";
 import { paginatedSchema } from "@/lib/api/pagination";
 import { ErrorResponseSchema, authenticated, registry } from "@/lib/openapi";
 
@@ -8,6 +15,7 @@ const PersonCounts = personCountsSchema.meta({ id: "PersonCounts" });
 // Documentation only: the English translator isn't needed to describe the shape
 const noTranslation = ((key: string) => key) as never;
 const RegisterPerson = registerPersonSchema(noTranslation).meta({ id: "RegisterPerson" });
+const UpdatePerson = updatePersonSchema(noTranslation).meta({ id: "UpdatePerson" });
 
 const json = <T extends z.ZodType>(description: string, schema: T) => ({ description, content: { "application/json": { schema } } });
 const error = (description: string) => json(description, ErrorResponseSchema);
@@ -110,5 +118,39 @@ registry.registerPath({
         ...common,
         403: error(readers),
         404: notFound("or PERSON_NOT_FOUND: the Person has no Link in this Church"),
+    },
+});
+
+registry.registerPath({
+    method: "patch",
+    path: `${base}/{personId}`,
+    tags: ["People"],
+    summary: "Edit a Person of the Church",
+    description: `The Church's administrators edit a Person: only the fields sent change, and \`null\` clears one. Send the
+\`ETag\` of \`GET\` in \`If-Match\`: it is the version of the Person and its Link in this Church together.
+
+- A Person **without a login** is entirely the Church's: every field, with the rules of registration (a phone or an
+  e-mail always kept, the e-mail unique in the Church, a repeated phone only warns).
+- A Person **with a login** keeps their own name, contacts, birth date and language: only \`churchOffice\`, \`notes\`,
+  \`guest\` and \`guestFrom\` may be sent.
+- Turning \`guest\` off clears \`guestFrom\`. An edit that changes nothing changes no version and sends no event.`,
+    security: authenticated,
+    request: {
+        params: personParams,
+        headers: z.object({ "If-Match": z.string().optional().meta({ description: "The ETag of the Person read" }) }),
+        body: { content: { "application/json": { schema: UpdatePerson } } },
+    },
+    responses: {
+        200: { ...json("Person edited", Person), headers: withEtag },
+        400: error(
+            "Invalid data; CONTACT_REQUIRED: the edit leaves neither phone nor e-mail; PERSON_NAME_REQUIRED; PHONE_INVALID; BIRTH_DATE_INVALID",
+        ),
+        ...common,
+        403: error("Not one of the Church's administrators (`church:manage-people`), or an API key without the write scope"),
+        404: notFound("or PERSON_NOT_FOUND: the Person has no Link in this Church"),
+        409: error(`PERSON_HAS_LOGIN: name, phone, e-mail, birth date or language sent for a Person with a login, theirs to keep.
+EMAIL_TAKEN: another Person of the Church has the e-mail (\`details\` as on registration). POSSIBLE_DUPLICATE: other
+Persons of the Church have the new phone; send \`confirmDuplicate: true\` to save anyway.`),
+        412: error("STALE_RESOURCE: the Person or its Link in this Church changed since the ETag sent in If-Match"),
     },
 });

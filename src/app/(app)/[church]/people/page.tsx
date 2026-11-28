@@ -13,7 +13,7 @@ import type { ChurchContext } from "@/features/churches/service";
 import { PeopleTable } from "./people-table";
 import { PersonDialog } from "./person-dialog";
 import { PERSON_TABS, type PersonTab, peopleHref, toPersonView } from "./person-view";
-import { RegisterPersonDialog } from "./register-person-dialog";
+import { RegisterPersonDialog } from "./person-form-dialog";
 
 type PeoplePageProps = {
     params: Promise<{ church: string }>;
@@ -110,7 +110,14 @@ export default async function PeoplePage({ params, searchParams }: PeoplePagePro
                 country={church.country}
                 emptyMessage={query.search ? t("noResultsSearch") : t("noResults")}
             />
-            <PersonDialog person={person && toPersonView(person)} tab={tab} country={church.country} />
+            <PersonDialog
+                person={person && toPersonView(person)}
+                tab={tab}
+                churchId={church.id}
+                country={church.country}
+                canManage={can(context, "church:manage-people")}
+                canWriteNotes={can(context, "church:people-notes")}
+            />
         </>
     );
 }

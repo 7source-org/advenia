@@ -93,7 +93,8 @@
             "PHONE_INVALID": "This phone number isn't valid: check the country code and the digits",
             "EMAIL_INVALID": "Enter a valid e-mail",
             "BIRTH_DATE_INVALID": "The birth date can't be in the future nor more than 120 years ago",
-            "POSSIBLE_DUPLICATE": "Someone in the Church already has this phone"
+            "POSSIBLE_DUPLICATE": "Someone in the Church already has this phone",
+            "PERSON_HAS_LOGIN": "Name and contacts of a person with a login are their own to change"
         }
     },
     "SignIn": {
@@ -435,7 +436,8 @@
                 "user_deactivated": "someone's access to the Church was deactivated"
             },
             "person": {
-                "created": "a person was registered in the Church"
+                "created": "a person was registered in the Church",
+                "updated": "a person's data or what the Church keeps about them changed"
             },
             "ministry": {
                 "created": "a Ministry was created",
@@ -663,7 +665,17 @@
         "emailTakenInactive": "{name} (inactive) already uses this e-mail in this Church: reactivate them instead of registering again.",
         "openPerson": "Open {name}",
         "duplicate": "Already with this phone: {names}. A family sharing one WhatsApp?",
-        "registerAnyway": "Register anyway"
+        "registerAnyway": "Register anyway",
+        "edit": "Edit",
+        "editTitle": "Edit {name}",
+        "editDescription": "A name and a phone or an e-mail stay required.",
+        "editLoginDescription": "Name and contacts are the person's own: they keep them in Advenia. Here you edit what the Church keeps about them.",
+        "save": "Save",
+        "saving": "Saving...",
+        "saved": "{name} was saved",
+        "saveAnyway": "Save anyway",
+        "stale": "Someone else changed {name} while you were editing. Reload to see their changes, then edit again.",
+        "reload": "Reload"
     },
     "ChurchBanner": {
         "label": "Read-only view",

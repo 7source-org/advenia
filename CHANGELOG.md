@@ -17,6 +17,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   mark, church office, notes) and see the whole Church in one list with filter chips, the Person opening in a dialog;
   the Instance administrator reads it without notes. Also in `/api/v1/churches/{id}/persons`, with the audit entry
   `person.create` and the `person.created` webhook event.
+- People: a Church's administrators edit a Person from its dialog: every field of a Person without a login, and only
+  church office, notes and the Guest mark of one with a login (name and contacts are the person's own); someone else's
+  change in the meantime is reported, not overwritten. Also `PATCH /api/v1/churches/{id}/persons/{personId}` with
+  If-Match, the audit entry `person.update` (field names only) and the `person.updated` webhook event.
 
 ### Changed
 

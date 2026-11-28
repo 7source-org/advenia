@@ -121,6 +121,36 @@ export const registerPersonSchema = (t: ValidationT) =>
 
 export type RegisterPersonInput = z.infer<ReturnType<typeof registerPersonSchema>>;
 
+/**
+ * Editing a Person (`PATCH`): only the fields sent change, and null clears one. Every edit keeps a phone or an e-mail
+ * (`CONTACT_REQUIRED`). Of a Person with a login only the Link fields (church office, notes, `guest`, `guestFrom`) may
+ * be sent: name, contacts, birth date and language are the person's own (`PERSON_HAS_LOGIN`).
+ */
+export const updatePersonSchema = (t: ValidationT) => {
+    const shape = registerPersonSchema(t).shape;
+    return z.object({
+        name: shape.name.optional(),
+        phone: text(t, PERSON_PHONE_MAX_LENGTH).nullable().optional(),
+        email: email(t).nullable().optional(),
+        birthDate: z.iso.date(t("dateInvalid")).nullable().optional(),
+        language: shape.language,
+        /** Turning it off clears `guestFrom` */
+        guest: shape.guest,
+        /** Kept only with `guest` */
+        guestFrom: text(t, GUEST_FROM_MAX_LENGTH).nullable().optional(),
+        churchOffice: text(t, CHURCH_OFFICE_MAX_LENGTH).nullable().optional(),
+        /** Read only by the Church's administrators; the person can see them */
+        notes: text(t, PERSON_NOTES_MAX_LENGTH).nullable().optional(),
+        /** Save even though another Person of the Church has the new phone (`POSSIBLE_DUPLICATE`) */
+        confirmDuplicate: shape.confirmDuplicate,
+    });
+};
+
+export type UpdatePersonInput = z.infer<ReturnType<typeof updatePersonSchema>>;
+
+/** The identity fields of a Person: its own while there is no login, the login's (or theirs to keep) once there is. */
+export const PERSON_IDENTITY_FIELDS = ["name", "phone", "email", "birthDate", "language"] as const;
+
 /** `details` of a `409 EMAIL_TAKEN`: who in the Church already has the e-mail. */
 export type EmailTakenDetails = {
     name: string;
@@ -197,5 +227,31 @@ export const toRegisterPersonInput = (values: RegisterPersonFormValues, confirmD
     guestFrom: values.guest ? given(values.guestFrom) : undefined,
     churchOffice: given(values.churchOffice),
     notes: given(values.notes),
+    ...(confirmDuplicate && { confirmDuplicate }),
+});
+
+/** The text of a field as the contract's edit takes it: empty clears it. */
+const orNull = (value: string) => value.trim() || null;
+
+/**
+ * The edit form as a `PATCH`: every field the editor may change, empty ones cleared. Of a Person with a login only the
+ * Link fields are sent; their name and contacts are their own.
+ */
+export const toUpdatePersonInput = (
+    values: RegisterPersonFormValues,
+    { hasLogin, confirmDuplicate = false }: { hasLogin: boolean; confirmDuplicate?: boolean },
+    canWriteNotes: boolean,
+): UpdatePersonInput => ({
+    ...(!hasLogin && {
+        name: values.name,
+        phone: orNull(values.phone),
+        email: orNull(values.email),
+        birthDate: orNull(values.birthDate),
+        language: values.language || null,
+    }),
+    guest: values.guest,
+    guestFrom: values.guest ? orNull(values.guestFrom) : null,
+    churchOffice: orNull(values.churchOffice),
+    ...(canWriteNotes && { notes: orNull(values.notes) }),
     ...(confirmDuplicate && { confirmDuplicate }),
 });

@@ -93,7 +93,8 @@
             "PHONE_INVALID": "Este telefone não é válido: confira o código do país e os dígitos",
             "EMAIL_INVALID": "Informe um e-mail válido",
             "BIRTH_DATE_INVALID": "A data de nascimento não pode estar no futuro nem ser de mais de 120 anos atrás",
-            "POSSIBLE_DUPLICATE": "Alguém da Igreja já tem este telefone"
+            "POSSIBLE_DUPLICATE": "Alguém da Igreja já tem este telefone",
+            "PERSON_HAS_LOGIN": "Nome e contatos de uma pessoa com login são dela para alterar"
         }
     },
     "SignIn": {
@@ -435,7 +436,8 @@
                 "user_deactivated": "o acesso de alguém à igreja foi desativado"
             },
             "person": {
-                "created": "uma pessoa foi cadastrada na Igreja"
+                "created": "uma pessoa foi cadastrada na Igreja",
+                "updated": "os dados de uma pessoa ou o que a Igreja guarda sobre ela mudaram"
             },
             "ministry": {
                 "created": "um ministério foi criado",
@@ -663,7 +665,17 @@
         "emailTakenInactive": "{name} (inativo) já usa este e-mail nesta Igreja: reative em vez de cadastrar de novo.",
         "openPerson": "Abrir {name}",
         "duplicate": "Já com este telefone: {names}. É uma família que divide o WhatsApp?",
-        "registerAnyway": "Cadastrar mesmo assim"
+        "registerAnyway": "Cadastrar mesmo assim",
+        "edit": "Editar",
+        "editTitle": "Editar {name}",
+        "editDescription": "Um nome e um telefone ou e-mail continuam obrigatórios.",
+        "editLoginDescription": "Nome e contatos são da própria pessoa: ela os mantém no Advenia. Aqui você edita o que a Igreja guarda sobre ela.",
+        "save": "Salvar",
+        "saving": "Salvando...",
+        "saved": "Dados de {name} salvos",
+        "saveAnyway": "Salvar mesmo assim",
+        "stale": "Outra pessoa alterou {name} enquanto você editava. Recarregue para ver as alterações e edite de novo.",
+        "reload": "Recarregar"
     },
     "ChurchBanner": {
         "label": "Visualização somente leitura",

@@ -22,7 +22,9 @@ import {
     type PersonCountsQuery,
     type PersonFilter,
     type PossibleDuplicateDetails,
+    PERSON_IDENTITY_FIELDS,
     type RegisterPersonInput,
+    type UpdatePersonInput,
 } from "./schemas";
 
 // The persons feature (ADR 0005): a Person beside every login, and the one place that resolves who a Person is.
@@ -307,25 +309,45 @@ function birthDateOf(value: string | undefined, timeZone: string): Date | null {
 
 const blank = (value: string | null | undefined) => value?.trim() || null;
 
+function nameOf(value: string): string {
+    const name = value.trim();
+    if (!name) throw ApiError.badRequest("A name is required", "PERSON_NAME_REQUIRED");
+    return name;
+}
+
+/** A phone typed national (read as one of the Church's country) or international, in E.164; blank = none. */
+function phoneOf(value: string | null | undefined, country: string): string | null {
+    const typed = blank(value);
+    if (!typed) return null;
+    const phone = normalizePhone(typed, country);
+    if (!phone) throw ApiError.badRequest("This isn't a valid phone number", "PHONE_INVALID");
+    return phone;
+}
+
+/** An e-mail lower-cased; blank = none. */
+function emailOf(value: string | null | undefined): string | null {
+    const email = blank(value)?.toLowerCase() ?? null;
+    if (email && !z.email().safeParse(email).success) throw ApiError.badRequest("This isn't a valid e-mail", "EMAIL_INVALID");
+    return email;
+}
+
+function assertContact({ phone, email }: { phone: string | null; email: string | null }) {
+    if (!phone && !email) throw ApiError.badRequest("A phone or an e-mail is required", "CONTACT_REQUIRED");
+}
+
 /** The fields of a registration as stored, checked whoever calls (the contract checks shapes for the UI and the API). */
 function registrationOf(context: ChurchContext, input: RegisterPersonInput) {
-    const name = input.name.trim();
-    if (!name) throw ApiError.badRequest("A name is required", "PERSON_NAME_REQUIRED");
-    const typedPhone = blank(input.phone);
-    const phone = typedPhone && normalizePhone(typedPhone, context.church.country);
-    if (typedPhone && !phone) throw ApiError.badRequest("This isn't a valid phone number", "PHONE_INVALID");
-    const email = blank(input.email)?.toLowerCase() ?? null;
-    if (email && !z.email().safeParse(email).success) throw ApiError.badRequest("This isn't a valid e-mail", "EMAIL_INVALID");
-    if (!phone && !email) throw ApiError.badRequest("A phone or an e-mail is required", "CONTACT_REQUIRED");
+    const person = {
+        name: nameOf(input.name),
+        phone: phoneOf(input.phone, context.church.country),
+        email: emailOf(input.email),
+        birthDate: birthDateOf(input.birthDate, context.church.timeZone),
+        language: input.language ?? null,
+    };
+    assertContact(person);
     const guest = input.guest ?? false;
     return {
-        person: {
-            name,
-            phone,
-            email,
-            birthDate: birthDateOf(input.birthDate, context.church.timeZone),
-            language: input.language ?? null,
-        },
+        person,
         link: {
             guest,
             // "Where from" belongs to the Guest mark
@@ -340,10 +362,14 @@ function registrationOf(context: ChurchContext, input: RegisterPersonInput) {
  * No two Persons of the Church share an effective e-mail (a login's counts), inactive Links included. Run under the
  * Church's lock. Another Church's Persons, and logins elsewhere, never conflict (nor hint that they exist).
  */
-async function assertEmailFree(tx: Tx, context: ChurchContext, email: string) {
+async function assertEmailFree(tx: Tx, context: ChurchContext, email: string, exceptPersonId?: string) {
     const login = await tx.user.findUnique({ where: { email }, select: { id: true } });
     const taken = await tx.link.findFirst({
-        where: { churchId: context.church.id, person: { OR: [{ email, userId: null }, ...(login ? [{ userId: login.id }] : [])] } },
+        where: {
+            churchId: context.church.id,
+            ...(exceptPersonId && { personId: { not: exceptPersonId } }),
+            person: { OR: [{ email, userId: null }, ...(login ? [{ userId: login.id }] : [])] },
+        },
         select: { personId: true, active: true },
     });
     if (!taken) return;
@@ -358,14 +384,20 @@ async function assertEmailFree(tx: Tx, context: ChurchContext, email: string) {
 }
 
 /** A phone already used in the Church (inactive included) only warns, with the names found: a family may share one. */
-async function assertPhoneUnused(tx: Tx, churchId: string, phone: string) {
-    const links = await tx.link.findMany({ where: { churchId, person: { phone } }, select: { personId: true } });
+async function assertPhoneUnused(tx: Tx, churchId: string, phone: string, exceptPersonId?: string) {
+    const links = await tx.link.findMany({
+        where: { churchId, ...(exceptPersonId && { personId: { not: exceptPersonId } }), person: { phone } },
+        select: { personId: true },
+    });
     if (links.length === 0) return;
     const identities = await effectiveIdentities(links.map(({ personId }) => personId));
     const names = [...identities.values()].map(({ name }) => name).sort((a, b) => a.localeCompare(b));
     const details: PossibleDuplicateDetails = { names };
-    throw new ApiError(409, "POSSIBLE_DUPLICATE", "Other Persons of the Church have this phone: confirm to register anyway", details);
+    throw new ApiError(409, "POSSIBLE_DUPLICATE", "Other Persons of the Church have this phone: confirm to save anyway", details);
 }
+
+/** One registration or edit at a time per Church: two can't both take an e-mail, nor both edit from one version. */
+const lockChurch = (tx: Tx, churchId: string) => tx.$executeRaw`SELECT 1 FROM "church" WHERE "id" = ${churchId} FOR UPDATE`;
 
 /**
  * Registers a Person without a login in the Church (its administrators): a name and a phone or an e-mail, with what
@@ -378,8 +410,7 @@ export async function registerPerson(context: ChurchContext, input: RegisterPers
     const { church, actor } = context;
 
     const personId = await db.$transaction(async (tx) => {
-        // One registration at a time per Church: two can't both take an e-mail
-        await tx.$executeRaw`SELECT 1 FROM "church" WHERE "id" = ${church.id} FOR UPDATE`;
+        await lockChurch(tx, church.id);
         if (person.email) await assertEmailFree(tx, context, person.email);
         if (person.phone && !input.confirmDuplicate) await assertPhoneUnused(tx, church.id, person.phone);
 
@@ -398,5 +429,104 @@ export async function registerPerson(context: ChurchContext, input: RegisterPers
 
     const [data] = await readPersons(church.id, [personId], webhookVisibility);
     await emitEvent({ churchId: church.id, type: "person.created", data: data!, personId });
+    return getPerson(context, personId);
+}
+
+// ── Editing ──────────────────────────────────────────────────────────────────
+
+const editSelect = {
+    guest: true,
+    guestFrom: true,
+    churchOffice: true,
+    notes: true,
+    updatedAt: true,
+    person: { select: { userId: true, name: true, phone: true, email: true, birthDate: true, language: true, updatedAt: true } },
+} satisfies Prisma.LinkSelect;
+
+const sameValue = (a: unknown, b: unknown) => (a instanceof Date && b instanceof Date ? a.getTime() === b.getTime() : a === b);
+
+/** The fields of `next` whose value differs from `current`'s. */
+const changesOf = <T extends Record<string, unknown>>(current: Record<string, unknown>, next: T): Partial<T> =>
+    Object.fromEntries(Object.entries(next).filter(([field, value]) => !sameValue(current[field], value))) as Partial<T>;
+
+/**
+ * Edits a Person of the Church (its administrators): every field of a Person without a login, with the registration's
+ * rules and always keeping a phone or an e-mail; of a login's Person only the Link fields (church office, notes, the
+ * Guest mark), since name and contacts are the person's own (`409 PERSON_HAS_LOGIN`). Only the fields sent change.
+ * `expectedUpdatedAt` (from If-Match) is the version of the Person and its Link in this Church: 412 when someone else
+ * changed either meanwhile.
+ */
+export async function updatePerson(
+    context: ChurchContext,
+    personId: string,
+    input: UpdatePersonInput,
+    expectedUpdatedAt?: Date,
+): Promise<Person> {
+    authorize(context, "church:manage-people");
+    if (input.notes !== undefined) authorize(context, "church:people-notes");
+    const { church, actor } = context;
+
+    const changed = await db.$transaction(async (tx) => {
+        await lockChurch(tx, church.id);
+        const current = await tx.link.findUnique({ where: { personId_churchId: { personId, churchId: church.id } }, select: editSelect });
+        if (!current) throw personNotFound();
+        const version = current.updatedAt > current.person.updatedAt ? current.updatedAt : current.person.updatedAt;
+        if (expectedUpdatedAt && version.getTime() !== expectedUpdatedAt.getTime()) throw ApiError.preconditionFailed();
+
+        const identitySent = PERSON_IDENTITY_FIELDS.some((field) => input[field] !== undefined);
+        if (identitySent && current.person.userId) {
+            throw ApiError.conflict("Name, contacts, birth date and language of a Person with a login are their own", "PERSON_HAS_LOGIN");
+        }
+
+        const person = changesOf(current.person, {
+            ...(input.name !== undefined && { name: nameOf(input.name) }),
+            ...(input.phone !== undefined && { phone: phoneOf(input.phone, church.country) }),
+            ...(input.email !== undefined && { email: emailOf(input.email) }),
+            ...(input.birthDate !== undefined && { birthDate: birthDateOf(input.birthDate ?? undefined, church.timeZone) }),
+            ...(input.language !== undefined && { language: input.language }),
+        });
+        if (!current.person.userId) {
+            assertContact({
+                phone: person.phone !== undefined ? person.phone : current.person.phone,
+                email: person.email !== undefined ? person.email : current.person.email,
+            });
+        }
+        const guest = input.guest ?? current.guest;
+        const link = changesOf(current, {
+            guest,
+            // "Where from" belongs to the Guest mark: turning it off clears it
+            guestFrom: guest ? (input.guestFrom !== undefined ? blank(input.guestFrom) : current.guestFrom) : null,
+            ...(input.churchOffice !== undefined && { churchOffice: blank(input.churchOffice) }),
+            ...(input.notes !== undefined && { notes: blank(input.notes) }),
+        });
+        const fields = [...Object.keys(person), ...Object.keys(link)];
+        if (fields.length === 0) return false;
+
+        if (person.email) await assertEmailFree(tx, context, person.email, personId);
+        if (person.phone && !input.confirmDuplicate) await assertPhoneUnused(tx, church.id, person.phone, personId);
+
+        if (Object.keys(person).length) await tx.person.update({ where: { id: personId }, data: person, select: { id: true } });
+        if (Object.keys(link).length) {
+            await tx.link.update({ where: { personId_churchId: { personId, churchId: church.id } }, data: link, select: { id: true } });
+        }
+        // Field names only: the log is read by administrators and kept longer than the data
+        await audit(
+            {
+                action: "person.update",
+                userId: actor.userId,
+                entity: "person",
+                entityId: personId,
+                churchId: church.id,
+                metadata: { fields },
+            },
+            tx,
+        );
+        return true;
+    });
+
+    if (changed) {
+        const [data] = await readPersons(church.id, [personId], webhookVisibility);
+        await emitEvent({ churchId: church.id, type: "person.updated", data: data!, personId });
+    }
     return getPerson(context, personId);
 }
