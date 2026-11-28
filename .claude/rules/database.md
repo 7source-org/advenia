@@ -29,9 +29,10 @@ paths:
   `@@unique([...], where: raw(...))` (preview feature `partialIndexes`). Look such rows up with `findFirst` +
   `notDeleted`, not `findUnique`.
 - Physical deletion only for privacy removals (a Person or Link removed, a login deleted, retention of inactive
-  people) and records owned by Better Auth or the platform (sessions, API keys, idempotency keys, uploads, audit and
-  delivery-log retention). The allowlist lives in `src/test/architecture.test.ts`: adding a model to it needs one of
-  those reasons.
+  people), records owned by Better Auth or the platform (sessions, API keys, idempotency keys, uploads, audit and
+  delivery-log retention), and short-lived offers a spec defines as gone once settled, whose history is the audit log
+  (an Invitation accepted or cancelled). The allowlist lives in `src/test/architecture.test.ts`: adding a model to it
+  needs one of those reasons.
 
 ## Changes to existing data
 

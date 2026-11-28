@@ -98,7 +98,8 @@
             "PERSON_INACTIVE": "This person is inactive in the Church: reactivate them first",
             "PERSON_WITHOUT_LOGIN": "Only a person with a login can have this role",
             "EMAIL_REQUIRED": "Register an e-mail for this person first, then invite them",
-            "INVITATION_NOT_FOUND": "This invitation no longer exists: it was used or cancelled"
+            "INVITATION_NOT_FOUND": "This invitation no longer exists: it was used or cancelled",
+            "INVALID_JSON": "The request body isn't valid JSON"
         }
     },
     "SignIn": {

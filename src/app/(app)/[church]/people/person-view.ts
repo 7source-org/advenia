@@ -1,9 +1,16 @@
-import type { Person } from "@/features/persons/schemas";
+import type { InvitationState, Person } from "@/features/persons/schemas";
 
 /** The tabs of the Person dialog (`?tab=`); a tab the viewer may not see is absent. */
 export const PERSON_TABS = ["data", "privacy", "access"] as const;
 
 export type PersonTab = (typeof PERSON_TABS)[number];
+
+/** The People text of each Invitation state: its badge, and its name on the Access tab. */
+export const INVITATION_TEXT = {
+    pending: { badge: "badgeInvitationPending", state: "invitationPending" },
+    expired: { badge: "badgeInvitationExpired", state: "invitationExpired" },
+    declined: { badge: "badgeInvitationDeclined", state: "invitationDeclined" },
+} as const satisfies Record<InvitationState, { badge: string; state: string }>;
 
 /** A Person's Invitation as client components receive it (dates as ISO strings). */
 export type InvitationView = Omit<NonNullable<Person["invitation"]>, "sentAt" | "expiresAt"> & { sentAt: string; expiresAt: string };

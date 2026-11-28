@@ -619,6 +619,12 @@ test.describe("Invitations API", () => {
         expect(await refusal(phoneOnly.id)).toBe("EMAIL_REQUIRED");
         expect(await refusal(member.user.personId)).toBe("PERSON_HAS_LOGIN");
         expect((await api.post(`${base}/unknown/invitation`)).status()).toBe(404);
+        const malformed = await api.post(`${base}/${grace.id}/invitation`, {
+            data: Buffer.from("{not json"),
+            headers: { "content-type": "application/json" },
+        });
+        expect(malformed.status()).toBe(400);
+        expect((await malformed.json()).error.code).toBe("INVALID_JSON");
 
         // Cancelling
         expect((await api.delete(invitation)).status()).toBe(204);

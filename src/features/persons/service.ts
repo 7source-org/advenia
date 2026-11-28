@@ -17,7 +17,7 @@ import { queueEmail } from "@/lib/email";
 import { env } from "@/lib/env";
 import { getLogger } from "@/lib/logger";
 import { normalizePhone } from "@/lib/phone";
-import { consumeRateLimit } from "@/lib/rate-limit";
+import { consumeInvitationBudget } from "@/lib/rate-limit";
 import { deleteFile, getFile, uploadFile } from "@/lib/storage";
 import { emitEvent } from "@/lib/webhooks";
 import type { WebhookEventType } from "@/lib/webhooks/events";
@@ -366,7 +366,7 @@ type SentInvitation = { invitation: PersonInvitation; token: string };
  */
 async function writeInvitation(tx: Tx, context: ChurchContext, personId: string, asChurchAdministrator: boolean): Promise<SentInvitation> {
     const { actor, church } = context;
-    await consumeRateLimit(`invite:${actor.userId}`, { points: 30, duration: 60 * 60 });
+    await consumeInvitationBudget(actor.userId);
     const token = randomBytes(32).toString("base64url");
     const sentAt = new Date();
     const data = {

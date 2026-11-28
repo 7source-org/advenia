@@ -12,6 +12,12 @@ export type RateLimitOptions = {
 
 export const DEFAULT_RATE_LIMIT: RateLimitOptions = { points: 100, duration: 60 };
 
+/**
+ * Each invitation sends an e-mail: one budget per inviter, shared by the Instance's invitations and the Churches'
+ * (UI and API alike), so a leaked key can't spam from the Instance's domain.
+ */
+export const consumeInvitationBudget = (userId: string) => consumeRateLimit(`invite:${userId}`, { points: 30, duration: 60 * 60 });
+
 // Stored in Postgres so the limit holds across all replicas of the application.
 // Auth routes use Better Auth's built-in rate limit (src/lib/auth).
 const limiters = new Map<string, RateLimiterPrisma>();

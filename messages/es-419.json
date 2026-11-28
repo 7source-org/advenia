@@ -98,7 +98,8 @@
             "PERSON_INACTIVE": "Esta persona está inactiva en la Iglesia: reactívala primero",
             "PERSON_WITHOUT_LOGIN": "Solo una persona con inicio de sesión puede tener este rol",
             "EMAIL_REQUIRED": "Registra un correo para esta persona antes de invitarla",
-            "INVITATION_NOT_FOUND": "Esta invitación ya no existe: se usó o se canceló"
+            "INVITATION_NOT_FOUND": "Esta invitación ya no existe: se usó o se canceló",
+            "INVALID_JSON": "El cuerpo de la solicitud no es un JSON válido"
         }
     },
     "SignIn": {

@@ -10,7 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import type { PersonStandingInput } from "@/features/persons/schemas";
 import { cancelInvitationAction, sendInvitationAction, setPersonStandingAction } from "./actions";
-import type { PersonView } from "./person-view";
+import { INVITATION_TEXT, type PersonView } from "./person-view";
 
 type StandingProps = { churchId: string; person: PersonView };
 
@@ -174,13 +174,7 @@ function InvitationSection({ churchId, person, canInvite }: StandingProps & { ca
                 <>
                     <dl className="grid grid-cols-[minmax(7rem,auto)_1fr] gap-x-3 gap-y-1.5">
                         <dt className="text-muted-foreground">{t("invitation")}</dt>
-                        <dd>
-                            {invitation.state === "pending"
-                                ? t("invitationPending")
-                                : invitation.state === "expired"
-                                  ? t("invitationExpired")
-                                  : t("invitationDeclined")}
-                        </dd>
+                        <dd>{t(INVITATION_TEXT[invitation.state].state)}</dd>
                         <dt className="text-muted-foreground">{t("invitationSentAt")}</dt>
                         <dd>{date(invitation.sentAt)}</dd>
                         {invitation.state !== "declined" && (
@@ -200,9 +194,11 @@ function InvitationSection({ churchId, person, canInvite }: StandingProps & { ca
                                 <Button disabled={pending} onClick={() => send(invitation.asChurchAdministrator)}>
                                     {t("resendInvitation")}
                                 </Button>
-                                <Button variant="outline" disabled={pending} onClick={() => setCancelling(true)}>
-                                    {t("cancelInvitation")}
-                                </Button>
+                                {invitation.state === "pending" && (
+                                    <Button variant="outline" disabled={pending} onClick={() => setCancelling(true)}>
+                                        {t("cancelInvitation")}
+                                    </Button>
+                                )}
                             </div>
                             <ConfirmDialog
                                 open={cancelling}

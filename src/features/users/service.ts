@@ -11,7 +11,7 @@ import { db } from "@/lib/db";
 import { deleteLoginPerson } from "@/features/persons/service";
 import { queueEmail } from "@/lib/email";
 import { env } from "@/lib/env";
-import { consumeRateLimit } from "@/lib/rate-limit";
+import { consumeInvitationBudget } from "@/lib/rate-limit";
 import type { InviteUserInput, ListUsersQuery, UpdateUserInput, User } from "./schemas";
 
 // Business rules of the users feature: the Instance's logins, at instance level only (list, invite, name Instance
@@ -87,7 +87,7 @@ export type InvitedLogin = { id: string; email: string; name: string; role: Role
  */
 export async function createInvitedLogin(actor: Actor, input: { email: string; name: string; role: Role }): Promise<InvitedLogin> {
     // Each invite sends an e-mail: cap it per admin (UI and API alike), so a leaked key can't spam from our domain
-    await consumeRateLimit(`invite:${actor.userId}`, { points: 30, duration: 60 * 60 });
+    await consumeInvitationBudget(actor.userId);
     const { user } = await auth.api.createUser({ body: input });
     return { id: user.id, ...input };
 }
