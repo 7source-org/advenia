@@ -7,13 +7,16 @@ export const WEBHOOK_EVENTS = {
     "church.updated": "The Church's settings or slug changed (data: Church)",
     "church.deactivated": "The Church was deactivated: the last event it delivers until reactivated (data: Church)",
     "church.reactivated": "The Church was reactivated (data: Church)",
-    "church.administrator_added": "A login became a Church administrator (data: ChurchLogin)",
-    "church.administrator_removed": "A login stopped being a Church administrator (data: ChurchLogin)",
+    "church.administrator_added": "A Person with a login became a Church administrator (data: Person)",
+    "church.administrator_removed": "A Person stopped being a Church administrator (data: Person)",
     "church.user_linked": "A login gained access to the Church: linked, invited or reactivated (data: ChurchLogin)",
     "church.user_deactivated": "A login's access to the Church was deactivated, with any role it held (data: ChurchLogin)",
     "person.created": "A Person was registered in the Church (data: Person, as its administrators see it, without notes)",
     "person.updated":
         "A Person's identity or what the Church keeps about them changed (data: Person, as its administrators see it, without notes)",
+    "person.deactivated":
+        "A Person was deactivated in the Church, losing the Church administrator role and every Ministry leadership (data: Person)",
+    "person.reactivated": "A Person was reactivated in the Church, with no role nor leadership (data: Person)",
     "ministry.created": "A Ministry was created in the Church (data: Ministry)",
     "ministry.updated": "A Ministry's name, description, icon or colour changed (data: Ministry)",
     "ministry.deleted": "A Ministry was deleted: it is gone for everyone (data: Ministry, as it was)",

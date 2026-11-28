@@ -10,6 +10,7 @@ import { localeNames } from "@/i18n/config";
 import { formatPhone } from "@/lib/phone";
 import { PersonBadges } from "./person-badges";
 import { EditPersonDialog } from "./person-form-dialog";
+import { AccessTab, PrivacyTab } from "./person-standing";
 import { type PersonTab, type PersonView, peopleHref } from "./person-view";
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
@@ -83,17 +84,27 @@ type PersonDialogProps = {
     canManage: boolean;
     /** Whether the viewer writes notes */
     canWriteNotes: boolean;
+    /** Whether the viewer names and removes the Church's administrators */
+    canNameAdministrators: boolean;
 };
 
 /**
  * The Person over the People list, in a centred dialog (the whole screen on a phone) with tabs. The open Person and
  * tab live in the URL, so a link opens them directly; closing goes back to the list as it was.
  */
-export function PersonDialog({ person, tab, churchId, country, canManage, canWriteNotes }: PersonDialogProps) {
+export function PersonDialog({ person, tab, churchId, country, canManage, canWriteNotes, canNameAdministrators }: PersonDialogProps) {
     const t = useTranslations("People");
     const router = useRouter();
     const pathname = usePathname();
     const searchParams = useSearchParams();
+    // Privacy: who deactivates; Access: who reads a login's standing (whether there is a login is theirs to read)
+    const tabs = {
+        data: true,
+        privacy: canManage,
+        access: Boolean(person?.hasLogin),
+    } satisfies Record<PersonTab, boolean>;
+    // A tab the viewer may not see is absent: its link opens the Data tab
+    const shown = tabs[tab] ? tab : "data";
     const close = () => router.push(peopleHref(pathname, searchParams, { person: null, tab: null }), { scroll: false });
 
     return (
@@ -117,16 +128,28 @@ export function PersonDialog({ person, tab, churchId, country, canManage, canWri
                             </div>
                         </DialogHeader>
                         <Tabs
-                            value={tab}
+                            value={shown}
                             onValueChange={(value) =>
                                 router.replace(peopleHref(pathname, searchParams, { tab: String(value) }), { scroll: false })
                             }>
                             <TabsList aria-label={t("personTabs", { name: person.name })}>
                                 <TabsTrigger value="data">{t("tabData")}</TabsTrigger>
+                                {tabs.privacy && <TabsTrigger value="privacy">{t("tabPrivacy")}</TabsTrigger>}
+                                {tabs.access && <TabsTrigger value="access">{t("tabAccess")}</TabsTrigger>}
                             </TabsList>
                             <TabsContent value="data" className="pt-4">
                                 <DataTab person={person} country={country} />
                             </TabsContent>
+                            {tabs.privacy && (
+                                <TabsContent value="privacy" className="pt-4">
+                                    <PrivacyTab churchId={churchId} person={person} />
+                                </TabsContent>
+                            )}
+                            {tabs.access && (
+                                <TabsContent value="access" className="pt-4">
+                                    <AccessTab churchId={churchId} person={person} canNameAdministrators={canNameAdministrators} />
+                                </TabsContent>
+                            )}
                         </Tabs>
                     </>
                 )}

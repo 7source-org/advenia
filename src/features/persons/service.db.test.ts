@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { deleteAccount } from "@/features/account/service";
 import { listAuditLogsQuery } from "@/features/audit/schemas";
 import { listChurchAuditLogs } from "@/features/audit/service";
-import { type ChurchContext, createChurch, resolveChurchContext } from "@/features/churches/service";
-import { createMinistry, nameMinistryLeader, removeMinistryLeader } from "@/features/ministries/service";
+import { type ChurchContext, createChurch, openChurch, resolveChurchContext } from "@/features/churches/service";
+import { listMinistryLeadersQuery } from "@/features/ministries/schemas";
+import { createMinistry, listMinistryLeaders, nameMinistryLeader, removeMinistryLeader } from "@/features/ministries/service";
+import { can } from "@/lib/auth/permissions";
 import { createUpload } from "@/features/uploads/service";
 import { setAvatar } from "@/features/avatars/service";
 import { inviteUser } from "@/features/users/service";
@@ -218,6 +220,7 @@ describe("registerPerson", () => {
             birthDate: null,
             hasLogin: false,
             churchAdministrator: false,
+            lastUsedAt: null,
             notes: null,
             createdAt: expect.any(Date),
             updatedAt: expect.any(Date),
@@ -756,6 +759,259 @@ describe("updatePerson", () => {
         ]);
         const [delivery] = await db.webhookDelivery.findMany({ where: { endpointId: endpoint.id }, select: { personId: true } });
         expect(delivery?.personId).toBe(davi.id);
+    });
+});
+
+// Deactivating, reactivating and the Church administrator role, through `updatePerson`.
+
+describe("deactivating and reactivating", () => {
+    async function withLeader() {
+        const setup = await churchWithAdministrator();
+        const bruno = await regularLogin({ name: "Bruno Lima" });
+        const link = await linkLogin(bruno.login, setup.church, { churchAdministrator: true });
+        const sound = await createMinistry(setup.context, { name: "Sound", description: null, icon: "audio-lines", color: "blue" });
+        await nameMinistryLeader(setup.context, sound.id, { personId: bruno.login.personId });
+        return { ...setup, bruno, link, sound };
+    }
+
+    it("drops the Church administrator role and every leadership, keeping everything else; the login loses that Church only", async () => {
+        const { church, context, bruno, sound } = await withLeader();
+        const other = await createChurchRow();
+        await linkLogin(bruno.login, other);
+        await updatePerson(context, bruno.login.personId, { churchOffice: "Elder" });
+
+        const deactivated = await updatePerson(context, bruno.login.personId, { active: false });
+
+        expect(deactivated).toMatchObject({ active: false, churchAdministrator: false, churchOffice: "Elder", name: "Bruno Lima" });
+        const { data: leaders } = await listMinistryLeaders(context, sound.id, listMinistryLeadersQuery.parse({}));
+        expect(leaders).toEqual([]);
+        await failure(resolveChurchContext(bruno.actor, { id: church.id }), 404, "CHURCH_NOT_FOUND");
+        await expect(resolveChurchContext(bruno.actor, { id: other.id })).resolves.toMatchObject({ link: expect.anything() });
+    });
+
+    it("works for a Person without a login, and reactivating restores no role and no leadership", async () => {
+        const { context, bruno, sound } = await withLeader();
+        const davi = await register(context);
+
+        expect(await updatePerson(context, davi.id, { active: false })).toMatchObject({ active: false });
+        expect(await updatePerson(context, davi.id, { active: true })).toMatchObject({ active: true });
+
+        await updatePerson(context, bruno.login.personId, { active: false });
+        const reactivated = await updatePerson(context, bruno.login.personId, { active: true });
+        expect(reactivated).toMatchObject({ active: true, churchAdministrator: false });
+        const { data: leaders } = await listMinistryLeaders(context, sound.id, listMinistryLeadersQuery.parse({}));
+        expect(leaders).toEqual([]);
+    });
+
+    it("refuses deactivating the Church's last active administrator", async () => {
+        const { context, admin } = await churchWithAdministrator();
+
+        await failure(updatePerson(context, admin.login.personId, { active: false }), 409, "LAST_CHURCH_ADMINISTRATOR");
+        expect(await getPerson(context, admin.login.personId)).toMatchObject({ active: true, churchAdministrator: true });
+    });
+
+    it("is for the Church's administrators only, not the Instance administrator until named", async () => {
+        const { church, context } = await churchWithAdministrator();
+        const davi = await register(context);
+        const instance = await instanceAdministrator();
+
+        await failure(
+            updatePerson(await resolveChurchContext(instance.actor, { id: church.id }), davi.id, { active: false }),
+            403,
+            "FORBIDDEN",
+        );
+        expect(await getPerson(context, davi.id)).toMatchObject({ active: true });
+    });
+
+    it("is audited and tells the Church's webhooks, each ended leadership included", async () => {
+        const { context, admin, bruno, sound } = await withLeader();
+        const endpoint = await createWebhookEndpoint(context, {
+            url: "https://hooks.example.com/advenia",
+            description: null,
+            events: ["person.deactivated", "person.reactivated", "ministry.leader_removed", "church.administrator_removed"],
+        });
+        const personId = bruno.login.personId;
+
+        await updatePerson(context, personId, { active: false });
+        const reactivated = await updatePerson(context, personId, { active: true });
+
+        const { data: entries } = await listChurchAuditLogs(
+            context,
+            listAuditLogsQuery.parse({ entityId: personId, sort: "createdAt:asc", action: "person." }),
+        );
+        expect(entries.map(({ action, user }) => ({ action, userId: user?.id }))).toEqual([
+            { action: "person.deactivate", userId: admin.login.id },
+            { action: "person.reactivate", userId: admin.login.id },
+        ]);
+        const { data: deliveries } = await listWebhookDeliveries(context, endpoint.id, listWebhookDeliveriesQuery.parse({}));
+        const events = deliveries.map(({ eventType, payload }) => ({
+            eventType,
+            data: (payload as { data: Record<string, unknown> }).data,
+        }));
+        // The dropped role is part of the deactivation, not an event of its own
+        expect(events.map(({ eventType }) => eventType).sort()).toEqual([
+            "ministry.leader_removed",
+            "person.deactivated",
+            "person.reactivated",
+        ]);
+        expect(events.find(({ eventType }) => eventType === "ministry.leader_removed")?.data).toMatchObject({
+            ministryId: sound.id,
+            leader: { personId },
+        });
+        expect(events.find(({ eventType }) => eventType === "person.reactivated")?.data).toMatchObject({
+            id: personId,
+            active: true,
+            updatedAt: reactivated.updatedAt.toISOString(),
+        });
+    });
+});
+
+describe("the Church administrator role", () => {
+    async function withBruno() {
+        const setup = await churchWithAdministrator();
+        const bruno = await regularLogin({ name: "Bruno Lima" });
+        await linkLogin(bruno.login, setup.church);
+        return { ...setup, bruno, personId: bruno.login.personId };
+    }
+
+    it("is given to and removed from a Person with a login", async () => {
+        const { church, context, bruno, personId } = await withBruno();
+
+        expect(await updatePerson(context, personId, { churchAdministrator: true })).toMatchObject({ churchAdministrator: true });
+        expect(can(await resolveChurchContext(bruno.actor, { id: church.id }), "church:administer")).toBe(true);
+        expect(await updatePerson(context, personId, { churchAdministrator: false })).toMatchObject({ churchAdministrator: false });
+    });
+
+    it("needs a login and an active Link", async () => {
+        const { context, personId } = await withBruno();
+        const davi = await register(context);
+
+        await failure(updatePerson(context, davi.id, { churchAdministrator: true }), 409, "PERSON_WITHOUT_LOGIN");
+        await updatePerson(context, personId, { active: false });
+        await failure(updatePerson(context, personId, { churchAdministrator: true }), 409, "PERSON_INACTIVE");
+        await failure(updatePerson(context, personId, { active: false, churchAdministrator: true }), 409, "PERSON_INACTIVE");
+        // Reactivating and naming in one request
+        expect(await updatePerson(context, personId, { active: true, churchAdministrator: true })).toMatchObject({
+            active: true,
+            churchAdministrator: true,
+        });
+    });
+
+    it("is never removed from the Church's last active administrator", async () => {
+        const { context, admin } = await churchWithAdministrator();
+
+        await failure(updatePerson(context, admin.login.personId, { churchAdministrator: false }), 409, "LAST_CHURCH_ADMINISTRATOR");
+        expect(await getPerson(context, admin.login.personId)).toMatchObject({ churchAdministrator: true });
+    });
+
+    it("lets only one of two administrators removing each other win", async () => {
+        const { church, context, admin, bruno, personId } = await withBruno();
+        await updatePerson(context, personId, { churchAdministrator: true });
+        const brunoContext = await resolveChurchContext(bruno.actor, { id: church.id });
+
+        const results = await Promise.allSettled([
+            updatePerson(context, personId, { churchAdministrator: false }),
+            updatePerson(brunoContext, admin.login.personId, { churchAdministrator: false }),
+        ]);
+        expect(results.filter(({ status }) => status === "fulfilled")).toHaveLength(1);
+        expect(results.find(({ status }) => status === "rejected")).toMatchObject({ reason: { code: "LAST_CHURCH_ADMINISTRATOR" } });
+    });
+
+    it("is audited and tells the Church's webhooks with the Person", async () => {
+        const { context, admin, personId } = await withBruno();
+        const endpoint = await createWebhookEndpoint(context, {
+            url: "https://hooks.example.com/advenia",
+            description: null,
+            events: ["church.administrator_added", "church.administrator_removed"],
+        });
+
+        await updatePerson(context, personId, { churchAdministrator: true });
+        await updatePerson(context, personId, { churchAdministrator: false });
+
+        const { data: entries } = await listChurchAuditLogs(
+            context,
+            listAuditLogsQuery.parse({ entityId: personId, sort: "createdAt:asc", action: "church." }),
+        );
+        expect(entries.map(({ action, entity, user }) => ({ action, entity, userId: user?.id }))).toEqual([
+            { action: "church.administrator-add", entity: "person", userId: admin.login.id },
+            { action: "church.administrator-remove", entity: "person", userId: admin.login.id },
+        ]);
+        const { data: deliveries } = await listWebhookDeliveries(context, endpoint.id, listWebhookDeliveriesQuery.parse({}));
+        // Newest first
+        expect(
+            deliveries.map(({ eventType, payload }) => ({ eventType, data: (payload as { data: Record<string, unknown> }).data })),
+        ).toEqual([
+            { eventType: "church.administrator_removed", data: expect.objectContaining({ id: personId, churchAdministrator: false }) },
+            { eventType: "church.administrator_added", data: expect.objectContaining({ id: personId, churchAdministrator: true }) },
+        ]);
+        expect(deliveries.every(({ payload }) => !("notes" in (payload as { data: object }).data))).toBe(true);
+    });
+
+    describe("the Instance administrator naming themselves", () => {
+        it("ties them to the Church as its administrator with the PATCH on their own Person", async () => {
+            const { church } = await churchWithAdministrator();
+            const instance = await instanceAdministrator({ name: "Iris Instance" });
+            const endpointContext = await resolveChurchContext(instance.actor, { id: church.id });
+
+            const named = await updatePerson(endpointContext, instance.login.personId, { churchAdministrator: true });
+
+            expect(named).toMatchObject({ id: instance.login.personId, name: "Iris Instance", active: true, churchAdministrator: true });
+            const context = await resolveChurchContext(instance.actor, { id: church.id });
+            expect(can(context, "church:administer")).toBe(true);
+            const { data: entries } = await listChurchAuditLogs(context, listAuditLogsQuery.parse({ action: "church." }));
+            expect(entries.map(({ action, entity, entityId }) => ({ action, entity, entityId }))).toEqual([
+                { action: "church.administrator-self-name", entity: "person", entityId: instance.login.personId },
+            ]);
+        });
+
+        it("rescues a Church whose administrators deactivated them, reactivating their Link", async () => {
+            const { church, context } = await churchWithAdministrator();
+            const instance = await instanceAdministrator();
+            await linkLogin(instance.login, church, { active: false });
+            const endpoint = await createWebhookEndpoint(context, {
+                url: "https://hooks.example.com/advenia",
+                description: null,
+                events: ["person.reactivated", "church.administrator_added"],
+            });
+
+            const named = await updatePerson(await resolveChurchContext(instance.actor, { id: church.id }), instance.login.personId, {
+                churchAdministrator: true,
+            });
+
+            expect(named).toMatchObject({ active: true, churchAdministrator: true });
+            const { data: deliveries } = await listWebhookDeliveries(context, endpoint.id, listWebhookDeliveriesQuery.parse({}));
+            // Newest first
+            expect(deliveries.map(({ eventType }) => eventType)).toEqual(["church.administrator_added", "person.reactivated"]);
+        });
+
+        it("is the Instance administrator's alone, and for their own Person only", async () => {
+            const { church, context } = await churchWithAdministrator();
+            const instance = await instanceAdministrator();
+            const instanceContext = await resolveChurchContext(instance.actor, { id: church.id });
+            const stranger = await regularLogin();
+
+            // Another login, not linked to the Church: not one of its people
+            await failure(updatePerson(instanceContext, stranger.login.personId, { churchAdministrator: true }), 404, "PERSON_NOT_FOUND");
+            // A Church administrator can't tie a login elsewhere to their Church either
+            await failure(updatePerson(context, stranger.login.personId, { churchAdministrator: true }), 404, "PERSON_NOT_FOUND");
+            await failure(resolveChurchContext(stranger.actor, { id: church.id }), 404, "CHURCH_NOT_FOUND");
+            expect(await db.link.count({ where: { personId: stranger.login.personId } })).toBe(0);
+        });
+    });
+});
+
+describe("last used", () => {
+    it("shows when a login last used the Church, for who may read it", async () => {
+        const { church, context } = await churchWithAdministrator();
+        const bruno = await regularLogin();
+        await linkLogin(bruno.login, church);
+        const davi = await register(context);
+
+        expect(await getPerson(context, bruno.login.personId)).toMatchObject({ lastUsedAt: null });
+        await openChurch(await resolveChurchContext(bruno.actor, { id: church.id }));
+
+        expect((await getPerson(context, bruno.login.personId)).lastUsedAt).toBeInstanceOf(Date);
+        expect(await getPerson(context, davi.id)).toMatchObject({ lastUsedAt: null });
     });
 });
 

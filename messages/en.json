@@ -79,7 +79,6 @@
             "CHURCH_SLUG_RESERVED": "This address is reserved by the app, choose another",
             "CHURCH_LOGIN_NOT_FOUND": "This person has no access to this Church",
             "CHURCH_LOGIN_EXISTS": "This person already has access to this Church",
-            "CHURCH_LOGIN_INACTIVE": "Reactivate this person's access before naming them administrator",
             "LAST_CHURCH_ADMINISTRATOR": "The Church needs at least one active administrator: name another one first",
             "CHURCH_NAME_MISMATCH": "The name typed isn't the Church's: type it exactly to delete",
             "MINISTRY_NAME_TAKEN": "Another Ministry of this Church already has this name, choose another",
@@ -95,7 +94,9 @@
             "EMAIL_INVALID": "Enter a valid e-mail",
             "BIRTH_DATE_INVALID": "The birth date can't be in the future nor more than 120 years ago",
             "POSSIBLE_DUPLICATE": "Someone in the Church already has this phone",
-            "PERSON_HAS_LOGIN": "Name and contacts of a person with a login are kept by them: they change them in their own profile"
+            "PERSON_HAS_LOGIN": "Name and contacts of a person with a login are kept by them: they change them in their own profile",
+            "PERSON_INACTIVE": "This person is inactive in the Church: reactivate them first",
+            "PERSON_WITHOUT_LOGIN": "Only a person with a login can have this role"
         }
     },
     "SignIn": {
@@ -438,7 +439,9 @@
             },
             "person": {
                 "created": "a person was registered in the Church",
-                "updated": "a person's data or what the Church keeps about them changed"
+                "updated": "a person's data or what the Church keeps about them changed",
+                "deactivated": "a person was deactivated in the Church (losing their role and leaderships)",
+                "reactivated": "a person was reactivated in the Church"
             },
             "ministry": {
                 "created": "a Ministry was created",
@@ -690,7 +693,27 @@
         "saved": "{name} was saved",
         "saveAnyway": "Save anyway",
         "stale": "Someone else changed {name} while you were editing. Reload to see their changes, then edit again.",
-        "reload": "Reload"
+        "reload": "Reload",
+        "tabPrivacy": "Privacy",
+        "tabAccess": "Access",
+        "standing": "In the Church",
+        "deactivate": "Deactivate",
+        "deactivateTitle": "Deactivate {name}?",
+        "deactivateExplanation": "Someone who left stops being scheduled. Their Church administrator role and Ministry leaderships end; their record, history and the Ministries they serve in are kept. You can reactivate them at any time.",
+        "deactivated": "{name} was deactivated",
+        "reactivate": "Reactivate",
+        "reactivateExplanation": "This person is inactive in the Church. Reactivating brings their record back, without the roles or leaderships they had.",
+        "reactivated": "{name} was reactivated",
+        "login": "Login to Advenia",
+        "lastUsed": "Last used the Church",
+        "neverUsed": "Never",
+        "role": "Role",
+        "noRole": "None",
+        "makeAdministrator": "Make Church administrator",
+        "removeAdministrator": "Remove Church administrator",
+        "administratorAdded": "{name} is now a Church administrator",
+        "administratorRemoved": "{name} is no longer a Church administrator",
+        "inactiveNoRole": "Reactivate this person to give them a role."
     },
     "ChurchBanner": {
         "label": "Read-only view",

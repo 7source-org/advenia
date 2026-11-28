@@ -99,7 +99,7 @@ export async function linkLogin(
     return db.link.create({ data: { personId: person.id, churchId: church.id, active, churchAdministrator } });
 }
 
-/** Deactivates a Link directly, for tests about something else (the rule itself is `updateChurchLogin`'s). */
+/** Deactivates a Link directly, for tests about something else (the rule itself is `updatePerson`'s). */
 export const deactivateLink = (link: { id: string }) => db.link.update({ where: { id: link.id }, data: { active: false } });
 
 /** Deactivates a Church (until deactivating Churches goes through its service). */

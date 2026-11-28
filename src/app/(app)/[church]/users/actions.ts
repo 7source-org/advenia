@@ -31,14 +31,3 @@ export async function updateChurchLoginAction(churchId: string, userId: string, 
         return login;
     });
 }
-
-/** The read-only banner's "name myself administrator": an Instance administrator takes the role in this Church. */
-export async function nameMyselfAdministratorAction(churchId: string) {
-    return runAction(async () => {
-        const actor = await requireActor();
-        const context = await resolveChurchContext(actor, { id: churchId });
-        const login = await updateChurchLogin(context, actor.userId, { churchAdministrator: true });
-        revalidatePath(`/${context.church.slug}`, "layout");
-        return login;
-    });
-}

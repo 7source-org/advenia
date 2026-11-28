@@ -117,6 +117,7 @@ export default async function PeoplePage({ params, searchParams }: PeoplePagePro
                 country={church.country}
                 canManage={can(context, "church:manage-people")}
                 canWriteNotes={can(context, "church:people-notes")}
+                canNameAdministrators={can(context, "church:administrators")}
             />
         </>
     );

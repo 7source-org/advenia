@@ -207,7 +207,7 @@ registry.registerPath({
     tags: ["Churches"],
     summary: "Change a login's access to a Church",
     description:
-        "Only the fields sent change. `churchAdministrator`: the Church administrators and the Instance administrator, who may name themselves in any Church (tying them to it; recorded as `church.administrator-self-name`). `active`: the Church administrators only. Deactivating drops the role and reactivating restores none. The Church's last active administrator can't lose the role or be deactivated, whoever asks. Send the ETag in `If-Match` to fail with 412 when the access changed meanwhile.",
+        "Kept until People replaces it: `PATCH /api/v1/churches/{id}/persons/{personId}` with the same `active` and `churchAdministrator` (and naming oneself) holds the rules. Only the fields sent change. Deactivating drops the role and every Ministry leadership; reactivating restores none. The Church's last active administrator can't lose the role or be deactivated, whoever asks. Send the ETag in `If-Match` to fail with 412 when the access changed meanwhile.",
     security: authenticated,
     request: { params: loginParams, body: { content: { "application/json": { schema: UpdateChurchLogin } } } },
     responses: {
@@ -216,7 +216,7 @@ registry.registerPath({
         401: error("Missing or invalid credentials"),
         403: error("Missing permission for the field sent"),
         404: error("CHURCH_NOT_FOUND / CHURCH_LOGIN_NOT_FOUND: no such Church, or the login has no access to it"),
-        409: error("LAST_CHURCH_ADMINISTRATOR, or CHURCH_LOGIN_INACTIVE: naming a deactivated login administrator"),
+        409: error("LAST_CHURCH_ADMINISTRATOR, or PERSON_INACTIVE: naming a deactivated login administrator"),
         412: error("STALE_RESOURCE: the access changed since the ETag sent in If-Match"),
         429: error("Rate limit exceeded"),
     },

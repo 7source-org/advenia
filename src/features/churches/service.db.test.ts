@@ -902,7 +902,7 @@ describe("Church logins", () => {
             ).rejects.toMatchObject({ status: 403 });
             await expect(updateChurchLogin(context, former.id, { churchAdministrator: true })).rejects.toMatchObject({
                 status: 409,
-                code: "CHURCH_LOGIN_INACTIVE",
+                code: "PERSON_INACTIVE",
             });
         });
 
@@ -1034,8 +1034,9 @@ describe("Church logins", () => {
         expect(entries.data.map((entry) => entry.action)).toEqual([
             "church.user-invite",
             "church.administrator-add",
-            "church.user-deactivate",
-            "church.user-reactivate",
+            // The Person's state, whichever screen changed it
+            "person.deactivate",
+            "person.reactivate",
         ]);
     });
 });

@@ -41,6 +41,8 @@ export const personSchema = z.object({
     hasLogin: z.boolean().optional(),
     /** Whether the Person is one of the Church's administrators */
     churchAdministrator: z.boolean().optional(),
+    /** When the Person's login last used this Church; null = never, or no login */
+    lastUsedAt: z.date().nullable().optional(),
     /** Private to the Church's administrators (the person can see them); null = none */
     notes: z.string().nullable().optional(),
     /** When the Person was tied to the Church */
@@ -150,6 +152,17 @@ export const updatePersonSchema = (t: ValidationT) => {
         photoUploadId: shape.photoUploadId.nullable(),
         /** Save even though another Person of the Church has the new phone (`POSSIBLE_DUPLICATE`) */
         confirmDuplicate: shape.confirmDuplicate,
+        /**
+         * false deactivates the Person in this Church (reversible): their Church administrator role and every Ministry
+         * leadership end, the rest is kept; true reactivates them, restoring no role nor leadership
+         */
+        active: z.boolean().optional(),
+        /**
+         * Make a Person with a login one of the Church's administrators, or remove the role. The Church always keeps an
+         * active administrator (`LAST_CHURCH_ADMINISTRATOR`). The Instance administrator names themselves by sending
+         * `true` alone on their own Person, even in a Church they aren't linked to
+         */
+        churchAdministrator: z.boolean().optional(),
     });
 };
 

@@ -1,7 +1,7 @@
 import type { Person } from "@/features/persons/schemas";
 
 /** The tabs of the Person dialog (`?tab=`); a tab the viewer may not see is absent. */
-export const PERSON_TABS = ["data"] as const;
+export const PERSON_TABS = ["data", "privacy", "access"] as const;
 
 export type PersonTab = (typeof PERSON_TABS)[number];
 

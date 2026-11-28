@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-    type ChurchContext,
-    deleteChurch,
-    inviteToChurch,
-    resolveChurchContext,
-    updateChurch,
-    updateChurchLogin,
-} from "@/features/churches/service";
+import { type ChurchContext, deleteChurch, inviteToChurch, resolveChurchContext, updateChurch } from "@/features/churches/service";
+import { updatePerson } from "@/features/persons/service";
 import { db } from "@/lib/db";
 import { listAuditLogsQuery } from "@/features/audit/schemas";
 import { listChurchAuditLogs } from "@/features/audit/service";
@@ -209,38 +203,38 @@ describe("events of a Church", () => {
         expect(await received(vilaNova.context, otherChurch.id)).toEqual([]);
     });
 
-    it("follow a login's access and role in the Church, with the login as the API shows it", async () => {
-        const { context } = await administeredChurch("Central");
+    it("follow a Person's role and state in the Church, with the Person as the API shows it", async () => {
+        const { church, context } = await administeredChurch("Central");
         const endpoint = await subscribe(context, [
-            "church.user_linked",
-            "church.user_deactivated",
+            "person.deactivated",
+            "person.reactivated",
             "church.administrator_added",
             "church.administrator_removed",
         ]);
         const member = await regularLogin({ name: "Bruno Lima" });
+        await linkLogin(member.login, church);
+        const personId = member.login.personId;
 
-        await inviteToChurch(context, { email: member.login.email });
-        await updateChurchLogin(context, member.login.id, { churchAdministrator: true });
-        await updateChurchLogin(context, member.login.id, { churchAdministrator: false });
-        await updateChurchLogin(context, member.login.id, { churchAdministrator: true });
+        await updatePerson(context, personId, { churchAdministrator: true });
+        await updatePerson(context, personId, { churchAdministrator: false });
+        await updatePerson(context, personId, { churchAdministrator: true });
         // Deactivating drops the role as part of the deactivation: one event, not two
-        await updateChurchLogin(context, member.login.id, { active: false });
-        await inviteToChurch(context, { email: member.login.email });
+        await updatePerson(context, personId, { active: false });
+        await updatePerson(context, personId, { active: true });
 
         const events = await received(context, endpoint.id);
         expect(events.map((e) => e.eventType)).toEqual([
-            "church.user_linked",
             "church.administrator_added",
             "church.administrator_removed",
             "church.administrator_added",
-            "church.user_deactivated",
-            "church.user_linked",
+            "person.deactivated",
+            "person.reactivated",
         ]);
         expect(events[0]!.payload).toMatchObject({
-            churchId: context.church.id,
-            data: { id: member.login.id, name: "Bruno Lima", email: member.login.email, churchAdministrator: false, active: true },
+            churchId: church.id,
+            data: { id: personId, name: "Bruno Lima", email: member.login.email, churchAdministrator: true, active: true },
         });
-        expect(events[4]!.payload).toMatchObject({ data: { id: member.login.id, churchAdministrator: false, active: false } });
+        expect(events[3]!.payload).toMatchObject({ data: { id: personId, churchAdministrator: false, active: false } });
     });
 
     it("announce an unknown e-mail invited into the Church as a linked login", async () => {
@@ -266,8 +260,8 @@ describe("a deactivated Church", () => {
         await updateChurch(instance.actor, church.id, { active: false });
         // Rescuing the Church while it is deactivated (naming administrators) is allowed, and stays silent
         const inactive = await resolveChurchContext(instance.actor, { id: church.id });
-        await updateChurchLogin(inactive, member.login.id, { churchAdministrator: true });
-        await updateChurchLogin(inactive, instance.login.id, { churchAdministrator: true });
+        await updatePerson(inactive, member.login.personId, { churchAdministrator: true });
+        await updatePerson(inactive, instance.login.personId, { churchAdministrator: true });
         await updateChurch(instance.actor, church.id, { active: true });
 
         expect((await received(context, endpoint.id)).map((e) => e.eventType)).toEqual(["church.deactivated", "church.reactivated"]);

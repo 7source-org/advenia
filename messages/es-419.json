@@ -79,7 +79,6 @@
             "CHURCH_SLUG_RESERVED": "Esta dirección está reservada por el sistema, elige otra",
             "CHURCH_LOGIN_NOT_FOUND": "Esta persona no tiene acceso a esta iglesia",
             "CHURCH_LOGIN_EXISTS": "Esta persona ya tiene acceso a esta iglesia",
-            "CHURCH_LOGIN_INACTIVE": "Reactiva el acceso de esta persona antes de nombrarla administradora",
             "LAST_CHURCH_ADMINISTRATOR": "La iglesia necesita al menos un administrador activo: nombra a otro antes",
             "CHURCH_NAME_MISMATCH": "El nombre escrito no es el de la iglesia: escríbelo exactamente para eliminarla",
             "MINISTRY_NAME_TAKEN": "Otro ministerio de esta iglesia ya tiene este nombre, elige otro",
@@ -95,7 +94,9 @@
             "EMAIL_INVALID": "Ingresa un correo válido",
             "BIRTH_DATE_INVALID": "La fecha de nacimiento no puede estar en el futuro ni ser de hace más de 120 años",
             "POSSIBLE_DUPLICATE": "Alguien de la Iglesia ya tiene este teléfono",
-            "PERSON_HAS_LOGIN": "El nombre y los contactos de quien tiene login los mantiene la propia persona: los cambia en su perfil"
+            "PERSON_HAS_LOGIN": "El nombre y los contactos de quien tiene login los mantiene la propia persona: los cambia en su perfil",
+            "PERSON_INACTIVE": "Esta persona está inactiva en la Iglesia: reactívala primero",
+            "PERSON_WITHOUT_LOGIN": "Solo una persona con inicio de sesión puede tener este rol"
         }
     },
     "SignIn": {
@@ -438,7 +439,9 @@
             },
             "person": {
                 "created": "se registró a una persona en la Iglesia",
-                "updated": "los datos de una persona o lo que la Iglesia guarda sobre ella cambiaron"
+                "updated": "los datos de una persona o lo que la Iglesia guarda sobre ella cambiaron",
+                "deactivated": "una persona fue desactivada en la Iglesia (perdiendo su rol y liderazgos)",
+                "reactivated": "una persona fue reactivada en la Iglesia"
             },
             "ministry": {
                 "created": "se creó un ministerio",
@@ -690,7 +693,27 @@
         "saved": "Se guardó a {name}",
         "saveAnyway": "Guardar de todos modos",
         "stale": "Alguien más cambió a {name} mientras editabas. Recarga para ver los cambios y vuelve a editar.",
-        "reload": "Recargar"
+        "reload": "Recargar",
+        "tabPrivacy": "Privacidad",
+        "tabAccess": "Acceso",
+        "standing": "En la Iglesia",
+        "deactivate": "Desactivar",
+        "deactivateTitle": "¿Desactivar a {name}?",
+        "deactivateExplanation": "Quien se fue deja de ser programado. Su rol de administrador de la Iglesia y sus liderazgos de Ministerios terminan; su registro, su historial y los Ministerios en los que sirve se conservan. Puedes reactivarlo en cualquier momento.",
+        "deactivated": "{name} fue desactivado(a)",
+        "reactivate": "Reactivar",
+        "reactivateExplanation": "Esta persona está inactiva en la Iglesia. Reactivarla trae de vuelta su registro, sin los roles ni liderazgos que tenía.",
+        "reactivated": "{name} fue reactivado(a)",
+        "login": "Inicio de sesión en Advenia",
+        "lastUsed": "Último uso de la Iglesia",
+        "neverUsed": "Nunca",
+        "role": "Rol",
+        "noRole": "Ninguno",
+        "makeAdministrator": "Hacer administrador de la Iglesia",
+        "removeAdministrator": "Quitar administrador de la Iglesia",
+        "administratorAdded": "{name} ahora es administrador(a) de la Iglesia",
+        "administratorRemoved": "{name} ya no es administrador(a) de la Iglesia",
+        "inactiveNoRole": "Reactiva a esta persona para darle un rol."
     },
     "ChurchBanner": {
         "label": "Vista de solo lectura",

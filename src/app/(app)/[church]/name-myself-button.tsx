@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useTransition } from "react";
 import { toast } from "sonner";
-import { nameMyselfAdministratorAction } from "./users/actions";
+import { nameMyselfAdministratorAction } from "./people/actions";
 
 /** The read-only banner's way out: the Instance administrator becomes this Church's administrator (the Church sees it). */
 export function NameMyselfButton({ churchId }: { churchId: string }) {

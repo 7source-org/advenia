@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { assertAvatarSize, avatarFile, avatarTypeOf, storedAvatarVersion } from "@/features/avatars/service";
 import type { ChurchContext } from "@/features/churches/service";
+import { announceEndedLeaderships, endLinkLeaderships } from "@/features/ministries/service";
 import { claimUpload, discardUpload, findClaimableUpload } from "@/features/uploads/service";
 import { isLocale } from "@/i18n/config";
 import { ApiError } from "@/lib/api/errors";
@@ -16,6 +17,7 @@ import { getLogger } from "@/lib/logger";
 import { normalizePhone } from "@/lib/phone";
 import { deleteFile, getFile, uploadFile } from "@/lib/storage";
 import { emitEvent } from "@/lib/webhooks";
+import type { WebhookEventType } from "@/lib/webhooks/events";
 import {
     type EffectiveIdentity,
     type EmailTakenDetails,
@@ -173,6 +175,7 @@ const linkSelect = {
     churchId: true,
     active: true,
     churchAdministrator: true,
+    lastUsedAt: true,
     churchOffice: true,
     notes: true,
     guest: true,
@@ -215,6 +218,7 @@ const toPerson = (link: LinkRow, identity: EffectiveIdentity, visibility: Visibi
     birthDate: identity.birthDate?.toISOString().slice(0, 10) ?? null,
     hasLogin: identity.userId !== null,
     churchAdministrator: link.churchAdministrator,
+    lastUsedAt: link.lastUsedAt,
     // Omitted, never null, for a reader who may not read them
     ...(visibility.notes && { notes: link.notes }),
     createdAt: link.createdAt,
@@ -520,6 +524,9 @@ export async function registerPerson(context: ChurchContext, input: RegisterPers
 const IDENTITY_FIELDS = ["name", "phone", "email", "birthDate", "language", "photoUploadId"] as const;
 
 const editSelect = {
+    id: true,
+    active: true,
+    churchAdministrator: true,
     guest: true,
     guestFrom: true,
     churchOffice: true,
@@ -529,6 +536,10 @@ const editSelect = {
         select: { userId: true, name: true, phone: true, email: true, birthDate: true, language: true, photoKey: true, updatedAt: true },
     },
 } satisfies Prisma.LinkSelect;
+
+/** One version for a Person and its Link in a Church: the later of the two rows'. */
+const versionOf = (link: { updatedAt: Date; person: { updatedAt: Date } }) =>
+    link.updatedAt > link.person.updatedAt ? link.updatedAt : link.person.updatedAt;
 
 const sameValue = (a: unknown, b: unknown) => (a instanceof Date && b instanceof Date ? a.getTime() === b.getTime() : a === b);
 
@@ -549,12 +560,19 @@ export async function updatePerson(
     input: UpdatePersonInput,
     expectedUpdatedAt?: Date,
 ): Promise<Person> {
-    authorize(context, "church:manage-people");
+    const { active, churchAdministrator, confirmDuplicate, ...edit } = input;
+    const editing = Object.values(edit).some((value) => value !== undefined);
+    if (churchAdministrator === true && active !== false && !editing && (await namesThemselves(context, personId))) {
+        return nameMyselfAdministrator(context, personId, expectedUpdatedAt);
+    }
+    // The role is the administrators' permission (the Instance administrator's too); everything else managing people
+    if (churchAdministrator !== undefined) authorize(context, "church:administrators");
+    if (editing || active !== undefined || churchAdministrator === undefined) authorize(context, "church:manage-people");
     if (input.notes !== undefined) authorize(context, "church:people-notes");
     const { church, actor } = context;
     const photo = input.photoUploadId ? await storePhoto(actor, input.photoUploadId) : null;
 
-    const { changed, replacedPhotoKey } = await attachingPhoto(photo, () =>
+    const { eventTypes, endedLeaderships, replacedPhotoKey } = await attachingPhoto(photo, () =>
         db.$transaction(async (tx) => {
             await lockChurch(tx, church.id);
             const current = await tx.link.findUnique({
@@ -562,7 +580,7 @@ export async function updatePerson(
                 select: editSelect,
             });
             if (!current) throw personNotFound();
-            const version = current.updatedAt > current.person.updatedAt ? current.updatedAt : current.person.updatedAt;
+            const version = versionOf(current);
             // The version spans two rows (Person and Link), so it can't be one `updateMany` on `updatedAt` as for a single row:
             // it is compared here, under the Church's lock, which no other edit of the Church passes meanwhile
             if (expectedUpdatedAt && version.getTime() !== expectedUpdatedAt.getTime()) throw ApiError.preconditionFailed();
@@ -590,6 +608,18 @@ export async function updatePerson(
                     email: person.email !== undefined ? person.email : current.person.email,
                 });
             }
+            // Deactivating drops the role; a role needs a login and an active Link
+            const nextActive = active ?? current.active;
+            if (churchAdministrator && !current.person.userId) {
+                throw ApiError.conflict("Only a Person with a login can be a Church administrator", "PERSON_WITHOUT_LOGIN");
+            }
+            if (churchAdministrator && !nextActive) {
+                throw ApiError.conflict("An inactive Person can't be a Church administrator", "PERSON_INACTIVE");
+            }
+            const nextAdministrator = nextActive && (churchAdministrator ?? current.churchAdministrator);
+            if (current.active && current.churchAdministrator && !nextAdministrator)
+                await assertAnotherAdministrator(tx, current.id, church.id);
+
             const guest = input.guest ?? current.guest;
             const link = changesOf(current, {
                 guest,
@@ -599,41 +629,106 @@ export async function updatePerson(
                 ...(input.notes !== undefined && { notes: blank(input.notes) }),
             });
             const fields = [...Object.keys(person), ...(photoChanged ? ["photo"] : []), ...Object.keys(link)];
-            if (fields.length === 0) return { changed: false, replacedPhotoKey: null };
+            const activeChanged = nextActive !== current.active;
+            // A deactivation's dropped role is part of the deactivation, not an act of its own
+            const roleChanged = nextActive && nextAdministrator !== current.churchAdministrator;
+            if (fields.length === 0 && !activeChanged && !roleChanged) {
+                return { fields, eventTypes: [], endedLeaderships: [], replacedPhotoKey: null };
+            }
 
             if (person.email) await assertEmailFree(tx, context, person.email, personId);
-            if (person.phone && !input.confirmDuplicate) await assertPhoneUnused(tx, church.id, person.phone, personId);
+            if (person.phone && !confirmDuplicate) await assertPhoneUnused(tx, church.id, person.phone, personId);
 
             if (photo) await claimUpload(actor, photo.uploadId, tx);
             const photoKey = photoChanged ? { photoKey: photo?.key ?? null } : {};
             if (Object.keys(person).length || photoChanged) {
                 await tx.person.update({ where: { id: personId }, data: { ...person, ...photoKey }, select: { id: true } });
             }
-            if (Object.keys(link).length) {
-                await tx.link.update({ where: { personId_churchId: { personId, churchId: church.id } }, data: link, select: { id: true } });
+            if (Object.keys(link).length || activeChanged || roleChanged) {
+                await tx.link.update({
+                    where: { id: current.id },
+                    data: { ...link, active: nextActive, churchAdministrator: nextAdministrator },
+                    select: { id: true },
+                });
             }
+            const entry = { userId: actor.userId, entity: "person", entityId: personId, churchId: church.id };
+            const eventTypes: WebhookEventType[] = [];
             // Field names only: the log is read by administrators and kept longer than the data
-            await audit(
-                {
-                    action: "person.update",
-                    userId: actor.userId,
-                    entity: "person",
-                    entityId: personId,
-                    churchId: church.id,
-                    metadata: { fields },
-                },
-                tx,
-            );
-            return { changed: true, replacedPhotoKey: photoChanged ? current.person.photoKey : null };
+            if (fields.length) {
+                await audit({ ...entry, action: "person.update", metadata: { fields } }, tx);
+                eventTypes.push("person.updated");
+            }
+            if (activeChanged) {
+                await audit({ ...entry, action: nextActive ? "person.reactivate" : "person.deactivate" }, tx);
+                eventTypes.push(nextActive ? "person.reactivated" : "person.deactivated");
+            }
+            if (roleChanged) {
+                await audit({ ...entry, action: nextAdministrator ? "church.administrator-add" : "church.administrator-remove" }, tx);
+                eventTypes.push(nextAdministrator ? "church.administrator_added" : "church.administrator_removed");
+            }
+            // Like the role, a deactivation ends every Ministry leadership; reactivating restores none
+            const endedLeaderships =
+                activeChanged && !nextActive
+                    ? await endLinkLeaderships(tx, { id: current.id, personId, churchId: church.id }, actor.userId)
+                    : [];
+            return { fields, eventTypes, endedLeaderships, replacedPhotoKey: photoChanged ? current.person.photoKey : null };
         }),
     );
     // The new photo's file now lives under its key; the one it replaced (or cleared) goes
     if (photo) await discardUpload(photo.uploadId);
     if (replacedPhotoKey) await deleteQuietly(replacedPhotoKey);
 
-    if (changed) {
+    if (eventTypes.length) {
         const [data] = await readPersons(church.id, [personId], webhookVisibility);
-        await emitEvent({ churchId: church.id, type: "person.updated", data: data!, personId });
+        for (const type of eventTypes) await emitEvent({ churchId: church.id, type, data: data!, personId });
     }
+    await announceEndedLeaderships(church.id, personId, endedLeaderships);
+    return getPerson(context, personId);
+}
+
+/** The Church always keeps an active administrator, whoever asks. Run under the Church's lock. */
+async function assertAnotherAdministrator(tx: Tx, linkId: string, churchId: string) {
+    const others = await tx.link.count({ where: { churchId, active: true, churchAdministrator: true, id: { not: linkId } } });
+    if (others === 0) throw ApiError.conflict("The Church's last active administrator can't be removed", "LAST_CHURCH_ADMINISTRATOR");
+}
+
+// ── Naming oneself ───────────────────────────────────────────────────────────
+
+/** An Instance administrator, not yet the Church's administrator, asking the role for their own Person. */
+async function namesThemselves(context: ChurchContext, personId: string): Promise<boolean> {
+    if (!can(context.actor, "churches:manage") || context.link?.churchAdministrator) return false;
+    return (context.link?.personId ?? (await personIdOfLogin(context.actor.userId))) === personId;
+}
+
+/**
+ * An Instance administrator becomes the Church's administrator, tied to it if they weren't — even after its
+ * administrators deactivated them: rescuing a Church is the point. The Church's log shows it as such, not as any naming.
+ */
+async function nameMyselfAdministrator(context: ChurchContext, personId: string, expectedUpdatedAt?: Date): Promise<Person> {
+    const { actor, church } = context;
+    const before = await db.$transaction(async (tx) => {
+        await lockChurch(tx, church.id);
+        const where = { personId_churchId: { personId, churchId: church.id } };
+        const link = await tx.link.findUnique({
+            where,
+            select: { active: true, updatedAt: true, person: { select: { updatedAt: true } } },
+        });
+        if (expectedUpdatedAt && link && versionOf(link).getTime() !== expectedUpdatedAt.getTime()) throw ApiError.preconditionFailed();
+        await tx.link.upsert({
+            where,
+            create: { personId, churchId: church.id, churchAdministrator: true },
+            update: { active: true, churchAdministrator: true },
+        });
+        await audit(
+            { action: "church.administrator-self-name", userId: actor.userId, entity: "person", entityId: personId, churchId: church.id },
+            tx,
+        );
+        return link ? (link.active ? "active" : "inactive") : "unlinked";
+    });
+
+    const [data] = await readPersons(church.id, [personId], webhookVisibility);
+    if (before === "unlinked") await emitEvent({ churchId: church.id, type: "person.created", data: data!, personId });
+    if (before === "inactive") await emitEvent({ churchId: church.id, type: "person.reactivated", data: data!, personId });
+    await emitEvent({ churchId: church.id, type: "church.administrator_added", data: data!, personId });
     return getPerson(context, personId);
 }

@@ -6,7 +6,11 @@ import { newUserContext } from "../setup/users";
 // Automated WCAG 2.2 AA checks (axe-core) on every screen, light and dark. Automated tools catch roughly a third
 // of accessibility problems — keyboard and screen-reader checks by a person are still needed.
 
-const scan = (page: Page) => new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+/** Scans once animations and transitions settle: mid-fade (a dialog opening, a tab's colour) colours read wrong. */
+async function scan(page: Page) {
+    await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
+    return new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+}
 
 const summarize = (violations: Awaited<ReturnType<typeof scan>>["violations"]) =>
     violations.map(({ id, impact, nodes }) => `${impact} ${id}: ${nodes.map((node) => node.html).join(" | ")}`);
@@ -67,6 +71,8 @@ for (const colorScheme of ["light", "dark"] as const) {
                 `/${church.slug}/people`,
                 // The Person dialog open over the list
                 `/${church.slug}/people?person=${me.personId}&tab=data`,
+                `/${church.slug}/people?person=${me.personId}&tab=privacy`,
+                `/${church.slug}/people?person=${me.personId}&tab=access`,
             ];
             for (const path of paths) {
                 await page.goto(path);

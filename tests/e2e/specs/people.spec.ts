@@ -180,6 +180,75 @@ test.describe("People (UI)", () => {
         await administrator.context.close();
     });
 
+    test("a Church administrator deactivates, reactivates and names Church administrators", async ({ request, browser, baseURL }) => {
+        const { church, administrator, member } = await churchWithMember(request, browser, baseURL!);
+        const page = await administrator.context.newPage();
+        const name = member.user.name;
+
+        // Access: last used and the role
+        await page.goto(`/${church.slug}/people?person=${member.user.personId}&tab=access`);
+        let person = page.getByRole("dialog", { name, exact: true });
+        await expect(person.getByRole("tab", { name: "Access" })).toHaveAttribute("aria-selected", "true");
+        await expect(person).toContainText("Last used the Church");
+        await person.getByRole("button", { name: "Make Church administrator" }).click();
+        await expect(page.getByText(`${name} is now a Church administrator`)).toBeVisible();
+        await expect(person.getByRole("button", { name: "Remove Church administrator" })).toBeVisible();
+        const memberPage = await member.context.newPage();
+        await memberPage.goto(`/${church.slug}/people`);
+        await expect(memberPage.getByRole("heading", { name: "People", level: 1 })).toBeVisible();
+
+        // Privacy: deactivating is told reversible, drops the role and takes the person out of the default list
+        await person.getByRole("tab", { name: "Privacy" }).click();
+        await expect(page).toHaveURL(/tab=privacy/);
+        await expect(person).toContainText("You can reactivate them at any time");
+        await person.getByRole("button", { name: "Deactivate" }).click();
+        await page.getByRole("alertdialog").getByRole("button", { name: "Deactivate" }).click();
+        await expect(page.getByText(`${name} was deactivated`)).toBeVisible();
+        await expect(person.getByText("Inactive", { exact: true })).toBeVisible();
+        await expect(person.getByText("Church administrator", { exact: true })).toHaveCount(0);
+        expect((await memberPage.goto(`/${church.slug}/people`))?.status()).toBe(404);
+
+        await person.getByRole("button", { name: "Close" }).click();
+        await expect(page.getByRole("row", { name: new RegExp(name) })).toHaveCount(0);
+        const filters = page.getByRole("navigation", { name: "Filter people" });
+        await filters.getByRole("link", { name: "Inactive 1" }).click();
+        await page
+            .getByRole("row", { name: new RegExp(name) })
+            .getByRole("link", { name })
+            .click();
+        person = page.getByRole("dialog", { name, exact: true });
+        await person.getByRole("tab", { name: "Privacy" }).click();
+        await person.getByRole("button", { name: "Reactivate" }).click();
+        await expect(page.getByText(`${name} was reactivated`)).toBeVisible();
+        await person.getByRole("tab", { name: "Access" }).click();
+        await expect(person.getByRole("button", { name: "Make Church administrator" })).toBeVisible();
+
+        // The last active administrator is kept
+        await page.goto(
+            `/${church.slug}/people?person=${(await (await administrator.context.request.get("/api/v1/me")).json()).personId}&tab=access`,
+        );
+        await page.getByRole("dialog").getByRole("button", { name: "Remove Church administrator" }).click();
+        await expect(page.getByText("The Church needs at least one active administrator")).toBeVisible();
+        await Promise.all([administrator.context.close(), member.context.close()]);
+    });
+
+    test("the Instance administrator names themselves from the read-only banner", async ({ page, request, browser, baseURL }) => {
+        const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+
+        await page.goto(`/${church.slug}/people`);
+        const banner = page.getByRole("complementary", { name: "Read-only view" });
+        await expect(page.getByRole("button", { name: "Register person" })).toHaveCount(0);
+        await banner.getByRole("button", { name: "Name myself administrator" }).click();
+        await expect(page.getByText("You're now one of this Church's administrators")).toBeVisible();
+        await expect(banner).toHaveCount(0);
+        await expect(page.getByRole("button", { name: "Register person" })).toBeVisible();
+
+        const audit = await administrator.context.newPage();
+        await audit.goto(`/${church.slug}/audit-log?action=church.administrator-self-name`);
+        await expect(audit.getByRole("row", { name: /church\.administrator-self-name/ })).toHaveCount(1);
+        await administrator.context.close();
+    });
+
     test("is not found for a member without the role", async ({ request, browser, baseURL }) => {
         const { church, administrator, member } = await churchWithMember(request, browser, baseURL!);
         const page = await member.context.newPage();
@@ -327,6 +396,60 @@ test.describe("People API", () => {
         const missing = await api.patch(`${base}/no-such-person`, { data: { churchOffice: "X" } });
         expect(missing.status()).toBe(404);
         expect((await missing.json()).error.code).toBe("PERSON_NOT_FOUND");
+        await Promise.all([administrator.context.close(), member.context.close()]);
+    });
+
+    test("deactivates, reactivates and names administrators with PATCH, keeping an active administrator", async ({
+        request,
+        browser,
+        baseURL,
+    }) => {
+        const { church, administrator, member } = await churchWithMember(request, browser, baseURL!);
+        const api = administrator.context.request;
+        const base = `/api/v1/churches/${church.id}/persons`;
+        const memberPerson = `${base}/${member.user.personId}`;
+        const davi = await (await api.post(base, { data: { name: `Davi ${unique()}`, phone: "+254712345679" } })).json();
+
+        const read = await api.get(memberPerson);
+        expect(await read.json()).toMatchObject({ hasLogin: true, churchAdministrator: false, lastUsedAt: null });
+        const named = await api.patch(memberPerson, { headers: { "If-Match": read.headers().etag! }, data: { churchAdministrator: true } });
+        expect(named.status()).toBe(200);
+        expect(await named.json()).toMatchObject({ churchAdministrator: true });
+        const stale = await api.patch(memberPerson, { headers: { "If-Match": read.headers().etag! }, data: { active: false } });
+        expect(stale.status()).toBe(412);
+
+        const withoutLogin = await api.patch(`${base}/${davi.id}`, { data: { churchAdministrator: true } });
+        expect(withoutLogin.status()).toBe(409);
+        expect((await withoutLogin.json()).error.code).toBe("PERSON_WITHOUT_LOGIN");
+
+        // Deactivating drops the role and the login's access to the Church
+        expect(await (await api.patch(memberPerson, { data: { active: false } })).json()).toMatchObject({
+            active: false,
+            churchAdministrator: false,
+        });
+        expect((await member.context.request.get(base)).status()).toBe(404);
+        const inactive = await (await api.get(`${base}?filter=inactive`)).json();
+        expect(inactive.data.map((person: { id: string }) => person.id)).toEqual([member.user.personId]);
+        expect(await (await api.patch(memberPerson, { data: { active: true } })).json()).toMatchObject({
+            active: true,
+            churchAdministrator: false,
+        });
+
+        const { personId: ownId } = await (await api.get("/api/v1/me")).json();
+        const last = await api.patch(`${base}/${ownId}`, { data: { active: false } });
+        expect(last.status()).toBe(409);
+        expect((await last.json()).error.code).toBe("LAST_CHURCH_ADMINISTRATOR");
+        // Only the Church's administrators deactivate; the role is theirs to give
+        expect((await member.context.request.patch(`${base}/${davi.id}`, { data: { active: false } })).status()).toBe(403);
+        expect((await request.patch(`${base}/${davi.id}`, { data: { active: false } })).status()).toBe(403);
+
+        // The Instance administrator (the shared admin) names themselves on their own Person
+        const { personId: instanceId } = await (await request.get("/api/v1/me")).json();
+        const self = await request.patch(`${base}/${instanceId}`, { data: { churchAdministrator: true } });
+        expect(self.status()).toBe(200);
+        expect(await self.json()).toMatchObject({ id: instanceId, active: true, churchAdministrator: true });
+        // Leaving again, as one of its administrators, so the shared admin isn't tied to the Church
+        expect((await request.patch(`${base}/${instanceId}`, { data: { active: false } })).status()).toBe(200);
         await Promise.all([administrator.context.close(), member.context.close()]);
     });
 

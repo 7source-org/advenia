@@ -142,6 +142,14 @@ registry.registerPath({
 - A Person **with a login** keeps their own name, contacts, birth date, language and photo: only \`churchOffice\`,
   \`notes\`, \`guest\` and \`guestFrom\` may be sent.
 - Turning \`guest\` off clears \`guestFrom\`. An edit that changes nothing changes no version and sends no event.
+- \`active: false\` **deactivates** the Person in this Church (reversible), in one go: their Church administrator role
+  and every Ministry leadership end (\`ministry.leader_removed\` for each); the Ministries they serve in and the rest
+  are kept. A login loses access to this Church only. \`active: true\` reactivates them with no role nor leadership.
+- \`churchAdministrator\` makes a Person with a login one of the Church's administrators, or removes the role (the
+  Church administrators, and the Instance administrator). The Church always keeps an active administrator.
+- **Naming oneself**: the Instance administrator sends \`{ "churchAdministrator": true }\` alone on their own Person
+  (\`personId\` of \`GET /api/v1/me\`), even in a Church they aren't linked to: it ties them to it, reactivating a
+  deactivated Link, and is recorded as \`church.administrator-self-name\`.
 
 ${PHOTO} \`photoUploadId: null\` clears the photo and deletes its file.`,
     security: authenticated,
@@ -156,11 +164,15 @@ ${PHOTO} \`photoUploadId: null\` clears the photo and deletes its file.`,
             "Invalid data; CONTACT_REQUIRED: the edit leaves neither phone nor e-mail; PERSON_NAME_REQUIRED; PHONE_INVALID; BIRTH_DATE_INVALID; UPLOAD_NOT_CLAIMABLE; UNSUPPORTED_FILE_TYPE; FILE_TOO_LARGE",
         ),
         ...common,
-        403: error("Not one of the Church's administrators (`church:manage-people`), or an API key without the write scope"),
+        403: error(
+            "Not one of the Church's administrators (`church:manage-people`; `church:administrators` for `churchAdministrator`), or an API key without the write scope",
+        ),
         404: notFound("or PERSON_NOT_FOUND: the Person has no Link in this Church"),
         409: error(`PERSON_HAS_LOGIN: name, phone, e-mail, birth date, language or photo sent for a Person with a login, theirs to keep.
 EMAIL_TAKEN: another Person of the Church has the e-mail (\`details\` as on registration). POSSIBLE_DUPLICATE: other
-Persons of the Church have the new phone; send \`confirmDuplicate: true\` to save anyway.`),
+Persons of the Church have the new phone; send \`confirmDuplicate: true\` to save anyway. LAST_CHURCH_ADMINISTRATOR: the
+Church's last active administrator can't be deactivated nor lose the role. PERSON_WITHOUT_LOGIN: only a Person with a
+login can be a Church administrator. PERSON_INACTIVE: an inactive Person can't be one.`),
         412: error("STALE_RESOURCE: the Person or its Link in this Church changed since the ETag sent in If-Match"),
     },
 });

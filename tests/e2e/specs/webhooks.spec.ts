@@ -191,7 +191,7 @@ test.describe("webhooks API", () => {
         const otherReceiver = await startWebhookReceiver();
         const central = await administeredChurch(request, browser, baseURL!);
         const other = await administeredChurch(request, browser, baseURL!);
-        const events = ["church.user_linked", "church.administrator_added", "church.user_deactivated"];
+        const events = ["church.user_linked", "church.administrator_added", "person.deactivated"];
         const centralBase = `/api/v1/churches/${central.church.id}/webhooks`;
         const endpoint = await (await central.context.request.post(centralBase, { data: { url: centralReceiver.url, events } })).json();
         await other.context.request.post(`/api/v1/churches/${other.church.id}/webhooks`, { data: { url: otherReceiver.url, events } });
@@ -200,11 +200,11 @@ test.describe("webhooks API", () => {
         const invited = await central.context.request.post(`/api/v1/churches/${central.church.id}/users`, {
             data: { email: member.user.email },
         });
-        const login = await invited.json();
-        await central.context.request.patch(`/api/v1/churches/${central.church.id}/users/${login.id}`, {
-            data: { churchAdministrator: true },
-        });
-        await central.context.request.patch(`/api/v1/churches/${central.church.id}/users/${login.id}`, { data: { active: false } });
+        expect(invited.status()).toBe(201);
+        const { personId } = await (await member.context.request.get("/api/v1/me")).json();
+        const person = `/api/v1/churches/${central.church.id}/persons/${personId}`;
+        await central.context.request.patch(person, { data: { churchAdministrator: true } });
+        await central.context.request.patch(person, { data: { active: false } });
 
         // Each event is its own delivery job: they arrive in any order
         await expect.poll(() => centralReceiver.received.length).toBe(3);
@@ -212,7 +212,7 @@ test.describe("webhooks API", () => {
             expect.arrayContaining([
                 ["church.user_linked", central.church.id, member.user.email],
                 ["church.administrator_added", central.church.id, member.user.email],
-                ["church.user_deactivated", central.church.id, member.user.email],
+                ["person.deactivated", central.church.id, member.user.email],
             ]),
         );
         expect(otherReceiver.received).toEqual([]);
@@ -242,8 +242,8 @@ test.describe("webhooks API", () => {
 
         // The shared admin is the Instance administrator: deactivates, rescues it by naming someone, reactivates
         expect((await request.patch(`/api/v1/churches/${church.id}`, { data: { active: false } })).status()).toBe(200);
-        const { id: adminId } = await (await request.get("/api/v1/me")).json();
-        const named = await request.patch(`/api/v1/churches/${church.id}/users/${adminId}`, { data: { churchAdministrator: true } });
+        const { personId } = await (await request.get("/api/v1/me")).json();
+        const named = await request.patch(`/api/v1/churches/${church.id}/persons/${personId}`, { data: { churchAdministrator: true } });
         expect(named.status()).toBe(200);
         expect((await request.patch(`/api/v1/churches/${church.id}`, { data: { active: true } })).status()).toBe(200);
 

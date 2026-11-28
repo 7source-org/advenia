@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { listAuditLogsQuery } from "@/features/audit/schemas";
 import { listChurchAuditLogs } from "@/features/audit/service";
 import { exportAccountData } from "@/features/account/service";
-import { resolveChurchContext, updateChurch, updateChurchLogin } from "@/features/churches/service";
+import { resolveChurchContext, updateChurch } from "@/features/churches/service";
+import { updatePerson } from "@/features/persons/service";
 import { listWebhookDeliveriesQuery } from "@/features/webhooks/schemas";
 import { createWebhookEndpoint, listWebhookDeliveries } from "@/features/webhooks/service";
 import { createChurchRow, deactivateLink, instanceAdministrator, linkLogin, regularLogin } from "@/test/db/factories";
@@ -595,7 +596,7 @@ describe("Ministry leaders", () => {
             status: 403,
         });
 
-        await updateChurchLogin(readOnly, instance.login.id, { churchAdministrator: true });
+        await updatePerson(readOnly, instance.login.personId, { churchAdministrator: true });
         const named = await contextOf(instance, church);
         await removeMinistryLeader(named, sound.id, ana.login.personId);
         expect(await leaderNames(named, sound.id)).toEqual([]);
@@ -757,7 +758,7 @@ describe("Ministry leaders", () => {
             events: ["ministry.leader_removed"],
         });
 
-        await updateChurchLogin(context, ana.login.id, { active: false });
+        await updatePerson(context, ana.login.personId, { active: false });
 
         expect((await standings(context)).map(({ name, leaders }) => ({ name, leaders }))).toEqual([
             { name: "Music", leaders: ["Bruno Lima"] },
@@ -780,7 +781,7 @@ describe("Ministry leaders", () => {
             metadata: { leaderId: ana.login.personId, linkDeactivated: true },
         });
 
-        await updateChurchLogin(context, ana.login.id, { active: true });
+        await updatePerson(context, ana.login.personId, { active: true });
         expect(await standings(await contextOf(ana, church))).toEqual([
             { name: "Music", leaders: ["Bruno Lima"], leading: false, canManageLeaders: false },
             { name: "Sound", leaders: [], leading: false, canManageLeaders: false },
