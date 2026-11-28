@@ -6,6 +6,8 @@ import { z } from "zod";
 type ValidationT = ReturnType<typeof useTranslations<"Validation">>;
 
 export const PASSWORD_MIN_LENGTH = 8;
+/** Same limit as Better Auth's own (`maxPasswordLength`). */
+export const PASSWORD_MAX_LENGTH = 128;
 
 export const signInSchema = (t: ValidationT) =>
     z.object({
@@ -26,7 +28,12 @@ export const signUpSchema = (t: ValidationT) =>
             path: ["confirmPassword"],
         });
 
-const newPassword = (t: ValidationT) => z.string().min(PASSWORD_MIN_LENGTH, t("passwordMin", { min: PASSWORD_MIN_LENGTH }));
+/** A password being chosen (sign-up aside): the rules of every form that sets one, and of the services behind them. */
+export const newPassword = (t: ValidationT) =>
+    z
+        .string()
+        .min(PASSWORD_MIN_LENGTH, t("passwordMin", { min: PASSWORD_MIN_LENGTH }))
+        .max(PASSWORD_MAX_LENGTH, t("passwordMax", { max: PASSWORD_MAX_LENGTH }));
 
 export const forgotPasswordSchema = (t: ValidationT) => z.object({ email: z.email(t("emailInvalid")) });
 

@@ -2,7 +2,7 @@ import type { useTranslations } from "next-intl";
 import { z } from "zod";
 import { type Locale, locales } from "@/i18n/config";
 import { paginationQuery, sortQuery } from "@/lib/api/pagination";
-import { PASSWORD_MIN_LENGTH } from "@/lib/auth/schemas";
+import { newPassword } from "@/lib/auth/schemas";
 
 // Contract of the persons feature (ADR 0005): a Person is kept once per Instance, with or without a Login, and a Link
 // ties it to one Church. Used by the service, the API routes, the UI and the OpenAPI documentation (safe to import in
@@ -227,17 +227,10 @@ export const invitationDetailsSchema = z
 
 export type InvitationDetails = z.infer<typeof invitationDetailsSchema>;
 
-/** Same limit as Better Auth's own (`maxPasswordLength`). */
-export const PASSWORD_MAX_LENGTH = 128;
-
 /** Accepting an Invitation: the password of the login it creates (required when the e-mail has no login). */
 export const acceptInvitationSchema = (t: ValidationT) =>
     z.object({
-        password: z
-            .string()
-            .min(PASSWORD_MIN_LENGTH, t("passwordMin", { min: PASSWORD_MIN_LENGTH }))
-            .max(PASSWORD_MAX_LENGTH, t("passwordMax", { max: PASSWORD_MAX_LENGTH }))
-            .optional(),
+        password: newPassword(t).optional(),
     });
 
 export type AcceptInvitationInput = z.infer<ReturnType<typeof acceptInvitationSchema>>;

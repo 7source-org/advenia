@@ -11,12 +11,13 @@ const error = (description: string) => json(description, ErrorResponseSchema);
 const tokenParam = z.object({ token: z.string().meta({ description: "The token at the end of the invitation e-mail's link" }) });
 
 const DOCS = `A Church's administrators invite a Person without a login to Advenia; the e-mail's link
-(\`/invitation/<token>\`) carries a token, and the token alone is the proof: these routes take no API key (\`403
-SESSION_REQUIRED\`) and need no session. Unknown, used, replaced (resent), cancelled or declined tokens are \`404
-INVITATION_NOT_FOUND\`; one past its expiry (7 days) is \`409 INVITATION_EXPIRED\`.`;
+(\`/invitation/<token>\`) carries a token, and the token alone is the proof: no session is needed. Unknown, used,
+replaced (resent), cancelled or declined tokens are \`404 INVITATION_NOT_FOUND\`; one past its expiry (7 days) is \`409
+INVITATION_EXPIRED\`.`;
+
+const NO_API_KEY = `Never with an API key, whoever's it is (\`403 SESSION_REQUIRED\`): the invitee acts, not an integration.`;
 
 const common = {
-    401: error("An API key that isn't valid"),
     404: error("INVITATION_NOT_FOUND: unknown, used, resent, cancelled or declined"),
     409: error("INVITATION_EXPIRED: past its expiry"),
     429: error("Rate limit exceeded"),
@@ -41,7 +42,7 @@ registry.registerPath({
     path: "/api/v1/invitations/{token}/accept",
     tags: ["Invitations"],
     summary: "Accept an Invitation, creating the login",
-    description: `${DOCS}
+    description: `${DOCS} ${NO_API_KEY}
 
 When the e-mail has no login, \`password\` (8 to 128 characters) creates it from what the Church registered: name,
 e-mail (verified), photo as its avatar and language (the Church's default when none). The Person keeps its id
@@ -53,10 +54,12 @@ a login, that login must accept from its own session (\`403 INVITATION_SIGN_IN_R
     request: { params: tokenParam, body: { content: { "application/json": { schema: AcceptInvitation } } } },
     responses: {
         200: json("Accepted and signed in", invitationAcceptanceSchema),
+        401: error("An API key that isn't valid"),
         400: error("Invalid body, PASSWORD_REQUIRED, PASSWORD_TOO_SHORT or PASSWORD_TOO_LONG"),
         403: error("SESSION_REQUIRED: called with an API key; INVITATION_SIGN_IN_REQUIRED: the e-mail already has a login"),
         ...common,
         409: error("INVITATION_EXPIRED: past its expiry; CHURCH_INACTIVE: the Church is inactive"),
+        429: error("Rate limit exceeded, or too many attempts on this link (10 per 15 minutes)"),
     },
 });
 
@@ -65,7 +68,7 @@ registry.registerPath({
     path: "/api/v1/invitations/{token}/decline",
     tags: ["Invitations"],
     summary: "Decline an Invitation",
-    description: `${DOCS}
+    description: `${DOCS} ${NO_API_KEY}
 
 The Invitation is marked declined: its link stops working and the Church's administrators see it as declined (they may
 resend it). Allowed even while the Church is inactive.`,
@@ -73,6 +76,7 @@ resend it). Allowed even while the Church is inactive.`,
     request: { params: tokenParam },
     responses: {
         204: { description: "Declined" },
+        401: error("An API key that isn't valid"),
         403: error("SESSION_REQUIRED: called with an API key"),
         ...common,
     },

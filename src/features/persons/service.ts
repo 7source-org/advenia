@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
+import type { AvatarType } from "@/features/avatars/schemas";
 import {
     assertAvatarSize,
     avatarFile,
@@ -17,7 +18,7 @@ import { ApiError } from "@/lib/api/errors";
 import { type Paginated, type PaginationQuery, type SortDirection, toPrismaPage } from "@/lib/api/pagination";
 import { audit } from "@/lib/audit";
 import { type Actor, auth, initialRole } from "@/lib/auth";
-import { PASSWORD_MIN_LENGTH } from "@/lib/auth/schemas";
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/lib/auth/schemas";
 import { authorize } from "@/lib/auth/authorize";
 import { can } from "@/lib/auth/permissions";
 import { db } from "@/lib/db";
@@ -25,7 +26,7 @@ import { queueEmail } from "@/lib/email";
 import { env } from "@/lib/env";
 import { getLogger } from "@/lib/logger";
 import { normalizePhone } from "@/lib/phone";
-import { consumeInvitationBudget } from "@/lib/rate-limit";
+import { consumeInvitationBudget, consumeRateLimit } from "@/lib/rate-limit";
 import { deleteFile, getFile, uploadFile } from "@/lib/storage";
 import { emitEvent } from "@/lib/webhooks";
 import type { WebhookEventType } from "@/lib/webhooks/events";
@@ -38,7 +39,6 @@ import {
     INVITATION_DAYS,
     type ListPersonsQuery,
     type MyPerson,
-    PASSWORD_MAX_LENGTH,
     PERSON_FILTERS,
     type Person,
     type PersonCounts,
@@ -514,6 +514,13 @@ async function heldInvitation(token: string, tx: Tx = db): Promise<HeldInvitatio
     return invitation;
 }
 
+/** Whether an e-mail already has a login: accepting then goes through that login's session. */
+const loginExists = async (email: string) => (await db.user.findUnique({ where: { email }, select: { id: true } })) !== null;
+
+const churchInactive = () => ApiError.conflict("The Church is inactive: it can't be joined now", "CHURCH_INACTIVE");
+
+const signInRequired = () => ApiError.forbidden("This e-mail already has a login: sign in as it to accept", "INVITATION_SIGN_IN_REQUIRED");
+
 /**
  * What an Invitation's link shows whoever holds it (no credentials: the token is the proof): the Church, who invited,
  * the invitee as registered and whether their e-mail already has a login, which decides how accepting goes.
@@ -521,16 +528,16 @@ async function heldInvitation(token: string, tx: Tx = db): Promise<HeldInvitatio
 export async function getInvitationByToken(token: string): Promise<InvitationDetails> {
     const invitation = await heldInvitation(token);
     const email = invitation.person.email!;
-    const [inviter, login] = await Promise.all([
+    const [inviter, hasLogin] = await Promise.all([
         invitation.inviterId ? effectiveIdentity(invitation.inviterId) : null,
-        db.user.findUnique({ where: { email }, select: { id: true } }),
+        loginExists(email),
     ]);
     return {
         churchName: invitation.church.name,
         inviterName: inviter?.name ?? null,
         name: invitation.person.name ?? "",
         email,
-        hasLogin: login !== null,
+        hasLogin,
         expiresAt: invitation.expiresAt,
     };
 }
@@ -555,7 +562,7 @@ function newPasswordOf(password: string | undefined): string {
 }
 
 /** A Person's own photo, read to become a new login's avatar (null: none, or its file is gone). */
-async function photoBytes(key: string | null): Promise<{ bytes: Uint8Array; type: ReturnType<typeof avatarTypeOf> } | null> {
+async function photoBytes(key: string | null): Promise<{ bytes: Uint8Array; type: AvatarType } | null> {
     const file = key ? await getFile(key) : null;
     if (!file) return null;
     const bytes = new Uint8Array(await new Response(file.body).arrayBuffer());
@@ -578,12 +585,12 @@ export async function acceptInvitation(
 ): Promise<InvitationAcceptance> {
     assertNotApiKey(actor);
     const held = await heldInvitation(token);
-    if (held.church.active === false) throw ApiError.conflict("The Church is inactive: it can't be joined now", "CHURCH_INACTIVE");
+    if (!held.church.active) throw churchInactive();
     const email = held.person.email!;
-    if (await db.user.findUnique({ where: { email }, select: { id: true } })) {
-        throw ApiError.forbidden("This e-mail already has a login: sign in as it to accept", "INVITATION_SIGN_IN_REQUIRED");
-    }
+    if (await loginExists(email)) throw signInRequired();
     const password = newPasswordOf(input.password);
+    // Each attempt hashes a password and may create a login: a few per link, however it is called
+    await consumeRateLimit(`invitation-accept:${held.id}`, { points: 10, duration: 15 * 60 });
 
     const context = await auth.$context;
     const userId = context.generateId({ model: "user" }) || randomUUID();
@@ -598,7 +605,7 @@ export async function acceptInvitation(
             await lockChurch(tx, held.church.id);
             // Read again under the lock: a resend, a cancel or another acceptance may have come first
             const invitation = await heldInvitation(token, tx);
-            if (!invitation.church.active) throw ApiError.conflict("The Church is inactive: it can't be joined now", "CHURCH_INACTIVE");
+            if (!invitation.church.active) throw churchInactive();
             const { person, church } = invitation;
             const language = person.language ?? (isLocale(church.defaultLanguage) ? church.defaultLanguage : null);
 
@@ -639,17 +646,17 @@ export async function acceptInvitation(
             }
             await tx.invitation.delete({ where: { id: invitation.id } });
 
-            const entry = { userId, entity: "person", entityId: invitation.personId, churchId: church.id };
+            const onPerson = { userId, entity: "person", entityId: invitation.personId, churchId: church.id };
             await audit({ action: "user.create", userId, entity: "user", entityId: userId }, tx);
-            await audit({ ...entry, action: "person.login-link" }, tx);
-            if (invitation.asChurchAdministrator) await audit({ ...entry, action: "church.administrator-add" }, tx);
+            await audit({ ...onPerson, action: "person.login-link" }, tx);
+            if (invitation.asChurchAdministrator) await audit({ ...onPerson, action: "church.administrator-add" }, tx);
             return { personId: invitation.personId, church, administrator: invitation.asChurchAdministrator, photoKey: person.photoKey };
         });
     } catch (error) {
         if (image) await deleteAvatarFile(userId).catch(() => undefined);
         // The e-mail got a login meanwhile (a sign-up): that login accepts by signing in
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-            throw ApiError.forbidden("This e-mail already has a login: sign in as it to accept", "INVITATION_SIGN_IN_REQUIRED");
+            throw signInRequired();
         }
         throw error;
     }
@@ -661,7 +668,8 @@ export async function acceptInvitation(
     await emitEvent({ churchId: church.id, type: "person.updated", data: data!, personId });
     if (accepted.administrator) await emitEvent({ churchId: church.id, type: "church.administrator_added", data: data!, personId });
 
-    // Signed in as Better Auth signs in: the session's cookie (set on the response by its Next.js plugin) and token
+    // Signed in as Better Auth signs in: the session's cookie (set on the response by its Next.js plugin) and token.
+    // After the commit: should it fail, the login stands and its password signs in from the sign-in page
     const session = await auth.api.signInEmail({ body: { email, password }, headers: requestHeaders ?? new Headers() });
     return {
         token: session.token,

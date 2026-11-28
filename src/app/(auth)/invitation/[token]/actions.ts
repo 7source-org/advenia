@@ -8,7 +8,7 @@ import { runAction } from "@/lib/action";
 import { getSession, sessionActor } from "@/lib/auth";
 
 /** Whoever holds the link: nobody's session, or the one signed in on this browser. */
-async function holder() {
+async function linkHolder() {
     const session = await getSession();
     return session ? sessionActor(session.user, session.session.id) : null;
 }
@@ -17,11 +17,11 @@ async function holder() {
 export async function acceptInvitationAction(token: string, input: AcceptInvitationInput) {
     return runAction(async () => {
         const data = acceptInvitationSchema(await getTranslations("Validation")).parse(input);
-        const accepted = await acceptInvitation(await holder(), token, data, await headers());
+        const accepted = await acceptInvitation(await linkHolder(), token, data, await headers());
         return { slug: accepted.church.slug };
     });
 }
 
 export async function declineInvitationAction(token: string) {
-    return runAction(async () => declineInvitation(await holder(), token));
+    return runAction(async () => declineInvitation(await linkHolder(), token));
 }
