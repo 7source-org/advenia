@@ -179,7 +179,10 @@ export type EffectiveIdentity = {
     email: string | null;
     /** Picture URL (the login's avatar); null = none */
     photo: string | null;
-    /** Version of the photo a Church shows (the login's avatar or the Person's own), changing with it; null = none */
+    /**
+     * Version of the stored photo a Church serves (the login's avatar or the Person's own), new with every photo; null =
+     * none stored here (a social sign-in's picture lives at its own URL, in `photo`)
+     */
     photoVersion: string | null;
     /** null = the Church's default language */
     language: Locale | null;

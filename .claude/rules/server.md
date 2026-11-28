@@ -21,7 +21,9 @@ paths:
 - Files: the bucket is **private** — never signed URLs or public access. `uploadFile` (small, in memory) /
   `uploadStream` (request bodies) / `getFile` / `deleteFile` from `@/lib/storage`. Store the object `key` in the
   database; serve files through an API route that checks access, with `fileResponse` (`@/lib/api/download`: always an
-  attachment). Detect file types from content, never from the name or the declared type; never accept SVG from users.
+  attachment). Only images a page shows (a picture, a Person's photo), their type detected from the content when stored
+  and their URL carrying a version, go out inline, with `imageResponse`. Detect file types from content, never from the
+  name or the declared type; never accept SVG from users.
 - Rate limit: `apiHandler` already limits per key/user/IP; use `consumeRateLimit` for other expensive operations.
 - Security headers live in `next.config.ts`; the CSP is built at runtime in `src/lib/security/csp.ts` (set by
   `src/proxy.ts`): allow third-party origins there explicitly when needed.

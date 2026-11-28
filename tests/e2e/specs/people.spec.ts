@@ -398,7 +398,7 @@ test.describe("A Person's photo", () => {
         const person = page.getByRole("dialog", { name: `Davi ${id}` });
         const photo = person.getByRole("img", { name: `Davi ${id}` });
         // The <img> only appears once the image has loaded — the first request compiles the route in `next dev`
-        await expect(photo).toHaveAttribute("src", new RegExp(`/api/v1/churches/${church.id}/persons/.+/photo\\?v=\\w+`), {
+        await expect(photo).toHaveAttribute("src", new RegExp(`/api/v1/churches/${church.id}/persons/.+/photo\\?v=[\\w-]+`), {
             timeout: 60_000,
         });
         const src = (await photo.getAttribute("src"))!;
@@ -441,7 +441,7 @@ test.describe("A Person's photo (API)", () => {
         });
         expect(created.status()).toBe(201);
         const davi = await created.json();
-        expect(davi.photo).toMatch(new RegExp(`^/api/v1/churches/${church.id}/persons/${davi.id}/photo\\?v=\\w+$`));
+        expect(davi.photo).toMatch(new RegExp(`^/api/v1/churches/${church.id}/persons/${davi.id}/photo\\?v=[\\w-]+$`));
         const photo = `${base}/${davi.id}/photo`;
         for (const reader of [api, member.context.request, request]) {
             const served = await reader.get(photo);

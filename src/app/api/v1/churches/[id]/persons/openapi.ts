@@ -41,7 +41,8 @@ const DOCS = `A Person is someone the Church knows, with or without a login; the
 - A login's Person shows the login's own name, e-mail, photo and language; phone and birth date are always the Person's.
 - \`phone\` is E.164; \`language\` null means the Church's default language (and follows it).
 - \`photo\` is the URL of \`GET /persons/{personId}/photo\` (the login's avatar or the Person's own photo), carrying a
-  version that changes with the photo; null when there is none.`;
+  version that changes with the photo; for a login whose picture came from a social sign-in, that picture's own URL;
+  null when there is none.`;
 
 const PHOTO = `**Photo**: upload the image first (\`POST /api/v1/uploads\`, crop it before: it is stored as sent) and send its id in
 \`photoUploadId\`. PNG, JPEG or WebP up to 2 MB, judged by the content; the upload is used up.`;

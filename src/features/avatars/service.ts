@@ -27,6 +27,27 @@ export function detectImageType(bytes: Uint8Array): AvatarType | null {
     return SIGNATURES.find(({ matches }) => matches(bytes))?.type ?? null;
 }
 
+/** An image's declared size within the avatar limit (checked before reading it). */
+export function assertAvatarSize(size: number) {
+    if (size > AVATAR_MAX_BYTES) throw ApiError.badRequest(`The image exceeds the ${AVATAR_MAX_SIZE_MB} MB limit`, "FILE_TOO_LARGE");
+}
+
+/** The type of an image accepted as an avatar, judged by its content. */
+export function avatarTypeOf(bytes: Uint8Array): AvatarType {
+    const type = detectImageType(bytes);
+    if (!type) throw ApiError.badRequest("Only PNG, JPEG and WebP images are accepted", "UNSUPPORTED_FILE_TYPE");
+    return type;
+}
+
+/**
+ * The version of a login's picture when it is one stored here (the `v` of its URL, new on every upload); null for none
+ * or for an image elsewhere (a social sign-in's).
+ */
+export function storedAvatarVersion(userId: string, image: string | null): string | null {
+    if (!image?.startsWith(`/api/v1/users/${userId}/avatar?`)) return null;
+    return new URL(image, "http://localhost").searchParams.get("v");
+}
+
 /** Both logins hold an active Link in the same active Church. */
 async function sharesActiveChurch(userId: string, otherUserId: string): Promise<boolean> {
     const church = await db.church.findFirst({
@@ -48,12 +69,9 @@ export async function setAvatar(actor: Actor, file: FormDataEntryValue | null): 
     if (!(file instanceof Blob) || file.size === 0) {
         throw ApiError.badRequest("Send the image as multipart/form-data in the `file` field", "FILE_REQUIRED");
     }
-    if (file.size > AVATAR_MAX_BYTES) {
-        throw ApiError.badRequest(`The image exceeds the ${AVATAR_MAX_SIZE_MB} MB limit`, "FILE_TOO_LARGE");
-    }
+    assertAvatarSize(file.size);
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const contentType = detectImageType(bytes);
-    if (!contentType) throw ApiError.badRequest("Only PNG, JPEG and WebP images are accepted", "UNSUPPORTED_FILE_TYPE");
+    const contentType = avatarTypeOf(bytes);
 
     await uploadFile({ key: avatarKey(actor.userId), body: bytes, contentType });
     const { image } = await db.user.update({
