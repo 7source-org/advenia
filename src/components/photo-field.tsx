@@ -1,0 +1,253 @@
+"use client";
+
+import { ImageIcon, MinusIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react";
+import { sendUpload } from "@/components/file-upload";
+import { Button } from "@/components/ui/button";
+import { FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
+import { UserAvatar } from "@/components/user-avatar";
+import { AVATAR_TYPES } from "@/features/avatars/schemas";
+
+/** What the form does with the photo: keep the current one, attach a new upload, or clear it. */
+export type PhotoChoice = { kind: "keep" } | { kind: "new"; uploadId: string; preview: string } | { kind: "clear" };
+
+/** The `photoUploadId` of a registration (only a new photo) or an edit (null clears). */
+export const photoUploadIdOf = (choice: PhotoChoice) =>
+    choice.kind === "new" ? choice.uploadId : choice.kind === "clear" ? null : undefined;
+
+/** Side of the square frame on screen, and of the image sent (the server keeps what it gets). */
+const FRAME = 224;
+const OUTPUT = 512;
+const MAX_ZOOM = 3;
+const STEP = 10;
+
+type Crop = { image: HTMLImageElement; source: string; zoom: number; x: number; y: number };
+
+/** Scale of the image on screen: covering the frame at zoom 1. */
+const scaleOf = ({ image, zoom }: Pick<Crop, "image" | "zoom">) => (FRAME / Math.min(image.naturalWidth, image.naturalHeight)) * zoom;
+
+/** Keeps the image covering the frame: its top-left corner never inside it, its bottom-right never short of it. */
+function clamp(crop: Crop): Crop {
+    const scale = scaleOf(crop);
+    const width = crop.image.naturalWidth * scale;
+    const height = crop.image.naturalHeight * scale;
+    return { ...crop, x: Math.min(0, Math.max(FRAME - width, crop.x)), y: Math.min(0, Math.max(FRAME - height, crop.y)) };
+}
+
+/** Zooms around the frame's centre. */
+function zoomTo(crop: Crop, zoom: number): Crop {
+    const next = Math.min(MAX_ZOOM, Math.max(1, zoom));
+    const ratio = scaleOf({ ...crop, zoom: next }) / scaleOf(crop);
+    const centre = FRAME / 2;
+    return clamp({ ...crop, zoom: next, x: centre - (centre - crop.x) * ratio, y: centre - (centre - crop.y) * ratio });
+}
+
+/** The framed square as an image file: WebP where the browser encodes it, PNG otherwise. */
+function cropped(crop: Crop): Promise<File | null> {
+    const canvas = document.createElement("canvas");
+    canvas.width = OUTPUT;
+    canvas.height = OUTPUT;
+    const scale = scaleOf(crop);
+    canvas.getContext("2d")?.drawImage(crop.image, -crop.x / scale, -crop.y / scale, FRAME / scale, FRAME / scale, 0, 0, OUTPUT, OUTPUT);
+    return new Promise((resolve) =>
+        canvas.toBlob(
+            (blob) => resolve(blob && new File([blob], blob.type === "image/webp" ? "photo.webp" : "photo.png", { type: blob.type })),
+            "image/webp",
+            0.9,
+        ),
+    );
+}
+
+type PhotoFieldProps = {
+    id: string;
+    /** Whose photo: the initials stand in for none */
+    name: string;
+    /** The photo kept now (its URL); null = none */
+    current: string | null;
+    value: PhotoChoice;
+    onChange: (choice: PhotoChoice) => void;
+    /** A refusal of the photo by the server */
+    error?: string;
+};
+
+/**
+ * An optional photo: chosen, framed in a square (drag, zoom) and uploaded through the application
+ * (`POST /api/v1/uploads`) as soon as it is framed; the form then sends the upload's id. Only the framed square is sent.
+ */
+export function PhotoField({ id, name, current, value, onChange, error }: PhotoFieldProps) {
+    const t = useTranslations("PhotoField");
+    const tErrors = useTranslations("Errors.codes");
+    const input = useRef<HTMLInputElement>(null);
+    const drag = useRef<{ pointer: number; x: number; y: number } | null>(null);
+    const [crop, setCrop] = useState<Crop | null>(null);
+    const [uploading, setUploading] = useState(false);
+    const [problem, setProblem] = useState<string | null>(null);
+
+    const shown = value.kind === "new" ? value.preview : value.kind === "clear" ? null : current;
+
+    // Object URLs hold the file in memory until revoked
+    const source = crop?.source;
+    const preview = value.kind === "new" ? value.preview : undefined;
+    useEffect(() => () => void (source && URL.revokeObjectURL(source)), [source]);
+    useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview]);
+
+    function choose(file: File | undefined) {
+        if (!file) return;
+        setProblem(null);
+        const source = URL.createObjectURL(file);
+        const image = new Image();
+        image.onload = () => {
+            const start = { image, source, zoom: 1, x: 0, y: 0 };
+            const scale = scaleOf(start);
+            setCrop({ ...start, x: (FRAME - image.naturalWidth * scale) / 2, y: (FRAME - image.naturalHeight * scale) / 2 });
+        };
+        image.onerror = () => {
+            URL.revokeObjectURL(source);
+            setProblem(tErrors("UNSUPPORTED_FILE_TYPE"));
+        };
+        image.src = source;
+    }
+
+    async function use() {
+        if (!crop) return;
+        setUploading(true);
+        const file = await cropped(crop);
+        const outcome = file ? await sendUpload(file) : ({ ok: false, code: "UPLOAD_FAILED" } as const);
+        setUploading(false);
+        if (!outcome.ok) return setProblem(tErrors.has(outcome.code as never) ? tErrors(outcome.code as never) : t("failed"));
+        onChange({ kind: "new", uploadId: outcome.upload.id, preview: URL.createObjectURL(file!) });
+        setCrop(null);
+    }
+
+    const move = (dx: number, dy: number) => setCrop((now) => now && clamp({ ...now, x: now.x + dx, y: now.y + dy }));
+
+    function onPointerDown(event: PointerEvent<HTMLDivElement>) {
+        event.currentTarget.setPointerCapture(event.pointerId);
+        drag.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY };
+    }
+
+    function onPointerMove(event: PointerEvent<HTMLDivElement>) {
+        const from = drag.current;
+        if (!from || from.pointer !== event.pointerId) return;
+        drag.current = { ...from, x: event.clientX, y: event.clientY };
+        move(event.clientX - from.x, event.clientY - from.y);
+    }
+
+    function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+        const moves: Record<string, [number, number]> = {
+            ArrowLeft: [STEP, 0],
+            ArrowRight: [-STEP, 0],
+            ArrowUp: [0, STEP],
+            ArrowDown: [0, -STEP],
+        };
+        const delta = moves[event.key];
+        if (delta) move(...delta);
+        else if (event.key === "+" || event.key === "=") setCrop((now) => now && zoomTo(now, now.zoom + 0.1));
+        else if (event.key === "-") setCrop((now) => now && zoomTo(now, now.zoom - 0.1));
+        else return;
+        event.preventDefault();
+    }
+
+    const shownError = problem ?? error;
+    const scale = crop && scaleOf(crop);
+
+    return (
+        <div className="flex flex-col gap-2" role="group" aria-labelledby={`${id}-label`}>
+            <FieldLabel id={`${id}-label`} htmlFor={id}>
+                {t("label")}
+            </FieldLabel>
+            <input
+                ref={input}
+                id={id}
+                type="file"
+                accept={AVATAR_TYPES.join(",")}
+                aria-label={t("choose")}
+                className="hidden"
+                onChange={(event) => {
+                    choose(event.target.files?.[0]);
+                    event.target.value = ""; // choosing the same file again still triggers onChange
+                }}
+            />
+            {crop && scale ? (
+                <div className="flex flex-col items-start gap-3">
+                    <div
+                        tabIndex={0}
+                        role="img"
+                        aria-label={t("frame")}
+                        aria-describedby={`${id}-frame-hint`}
+                        className="relative cursor-move touch-none overflow-hidden rounded-lg bg-muted outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                        style={{ width: FRAME, height: FRAME }}
+                        onPointerDown={onPointerDown}
+                        onPointerMove={onPointerMove}
+                        onPointerUp={() => (drag.current = null)}
+                        onPointerCancel={() => (drag.current = null)}
+                        onKeyDown={onKeyDown}>
+                        {/* eslint-disable-next-line @next/next/no-img-element -- a local object URL, positioned by hand */}
+                        <img
+                            src={crop.source}
+                            alt=""
+                            draggable={false}
+                            className="pointer-events-none absolute max-w-none select-none"
+                            style={{
+                                left: crop.x,
+                                top: crop.y,
+                                width: crop.image.naturalWidth * scale,
+                                height: crop.image.naturalHeight * scale,
+                            }}
+                        />
+                        {/* The round avatar the photo becomes */}
+                        <div className="pointer-events-none absolute inset-0 rounded-full ring-[999px] ring-background/60" />
+                    </div>
+                    <p id={`${id}-frame-hint`} className="text-sm text-muted-foreground">
+                        {t("frameHint")}
+                    </p>
+                    <div className="flex items-center gap-2">
+                        <MinusIcon aria-hidden className="size-4 text-muted-foreground" />
+                        <input
+                            type="range"
+                            min={1}
+                            max={MAX_ZOOM}
+                            step={0.01}
+                            value={crop.zoom}
+                            aria-label={t("zoom")}
+                            className="w-40 accent-primary"
+                            onChange={(event) => setCrop((now) => now && zoomTo(now, Number(event.target.value)))}
+                        />
+                        <PlusIcon aria-hidden className="size-4 text-muted-foreground" />
+                    </div>
+                    <div className="flex gap-2">
+                        <Button type="button" size="sm" disabled={uploading} onClick={use}>
+                            {uploading ? t("uploading") : t("use")}
+                        </Button>
+                        <Button type="button" size="sm" variant="ghost" disabled={uploading} onClick={() => setCrop(null)}>
+                            {t("cancel")}
+                        </Button>
+                    </div>
+                </div>
+            ) : (
+                <div className="flex flex-wrap items-center gap-3">
+                    <UserAvatar user={{ name: name || "?", image: shown }} className="size-14 text-lg" />
+                    <Button type="button" variant="outline" size="sm" onClick={() => input.current?.click()}>
+                        <ImageIcon /> {shown ? t("change") : t("choose")}
+                    </Button>
+                    {shown && (
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                                setProblem(null);
+                                // Undoing a new photo goes back to none if there was none
+                                onChange(current ? { kind: "clear" } : { kind: "keep" });
+                            }}>
+                            <Trash2Icon /> {t("remove")}
+                        </Button>
+                    )}
+                </div>
+            )}
+            {!crop && <FieldDescription>{t("hint")}</FieldDescription>}
+            {shownError && <FieldError>{shownError}</FieldError>}
+        </div>
+    );
+}

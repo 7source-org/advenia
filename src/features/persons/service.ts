@@ -1,6 +1,9 @@
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
+import { AVATAR_MAX_BYTES, AVATAR_MAX_SIZE_MB } from "@/features/avatars/schemas";
+import { avatarFile, detectImageType } from "@/features/avatars/service";
 import type { ChurchContext } from "@/features/churches/service";
+import { claimUpload, discardUpload, findClaimableUpload } from "@/features/uploads/service";
 import { isLocale } from "@/i18n/config";
 import { ApiError } from "@/lib/api/errors";
 import { type Paginated, type PaginationQuery, type SortDirection, toPrismaPage } from "@/lib/api/pagination";
@@ -9,7 +12,9 @@ import type { Actor } from "@/lib/auth";
 import { authorize } from "@/lib/auth/authorize";
 import { can } from "@/lib/auth/permissions";
 import { db } from "@/lib/db";
+import { getLogger } from "@/lib/logger";
 import { normalizePhone } from "@/lib/phone";
+import { deleteFile, getFile, uploadFile } from "@/lib/storage";
 import { emitEvent } from "@/lib/webhooks";
 import {
     type EffectiveIdentity,
@@ -74,12 +79,20 @@ const personSelect = {
     language: true,
     phone: true,
     birthDate: true,
+    photoKey: true,
+    updatedAt: true,
 } satisfies Prisma.PersonSelect;
 
 const loginSelect = { id: true, name: true, email: true, image: true, locale: true, timeZone: true } satisfies Prisma.UserSelect;
 
 type PersonRow = Prisma.PersonGetPayload<{ select: typeof personSelect }>;
 type LoginRow = Prisma.UserGetPayload<{ select: typeof loginSelect }>;
+
+/** A short, stable fingerprint of a text (the version of a login's picture URL that carries none). */
+const fingerprint = (text: string) => [...text].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) >>> 0, 7).toString(36);
+
+/** The version of a login's picture: the `v` of its URL (it changes on every upload), or a fingerprint of the URL. */
+const versionOfImage = (image: string) => new URL(image, "http://localhost").searchParams.get("v") ?? fingerprint(image);
 
 const toIdentity = (person: PersonRow, login: LoginRow | undefined): EffectiveIdentity => {
     const language = login ? login.locale : person.language;
@@ -88,8 +101,9 @@ const toIdentity = (person: PersonRow, login: LoginRow | undefined): EffectiveId
         userId: person.userId,
         name: login?.name ?? person.name ?? "",
         email: login ? login.email : person.email,
-        // The photo of a Person without a login is served by its own route, which comes with registering people
         photo: login ? login.image : null,
+        // A Person's own photo is replaced under the same key: any change of the Person gives it a new version
+        photoVersion: login ? login.image && versionOfImage(login.image) : person.photoKey && person.updatedAt.getTime().toString(36),
         language: isLocale(language) ? language : null,
         timeZone: login?.timeZone ?? null,
         phone: person.phone,
@@ -161,6 +175,7 @@ export async function pageOfPersonsWithLogin(
 
 const linkSelect = {
     personId: true,
+    churchId: true,
     active: true,
     churchAdministrator: true,
     churchOffice: true,
@@ -183,10 +198,17 @@ const visibilityOf = (context: ChurchContext): Visibility => ({ notes: can(conte
 /** Webhook payloads carry the Church administrator's view without notes. */
 const webhookVisibility: Visibility = { notes: false };
 
+/**
+ * Where a Church's people read a Person's photo: the login's avatar or the Person's own, served by one Church-scoped
+ * route; versioned, so a browser caches it until it changes. Null: none (initials stand in).
+ */
+const photoUrl = (churchId: string, { personId, photoVersion }: EffectiveIdentity) =>
+    photoVersion && `/api/v1/churches/${churchId}/persons/${personId}/photo?v=${photoVersion}`;
+
 const toPerson = (link: LinkRow, identity: EffectiveIdentity, visibility: Visibility): Person => ({
     id: link.personId,
     name: identity.name,
-    photo: identity.photo,
+    photo: photoUrl(link.churchId, identity),
     churchOffice: link.churchOffice,
     guest: link.guest,
     guestFrom: link.guestFrom,
@@ -395,6 +417,59 @@ async function assertPhoneUnused(tx: Tx, churchId: string, phone: string, except
     throw new ApiError(409, "POSSIBLE_DUPLICATE", "Other Persons of the Church have this phone: confirm to save anyway", details);
 }
 
+// ── Photo ────────────────────────────────────────────────────────────────────
+
+/** Where a Person without a login keeps their photo: one key per Person, replaced on every change. */
+const personPhotoKey = (personId: string) => `persons/${personId}/photo`;
+
+type Photo = { uploadId: string; bytes: Uint8Array; contentType: string };
+
+/** An upload of the actor's checked as an avatar is (size, then type from the content), to attach as a photo. */
+async function photoFrom(actor: Actor, uploadId: string): Promise<Photo> {
+    const upload = await findClaimableUpload(actor, uploadId);
+    if (upload.size > AVATAR_MAX_BYTES) {
+        throw ApiError.badRequest(`The image exceeds the ${AVATAR_MAX_SIZE_MB} MB limit`, "FILE_TOO_LARGE");
+    }
+    const file = await getFile(upload.key);
+    if (!file) throw ApiError.badRequest("Upload not found or already used", "UPLOAD_NOT_CLAIMABLE");
+    const bytes = new Uint8Array(await new Response(file.body).arrayBuffer());
+    const contentType = detectImageType(bytes);
+    if (!contentType) throw ApiError.badRequest("Only PNG, JPEG and WebP images are accepted", "UNSUPPORTED_FILE_TYPE");
+    return { uploadId, bytes, contentType };
+}
+
+/**
+ * Attaches a checked photo to a Person, inside its transaction: claims the upload (so it is never used twice) and
+ * stores the image under the Person's key. Returns the key to save.
+ */
+async function storePhoto(tx: Tx, actor: Actor, personId: string, photo: Photo): Promise<string> {
+    await claimUpload(actor, photo.uploadId, tx);
+    const key = personPhotoKey(personId);
+    await uploadFile({ key, body: photo.bytes, contentType: photo.contentType });
+    return key;
+}
+
+/** After commit: a storage failure only orphans a file, which is never served. */
+const afterCommit = async (work: () => Promise<unknown>, what: string) =>
+    work().catch(async (error: unknown) => (await getLogger()).warn({ err: error }, what));
+
+/**
+ * A Person's photo, for anyone with an active Link in the Church and the Instance administrator: the login's avatar
+ * for a Person with a login, otherwise the Person's own. Inactive Persons included, as the People list shows them.
+ */
+export async function getPersonPhoto(context: ChurchContext, personId: string) {
+    authorize(context, "church:view");
+    const link = await db.link.findUnique({
+        where: { personId_churchId: { personId, churchId: context.church.id } },
+        select: { person: { select: { userId: true, photoKey: true } } },
+    });
+    if (!link) throw personNotFound();
+    const { userId, photoKey } = link.person;
+    const file = userId ? await avatarFile(userId) : photoKey ? await getFile(photoKey) : null;
+    if (!file) throw ApiError.notFound("This Person has no photo", "PHOTO_NOT_FOUND");
+    return file;
+}
+
 /** One registration or edit at a time per Church: two can't both take an e-mail, nor both edit from one version. */
 const lockChurch = (tx: Tx, churchId: string) => tx.$executeRaw`SELECT 1 FROM "church" WHERE "id" = ${churchId} FOR UPDATE`;
 
@@ -407,6 +482,8 @@ export async function registerPerson(context: ChurchContext, input: RegisterPers
     const { person, link } = registrationOf(context, input);
     if (link.notes) authorize(context, "church:people-notes");
     const { church, actor } = context;
+    // Checked before the transaction: reading the file takes a storage round trip
+    const photo = input.photoUploadId ? await photoFrom(actor, input.photoUploadId) : null;
 
     const personId = await db.$transaction(async (tx) => {
         await lockChurch(tx, church.id);
@@ -415,8 +492,10 @@ export async function registerPerson(context: ChurchContext, input: RegisterPers
 
         const { id } = await tx.person.create({ data: person, select: { id: true } });
         await tx.link.create({ data: { ...link, personId: id, churchId: church.id } });
+        if (photo)
+            await tx.person.update({ where: { id }, data: { photoKey: await storePhoto(tx, actor, id, photo) }, select: { id: true } });
         // Field names only: the log is read by administrators and kept longer than the data
-        const fields = Object.entries({ ...person, ...link }).flatMap(([field, value]) =>
+        const fields = Object.entries({ ...person, ...link, photo }).flatMap(([field, value]) =>
             value === null || value === false ? [] : [field],
         );
         await audit(
@@ -425,6 +504,7 @@ export async function registerPerson(context: ChurchContext, input: RegisterPers
         );
         return id;
     });
+    if (photo) await afterCommit(() => discardUpload(photo.uploadId), "failed to discard a used photo upload");
 
     const [data] = await readPersons(church.id, [personId], webhookVisibility);
     await emitEvent({ churchId: church.id, type: "person.created", data: data!, personId });
@@ -434,7 +514,7 @@ export async function registerPerson(context: ChurchContext, input: RegisterPers
 // ── Editing ──────────────────────────────────────────────────────────────────
 
 /** The identity fields of a Person: its own while there is no login, theirs to keep once there is. */
-const IDENTITY_FIELDS = ["name", "phone", "email", "birthDate", "language"] as const;
+const IDENTITY_FIELDS = ["name", "phone", "email", "birthDate", "language", "photoUploadId"] as const;
 
 const editSelect = {
     guest: true,
@@ -442,7 +522,9 @@ const editSelect = {
     churchOffice: true,
     notes: true,
     updatedAt: true,
-    person: { select: { userId: true, name: true, phone: true, email: true, birthDate: true, language: true, updatedAt: true } },
+    person: {
+        select: { userId: true, name: true, phone: true, email: true, birthDate: true, language: true, photoKey: true, updatedAt: true },
+    },
 } satisfies Prisma.LinkSelect;
 
 const sameValue = (a: unknown, b: unknown) => (a instanceof Date && b instanceof Date ? a.getTime() === b.getTime() : a === b);
@@ -467,8 +549,10 @@ export async function updatePerson(
     authorize(context, "church:manage-people");
     if (input.notes !== undefined) authorize(context, "church:people-notes");
     const { church, actor } = context;
+    // Checked before the transaction: reading the file takes a storage round trip
+    const photo = input.photoUploadId ? await photoFrom(actor, input.photoUploadId) : null;
 
-    const changed = await db.$transaction(async (tx) => {
+    const { changed, photoCleared } = await db.$transaction(async (tx) => {
         await lockChurch(tx, church.id);
         const current = await tx.link.findUnique({ where: { personId_churchId: { personId, churchId: church.id } }, select: editSelect });
         if (!current) throw personNotFound();
@@ -479,8 +563,13 @@ export async function updatePerson(
 
         const identitySent = IDENTITY_FIELDS.some((field) => input[field] !== undefined);
         if (identitySent && current.person.userId) {
-            throw ApiError.conflict("Name, contacts, birth date and language of a Person with a login are their own", "PERSON_HAS_LOGIN");
+            throw ApiError.conflict(
+                "Name, contacts, birth date, language and photo of a Person with a login are their own",
+                "PERSON_HAS_LOGIN",
+            );
         }
+        // A new photo always changes it (the same key holds the new image); clearing changes only a photo there was
+        const photoChanged = photo !== null || (input.photoUploadId === null && current.person.photoKey !== null);
 
         const person = changesOf(current.person, {
             ...(input.name !== undefined && { name: nameOf(input.name) }),
@@ -503,13 +592,16 @@ export async function updatePerson(
             ...(input.churchOffice !== undefined && { churchOffice: blank(input.churchOffice) }),
             ...(input.notes !== undefined && { notes: blank(input.notes) }),
         });
-        const fields = [...Object.keys(person), ...Object.keys(link)];
-        if (fields.length === 0) return false;
+        const fields = [...Object.keys(person), ...(photoChanged ? ["photo"] : []), ...Object.keys(link)];
+        if (fields.length === 0) return { changed: false, photoCleared: false };
 
         if (person.email) await assertEmailFree(tx, context, person.email, personId);
         if (person.phone && !input.confirmDuplicate) await assertPhoneUnused(tx, church.id, person.phone, personId);
 
-        if (Object.keys(person).length) await tx.person.update({ where: { id: personId }, data: person, select: { id: true } });
+        const photoKey = photoChanged ? { photoKey: photo ? await storePhoto(tx, actor, personId, photo) : null } : {};
+        if (Object.keys(person).length || photoChanged) {
+            await tx.person.update({ where: { id: personId }, data: { ...person, ...photoKey }, select: { id: true } });
+        }
         if (Object.keys(link).length) {
             await tx.link.update({ where: { personId_churchId: { personId, churchId: church.id } }, data: link, select: { id: true } });
         }
@@ -525,8 +617,10 @@ export async function updatePerson(
             },
             tx,
         );
-        return true;
+        return { changed: true, photoCleared: photoChanged && !photo };
     });
+    if (photo) await afterCommit(() => discardUpload(photo.uploadId), "failed to discard a used photo upload");
+    if (photoCleared) await afterCommit(() => deleteFile(personPhotoKey(personId)), "failed to delete a cleared photo");
 
     if (changed) {
         const [data] = await readPersons(church.id, [personId], webhookVisibility);

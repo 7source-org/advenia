@@ -9,6 +9,7 @@ import { useMemo, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { PhoneInput } from "@/components/phone-input";
+import { type PhotoChoice, PhotoField, photoUploadIdOf } from "@/components/photo-field";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -43,6 +44,9 @@ const empty: RegisterPersonFormValues = {
 
 /** The Select can't hold an empty value: this one stands for "the Church's language". */
 const CHURCH_LANGUAGE = "church";
+
+/** The service's refusals of a photo, shown under the photo field. */
+const PHOTO_CODES = new Set(["FILE_TOO_LARGE", "UNSUPPORTED_FILE_TYPE", "UPLOAD_NOT_CLAIMABLE"]);
 
 /** Where each service refusal is shown in the form. */
 const fieldOfCode: Record<string, keyof RegisterPersonFormValues> = {
@@ -98,17 +102,21 @@ function PersonFormDialog({ churchId, country, canWriteNotes, person }: PersonFo
     const [duplicate, setDuplicate] = useState<PossibleDuplicateDetails>();
     /** Someone else changed the Person since the dialog opened */
     const [stale, setStale] = useState(false);
+    const [photo, setPhoto] = useState<PhotoChoice>({ kind: "keep" });
+    const [photoError, setPhotoError] = useState<string>();
     const editing = person !== undefined;
     /** Of a login's Person only what the Church keeps is edited */
     const linkOnly = person?.hasLogin === true;
     const schema = useMemo(() => registerPersonFormSchema(tValidation), [tValidation]);
     const form = useForm<RegisterPersonFormValues>({ resolver: zodResolver(schema), defaultValues: empty });
     const guest = useWatch({ control: form.control, name: "guest" });
+    const name = useWatch({ control: form.control, name: "name" });
 
     const clearWarnings = () => {
         setEmailTaken(undefined);
         setDuplicate(undefined);
         setStale(false);
+        setPhotoError(undefined);
     };
 
     const openChange = (next: boolean) => {
@@ -118,6 +126,7 @@ function PersonFormDialog({ churchId, country, canWriteNotes, person }: PersonFo
         if (!next) {
             form.reset(empty);
             clearWarnings();
+            setPhoto({ kind: "keep" });
         }
     };
 
@@ -129,14 +138,22 @@ function PersonFormDialog({ churchId, country, canWriteNotes, person }: PersonFo
 
     async function save(values: RegisterPersonFormValues, confirmDuplicate = false) {
         clearWarnings();
+        // A login's Person keeps their own photo: only a Person without a login sends one
+        const photoUploadId = linkOnly ? undefined : photoUploadIdOf(photo);
         const result = person
             ? await updatePersonAction(
                   churchId,
                   person.id,
-                  toUpdatePersonInput(values, { hasLogin: person.hasLogin === true, canWriteNotes, confirmDuplicate }),
+                  {
+                      ...toUpdatePersonInput(values, { hasLogin: person.hasLogin === true, canWriteNotes, confirmDuplicate }),
+                      ...(photoUploadId !== undefined && { photoUploadId }),
+                  },
                   person.updatedAt,
               )
-            : await registerPersonAction(churchId, toRegisterPersonInput(values, confirmDuplicate));
+            : await registerPersonAction(churchId, {
+                  ...toRegisterPersonInput(values, confirmDuplicate),
+                  ...(photoUploadId && { photoUploadId }),
+              });
         if (result.ok) {
             toast.success(t(editing ? "saved" : "registered", { name: result.data.name }));
             openChange(false);
@@ -147,6 +164,7 @@ function PersonFormDialog({ churchId, country, canWriteNotes, person }: PersonFo
         if (result.code === "STALE_RESOURCE") return setStale(true);
         if (result.code === "EMAIL_TAKEN") return setEmailTaken(result.details as EmailTakenDetails);
         if (result.code === "POSSIBLE_DUPLICATE") return setDuplicate(result.details as PossibleDuplicateDetails);
+        if (result.code && PHOTO_CODES.has(result.code)) return setPhotoError(result.error);
         const field = result.code && fieldOfCode[result.code];
         if (field) return form.setError(field, { message: result.error });
         for (const [name, messages] of Object.entries(result.fieldErrors ?? {})) {
@@ -180,6 +198,17 @@ function PersonFormDialog({ churchId, country, canWriteNotes, person }: PersonFo
                     <FieldGroup>
                         {!linkOnly && (
                             <>
+                                <PhotoField
+                                    id="person-photo"
+                                    name={name}
+                                    current={person?.photo ?? null}
+                                    value={photo}
+                                    onChange={(choice) => {
+                                        setPhoto(choice);
+                                        setPhotoError(undefined);
+                                    }}
+                                    error={photoError}
+                                />
                                 <Controller
                                     name="name"
                                     control={form.control}

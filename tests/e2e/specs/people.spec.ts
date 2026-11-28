@@ -366,3 +366,113 @@ test.describe("People API", () => {
         await Promise.all([administrator.context.close(), member.context.close(), stranger.context.close()]);
     });
 });
+
+// Smallest valid PNG (1x1, transparent)
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+
+test.describe("A Person's photo", () => {
+    test("a Church administrator adds a framed photo when registering and clears it when editing", async ({
+        request,
+        browser,
+        baseURL,
+    }) => {
+        const { church, administrator, member } = await churchWithMember(request, browser, baseURL!);
+        const id = unique();
+        const page = await administrator.context.newPage();
+
+        await page.goto(`/${church.slug}/people`);
+        await page.getByRole("button", { name: "Register person" }).click();
+        const form = page.getByRole("dialog", { name: "Register person" });
+        await form.getByLabel("Choose photo").setInputFiles({ name: "davi.png", mimeType: "image/png", buffer: PNG });
+        // Framed before it is sent: dragged, zoomed, then used
+        const framing = form.getByRole("img", { name: "Photo framing" });
+        await framing.press("+");
+        await framing.press("ArrowLeft");
+        await form.getByRole("button", { name: "Use this photo" }).click();
+        await expect(form.getByRole("button", { name: "Change photo" })).toBeVisible();
+        await form.getByLabel("Full name").fill(`Davi ${id}`);
+        await form.getByLabel("Phone (WhatsApp)").fill("0712 345678");
+        await form.getByRole("button", { name: "Register", exact: true }).click();
+
+        // The Person opens with the photo, served by the Church's route, and the list shows it too
+        const person = page.getByRole("dialog", { name: `Davi ${id}` });
+        const photo = person.getByRole("img", { name: `Davi ${id}` });
+        // The <img> only appears once the image has loaded — the first request compiles the route in `next dev`
+        await expect(photo).toHaveAttribute("src", new RegExp(`/api/v1/churches/${church.id}/persons/.+/photo\\?v=\\w+`), {
+            timeout: 60_000,
+        });
+        const src = (await photo.getAttribute("src"))!;
+        const served = await administrator.context.request.get(src);
+        expect(served.status()).toBe(200);
+        expect(served.headers()["content-type"]).toMatch(/^image\/(webp|png)$/);
+        // Everyone linked to the Church sees it
+        expect((await member.context.request.get(src)).status()).toBe(200);
+
+        await person.getByRole("button", { name: "Edit" }).click();
+        const edit = page.getByRole("dialog", { name: `Edit Davi ${id}` });
+        await edit.getByRole("button", { name: "Remove photo" }).click();
+        await edit.getByRole("button", { name: "Save", exact: true }).click();
+        await expect(page.getByText(`Davi ${id} was saved`)).toBeVisible();
+        await expect(page.getByRole("dialog", { name: `Davi ${id}` }).getByRole("img")).toHaveCount(0);
+        expect((await administrator.context.request.get(src)).status()).toBe(404);
+        await Promise.all([administrator.context.close(), member.context.close()]);
+    });
+});
+
+test.describe("A Person's photo (API)", () => {
+    test("is set from an upload, read by the Church's people, cleared, and refused when not an image", async ({
+        request,
+        browser,
+        baseURL,
+        playwright,
+    }) => {
+        const { church, administrator, member } = await churchWithMember(request, browser, baseURL!);
+        const api = administrator.context.request;
+        const base = `/api/v1/churches/${church.id}/persons`;
+        const upload = async (buffer: Buffer) =>
+            (
+                await (
+                    await api.post("/api/v1/uploads?fileName=photo.png", { headers: { "Content-Type": "image/png" }, data: buffer })
+                ).json()
+            ).id as string;
+
+        const created = await api.post(base, {
+            data: { name: `Davi ${unique()}`, phone: "+254712345678", photoUploadId: await upload(PNG) },
+        });
+        expect(created.status()).toBe(201);
+        const davi = await created.json();
+        expect(davi.photo).toMatch(new RegExp(`^/api/v1/churches/${church.id}/persons/${davi.id}/photo\\?v=\\w+$`));
+        const photo = `${base}/${davi.id}/photo`;
+        for (const reader of [api, member.context.request, request]) {
+            const served = await reader.get(photo);
+            expect(served.status()).toBe(200);
+            expect(served.headers()["content-type"]).toBe("image/png");
+            expect(Buffer.from(await served.body())).toEqual(PNG);
+        }
+        // A login's Person shows their avatar through the same route, set only by them
+        const avatar = await member.context.request.post("/api/v1/me/avatar", {
+            multipart: { file: { name: "me.png", mimeType: "image/png", buffer: PNG } },
+        });
+        expect(avatar.status()).toBe(200);
+        const memberPerson = await (await api.get(`${base}/${member.user.personId}`)).json();
+        expect((await api.get(memberPerson.photo)).status()).toBe(200);
+        const theirs = await api.patch(`${base}/${member.user.personId}`, { data: { photoUploadId: null } });
+        expect((await theirs.json()).error.code).toBe("PERSON_HAS_LOGIN");
+
+        const fake = await api.patch(`${base}/${davi.id}`, { data: { photoUploadId: await upload(Buffer.from("<svg onload=alert(1)>")) } });
+        expect(fake.status()).toBe(400);
+        expect((await fake.json()).error.code).toBe("UNSUPPORTED_FILE_TYPE");
+        const cleared = await api.patch(`${base}/${davi.id}`, { data: { photoUploadId: null } });
+        expect((await cleared.json()).photo).toBeNull();
+        const gone = await api.get(photo);
+        expect(gone.status()).toBe(404);
+        expect((await gone.json()).error.code).toBe("PHOTO_NOT_FOUND");
+
+        // Outside the Church, or signed out
+        const stranger = await newUserContext(browser, baseURL!);
+        expect((await stranger.context.request.get(photo)).status()).toBe(404);
+        const anonymous = await playwright.request.newContext({ baseURL, ...signedOut });
+        expect((await anonymous.get(photo)).status()).toBe(401);
+        await Promise.all([administrator.context.close(), member.context.close(), stranger.context.close(), anonymous.dispose()]);
+    });
+});

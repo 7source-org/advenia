@@ -88,6 +88,7 @@
             "LEADER_CANDIDATE_NOT_FOUND": "Essa pessoa não tem acesso ativo à igreja, por isso não pode liderar seus ministérios",
             "MINISTRY_LEADER_NOT_FOUND": "Essa pessoa não lidera mais o ministério: talvez alguém a tenha removido enquanto isso",
             "PERSON_NOT_FOUND": "Esta pessoa não é desta Igreja",
+            "PHOTO_NOT_FOUND": "Esta pessoa não tem foto",
             "PERSON_NAME_REQUIRED": "Informe o nome da pessoa",
             "CONTACT_REQUIRED": "Informe um telefone ou um e-mail, para a Igreja conseguir falar com a pessoa",
             "PHONE_INVALID": "Este telefone não é válido: confira o código do país e os dígitos",
@@ -486,6 +487,20 @@
         "uploading": "Enviando... {percent}%",
         "progress": "Progresso do envio",
         "failed": "O envio falhou. Tente novamente."
+    },
+    "PhotoField": {
+        "label": "Foto (opcional)",
+        "choose": "Escolher foto",
+        "change": "Trocar foto",
+        "remove": "Remover foto",
+        "hint": "PNG, JPEG ou WebP. Você enquadra antes de salvar; só o quadrado enquadrado fica guardado, no servidor da própria igreja.",
+        "frame": "Enquadramento da foto",
+        "frameHint": "Arraste a foto, ou use as setas do teclado, para enquadrar o rosto. O controle deslizante e as teclas + e − dão zoom.",
+        "zoom": "Zoom",
+        "use": "Usar esta foto",
+        "uploading": "Enviando foto...",
+        "cancel": "Cancelar",
+        "failed": "Não foi possível enviar a foto. Tente de novo."
     },
     "Churches": {
         "metaTitle": "Igrejas",

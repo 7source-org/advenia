@@ -14,11 +14,14 @@ type FileUploadProps = {
     disabled?: boolean;
 };
 
-type Outcome = { ok: true; upload: Upload } | { ok: false; code: string };
+export type UploadOutcome = { ok: true; upload: Upload } | { ok: false; code: string };
 
-/** POST with upload progress (fetch has no upload progress events). The session cookie authenticates it. */
-function send(file: File, onProgress: (percent: number) => void) {
-    return new Promise<Outcome>((resolve) => {
+/**
+ * Sends a file to `POST /api/v1/uploads`, with upload progress (fetch has no upload progress events). The session
+ * cookie authenticates it.
+ */
+export function sendUpload(file: File, onProgress: (percent: number) => void = () => {}) {
+    return new Promise<UploadOutcome>((resolve) => {
         const request = new XMLHttpRequest();
         request.open("POST", `/api/v1/uploads?fileName=${encodeURIComponent(file.name)}`);
         request.setRequestHeader("Content-Type", file.type || "application/octet-stream");
@@ -50,7 +53,7 @@ export function FileUpload({ onUploaded, accept, disabled }: FileUploadProps) {
         if (!file) return;
         setError(null);
         setProgress(0);
-        const outcome = await send(file, setProgress);
+        const outcome = await sendUpload(file, setProgress);
         setProgress(null);
         if (outcome.ok) return onUploaded(outcome.upload);
         setError(tErrors.has(outcome.code as never) ? tErrors(outcome.code as never) : t("failed"));

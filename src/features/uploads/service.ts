@@ -79,6 +79,29 @@ export async function claimUpload(actor: Actor, id: string, tx: Prisma.Transacti
     return (await tx.upload.findUniqueOrThrow({ where: { id }, select: { key: true } })).key;
 }
 
+/**
+ * For app features that check an upload before claiming it (its size, its content): an unclaimed upload of the actor.
+ * Read its file with `getFile(key)`.
+ */
+export async function findClaimableUpload(actor: Actor, id: string) {
+    const upload = await db.upload.findFirst({ where: { id, userId: actor.userId, claimedAt: null }, select: { key: true, size: true } });
+    if (!upload) throw ApiError.badRequest("Upload not found or already used", "UPLOAD_NOT_CLAIMABLE");
+    return upload;
+}
+
+/**
+ * For app features that copied a claimed upload's file elsewhere (under a key of their own entity): erases the upload
+ * and its file. A storage failure is only logged: the file is orphaned, never served.
+ */
+export async function discardUpload(id: string) {
+    const upload = await db.upload.findUnique({ where: { id }, select: { key: true } });
+    if (!upload) return;
+    await db.upload.delete({ where: { id } });
+    await deleteFile(upload.key).catch(async (error) =>
+        (await getLogger()).warn({ err: error, key: upload.key }, "failed to delete a used upload"),
+    );
+}
+
 /** Maintenance: uploads never claimed, older than a day — with their files. */
 export async function deleteStaleUploads() {
     const before = new Date(Date.now() - UNCLAIMED_TTL_HOURS * 60 * 60 * 1000);

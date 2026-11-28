@@ -39,7 +39,12 @@ const DOCS = `A Person is someone the Church knows, with or without a login; the
 - The Church's administrators read every field; an Instance administrator every field but \`notes\`. Fields a reader may
   not read are **omitted**, never sent as null. An API key sees exactly what its owner sees.
 - A login's Person shows the login's own name, e-mail, photo and language; phone and birth date are always the Person's.
-- \`phone\` is E.164; \`language\` null means the Church's default language (and follows it).`;
+- \`phone\` is E.164; \`language\` null means the Church's default language (and follows it).
+- \`photo\` is the URL of \`GET /persons/{personId}/photo\` (the login's avatar or the Person's own photo), carrying a
+  version that changes with the photo; null when there is none.`;
+
+const PHOTO = `**Photo**: upload the image first (\`POST /api/v1/uploads\`, crop it before: it is stored as sent) and send its id in
+\`photoUploadId\`. PNG, JPEG or WebP up to 2 MB, judged by the content; the upload is used up.`;
 
 const base = "/api/v1/churches/{id}/persons";
 
@@ -88,13 +93,15 @@ registry.registerPath({
     description: `Registers a Person without a login (the Church's administrators only): a \`name\` and at least a \`phone\` or an
 \`email\`. The phone may be national (read as one of the Church's country) or international, and is stored in E.164; the
 e-mail is lower-cased. \`guestFrom\` is kept only with \`guest\`. An e-mail with a login in another Church is registered
-as any new e-mail: logins are joined only through an invitation. Send an \`Idempotency-Key\` to retry safely.`,
+as any new e-mail: logins are joined only through an invitation. Send an \`Idempotency-Key\` to retry safely.
+
+${PHOTO}`,
     security: authenticated,
     request: { params: churchParam, body: { content: { "application/json": { schema: RegisterPerson } } } },
     responses: {
         201: { ...json("Person registered", Person), headers: withEtag },
         400: error(
-            "Invalid data; CONTACT_REQUIRED: neither phone nor e-mail; PHONE_INVALID; BIRTH_DATE_INVALID: in the future or more than 120 years ago",
+            "Invalid data; CONTACT_REQUIRED: neither phone nor e-mail; PHONE_INVALID; BIRTH_DATE_INVALID: in the future or more than 120 years ago; UPLOAD_NOT_CLAIMABLE: `photoUploadId` is not an unused upload of the caller's; UNSUPPORTED_FILE_TYPE; FILE_TOO_LARGE",
         ),
         ...common,
         403: error("Not one of the Church's administrators (`church:register-people`), or an API key without the write scope"),
@@ -131,9 +138,11 @@ registry.registerPath({
 
 - A Person **without a login** is entirely the Church's: every field, with the rules of registration (a phone or an
   e-mail always kept, the e-mail unique in the Church, a repeated phone only warns).
-- A Person **with a login** keeps their own name, contacts, birth date and language: only \`churchOffice\`, \`notes\`,
-  \`guest\` and \`guestFrom\` may be sent.
-- Turning \`guest\` off clears \`guestFrom\`. An edit that changes nothing changes no version and sends no event.`,
+- A Person **with a login** keeps their own name, contacts, birth date, language and photo: only \`churchOffice\`,
+  \`notes\`, \`guest\` and \`guestFrom\` may be sent.
+- Turning \`guest\` off clears \`guestFrom\`. An edit that changes nothing changes no version and sends no event.
+
+${PHOTO} \`photoUploadId: null\` clears the photo and deletes its file.`,
     security: authenticated,
     request: {
         params: personParams,
@@ -143,14 +152,37 @@ registry.registerPath({
     responses: {
         200: { ...json("Person edited", Person), headers: withEtag },
         400: error(
-            "Invalid data; CONTACT_REQUIRED: the edit leaves neither phone nor e-mail; PERSON_NAME_REQUIRED; PHONE_INVALID; BIRTH_DATE_INVALID",
+            "Invalid data; CONTACT_REQUIRED: the edit leaves neither phone nor e-mail; PERSON_NAME_REQUIRED; PHONE_INVALID; BIRTH_DATE_INVALID; UPLOAD_NOT_CLAIMABLE; UNSUPPORTED_FILE_TYPE; FILE_TOO_LARGE",
         ),
         ...common,
         403: error("Not one of the Church's administrators (`church:manage-people`), or an API key without the write scope"),
         404: notFound("or PERSON_NOT_FOUND: the Person has no Link in this Church"),
-        409: error(`PERSON_HAS_LOGIN: name, phone, e-mail, birth date or language sent for a Person with a login, theirs to keep.
+        409: error(`PERSON_HAS_LOGIN: name, phone, e-mail, birth date, language or photo sent for a Person with a login, theirs to keep.
 EMAIL_TAKEN: another Person of the Church has the e-mail (\`details\` as on registration). POSSIBLE_DUPLICATE: other
 Persons of the Church have the new phone; send \`confirmDuplicate: true\` to save anyway.`),
         412: error("STALE_RESOURCE: the Person or its Link in this Church changed since the ETag sent in If-Match"),
+    },
+});
+
+registry.registerPath({
+    method: "get",
+    path: `${base}/{personId}/photo`,
+    tags: ["People"],
+    summary: "A Person's photo",
+    description: `The login's avatar for a Person with a login, otherwise the Person's own photo. Readable by everyone with
+an active Link in the Church and by an Instance administrator, inactive Persons included. Use the URL in the Person's
+\`photo\` field: it carries a version, so the image may be cached.`,
+    security: authenticated,
+    request: { params: personParams },
+    responses: {
+        200: {
+            description: "The image",
+            content: Object.fromEntries(
+                ["image/png", "image/jpeg", "image/webp"].map((type) => [type, { schema: { type: "string", format: "binary" } }]),
+            ),
+        },
+        ...common,
+        403: error("An API key without the read scope"),
+        404: notFound("or PERSON_NOT_FOUND: the Person has no Link in this Church; PHOTO_NOT_FOUND: the Person has no photo"),
     },
 });

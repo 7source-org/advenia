@@ -88,6 +88,7 @@
             "LEADER_CANDIDATE_NOT_FOUND": "This person has no active access to the Church, so they can't lead its Ministries",
             "MINISTRY_LEADER_NOT_FOUND": "This person no longer leads the Ministry: someone may have removed them meanwhile",
             "PERSON_NOT_FOUND": "This person isn't in this Church",
+            "PHOTO_NOT_FOUND": "This person has no photo",
             "PERSON_NAME_REQUIRED": "Enter the person's name",
             "CONTACT_REQUIRED": "Enter a phone or an e-mail, so the Church can reach them",
             "PHONE_INVALID": "This phone number isn't valid: check the country code and the digits",
@@ -486,6 +487,20 @@
         "uploading": "Uploading... {percent}%",
         "progress": "Upload progress",
         "failed": "The upload failed. Try again."
+    },
+    "PhotoField": {
+        "label": "Photo (optional)",
+        "choose": "Choose photo",
+        "change": "Change photo",
+        "remove": "Remove photo",
+        "hint": "PNG, JPEG or WebP. You frame it before saving; only the framed square is kept, on this Church's own server.",
+        "frame": "Photo framing",
+        "frameHint": "Drag the photo, or use the arrow keys, to frame the face. The slider and the + and − keys zoom.",
+        "zoom": "Zoom",
+        "use": "Use this photo",
+        "uploading": "Sending photo...",
+        "cancel": "Cancel",
+        "failed": "The photo couldn't be sent. Try again."
     },
     "Churches": {
         "metaTitle": "Churches",

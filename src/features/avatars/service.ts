@@ -71,6 +71,9 @@ export async function removeAvatar(actor: Actor): Promise<void> {
     await audit({ action: "user.avatar-remove", userId: actor.userId, entity: "user", entityId: actor.userId });
 }
 
+/** A login's stored picture (null: none), for features that check access themselves (a Church's Person photo). */
+export const avatarFile = (userId: string) => getFile(avatarKey(userId));
+
 /** Removes the stored picture of a user being deleted (account deletion) — no audit, no user update. */
 export const deleteAvatarFile = (userId: string) => deleteFile(avatarKey(userId));
 

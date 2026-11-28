@@ -115,6 +115,11 @@ export const registerPersonSchema = (t: ValidationT) =>
         churchOffice: optionalText(t, CHURCH_OFFICE_MAX_LENGTH),
         /** Read only by the Church's administrators; the person can see them */
         notes: optionalText(t, PERSON_NOTES_MAX_LENGTH),
+        /**
+         * The photo: an upload of the caller's (`POST /api/v1/uploads`), PNG, JPEG or WebP up to 2 MB, used up by this
+         * request
+         */
+        photoUploadId: z.string().min(1).optional(),
         /** Register even though another Person of the Church has this phone (`POSSIBLE_DUPLICATE`) */
         confirmDuplicate: z.boolean().optional(),
     });
@@ -141,6 +146,8 @@ export const updatePersonSchema = (t: ValidationT) => {
         churchOffice: shape.churchOffice.nullable(),
         /** Read only by the Church's administrators; the person can see them */
         notes: shape.notes.nullable(),
+        /** A new photo (an upload, as when registering); null clears it */
+        photoUploadId: shape.photoUploadId.nullable(),
         /** Save even though another Person of the Church has the new phone (`POSSIBLE_DUPLICATE`) */
         confirmDuplicate: shape.confirmDuplicate,
     });
@@ -172,6 +179,8 @@ export type EffectiveIdentity = {
     email: string | null;
     /** Picture URL (the login's avatar); null = none */
     photo: string | null;
+    /** Version of the photo a Church shows (the login's avatar or the Person's own), changing with it; null = none */
+    photoVersion: string | null;
     /** null = the Church's default language */
     language: Locale | null;
     /** Only a login has one: a Person without a login takes the Church's */

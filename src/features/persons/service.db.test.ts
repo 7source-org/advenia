@@ -1,19 +1,23 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { deleteAccount } from "@/features/account/service";
 import { listAuditLogsQuery } from "@/features/audit/schemas";
 import { listChurchAuditLogs } from "@/features/audit/service";
 import { type ChurchContext, createChurch, resolveChurchContext } from "@/features/churches/service";
 import { createMinistry, nameMinistryLeader, removeMinistryLeader } from "@/features/ministries/service";
+import { createUpload } from "@/features/uploads/service";
+import { setAvatar } from "@/features/avatars/service";
 import { inviteUser } from "@/features/users/service";
 import { listWebhookDeliveriesQuery } from "@/features/webhooks/schemas";
 import { createWebhookEndpoint, listWebhookDeliveries } from "@/features/webhooks/service";
 import { ApiError } from "@/lib/api/errors";
-import { auth } from "@/lib/auth";
+import { type Actor, auth } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { storedFiles } from "@/test/memory-storage";
 import {
     actorFor,
     apiKeyActorFor,
     createChurchRow,
+    deactivateLink,
     instanceAdministrator,
     linkLogin,
     personWithoutLogin,
@@ -26,12 +30,16 @@ import {
     effectiveIdentity,
     getMyPerson,
     getPerson,
+    getPersonPhoto,
     listPersons,
     pageOfPersonsWithLogin,
     personIdOfLogin,
     registerPerson,
     updatePerson,
 } from "./service";
+
+// Files go to an in-memory bucket
+vi.mock("@/lib/storage", () => import("@/test/memory-storage"));
 
 /** Logins that have no Person: the rule "every login has exactly one Person" (ADR 0005) says there are none. */
 async function loginsWithoutPerson() {
@@ -96,7 +104,7 @@ describe("effective identity", () => {
         const { login } = await regularLogin({ name: "Ana Souza", email: "ana@example.com" });
         await db.user.update({
             where: { id: login.id },
-            data: { image: "/api/v1/users/x/avatar", locale: "es-419", timeZone: "Africa/Nairobi" },
+            data: { image: "/api/v1/users/x/avatar?v=42", locale: "es-419", timeZone: "Africa/Nairobi" },
         });
         await db.person.update({ where: { id: login.personId }, data: { phone: "+5511999990000", birthDate: new Date("1990-05-17") } });
 
@@ -105,7 +113,9 @@ describe("effective identity", () => {
             userId: login.id,
             name: "Ana Souza",
             email: "ana@example.com",
-            photo: "/api/v1/users/x/avatar",
+            photo: "/api/v1/users/x/avatar?v=42",
+            // The version of the login's picture, for the Church's photo route
+            photoVersion: "42",
             language: "es-419",
             timeZone: "Africa/Nairobi",
             phone: "+5511999990000",
@@ -124,6 +134,7 @@ describe("effective identity", () => {
             name: "Davi",
             email: null,
             photo: null,
+            photoVersion: null,
             language: null,
             timeZone: null,
             phone: "+5511988887777",
@@ -745,5 +756,126 @@ describe("updatePerson", () => {
         ]);
         const [delivery] = await db.webhookDelivery.findMany({ where: { endpointId: endpoint.id }, select: { personId: true } });
         expect(delivery?.personId).toBe(davi.id);
+    });
+});
+
+// A Person's photo: uploaded through the uploads API, checked as the avatar is, kept under a key per Person
+// and read through one Church-scoped route.
+
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 5, 6, 7, 8]);
+
+/** An upload of the actor's, as `POST /api/v1/uploads` leaves it. */
+const uploaded = (actor: Actor, bytes: Uint8Array<ArrayBuffer>, fileName = "photo.png") =>
+    createUpload(actor, { fileName, contentType: "image/png", declaredSize: bytes.byteLength, body: new Response(bytes).body });
+
+/** The bytes of a stored file read back through a service. */
+const bytesOf = async (file: { body: ReadableStream }) => new Uint8Array(await new Response(file.body).arrayBuffer());
+
+describe("a Person's photo", () => {
+    it("is set when registering, from an upload, and read through the Church's route", async () => {
+        const { church, admin, context } = await churchWithAdministrator();
+        const upload = await uploaded(admin.actor, PNG);
+
+        const davi = await register(context, { photoUploadId: upload.id });
+
+        expect(davi.photo).toMatch(new RegExp(`^/api/v1/churches/${church.id}/persons/${davi.id}/photo\\?v=\\w+$`));
+        const photo = await getPersonPhoto(context, davi.id);
+        expect(photo.contentType).toBe("image/png");
+        expect(await bytesOf(photo)).toEqual(PNG);
+        // The upload was used up: it can't be attached twice
+        await failure(register(context, { name: "Eva", photoUploadId: upload.id }), 400, "UPLOAD_NOT_CLAIMABLE");
+        expect(storedFiles.has(`persons/${davi.id}/photo`)).toBe(true);
+        expect([...storedFiles.keys()].filter((key) => key.startsWith(`uploads/${admin.login.id}/`))).toEqual([]);
+    });
+
+    it("is refused unless PNG, JPEG or WebP up to 2 MB, judged by the content, and nothing is registered then", async () => {
+        const { admin, context } = await churchWithAdministrator();
+        const svg = await uploaded(admin.actor, new TextEncoder().encode("<svg xmlns='http://www.w3.org/2000/svg'/>"));
+        const large = new Uint8Array(2 * 1024 * 1024 + 1);
+        large.set(PNG);
+        const tooLarge = await uploaded(admin.actor, large);
+
+        await failure(register(context, { photoUploadId: svg.id }), 400, "UNSUPPORTED_FILE_TYPE");
+        await failure(register(context, { photoUploadId: tooLarge.id }), 400, "FILE_TOO_LARGE");
+        expect((await listPersons(context, listPersonsQuery.parse({}))).pagination.total).toBe(1); // the administrator
+    });
+
+    it("takes only the caller's own uploads", async () => {
+        const { church, context } = await churchWithAdministrator();
+        const other = await regularLogin();
+        await linkLogin(other.login, church, { churchAdministrator: true });
+        const theirs = await uploaded(other.actor, PNG);
+        await expect(register(context, { photoUploadId: theirs.id })).rejects.toMatchObject({ status: 400, code: "UPLOAD_NOT_CLAIMABLE" });
+    });
+
+    it("is changed and cleared when editing, clearing deleting the file, each change a new version", async () => {
+        const { admin, context } = await churchWithAdministrator();
+        const davi = await register(context, { photoUploadId: (await uploaded(admin.actor, PNG)).id });
+
+        const changed = await updatePerson(context, davi.id, { photoUploadId: (await uploaded(admin.actor, JPEG)).id });
+        expect(changed.photo).not.toBe(davi.photo);
+        expect(changed.photo).toMatch(/\/photo\?v=\w+$/);
+        const photo = await getPersonPhoto(context, davi.id);
+        expect(photo.contentType).toBe("image/jpeg");
+        expect(await bytesOf(photo)).toEqual(JPEG);
+
+        const cleared = await updatePerson(context, davi.id, { photoUploadId: null });
+        expect(cleared.photo).toBeNull();
+        expect(storedFiles.has(`persons/${davi.id}/photo`)).toBe(false);
+        await failure(getPersonPhoto(context, davi.id), 404, "PHOTO_NOT_FOUND");
+        // Clearing no photo changes nothing
+        expect((await updatePerson(context, davi.id, { photoUploadId: null })).updatedAt).toEqual(cleared.updatedAt);
+
+        const { data: logs } = await listChurchAuditLogs(context, listAuditLogsQuery.parse({ action: "person.update" }));
+        expect(logs.map(({ metadata }) => metadata)).toEqual([{ fields: ["photo"] }, { fields: ["photo"] }]);
+    });
+
+    it("of a Person with a login is their avatar, never set by the Church", async () => {
+        const { church, admin, context } = await churchWithAdministrator();
+        const bruno = await regularLogin();
+        await linkLogin(bruno.login, church);
+        await setAvatar(bruno.actor, new File([PNG], "me.png"));
+
+        const person = await getPerson(context, bruno.login.personId);
+        expect(person.photo).toMatch(new RegExp(`^/api/v1/churches/${church.id}/persons/${bruno.login.personId}/photo\\?v=\\w+$`));
+        expect(await bytesOf(await getPersonPhoto(context, bruno.login.personId))).toEqual(PNG);
+        const upload = await uploaded(admin.actor, JPEG);
+        await failure(updatePerson(context, bruno.login.personId, { photoUploadId: upload.id }), 409, "PERSON_HAS_LOGIN");
+        await failure(updatePerson(context, bruno.login.personId, { photoUploadId: null }), 409, "PERSON_HAS_LOGIN");
+    });
+
+    it("is read by everyone with an active Link in the Church and the Instance administrator, inactive Persons included", async () => {
+        const { church, admin, context } = await churchWithAdministrator();
+        const davi = await register(context, { photoUploadId: (await uploaded(admin.actor, PNG)).id });
+        await deactivateLink(await db.link.findFirstOrThrow({ where: { personId: davi.id }, select: { id: true } }));
+        const member = await regularLogin();
+        await linkLogin(member.login, church);
+        const instance = await instanceAdministrator();
+
+        for (const reader of [member, instance]) {
+            const readerContext = await resolveChurchContext(reader.actor, { id: church.id });
+            expect(await bytesOf(await getPersonPhoto(readerContext, davi.id))).toEqual(PNG);
+        }
+        // Not through an inactive Link, nor of someone outside the Church
+        const former = await regularLogin();
+        await deactivateLink(await linkLogin(former.login, church));
+        await expect(resolveChurchContext(former.actor, { id: church.id })).rejects.toMatchObject({ status: 404 });
+        const elsewhere = await createChurchRow();
+        const stranger = await personWithoutLogin(elsewhere);
+        await failure(getPersonPhoto(context, stranger.person.id), 404, "PERSON_NOT_FOUND");
+    });
+
+    it("is pointed at by the webhook payload", async () => {
+        const { admin, context } = await churchWithAdministrator();
+        const endpoint = await createWebhookEndpoint(context, {
+            url: "https://hooks.example.com/advenia",
+            description: null,
+            events: ["person.created"],
+        });
+        const davi = await register(context, { photoUploadId: (await uploaded(admin.actor, PNG)).id });
+
+        const { data: deliveries } = await listWebhookDeliveries(context, endpoint.id, listWebhookDeliveriesQuery.parse({}));
+        expect(deliveries.map(({ payload }) => (payload as { data: { photo: string } }).data.photo)).toEqual([davi.photo]);
     });
 });
