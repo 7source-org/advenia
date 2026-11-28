@@ -83,6 +83,7 @@ export default async function PeoplePage({ params, searchParams }: PeoplePagePro
                         churchId={church.id}
                         country={church.country}
                         canWriteNotes={can(context, "church:people-notes")}
+                        canInvite={can(context, "church:manage-people")}
                     />
                 )}
             </div>

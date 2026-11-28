@@ -9,6 +9,8 @@ export type EmailTemplates = {
     "reset-password": { name: string; url: string };
     "verify-email": { name: string; url: string };
     invite: { name: string; url: string; inviter: string };
+    /** A Church's Invitation to a login: the same whether or not the address already has one */
+    "church-invite": { name: string; church: string; inviter: string; url: string };
 };
 
 export type EmailTemplate = keyof EmailTemplates;
@@ -77,6 +79,24 @@ export async function buildEmail<T extends EmailTemplate>(template: T, locale: L
                         url={url}
                         note={t("invite.note")}
                         footer={footer}
+                    />
+                ),
+            };
+        }
+        case "church-invite": {
+            const { name, church, inviter, url } = props as EmailTemplates["church-invite"];
+            return {
+                subject: t("churchInvite.subject", { church, app }),
+                element: (
+                    <ActionEmail
+                        lang={locale}
+                        preview={t("churchInvite.heading", { church, app })}
+                        heading={t("churchInvite.heading", { church, app })}
+                        paragraphs={[t("churchInvite.body", { name, inviter, church, app })]}
+                        buttonLabel={t("churchInvite.button")}
+                        url={url}
+                        note={t("churchInvite.note")}
+                        footer={t("churchInvite.footer", { church, app })}
                     />
                 ),
             };

@@ -2,11 +2,13 @@
 // Idempotent — can run many times without duplicating records. Runs outside the app: .env is loaded by the
 // seed command (prisma.config.ts).
 
+import { randomBytes } from "node:crypto";
 import { faker } from "@faker-js/faker";
 import { suggestSlug } from "@/features/churches/slug";
 import { MINISTRY_CATALOG_KEYS } from "@/features/ministries/schemas";
 import { addCatalogMinistries } from "@/features/ministries/service";
-import { createLoginPerson } from "@/features/persons/service";
+import { INVITATION_DAYS } from "@/features/persons/schemas";
+import { createLoginPerson, hashInvitationToken } from "@/features/persons/service";
 import { isLocale } from "@/i18n/config";
 import { auth } from "@/lib/auth";
 import { db, notDeleted } from "@/lib/db";
@@ -151,6 +153,7 @@ async function seedDemoChurches() {
     logger.info({ churches: churches.length, links: created }, "demo churches");
     for (const church of churches) await seedDemoLeaders(church);
     for (const church of churches) await seedDemoPersons(church);
+    for (const church of churches) await seedDemoInvitations(church);
 }
 
 /** Demo phones per country (E.164), so each Church's numbers read national. */
@@ -187,6 +190,34 @@ async function seedDemoPersons(church: { id: string; slug: string; country: stri
         }
     });
     logger.info({ churchId: church.id, persons: demo.length }, "demo persons without a login");
+}
+
+/**
+ * Demo Invitations (once per Church), sent by its first administrator: Grace's pending, Marta's expired. No e-mail is
+ * sent, so their links are unknown: resend one to try the flow.
+ */
+async function seedDemoInvitations(church: { id: string; slug: string }) {
+    if (await db.invitation.count({ where: { churchId: church.id } })) return;
+    const [inviter, grace, marta] = await Promise.all([
+        db.link.findFirst({ where: { churchId: church.id, churchAdministrator: true, active: true }, select: { personId: true } }),
+        db.person.findFirst({ where: { email: `grace.${church.slug}@example.com`, userId: null }, select: { id: true } }),
+        db.person.findFirst({ where: { email: `marta.${church.slug}@example.com`, userId: null }, select: { id: true } }),
+    ]);
+    if (!grace || !marta) return;
+    const day = 24 * 60 * 60 * 1000;
+    const sent = (personId: string, daysAgo: number) => {
+        const sentAt = new Date(Date.now() - daysAgo * day);
+        return {
+            personId,
+            churchId: church.id,
+            inviterId: inviter?.personId ?? null,
+            tokenHash: hashInvitationToken(randomBytes(32).toString("base64url")),
+            sentAt,
+            expiresAt: new Date(sentAt.getTime() + INVITATION_DAYS * day),
+        };
+    };
+    await db.invitation.createMany({ data: [sent(grace.id, 1), sent(marta.id, 10)], skipDuplicates: true });
+    logger.info({ churchId: church.id }, "demo invitations");
 }
 
 /**

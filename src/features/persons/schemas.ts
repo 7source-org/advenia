@@ -14,6 +14,30 @@ export const CHURCH_OFFICE_MAX_LENGTH = 100;
 export const PERSON_NOTES_MAX_LENGTH = 1000;
 export const GUEST_FROM_MAX_LENGTH = 100;
 
+/** How long an Invitation's link lasts. */
+export const INVITATION_DAYS = 7;
+
+/** Where an Invitation stands: waiting for the person, past its expiry, or turned down. */
+export const INVITATION_STATES = ["pending", "expired", "declined"] as const;
+
+export type InvitationState = (typeof INVITATION_STATES)[number];
+
+/** A Person's Invitation to a login, as the Church's administrators see it. */
+export const personInvitationSchema = z
+    .object({
+        /** `expired` is derived from `expiresAt`; a declined Invitation stays declined until resent */
+        state: z.enum(INVITATION_STATES),
+        /** When it was last sent (a resend moves it) */
+        sentAt: z.date(),
+        /** When its link stops working */
+        expiresAt: z.date(),
+        /** Accepting makes the person one of the Church's administrators */
+        asChurchAdministrator: z.boolean(),
+    })
+    .meta({ id: "PersonInvitation" });
+
+export type PersonInvitation = z.infer<typeof personInvitationSchema>;
+
 /** A Person as one Church sees it: the effective identity plus its Link in that Church. */
 export const personSchema = z.object({
     /** The Person's id (`personId`): how every Church-scoped contract refers to people, with or without a login */
@@ -43,6 +67,8 @@ export const personSchema = z.object({
     churchAdministrator: z.boolean().optional(),
     /** When the Person's login last used this Church; null = never, or no login */
     lastUsedAt: z.date().nullable().optional(),
+    /** The Person's Invitation to a login; null = none (and always null once there is a login) */
+    invitation: personInvitationSchema.nullable().optional(),
     /** Private to the Church's administrators (the person can see them); null = none */
     notes: z.string().nullable().optional(),
     /** When the Person was tied to the Church */
@@ -53,8 +79,11 @@ export const personSchema = z.object({
 
 export type Person = z.infer<typeof personSchema>;
 
-/** The filter chips of the People list (`?filter=`): who is active (default), active Guests, who is inactive. */
-export const PERSON_FILTERS = ["active", "guests", "inactive"] as const;
+/**
+ * The filter chips of the People list (`?filter=`): who is active (default), active Guests, active people with an
+ * Invitation to a login (in any state), who is inactive.
+ */
+export const PERSON_FILTERS = ["active", "guests", "invitation", "inactive"] as const;
 
 export type PersonFilter = (typeof PERSON_FILTERS)[number];
 
@@ -124,6 +153,10 @@ export const registerPersonSchema = (t: ValidationT) =>
         photoUploadId: z.string().min(1).optional(),
         /** Register even though another Person of the Church has this phone (`POSSIBLE_DUPLICATE`) */
         confirmDuplicate: z.boolean().optional(),
+        /** Also invite them to a login (the Church's administrators; needs an e-mail, `EMAIL_REQUIRED`) */
+        invite: z.boolean().optional(),
+        /** With `invite`: accepting makes them one of the Church's administrators */
+        inviteAsChurchAdministrator: z.boolean().optional(),
     });
 
 export type RegisterPersonInput = z.infer<ReturnType<typeof registerPersonSchema>>;
@@ -167,6 +200,14 @@ export const updatePersonSchema = (t: ValidationT) => {
 };
 
 export type UpdatePersonInput = z.infer<ReturnType<typeof updatePersonSchema>>;
+
+/** Sending (or resending) a Person's Invitation to a login. */
+export const sendInvitationSchema = z.object({
+    /** Accepting makes them one of the Church's administrators */
+    asChurchAdministrator: z.boolean().default(false),
+});
+
+export type SendInvitationInput = z.input<typeof sendInvitationSchema>;
 
 /** A Person's standing in the Church: active or not, Church administrator or not (the Privacy and Access tabs). */
 export type PersonStandingInput = Pick<UpdatePersonInput, "active" | "churchAdministrator">;
@@ -235,6 +276,9 @@ export const registerPersonFormSchema = (t: ValidationT) => {
         guestFrom: text(t, GUEST_FROM_MAX_LENGTH),
         churchOffice: text(t, CHURCH_OFFICE_MAX_LENGTH),
         notes: text(t, PERSON_NOTES_MAX_LENGTH),
+        /** Registering only: invite them to a login too */
+        invite: z.boolean(),
+        inviteAsChurchAdministrator: z.boolean(),
     });
 };
 
@@ -253,6 +297,7 @@ export const toRegisterPersonInput = (values: RegisterPersonFormValues, confirmD
     churchOffice: given(values.churchOffice),
     notes: given(values.notes),
     ...(confirmDuplicate && { confirmDuplicate }),
+    ...(values.invite && { invite: true, inviteAsChurchAdministrator: values.inviteAsChurchAdministrator }),
 });
 
 /** The text of a field as the contract's edit takes it: empty clears it. */

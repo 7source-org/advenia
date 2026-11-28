@@ -40,6 +40,8 @@ const empty: RegisterPersonFormValues = {
     guestFrom: "",
     churchOffice: "",
     notes: "",
+    invite: false,
+    inviteAsChurchAdministrator: false,
 };
 
 /** The Select can't hold an empty value: this one stands for "the Church's language". */
@@ -54,6 +56,7 @@ const fieldOfCode: Record<string, keyof RegisterPersonFormValues> = {
     CONTACT_REQUIRED: "phone",
     PHONE_INVALID: "phone",
     EMAIL_INVALID: "email",
+    EMAIL_REQUIRED: "email",
     BIRTH_DATE_INVALID: "birthDate",
 };
 
@@ -68,6 +71,8 @@ const valuesOf = (person: PersonView, country: string): RegisterPersonFormValues
     guestFrom: person.guestFrom ?? "",
     churchOffice: person.churchOffice ?? "",
     notes: person.notes ?? "",
+    invite: false,
+    inviteAsChurchAdministrator: false,
 });
 
 type PersonFormDialogProps = {
@@ -79,7 +84,7 @@ type PersonFormDialogProps = {
 };
 
 /** Registering a Person: the button atop the People list and its dialog. */
-export function RegisterPersonDialog(props: PersonFormDialogProps) {
+export function RegisterPersonDialog(props: PersonFormDialogProps & { canInvite: boolean }) {
     return <PersonFormDialog {...props} />;
 }
 
@@ -91,7 +96,13 @@ export function EditPersonDialog({ person, ...props }: PersonFormDialogProps & {
     return <PersonFormDialog {...props} person={person} />;
 }
 
-function PersonFormDialog({ churchId, country, canWriteNotes, person }: PersonFormDialogProps & { person?: PersonView }) {
+function PersonFormDialog({
+    churchId,
+    country,
+    canWriteNotes,
+    canInvite = false,
+    person,
+}: PersonFormDialogProps & { canInvite?: boolean; person?: PersonView }) {
     const t = useTranslations("People");
     const tValidation = useTranslations("Validation");
     const router = useRouter();
@@ -111,6 +122,10 @@ function PersonFormDialog({ churchId, country, canWriteNotes, person }: PersonFo
     const form = useForm<RegisterPersonFormValues>({ resolver: zodResolver(schema), defaultValues: empty });
     const guest = useWatch({ control: form.control, name: "guest" });
     const name = useWatch({ control: form.control, name: "name" });
+    const email = useWatch({ control: form.control, name: "email" });
+    const invite = useWatch({ control: form.control, name: "invite" });
+    /** Changing or clearing the e-mail cancels the Person's Invitation: said before saving */
+    const cancelsInvitation = Boolean(person?.invitation) && email.trim().toLowerCase() !== (person?.email ?? "");
 
     const clearWarnings = () => {
         setEmailTaken(undefined);
@@ -155,7 +170,7 @@ function PersonFormDialog({ churchId, country, canWriteNotes, person }: PersonFo
                   ...(photoUploadId && { photoUploadId }),
               });
         if (result.ok) {
-            toast.success(t(editing ? "saved" : "registered", { name: result.data.name }));
+            toast.success(t(editing ? "saved" : values.invite ? "registeredInvited" : "registered", { name: result.data.name }));
             openChange(false);
             // The new Person opens over the list
             if (!editing) router.push(peopleHref(pathname, searchParams, { person: result.data.id, tab: "data" }), { scroll: false });
@@ -391,6 +406,58 @@ function PersonFormDialog({ churchId, country, canWriteNotes, person }: PersonFo
                                     </Field>
                                 )}
                             />
+                        )}
+                        {canInvite && !editing && (
+                            <>
+                                <Controller
+                                    name="invite"
+                                    control={form.control}
+                                    render={({ field }) => (
+                                        <Field orientation="horizontal">
+                                            <Checkbox
+                                                id="person-invite"
+                                                aria-labelledby="person-invite-label"
+                                                aria-describedby="person-invite-hint"
+                                                checked={field.value}
+                                                onCheckedChange={(checked) => field.onChange(checked === true)}
+                                            />
+                                            <div className="flex flex-col gap-1">
+                                                <FieldLabel id="person-invite-label" htmlFor="person-invite" className="font-normal">
+                                                    {t("inviteField")}
+                                                </FieldLabel>
+                                                <FieldDescription id="person-invite-hint">{t("inviteFieldHint")}</FieldDescription>
+                                            </div>
+                                        </Field>
+                                    )}
+                                />
+                                {invite && (
+                                    <Controller
+                                        name="inviteAsChurchAdministrator"
+                                        control={form.control}
+                                        render={({ field }) => (
+                                            <Field orientation="horizontal" className="ps-6">
+                                                <Checkbox
+                                                    id="person-invite-administrator"
+                                                    aria-labelledby="person-invite-administrator-label"
+                                                    checked={field.value}
+                                                    onCheckedChange={(checked) => field.onChange(checked === true)}
+                                                />
+                                                <FieldLabel
+                                                    id="person-invite-administrator-label"
+                                                    htmlFor="person-invite-administrator"
+                                                    className="font-normal">
+                                                    {t("inviteAsAdministrator")}
+                                                </FieldLabel>
+                                            </Field>
+                                        )}
+                                    />
+                                )}
+                            </>
+                        )}
+                        {cancelsInvitation && (
+                            <div role="alert" className="rounded-lg bg-secondary p-3 text-secondary-foreground">
+                                <p>{t("emailCancelsInvitation", { name: person?.name ?? "" })}</p>
+                            </div>
                         )}
                         {duplicate && (
                             <div role="alert" className="flex flex-col gap-2 rounded-lg bg-secondary p-3 text-secondary-foreground">

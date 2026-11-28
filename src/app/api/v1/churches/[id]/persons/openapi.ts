@@ -3,8 +3,10 @@ import {
     listPersonsQuery,
     personCountsQuery,
     personCountsSchema,
+    personInvitationSchema,
     personSchema,
     registerPersonSchema,
+    sendInvitationSchema,
     updatePersonSchema,
 } from "@/features/persons/schemas";
 import { paginatedSchema } from "@/lib/api/pagination";
@@ -16,6 +18,7 @@ const PersonCounts = personCountsSchema.meta({ id: "PersonCounts" });
 const noTranslation = ((key: string) => key) as never;
 const RegisterPerson = registerPersonSchema(noTranslation).meta({ id: "RegisterPerson" });
 const UpdatePerson = updatePersonSchema(noTranslation).meta({ id: "UpdatePerson" });
+const SendInvitation = sendInvitationSchema.meta({ id: "SendInvitation" });
 
 const json = <T extends z.ZodType>(description: string, schema: T) => ({ description, content: { "application/json": { schema } } });
 const error = (description: string) => json(description, ErrorResponseSchema);
@@ -42,7 +45,9 @@ const DOCS = `A Person is someone the Church knows, with or without a login; the
 - \`phone\` is E.164; \`language\` null means the Church's default language (and follows it).
 - \`photo\` is the URL of \`GET /persons/{personId}/photo\` (the login's avatar or the Person's own photo), carrying a
   version that changes with the photo; for a login whose picture came from a social sign-in, that picture's own URL;
-  null when there is none.`;
+  null when there is none.
+- \`invitation\` is the Person's Invitation to a login (\`PersonInvitation\`): \`pending\`, \`expired\` or \`declined\`,
+  with when it was sent and when it expires; null when there is none (always, for a Person with a login).`;
 
 const PHOTO = `**Photo**: upload the image first (\`POST /api/v1/uploads\`, crop it before: it is stored as sent) and send its id in
 \`photoUploadId\`. PNG, JPEG or WebP up to 2 MB, judged by the content; the upload is used up.`;
@@ -56,7 +61,8 @@ registry.registerPath({
     summary: "List the Church's people",
     description: `${DOCS}
 
-\`filter\`: \`active\` (default), \`guests\` (active Guests) or \`inactive\`. \`search\` matches the name only, never the
+\`filter\`: \`active\` (default), \`guests\` (active Guests), \`invitation\` (active people with an Invitation to a
+login, in any state) or \`inactive\`. \`search\` matches the name only, never the
 e-mail or the phone.`,
     security: authenticated,
     request: { params: churchParam, query: listPersonsQuery },
@@ -94,7 +100,9 @@ registry.registerPath({
     description: `Registers a Person without a login (the Church's administrators only): a \`name\` and at least a \`phone\` or an
 \`email\`. The phone may be national (read as one of the Church's country) or international, and is stored in E.164; the
 e-mail is lower-cased. \`guestFrom\` is kept only with \`guest\`. An e-mail with a login in another Church is registered
-as any new e-mail: logins are joined only through an invitation. Send an \`Idempotency-Key\` to retry safely.
+as any new e-mail: logins are joined only through an invitation. \`invite: true\` also sends the Person an Invitation to
+a login (the Church's administrators; needs an \`email\`), \`inviteAsChurchAdministrator\` as on
+\`POST /persons/{personId}/invitation\`. Send an \`Idempotency-Key\` to retry safely.
 
 ${PHOTO}`,
     security: authenticated,
@@ -105,9 +113,11 @@ ${PHOTO}`,
             "Invalid data; CONTACT_REQUIRED: neither phone nor e-mail; PHONE_INVALID; BIRTH_DATE_INVALID: in the future or more than 120 years ago; UPLOAD_NOT_CLAIMABLE: `photoUploadId` is not an unused upload of the caller's; UNSUPPORTED_FILE_TYPE; FILE_TOO_LARGE",
         ),
         ...common,
-        403: error("Not one of the Church's administrators (`church:register-people`), or an API key without the write scope"),
+        403: error(
+            "Not one of the Church's administrators (`church:register-people`; `church:manage-people` for `invite`), or an API key without the write scope",
+        ),
         404: notFound("nothing was registered"),
-        409: error(`EMAIL_TAKEN: another Person of the Church (inactive ones included) has this e-mail; \`details\` gives their
+        409: error(`EMAIL_REQUIRED: \`invite\` without an \`email\`. EMAIL_TAKEN: another Person of the Church (inactive ones included) has this e-mail; \`details\` gives their
 \`name\`, whether they are \`inactive\` and, for an administrator, their \`personId\` to reactivate them instead.
 POSSIBLE_DUPLICATE: other Persons of the Church have this phone; \`details.names\` lists them; send \`confirmDuplicate: true\` to register anyway.`),
     },
@@ -141,6 +151,7 @@ registry.registerPath({
   e-mail always kept, the e-mail unique in the Church, a repeated phone only warns).
 - A Person **with a login** keeps their own name, contacts, birth date, language and photo: only \`churchOffice\`,
   \`notes\`, \`guest\` and \`guestFrom\` may be sent.
+- Changing or clearing the \`email\` of a Person without a login cancels their Invitation, as deactivating does.
 - Turning \`guest\` off clears \`guestFrom\`. An edit that changes nothing changes no version and sends no event.
 - \`active: false\` **deactivates** the Person in this Church (reversible), in one go: their Church administrator role
   and every Ministry leadership end (\`ministry.leader_removed\` for each); the Ministries they serve in and the rest
@@ -197,5 +208,53 @@ an active Link in the Church and by an Instance administrator, inactive Persons 
         ...common,
         403: error("An API key without the read scope"),
         404: notFound("or PERSON_NOT_FOUND: the Person has no Link in this Church; PHOTO_NOT_FOUND: the Person has no photo"),
+    },
+});
+
+const INVITATION = `An **Invitation** offers a Person without a login one: the person receives one neutral e-mail naming the
+Church and the inviter (the same whether or not the address already has a login elsewhere) with a link valid 7 days.
+Nothing is created or linked until they accept, and they may decline. Only the Church's administrators invite; each
+inviter sends at most 30 an hour (UI and API alike).`;
+
+registry.registerPath({
+    method: "post",
+    path: `${base}/{personId}/invitation`,
+    tags: ["People"],
+    summary: "Invite a Person to a login, or invite them again",
+    description: `${INVITATION}
+
+Sends the Person's Invitation or, when they have one in any state, sends it again: a new link and expiry, the old link
+dead, no longer declined. Only a Person without a login, with an e-mail and an active Link. \`asChurchAdministrator\`
+(default false) makes them one of the Church's administrators when they accept. The body may be empty.`,
+    security: authenticated,
+    request: { params: personParams, body: { content: { "application/json": { schema: SendInvitation } } } },
+    responses: {
+        201: json("Invitation sent", personInvitationSchema),
+        400: error("Invalid data"),
+        ...common,
+        403: error("Not one of the Church's administrators (`church:manage-people`), or an API key without the write scope"),
+        404: notFound("or PERSON_NOT_FOUND: the Person has no Link in this Church"),
+        409: error(
+            "PERSON_HAS_LOGIN: the Person already has a login; EMAIL_REQUIRED: the Person has no e-mail; PERSON_INACTIVE: their Link is inactive",
+        ),
+    },
+});
+
+registry.registerPath({
+    method: "delete",
+    path: `${base}/{personId}/invitation`,
+    tags: ["People"],
+    summary: "Cancel a Person's Invitation",
+    description: `${INVITATION}
+
+Cancels the Person's Invitation, whatever its state: its link stops working. Changing the Person's e-mail or
+deactivating them cancels it too.`,
+    security: authenticated,
+    request: { params: personParams },
+    responses: {
+        204: { description: "Invitation cancelled" },
+        ...common,
+        403: error("Not one of the Church's administrators (`church:manage-people`), or an API key without the write scope"),
+        404: notFound("or INVITATION_NOT_FOUND: the Person has no Invitation in this Church"),
     },
 });

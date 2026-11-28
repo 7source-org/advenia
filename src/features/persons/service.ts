@@ -1,11 +1,11 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { assertAvatarSize, avatarFile, avatarTypeOf, storedAvatarVersion } from "@/features/avatars/service";
 import type { ChurchContext } from "@/features/churches/service";
 import { announceEndedLeaderships, endLinkLeaderships } from "@/features/ministries/service";
 import { claimUpload, discardUpload, findClaimableUpload } from "@/features/uploads/service";
-import { isLocale } from "@/i18n/config";
+import { type Locale, isLocale } from "@/i18n/config";
 import { ApiError } from "@/lib/api/errors";
 import { type Paginated, type PaginationQuery, type SortDirection, toPrismaPage } from "@/lib/api/pagination";
 import { audit } from "@/lib/audit";
@@ -13,14 +13,18 @@ import type { Actor } from "@/lib/auth";
 import { authorize } from "@/lib/auth/authorize";
 import { can } from "@/lib/auth/permissions";
 import { db } from "@/lib/db";
+import { queueEmail } from "@/lib/email";
+import { env } from "@/lib/env";
 import { getLogger } from "@/lib/logger";
 import { normalizePhone } from "@/lib/phone";
+import { consumeRateLimit } from "@/lib/rate-limit";
 import { deleteFile, getFile, uploadFile } from "@/lib/storage";
 import { emitEvent } from "@/lib/webhooks";
 import type { WebhookEventType } from "@/lib/webhooks/events";
 import {
     type EffectiveIdentity,
     type EmailTakenDetails,
+    INVITATION_DAYS,
     type ListPersonsQuery,
     type MyPerson,
     PERSON_FILTERS,
@@ -28,8 +32,10 @@ import {
     type PersonCounts,
     type PersonCountsQuery,
     type PersonFilter,
+    type PersonInvitation,
     type PossibleDuplicateDetails,
     type RegisterPersonInput,
+    type SendInvitationInput,
     type UpdatePersonInput,
 } from "./schemas";
 
@@ -204,7 +210,7 @@ const webhookVisibility: Visibility = { notes: false };
 const photoUrl = (churchId: string, { personId, photo, photoVersion }: EffectiveIdentity) =>
     photoVersion ? `/api/v1/churches/${churchId}/persons/${personId}/photo?v=${photoVersion}` : photo;
 
-const toPerson = (link: LinkRow, identity: EffectiveIdentity, visibility: Visibility): Person => ({
+const toPerson = (link: LinkRow, identity: EffectiveIdentity, invitation: InvitationRow | undefined, visibility: Visibility): Person => ({
     id: link.personId,
     name: identity.name,
     photo: photoUrl(link.churchId, identity),
@@ -219,6 +225,7 @@ const toPerson = (link: LinkRow, identity: EffectiveIdentity, visibility: Visibi
     hasLogin: identity.userId !== null,
     churchAdministrator: link.churchAdministrator,
     lastUsedAt: link.lastUsedAt,
+    invitation: invitation ? toInvitation(invitation) : null,
     // Omitted, never null, for a reader who may not read them
     ...(visibility.notes && { notes: link.notes }),
     createdAt: link.createdAt,
@@ -229,15 +236,17 @@ const toPerson = (link: LinkRow, identity: EffectiveIdentity, visibility: Visibi
 /** The given Persons of the Church, in the order given (those without a Link there are left out). */
 async function readPersons(churchId: string, personIds: readonly string[], visibility: Visibility): Promise<Person[]> {
     if (personIds.length === 0) return [];
-    const [links, identities] = await Promise.all([
+    const [links, identities, invitations] = await Promise.all([
         db.link.findMany({ where: { churchId, personId: { in: [...personIds] } }, select: linkSelect }),
         effectiveIdentities(personIds),
+        db.invitation.findMany({ where: { churchId, personId: { in: [...personIds] } }, select: invitationSelect }),
     ]);
     const byPerson = new Map(links.map((link) => [link.personId, link]));
+    const invitationOf = new Map(invitations.map((invitation) => [invitation.personId, invitation]));
     return personIds.flatMap((id) => {
         const link = byPerson.get(id);
         const identity = identities.get(id);
-        return link && identity ? [toPerson(link, identity, visibility)] : [];
+        return link && identity ? [toPerson(link, identity, invitationOf.get(id), visibility)] : [];
     });
 }
 
@@ -259,6 +268,8 @@ const effectiveName = Prisma.sql`COALESCE(u."name", p."name")`;
 const filterCondition: Record<PersonFilter, Prisma.Sql> = {
     active: Prisma.sql`l."active"`,
     guests: Prisma.sql`l."active" AND l."guest"`,
+    invitation: Prisma.sql`l."active" AND EXISTS (
+        SELECT 1 FROM "invitation" i WHERE i."personId" = l."personId" AND i."churchId" = l."churchId")`,
     inactive: Prisma.sql`NOT l."active"`,
 };
 
@@ -280,7 +291,7 @@ const orderBy = (sort: ListPersonsQuery["sort"]) => {
 
 /**
  * The Church's people, with or without a login, in one list: searched by name (never e-mail or phone), filtered
- * (`active` by default, `guests`, `inactive`), sorted and paginated.
+ * (`active` by default, `guests`, `invitation`, `inactive`), sorted and paginated.
  */
 export async function listPersons(context: ChurchContext, query: ListPersonsQuery): Promise<Paginated<Person>> {
     authorize(context, "church:people");
@@ -310,6 +321,155 @@ export async function countPersons(context: ChurchContext, query: PersonCountsQu
     );
     const [counts] = await db.$queryRaw<PersonCounts[]>`SELECT ${columns} ${peopleOf(context.church.id, query.search)}`;
     return counts!;
+}
+
+// ── Invitations ──────────────────────────────────────────────────────────────
+
+const invitationSelect = {
+    personId: true,
+    asChurchAdministrator: true,
+    sentAt: true,
+    expiresAt: true,
+    declinedAt: true,
+} satisfies Prisma.InvitationSelect;
+
+type InvitationRow = Prisma.InvitationGetPayload<{ select: typeof invitationSelect }>;
+
+/** Expired is derived from the expiry; a declined Invitation reads as declined until it is resent. */
+const toInvitation = (row: InvitationRow): PersonInvitation => ({
+    state: row.declinedAt ? "declined" : row.expiresAt.getTime() <= Date.now() ? "expired" : "pending",
+    sentAt: row.sentAt,
+    expiresAt: row.expiresAt,
+    asChurchAdministrator: row.asChurchAdministrator,
+});
+
+/** Only the e-mail holds the token: the database keeps its hash, so a leaked table opens no Invitation. */
+export const hashInvitationToken = (token: string) => createHash("sha256").update(token).digest("hex");
+
+/** Why an Invitation went without being accepted, in the audit log. */
+type CancelReason = "cancelled" | "email-changed" | "deactivated";
+
+/** Only a Person without a login, with an e-mail and an active Link, is invited. */
+function assertInvitable({ hasLogin, email, active }: { hasLogin: boolean; email: string | null; active: boolean }) {
+    if (hasLogin) throw ApiError.conflict("This Person already has a login", "PERSON_HAS_LOGIN");
+    if (!email) throw ApiError.conflict("Register an e-mail for this Person before inviting them", "EMAIL_REQUIRED");
+    if (!active) throw ApiError.conflict("This Person is inactive in the Church: reactivate them first", "PERSON_INACTIVE");
+}
+
+/** A sent Invitation's link, for the e-mail queued once its transaction commits. */
+type SentInvitation = { invitation: PersonInvitation; token: string };
+
+/**
+ * Creates the Person's Invitation, or replaces it (a resend: a new token and expiry, so the old link is dead, and no
+ * longer declined). Each one sends an e-mail: capped per inviter on the Instance invitations' budget, UI and API alike,
+ * so a leaked key can't spam from the Church's domain. Run under the Church's lock, after `assertInvitable`.
+ */
+async function writeInvitation(tx: Tx, context: ChurchContext, personId: string, asChurchAdministrator: boolean): Promise<SentInvitation> {
+    const { actor, church } = context;
+    await consumeRateLimit(`invite:${actor.userId}`, { points: 30, duration: 60 * 60 });
+    const token = randomBytes(32).toString("base64url");
+    const sentAt = new Date();
+    const data = {
+        churchId: church.id,
+        inviterId: context.link?.personId ?? null,
+        asChurchAdministrator,
+        tokenHash: hashInvitationToken(token),
+        sentAt,
+        expiresAt: new Date(sentAt.getTime() + INVITATION_DAYS * 24 * 60 * 60 * 1000),
+        declinedAt: null,
+    };
+    const resend = (await tx.invitation.count({ where: { personId } })) > 0;
+    const row = await tx.invitation.upsert({
+        where: { personId },
+        create: { personId, ...data },
+        update: data,
+        select: invitationSelect,
+    });
+    await audit(
+        {
+            action: "person.invite",
+            userId: actor.userId,
+            entity: "person",
+            entityId: personId,
+            churchId: church.id,
+            metadata: { resend, asChurchAdministrator },
+        },
+        tx,
+    );
+    return { invitation: toInvitation(row), token };
+}
+
+/**
+ * The Invitation e-mail, after its transaction committed: one neutral template naming the Church and the inviter, the
+ * same whether or not the address already has a login, in the Person's language or else the Church's.
+ */
+async function queueInvitationEmail(context: ChurchContext, personId: string, token: string) {
+    const { church, actor } = context;
+    const [invitee, inviter] = await Promise.all([effectiveIdentity(personId), loginIdentities([actor.userId])]);
+    if (!invitee?.email) return;
+    const locale: Locale = invitee.language ?? (isLocale(church.defaultLanguage) ? church.defaultLanguage : env.APP_DEFAULT_LOCALE);
+    await queueEmail({
+        template: "church-invite",
+        to: invitee.email,
+        locale,
+        props: {
+            name: invitee.name,
+            church: church.name,
+            inviter: inviter.get(actor.userId)?.name ?? "",
+            url: `${env.NEXT_PUBLIC_APP_URL}/invitation/${token}`,
+        },
+    });
+}
+
+/** Ends the Person's Invitation in the Church, if any (its link dies), audited with why. Whether there was one. */
+async function endInvitation(tx: Tx, context: ChurchContext, personId: string, reason: CancelReason): Promise<boolean> {
+    const { count } = await tx.invitation.deleteMany({ where: { personId, churchId: context.church.id } });
+    if (count === 0) return false;
+    await audit(
+        {
+            action: "person.invite-cancel",
+            userId: context.actor.userId,
+            entity: "person",
+            entityId: personId,
+            churchId: context.church.id,
+            metadata: { reason },
+        },
+        tx,
+    );
+    return true;
+}
+
+/**
+ * Invites a Person of the Church to a login (its administrators), or invites them again: a new link, the old one dead.
+ * Only a Person without a login, with an e-mail and an active Link. Nothing is created or linked until they accept;
+ * "as Church administrator" is applied then.
+ */
+export async function sendInvitation(context: ChurchContext, personId: string, input: SendInvitationInput): Promise<PersonInvitation> {
+    authorize(context, "church:manage-people");
+    const { church } = context;
+    const { invitation, token } = await db.$transaction(async (tx) => {
+        await lockChurch(tx, church.id);
+        const link = await tx.link.findUnique({
+            where: { personId_churchId: { personId, churchId: church.id } },
+            select: { active: true, person: { select: { userId: true, email: true } } },
+        });
+        if (!link) throw personNotFound();
+        assertInvitable({ hasLogin: link.person.userId !== null, email: link.person.email, active: link.active });
+        return writeInvitation(tx, context, personId, input.asChurchAdministrator ?? false);
+    });
+    await queueInvitationEmail(context, personId, token);
+    return invitation;
+}
+
+/** Cancels a Person's Invitation (its administrators): the row goes and its link dies. */
+export async function cancelInvitation(context: ChurchContext, personId: string): Promise<void> {
+    authorize(context, "church:manage-people");
+    await db.$transaction(async (tx) => {
+        await lockChurch(tx, context.church.id);
+        if (!(await endInvitation(tx, context, personId, "cancelled"))) {
+            throw ApiError.notFound("This Person has no Invitation in the Church", "INVITATION_NOT_FOUND");
+        }
+    });
 }
 
 // ── Registering ──────────────────────────────────────────────────────────────
@@ -479,10 +639,15 @@ export async function registerPerson(context: ChurchContext, input: RegisterPers
     authorize(context, "church:register-people");
     const { person, link } = registrationOf(context, input);
     if (link.notes) authorize(context, "church:people-notes");
+    // Inviting is managing people: the Church's administrators
+    if (input.invite) {
+        authorize(context, "church:manage-people");
+        assertInvitable({ hasLogin: false, email: person.email, active: true });
+    }
     const { church, actor } = context;
     const photo = input.photoUploadId ? await storePhoto(actor, input.photoUploadId) : null;
 
-    const personId = await attachingPhoto(photo, () =>
+    const { personId, sent } = await attachingPhoto(photo, () =>
         db.$transaction(async (tx) => {
             await lockChurch(tx, church.id);
             if (person.email) await assertEmailFree(tx, context, person.email);
@@ -507,11 +672,13 @@ export async function registerPerson(context: ChurchContext, input: RegisterPers
                 },
                 tx,
             );
-            return id;
+            const sent = input.invite ? await writeInvitation(tx, context, id, input.inviteAsChurchAdministrator ?? false) : null;
+            return { personId: id, sent };
         }),
     );
     // Its file now lives under the photo's key
     if (photo) await discardUpload(photo.uploadId);
+    if (sent) await queueInvitationEmail(context, personId, sent.token);
 
     const [data] = await readPersons(church.id, [personId], webhookVisibility);
     await emitEvent({ churchId: church.id, type: "person.created", data: data!, personId });
@@ -668,6 +835,9 @@ export async function updatePerson(
                 await audit({ ...entry, action: nextAdministrator ? "church.administrator-add" : "church.administrator-remove" }, tx);
                 eventTypes.push(nextAdministrator ? "church.administrator_added" : "church.administrator_removed");
             }
+            // An old link must never tie a login to the wrong person: a new e-mail, or leaving, ends the Invitation
+            if (person.email !== undefined) await endInvitation(tx, context, personId, "email-changed");
+            if (activeChanged && !nextActive) await endInvitation(tx, context, personId, "deactivated");
             // Like the role, a deactivation ends every Ministry leadership; reactivating restores none
             const endedLeaderships =
                 activeChanged && !nextActive

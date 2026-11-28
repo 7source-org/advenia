@@ -96,7 +96,9 @@
             "POSSIBLE_DUPLICATE": "Alguien de la Iglesia ya tiene este teléfono",
             "PERSON_HAS_LOGIN": "El nombre y los contactos de quien tiene login los mantiene la propia persona: los cambia en su perfil",
             "PERSON_INACTIVE": "Esta persona está inactiva en la Iglesia: reactívala primero",
-            "PERSON_WITHOUT_LOGIN": "Solo una persona con inicio de sesión puede tener este rol"
+            "PERSON_WITHOUT_LOGIN": "Solo una persona con inicio de sesión puede tener este rol",
+            "EMAIL_REQUIRED": "Registra un correo para esta persona antes de invitarla",
+            "INVITATION_NOT_FOUND": "Esta invitación ya no existe: se usó o se canceló"
         }
     },
     "SignIn": {
@@ -352,6 +354,14 @@
             "body": "Hola, {name}. {inviter} creó una cuenta para ti en {app}. Elige una contraseña para empezar.",
             "button": "Definir mi contraseña",
             "note": "Este enlace vence en 7 días. Puedes pedir uno nuevo en la pantalla de inicio de sesión (\"Olvidé mi contraseña\")."
+        },
+        "churchInvite": {
+            "subject": "{church} te invitó a {app}",
+            "heading": "{church} te invitó a {app}",
+            "body": "Hola, {name}. {inviter} te invitó a unirte a {church} en {app}, donde la Iglesia organiza los turnos de sus ministerios.",
+            "button": "Abrir la invitación",
+            "note": "Este enlace vence en 7 días. Si no esperabas esta invitación, ignora este correo: nada cambia hasta que aceptes.",
+            "footer": "Recibiste este correo porque {church} invitó esta dirección a {app}."
         }
     },
     "ForgotPassword": {
@@ -636,7 +646,8 @@
         "filter": {
             "active": "Activos",
             "guests": "Invitados",
-            "inactive": "Inactivos"
+            "inactive": "Inactivos",
+            "invitation": "Invitación de login"
         },
         "noResults": "Nadie en este filtro.",
         "noResultsSearch": "Nadie con este nombre.",
@@ -713,7 +724,35 @@
         "removeAdministrator": "Quitar administrador de la Iglesia",
         "administratorAdded": "{name} ahora es administrador(a) de la Iglesia",
         "administratorRemoved": "{name} ya no es administrador(a) de la Iglesia",
-        "inactiveNoRole": "Reactiva a esta persona para darle un rol."
+        "inactiveNoRole": "Reactiva a esta persona para darle un rol.",
+        "badgeInvitationPending": "Invitado",
+        "badgeInvitationExpired": "Invitación vencida",
+        "badgeInvitationDeclined": "Invitación rechazada",
+        "noLogin": "Esta persona no entra a Advenia.",
+        "invite": "Invitar a Advenia",
+        "inviteExplanation": "Recibe un correo con el nombre de la Iglesia y el tuyo. No se crea nada hasta que acepte, y puede rechazar.",
+        "inviteAsAdministrator": "Como administrador de la Iglesia, aplicado cuando acepte",
+        "invitationSent": "Invitación enviada a {email}",
+        "invitation": "Invitación",
+        "invitationPending": "Pendiente",
+        "invitationExpired": "Vencida",
+        "invitationDeclined": "Rechazada",
+        "invitationSentAt": "Enviada",
+        "invitationExpiresAt": "Vence",
+        "invitationExpiredAt": "Venció",
+        "invitationAsAdministrator": "Al aceptar, se vuelve administrador de la Iglesia.",
+        "resendInvitation": "Reenviar invitación",
+        "resendExplanation": "Reenviar manda un enlace nuevo por correo; el anterior deja de funcionar.",
+        "cancelInvitation": "Cancelar invitación",
+        "cancelInvitationTitle": "¿Cancelar la invitación de {name}?",
+        "cancelInvitationDescription": "El enlace del correo deja de funcionar. Puedes invitarla de nuevo después.",
+        "invitationCancelled": "Se canceló la invitación de {name}",
+        "inviteNeedsEmail": "Registra un correo para invitar a esta persona a Advenia.",
+        "inviteNeedsActive": "Reactiva a esta persona para invitarla a Advenia.",
+        "inviteField": "Invitar a Advenia",
+        "inviteFieldHint": "Envía un correo para que entre. Necesita correo.",
+        "registeredInvited": "{name} fue registrado e invitado",
+        "emailCancelsInvitation": "Cambiar o borrar el correo cancela la invitación de {name}: el enlace que recibió deja de funcionar."
     },
     "ChurchBanner": {
         "label": "Vista de solo lectura",

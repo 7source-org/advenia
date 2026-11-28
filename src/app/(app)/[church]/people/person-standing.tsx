@@ -6,8 +6,10 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import type { PersonStandingInput } from "@/features/persons/schemas";
-import { setPersonStandingAction } from "./actions";
+import { cancelInvitationAction, sendInvitationAction, setPersonStandingAction } from "./actions";
 import type { PersonView } from "./person-view";
 
 type StandingProps = { churchId: string; person: PersonView };
@@ -69,11 +71,23 @@ export function PrivacyTab(props: StandingProps) {
     );
 }
 
+type AccessTabProps = StandingProps & {
+    /** Whether the viewer names and removes the Church's administrators */
+    canNameAdministrators: boolean;
+    /** Whether the viewer invites to a login (the Church's administrators) */
+    canInvite: boolean;
+};
+
 /**
- * The Access tab of a Person with a login: when the login last used the Church and, for who may, the Church
- * administrator role (the Invitation of a Person without a login comes with Invitations).
+ * The Access tab: of a Person with a login, when the login last used the Church and, for who may, the Church
+ * administrator role; of a Person without one, their Invitation to a login.
  */
-export function AccessTab({ canNameAdministrators, ...props }: StandingProps & { canNameAdministrators: boolean }) {
+export function AccessTab({ canNameAdministrators, canInvite, ...props }: AccessTabProps) {
+    if (!props.person.hasLogin) return <InvitationSection {...props} canInvite={canInvite} />;
+    return <LoginSection {...props} canNameAdministrators={canNameAdministrators} />;
+}
+
+function LoginSection({ canNameAdministrators, ...props }: StandingProps & { canNameAdministrators: boolean }) {
     const t = useTranslations("People");
     const format = useFormatter();
     const { person } = props;
@@ -113,6 +127,119 @@ export function AccessTab({ canNameAdministrators, ...props }: StandingProps & {
                     </Button>
                 ))}
             {!person.active && <p className="text-muted-foreground">{t("inactiveNoRole")}</p>}
+        </section>
+    );
+}
+
+/**
+ * The Invitation of a Person without a login: invite (optionally as Church administrator) when there is none; its
+ * dates with Resend and Cancel while pending; the fact and Resend once expired or declined. Without an e-mail or an
+ * active Link, why they can't be invited.
+ */
+function InvitationSection({ churchId, person, canInvite }: StandingProps & { canInvite: boolean }) {
+    const t = useTranslations("People");
+    const format = useFormatter();
+    const router = useRouter();
+    const [pending, startTransition] = useTransition();
+    const [asAdministrator, setAsAdministrator] = useState(false);
+    const [cancelling, setCancelling] = useState(false);
+    const { invitation } = person;
+    const date = (value: string) => format.dateTime(new Date(value), { dateStyle: "long", timeStyle: "short" });
+
+    const done = (result: { ok: boolean; error?: string }, message: string) => {
+        if (!result.ok) {
+            toast.error(result.error);
+            return;
+        }
+        toast.success(message);
+        router.refresh();
+    };
+    const send = (asChurchAdministrator: boolean) =>
+        startTransition(async () => {
+            const result = await sendInvitationAction(churchId, person.id, { asChurchAdministrator });
+            done(result, t("invitationSent", { email: person.email ?? "" }));
+        });
+    const cancel = async () => {
+        const result = await cancelInvitationAction(churchId, person.id);
+        done(result, t("invitationCancelled", { name: person.name }));
+    };
+
+    const blocked = !person.email ? t("inviteNeedsEmail") : !person.active ? t("inviteNeedsActive") : null;
+
+    return (
+        <section className="flex max-w-prose flex-col items-start gap-3">
+            <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{t("login")}</h3>
+            <p className="text-muted-foreground">{t("noLogin")}</p>
+            {invitation ? (
+                <>
+                    <dl className="grid grid-cols-[minmax(7rem,auto)_1fr] gap-x-3 gap-y-1.5">
+                        <dt className="text-muted-foreground">{t("invitation")}</dt>
+                        <dd>
+                            {invitation.state === "pending"
+                                ? t("invitationPending")
+                                : invitation.state === "expired"
+                                  ? t("invitationExpired")
+                                  : t("invitationDeclined")}
+                        </dd>
+                        <dt className="text-muted-foreground">{t("invitationSentAt")}</dt>
+                        <dd>{date(invitation.sentAt)}</dd>
+                        {invitation.state !== "declined" && (
+                            <>
+                                <dt className="text-muted-foreground">
+                                    {invitation.state === "pending" ? t("invitationExpiresAt") : t("invitationExpiredAt")}
+                                </dt>
+                                <dd>{date(invitation.expiresAt)}</dd>
+                            </>
+                        )}
+                    </dl>
+                    {invitation.asChurchAdministrator && <p className="text-muted-foreground">{t("invitationAsAdministrator")}</p>}
+                    {canInvite && (
+                        <>
+                            <p className="text-muted-foreground">{t("resendExplanation")}</p>
+                            <div className="flex flex-wrap gap-2">
+                                <Button disabled={pending} onClick={() => send(invitation.asChurchAdministrator)}>
+                                    {t("resendInvitation")}
+                                </Button>
+                                <Button variant="outline" disabled={pending} onClick={() => setCancelling(true)}>
+                                    {t("cancelInvitation")}
+                                </Button>
+                            </div>
+                            <ConfirmDialog
+                                open={cancelling}
+                                onOpenChange={setCancelling}
+                                title={t("cancelInvitationTitle", { name: person.name })}
+                                description={t("cancelInvitationDescription")}
+                                confirmLabel={t("cancelInvitation")}
+                                destructive
+                                onConfirm={cancel}
+                            />
+                        </>
+                    )}
+                </>
+            ) : blocked ? (
+                canInvite && <p className="text-muted-foreground">{blocked}</p>
+            ) : (
+                canInvite && (
+                    <>
+                        <p className="text-muted-foreground">{t("inviteExplanation")}</p>
+                        <div className="flex items-center gap-2">
+                            {/* Base UI renders the checkbox as a span: aria-labelledby names it */}
+                            <Checkbox
+                                id="invite-as-administrator"
+                                aria-labelledby="invite-as-administrator-label"
+                                checked={asAdministrator}
+                                onCheckedChange={(checked) => setAsAdministrator(checked === true)}
+                            />
+                            <Label id="invite-as-administrator-label" htmlFor="invite-as-administrator" className="font-normal">
+                                {t("inviteAsAdministrator")}
+                            </Label>
+                        </div>
+                        <Button disabled={pending} onClick={() => send(asAdministrator)}>
+                            {t("invite")}
+                        </Button>
+                    </>
+                )
+            )}
         </section>
     );
 }

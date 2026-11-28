@@ -6,11 +6,13 @@ import { resolveChurchContext } from "@/features/churches/service";
 import {
     type PersonStandingInput,
     type RegisterPersonInput,
+    type SendInvitationInput,
     type UpdatePersonInput,
     registerPersonSchema,
+    sendInvitationSchema,
     updatePersonSchema,
 } from "@/features/persons/schemas";
-import { getMyPerson, registerPerson, updatePerson } from "@/features/persons/service";
+import { cancelInvitation, getMyPerson, registerPerson, sendInvitation, updatePerson } from "@/features/persons/service";
 import { runAction } from "@/lib/action";
 import { requireActor } from "@/lib/auth";
 
@@ -60,5 +62,23 @@ export async function nameMyselfAdministratorAction(churchId: string) {
         const { personId } = await getMyPerson(actor);
         await updatePerson(context, personId, { churchAdministrator: true });
         revalidatePath(`/${context.church.slug}`, "layout");
+    });
+}
+
+/** Invites a Person to a login, or invites them again (a new link, the old one dead). */
+export async function sendInvitationAction(churchId: string, personId: string, input: SendInvitationInput) {
+    return runAction(async () => {
+        const context = await resolveChurchContext(await requireActor(), { id: churchId });
+        await sendInvitation(context, personId, sendInvitationSchema.parse(input));
+        revalidatePath(`/${context.church.slug}/people`);
+    });
+}
+
+/** Cancels a Person's Invitation: the link they received stops working. */
+export async function cancelInvitationAction(churchId: string, personId: string) {
+    return runAction(async () => {
+        const context = await resolveChurchContext(await requireActor(), { id: churchId });
+        await cancelInvitation(context, personId);
+        revalidatePath(`/${context.church.slug}/people`);
     });
 }

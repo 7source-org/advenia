@@ -90,6 +90,7 @@ model Church {
   auditLogs       AuditLog[]
   webhooks        WebhookEndpoint[]
   ministries      Ministry[]
+  invitations     Invitation[]
 
   @@unique([slug], where: raw("\"deletedAt\" IS NULL"))
   @@index([name])
@@ -103,51 +104,83 @@ model Church {
 /// check keeps them null once `userId` is set and requires a name while it is not. A Person without a login belongs
 /// to the Church of its only Link and takes that Church's time zone.
 model Person {
-  id        String    @id @default(uuid(7))
+  id              String       @id @default(uuid(7))
   /// The login (Better Auth user) — no relation: Better Auth owns that model; deleting the login deletes its Person
-  userId    String?   @unique
+  userId          String?      @unique
   /// Trimmed full name (null once there is a login)
-  name      String?
+  name            String?
   /// Lower-cased, not verified (null once there is a login)
-  email     String?
+  email           String?
   /// Storage key of the Person's own photo (null once there is a login: the login's avatar applies)
-  photoKey  String?
+  photoKey        String?
   /// en | pt-BR | es-419; null = the Church's default language (always null once there is a login)
-  language  String?
+  language        String?
   /// E.164
-  phone     String?
-  birthDate DateTime? @db.Date
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  links     Link[]
+  phone           String?
+  birthDate       DateTime?    @db.Date
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  links           Link[]
+  /// The Person's Invitation to a login (at most one)
+  invitation      Invitation?  @relation("InvitationPerson")
+  /// Invitations this Person sent (as a Church administrator)
+  sentInvitations Invitation[] @relation("InvitationInviter")
 
   @@map("person")
+}
+
+/// An invitation to a login for a Person without one (GLOSSARY.md): at most one per Person. Expired is derived from
+/// `expiresAt`. Accepting or cancelling deletes the row and resending replaces its token and dates: the history is the
+/// audit log.
+model Invitation {
+  id                    String    @id @default(uuid(7))
+  personId              String    @unique
+  person                Person    @relation("InvitationPerson", fields: [personId], references: [id], onDelete: Cascade)
+  churchId              String
+  church                Church    @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  /// The Church administrator who sent it last; null once that Person is gone
+  inviterId             String?
+  inviter               Person?   @relation("InvitationInviter", fields: [inviterId], references: [id], onDelete: SetNull)
+  /// The Church administrator role, applied on acceptance (never on the Link of a Person without a login)
+  asChurchAdministrator Boolean   @default(false)
+  /// SHA-256 of the link's token: the token itself is only in the e-mail
+  tokenHash             String    @unique
+  /// When it was last sent (a resend moves it)
+  sentAt                DateTime
+  expiresAt             DateTime
+  declinedAt            DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([churchId])
+  @@index([inviterId])
+  @@map("invitation")
 }
 
 /// A Person's tie to one Church (GLOSSARY.md): whether it is active, whether it holds the Church administrator role,
 /// and what the Church keeps about the Person (church office, notes, the Guest mark). A database check keeps "where
 /// from" null unless the Guest mark is on.
 model Link {
-  id                  String    @id @default(uuid(7))
+  id                  String           @id @default(uuid(7))
   personId            String
-  person              Person    @relation(fields: [personId], references: [id], onDelete: Cascade)
+  person              Person           @relation(fields: [personId], references: [id], onDelete: Cascade)
   churchId            String
-  church              Church    @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  church              Church           @relation(fields: [churchId], references: [id], onDelete: Cascade)
   /// false = deactivated in this Church: the person loses access to it only, and holds no role there
-  active              Boolean   @default(true)
-  churchAdministrator Boolean   @default(false)
+  active              Boolean          @default(true)
+  churchAdministrator Boolean          @default(false)
   /// Free text (elder, deaconess, treasurer...) that grants nothing; max 100
   churchOffice        String?
   /// Private to the Church's administrators (the person can see them); max 1000
   notes               String?
   /// A Guest: someone from another church or place (a visiting preacher, a singer)
-  guest               Boolean   @default(false)
+  guest               Boolean          @default(false)
   /// Where a Guest comes from; max 100, null unless `guest`
   guestFrom           String?
   /// Last time the login opened this Church: it lands on the most recent one after signing in
   lastUsedAt          DateTime?
-  createdAt           DateTime  @default(now())
-  updatedAt           DateTime  @updatedAt
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
   ministryLeaders     MinistryLeader[]
 
   @@unique([personId, churchId])
@@ -159,9 +192,9 @@ model Link {
 
 /// A group of people in a Church who serve in its Services, such as sound or reception (GLOSSARY.md).
 model Ministry {
-  id          String    @id @default(uuid(7))
+  id          String           @id @default(uuid(7))
   churchId    String
-  church      Church    @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  church      Church           @relation(fields: [churchId], references: [id], onDelete: Cascade)
   /// Trimmed, as shown
   name        String
   /// The name as compared (trimmed, lower-cased): unique per Church among Ministries not deleted
@@ -173,8 +206,8 @@ model Ministry {
   color       String
   /// Set when deleted (ADR 0004): gone for everyone, its name free again
   deletedAt   DateTime?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
   leaders     MinistryLeader[]
 
   @@unique([churchId, nameKey], where: raw("\"deletedAt\" IS NULL"))

@@ -96,7 +96,9 @@
             "POSSIBLE_DUPLICATE": "Alguém da Igreja já tem este telefone",
             "PERSON_HAS_LOGIN": "Nome e contatos de quem tem login ficam com a própria pessoa: ela os altera no perfil dela",
             "PERSON_INACTIVE": "Esta pessoa está inativa na Igreja: reative-a primeiro",
-            "PERSON_WITHOUT_LOGIN": "Só uma pessoa com login pode ter este papel"
+            "PERSON_WITHOUT_LOGIN": "Só uma pessoa com login pode ter este papel",
+            "EMAIL_REQUIRED": "Cadastre um e-mail para esta pessoa antes de convidá-la",
+            "INVITATION_NOT_FOUND": "Este convite não existe mais: já foi usado ou cancelado"
         }
     },
     "SignIn": {
@@ -352,6 +354,14 @@
             "body": "Olá, {name}. {inviter} criou uma conta para você no {app}. Escolha uma senha para começar.",
             "button": "Definir minha senha",
             "note": "Este link expira em 7 dias. Você pode pedir um novo na tela de login (\"Esqueci minha senha\")."
+        },
+        "churchInvite": {
+            "subject": "{church} convidou você para o {app}",
+            "heading": "{church} convidou você para o {app}",
+            "body": "Olá, {name}. {inviter} convidou você para participar da {church} no {app}, onde a Igreja organiza as escalas dos ministérios.",
+            "button": "Abrir o convite",
+            "note": "Este link expira em 7 dias. Se você não esperava este convite, ignore este e-mail: nada muda até você aceitar.",
+            "footer": "Você recebeu este e-mail porque a {church} convidou este endereço para o {app}."
         }
     },
     "ForgotPassword": {
@@ -636,7 +646,8 @@
         "filter": {
             "active": "Ativos",
             "guests": "Convidados",
-            "inactive": "Inativos"
+            "inactive": "Inativos",
+            "invitation": "Convite de login"
         },
         "noResults": "Ninguém neste filtro.",
         "noResultsSearch": "Ninguém com este nome.",
@@ -713,7 +724,35 @@
         "removeAdministrator": "Remover administrador da Igreja",
         "administratorAdded": "{name} agora é administrador(a) da Igreja",
         "administratorRemoved": "{name} não é mais administrador(a) da Igreja",
-        "inactiveNoRole": "Reative esta pessoa para dar a ela um papel."
+        "inactiveNoRole": "Reative esta pessoa para dar a ela um papel.",
+        "badgeInvitationPending": "Convidado",
+        "badgeInvitationExpired": "Convite expirado",
+        "badgeInvitationDeclined": "Convite recusado",
+        "noLogin": "Esta pessoa não entra no Advenia.",
+        "invite": "Convidar para o Advenia",
+        "inviteExplanation": "Ela recebe um e-mail com o nome da Igreja e o seu. Nada é criado até ela aceitar, e ela pode recusar.",
+        "inviteAsAdministrator": "Como administrador da Igreja, aplicado quando ela aceitar",
+        "invitationSent": "Convite enviado para {email}",
+        "invitation": "Convite",
+        "invitationPending": "Pendente",
+        "invitationExpired": "Expirado",
+        "invitationDeclined": "Recusado",
+        "invitationSentAt": "Enviado",
+        "invitationExpiresAt": "Expira",
+        "invitationExpiredAt": "Expirou",
+        "invitationAsAdministrator": "Ao aceitar, ela se torna administradora da Igreja.",
+        "resendInvitation": "Reenviar convite",
+        "resendExplanation": "Reenviar manda um novo link por e-mail; o anterior deixa de funcionar.",
+        "cancelInvitation": "Cancelar convite",
+        "cancelInvitationTitle": "Cancelar o convite de {name}?",
+        "cancelInvitationDescription": "O link do e-mail deixa de funcionar. Você pode convidar de novo depois.",
+        "invitationCancelled": "O convite de {name} foi cancelado",
+        "inviteNeedsEmail": "Cadastre um e-mail para convidar esta pessoa para o Advenia.",
+        "inviteNeedsActive": "Reative esta pessoa para convidá-la para o Advenia.",
+        "inviteField": "Convidar para o Advenia",
+        "inviteFieldHint": "Envia um e-mail para ela entrar. Precisa de e-mail.",
+        "registeredInvited": "{name} foi cadastrado e convidado",
+        "emailCancelsInvitation": "Alterar ou apagar o e-mail cancela o convite de {name}: o link que ela recebeu deixa de funcionar."
     },
     "ChurchBanner": {
         "label": "Visualização somente leitura",

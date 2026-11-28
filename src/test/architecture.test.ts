@@ -120,6 +120,7 @@ describe("Logical deletion (ADR 0004)", () => {
         user: "privacy: a deleted login, or an invited one discarded before it was used",
         person: "privacy: a Person removed, a login deleted (its Person goes with it)",
         link: "privacy: a Person or Link removed, a login deleted",
+        invitation: "an Invitation accepted or cancelled: its history is the audit log",
         session: "Better Auth",
         account: "Better Auth",
         verification: "Better Auth",

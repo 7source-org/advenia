@@ -1,5 +1,6 @@
 import { type APIRequestContext, type Browser, expect, test } from "@playwright/test";
 import { churchRunByNewLogin, unique } from "../setup/churches";
+import { waitForEmail } from "../setup/mailpit";
 import { newUserContext } from "../setup/users";
 
 const signedOut = { storageState: { cookies: [], origins: [] } };
@@ -315,7 +316,7 @@ test.describe("People API", () => {
         expect(guests).toMatchObject({ data: [{ id: davi.id }], pagination: { total: 1 } });
         const found = await (await api.get(`${base}?search=${encodeURIComponent(`marta ${id}`)}`)).json();
         expect(found.data.map((person: { id: string }) => person.id)).toEqual([marta.id]);
-        expect(await (await api.get(`${base}/counts`)).json()).toEqual({ active: 3, guests: 1, inactive: 0 });
+        expect(await (await api.get(`${base}/counts`)).json()).toEqual({ active: 3, guests: 1, invitation: 0, inactive: 0 });
         expect((await api.get(`${base}?filter=everyone`)).status()).toBe(400);
 
         const read = await api.get(`${base}/${davi.id}`);
@@ -487,6 +488,153 @@ test.describe("People API", () => {
         expect((await anonymous.patch(`${base}/${marta.id}`, { data: { churchOffice: "X" } })).status()).toBe(401);
         await anonymous.dispose();
         await Promise.all([administrator.context.close(), member.context.close(), stranger.context.close()]);
+    });
+});
+
+test.describe("Invitations (UI)", () => {
+    test("a Church administrator invites, resends and cancels, and an e-mail change cancels", async ({ request, browser, baseURL }) => {
+        const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+        const id = unique();
+        const email = `eva-${id}@example.com`;
+        const name = `Eva ${id}`;
+        const page = await administrator.context.newPage();
+        await page.goto(`/${church.slug}/people`);
+
+        // Registering and inviting in one step: one e-mail naming the Church and the inviter
+        await page.getByRole("button", { name: "Register person" }).click();
+        const form = page.getByRole("dialog", { name: "Register person" });
+        await form.getByLabel("Full name").fill(name);
+        await form.getByLabel("E-mail").fill(email);
+        await form.getByText("Invite to Advenia", { exact: true }).click();
+        await form.getByRole("button", { name: "Register", exact: true }).click();
+        await expect(page.getByText(`${name} was registered and invited`)).toBeVisible();
+        const first = await waitForEmail(email, { subject: new RegExp(`${church.name} invited you to`) });
+        expect(first.Text).toContain(administrator.user.name);
+        expect(first.link).toMatch(/\/invitation\/[\w-]+$/);
+
+        const person = page.getByRole("dialog", { name, exact: true });
+        await expect(person.getByText("Invited", { exact: true })).toBeVisible();
+        await person.getByRole("tab", { name: "Access" }).click();
+        await expect(person).toContainText("Pending");
+        await expect(person).toContainText("Expires");
+
+        // Resending sends a new link
+        await person.getByRole("button", { name: "Resend invitation" }).click();
+        await expect(page.getByText(`Invitation sent to ${email}`)).toBeVisible();
+        await expect.poll(async () => (await waitForEmail(email)).link).not.toBe(first.link);
+
+        // Cancelling, then inviting again as Church administrator
+        await person.getByRole("button", { name: "Cancel invitation" }).click();
+        await page.getByRole("alertdialog").getByRole("button", { name: "Cancel invitation" }).click();
+        await expect(page.getByText(`${name}'s invitation was cancelled`)).toBeVisible();
+        await person.getByText("As Church administrator, applied when they accept").click();
+        await person.getByRole("button", { name: "Invite to Advenia" }).click();
+        await expect(person).toContainText("Accepting makes them a Church administrator.");
+
+        // The Login invitation filter
+        await person.getByRole("button", { name: "Close" }).click();
+        const filters = page.getByRole("navigation", { name: "Filter people" });
+        await filters.getByRole("link", { name: "Login invitation 1" }).click();
+        await expect(page.getByRole("row", { name: new RegExp(name) })).toContainText("Invited");
+
+        // Changing the e-mail warns before saving, and cancels the Invitation
+        await page
+            .getByRole("row", { name: new RegExp(name) })
+            .getByRole("link", { name })
+            .click();
+        await person.getByRole("button", { name: "Edit" }).click();
+        const edit = page.getByRole("dialog", { name: `Edit ${name}` });
+        await edit.getByLabel("E-mail").fill(`eva-${id}@example.org`);
+        await expect(edit.getByRole("alert")).toContainText(`Changing or clearing the e-mail cancels ${name}'s invitation`);
+        await edit.getByRole("button", { name: "Save" }).click();
+        await expect(page.getByText(`${name} was saved`)).toBeVisible();
+        await person.getByRole("tab", { name: "Access" }).click();
+        await expect(person.getByRole("button", { name: "Invite to Advenia" })).toBeVisible();
+        await administrator.context.close();
+    });
+
+    test("says why a Person without an e-mail or inactive can't be invited", async ({ request, browser, baseURL }) => {
+        const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+        const base = `/api/v1/churches/${church.id}/persons`;
+        const phoneOnly = await (await administrator.context.request.post(base, { data: { name: "Davi", phone: "+254712000555" } })).json();
+        const page = await administrator.context.newPage();
+
+        await page.goto(`/${church.slug}/people?person=${phoneOnly.id}&tab=access`);
+        const person = page.getByRole("dialog", { name: "Davi" });
+        await expect(person).toContainText("Register an e-mail first to invite this person to Advenia.");
+        await expect(person.getByRole("button", { name: "Invite to Advenia" })).toHaveCount(0);
+
+        const inactive = await (
+            await administrator.context.request.post(base, { data: { name: "Fábio", email: `fabio-${unique()}@example.com` } })
+        ).json();
+        await administrator.context.request.patch(`${base}/${inactive.id}`, { data: { active: false } });
+        await page.goto(`/${church.slug}/people?person=${inactive.id}&tab=access`);
+        await expect(page.getByRole("dialog", { name: "Fábio" })).toContainText("Reactivate this person to invite them to Advenia.");
+        await administrator.context.close();
+    });
+});
+
+test.describe("Invitations API", () => {
+    test("sends, resends and cancels with an API key, and refuses who can't be invited", async ({
+        request,
+        browser,
+        baseURL,
+        playwright,
+    }) => {
+        const { church, administrator, member } = await churchWithMember(request, browser, baseURL!);
+        const page = await administrator.context.newPage();
+        await page.goto("/api-keys");
+        await page.getByRole("button", { name: "New API key" }).click();
+        await page.getByLabel("Name").fill("Onboarding");
+        await page.getByRole("button", { name: "Create key" }).click();
+        const key = await page.getByLabel("Key", { exact: true }).inputValue();
+        const api = await playwright.request.newContext({ baseURL, ...signedOut, extraHTTPHeaders: { "x-api-key": key } });
+        const base = `/api/v1/churches/${church.id}/persons`;
+        const id = unique();
+
+        // Registering with `invite`
+        const registered = await api.post(base, { data: { name: `Grace ${id}`, email: `grace-${id}@example.com`, invite: true } });
+        expect(registered.status()).toBe(201);
+        const grace = await registered.json();
+        expect(grace.invitation).toMatchObject({ state: "pending", asChurchAdministrator: false });
+        await waitForEmail(`grace-${id}@example.com`, { subject: /invited you to/ });
+        const noEmail = await api.post(base, { data: { name: "Nobody", phone: "+254712000666", invite: true } });
+        expect(noEmail.status()).toBe(409);
+        expect((await noEmail.json()).error.code).toBe("EMAIL_REQUIRED");
+
+        // Sending again (a resend), with an empty body or as Church administrator
+        const invitation = `${base}/${grace.id}/invitation`;
+        const resent = await api.post(invitation);
+        expect(resent.status()).toBe(201);
+        expect(await resent.json()).toMatchObject({ state: "pending", asChurchAdministrator: false });
+        const asAdministrator = await api.post(invitation, { data: { asChurchAdministrator: true } });
+        const sent = await asAdministrator.json();
+        expect(sent).toMatchObject({ state: "pending", asChurchAdministrator: true });
+        expect(new Date(sent.expiresAt).getTime() - new Date(sent.sentAt).getTime()).toBe(7 * 24 * 60 * 60 * 1000);
+        expect((await (await api.get(`${base}/${grace.id}`)).json()).invitation).toEqual(sent);
+
+        // Who can't be invited
+        const phoneOnly = await (await api.post(base, { data: { name: `Davi ${id}`, phone: "+254712000777" } })).json();
+        const refusal = async (personId: string) => (await (await api.post(`${base}/${personId}/invitation`)).json()).error.code;
+        expect(await refusal(phoneOnly.id)).toBe("EMAIL_REQUIRED");
+        expect(await refusal(member.user.personId)).toBe("PERSON_HAS_LOGIN");
+        expect((await api.post(`${base}/unknown/invitation`)).status()).toBe(404);
+
+        // Cancelling
+        expect((await api.delete(invitation)).status()).toBe(204);
+        expect((await (await api.get(`${base}/${grace.id}`)).json()).invitation).toBeNull();
+        const gone = await api.delete(invitation);
+        expect(gone.status()).toBe(404);
+        expect((await gone.json()).error.code).toBe("INVITATION_NOT_FOUND");
+
+        // Only the Church's administrators, and with credentials
+        expect((await member.context.request.post(invitation)).status()).toBe(403);
+        expect((await request.post(invitation)).status()).toBe(403);
+        const anonymous = await playwright.request.newContext({ baseURL, ...signedOut });
+        expect((await anonymous.post(invitation)).status()).toBe(401);
+        expect((await anonymous.delete(invitation)).status()).toBe(401);
+        await Promise.all([anonymous.dispose(), api.dispose()]);
+        await Promise.all([administrator.context.close(), member.context.close()]);
     });
 });
 

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { deleteAccount } from "@/features/account/service";
 import { listAuditLogsQuery } from "@/features/audit/schemas";
@@ -23,6 +24,7 @@ import {
     instanceAdministrator,
     linkLogin,
     personWithoutLogin,
+    queuedJobs,
     regularLogin,
 } from "@/test/db/factories";
 import { type RegisterPersonInput, listPersonsQuery, personCountsQuery, registerPersonSchema } from "./schemas";
@@ -32,11 +34,13 @@ import {
     effectiveIdentity,
     getMyPerson,
     getPerson,
+    cancelInvitation,
     getPersonPhoto,
     listPersons,
     pageOfPersonsWithLogin,
     personIdOfLogin,
     registerPerson,
+    sendInvitation,
     updatePerson,
 } from "./service";
 
@@ -221,6 +225,7 @@ describe("registerPerson", () => {
             hasLogin: false,
             churchAdministrator: false,
             lastUsedAt: null,
+            invitation: null,
             notes: null,
             createdAt: expect.any(Date),
             updatedAt: expect.any(Date),
@@ -474,8 +479,13 @@ describe("listPersons", () => {
         expect(await names("guests")).toEqual(["Grace Guest"]);
         expect(await names("inactive")).toEqual(["Gone Guest", "Gone Member"]);
 
-        expect(await countPersons(context, personCountsQuery.parse({}))).toEqual({ active: 2, guests: 1, inactive: 2 });
-        expect(await countPersons(context, personCountsQuery.parse({ search: "gone" }))).toEqual({ active: 0, guests: 0, inactive: 2 });
+        expect(await countPersons(context, personCountsQuery.parse({}))).toEqual({ active: 2, guests: 1, invitation: 0, inactive: 2 });
+        expect(await countPersons(context, personCountsQuery.parse({ search: "gone" }))).toEqual({
+            active: 0,
+            guests: 0,
+            invitation: 0,
+            inactive: 2,
+        });
     });
 
     it("lets the Instance administrator read every field but notes, and no one else without the role", async () => {
@@ -1164,5 +1174,239 @@ describe("a Person's photo", () => {
 
         const { data: deliveries } = await listWebhookDeliveries(context, endpoint.id, listWebhookDeliveriesQuery.parse({}));
         expect(deliveries.map(({ payload }) => (payload as { data: { photo: string } }).data.photo)).toEqual([davi.photo]);
+    });
+});
+
+// Invitations to a login: sending, resending and cancelling; accepting and declining come later.
+
+describe("Invitations", () => {
+    async function withInvitee(email: string | null = "davi@example.com") {
+        const setup = await churchWithAdministrator({ name: "IASD Central", defaultLanguage: "pt-BR" });
+        const davi = await register(setup.context, { name: "Davi Lima", email: email ?? undefined });
+        return { ...setup, davi };
+    }
+
+    /** The token in an Invitation e-mail's link. */
+    const tokenOf = (url: string) => url.slice(url.lastIndexOf("/") + 1);
+    const hashOf = (token: string) => createHash("sha256").update(token).digest("hex");
+
+    const invitationEntries = async (context: ChurchContext, personId: string) =>
+        (
+            await listChurchAuditLogs(context, listAuditLogsQuery.parse({ entityId: personId, sort: "createdAt:asc", action: "person." }))
+        ).data
+            .filter(({ action }) => action.startsWith("person.invite"))
+            .map(({ action, metadata }) => ({ action, metadata }));
+
+    it("invites a Person without a login, pending for 7 days, shown on the Person", async () => {
+        const { context, davi } = await withInvitee();
+        const before = Date.now();
+
+        const invitation = await sendInvitation(context, davi.id, { asChurchAdministrator: true });
+
+        expect(invitation).toMatchObject({ state: "pending", asChurchAdministrator: true });
+        expect(invitation.sentAt.getTime()).toBeGreaterThanOrEqual(before - 1000);
+        expect(invitation.expiresAt.getTime() - invitation.sentAt.getTime()).toBe(7 * 24 * 60 * 60 * 1000);
+        expect((await getPerson(context, davi.id)).invitation).toEqual(invitation);
+        // Nothing is created or linked until the person accepts
+        expect(await getPerson(context, davi.id)).toMatchObject({ hasLogin: false, churchAdministrator: false });
+    });
+
+    it("sends one neutral e-mail naming the Church and the inviter, in the Person's language or the Church's", async () => {
+        const { church, context, davi } = await withInvitee();
+        const grace = await register(context, { name: "Grace", email: "grace@example.com", phone: undefined, language: "en" });
+
+        await sendInvitation(context, davi.id, {});
+        await sendInvitation(context, grace.id, {});
+
+        const emails = await queuedJobs("email.send");
+        expect(emails).toEqual([
+            {
+                template: "church-invite",
+                to: "davi@example.com",
+                locale: "pt-BR",
+                props: {
+                    name: "Davi Lima",
+                    church: church.name,
+                    inviter: "Ana Admin",
+                    url: expect.stringMatching(/\/invitation\/[\w-]+$/),
+                },
+            },
+            expect.objectContaining({ template: "church-invite", to: "grace@example.com", locale: "en" }),
+        ]);
+    });
+
+    it("sends the same e-mail when the address already has a login elsewhere", async () => {
+        const elsewhere = await createChurchRow();
+        const { login } = await regularLogin({ name: "Davi (own login)", email: "davi@example.com" });
+        await linkLogin(login, elsewhere);
+        const { church, context, davi } = await withInvitee();
+
+        await expect(sendInvitation(context, davi.id, {})).resolves.toMatchObject({ state: "pending" });
+
+        const [email] = await queuedJobs("email.send");
+        expect(email).toEqual({
+            template: "church-invite",
+            to: "davi@example.com",
+            locale: "pt-BR",
+            props: { name: "Davi Lima", church: church.name, inviter: "Ana Admin", url: expect.any(String) },
+        });
+    });
+
+    it("invites only a Person without a login, with an e-mail and an active Link", async () => {
+        const { church, context, davi } = await withInvitee();
+        const phoneOnly = await register(context, { name: "Eva", phone: "+5511977776666" });
+        const inactive = await register(context, { name: "Fábio", phone: "+5511966665555", email: "fabio@example.com" });
+        await updatePerson(context, inactive.id, { active: false });
+        const bruno = await regularLogin({ name: "Bruno Lima" });
+        await linkLogin(bruno.login, church);
+        const other = await churchWithAdministrator();
+        const stranger = await register(other.context, { email: "stranger@example.com" });
+
+        await failure(sendInvitation(context, bruno.login.personId, {}), 409, "PERSON_HAS_LOGIN");
+        await failure(sendInvitation(context, phoneOnly.id, {}), 409, "EMAIL_REQUIRED");
+        await failure(sendInvitation(context, inactive.id, {}), 409, "PERSON_INACTIVE");
+        await failure(sendInvitation(context, stranger.id, {}), 404, "PERSON_NOT_FOUND");
+        expect(await queuedJobs("email.send")).toEqual([]);
+        expect((await getPerson(context, davi.id)).invitation).toBeNull();
+    });
+
+    it("is sent and cancelled by the Church's administrators only", async () => {
+        const { church, context, davi } = await withInvitee();
+        const instance = await instanceAdministrator();
+        const instanceContext = await resolveChurchContext(instance.actor, { id: church.id });
+        const member = await regularLogin();
+        await linkLogin(member.login, church);
+        const memberContext = await resolveChurchContext(member.actor, { id: church.id });
+
+        await failure(sendInvitation(instanceContext, davi.id, {}), 403, "FORBIDDEN");
+        await failure(sendInvitation(memberContext, davi.id, {}), 403, "FORBIDDEN");
+        await sendInvitation(context, davi.id, {});
+        await failure(cancelInvitation(instanceContext, davi.id), 403, "FORBIDDEN");
+        await failure(cancelInvitation(memberContext, davi.id), 403, "FORBIDDEN");
+        // The Instance administrator reads it like the Church's administrators
+        expect((await getPerson(instanceContext, davi.id)).invitation).toMatchObject({ state: "pending" });
+    });
+
+    it("resending kills the old link with a new token and expiry", async () => {
+        const { context, davi } = await withInvitee();
+        const first = await sendInvitation(context, davi.id, {});
+
+        const second = await sendInvitation(context, davi.id, { asChurchAdministrator: true });
+
+        const [old, current] = (await queuedJobs("email.send")).map(({ props }) => tokenOf((props as { url: string }).url));
+        expect(old).not.toBe(current);
+        const rows = await db.invitation.findMany({ where: { personId: davi.id }, select: { tokenHash: true } });
+        expect(rows).toEqual([{ tokenHash: hashOf(current!) }]);
+        expect(second.sentAt.getTime()).toBeGreaterThanOrEqual(first.sentAt.getTime());
+        expect(second.expiresAt.getTime()).toBeGreaterThanOrEqual(first.expiresAt.getTime());
+        expect(second.asChurchAdministrator).toBe(true);
+    });
+
+    it("shows an expired or declined Invitation as such, and resending makes it pending again", async () => {
+        const { context, davi } = await withInvitee();
+        await sendInvitation(context, davi.id, {});
+        await db.invitation.update({ where: { personId: davi.id }, data: { expiresAt: new Date(Date.now() - 1000) } });
+        expect((await getPerson(context, davi.id)).invitation).toMatchObject({ state: "expired" });
+        await db.invitation.update({ where: { personId: davi.id }, data: { declinedAt: new Date() } });
+        expect((await getPerson(context, davi.id)).invitation).toMatchObject({ state: "declined" });
+
+        expect(await sendInvitation(context, davi.id, {})).toMatchObject({ state: "pending" });
+        expect((await getPerson(context, davi.id)).invitation).toMatchObject({ state: "pending" });
+    });
+
+    it("is cancelled, its link dead; cancelling none is not found", async () => {
+        const { context, davi } = await withInvitee();
+        await sendInvitation(context, davi.id, {});
+
+        await cancelInvitation(context, davi.id);
+
+        expect((await getPerson(context, davi.id)).invitation).toBeNull();
+        expect(await db.invitation.count()).toBe(0);
+        await failure(cancelInvitation(context, davi.id), 404, "INVITATION_NOT_FOUND");
+    });
+
+    it("is cancelled by changing or clearing the e-mail and by deactivating, never by other edits", async () => {
+        const { context, davi } = await withInvitee();
+        const eva = await register(context, { name: "Eva", phone: "+5511977776666", email: "eva@example.com" });
+        const fabio = await register(context, { name: "Fábio", phone: "+5511966665555", email: "fabio@example.com" });
+        for (const { id } of [davi, eva, fabio]) await sendInvitation(context, id, {});
+
+        await updatePerson(context, davi.id, { churchOffice: "Elder", email: "DAVI@example.com" });
+        expect((await getPerson(context, davi.id)).invitation).toMatchObject({ state: "pending" });
+        await updatePerson(context, davi.id, { email: "davi.lima@example.com" });
+        await updatePerson(context, eva.id, { email: null });
+        await updatePerson(context, fabio.id, { active: false });
+
+        for (const { id } of [davi, eva, fabio]) expect((await getPerson(context, id)).invitation).toBeNull();
+        expect(await invitationEntries(context, davi.id)).toEqual([
+            { action: "person.invite", metadata: { resend: false, asChurchAdministrator: false } },
+            { action: "person.invite-cancel", metadata: { reason: "email-changed" } },
+        ]);
+        expect((await invitationEntries(context, fabio.id)).at(-1)).toEqual({
+            action: "person.invite-cancel",
+            metadata: { reason: "deactivated" },
+        });
+        // Reactivating restores no Invitation
+        await updatePerson(context, fabio.id, { active: true });
+        expect((await getPerson(context, fabio.id)).invitation).toBeNull();
+    });
+
+    it("is audited: whether it was a resend and as Church administrator, and why it was cancelled", async () => {
+        const { admin, context, davi } = await withInvitee();
+        await sendInvitation(context, davi.id, {});
+        await sendInvitation(context, davi.id, { asChurchAdministrator: true });
+        await cancelInvitation(context, davi.id);
+
+        expect(await invitationEntries(context, davi.id)).toEqual([
+            { action: "person.invite", metadata: { resend: false, asChurchAdministrator: false } },
+            { action: "person.invite", metadata: { resend: true, asChurchAdministrator: true } },
+            { action: "person.invite-cancel", metadata: { reason: "cancelled" } },
+        ]);
+        const { data } = await listChurchAuditLogs(context, listAuditLogsQuery.parse({ entityId: davi.id, action: "person." }));
+        const invitations = data.filter(({ action }) => action.startsWith("person.invite"));
+        expect(invitations).toHaveLength(3);
+        expect(invitations.every(({ user }) => user?.id === admin.login.id)).toBe(true);
+    });
+
+    it("caps each inviter at 30 an hour, on the budget the Instance invitations use", async () => {
+        const { context, davi } = await withInvitee();
+        for (let sent = 0; sent < 30; sent += 1) await sendInvitation(context, davi.id, {});
+
+        await failure(sendInvitation(context, davi.id, {}), 429, "TOO_MANY_REQUESTS");
+        expect(await queuedJobs("email.send")).toHaveLength(30);
+        // Another administrator has a budget of their own
+        const bruno = await regularLogin();
+        await linkLogin(bruno.login, context.church, { churchAdministrator: true });
+        const brunoContext = await resolveChurchContext(bruno.actor, { id: context.church.id });
+        await expect(sendInvitation(brunoContext, davi.id, {})).resolves.toMatchObject({ state: "pending" });
+    });
+
+    it("is sent while registering, the e-mail after the Person is saved", async () => {
+        const { context } = await churchWithAdministrator();
+
+        const davi = await register(context, { email: "davi@example.com", invite: true, inviteAsChurchAdministrator: true });
+
+        expect(davi.invitation).toMatchObject({ state: "pending", asChurchAdministrator: true });
+        expect(await queuedJobs("email.send")).toEqual([expect.objectContaining({ template: "church-invite", to: "davi@example.com" })]);
+        expect((await invitationEntries(context, davi.id)).map(({ action }) => action)).toEqual(["person.invite"]);
+    });
+
+    it("refuses inviting while registering without an e-mail, registering nothing", async () => {
+        const { context } = await churchWithAdministrator();
+
+        await failure(register(context, { invite: true }), 409, "EMAIL_REQUIRED");
+
+        expect(await db.person.count({ where: { userId: null } })).toBe(0);
+        expect(await queuedJobs("email.send")).toEqual([]);
+    });
+
+    it("is listed behind the Login invitation filter, with its count", async () => {
+        const { context, davi } = await withInvitee();
+        await register(context, { name: "Eva", phone: "+5511977776666" });
+        await sendInvitation(context, davi.id, {});
+
+        const { data } = await listPersons(context, listPersonsQuery.parse({ filter: "invitation" }));
+        expect(data.map(({ id }) => id)).toEqual([davi.id]);
+        expect(await countPersons(context, personCountsQuery.parse({}))).toMatchObject({ active: 3, invitation: 1 });
     });
 });

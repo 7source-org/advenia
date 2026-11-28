@@ -5,11 +5,26 @@ export const PERSON_TABS = ["data", "privacy", "access"] as const;
 
 export type PersonTab = (typeof PERSON_TABS)[number];
 
-/** A Person as client components receive it (dates as ISO strings). */
-export type PersonView = Omit<Person, "createdAt" | "updatedAt"> & { createdAt: string; updatedAt: string };
+/** A Person's Invitation as client components receive it (dates as ISO strings). */
+export type InvitationView = Omit<NonNullable<Person["invitation"]>, "sentAt" | "expiresAt"> & { sentAt: string; expiresAt: string };
 
-export const toPersonView = (person: Person): PersonView => ({
+/** A Person as client components receive it (dates as ISO strings). */
+export type PersonView = Omit<Person, "createdAt" | "updatedAt" | "invitation"> & {
+    createdAt: string;
+    updatedAt: string;
+    invitation?: InvitationView | null;
+};
+
+export const toPersonView = ({ invitation, ...person }: Person): PersonView => ({
     ...person,
+    // Omitted, as in the contract, for a reader who may not read it
+    ...(invitation !== undefined && {
+        invitation: invitation && {
+            ...invitation,
+            sentAt: invitation.sentAt.toISOString(),
+            expiresAt: invitation.expiresAt.toISOString(),
+        },
+    }),
     createdAt: person.createdAt.toISOString(),
     updatedAt: person.updatedAt.toISOString(),
 });

@@ -96,7 +96,9 @@
             "POSSIBLE_DUPLICATE": "Someone in the Church already has this phone",
             "PERSON_HAS_LOGIN": "Name and contacts of a person with a login are kept by them: they change them in their own profile",
             "PERSON_INACTIVE": "This person is inactive in the Church: reactivate them first",
-            "PERSON_WITHOUT_LOGIN": "Only a person with a login can have this role"
+            "PERSON_WITHOUT_LOGIN": "Only a person with a login can have this role",
+            "EMAIL_REQUIRED": "Register an e-mail for this person first, then invite them",
+            "INVITATION_NOT_FOUND": "This invitation no longer exists: it was used or cancelled"
         }
     },
     "SignIn": {
@@ -352,6 +354,14 @@
             "body": "Hi {name}, {inviter} created an account for you on {app}. Choose a password to get started.",
             "button": "Set my password",
             "note": "This link expires in 7 days. You can ask for a new one on the sign-in page (\"Forgot password\")."
+        },
+        "churchInvite": {
+            "subject": "{church} invited you to {app}",
+            "heading": "{church} invited you to {app}",
+            "body": "Hi {name}, {inviter} invited you to join {church} on {app}, where the Church keeps its ministry schedules.",
+            "button": "Open the invitation",
+            "note": "This link expires in 7 days. If you weren't expecting this invitation, ignore this e-mail: nothing changes until you accept.",
+            "footer": "You received this e-mail because {church} invited this address to {app}."
         }
     },
     "ForgotPassword": {
@@ -636,7 +646,8 @@
         "filter": {
             "active": "Active",
             "guests": "Guests",
-            "inactive": "Inactive"
+            "inactive": "Inactive",
+            "invitation": "Login invitation"
         },
         "noResults": "No one in this filter.",
         "noResultsSearch": "No one matches this search.",
@@ -713,7 +724,35 @@
         "removeAdministrator": "Remove Church administrator",
         "administratorAdded": "{name} is now a Church administrator",
         "administratorRemoved": "{name} is no longer a Church administrator",
-        "inactiveNoRole": "Reactivate this person to give them a role."
+        "inactiveNoRole": "Reactivate this person to give them a role.",
+        "badgeInvitationPending": "Invited",
+        "badgeInvitationExpired": "Invitation expired",
+        "badgeInvitationDeclined": "Invitation declined",
+        "noLogin": "This person doesn't sign in to Advenia.",
+        "invite": "Invite to Advenia",
+        "inviteExplanation": "They receive an e-mail naming the Church and you. Nothing is created until they accept, and they may decline.",
+        "inviteAsAdministrator": "As Church administrator, applied when they accept",
+        "invitationSent": "Invitation sent to {email}",
+        "invitation": "Invitation",
+        "invitationPending": "Pending",
+        "invitationExpired": "Expired",
+        "invitationDeclined": "Declined",
+        "invitationSentAt": "Sent",
+        "invitationExpiresAt": "Expires",
+        "invitationExpiredAt": "Expired",
+        "invitationAsAdministrator": "Accepting makes them a Church administrator.",
+        "resendInvitation": "Resend invitation",
+        "resendExplanation": "Resending e-mails a new link; the old one stops working.",
+        "cancelInvitation": "Cancel invitation",
+        "cancelInvitationTitle": "Cancel {name}'s invitation?",
+        "cancelInvitationDescription": "The link in the e-mail stops working. You can invite them again later.",
+        "invitationCancelled": "{name}'s invitation was cancelled",
+        "inviteNeedsEmail": "Register an e-mail first to invite this person to Advenia.",
+        "inviteNeedsActive": "Reactivate this person to invite them to Advenia.",
+        "inviteField": "Invite to Advenia",
+        "inviteFieldHint": "Sends an e-mail to sign in. Needs an e-mail.",
+        "registeredInvited": "{name} was registered and invited",
+        "emailCancelsInvitation": "Changing or clearing the e-mail cancels {name}'s invitation: the link they received stops working."
     },
     "ChurchBanner": {
         "label": "Read-only view",

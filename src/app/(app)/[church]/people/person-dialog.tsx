@@ -97,11 +97,11 @@ export function PersonDialog({ person, tab, churchId, country, canManage, canWri
     const router = useRouter();
     const pathname = usePathname();
     const searchParams = useSearchParams();
-    // Privacy: who deactivates; Access: who reads a login's standing (whether there is a login is theirs to read)
+    // Privacy: who deactivates; Access: who reads whether there is a login (a login's standing, or the Invitation)
     const tabs = {
         data: true,
         privacy: canManage,
-        access: Boolean(person?.hasLogin),
+        access: person?.hasLogin !== undefined,
     } satisfies Record<PersonTab, boolean>;
     // A tab the viewer may not see is absent: its link opens the Data tab
     const shown = tabs[tab] ? tab : "data";
@@ -147,7 +147,12 @@ export function PersonDialog({ person, tab, churchId, country, canManage, canWri
                             )}
                             {tabs.access && (
                                 <TabsContent value="access" className="pt-4">
-                                    <AccessTab churchId={churchId} person={person} canNameAdministrators={canNameAdministrators} />
+                                    <AccessTab
+                                        churchId={churchId}
+                                        person={person}
+                                        canNameAdministrators={canNameAdministrators}
+                                        canInvite={canManage}
+                                    />
                                 </TabsContent>
                             )}
                         </Tabs>
