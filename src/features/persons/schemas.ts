@@ -168,6 +168,9 @@ export const updatePersonSchema = (t: ValidationT) => {
 
 export type UpdatePersonInput = z.infer<ReturnType<typeof updatePersonSchema>>;
 
+/** A Person's standing in the Church: active or not, Church administrator or not (the Privacy and Access tabs). */
+export type PersonStandingInput = Pick<UpdatePersonInput, "active" | "churchAdministrator">;
+
 /** `details` of a `409 EMAIL_TAKEN`: who in the Church already has the e-mail. */
 export type EmailTakenDetails = {
     name: string;

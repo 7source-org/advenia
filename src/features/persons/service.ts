@@ -538,7 +538,7 @@ const editSelect = {
 } satisfies Prisma.LinkSelect;
 
 /** One version for a Person and its Link in a Church: the later of the two rows'. */
-const versionOf = (link: { updatedAt: Date; person: { updatedAt: Date } }) =>
+export const versionOf = (link: { updatedAt: Date; person: { updatedAt: Date } }) =>
     link.updatedAt > link.person.updatedAt ? link.updatedAt : link.person.updatedAt;
 
 const sameValue = (a: unknown, b: unknown) => (a instanceof Date && b instanceof Date ? a.getTime() === b.getTime() : a === b);
@@ -560,6 +560,8 @@ export async function updatePerson(
     input: UpdatePersonInput,
     expectedUpdatedAt?: Date,
 ): Promise<Person> {
+    // Naming oneself is dispatched before `authorize`: the Instance administrator has no permission to edit this Church's
+    // people, and the check reads the database only for an Instance administrator not yet its administrator
     const { active, churchAdministrator, confirmDuplicate, ...edit } = input;
     const editing = Object.values(edit).some((value) => value !== undefined);
     if (churchAdministrator === true && active !== false && !editing && (await namesThemselves(context, personId))) {

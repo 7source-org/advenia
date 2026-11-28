@@ -6,6 +6,7 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
+import type { PersonStandingInput } from "@/features/persons/schemas";
 import { setPersonStandingAction } from "./actions";
 import type { PersonView } from "./person-view";
 
@@ -16,7 +17,7 @@ function useStanding({ churchId, person }: StandingProps) {
     const t = useTranslations("People");
     const router = useRouter();
     const [pending, startTransition] = useTransition();
-    const run = async (input: { active?: boolean; churchAdministrator?: boolean }, done: string) => {
+    const run = async (input: PersonStandingInput, done: string) => {
         const result = await setPersonStandingAction(churchId, person.id, input, person.updatedAt);
         if (!result.ok) {
             toast.error(result.code === "STALE_RESOURCE" ? t("stale", { name: person.name }) : result.error);

@@ -435,10 +435,10 @@
                 "administrator_added": "someone became a Church administrator",
                 "administrator_removed": "someone stopped being a Church administrator",
                 "user_linked": "someone gained access to the Church",
-                "user_deactivated": "someone's access to the Church was deactivated"
+                "user_deactivated": "no longer sent: deactivating someone sends “a person was deactivated”"
             },
             "person": {
-                "created": "a person was registered in the Church",
+                "created": "a person was registered in the Church, or an Instance administrator joined it as administrator",
                 "updated": "a person's data or what the Church keeps about them changed",
                 "deactivated": "a person was deactivated in the Church (losing their role and leaderships)",
                 "reactivated": "a person was reactivated in the Church"

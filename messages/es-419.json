@@ -435,10 +435,10 @@
                 "administrator_added": "alguien pasó a administrar la iglesia",
                 "administrator_removed": "alguien dejó de administrar la iglesia",
                 "user_linked": "alguien obtuvo acceso a la iglesia",
-                "user_deactivated": "se desactivó el acceso de alguien a la iglesia"
+                "user_deactivated": "ya no se envía: desactivar a alguien envía “una persona fue desactivada”"
             },
             "person": {
-                "created": "se registró a una persona en la Iglesia",
+                "created": "una persona fue registrada en la Iglesia, o un administrador de la instancia entró en ella como administrador",
                 "updated": "los datos de una persona o lo que la Iglesia guarda sobre ella cambiaron",
                 "deactivated": "una persona fue desactivada en la Iglesia (perdiendo su rol y liderazgos)",
                 "reactivated": "una persona fue reactivada en la Iglesia"

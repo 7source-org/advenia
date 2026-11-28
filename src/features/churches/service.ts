@@ -6,7 +6,7 @@ import { audit, auditOnce } from "@/lib/audit";
 import { createInvitedLogin, discardInvitedLogin, sendInvitation } from "@/features/users/service";
 import { MINISTRY_CATALOG_KEYS } from "@/features/ministries/schemas";
 import { addCatalogMinistries } from "@/features/ministries/service";
-import { effectiveIdentity, personIdOfLogin, updatePerson } from "@/features/persons/service";
+import { effectiveIdentity, personIdOfLogin, updatePerson, versionOf } from "@/features/persons/service";
 import type { Actor } from "@/lib/auth";
 import { authorize } from "@/lib/auth/authorize";
 import { type ChurchRole, can, churchRolesOf } from "@/lib/auth/permissions";
@@ -392,7 +392,7 @@ const toChurchLogin = (user: LoginUserRow, link: LinkRow): ChurchLogin => ({
     active: link.active,
     createdAt: link.createdAt,
     // One version for the Person and its Link in this Church, as the Person's
-    updatedAt: link.updatedAt > link.person.updatedAt ? link.updatedAt : link.person.updatedAt,
+    updatedAt: versionOf(link),
 });
 
 const churchLoginNotFound = () => ApiError.notFound("This login has no access to the Church", "CHURCH_LOGIN_NOT_FOUND");

@@ -207,7 +207,7 @@ registry.registerPath({
     tags: ["Churches"],
     summary: "Change a login's access to a Church",
     description:
-        "Kept until People replaces it: `PATCH /api/v1/churches/{id}/persons/{personId}` with the same `active` and `churchAdministrator` (and naming oneself) holds the rules. Only the fields sent change. Deactivating drops the role and every Ministry leadership; reactivating restores none. The Church's last active administrator can't lose the role or be deactivated, whoever asks. Send the ETag in `If-Match` to fail with 412 when the access changed meanwhile.",
+        "Kept until People replaces it: `PATCH /api/v1/churches/{id}/persons/{personId}` with the same `active` and `churchAdministrator` (and naming oneself) holds the rules. Only the fields sent change, with that route's events: `person.deactivated`, `person.reactivated` and `church.administrator_added` / `_removed`, whose data is a `Person` (no longer `church.user_deactivated` nor a `ChurchLogin`). Deactivating drops the role and every Ministry leadership; reactivating restores none. The Church's last active administrator can't lose the role or be deactivated, whoever asks. Send the ETag in `If-Match` to fail with 412 when the access changed meanwhile.",
     security: authenticated,
     request: { params: loginParams, body: { content: { "application/json": { schema: UpdateChurchLogin } } } },
     responses: {

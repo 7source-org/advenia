@@ -3,7 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 import { resolveChurchContext } from "@/features/churches/service";
-import { type RegisterPersonInput, type UpdatePersonInput, registerPersonSchema, updatePersonSchema } from "@/features/persons/schemas";
+import {
+    type PersonStandingInput,
+    type RegisterPersonInput,
+    type UpdatePersonInput,
+    registerPersonSchema,
+    updatePersonSchema,
+} from "@/features/persons/schemas";
 import { getMyPerson, registerPerson, updatePerson } from "@/features/persons/service";
 import { runAction } from "@/lib/action";
 import { requireActor } from "@/lib/auth";
@@ -36,12 +42,7 @@ export async function updatePersonAction(churchId: string, personId: string, inp
  * Deactivates or reactivates a Person, or gives or removes the Church administrator role (`version` as for an edit).
  * Roles change what the Church's pages show (the banner, the menu, the actions): the whole Church is revalidated.
  */
-export async function setPersonStandingAction(
-    churchId: string,
-    personId: string,
-    input: Pick<UpdatePersonInput, "active" | "churchAdministrator">,
-    version: string,
-) {
+export async function setPersonStandingAction(churchId: string, personId: string, input: PersonStandingInput, version: string) {
     return runAction(async () => {
         const context = await resolveChurchContext(await requireActor(), { id: churchId });
         const { active, churchAdministrator } = updatePersonSchema(await getTranslations("Validation")).parse(input);
