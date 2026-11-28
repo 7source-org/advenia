@@ -94,7 +94,7 @@
             "EMAIL_INVALID": "Ingresa un correo válido",
             "BIRTH_DATE_INVALID": "La fecha de nacimiento no puede estar en el futuro ni ser de hace más de 120 años",
             "POSSIBLE_DUPLICATE": "Alguien de la Iglesia ya tiene este teléfono",
-            "PERSON_HAS_LOGIN": "El nombre y los contactos de una persona con login son suyos para cambiar"
+            "PERSON_HAS_LOGIN": "El nombre y los contactos de quien tiene login los mantiene la propia persona: los cambia en su perfil"
         }
     },
     "SignIn": {

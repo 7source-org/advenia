@@ -252,6 +252,32 @@ test.describe("People API", () => {
         const read = await api.get(`${base}/${davi.id}`);
         expect(read.headers().etag).toBeTruthy();
         expect(await read.json()).toEqual(davi);
+
+        // Edited with the key, If-Match taken from the read
+        const edited = await api.patch(`${base}/${davi.id}`, {
+            headers: { "If-Match": read.headers().etag! },
+            data: { guest: false, churchOffice: "Deacon" },
+        });
+        expect(edited.status()).toBe(200);
+        expect(await edited.json()).toMatchObject({ guest: false, guestFrom: null, churchOffice: "Deacon" });
+        const stale = await api.patch(`${base}/${davi.id}`, {
+            headers: { "If-Match": read.headers().etag! },
+            data: { churchOffice: "Elder" },
+        });
+        expect(stale.status()).toBe(412);
+
+        // A read-only key reads but doesn't edit
+        await page.getByRole("button", { name: "Done" }).click();
+        await page.getByRole("button", { name: "New API key" }).click();
+        await page.getByLabel("Name").fill("People read");
+        await page.getByLabel("Access").click();
+        await page.getByRole("option", { name: "Read only" }).click();
+        await page.getByRole("button", { name: "Create key" }).click();
+        const readKey = await page.getByLabel("Key", { exact: true }).inputValue();
+        const reader = await playwright.request.newContext({ baseURL, ...signedOut, extraHTTPHeaders: { "x-api-key": readKey } });
+        expect((await reader.get(`${base}/${davi.id}`)).status()).toBe(200);
+        expect((await reader.patch(`${base}/${davi.id}`, { data: { churchOffice: "Elder" } })).status()).toBe(403);
+        await reader.dispose();
         const missing = await api.get(`${base}/no-such-person`);
         expect(missing.status()).toBe(404);
         expect((await missing.json()).error.code).toBe("PERSON_NOT_FOUND");
@@ -335,6 +361,7 @@ test.describe("People API", () => {
         const anonymous = await playwright.request.newContext({ baseURL, ...signedOut });
         expect((await anonymous.get(base)).status()).toBe(401);
         expect((await anonymous.get(`${base}/counts`)).status()).toBe(401);
+        expect((await anonymous.patch(`${base}/${marta.id}`, { data: { churchOffice: "X" } })).status()).toBe(401);
         await anonymous.dispose();
         await Promise.all([administrator.context.close(), member.context.close(), stranger.context.close()]);
     });

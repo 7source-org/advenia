@@ -22,7 +22,6 @@ import {
     type PersonCountsQuery,
     type PersonFilter,
     type PossibleDuplicateDetails,
-    PERSON_IDENTITY_FIELDS,
     type RegisterPersonInput,
     type UpdatePersonInput,
 } from "./schemas";
@@ -434,6 +433,9 @@ export async function registerPerson(context: ChurchContext, input: RegisterPers
 
 // ── Editing ──────────────────────────────────────────────────────────────────
 
+/** The identity fields of a Person: its own while there is no login, theirs to keep once there is. */
+const IDENTITY_FIELDS = ["name", "phone", "email", "birthDate", "language"] as const;
+
 const editSelect = {
     guest: true,
     guestFrom: true,
@@ -471,9 +473,11 @@ export async function updatePerson(
         const current = await tx.link.findUnique({ where: { personId_churchId: { personId, churchId: church.id } }, select: editSelect });
         if (!current) throw personNotFound();
         const version = current.updatedAt > current.person.updatedAt ? current.updatedAt : current.person.updatedAt;
+        // The version spans two rows (Person and Link), so it can't be one `updateMany` on `updatedAt` as for a single row:
+        // it is compared here, under the Church's lock, which no other edit of the Church passes meanwhile
         if (expectedUpdatedAt && version.getTime() !== expectedUpdatedAt.getTime()) throw ApiError.preconditionFailed();
 
-        const identitySent = PERSON_IDENTITY_FIELDS.some((field) => input[field] !== undefined);
+        const identitySent = IDENTITY_FIELDS.some((field) => input[field] !== undefined);
         if (identitySent && current.person.userId) {
             throw ApiError.conflict("Name, contacts, birth date and language of a Person with a login are their own", "PERSON_HAS_LOGIN");
         }

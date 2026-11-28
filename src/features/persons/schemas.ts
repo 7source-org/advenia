@@ -130,26 +130,23 @@ export const updatePersonSchema = (t: ValidationT) => {
     const shape = registerPersonSchema(t).shape;
     return z.object({
         name: shape.name.optional(),
-        phone: text(t, PERSON_PHONE_MAX_LENGTH).nullable().optional(),
-        email: email(t).nullable().optional(),
-        birthDate: z.iso.date(t("dateInvalid")).nullable().optional(),
+        phone: shape.phone.nullable(),
+        email: shape.email.nullable(),
+        birthDate: shape.birthDate.nullable(),
         language: shape.language,
         /** Turning it off clears `guestFrom` */
         guest: shape.guest,
         /** Kept only with `guest` */
-        guestFrom: text(t, GUEST_FROM_MAX_LENGTH).nullable().optional(),
-        churchOffice: text(t, CHURCH_OFFICE_MAX_LENGTH).nullable().optional(),
+        guestFrom: shape.guestFrom.nullable(),
+        churchOffice: shape.churchOffice.nullable(),
         /** Read only by the Church's administrators; the person can see them */
-        notes: text(t, PERSON_NOTES_MAX_LENGTH).nullable().optional(),
+        notes: shape.notes.nullable(),
         /** Save even though another Person of the Church has the new phone (`POSSIBLE_DUPLICATE`) */
         confirmDuplicate: shape.confirmDuplicate,
     });
 };
 
 export type UpdatePersonInput = z.infer<ReturnType<typeof updatePersonSchema>>;
-
-/** The identity fields of a Person: its own while there is no login, the login's (or theirs to keep) once there is. */
-export const PERSON_IDENTITY_FIELDS = ["name", "phone", "email", "birthDate", "language"] as const;
 
 /** `details` of a `409 EMAIL_TAKEN`: who in the Church already has the e-mail. */
 export type EmailTakenDetails = {
@@ -239,8 +236,7 @@ const orNull = (value: string) => value.trim() || null;
  */
 export const toUpdatePersonInput = (
     values: RegisterPersonFormValues,
-    { hasLogin, confirmDuplicate = false }: { hasLogin: boolean; confirmDuplicate?: boolean },
-    canWriteNotes: boolean,
+    { hasLogin, canWriteNotes, confirmDuplicate = false }: { hasLogin: boolean; canWriteNotes: boolean; confirmDuplicate?: boolean },
 ): UpdatePersonInput => ({
     ...(!hasLogin && {
         name: values.name,

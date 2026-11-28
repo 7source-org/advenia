@@ -133,7 +133,7 @@ function PersonFormDialog({ churchId, country, canWriteNotes, person }: PersonFo
             ? await updatePersonAction(
                   churchId,
                   person.id,
-                  toUpdatePersonInput(values, { hasLogin: person.hasLogin === true, confirmDuplicate }, canWriteNotes),
+                  toUpdatePersonInput(values, { hasLogin: person.hasLogin === true, canWriteNotes, confirmDuplicate }),
                   person.updatedAt,
               )
             : await registerPersonAction(churchId, toRegisterPersonInput(values, confirmDuplicate));
