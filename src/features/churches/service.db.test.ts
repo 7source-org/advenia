@@ -324,7 +324,9 @@ describe("createChurch names the first Church administrator", () => {
 
         const context = await resolveChurchContext(actor, { id: church.id });
         expect(context.link).toEqual({ id: expect.any(String), personId: login.personId, churchAdministrator: true });
-        expect(await db.invitation.count({ where: { churchId: church.id } })).toBe(0);
+        expect(await peopleOf(actor, church.id)).toEqual([
+            expect.objectContaining({ id: login.personId, churchAdministrator: true, invitation: null }),
+        ]);
         expect(await queuedJobs("email.send")).toEqual([]);
         const entries = await listChurchAuditLogs(context, listAuditLogsQuery.parse({ action: "church.administrator-self-name" }));
         expect(entries.data).toEqual([expect.objectContaining({ entityId: login.personId })]);

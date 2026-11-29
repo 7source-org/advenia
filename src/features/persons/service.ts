@@ -945,6 +945,28 @@ export async function getPersonPhoto(context: ChurchContext, personId: string) {
 /** One registration or edit at a time per Church: two can't both take an e-mail, nor both edit from one version. */
 const lockChurch = (tx: Tx, churchId: string) => tx.$executeRaw`SELECT 1 FROM "church" WHERE "id" = ${churchId} FOR UPDATE`;
 
+/** A new Person without a login and its Link in the Church, audited by field names. Run in the caller's transaction. */
+async function createChurchPerson(
+    tx: Tx,
+    context: ChurchContext,
+    person: { name: string; email: string | null } & Partial<{ phone: string | null; birthDate: Date | null; language: Locale | null }>,
+    link: Partial<{ guest: boolean; guestFrom: string | null; churchOffice: string | null; notes: string | null }>,
+    photoKey: string | null,
+): Promise<string> {
+    const { actor, church } = context;
+    const { id } = await tx.person.create({ data: { ...person, photoKey }, select: { id: true } });
+    await tx.link.create({ data: { ...link, personId: id, churchId: church.id }, select: { id: true } });
+    // Field names only: the log is read by administrators and kept longer than the data
+    const fields = Object.entries({ ...person, ...link, photo: photoKey }).flatMap(([field, value]) =>
+        value === null || value === undefined || value === false ? [] : [field],
+    );
+    await audit(
+        { action: "person.create", userId: actor.userId, entity: "person", entityId: id, churchId: church.id, metadata: { fields } },
+        tx,
+    );
+    return id;
+}
+
 /**
  * Registers a Person without a login in the Church (its administrators): a name and a phone or an e-mail, with what
  * the Church keeps about them on the Link. Person and Link are created together: the Church owns the Person.
@@ -969,23 +991,7 @@ export async function registerPerson(context: ChurchContext, input: RegisterPers
 
             // The upload is used once: claimed with the Person that keeps its photo
             if (photo) await claimUpload(actor, photo.uploadId, tx);
-            const { id } = await tx.person.create({ data: { ...person, photoKey: photo?.key ?? null }, select: { id: true } });
-            await tx.link.create({ data: { ...link, personId: id, churchId: church.id } });
-            // Field names only: the log is read by administrators and kept longer than the data
-            const fields = Object.entries({ ...person, ...link, photo }).flatMap(([field, value]) =>
-                value === null || value === false ? [] : [field],
-            );
-            await audit(
-                {
-                    action: "person.create",
-                    userId: actor.userId,
-                    entity: "person",
-                    entityId: id,
-                    churchId: church.id,
-                    metadata: { fields },
-                },
-                tx,
-            );
+            const id = await createChurchPerson(tx, context, person, link, photo?.key ?? null);
             const sent = input.invite ? await writeInvitation(tx, context, id, input.inviteAsChurchAdministrator ?? false) : null;
             return { personId: id, sent };
         }),
@@ -1238,22 +1244,25 @@ export async function registerFirstAdministrator(
     input: { email: string; name?: string },
 ): Promise<FirstAdministrator> {
     const { actor, church } = context;
+    // Creating a Church is the Instance administrator's: so is naming its first administrator
+    authorize(actor, "churches:manage");
     const email = emailOf(input.email);
-    if (!email) throw ApiError.badRequest("The first administrator's e-mail is required", "EMAIL_REQUIRED");
-    const entry = { userId: actor.userId, entity: "person", churchId: church.id };
+    if (!email) throw ApiError.badRequest("The first administrator needs a valid e-mail", "EMAIL_INVALID");
 
     const own = await tx.user.findUnique({ where: { id: actor.userId }, select: { email: true } });
     if (own?.email === email) {
         const personId = await personIdOfLogin(actor.userId, tx);
         await tx.link.create({ data: { personId, churchId: church.id, churchAdministrator: true }, select: { id: true } });
-        await audit({ ...entry, action: "church.administrator-self-name", entityId: personId }, tx);
+        await audit(
+            { action: "church.administrator-self-name", userId: actor.userId, entity: "person", entityId: personId, churchId: church.id },
+            tx,
+        );
         return { personId, invitationToken: null };
     }
 
-    const name = nameOf(blank(input.name) ?? email.split("@")[0]!);
-    const { id: personId } = await tx.person.create({ data: { name, email }, select: { id: true } });
-    await tx.link.create({ data: { personId, churchId: church.id }, select: { id: true } });
-    await audit({ ...entry, action: "person.create", entityId: personId, metadata: { fields: ["name", "email"] } }, tx);
+    // A Church just created in this transaction: no other Person can hold the e-mail, and no one else sees it yet
+    const personId = await createChurchPerson(tx, context, { name: nameOf(blank(input.name) ?? email.split("@")[0]!), email }, {}, null);
+    assertInvitable({ hasLogin: false, email, active: true });
     const { token } = await writeInvitation(tx, context, personId, true);
     return { personId, invitationToken: token };
 }
