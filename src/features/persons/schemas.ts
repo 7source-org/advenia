@@ -327,6 +327,64 @@ export const myPersonSchema = z.object({
 
 export type MyPerson = z.infer<typeof myPersonSchema>;
 
+/**
+ * A person with a login keeping their own identity (`PATCH /api/v1/me`): only the fields sent change, null clears one.
+ * Seen at once in every Church where they have a Link; no administrator approves or is told.
+ */
+export const updateProfileSchema = (t: ValidationT) => {
+    const shape = registerPersonSchema(t).shape;
+    return z.object({
+        name: shape.name.optional(),
+        /**
+         * Typed national (read as one of the country of the Church they used last) or international; stored in E.164.
+         * null clears it: a login always has its e-mail
+         */
+        phone: shape.phone.nullable(),
+        /** Calendar date (YYYY-MM-DD): not in the future nor more than 120 years ago; null clears it */
+        birthDate: shape.birthDate.nullable(),
+    });
+};
+
+export type UpdateProfileInput = z.infer<ReturnType<typeof updateProfileSchema>>;
+
+/** The Profile card's own identity: what `GET /api/v1/me` shows, plus the country its phone input starts at. */
+export type MyProfile = MyPerson & {
+    name: string;
+    email: string;
+    image: string | null;
+    /** The country of the Church used last (ISO 3166-1 alpha-2); null without a Link: phones typed international */
+    phoneCountry: string | null;
+};
+
+/** The Profile form: every text field a string (empty = none), turned into the contract by `toUpdateProfileInput`. */
+export const profileFormSchema = (t: ValidationT) => {
+    const shape = registerPersonSchema(t).shape;
+    return z.object({
+        name: shape.name,
+        phone: z.string(),
+        birthDate: z.union([z.literal(""), z.iso.date(t("dateInvalid"))]),
+    });
+};
+
+export type ProfileFormValues = z.infer<ReturnType<typeof profileFormSchema>>;
+
+export const toUpdateProfileInput = (values: ProfileFormValues): UpdateProfileInput => ({
+    name: values.name,
+    phone: values.phone.trim() || null,
+    birthDate: values.birthDate || null,
+});
+
+/**
+ * Changing one's own e-mail (`POST /api/v1/me/email`, a signed-in session only): the old address confirms, then the
+ * new one verifies, and only then it changes. The answer is the same whether or not another account has the address.
+ */
+export const emailChangeSchema = (t: ValidationT) => z.object({ email: email(t) });
+
+export type EmailChangeInput = z.infer<ReturnType<typeof emailChangeSchema>>;
+
+/** `details` of the `409 EMAIL_TAKEN` of an e-mail change: the Church where another Person has it (never who). */
+export type EmailChangeTakenDetails = { church: string };
+
 /** The register form: every text field a string (empty = not given), turned into the contract by `toRegisterPersonInput`. */
 export const registerPersonFormSchema = (t: ValidationT) => {
     const shape = registerPersonSchema(t).shape;

@@ -12,7 +12,7 @@ export const WEBHOOK_EVENTS = {
     "person.created":
         "A Person was registered in the Church, an existing login accepted an Invitation (data also holds mergedFromPersonId, the replaced Person id, not found from then on), or an Instance administrator tied themselves to it by naming themselves its administrator (data: Person, as its administrators see it, without notes)",
     "person.updated":
-        "A Person's identity or what the Church keeps about them changed (data: Person, as its administrators see it, without notes)",
+        "A Person's identity or what the Church keeps about them changed, including a person with a login changing their own name, phone, birth date or e-mail, told to each of their Churches (data: Person, as its administrators see it, without notes)",
     "person.deactivated":
         "A Person was deactivated in the Church, losing the Church administrator role and every Ministry leadership (data: Person)",
     "person.reactivated": "A Person was reactivated in the Church, with no role nor leadership (data: Person)",

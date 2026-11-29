@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { type Actor, sessionActor } from "@/lib/auth";
+import { type Actor, auth, sessionActor } from "@/lib/auth";
 import type { Role } from "@/lib/auth/permissions";
 import { db } from "@/lib/db";
 import type { JobName, JobPayloads } from "@/lib/jobs/definitions";
@@ -127,4 +127,23 @@ export async function personWithoutLogin(church: { id: string }, overrides: Pers
         data: { personId: person.id, churchId: church.id, active, guest, guestFrom, churchOffice, notes },
     });
     return { person, link };
+}
+
+/**
+ * A login with a password, signed in through Better Auth: its actor and the request headers carrying its session
+ * cookie, for services that hand the session on to Better Auth (changing the e-mail).
+ */
+export async function signedInLogin({ name = "Signed In", email }: { name?: string; email: string }) {
+    const password = "a-long-password";
+    const { user } = await auth.api.createUser({ body: { name, email, password, role: "user" } });
+    await db.user.update({ where: { id: user.id }, data: { emailVerified: true } });
+    const { headers: answer } = await auth.api.signInEmail({ body: { email, password }, returnHeaders: true });
+    const cookie = answer
+        .getSetCookie()
+        .map((setCookie) => setCookie.split(";")[0])
+        .join("; ");
+    const headers = new Headers({ cookie });
+    const session = await auth.api.getSession({ headers });
+    const person = await db.person.findUniqueOrThrow({ where: { userId: user.id }, select: { id: true } });
+    return { login: { ...user, personId: person.id }, actor: sessionActor(user, session!.session.id), headers };
 }

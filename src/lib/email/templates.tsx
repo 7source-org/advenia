@@ -8,6 +8,10 @@ import { env } from "@/lib/env";
 export type EmailTemplates = {
     "reset-password": { name: string; url: string };
     "verify-email": { name: string; url: string };
+    /** To the old address: confirm the change before anything reaches the new one */
+    "change-email-confirm": { name: string; newEmail: string; url: string };
+    /** To the new address, once the old one confirmed: verifying it completes the change */
+    "change-email-verify": { name: string; url: string };
     invite: { name: string; url: string; inviter: string };
     /** A Church's Invitation to a login: the same whether or not the address already has one */
     "church-invite": { name: string; church: string; inviter: string; url: string };
@@ -60,6 +64,42 @@ export async function buildEmail<T extends EmailTemplate>(template: T, locale: L
                         buttonLabel={t("verifyEmail.button")}
                         url={url}
                         note={t("verifyEmail.note")}
+                        footer={footer}
+                    />
+                ),
+            };
+        }
+        case "change-email-confirm": {
+            const { name, newEmail, url } = props as EmailTemplates["change-email-confirm"];
+            return {
+                subject: t("changeEmailConfirm.subject", { app }),
+                element: (
+                    <ActionEmail
+                        lang={locale}
+                        preview={t("changeEmailConfirm.heading")}
+                        heading={t("changeEmailConfirm.heading")}
+                        paragraphs={[t("changeEmailConfirm.body", { name, newEmail, app })]}
+                        buttonLabel={t("changeEmailConfirm.button")}
+                        url={url}
+                        note={t("changeEmailConfirm.note")}
+                        footer={footer}
+                    />
+                ),
+            };
+        }
+        case "change-email-verify": {
+            const { name, url } = props as EmailTemplates["change-email-verify"];
+            return {
+                subject: t("changeEmailVerify.subject", { app }),
+                element: (
+                    <ActionEmail
+                        lang={locale}
+                        preview={t("changeEmailVerify.heading")}
+                        heading={t("changeEmailVerify.heading")}
+                        paragraphs={[t("changeEmailVerify.body", { name, app })]}
+                        buttonLabel={t("changeEmailVerify.button")}
+                        url={url}
+                        note={t("changeEmailVerify.note")}
                         footer={footer}
                     />
                 ),

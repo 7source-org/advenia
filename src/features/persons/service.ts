@@ -39,12 +39,15 @@ import type { WebhookEventType } from "@/lib/webhooks/events";
 import {
     type AcceptInvitationInput,
     type EffectiveIdentity,
+    type EmailChangeInput,
+    type EmailChangeTakenDetails,
     type EmailTakenDetails,
     type InvitationAcceptance,
     type InvitationDetails,
     INVITATION_DAYS,
     type ListPersonsQuery,
     type MyPerson,
+    type MyProfile,
     PERSON_FILTERS,
     type Person,
     type PersonCounts,
@@ -57,6 +60,7 @@ import {
     type RegisterPersonInput,
     type SendInvitationInput,
     type UpdatePersonInput,
+    type UpdateProfileInput,
 } from "./schemas";
 
 // The persons feature (ADR 0005): a Person beside every login, and the one place that resolves who a Person is.
@@ -1414,4 +1418,117 @@ export async function registerFirstAdministrator(
     assertInvitable({ hasLogin: false, email, active: true });
     const { token } = await writeInvitation(tx, context, personId, true);
     return { personId, invitationToken: token };
+}
+
+// ── A logged-in person's own identity ────────────────────────────────────────
+
+/** The Churches (not deleted) where a login's Person has a Link, active or not. */
+const churchesOfLogin = (userId: string) =>
+    db.link.findMany({
+        where: { person: { userId }, church: notDeleted },
+        select: { churchId: true, lastUsedAt: true, church: { select: { name: true, country: true } } },
+        orderBy: { lastUsedAt: { sort: "desc", nulls: "last" } },
+    });
+
+/** Tells every Church where the login's Person has a Link that the Person changed, after the commit. */
+async function announceOwnChange(userId: string) {
+    const personId = await personIdOfLogin(userId);
+    for (const { churchId } of await churchesOfLogin(userId)) {
+        const [data] = await readPersons(churchId, [personId], webhookVisibility);
+        if (data) await emitEvent({ churchId, type: "person.updated", data, personId });
+    }
+}
+
+/** The Profile card: the login's own identity and the country its phone input starts at (the Church used last). */
+export async function getMyProfile(actor: Actor): Promise<MyProfile> {
+    const [login, person, churches] = await Promise.all([
+        db.user.findUniqueOrThrow({ where: { id: actor.userId }, select: { name: true, email: true, image: true } }),
+        getMyPerson(actor),
+        churchesOfLogin(actor.userId),
+    ]);
+    return { ...login, ...person, phoneCountry: churches[0]?.church.country ?? null };
+}
+
+/**
+ * A person with a login keeps their own name, phone and birth date (the photo is the avatar's, the e-mail
+ * `requestEmailChange`'s). The phone typed national is read as one of the country of the Church they used last (none
+ * without a Link: then only international); the birth date is checked in their own time zone. Only the fields sent
+ * change. Every Church where they have a Link sees it at once (`person.updated`); no administrator approves or is told.
+ */
+export async function updateMyProfile(actor: Actor, input: UpdateProfileInput): Promise<MyPerson> {
+    const [login, person, churches] = await Promise.all([
+        db.user.findUniqueOrThrow({ where: { id: actor.userId }, select: { name: true, timeZone: true } }),
+        db.person.findUnique({ where: { userId: actor.userId }, select: { id: true, phone: true, birthDate: true } }),
+        churchesOfLogin(actor.userId),
+    ]);
+    if (!person) throw missingPerson(actor.userId);
+    const country = churches[0]?.church.country;
+
+    const name = changesOf(login, { ...(input.name !== undefined && { name: nameOf(input.name) }) });
+    const own = changesOf(person, {
+        ...(input.phone !== undefined && { phone: phoneOf(input.phone, country ?? "") }),
+        ...(input.birthDate !== undefined && {
+            birthDate: birthDateOf(input.birthDate ?? undefined, login.timeZone ?? env.APP_DEFAULT_TIMEZONE),
+        }),
+    });
+    const fields = [...Object.keys(name), ...Object.keys(own)];
+    if (fields.length === 0) return getMyPerson(actor);
+
+    await db.$transaction(async (tx) => {
+        if (name.name) await tx.user.update({ where: { id: actor.userId }, data: name, select: { id: true } });
+        if (Object.keys(own).length) await tx.person.update({ where: { id: person.id }, data: own, select: { id: true } });
+        // Field names only, in the Instance log: the change is the person's own, in no Church in particular
+        await audit(
+            { action: "user.profile-update", userId: actor.userId, entity: "user", entityId: actor.userId, metadata: { fields } },
+            tx,
+        );
+    });
+    await announceOwnChange(actor.userId);
+    return getMyPerson(actor);
+}
+
+/**
+ * Refuses an address another Person uses in a Church where the login's Person has a Link (a login counts with its
+ * e-mail; inactive Links included): `409 EMAIL_TAKEN` naming the Church, never who. Checked when the change is asked
+ * for and again when the new address is verified (Better Auth's verification hook), for whoever registered it meanwhile.
+ */
+export async function assertEmailChangeAllowed(userId: string, email: string): Promise<void> {
+    const login = await db.user.findUnique({ where: { email }, select: { id: true } });
+    const taken = await db.link.findFirst({
+        where: {
+            church: { ...notDeleted, links: { some: { person: { userId } } } },
+            person: { OR: [{ email, userId: null }, ...(login && login.id !== userId ? [{ userId: login.id }] : [])] },
+        },
+        select: { church: { select: { name: true } } },
+    });
+    if (!taken) return;
+    const details: EmailChangeTakenDetails = { church: taken.church.name };
+    throw new ApiError(409, "EMAIL_TAKEN", "Another Person of one of your Churches has this e-mail: talk to its administrator", details);
+}
+
+/**
+ * Starts changing the login's e-mail through Better Auth's flow: the old address confirms, then the new one verifies,
+ * and only then it changes (`recordEmailChange`). Only from a signed-in session, whose request headers Better Auth
+ * reads: a leaked API key must not move the account. The answer is the same whether or not another account has the
+ * address (Better Auth then sends nothing); only a Person of the person's own Churches is named, by its Church.
+ */
+export async function requestEmailChange(actor: Actor, input: EmailChangeInput, requestHeaders: Headers): Promise<void> {
+    if (actor.via !== "session") throw ApiError.forbidden("The e-mail is changed only from a signed-in session", "SESSION_REQUIRED");
+    const email = emailOf(input.email);
+    if (!email) throw ApiError.badRequest("This isn't a valid e-mail", "EMAIL_INVALID");
+    const login = await db.user.findUniqueOrThrow({ where: { id: actor.userId }, select: { email: true } });
+    if (email === login.email) throw ApiError.badRequest("This is already the login's e-mail", "EMAIL_UNCHANGED");
+    // Each request sends an e-mail: a budget per login, UI and API alike
+    await consumeRateLimit(`email-change:${actor.userId}`, { points: 5, duration: 60 * 60 });
+    await assertEmailChangeAllowed(actor.userId, email);
+
+    await auth.api.changeEmail({ body: { newEmail: email, callbackURL: "/settings" }, headers: requestHeaders });
+    // No address in the log: it is kept longer than the data
+    await audit({ action: "user.email-change-request", userId: actor.userId, entity: "user", entityId: actor.userId });
+}
+
+/** After Better Auth changed a login's e-mail (the new address verified): the audit, and every Church is told. */
+export async function recordEmailChange(userId: string): Promise<void> {
+    await audit({ action: "user.email-change", userId, entity: "user", entityId: userId });
+    await announceOwnChange(userId);
 }

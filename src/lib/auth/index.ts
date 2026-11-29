@@ -1,11 +1,14 @@
 import { apiKey } from "@better-auth/api-key";
 import { betterAuth } from "better-auth";
+import { APIError, createAuthMiddleware } from "better-auth/api";
+import { verifyJWT } from "better-auth/crypto";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
 import { admin, twoFactor } from "better-auth/plugins";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
+import { ApiError } from "@/lib/api/errors";
 import { audit } from "@/lib/audit";
 import { API_KEY_HEADER } from "@/lib/auth/constants";
 import { API_SCOPES, type ApiScope, type Role, toRole } from "@/lib/auth/permissions";
@@ -24,6 +27,21 @@ const bootstrapAdmins = new Set(env.AUTH_ADMIN_EMAILS);
  */
 export const initialRole = (email: string, requested?: string | null) =>
     bootstrapAdmins.has(email.toLowerCase()) ? "admin" : (requested ?? "user");
+
+/** The Person rules of identity changes. Imported lazily: the persons feature itself depends on this module. */
+const persons = () => import("@/features/persons/service");
+
+/**
+ * The e-mail change a verification link completes: its last step (`change-email-verification`), sent to the new
+ * address after the old one confirmed. Null for any other link (or an invalid one, which Better Auth refuses).
+ */
+async function emailChangeOf(token: unknown): Promise<{ userId: string; email: string } | null> {
+    if (typeof token !== "string") return null;
+    const payload = await verifyJWT<{ requestType?: string; userId?: string; updateTo?: string }>(token, env.BETTER_AUTH_SECRET);
+    return payload?.requestType === "change-email-verification" && payload.userId && payload.updateTo
+        ? { userId: payload.userId, email: payload.updateTo }
+        : null;
+}
 
 export const auth = betterAuth({
     appName: env.NEXT_PUBLIC_APP_NAME,
@@ -51,9 +69,10 @@ export const auth = betterAuth({
         // Signing in with an unconfirmed e-mail re-sends the link
         sendOnSignIn: env.AUTH_REQUIRE_EMAIL_VERIFICATION,
         autoSignInAfterVerification: true,
-        sendVerificationEmail: async ({ user, url }) => {
+        sendVerificationEmail: async ({ user, url, token }) => {
             await queueEmail({
-                template: "verify-email",
+                // The last step of an e-mail change reaches the new address: it isn't a new account's
+                template: (await emailChangeOf(token)) ? "change-email-verify" : "verify-email",
                 to: user.email,
                 locale: recipientLocale(user as { locale?: string | null }),
                 props: { name: user.name, url },
@@ -67,6 +86,39 @@ export const auth = betterAuth({
             locale: { type: "string", required: false, input: false },
             timeZone: { type: "string", required: false, input: false },
         },
+        // Changing the e-mail: the old address confirms, then the new one verifies. Started only by the persons service
+        // (`POST /api/v1/me/email`), which first refuses an address of another Person of the person's Churches
+        changeEmail: {
+            enabled: true,
+            updateEmailWithoutVerification: false,
+            sendChangeEmailConfirmation: async ({ user, newEmail, url }) => {
+                await queueEmail({
+                    template: "change-email-confirm",
+                    to: user.email,
+                    locale: recipientLocale(user as { locale?: string | null }),
+                    props: { name: user.name, newEmail, url },
+                });
+            },
+        },
+    },
+    // Every identity change goes through our services (name and phone: the profile; e-mail: its change request)
+    disabledPaths: ["/update-user", "/change-email"],
+    hooks: {
+        // The new address is checked again when verified: a Person of the person's Churches may have been registered
+        // with it meanwhile. The link then lands where it would, with the error, and the e-mail stays
+        before: createAuthMiddleware(async (ctx) => {
+            if (ctx.path !== "/verify-email") return;
+            const change = await emailChangeOf(ctx.query?.token);
+            if (!change) return;
+            try {
+                await (await persons()).assertEmailChangeAllowed(change.userId, change.email);
+            } catch (error) {
+                if (!(error instanceof ApiError)) throw error;
+                const callbackURL = typeof ctx.query?.callbackURL === "string" ? ctx.query.callbackURL : null;
+                if (callbackURL) throw ctx.redirect(`${callbackURL}${callbackURL.includes("?") ? "&" : "?"}error=${error.code}`);
+                throw new APIError("CONFLICT", { message: error.message, code: error.code });
+            }
+        }),
     },
     // Built-in rate limit of the auth routes. Stored in the database so it holds across replicas (Kubernetes).
     // On in every environment (Better Auth's default is production only); RATE_LIMIT_ENABLED=false only for tests.
@@ -92,11 +144,17 @@ export const auth = betterAuth({
                     data: { ...user, role: initialRole(user.email, typeof user.role === "string" ? user.role : null) },
                 }),
                 after: async (user) => {
-                    // Every login has exactly one Person (ADR 0005), whichever path created it. Imported lazily: the
-                    // persons feature itself depends on this module
-                    const { createLoginPerson } = await import("@/features/persons/service");
-                    await createLoginPerson(user.id);
+                    // Every login has exactly one Person (ADR 0005), whichever path created it
+                    await (await persons()).createLoginPerson(user.id);
                     await audit({ action: "user.create", userId: user.id, entity: "user", entityId: user.id });
+                },
+            },
+            update: {
+                // A verified e-mail change: audited, and every Church of the person's told
+                after: async (user, ctx) => {
+                    if (ctx?.path !== "/verify-email") return;
+                    const change = await emailChangeOf(ctx.query?.token);
+                    if (change?.userId === user.id && user.email === change.email) await (await persons()).recordEmailChange(user.id);
                 },
             },
         },

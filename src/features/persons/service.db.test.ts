@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { deleteAccount } from "@/features/account/service";
 import { listAuditLogsQuery } from "@/features/audit/schemas";
-import { listChurchAuditLogs } from "@/features/audit/service";
+import { listAuditLogs, listChurchAuditLogs } from "@/features/audit/service";
 import { type ChurchContext, openChurch, resolveChurchContext } from "@/features/churches/service";
 import { listMinistriesQuery, listMinistryLeadersQuery, listMinistryPeopleQuery } from "@/features/ministries/schemas";
 import {
@@ -18,12 +18,13 @@ import {
 import { can } from "@/lib/auth/permissions";
 import { createUpload } from "@/features/uploads/service";
 import { setAvatar } from "@/features/avatars/service";
-import { inviteUser } from "@/features/users/service";
+import { getCurrentUser, inviteUser } from "@/features/users/service";
 import { listWebhookDeliveriesQuery } from "@/features/webhooks/schemas";
 import { createWebhookEndpoint, listWebhookDeliveries } from "@/features/webhooks/service";
 import { ApiError } from "@/lib/api/errors";
 import { type Actor, auth } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { env } from "@/lib/env";
 import { storedFiles } from "@/test/memory-storage";
 import {
     actorFor,
@@ -36,6 +37,7 @@ import {
     personWithoutLogin,
     queuedJobs,
     regularLogin,
+    signedInLogin,
 } from "@/test/db/factories";
 import { type RegisterPersonInput, listPersonsQuery, personCountsQuery, registerPersonSchema } from "./schemas";
 import {
@@ -54,6 +56,8 @@ import {
     personIdOfLogin,
     registerPerson,
     sendInvitation,
+    requestEmailChange,
+    updateMyProfile,
     updatePerson,
 } from "./service";
 
@@ -1991,5 +1995,244 @@ describe("an Invitation's link, when the e-mail already has a login", () => {
 
         expect((await getPerson(context, davi.id)).invitation).toMatchObject({ state: "declined" });
         expect(await db.link.count({ where: { personId: await personIdOfLogin(own.login.id) } })).toBe(0);
+    });
+});
+
+// A logged-in person's own identity: the profile service, seen at once in every Church they serve.
+
+describe("updateMyProfile", () => {
+    /** A login serving in two Churches, the Kenyan one used last. */
+    async function servingInTwoChurches() {
+        const own = await regularLogin({ name: "Bruno" });
+        const brazil = await createChurchRow({ country: "BR" });
+        const kenya = await createChurchRow({ country: "KE", timeZone: "Africa/Nairobi" });
+        await linkLogin(own.login, brazil);
+        await linkLogin(own.login, kenya);
+        await openChurch(await resolveChurchContext(own.actor, { id: brazil.id }));
+        await openChurch(await resolveChurchContext(own.actor, { id: kenya.id }));
+        return { own, brazil, kenya };
+    }
+
+    it("changes name, phone and birth date, the phone read from the country of the Church used last", async () => {
+        const { own } = await servingInTwoChurches();
+
+        const profile = await updateMyProfile(own.actor, { name: "  Bruno Lima ", phone: "0712 345678", birthDate: "1990-05-17" });
+
+        expect(profile).toEqual({ personId: own.login.personId, phone: "+254712345678", birthDate: "1990-05-17" });
+        expect(await getCurrentUser(own.actor)).toMatchObject({ name: "Bruno Lima" });
+        expect(await getMyPerson(own.actor)).toEqual(profile);
+    });
+
+    it("changes only the fields sent, and clears the phone and the birth date with null", async () => {
+        const { own } = await servingInTwoChurches();
+        await updateMyProfile(own.actor, { phone: "+5511988887777", birthDate: "1990-05-17" });
+
+        await updateMyProfile(own.actor, { name: "Bruno Lima" });
+        expect(await getMyPerson(own.actor)).toMatchObject({ phone: "+5511988887777", birthDate: "1990-05-17" });
+
+        await updateMyProfile(own.actor, { phone: null, birthDate: null });
+        expect(await getMyPerson(own.actor)).toMatchObject({ phone: null, birthDate: null });
+        expect(await getCurrentUser(own.actor)).toMatchObject({ name: "Bruno Lima" });
+    });
+
+    it("refuses a blank name, an invalid phone and a birth date in the future or over 120 years ago", async () => {
+        const { own } = await servingInTwoChurches();
+
+        await failure(updateMyProfile(own.actor, { name: "   " }), 400, "PERSON_NAME_REQUIRED");
+        await failure(updateMyProfile(own.actor, { phone: "12" }), 400, "PHONE_INVALID");
+        await failure(updateMyProfile(own.actor, { birthDate: "2999-01-01" }), 400, "BIRTH_DATE_INVALID");
+        await failure(updateMyProfile(own.actor, { birthDate: "1800-01-01" }), 400, "BIRTH_DATE_INVALID");
+        expect(await getCurrentUser(own.actor)).toMatchObject({ name: "Bruno" });
+    });
+
+    it("takes only international phones from a login with no Link", async () => {
+        const { actor } = await regularLogin();
+
+        await failure(updateMyProfile(actor, { phone: "0712 345678" }), 400, "PHONE_INVALID");
+        expect(await updateMyProfile(actor, { phone: "+254 712 345678" })).toMatchObject({ phone: "+254712345678" });
+    });
+
+    it("works with an API key of the login too", async () => {
+        const { own } = await servingInTwoChurches();
+        await updateMyProfile(apiKeyActorFor(own.login), { name: "Bruno Lima" });
+        expect(await getCurrentUser(own.actor)).toMatchObject({ name: "Bruno Lima" });
+    });
+
+    it("is audited in the Instance log with the field names only, and nothing when nothing changed", async () => {
+        const { own } = await servingInTwoChurches();
+
+        await updateMyProfile(own.actor, { name: "Bruno Lima", phone: "+5511988887777", birthDate: null });
+        await updateMyProfile(own.actor, { name: "Bruno Lima" });
+
+        const { actor: instanceAdmin } = await instanceAdministrator();
+        const { data } = await listAuditLogs(instanceAdmin, listAuditLogsQuery.parse({ action: "user.profile-update" }));
+        expect(data.map(({ user, entityId, metadata }) => ({ userId: user?.id, entityId, metadata }))).toEqual([
+            { userId: own.login.id, entityId: own.login.id, metadata: { fields: ["name", "phone"] } },
+        ]);
+        expect(JSON.stringify(data.map(({ metadata }) => metadata))).not.toMatch(/Bruno|5511/);
+    });
+
+    it("tells the webhooks of every Church where the person has a Link, and no administrator is e-mailed", async () => {
+        const { own, brazil, kenya } = await servingInTwoChurches();
+        const other = await createChurchRow();
+        const endpoints = [];
+        for (const church of [brazil, kenya, other]) {
+            const admin = await regularLogin();
+            await linkLogin(admin.login, church, { churchAdministrator: true });
+            const context = await resolveChurchContext(admin.actor, { id: church.id });
+            const endpoint = await createWebhookEndpoint(context, {
+                url: "https://hooks.example.com/a",
+                description: null,
+                events: ["person.updated"],
+            });
+            endpoints.push({ context, endpoint });
+        }
+
+        await updateMyProfile(own.actor, { name: "Bruno Lima" });
+
+        const delivered = [];
+        for (const { context, endpoint } of endpoints) {
+            const { data } = await listWebhookDeliveries(context, endpoint.id, listWebhookDeliveriesQuery.parse({}));
+            delivered.push(data.map(({ eventType, payload }) => ({ eventType, name: (payload as { data: { name: string } }).data.name })));
+        }
+        expect(delivered).toEqual([
+            [{ eventType: "person.updated", name: "Bruno Lima" }],
+            [{ eventType: "person.updated", name: "Bruno Lima" }],
+            [],
+        ]);
+        expect(await queuedJobs("email.send")).toEqual([]);
+    });
+});
+
+describe("requestEmailChange", () => {
+    /** A signed-in login (bruno@example.com) serving in "IASD Central". */
+    async function signedInServing() {
+        const own = await signedInLogin({ name: "Bruno", email: "bruno@example.com" });
+        const church = await createChurchRow({ name: "IASD Central" });
+        await linkLogin(own.login, church);
+        return { own, church };
+    }
+
+    /** Follows the link of an e-mail as a browser would; the link alone says whose e-mail changes. */
+    const follow = (url: string) => auth.handler(new Request(url));
+
+    const emailsTo = async (to: string) => (await queuedJobs("email.send")).filter((job) => job.to === to);
+
+    it("is confirmed from the old address, then verified from the new one, and only then changes", async () => {
+        const { own } = await signedInServing();
+
+        await requestEmailChange(own.actor, { email: " Bruno.New@Example.com " }, own.headers);
+
+        const [confirm] = await emailsTo("bruno@example.com");
+        expect(confirm).toMatchObject({ template: "change-email-confirm", props: { name: "Bruno", newEmail: "bruno.new@example.com" } });
+        expect(await emailsTo("bruno.new@example.com")).toEqual([]);
+        await follow(confirm!.props.url as string);
+
+        const [verify] = await emailsTo("bruno.new@example.com");
+        expect(verify).toMatchObject({ template: "change-email-verify", props: { name: "Bruno" } });
+        expect(await getCurrentUser(own.actor)).toMatchObject({ email: "bruno@example.com" });
+        await follow(verify!.props.url as string);
+
+        expect(await getCurrentUser(own.actor)).toMatchObject({ email: "bruno.new@example.com", emailVerified: true });
+    });
+
+    it("refuses, before sending anything, an address another Person uses in one of the person's Churches, naming the Church", async () => {
+        const { own, church } = await signedInServing();
+        await personWithoutLogin(church, { email: "maria@example.com", active: false });
+        const carla = await regularLogin({ email: "carla@example.com" });
+        await linkLogin(carla.login, church);
+
+        const error = await failure(requestEmailChange(own.actor, { email: "maria@example.com" }, own.headers), 409, "EMAIL_TAKEN");
+        expect(error.details).toEqual({ church: "IASD Central" });
+        await failure(requestEmailChange(own.actor, { email: "carla@example.com" }, own.headers), 409, "EMAIL_TAKEN");
+        expect(await queuedJobs("email.send")).toEqual([]);
+    });
+
+    it("answers the same for an address used only in other Churches or by a login elsewhere", async () => {
+        const { own } = await signedInServing();
+        const elsewhere = await createChurchRow();
+        await personWithoutLogin(elsewhere, { email: "maria@example.com" });
+        await regularLogin({ email: "carla@example.com" });
+
+        await expect(requestEmailChange(own.actor, { email: "maria@example.com" }, own.headers)).resolves.toBeUndefined();
+        await expect(requestEmailChange(own.actor, { email: "carla@example.com" }, own.headers)).resolves.toBeUndefined();
+
+        // Only the free address gets a confirmation: Better Auth sends none for another login's, without saying so
+        expect((await emailsTo("bruno@example.com")).map(({ props }) => (props as { newEmail?: string }).newEmail)).toEqual([
+            "maria@example.com",
+        ]);
+    });
+
+    it("checks the address again when it is verified, for a Person registered with it meanwhile", async () => {
+        const { own, church } = await signedInServing();
+        await requestEmailChange(own.actor, { email: "bruno.new@example.com" }, own.headers);
+        await follow((await emailsTo("bruno@example.com"))[0]!.props.url as string);
+
+        await personWithoutLogin(church, { email: "bruno.new@example.com" });
+        await follow((await emailsTo("bruno.new@example.com"))[0]!.props.url as string);
+
+        expect(await getCurrentUser(own.actor)).toMatchObject({ email: "bruno@example.com" });
+    });
+
+    it("is only from a signed-in session, never an API key", async () => {
+        const { own } = await signedInServing();
+        await failure(
+            requestEmailChange(apiKeyActorFor(own.login), { email: "bruno.new@example.com" }, own.headers),
+            403,
+            "SESSION_REQUIRED",
+        );
+        expect(await queuedJobs("email.send")).toEqual([]);
+    });
+
+    it("can't be done, nor the name changed, through Better Auth's own endpoints", async () => {
+        const { own } = await signedInServing();
+        const post = (path: string, body: object) =>
+            auth.handler(
+                new Request(`${env.BETTER_AUTH_URL}/api/auth${path}`, {
+                    method: "POST",
+                    headers: { cookie: own.headers.get("cookie")!, "content-type": "application/json", origin: env.BETTER_AUTH_URL },
+                    body: JSON.stringify(body),
+                }),
+            );
+
+        expect((await post("/change-email", { newEmail: "bruno.new@example.com" })).status).toBe(404);
+        expect((await post("/update-user", { name: "Someone Else" })).status).toBe(404);
+        expect(await getCurrentUser(own.actor)).toMatchObject({ name: "Bruno", email: "bruno@example.com" });
+        expect(await queuedJobs("email.send")).toEqual([]);
+    });
+
+    it("refuses the current address", async () => {
+        const { own } = await signedInServing();
+        await failure(requestEmailChange(own.actor, { email: "Bruno@example.com" }, own.headers), 400, "EMAIL_UNCHANGED");
+        expect(await queuedJobs("email.send")).toEqual([]);
+    });
+
+    it("is audited without the addresses, and the change tells the webhooks of the person's Churches", async () => {
+        const { own, church } = await signedInServing();
+        const admin = await regularLogin();
+        await linkLogin(admin.login, church, { churchAdministrator: true });
+        const context = await resolveChurchContext(admin.actor, { id: church.id });
+        const endpoint = await createWebhookEndpoint(context, {
+            url: "https://hooks.example.com/a",
+            description: null,
+            events: ["person.updated"],
+        });
+
+        await requestEmailChange(own.actor, { email: "bruno.new@example.com" }, own.headers);
+        await follow((await emailsTo("bruno@example.com"))[0]!.props.url as string);
+        await follow((await emailsTo("bruno.new@example.com"))[0]!.props.url as string);
+
+        const { actor: instanceAdmin } = await instanceAdministrator();
+        const { data: all } = await listAuditLogs(instanceAdmin, listAuditLogsQuery.parse({ action: "user.", sort: "createdAt:asc" }));
+        const data = all.filter(({ action }) => action.startsWith("user.email-change"));
+        expect(data.map(({ action, user, entityId }) => ({ action, userId: user?.id, entityId }))).toEqual([
+            { action: "user.email-change-request", userId: own.login.id, entityId: own.login.id },
+            { action: "user.email-change", userId: own.login.id, entityId: own.login.id },
+        ]);
+        expect(JSON.stringify(data.map(({ metadata }) => metadata))).not.toMatch(/example\.com/);
+        const { data: deliveries } = await listWebhookDeliveries(context, endpoint.id, listWebhookDeliveriesQuery.parse({}));
+        expect(
+            deliveries.map(({ eventType, payload }) => ({ eventType, email: (payload as { data: { email: string } }).data.email })),
+        ).toEqual([{ eventType: "person.updated", email: "bruno.new@example.com" }]);
     });
 });

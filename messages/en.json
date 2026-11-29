@@ -109,7 +109,8 @@
             "INVITATION_SIGN_IN_REQUIRED": "This e-mail already has a login: sign in with it to accept",
             "MINISTRY_PERSON_CANDIDATE_NOT_FOUND": "This person has no active access to the Church, so they can't serve in its Ministries",
             "MINISTRY_PERSON_NOT_FOUND": "This person doesn't serve in this Ministry",
-            "MINISTRY_REQUIRED": "Choose at least one of the Ministries you lead"
+            "MINISTRY_REQUIRED": "Choose at least one of the Ministries you lead",
+            "EMAIL_UNCHANGED": "This is already your e-mail"
         }
     },
     "SignIn": {
@@ -264,7 +265,7 @@
     "Settings": {
         "metaTitle": "Settings",
         "title": "Settings",
-        "description": "How the app is displayed for you.",
+        "description": "Your profile and how the app works for you.",
         "language": "Language",
         "languageHint": "Default: {language}",
         "timeZone": "Time zone",
@@ -287,7 +288,6 @@
         "passwordChanged": "Password changed",
         "wrongPassword": "The current password is incorrect",
         "preferencesTitle": "Display",
-        "avatarTitle": "Profile picture",
         "avatarDescription": "PNG, JPEG or WebP, up to {max} MB.",
         "uploadAvatar": "Upload picture",
         "removeAvatar": "Remove picture",
@@ -340,7 +340,28 @@
         "signOutDevice": "Sign out {device}",
         "sessionRevoked": "Device signed out",
         "signOutOthers": "Sign out all other devices",
-        "otherSessionsRevoked": "{count, plural, =0 {No other devices were signed in} one {# device signed out} other {# devices signed out}}"
+        "otherSessionsRevoked": "{count, plural, =0 {No other devices were signed in} one {# device signed out} other {# devices signed out}}",
+        "profileTitle": "Profile",
+        "profileDescription": "Who you are in every Church you serve. Changes show there at once, with no approval.",
+        "profileName": "Name",
+        "profilePhone": "Phone (optional)",
+        "profilePhoneHint": "Starts with the country code of the Church you used last; type + for another country.",
+        "profilePhoneInternational": "Type it with its country code, starting with +.",
+        "profileBirthDate": "Birth date (optional)",
+        "profileEmail": "E-mail",
+        "saveProfile": "Save profile",
+        "profileSaved": "Profile saved",
+        "changeEmail": "Change",
+        "changeEmailTitle": "Change your e-mail",
+        "changeEmailDescription": "We'll send a link to {email} to confirm, then one to the new address to verify it. Your e-mail changes only after both.",
+        "newEmail": "New e-mail",
+        "sendEmailChange": "Send link",
+        "sending": "Sending...",
+        "emailChangeSentTitle": "Check your inbox",
+        "emailChangeSent": "If the address can be used, we sent a link to {email} to confirm the change.",
+        "emailTakenInChurch": "Another person of {church} uses this e-mail. Talk to its administrator.",
+        "emailChangeTakenLater": "Your e-mail wasn't changed: another person of one of your Churches now uses that address. Talk to its administrator.",
+        "emailChangeLinkInvalid": "Your e-mail wasn't changed: the link is invalid or has expired. Ask for a new one."
     },
     "Emails": {
         "footer": "You received this e-mail because of your account at {app}.",
@@ -372,6 +393,20 @@
             "button": "Open the invitation",
             "note": "This link expires in 7 days. If you weren't expecting this invitation, ignore this e-mail: nothing changes until you accept.",
             "footer": "You received this e-mail because {church} invited this address to {app}."
+        },
+        "changeEmailConfirm": {
+            "subject": "Confirm the change of your {app} e-mail",
+            "heading": "Confirm your new e-mail",
+            "body": "Hi {name}, someone asked to change the e-mail of your {app} account to {newEmail}. If it was you, confirm it: we'll then send a link to the new address.",
+            "button": "Confirm the change",
+            "note": "This link expires in 1 hour. If you didn't ask for it, ignore this e-mail: your e-mail stays the same."
+        },
+        "changeEmailVerify": {
+            "subject": "Verify your new {app} e-mail",
+            "heading": "Verify your new e-mail",
+            "body": "Hi {name}, verify this address to finish changing the e-mail of your {app} account.",
+            "button": "Verify e-mail",
+            "note": "This link expires in 1 hour. If you didn't ask for it, ignore this e-mail."
         }
     },
     "ForgotPassword": {

@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { cookies } from "next/headers";
+import { getMyProfile } from "@/features/persons/service";
 import { getPreferences } from "@/features/preferences/service";
 import { listSessions } from "@/features/sessions/service";
 import { TIME_ZONE_COOKIE, isTimeZone, listTimeZones } from "@/i18n/time-zone";
 import { getSession, requireActor } from "@/lib/auth";
 import { AccountData } from "./account-data";
-import { AvatarForm } from "./avatar-form";
 import { ChangePasswordForm } from "./change-password-form";
 import { PreferencesForm } from "./preferences-form";
+import { ProfileCard } from "./profile-card";
 import { SessionsCard } from "./sessions-card";
 import { TwoFactorCard } from "./two-factor-card";
 
@@ -17,10 +18,12 @@ export async function generateMetadata(): Promise<Metadata> {
     return { title: t("metaTitle") };
 }
 
-export default async function SettingsPage() {
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ error?: string | string[] }> }) {
     const t = await getTranslations("Settings");
     const actor = await requireActor();
-    const [preferences, sessions] = await Promise.all([getPreferences(actor), listSessions(actor)]);
+    const [preferences, sessions, profile] = await Promise.all([getPreferences(actor), listSessions(actor), getMyProfile(actor)]);
+    // An e-mail change link lands back here, with Better Auth's or our error when it couldn't complete
+    const { error } = await searchParams;
     const session = await getSession();
     const detected = (await cookies()).get(TIME_ZONE_COOKIE)?.value;
 
@@ -30,7 +33,7 @@ export default async function SettingsPage() {
                 <h1 className="type-title">{t("title")}</h1>
                 <p className="text-muted-foreground">{t("description")}</p>
             </div>
-            <AvatarForm user={{ name: session!.user.name, image: session!.user.image ?? null }} />
+            <ProfileCard profile={profile} emailChangeError={typeof error === "string" ? error : null} />
             <PreferencesForm
                 preferences={preferences}
                 timeZones={listTimeZones()}

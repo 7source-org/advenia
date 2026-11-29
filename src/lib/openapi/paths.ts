@@ -4,6 +4,7 @@ import "@/app/api/v1/users/openapi";
 import "@/app/api/v1/churches/openapi";
 import "@/app/api/v1/me/preferences/openapi";
 import "@/app/api/v1/me/avatar/openapi";
+import "@/app/api/v1/me/email/openapi";
 import "@/app/api/v1/churches/[id]/webhooks/openapi";
 import "@/app/api/v1/churches/[id]/ministries/openapi";
 import "@/app/api/v1/churches/[id]/ministries/[ministryId]/leaders/openapi";

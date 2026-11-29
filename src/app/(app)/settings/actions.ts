@@ -1,10 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { getTranslations } from "next-intl/server";
 import { type DeleteAccountInput, deleteAccountSchema } from "@/features/account/schemas";
 import { deleteAccount } from "@/features/account/service";
 import { removeAvatar, setAvatar } from "@/features/avatars/service";
+import { type EmailChangeInput, type UpdateProfileInput, emailChangeSchema, updateProfileSchema } from "@/features/persons/schemas";
+import { requestEmailChange, updateMyProfile } from "@/features/persons/service";
 import { revokeOtherSessions, revokeSession } from "@/features/sessions/service";
 import { type UpdatePreferencesInput, updatePreferencesSchema } from "@/features/preferences/schemas";
 import { updatePreferences } from "@/features/preferences/service";
@@ -18,6 +21,24 @@ export async function savePreferencesAction(input: UpdatePreferencesInput) {
         // Language and time zone affect every page
         revalidatePath("/", "layout");
         return preferences;
+    });
+}
+
+export async function saveProfileAction(input: UpdateProfileInput) {
+    return runAction(async () => {
+        const actor = await requireActor();
+        const profile = await updateMyProfile(actor, updateProfileSchema(await getTranslations("Validation")).parse(input));
+        // The name shows in the app shell (user menu)
+        revalidatePath("/", "layout");
+        return profile;
+    });
+}
+
+/** Starts the e-mail change; a refusal keeps its code and details (`EMAIL_TAKEN` naming the Church) for the dialog. */
+export async function requestEmailChangeAction(input: EmailChangeInput) {
+    return runAction(async () => {
+        const actor = await requireActor();
+        await requestEmailChange(actor, emailChangeSchema(await getTranslations("Validation")).parse(input), await headers());
     });
 }
 

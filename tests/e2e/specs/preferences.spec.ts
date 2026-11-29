@@ -8,7 +8,7 @@ test("language preference follows the user to another device", async ({ browser,
     await page.goto("/settings");
     await page.getByLabel("Language", { exact: true }).click();
     await page.getByRole("option", { name: "Português (Brasil)" }).click();
-    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Configurações" })).toBeVisible();
 
     // Another device with an English browser: the profile wins over the browser language
@@ -30,7 +30,7 @@ test("time zone is detected from the browser and can be overridden", async ({ br
 
     await page.getByLabel("Time zone").fill("Sao Pa");
     await page.getByRole("option", { name: "America/Sao Paulo" }).click();
-    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText("Preferences saved")).toBeVisible();
 
     await page.reload();

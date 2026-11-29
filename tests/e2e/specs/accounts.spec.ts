@@ -154,3 +154,92 @@ test("change password in settings", async ({ browser, baseURL }) => {
     expect(check.ok()).toBe(true);
     await context.close();
 });
+
+test.describe("own identity", () => {
+    test("the Profile card keeps the person's own name, phone and birth date", async ({ browser, baseURL }) => {
+        const { context, user } = await newUserContext(browser, baseURL!);
+        const page = await context.newPage();
+
+        await page.goto("/settings");
+        await expect(page.getByLabel("E-mail", { exact: true })).toHaveValue(user.email);
+        await page.getByLabel("Name", { exact: true }).fill("Bruno Lima");
+        // No Church yet: the phone is typed with its country code
+        await page.getByLabel("Phone (optional)").fill("+254 712 345678");
+        await page.getByLabel("Birth date (optional)").fill("1990-05-17");
+        await page.getByRole("button", { name: "Save profile" }).click();
+        await expect(page.getByText("Profile saved")).toBeVisible();
+
+        await page.reload();
+        await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Bruno Lima");
+        await expect(page.getByLabel("Birth date (optional)")).toHaveValue("1990-05-17");
+        const me = await (await context.request.get("/api/v1/me")).json();
+        expect(me).toMatchObject({ name: "Bruno Lima", phone: "+254712345678", birthDate: "1990-05-17" });
+
+        // A wrong phone is refused on its field
+        await page.getByLabel("Phone (optional)").fill("12");
+        await page.getByRole("button", { name: "Save profile" }).click();
+        await expect(page.getByText("This phone number isn't valid")).toBeVisible();
+        await context.close();
+    });
+
+    test("the e-mail changes after the old address confirms and the new one verifies", async ({ browser, baseURL }) => {
+        const { context, user } = await newUserContext(browser, baseURL!);
+        const page = await context.newPage();
+        // A verified address confirms the change before anything reaches the new one
+        await context.request.post("/api/auth/send-verification-email", { data: { email: user.email }, headers: { Origin: baseURL! } });
+        await page.goto((await waitForEmail(user.email, { subject: /Confirm your e-mail/ })).link!);
+
+        const newEmail = `changed-${Date.now()}@example.com`;
+        await page.goto("/settings");
+        await page.getByRole("button", { name: "Change", exact: true }).click();
+        await page.getByLabel("New e-mail").fill(newEmail);
+        await page.getByRole("button", { name: "Send link" }).click();
+        await expect(page.getByText(`If the address can be used, we sent a link to ${user.email}`)).toBeVisible();
+        await page.getByRole("button", { name: "Done" }).click();
+
+        await page.goto((await waitForEmail(user.email, { subject: /Confirm the change/ })).link!);
+        await expect(page).toHaveURL(/\/settings/);
+        await expect(page.getByLabel("E-mail", { exact: true })).toHaveValue(user.email);
+
+        await page.goto((await waitForEmail(newEmail, { subject: /Verify your new/ })).link!);
+        await expect(page).toHaveURL(/\/settings/);
+        await expect(page.getByLabel("E-mail", { exact: true })).toHaveValue(newEmail);
+        await context.close();
+    });
+
+    test("the API changes the profile and starts the e-mail change only from a session", async ({ browser, baseURL, playwright }) => {
+        const { context, user } = await newUserContext(browser, baseURL!);
+
+        const patched = await context.request.patch("/api/v1/me", { data: { name: "Carla Dias", phone: "+5511988887777" } });
+        expect(patched.status()).toBe(200);
+        expect(await patched.json()).toMatchObject({ name: "Carla Dias", phone: "+5511988887777", email: user.email });
+        const cleared = await context.request.patch("/api/v1/me", { data: { phone: null } });
+        expect(await cleared.json()).toMatchObject({ name: "Carla Dias", phone: null });
+        const invalid = await context.request.patch("/api/v1/me", { data: { birthDate: "2999-01-01" } });
+        expect(invalid.status()).toBe(400);
+        expect((await invalid.json()).error.code).toBe("BIRTH_DATE_INVALID");
+
+        const started = await context.request.post("/api/v1/me/email", { data: { email: `api-${Date.now()}@example.com` } });
+        expect(started.status()).toBe(202);
+        expect(await started.json()).toEqual({ status: "pending" });
+        expect((await context.request.post("/api/v1/me/email", { data: { email: "not-an-email" } })).status()).toBe(400);
+
+        const signedOutApi = await playwright.request.newContext({ baseURL, ...signedOut });
+        expect((await signedOutApi.patch("/api/v1/me", { data: { name: "X" } })).status()).toBe(401);
+        expect((await signedOutApi.post("/api/v1/me/email", { data: { email: "x@example.com" } })).status()).toBe(401);
+
+        // An API key edits the profile but never moves the account
+        const page = await context.newPage();
+        await page.goto("/api-keys");
+        await page.getByRole("button", { name: "New API key" }).click();
+        await page.getByLabel("Name").fill("Profile sync");
+        await page.getByRole("button", { name: "Create key" }).click();
+        const key = await page.getByLabel("Key", { exact: true }).inputValue();
+        const api = await playwright.request.newContext({ baseURL, ...signedOut, extraHTTPHeaders: { "x-api-key": key } });
+        expect((await api.patch("/api/v1/me", { data: { name: "Carla Souza" } })).status()).toBe(200);
+        const refused = await api.post("/api/v1/me/email", { data: { email: "x@example.com" } });
+        expect(refused.status()).toBe(403);
+        expect((await refused.json()).error.code).toBe("SESSION_REQUIRED");
+        await Promise.all([api.dispose(), signedOutApi.dispose(), context.close()]);
+    });
+});

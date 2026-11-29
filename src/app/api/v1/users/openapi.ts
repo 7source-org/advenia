@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { myPersonSchema } from "@/features/persons/schemas";
+import { myPersonSchema, updateProfileSchema } from "@/features/persons/schemas";
 import { inviteUserSchema, listUsersQuery, updateUserSchema, userSchema } from "@/features/users/schemas";
 import { paginatedSchema } from "@/lib/api/pagination";
 import { ErrorResponseSchema, authenticated, registry } from "@/lib/openapi";
@@ -8,6 +8,14 @@ const User = userSchema.meta({ id: "User" });
 // Documentation only: the English translator isn't needed to describe the shape
 const InviteUser = inviteUserSchema(((key: string) => key) as never).meta({ id: "InviteUser" });
 const UpdateUser = updateUserSchema.meta({ id: "UpdateUser" });
+const UpdateProfile = updateProfileSchema(((key: string) => key) as never).meta({ id: "UpdateProfile" });
+const Me = userSchema
+    .extend({
+        ...myPersonSchema.shape,
+        authenticatedVia: z.enum(["session", "apiKey"]),
+        scopes: z.array(z.enum(["read", "write"])),
+    })
+    .meta({ id: "Me" });
 
 const json = <T extends z.ZodType>(description: string, schema: T) => ({ description, content: { "application/json": { schema } } });
 const error = (description: string) => json(description, ErrorResponseSchema);
@@ -119,14 +127,24 @@ registry.registerPath({
     summary: "Current user (owner of the session or API key)",
     security: authenticated,
     responses: {
-        200: json(
-            "Authenticated user",
-            userSchema.extend({
-                ...myPersonSchema.shape,
-                authenticatedVia: z.enum(["session", "apiKey"]),
-                scopes: z.array(z.enum(["read", "write"])),
-            }),
-        ),
+        200: json("Authenticated user", Me),
         401: error("Missing or invalid credentials"),
+    },
+});
+
+registry.registerPath({
+    method: "patch",
+    path: "/api/v1/me",
+    tags: ["Users"],
+    summary: "Change your own name, phone and birth date",
+    description:
+        "Only the fields sent change; null clears the phone or the birth date. A phone typed without its `+` prefix is read as one of the country of the Church you used last. Seen at once in every Church where you have a Link (`person.updated` in each), with no approval. The photo is changed through `/api/v1/me/avatar`, the e-mail through `POST /api/v1/me/email`.",
+    security: authenticated,
+    request: { body: { content: { "application/json": { schema: UpdateProfile } } } },
+    responses: {
+        200: json("You, updated", Me),
+        400: error("Invalid body: PERSON_NAME_REQUIRED, PHONE_INVALID, BIRTH_DATE_INVALID"),
+        401: error("Missing or invalid credentials"),
+        403: error("API key without the write scope"),
     },
 });
