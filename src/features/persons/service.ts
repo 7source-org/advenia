@@ -271,14 +271,54 @@ const linkSelect = {
 
 type LinkRow = Prisma.LinkGetPayload<{ select: typeof linkSelect }>;
 
-/** What a reader may read of the Church's people, beyond what every reader of the list sees. */
-type Visibility = { notes: boolean };
+/**
+ * What a reader may read of the Church's people, beyond what every reader of the list sees (id, name, photo, church
+ * office, Guest and "where from", active, Ministries).
+ */
+type Visibility = {
+    /** The private notes: the Church's administrators only (the Instance administrator's not) */
+    notes: boolean;
+    /** Everyone's contacts, birth date, login state, administrator role, last used and Invitation, inactive people too */
+    details: boolean;
+    /**
+     * Without `details` (a Ministry leader): the Ministries they lead, whose people (serving or leading) they reach with
+     * contacts and language, inactive ones included; and their own Person, whose contacts they see too
+     */
+    ledMinistryIds: readonly string[];
+    ownPersonId: string | null;
+};
 
-/** The reader's visibility in this Church: notes are its administrators' only (the Instance administrator's not). */
-const visibilityOf = (context: ChurchContext): Visibility => ({ notes: can(context, "church:people-notes") });
+/** The reader's visibility in this Church, resolved from the Ministries they lead. */
+async function visibilityOf(context: ChurchContext): Promise<Visibility> {
+    const details = can(context, "church:people-details");
+    const leaderships =
+        details || !context.link
+            ? []
+            : await db.ministryLeader.findMany({
+                  where: { linkId: context.link.id, ...notDeleted, ministry: notDeleted },
+                  select: { ministryId: true },
+              });
+    return {
+        notes: can(context, "church:people-notes"),
+        details,
+        ledMinistryIds: leaderships.map(({ ministryId }) => ministryId),
+        ownPersonId: context.link?.personId ?? null,
+    };
+}
 
 /** Webhook payloads carry the Church administrator's view without notes. */
-const webhookVisibility: Visibility = { notes: false };
+const webhookVisibility: Visibility = { notes: false, details: true, ledMinistryIds: [], ownPersonId: null };
+
+/** The Link serves in or leads one of the Ministries the reader leads. */
+const inLedMinistry = (link: Pick<LinkRow, "ministryPeople" | "ministryLeaders">, { ledMinistryIds }: Visibility) =>
+    [...link.ministryPeople, ...link.ministryLeaders].some(({ ministry }) => ledMinistryIds.includes(ministry.id));
+
+/** Whether the reader sees this Person's contacts (and language). */
+const seesContacts = (link: LinkRow, visibility: Visibility) =>
+    visibility.details || link.personId === visibility.ownPersonId || inLedMinistry(link, visibility);
+
+/** Whether the reader reaches this Person at all: a leader reaches inactive people only from the Ministries they lead. */
+const reaches = (link: LinkRow, visibility: Visibility) => visibility.details || link.active || inLedMinistry(link, visibility);
 
 /**
  * Where a Church's people see a Person's photo: the login's avatar or the Person's own, served by one Church-scoped
@@ -296,15 +336,15 @@ const toPerson = (link: LinkRow, identity: EffectiveIdentity, invitation: Invita
     guest: link.guest,
     guestFrom: link.guestFrom,
     active: link.active,
-    phone: identity.phone,
-    email: identity.email,
-    language: identity.language,
-    birthDate: identity.birthDate?.toISOString().slice(0, 10) ?? null,
-    hasLogin: identity.userId !== null,
-    churchAdministrator: link.churchAdministrator,
-    lastUsedAt: link.lastUsedAt,
-    invitation: invitation ? toInvitation(invitation) : null,
     // Omitted, never null, for a reader who may not read them
+    ...(seesContacts(link, visibility) && { phone: identity.phone, email: identity.email, language: identity.language }),
+    ...(visibility.details && {
+        birthDate: identity.birthDate?.toISOString().slice(0, 10) ?? null,
+        hasLogin: identity.userId !== null,
+        churchAdministrator: link.churchAdministrator,
+        lastUsedAt: link.lastUsedAt,
+        invitation: invitation ? toInvitation(invitation) : null,
+    }),
     ...(visibility.notes && { notes: link.notes }),
     ministries: ministriesOf(link),
     createdAt: link.createdAt,
@@ -312,7 +352,7 @@ const toPerson = (link: LinkRow, identity: EffectiveIdentity, invitation: Invita
     updatedAt: link.updatedAt > link.person.updatedAt ? link.updatedAt : link.person.updatedAt,
 });
 
-/** The given Persons of the Church, in the order given (those without a Link there are left out). */
+/** The given Persons of the Church the reader reaches, in the order given (those without a Link there are left out). */
 async function readPersons(churchId: string, personIds: readonly string[], visibility: Visibility): Promise<Person[]> {
     if (personIds.length === 0) return [];
     const [links, identities, invitations] = await Promise.all([
@@ -325,7 +365,7 @@ async function readPersons(churchId: string, personIds: readonly string[], visib
     return personIds.flatMap((id) => {
         const link = byPerson.get(id);
         const identity = identities.get(id);
-        return link && identity ? [toPerson(link, identity, invitationOf.get(id), visibility)] : [];
+        return link && identity && reaches(link, visibility) ? [toPerson(link, identity, invitationOf.get(id), visibility)] : [];
     });
 }
 
@@ -334,7 +374,7 @@ const personNotFound = () => ApiError.notFound("This Person isn't one of the Chu
 /** One Person of the Church (inactive included), as the reader may see them. */
 export async function getPerson(context: ChurchContext, personId: string): Promise<Person> {
     authorize(context, "church:people");
-    const [person] = await readPersons(context.church.id, [personId], visibilityOf(context));
+    const [person] = await readPersons(context.church.id, [personId], await visibilityOf(context));
     if (!person) throw personNotFound();
     return person;
 }
@@ -364,11 +404,22 @@ function inMinistry(ministry: Prisma.Sql) {
 /** A name search as an ILIKE pattern, its wildcards taken literally. */
 const containing = (search: string) => `%${search.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
 
-const peopleOf = (churchId: string, { search, ministryId }: { search?: string; ministryId?: string }) => Prisma.sql`
+/** In SQL, `reaches`: without details, inactive people only from the Ministries the reader leads. */
+const reachOf = (visibility: Visibility) =>
+    visibility.details
+        ? Prisma.empty
+        : Prisma.sql`AND (l."active" OR ${
+              visibility.ledMinistryIds.length > 0
+                  ? inMinistry(Prisma.sql`AND m."id" IN (${Prisma.join(visibility.ledMinistryIds)})`)
+                  : Prisma.sql`FALSE`
+          })`;
+
+const peopleOf = (churchId: string, visibility: Visibility, { search, ministryId }: { search?: string; ministryId?: string }) => Prisma.sql`
     FROM "link" l
     JOIN "person" p ON p."id" = l."personId"
     LEFT JOIN "user" u ON u."id" = p."userId"
     WHERE l."churchId" = ${churchId}
+    ${reachOf(visibility)}
     ${search ? Prisma.sql`AND ${effectiveName} ILIKE ${containing(search)}` : Prisma.empty}
     ${ministryId ? Prisma.sql`AND ${inMinistry(Prisma.sql`AND m."id" = ${ministryId}`)}` : Prisma.empty}`;
 
@@ -385,7 +436,10 @@ const orderBy = (sort: ListPersonsQuery["sort"]) => {
  */
 export async function listPersons(context: ChurchContext, query: ListPersonsQuery): Promise<Paginated<Person>> {
     authorize(context, "church:people");
-    const from = peopleOf(context.church.id, query);
+    // Invitations are read with the details
+    if (!filtersOf(context).includes(query.filter)) authorize(context, "church:people-details");
+    const visibility = await visibilityOf(context);
+    const from = peopleOf(context.church.id, visibility, query);
     const where = Prisma.sql`AND ${filterCondition[query.filter]}`;
     const { skip, take } = toPrismaPage(query);
     const [rows, [count]] = await Promise.all([
@@ -396,20 +450,25 @@ export async function listPersons(context: ChurchContext, query: ListPersonsQuer
     const data = await readPersons(
         context.church.id,
         rows.map(({ id }) => id),
-        visibilityOf(context),
+        visibility,
     );
     return { data, pagination: { page: query.page, pageSize: query.pageSize, total: count?.total ?? 0 } };
 }
 
-/** How many people each filter of the list shows, for a search (and a Ministry). */
+/** The filters of the list the reader may use: "Login invitation" goes with the details. */
+const filtersOf = (context: ChurchContext): PersonFilter[] =>
+    PERSON_FILTERS.filter((filter) => filter !== "invitation" || can(context, "church:people-details"));
+
+/** How many people each filter of the list the reader may use shows, for a search (and a Ministry). */
 export async function countPersons(context: ChurchContext, query: PersonCountsQuery): Promise<PersonCounts> {
     authorize(context, "church:people");
     const columns = Prisma.join(
-        PERSON_FILTERS.map(
+        filtersOf(context).map(
             (filter) => Prisma.sql`(COUNT(*) FILTER (WHERE ${filterCondition[filter]}))::int AS ${Prisma.raw(`"${filter}"`)}`,
         ),
     );
-    const [counts] = await db.$queryRaw<PersonCounts[]>`SELECT ${columns} ${peopleOf(context.church.id, query)}`;
+    const from = peopleOf(context.church.id, await visibilityOf(context), query);
+    const [counts] = await db.$queryRaw<PersonCounts[]>`SELECT ${columns} ${from}`;
     return counts!;
 }
 
@@ -1046,22 +1105,28 @@ async function createChurchPerson(
 }
 
 /**
- * Registers a Person without a login in the Church (its administrators): a name and a phone or an e-mail, with what
- * the Church keeps about them on the Link and the Ministries they serve in. Person, Link and serving marks are created
- * together: the Church owns the Person.
+ * Registers a Person without a login in the Church (its administrators and Ministry leaders): a name and a phone or
+ * an e-mail, with what the Church keeps about them on the Link and the Ministries they serve in. Person, Link and
+ * serving marks are created together: the Church owns the Person.
  */
 export async function registerPerson(context: ChurchContext, input: RegisterPersonInput): Promise<Person> {
     authorize(context, "church:register-people");
     const { person, link } = registrationOf(context, input);
     if (link.notes) authorize(context, "church:people-notes");
+    // The church office is the administrators' to give
+    if (link.churchOffice) authorize(context, "church:manage-people");
     // Inviting is managing people: the Church's administrators
     if (input.invite) {
         authorize(context, "church:manage-people");
         assertInvitable({ hasLogin: false, email: person.email, active: true });
     }
     const { church, actor } = context;
-    // Each Ministry one of the Church's the registrant may add people to
+    // Each Ministry one of the Church's the registrant may add people to; a Ministry leader registers only into at least
+    // one of theirs, so the newcomer lands where they keep reaching them
     const ministryIds = [...new Set(input.ministryIds ?? [])];
+    if (ministryIds.length === 0 && !can(context, "church:manage-people")) {
+        throw ApiError.badRequest("Register them into at least one of the Ministries you lead", "MINISTRY_REQUIRED");
+    }
     await assertMayAddPeople(context, ministryIds);
     const photo = input.photoUploadId ? await storePhoto(actor, input.photoUploadId) : null;
 

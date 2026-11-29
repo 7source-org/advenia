@@ -42,6 +42,8 @@ export type ChurchListItem = z.infer<typeof churchListItemSchema>;
 export const myChurchSchema = churchSchema.extend({
     /** Whether the caller is one of its Church administrators */
     churchAdministrator: z.boolean(),
+    /** Whether the caller leads at least one of its Ministries (then sees and registers its people) */
+    ministryLeader: z.boolean(),
     /** When the caller last opened it (null: never) — the most recent is where they land after signing in */
     lastUsedAt: z.date().nullable(),
 });

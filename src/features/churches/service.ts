@@ -55,6 +55,17 @@ const churchNotFound = () => ApiError.notFound("Church not found", "CHURCH_NOT_F
 /** The actor's active Links (whether their Church is active is filtered where it matters). */
 const activeLinkOf = (actor: Actor): Prisma.LinkWhereInput => ({ person: { userId: actor.userId }, active: true });
 
+/** What a Link's Church roles come from: the administrator role and whether it leads a Ministry (not deleted). */
+const standingSelect = {
+    churchAdministrator: true,
+    ministryLeaders: { where: { ...notDeleted, ministry: notDeleted }, select: { id: true }, take: 1 },
+} satisfies Prisma.LinkSelect;
+
+const standingOf = ({ churchAdministrator, ministryLeaders }: Prisma.LinkGetPayload<{ select: typeof standingSelect }>) => ({
+    churchAdministrator,
+    ministryLeader: ministryLeaders.length > 0,
+});
+
 /**
  * Churches the actor can see: every one not deleted (inactive included) for an Instance administrator; otherwise the
  * active Churches where they hold an active Link.
@@ -82,14 +93,16 @@ export type ChurchContext = {
 export async function resolveChurchContext(actor: Actor, where: { slug: string } | { id: string }): Promise<ChurchContext> {
     const row = await db.church.findFirst({
         where: { ...where, ...visibleChurches(actor) },
-        select: { ...churchSelect, links: { where: activeLinkOf(actor), select: { id: true, personId: true, churchAdministrator: true } } },
+        select: { ...churchSelect, links: { where: activeLinkOf(actor), select: { id: true, personId: true, ...standingSelect } } },
     });
     if (!row) throw churchNotFound();
 
     const { links, ...church } = row;
     // An inactive Church hides even an active Link: only the Instance administrator's own role reaches it then
-    const link = church.active ? (links[0] ?? null) : null;
-    return { church: toChurch(church), actor, link, churchRoles: churchRolesOf(link, actor) };
+    const found = church.active ? links[0] : undefined;
+    const standing = found ? standingOf(found) : null;
+    const link = found ? { id: found.id, personId: found.personId, churchAdministrator: found.churchAdministrator } : null;
+    return { church: toChurch(church), actor, link, churchRoles: churchRolesOf(standing, actor) };
 }
 
 export async function getChurch(actor: Actor, id: string): Promise<Church> {
@@ -126,7 +139,7 @@ export async function listMyChurches(actor: Actor, query: MyChurchesQuery): Prom
     const [rows, total] = await Promise.all([
         db.church.findMany({
             where,
-            select: { ...churchSelect, links: { where: activeLinkOf(actor), select: { churchAdministrator: true, lastUsedAt: true } } },
+            select: { ...churchSelect, links: { where: activeLinkOf(actor), select: { ...standingSelect, lastUsedAt: true } } },
             orderBy: toPrismaOrderBy(query.sort),
             ...toPrismaPage(query),
         }),
@@ -135,7 +148,7 @@ export async function listMyChurches(actor: Actor, query: MyChurchesQuery): Prom
     return {
         data: rows.map(({ links: [link], ...row }) => ({
             ...toChurch(row),
-            churchAdministrator: link?.churchAdministrator ?? false,
+            ...(link ? standingOf(link) : { churchAdministrator: false, ministryLeader: false }),
             lastUsedAt: link?.lastUsedAt ?? null,
         })),
         pagination: { page: query.page, pageSize: query.pageSize, total },

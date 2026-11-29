@@ -30,11 +30,18 @@ function DataTab({ person, country }: { person: PersonView; country: string }) {
     const birthDate =
         person.birthDate && format.dateTime(new Date(`${person.birthDate}T00:00:00Z`), { dateStyle: "long", timeZone: "UTC" });
     const hasContact = person.phone || person.email;
+    // Omitted for a Ministry leader outside their Ministries' people
+    const contactsHidden = person.phone === undefined && person.email === undefined;
     return (
         <div className="grid gap-6 sm:grid-cols-2">
             <section className="flex flex-col gap-2">
                 <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{t("contacts")}</h3>
-                {hasContact ? (
+                {contactsHidden ? (
+                    <div className="flex flex-col gap-1">
+                        <p className="text-muted-foreground">{t("nothing")}</p>
+                        <p className="text-xs text-muted-foreground">{t("contactsHidden")}</p>
+                    </div>
+                ) : hasContact ? (
                     <ul className="flex flex-col gap-1.5">
                         {person.phone && (
                             <li className="flex items-center gap-2">

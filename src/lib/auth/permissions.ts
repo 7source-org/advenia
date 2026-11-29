@@ -28,9 +28,10 @@ type Subject = { role: Role };
 
 /**
  * An actor's standing in one Church (from the Church context, src/features/churches): the Church administrator role
- * comes from their active Link; `linked` is any active Link; `instanceAdministrator` sees every Church read-only.
+ * comes from their active Link; `ministryLeader` when that Link leads at least one Ministry (not deleted) of the
+ * Church; `linked` is any active Link; `instanceAdministrator` sees every Church read-only.
  */
-export const CHURCH_ROLES = ["churchAdministrator", "linked", "instanceAdministrator"] as const;
+export const CHURCH_ROLES = ["churchAdministrator", "ministryLeader", "linked", "instanceAdministrator"] as const;
 export type ChurchRole = (typeof CHURCH_ROLES)[number];
 
 const churchPermissions = {
@@ -50,11 +51,16 @@ const churchPermissions = {
     "church:ministries": ["churchAdministrator", "linked", "instanceAdministrator"],
     /** Create, edit and delete the Church's Ministries (the Instance administrator only once named its administrator) */
     "church:manage-ministries": ["churchAdministrator"],
-    /** See the Church's people (the People list and a Person), with or without a login */
-    "church:people": ["churchAdministrator", "instanceAdministrator"],
-    /** Register a Person in the Church */
-    "church:register-people": ["churchAdministrator"],
-    /** Edit, deactivate, reactivate and invite the Church's people */
+    /**
+     * See the Church's people (the People list and a Person), with or without a login. A Ministry leader sees the whole
+     * Church by name, photo and church office, and contacts only of their Ministries' people (the persons service)
+     */
+    "church:people": ["churchAdministrator", "ministryLeader", "instanceAdministrator"],
+    /** Read everything the Church keeps on all its people but notes: contacts, birth date, login, role, Invitation */
+    "church:people-details": ["churchAdministrator", "instanceAdministrator"],
+    /** Register a Person in the Church (a Ministry leader only into at least one of the Ministries they lead) */
+    "church:register-people": ["churchAdministrator", "ministryLeader"],
+    /** Edit, deactivate, reactivate and invite the Church's people, set their church office, register them anywhere */
     "church:manage-people": ["churchAdministrator"],
     /** Read and write the private notes the Church keeps on its people (the person can see them; the Instance can't) */
     "church:people-notes": ["churchAdministrator"],
@@ -66,9 +72,10 @@ type ChurchSubject = { churchRoles: readonly ChurchRole[] };
 
 /**
  * An actor's standing in one Ministry of a Church (the Ministry context, src/features/ministries): their Church roles
- * plus `ministryLeader` when their active Link leads this Ministry. Leading one Ministry says nothing about the others.
+ * plus `ministryLeader` when their active Link leads this Ministry. Leading one Ministry says nothing about the others:
+ * the Church role of the same name (leading some Ministry) never carries over.
  */
-export type MinistryRole = ChurchRole | "ministryLeader";
+export type MinistryRole = ChurchRole;
 
 const ministryPermissions = {
     /** Name and remove the Ministry's leaders (a leader may step down): its Church administrators and its own leaders */
@@ -85,18 +92,19 @@ type MinistrySubject = { ministryRoles: readonly MinistryRole[] };
 
 /** The Ministry roles of an actor whose Church roles are `churchRoles` and who leads (or not) the Ministry. */
 export function ministryRolesOf(churchRoles: readonly ChurchRole[], leads: boolean): MinistryRole[] {
-    return [...churchRoles, ...(leads ? (["ministryLeader"] as const) : [])];
+    return [...churchRoles.filter((role) => role !== "ministryLeader"), ...(leads ? (["ministryLeader"] as const) : [])];
 }
 
 /**
  * The Church roles of an actor's standing in one Church: their active Link in it (null: none, or the Church is
- * inactive) and whether they are an Instance administrator. The Church context resolves it on the server; the AppShell
- * uses it to show the Church's screens a person may open.
+ * inactive), whether it leads a Ministry there, and whether they are an Instance administrator. The Church context
+ * resolves it on the server; the AppShell uses it to show the Church's screens a person may open.
  */
-export function churchRolesOf(link: { churchAdministrator: boolean } | null, actor: Subject): ChurchRole[] {
+export function churchRolesOf(link: { churchAdministrator: boolean; ministryLeader: boolean } | null, actor: Subject): ChurchRole[] {
     return [
         ...(link ? (["linked"] as const) : []),
         ...(link?.churchAdministrator ? (["churchAdministrator"] as const) : []),
+        ...(link?.ministryLeader ? (["ministryLeader"] as const) : []),
         ...(can(actor, "churches:manage") ? (["instanceAdministrator"] as const) : []),
     ];
 }

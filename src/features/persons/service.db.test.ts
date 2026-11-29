@@ -4,11 +4,12 @@ import { deleteAccount } from "@/features/account/service";
 import { listAuditLogsQuery } from "@/features/audit/schemas";
 import { listChurchAuditLogs } from "@/features/audit/service";
 import { type ChurchContext, openChurch, resolveChurchContext } from "@/features/churches/service";
-import { listMinistryLeadersQuery, listMinistryPeopleQuery } from "@/features/ministries/schemas";
+import { listMinistriesQuery, listMinistryLeadersQuery, listMinistryPeopleQuery } from "@/features/ministries/schemas";
 import {
     addMinistryPerson,
     createMinistry,
     deleteMinistry,
+    listMinistries,
     listMinistryLeaders,
     listMinistryPeople,
     nameMinistryLeader,
@@ -651,6 +652,150 @@ describe("getPerson", () => {
             hasLogin: true,
             churchAdministrator: false,
         });
+    });
+});
+
+// A Ministry leader's People: the whole Church by name and photo, contacts only of their Ministries' people.
+
+describe("a Ministry leader's People", () => {
+    /**
+     * A Church with its administrator Ana; Lia leads Sound (where Carla serves and Bruno co-leads) and Music is someone
+     * else's (Davi serves there); Eva serves nowhere.
+     */
+    async function churchWithLeader() {
+        const base = await churchWithAdministrator();
+        const sound = await createMinistry(base.context, { name: "Sound", description: null, icon: "audio-lines", color: "slate" });
+        const music = await createMinistry(base.context, { name: "Music", description: null, icon: "music", color: "violet" });
+        const lia = await regularLogin({ name: "Lia Leader", email: "lia@example.com" });
+        await linkLogin(lia.login, base.church);
+        await nameMinistryLeader(base.context, sound.id, { personId: lia.login.personId });
+        const bruno = await regularLogin({ name: "Bruno Lima", email: "bruno@example.com" });
+        await linkLogin(bruno.login, base.church);
+        await nameMinistryLeader(base.context, sound.id, { personId: bruno.login.personId });
+        const carla = await personWithoutLogin(base.church, { name: "Carla Dias", phone: "+5511987654321", notes: "Private" });
+        await addMinistryPerson(base.context, sound.id, { personId: carla.person.id });
+        const davi = await personWithoutLogin(base.church, { name: "Davi Music", email: "davi@example.com", churchOffice: "Deacon" });
+        await addMinistryPerson(base.context, music.id, { personId: davi.person.id });
+        const eva = await personWithoutLogin(base.church, {
+            name: "Eva Guest",
+            phone: "+5511911112222",
+            guest: true,
+            guestFrom: "IASD Sul",
+        });
+        const leaderContext = await resolveChurchContext(lia.actor, { id: base.church.id });
+        return { ...base, sound, music, lia, bruno, carla, davi, eva, leaderContext };
+    }
+
+    it("makes leading a Ministry not deleted a Church role that sees and registers people, never manages them", async () => {
+        const { context, sound, lia, leaderContext } = await churchWithLeader();
+        expect(leaderContext.churchRoles).toContain("ministryLeader");
+        expect(can(leaderContext, "church:people")).toBe(true);
+        expect(can(leaderContext, "church:register-people")).toBe(true);
+        expect(can(leaderContext, "church:manage-people")).toBe(false);
+        expect(can(leaderContext, "church:people-details")).toBe(false);
+
+        // Leading one Ministry says nothing about the others
+        const music = (await listMinistries(leaderContext, listMinistriesQuery.parse({}))).data.find(({ name }) => name === "Music");
+        expect(music).toMatchObject({ leading: false, canManagePeople: false, canManageLeaders: false });
+
+        await deleteMinistry(context, sound.id);
+        const after = await resolveChurchContext(lia.actor, { id: context.church.id });
+        expect(after.churchRoles).not.toContain("ministryLeader");
+        await expect(listPersons(after, listPersonsQuery.parse({}))).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+    });
+
+    it("sees the whole Church by name and photo with church office and Guest, and contacts only of their Ministries' people and themselves", async () => {
+        const { leaderContext, lia, bruno, carla, davi, eva } = await churchWithLeader();
+
+        const { data } = await listPersons(leaderContext, listPersonsQuery.parse({}));
+        expect(data.map(({ name }) => name)).toEqual(["Ana Admin", "Bruno Lima", "Carla Dias", "Davi Music", "Eva Guest", "Lia Leader"]);
+        const byName = new Map(data.map((person) => [person.name, person]));
+        // Never birth date, login state, administrator role, last used, Invitation or notes: omitted, not null
+        for (const person of data)
+            for (const field of ["birthDate", "hasLogin", "churchAdministrator", "lastUsedAt", "invitation", "notes"])
+                expect(person, `${person.name}.${field}`).not.toHaveProperty(field);
+        // Their Ministry's people (serving or co-leading) and themselves: with contacts
+        expect(byName.get("Carla Dias")).toMatchObject({ phone: "+5511987654321", email: null, language: null });
+        expect(byName.get("Bruno Lima")).toMatchObject({ email: "bruno@example.com" });
+        expect(byName.get("Lia Leader")).toMatchObject({ email: "lia@example.com" });
+        // The rest: name, photo, church office, Guest and Ministries, no contacts
+        expect(byName.get("Davi Music")).toEqual({
+            id: davi.person.id,
+            name: "Davi Music",
+            photo: null,
+            churchOffice: "Deacon",
+            guest: false,
+            guestFrom: null,
+            active: true,
+            ministries: [expect.objectContaining({ name: "Music", serving: true })],
+            createdAt: expect.any(Date),
+            updatedAt: expect.any(Date),
+        });
+        expect(byName.get("Eva Guest")).toMatchObject({ guest: true, guestFrom: "IASD Sul" });
+        expect(byName.get("Eva Guest")).not.toHaveProperty("phone");
+        // A Person's read is the same view
+        expect(await getPerson(leaderContext, eva.person.id)).toEqual(byName.get("Eva Guest"));
+        expect(await getPerson(leaderContext, carla.person.id)).toEqual(byName.get("Carla Dias"));
+        expect(await getPerson(leaderContext, lia.login.personId)).toEqual(byName.get("Lia Leader"));
+        expect(await getPerson(leaderContext, bruno.login.personId)).toEqual(byName.get("Bruno Lima"));
+    });
+
+    it("sees inactive people only from the Ministries they lead, and only the filters they may use", async () => {
+        const { context, leaderContext, carla, davi } = await churchWithLeader();
+        await updatePerson(context, carla.person.id, { active: false });
+        await updatePerson(context, davi.person.id, { active: false });
+
+        const names = async (filter: string) =>
+            (await listPersons(leaderContext, listPersonsQuery.parse({ filter }))).data.map(({ name }) => name);
+        expect(await names("inactive")).toEqual(["Carla Dias"]);
+        expect(await getPerson(leaderContext, carla.person.id)).toMatchObject({ active: false, phone: "+5511987654321" });
+        await expect(getPerson(leaderContext, davi.person.id)).rejects.toMatchObject({ status: 404, code: "PERSON_NOT_FOUND" });
+        // No "Login invitation" filter: they don't read Invitations
+        expect(await countPersons(leaderContext, personCountsQuery.parse({}))).toEqual({
+            active: 4,
+            guests: 1,
+            "no-ministry": 2,
+            inactive: 1,
+        });
+        await expect(names("invitation")).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+    });
+
+    it("registers a newcomer into at least one of the Ministries they lead, never others, and edits nothing", async () => {
+        const { leaderContext, sound, music } = await churchWithLeader();
+
+        await failure(register(leaderContext), 400, "MINISTRY_REQUIRED");
+        await failure(register(leaderContext, { ministryIds: [music.id] }), 403, "FORBIDDEN");
+        await failure(register(leaderContext, { ministryIds: [sound.id, music.id] }), 403, "FORBIDDEN");
+        await failure(register(leaderContext, { ministryIds: [sound.id], churchOffice: "Elder" }), 403, "FORBIDDEN");
+        await failure(register(leaderContext, { ministryIds: [sound.id], notes: "Private" }), 403, "FORBIDDEN");
+        await failure(register(leaderContext, { ministryIds: [sound.id], email: "new@example.com", invite: true }), 403, "FORBIDDEN");
+
+        const newcomer = await register(leaderContext, {
+            name: "Nina New",
+            ministryIds: [sound.id],
+            birthDate: "2000-01-31",
+            guest: true,
+            guestFrom: "IASD Norte",
+        });
+        // In their Ministry: its contacts stay theirs to see, its birth date not
+        expect(newcomer).toMatchObject({ name: "Nina New", phone: "+5511988887777", guest: true, guestFrom: "IASD Norte" });
+        expect(newcomer).not.toHaveProperty("birthDate");
+        expect(newcomer.ministries).toEqual([expect.objectContaining({ id: sound.id, serving: true })]);
+
+        await failure(updatePerson(leaderContext, newcomer.id, { name: "Nina" }), 403, "FORBIDDEN");
+        await failure(updatePerson(leaderContext, newcomer.id, { active: false }), 403, "FORBIDDEN");
+    });
+
+    it("gives a leader's API key exactly what the leader sees", async () => {
+        const { church, lia, leaderContext } = await churchWithLeader();
+        const keyContext = await resolveChurchContext(apiKeyActorFor(lia.login, ["read"]), { id: church.id });
+
+        expect(await listPersons(keyContext, listPersonsQuery.parse({}))).toEqual(
+            await listPersons(leaderContext, listPersonsQuery.parse({})),
+        );
+        expect(await countPersons(keyContext, personCountsQuery.parse({}))).toEqual(
+            await countPersons(leaderContext, personCountsQuery.parse({})),
+        );
     });
 });
 

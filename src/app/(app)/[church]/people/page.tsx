@@ -43,7 +43,8 @@ async function openPerson(context: ChurchContext, personId: string | undefined):
 }
 
 /**
- * The Church's people, with or without a login, in one table: its administrators register them; the Instance
+ * The Church's people, with or without a login, in one table: its administrators register them; its Ministry leaders
+ * see everyone by name and the contacts of their Ministries' people, and register newcomers into them; the Instance
  * administrator reads them. Filters, search and the open Person (`?person=&tab=`) live in the URL, mirroring the
  * query of `GET /api/v1/churches/{id}/persons`.
  */
@@ -67,15 +68,20 @@ export default async function PeoplePage({ params, searchParams }: PeoplePagePro
     const manageableMinistries = ministryPage.data
         .filter(({ canManagePeople }) => canManagePeople)
         .map(({ id, name, color }) => ({ id, name, color }));
+    // Registering from the list filtered by one of them starts in that Ministry
+    const openedFrom = manageableMinistries.find(({ id }) => id === query.ministryId);
 
     const { church } = context;
+    // Everyone's contacts and standing (administrators, the Instance administrator); a Ministry leader sees fewer
+    const seesDetails = can(context, "church:people-details");
     const path = `/${church.slug}/people`;
     const listParams = new URLSearchParams({
         ...(query.search && { search: query.search }),
         ...(query.ministryId && { ministryId: query.ministryId }),
         ...(query.sort !== "name:asc" && { sort: query.sort }),
     });
-    const chips = PERSON_FILTERS.map((filter) => ({
+    // Only the filters the viewer may use: the counts leave out the others ("Login invitation" for a Ministry leader)
+    const chips = PERSON_FILTERS.filter((filter) => counts[filter] !== undefined).map((filter) => ({
         key: filter,
         label: t(`filter.${filter}`),
         count: counts[filter],
@@ -87,15 +93,18 @@ export default async function PeoplePage({ params, searchParams }: PeoplePagePro
             <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="flex flex-col gap-1">
                     <h1 className="type-title">{t("title")}</h1>
-                    <p className="max-w-prose text-muted-foreground">{t("description", { name: church.name })}</p>
+                    <p className="max-w-prose text-muted-foreground">
+                        {t(seesDetails ? "description" : "descriptionLeader", { name: church.name })}
+                    </p>
                 </div>
                 {can(context, "church:register-people") && (
                     <RegisterPersonDialog
                         churchId={church.id}
                         country={church.country}
                         canWriteNotes={can(context, "church:people-notes")}
-                        canInvite={can(context, "church:manage-people")}
+                        canManage={can(context, "church:manage-people")}
                         ministries={manageableMinistries}
+                        defaultMinistryIds={openedFrom ? [openedFrom.id] : []}
                     />
                 )}
             </div>

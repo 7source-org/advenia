@@ -34,13 +34,17 @@ const common = { 401: error("Missing or invalid credentials"), 429: error("Rate 
 const notFound = (what: string) =>
     error(`CHURCH_NOT_FOUND: the Church is out of the caller's reach (no active Link in it, unless an Instance administrator); ${what}`);
 const readers =
-    "Not one of the Church's administrators nor an Instance administrator (`church:people`), or an API key without the read scope";
+    "Not one of the Church's administrators, a leader of one of its Ministries nor an Instance administrator (`church:people`), or an API key without the read scope";
 
 const DOCS = `A Person is someone the Church knows, with or without a login; their Link holds what the Church keeps about them
 (church office, notes, the Guest mark, whether they are active). People are referred to by \`personId\` everywhere.
 
-- The Church's administrators read every field; an Instance administrator every field but \`notes\`. Fields a reader may
-  not read are **omitted**, never sent as null. An API key sees exactly what its owner sees.
+- The Church's administrators read every field; an Instance administrator every field but \`notes\`. A leader of one of
+  its Ministries reads everyone's id, name, photo, church office, Guest mark and "where from", \`active\` and
+  Ministries; \`phone\`, \`email\` and \`language\` only of the people serving in or leading the Ministries they lead,
+  and their own; inactive people only from those Ministries; never \`birthDate\`, \`hasLogin\`,
+  \`churchAdministrator\`, \`lastUsedAt\`, \`invitation\` or \`notes\`. Fields a reader may not read are **omitted**,
+  never sent as null. An API key sees exactly what its owner sees.
 - A login's Person shows the login's own name, e-mail, photo and language; phone and birth date are always the Person's.
 - \`phone\` is E.164; \`language\` null means the Church's default language (and follows it).
 - \`photo\` is the URL of \`GET /persons/{personId}/photo\` (the login's avatar or the Person's own photo), carrying a
@@ -64,7 +68,7 @@ registry.registerPath({
 \`filter\`: \`active\` (default), \`guests\` (active Guests), \`invitation\` (active people with an Invitation to a
 login, in any state), \`no-ministry\` (active people who neither serve in nor lead a Ministry) or \`inactive\`.
 \`ministryId\` narrows it to who serves in or leads that Ministry. \`search\` matches the name only, never the
-e-mail or the phone.`,
+e-mail or the phone. A Ministry leader may not use \`invitation\` (403).`,
     security: authenticated,
     request: { params: churchParam, query: listPersonsQuery },
     responses: {
@@ -81,7 +85,8 @@ registry.registerPath({
     path: `${base}/counts`,
     tags: ["People"],
     summary: "How many people each filter shows",
-    description: "The count per `filter` of `GET /persons` for the same `search` and `ministryId`: the People screen's filter chips.",
+    description:
+        "The count per `filter` of `GET /persons` for the same `search` and `ministryId`: the People screen's filter chips. Only the filters the caller may use: no `invitation` for a Ministry leader.",
     security: authenticated,
     request: { params: churchParam, query: personCountsQuery },
     responses: {
@@ -98,7 +103,8 @@ registry.registerPath({
     path: base,
     tags: ["People"],
     summary: "Register a Person in the Church",
-    description: `Registers a Person without a login (the Church's administrators only): a \`name\` and at least a \`phone\` or an
+    description: `Registers a Person without a login (the Church's administrators, and its Ministry leaders into at least one
+of the Ministries they lead, without \`churchOffice\`, \`notes\` or \`invite\`): a \`name\` and at least a \`phone\` or an
 \`email\`. The phone may be national (read as one of the Church's country) or international, and is stored in E.164; the
 e-mail is lower-cased. \`guestFrom\` is kept only with \`guest\`. An e-mail with a login in another Church is registered
 as any new e-mail: logins are joined only through an invitation. \`invite: true\` also sends the Person an Invitation to
@@ -112,11 +118,11 @@ ${PHOTO}`,
     responses: {
         201: { ...json("Person registered", Person), headers: withEtag },
         400: error(
-            "Invalid data; CONTACT_REQUIRED: neither phone nor e-mail; PHONE_INVALID; BIRTH_DATE_INVALID: in the future or more than 120 years ago; UPLOAD_NOT_CLAIMABLE: `photoUploadId` is not an unused upload of the caller's; UNSUPPORTED_FILE_TYPE; FILE_TOO_LARGE",
+            "Invalid data; CONTACT_REQUIRED: neither phone nor e-mail; MINISTRY_REQUIRED: a Ministry leader sent no `ministryIds`; PHONE_INVALID; BIRTH_DATE_INVALID: in the future or more than 120 years ago; UPLOAD_NOT_CLAIMABLE: `photoUploadId` is not an unused upload of the caller's; UNSUPPORTED_FILE_TYPE; FILE_TOO_LARGE",
         ),
         ...common,
         403: error(
-            "Not one of the Church's administrators (`church:register-people`; `church:manage-people` for `invite`), or an API key without the write scope",
+            "Not one of the Church's administrators nor a Ministry leader (`church:register-people`); a leader sending a Ministry they don't lead, `churchOffice`, `notes` or `invite` (`church:manage-people`); or an API key without the write scope",
         ),
         404: notFound("nothing was registered; MINISTRY_NOT_FOUND: one of `ministryIds` isn't a Ministry of the Church"),
         409: error(`EMAIL_REQUIRED: \`invite\` without an \`email\`. EMAIL_TAKEN: another Person of the Church (inactive ones included) has this e-mail; \`details\` gives their

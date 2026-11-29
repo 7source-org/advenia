@@ -274,6 +274,109 @@ test.describe("People (UI)", () => {
     });
 });
 
+/**
+ * A Church whose member leads Sound <id>, where Carla serves; Davi, a deacon, serves in Music <id>, which they don't
+ * lead.
+ */
+async function churchWithLeader(request: APIRequestContext, browser: Browser, baseURL: string) {
+    const { church, administrator, member: leader } = await churchWithMember(request, browser, baseURL);
+    const api = administrator.context.request;
+    const id = unique();
+    const ministries = `/api/v1/churches/${church.id}/ministries`;
+    const sound = await (await api.post(ministries, { data: { name: `Sound ${id}` } })).json();
+    const music = await (await api.post(ministries, { data: { name: `Music ${id}` } })).json();
+    expect((await api.post(`${ministries}/${sound.id}/leaders`, { data: { personId: leader.user.personId } })).status()).toBe(201);
+    const persons = `/api/v1/churches/${church.id}/persons`;
+    const carla = await (await api.post(persons, { data: { name: `Carla ${id}`, phone: "0712 345 001", ministryIds: [sound.id] } })).json();
+    const davi = await (
+        await api.post(persons, { data: { name: `Davi ${id}`, phone: "0712 345 002", churchOffice: "Deacon", ministryIds: [music.id] } })
+    ).json();
+    return { church, administrator, leader, id, sound, music, carla, davi };
+}
+
+test.describe("People of a Ministry leader", () => {
+    test("a leader sees the whole Church, contacts only of their Ministry, and registers a newcomer into it", async ({
+        request,
+        browser,
+        baseURL,
+    }) => {
+        const { church, administrator, leader, id } = await churchWithLeader(request, browser, baseURL!);
+        const page = await leader.context.newPage();
+
+        await page.goto(`/${church.slug}`);
+        await page.getByRole("link", { name: "People", exact: true }).click();
+        await expect(page).toHaveURL(`/${church.slug}/people`);
+        await expect(page.getByRole("row", { name: new RegExp(`Carla ${id}`) })).toContainText("0712 345001");
+        const davi = page.getByRole("row", { name: new RegExp(`Davi ${id}`) });
+        await expect(davi).toContainText("Deacon");
+        await expect(davi).not.toContainText("345002");
+        // No administrator badges, no "Login invitation" filter
+        await expect(page.getByRole("row", { name: new RegExp(administrator.user.name) })).not.toContainText("Church administrator");
+        const filters = page.getByRole("navigation", { name: "Filter people" });
+        await expect(filters.getByRole("link", { name: /^Active/ })).toBeVisible();
+        await expect(filters.getByRole("link", { name: /^Login invitation/ })).toHaveCount(0);
+
+        // Davi's dialog: "—" and why, no Edit, no Privacy nor Access
+        await page.getByRole("link", { name: `Davi ${id}` }).click();
+        const person = page.getByRole("dialog", { name: `Davi ${id}` });
+        await expect(person.getByText("You see the contacts of the people in the Ministries you lead only.")).toBeVisible();
+        await expect(person.getByRole("button", { name: "Edit" })).toHaveCount(0);
+        await expect(person.getByRole("tab")).toHaveText(["Data", "Ministries"]);
+        await person.getByRole("button", { name: "Close" }).click();
+
+        // Registering: their single Ministry checked, no church office, notes nor invitation
+        await page.getByRole("button", { name: "Register person" }).click();
+        const dialog = page.getByRole("dialog", { name: "Register person" });
+        await expect(dialog.getByRole("checkbox", { name: `Sound ${id}` })).toBeChecked();
+        await expect(dialog.getByLabel("Church office (optional)")).toHaveCount(0);
+        await expect(dialog.getByLabel("Notes (optional)")).toHaveCount(0);
+        await expect(dialog.getByText("Invite to Advenia")).toHaveCount(0);
+        await dialog.getByRole("checkbox", { name: `Sound ${id}` }).click();
+        await dialog.getByLabel("Full name").fill(`Nina ${id}`);
+        await dialog.getByLabel("Phone (WhatsApp)").fill("0712 345 003");
+        await dialog.getByRole("button", { name: "Register", exact: true }).click();
+        await expect(dialog.getByText("Choose at least one of the Ministries you lead")).toBeVisible();
+        await dialog.getByRole("checkbox", { name: `Sound ${id}` }).click();
+        await dialog.getByRole("button", { name: "Register", exact: true }).click();
+        const nina = page.getByRole("dialog", { name: `Nina ${id}` });
+        await expect(nina).toContainText("0712 345003");
+        await expect(nina.getByRole("button", { name: "Edit" })).toHaveCount(0);
+        await nina.getByRole("tab", { name: "Ministries" }).click();
+        await expect(nina).toContainText(`Sound ${id}`);
+        await Promise.all([administrator.context.close(), leader.context.close()]);
+    });
+
+    test("through the API a leader reads what the screen shows and registers only into their Ministries", async ({
+        request,
+        browser,
+        baseURL,
+    }) => {
+        const { church, administrator, leader, sound, music, carla, davi } = await churchWithLeader(request, browser, baseURL!);
+        const api = leader.context.request;
+        const base = `/api/v1/churches/${church.id}/persons`;
+
+        const list = (await (await api.get(base)).json()).data as Record<string, unknown>[];
+        expect(list.find(({ id }) => id === carla.id)).toMatchObject({ phone: "+254712345001", email: null });
+        const other = list.find(({ id }) => id === davi.id)!;
+        expect(other).toMatchObject({ name: davi.name, churchOffice: "Deacon" });
+        for (const field of ["phone", "email", "language", "birthDate", "hasLogin", "churchAdministrator", "invitation", "notes"])
+            expect(other).not.toHaveProperty(field);
+        expect(await (await api.get(`${base}/counts`)).json()).not.toHaveProperty("invitation");
+        expect((await api.get(`${base}?filter=invitation`)).status()).toBe(403);
+
+        const code = async (data: Record<string, unknown>) => (await (await api.post(base, { data })).json()).error?.code;
+        expect(await code({ name: "No Ministry", phone: "0712 345 004" })).toBe("MINISTRY_REQUIRED");
+        expect(await code({ name: "Not mine", phone: "0712 345 004", ministryIds: [music.id] })).toBe("FORBIDDEN");
+        expect(await code({ name: "Office", phone: "0712 345 004", ministryIds: [sound.id], churchOffice: "Elder" })).toBe("FORBIDDEN");
+        const created = await api.post(base, { data: { name: "Mine", phone: "0712 345 004", ministryIds: [sound.id] } });
+        expect(created.status()).toBe(201);
+        const mine = await created.json();
+        expect(mine).toMatchObject({ phone: "+254712345004", ministries: [{ id: sound.id, serving: true }] });
+        expect((await api.patch(`${base}/${mine.id}`, { data: { name: "Edited" } })).status()).toBe(403);
+        await Promise.all([administrator.context.close(), leader.context.close()]);
+    });
+});
+
 test.describe("People API", () => {
     test("registers, lists, counts and reads people with an API key", async ({ request, browser, baseURL, playwright }) => {
         const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);

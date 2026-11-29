@@ -153,7 +153,7 @@ export default async function MinistryPage(props: MinistryPageProps) {
                                 churchId={church.id}
                                 country={church.country}
                                 canWriteNotes={can(context, "church:people-notes")}
-                                canInvite={can(context, "church:manage-people")}
+                                canManage={can(context, "church:manage-people")}
                                 ministries={ministries}
                                 defaultMinistryIds={[ministry.id]}
                                 openAfterRegister={false}

@@ -60,6 +60,7 @@ const fieldOfCode: Record<string, keyof RegisterPersonFormValues> = {
     EMAIL_INVALID: "email",
     EMAIL_REQUIRED: "email",
     BIRTH_DATE_INVALID: "birthDate",
+    MINISTRY_REQUIRED: "ministryIds",
 };
 
 /** The form filled with a Person as the Church keeps them, for editing. */
@@ -90,7 +91,11 @@ type PersonFormDialogProps = {
 export type MinistryOption = { id: string; name: string; color: MinistryColor };
 
 type RegisterPersonDialogProps = PersonFormDialogProps & {
-    canInvite: boolean;
+    /**
+     * Whether the registrant manages the Church's people (its administrators): invites, gives the church office and
+     * may register someone in no Ministry. A Ministry leader registers into at least one of theirs, and nothing more
+     */
+    canManage: boolean;
     /** The Ministries the registrant may add people to, offered as checkboxes */
     ministries: MinistryOption[];
     /** Checked when the dialog opens (the Ministry it was opened from) */
@@ -116,7 +121,7 @@ function PersonFormDialog({
     churchId,
     country,
     canWriteNotes,
-    canInvite = false,
+    canManage = false,
     ministries = [],
     defaultMinistryIds = [],
     openAfterRegister = true,
@@ -135,6 +140,10 @@ function PersonFormDialog({
     const [photo, setPhoto] = useState<PhotoChoice>({ kind: "keep" });
     const [photoError, setPhotoError] = useState<string>();
     const editing = person !== undefined;
+    /** Editing is the administrators'; a Ministry leader's registration needs one of their Ministries */
+    const manages = editing || canManage;
+    // A leader of a single Ministry registers into it
+    const startingMinistryIds = !manages && ministries.length === 1 ? [ministries[0]!.id] : defaultMinistryIds;
     /** Of a login's Person only what the Church keeps is edited */
     const linkOnly = person?.hasLogin === true;
     const schema = useMemo(() => registerPersonFormSchema(tValidation), [tValidation]);
@@ -157,7 +166,7 @@ function PersonFormDialog({
         setOpen(next);
         // Opening an edit starts from the Person as the page last read them; a registration from its Ministries
         if (next && person) form.reset(valuesOf(person, country));
-        if (next && !person) form.reset({ ...empty, ministryIds: defaultMinistryIds });
+        if (next && !person) form.reset({ ...empty, ministryIds: startingMinistryIds });
         if (!next) {
             form.reset(empty);
             clearWarnings();
@@ -392,23 +401,25 @@ function PersonFormDialog({
                                 )}
                             />
                         )}
-                        <Controller
-                            name="churchOffice"
-                            control={form.control}
-                            render={({ field, fieldState }) => (
-                                <Field data-invalid={fieldState.invalid}>
-                                    <FieldLabel htmlFor="person-church-office">{t("churchOfficeField")}</FieldLabel>
-                                    <Input
-                                        {...field}
-                                        id="person-church-office"
-                                        autoComplete="off"
-                                        placeholder={t("churchOfficePlaceholder")}
-                                        aria-invalid={fieldState.invalid}
-                                    />
-                                    {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
-                                </Field>
-                            )}
-                        />
+                        {manages && (
+                            <Controller
+                                name="churchOffice"
+                                control={form.control}
+                                render={({ field, fieldState }) => (
+                                    <Field data-invalid={fieldState.invalid}>
+                                        <FieldLabel htmlFor="person-church-office">{t("churchOfficeField")}</FieldLabel>
+                                        <Input
+                                            {...field}
+                                            id="person-church-office"
+                                            autoComplete="off"
+                                            placeholder={t("churchOfficePlaceholder")}
+                                            aria-invalid={fieldState.invalid}
+                                        />
+                                        {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+                                    </Field>
+                                )}
+                            />
+                        )}
                         {canWriteNotes && (
                             <Controller
                                 name="notes"
@@ -432,9 +443,14 @@ function PersonFormDialog({
                             <Controller
                                 name="ministryIds"
                                 control={form.control}
-                                render={({ field }) => (
-                                    <fieldset className="flex flex-col gap-2">
-                                        <legend className="mb-2 text-sm font-medium">{t("ministriesField")}</legend>
+                                render={({ field, fieldState }) => (
+                                    <fieldset
+                                        className="flex flex-col gap-2"
+                                        aria-invalid={fieldState.invalid}
+                                        aria-describedby={manages ? undefined : "person-ministries-hint"}>
+                                        <legend className="mb-2 text-sm font-medium">
+                                            {t(manages ? "ministriesField" : "ministriesFieldRequired")}
+                                        </legend>
                                         <div className="flex flex-wrap gap-x-4 gap-y-2">
                                             {ministries.map((ministry) => {
                                                 const id = `person-ministry-${ministry.id}`;
@@ -459,11 +475,15 @@ function PersonFormDialog({
                                                 );
                                             })}
                                         </div>
+                                        {!manages && (
+                                            <FieldDescription id="person-ministries-hint">{t("ministriesFieldHint")}</FieldDescription>
+                                        )}
+                                        {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
                                     </fieldset>
                                 )}
                             />
                         )}
-                        {canInvite && !editing && (
+                        {canManage && !editing && (
                             <>
                                 <Controller
                                     name="invite"

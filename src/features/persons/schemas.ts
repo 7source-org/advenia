@@ -122,12 +122,16 @@ export const personCountsQuery = z.object({ search: personSearch, ministryId: li
 
 export type PersonCountsQuery = z.infer<typeof personCountsQuery>;
 
-/** How many people each filter of the list shows for a search. */
-export const personCountsSchema = z.object(
-    Object.fromEntries(PERSON_FILTERS.map((filter) => [filter, z.number().int()])) as {
-        [F in PersonFilter]: z.ZodNumber;
-    },
-);
+/**
+ * How many people each filter of the list shows for a search: only the filters the reader may use (no `invitation` for
+ * a Ministry leader).
+ */
+export const personCountsSchema = z.object({
+    ...(Object.fromEntries(PERSON_FILTERS.map((filter) => [filter, z.number().int()])) as {
+        [F in Exclude<PersonFilter, "invitation">]: z.ZodNumber;
+    }),
+    invitation: z.number().int().optional(),
+});
 
 export type PersonCounts = z.infer<typeof personCountsSchema>;
 

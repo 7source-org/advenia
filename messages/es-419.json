@@ -108,7 +108,8 @@
             "PASSWORD_TOO_LONG": "La contraseña es demasiado larga",
             "INVITATION_SIGN_IN_REQUIRED": "Este correo ya tiene un acceso: inicia sesión con él para aceptar",
             "MINISTRY_PERSON_CANDIDATE_NOT_FOUND": "Esta persona no está activa en la iglesia, así que no puede servir en sus ministerios",
-            "MINISTRY_PERSON_NOT_FOUND": "Esta persona no sirve en este ministerio"
+            "MINISTRY_PERSON_NOT_FOUND": "Esta persona no sirve en este ministerio",
+            "MINISTRY_REQUIRED": "Elige al menos uno de los Ministerios que lideras"
         }
     },
     "SignIn": {
@@ -774,7 +775,11 @@
         "addedToMinistry": "{name} ahora sirve en {ministry}",
         "removedFromMinistry": "{name} ya no sirve en {ministry}",
         "inactiveNoMinistry": "Reactiva a esta persona para agregarla a un ministerio.",
-        "ministriesField": "Sirve en (opcional)"
+        "ministriesField": "Sirve en (opcional)",
+        "descriptionLeader": "Todos en {name} por su nombre, con los contactos de las personas de los Ministerios que lideras.",
+        "contactsHidden": "Solo ves los contactos de las personas de los Ministerios que lideras.",
+        "ministriesFieldRequired": "Sirve en",
+        "ministriesFieldHint": "Al menos uno de los Ministerios que lideras, para seguir alcanzándola."
     },
     "ChurchBanner": {
         "label": "Vista de solo lectura",
