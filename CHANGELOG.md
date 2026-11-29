@@ -22,6 +22,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   change in the meantime is reported, not overwritten. Also `PATCH /api/v1/churches/{id}/persons/{personId}` with
   If-Match, the audit entry `person.update` (field names only) and the `person.updated` webhook event.
 
+- Account deletion with Persons: deleting a login erases its Person, Links and serving and leader marks, is refused
+  with `409 LAST_CHURCH_ADMINISTRATOR` (naming the Churches) while the person is the last active administrator of a
+  Church, and sends the new `person.removed` webhook event (`{ personId, churchId }`) to each of its Churches. The
+  account export's Links gain church office, Guest mark and the Ministries served.
+
 ### Changed
 
 - Ministry leaders are keyed by Person in `/api/v1` and webhooks: `POST …/leaders` takes `{ personId }`, removal is

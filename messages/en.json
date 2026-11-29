@@ -529,7 +529,7 @@
                 "updated": "a person's data or what the Church keeps about them changed",
                 "deactivated": "a person was deactivated in the Church (losing their role and leaderships)",
                 "reactivated": "a person was reactivated in the Church",
-                "removed": "a person is gone from the Church with everything it kept about them, because their login was deleted (only personId and churchId are sent)"
+                "removed": "a person was removed from the Church, with everything the Church kept about them, because their login was deleted (only personId and churchId are sent)"
             },
             "ministry": {
                 "created": "a Ministry was created",

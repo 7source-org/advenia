@@ -99,6 +99,10 @@ export async function linkLogin(
     return db.link.create({ data: { personId: person.id, churchId: church.id, active, churchAdministrator } });
 }
 
+/** A Ministry of the Church, as `createMinistry` leaves it, for tests about the marks on it (not the Ministry rules). */
+export const ministryRow = (church: { id: string }, name: string) =>
+    db.ministry.create({ data: { churchId: church.id, name, nameKey: name.toLowerCase(), icon: "audio-lines", color: "blue" } });
+
 /** Deactivates a Link directly, for tests about something else (the rule itself is `updatePerson`'s). */
 export const deactivateLink = (link: { id: string }) => db.link.update({ where: { id: link.id }, data: { active: false } });
 

@@ -46,6 +46,7 @@ import {
     type InvitationDetails,
     INVITATION_DAYS,
     type LastChurchAdministratorDetails,
+    type PersonRemoved,
     type ListPersonsQuery,
     type MyPerson,
     type MyProfile,
@@ -89,31 +90,36 @@ export async function personIdOfLogin(userId: string, tx: Tx = db): Promise<stri
     return person.id;
 }
 
-/** A deleted login's Person, gone from one Church: the data of `person.removed` there. */
-export type RemovedPerson = { personId: string; churchId: string };
-
 /**
  * Erases a login's Person with its Links and their serving and leader marks, inside the transaction deleting the
  * login: no anonymisation (until Privacy brings removal). Refused with `409 LAST_CHURCH_ADMINISTRATOR`, naming the
- * Churches (not deleted), while the person is the last active administrator of any, checked under each Church's lock.
- * Returns what `announceRemovedPersons` tells each Church once the transaction commits.
+ * Churches (not deleted; deactivated ones count, as they may be reactivated), while the person is the last active
+ * administrator of any, checked under each Church's lock. Returns what `announceRemovedPersons` tells each Church once
+ * the transaction commits.
  */
-export async function deleteLoginPerson(userId: string, tx: Tx): Promise<RemovedPerson[]> {
-    const person = await tx.person.findUnique({ where: { userId }, select: { id: true, links: { select: { churchId: true } } } });
+export async function deleteLoginPerson(userId: string, tx: Tx): Promise<PersonRemoved[]> {
+    const person = await tx.person.findUnique({ where: { userId }, select: { id: true } });
     if (!person) return [];
-    // In id order, so two deletions sharing Churches never wait on each other
-    const churchIds = person.links.map(({ churchId }) => churchId).sort();
-    for (const churchId of churchIds) await lockChurch(tx, churchId);
+    // Every Church of the person at once, in id order, so two deletions sharing Churches never wait on each other
+    await tx.$executeRaw`SELECT 1 FROM "church" WHERE "id" IN (SELECT "churchId" FROM "link" WHERE "personId" = ${person.id}) ORDER BY "id" FOR UPDATE`;
 
     const links = await tx.link.findMany({
         where: { personId: person.id },
         select: { id: true, churchId: true, active: true, churchAdministrator: true, church: { select: { name: true, deletedAt: true } } },
         orderBy: [{ church: { name: "asc" } }, { churchId: "asc" }],
     });
-    const lastAdministratorOf: string[] = [];
-    for (const link of links.filter(({ active, churchAdministrator, church }) => active && churchAdministrator && !church.deletedAt)) {
-        if (!(await hasAnotherAdministrator(tx, link.id, link.churchId))) lastAdministratorOf.push(link.church.name);
-    }
+    const administered = links.filter(({ active, churchAdministrator, church }) => active && churchAdministrator && !church.deletedAt);
+    const others = await tx.link.groupBy({
+        by: ["churchId"],
+        where: {
+            churchId: { in: administered.map(({ churchId }) => churchId) },
+            personId: { not: person.id },
+            active: true,
+            churchAdministrator: true,
+        },
+    });
+    const covered = new Set(others.map(({ churchId }) => churchId));
+    const lastAdministratorOf = administered.filter(({ churchId }) => !covered.has(churchId)).map(({ church }) => church.name);
     if (lastAdministratorOf.length) {
         const details: LastChurchAdministratorDetails = { churches: lastAdministratorOf };
         throw new ApiError(409, "LAST_CHURCH_ADMINISTRATOR", "The person is the last active administrator of these Churches", details);
@@ -127,8 +133,11 @@ export async function deleteLoginPerson(userId: string, tx: Tx): Promise<Removed
     return links.map(({ churchId }) => ({ personId: person.id, churchId }));
 }
 
-/** `person.removed` in each Church a deleted login's Person left. Call it after the deletion commits. */
-export async function announceRemovedPersons(removed: RemovedPerson[]): Promise<void> {
+/**
+ * `person.removed` in each Church a deleted login's Person left. Call it after the deletion commits. A deactivated or
+ * deleted Church receives it like any other event: not at all.
+ */
+export async function announceRemovedPersons(removed: PersonRemoved[]): Promise<void> {
     for (const data of removed) await emitEvent({ churchId: data.churchId, type: "person.removed", data, personId: data.personId });
 }
 
@@ -1369,16 +1378,10 @@ export async function updatePerson(
     return getPerson(context, personId);
 }
 
-/** Whether the Church has an active administrator besides this Link. Run under the Church's lock. */
-async function hasAnotherAdministrator(tx: Tx, linkId: string, churchId: string): Promise<boolean> {
-    return (await tx.link.count({ where: { churchId, active: true, churchAdministrator: true, id: { not: linkId } } })) > 0;
-}
-
 /** The Church always keeps an active administrator, whoever asks. Run under the Church's lock. */
 async function assertAnotherAdministrator(tx: Tx, linkId: string, churchId: string) {
-    if (!(await hasAnotherAdministrator(tx, linkId, churchId))) {
-        throw ApiError.conflict("The Church's last active administrator can't be removed", "LAST_CHURCH_ADMINISTRATOR");
-    }
+    const others = await tx.link.count({ where: { churchId, active: true, churchAdministrator: true, id: { not: linkId } } });
+    if (others === 0) throw ApiError.conflict("The Church's last active administrator can't be removed", "LAST_CHURCH_ADMINISTRATOR");
 }
 
 // ── Naming oneself ───────────────────────────────────────────────────────────

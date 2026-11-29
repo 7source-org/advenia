@@ -529,7 +529,7 @@
                 "updated": "los datos de una persona o lo que la Iglesia guarda sobre ella cambiaron",
                 "deactivated": "una persona fue desactivada en la Iglesia (perdiendo su rol y liderazgos)",
                 "reactivated": "una persona fue reactivada en la Iglesia",
-                "removed": "una persona salió de la Iglesia con todo lo que guardaba sobre ella, porque su acceso fue eliminado (solo se envían personId y churchId)"
+                "removed": "una persona fue removida de la Iglesia, con todo lo que la Iglesia guardaba sobre ella, porque su acceso fue eliminado (solo se envían personId y churchId)"
             },
             "ministry": {
                 "created": "se creó un ministerio",

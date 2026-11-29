@@ -3,12 +3,8 @@ import { resolveChurchContext } from "@/features/churches/service";
 import { listWebhookDeliveriesQuery } from "@/features/webhooks/schemas";
 import { createWebhookEndpoint, listWebhookDeliveries } from "@/features/webhooks/service";
 import { db } from "@/lib/db";
-import { createChurchRow, linkLogin, regularLogin } from "@/test/db/factories";
+import { createChurchRow, linkLogin, ministryRow, regularLogin } from "@/test/db/factories";
 import { deleteAccount, exportAccountData } from "./service";
-
-/** A Ministry row of the Church, for tests about the marks on it. */
-const ministryRow = (church: { id: string }, name: string) =>
-    db.ministry.create({ data: { churchId: church.id, name, nameKey: name.toLowerCase(), icon: "audio-lines", color: "blue" } });
 
 describe("exportAccountData", () => {
     it("lists every Church the person belongs to, with their role and whether the Link is active", async () => {

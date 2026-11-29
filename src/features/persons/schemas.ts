@@ -382,6 +382,11 @@ export const emailChangeSchema = (t: ValidationT) => z.object({ email: email(t) 
 
 export type EmailChangeInput = z.infer<ReturnType<typeof emailChangeSchema>>;
 
+/** Data of `person.removed`: ids only, as the Person is gone (not found from then on). */
+export const personRemovedSchema = z.object({ personId: z.string(), churchId: z.string() });
+
+export type PersonRemoved = z.infer<typeof personRemovedSchema>;
+
 /** `details` of the `409 LAST_CHURCH_ADMINISTRATOR` refusing to delete a login: the Churches it alone administers. */
 export type LastChurchAdministratorDetails = { churches: string[] };
 
