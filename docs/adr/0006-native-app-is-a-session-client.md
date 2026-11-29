@@ -5,8 +5,8 @@ signs in as the person and holds a session like the browser's; API keys stay for
 the app never uses one. So "session only" in any decision means a person's session from any client, not the browser
 cookie, and every action a person takes on the web must also exist in `/api/v1` with a session: nothing lives only in a
 Server Action or a page. Because Advenia is self-hosted, the app is one generic store app: the person types their
-Instance's address, and a public `GET /api/v1/instance` tells the app the Instance's name, logo, Advenia and API
-versions and enabled sign-in methods.
+Instance's address, and a public `GET /api/v1/instance` tells the app the Instance's name, the logo, Advenia and API
+versions and enabled sign-in methods. The logo is always Advenia's: an Instance never replaces it.
 
 ## Consequences
 
