@@ -217,6 +217,9 @@ test.describe("People (UI)", () => {
             .click();
         person = page.getByRole("dialog", { name, exact: true });
         await person.getByRole("tab", { name: "Privacy" }).click();
+        // Since when, in the reader's language and zone (the browser's: English, UTC)
+        const today = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" }).format(new Date());
+        await expect(person.getByText(`Inactive since ${today}`)).toBeVisible();
         await person.getByRole("button", { name: "Reactivate" }).click();
         await expect(page.getByText(`${name} was reactivated`)).toBeVisible();
         await person.getByRole("tab", { name: "Access" }).click();
@@ -359,8 +362,11 @@ test.describe("People of a Ministry leader", () => {
         expect(list.find(({ id }) => id === carla.id)).toMatchObject({ phone: "+254712345001", email: null });
         const other = list.find(({ id }) => id === davi.id)!;
         expect(other).toMatchObject({ name: davi.name, churchOffice: "Deacon" });
-        for (const field of ["phone", "email", "language", "birthDate", "hasLogin", "churchAdministrator", "invitation", "notes"])
-            expect(other).not.toHaveProperty(field);
+        const hidden = ["phone", "email", "language", "birthDate", "hasLogin", "churchAdministrator", "invitation", "notes"];
+        for (const field of [...hidden, "deactivatedAt", "deactivationCause"]) expect(other).not.toHaveProperty(field);
+        // Not even of their own Ministry's people
+        for (const field of ["deactivatedAt", "deactivationCause"])
+            expect(list.find(({ id }) => id === carla.id)).not.toHaveProperty(field);
         expect(await (await api.get(`${base}/counts`)).json()).not.toHaveProperty("invitation");
         expect((await api.get(`${base}?filter=invitation`)).status()).toBe(403);
 
@@ -547,16 +553,17 @@ test.describe("People API", () => {
         expect((await withoutLogin.json()).error.code).toBe("PERSON_WITHOUT_LOGIN");
 
         // Deactivating drops the role and the login's access to the Church
-        expect(await (await api.patch(memberPerson, { data: { active: false } })).json()).toMatchObject({
-            active: false,
-            churchAdministrator: false,
-        });
+        const deactivated = await (await api.patch(memberPerson, { data: { active: false } })).json();
+        expect(deactivated).toMatchObject({ active: false, churchAdministrator: false, deactivationCause: "administrator" });
+        expect(Date.now() - Date.parse(deactivated.deactivatedAt)).toBeLessThan(60_000);
         expect((await member.context.request.get(base)).status()).toBe(404);
         const inactive = await (await api.get(`${base}?filter=inactive`)).json();
         expect(inactive.data.map((person: { id: string }) => person.id)).toEqual([member.user.personId]);
         expect(await (await api.patch(memberPerson, { data: { active: true } })).json()).toMatchObject({
             active: true,
             churchAdministrator: false,
+            deactivatedAt: null,
+            deactivationCause: null,
         });
 
         const { personId: ownId } = await (await api.get("/api/v1/me")).json();

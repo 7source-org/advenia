@@ -43,7 +43,7 @@ const DOCS = `A Person is someone the Church knows, with or without a login; the
   its Ministries reads everyone's id, name, photo, church office, Guest mark and "where from", \`active\` and
   Ministries; \`phone\`, \`email\` and \`language\` only of the people serving in or leading the Ministries they lead,
   and their own; inactive people only from those Ministries; never \`birthDate\`, \`hasLogin\`,
-  \`churchAdministrator\`, \`lastUsedAt\`, \`invitation\` or \`notes\`. Fields a reader may not read are **omitted**,
+  \`churchAdministrator\`, \`lastUsedAt\`, \`invitation\`, \`deactivatedAt\`, \`deactivationCause\` or \`notes\`. Fields a reader may not read are **omitted**,
   never sent as null. An API key sees exactly what its owner sees.
 - A login's Person shows the login's own name, e-mail, photo and language; phone and birth date are always the Person's.
 - \`phone\` is E.164; \`language\` null means the Church's default language (and follows it).
@@ -51,7 +51,10 @@ const DOCS = `A Person is someone the Church knows, with or without a login; the
   version that changes with the photo; for a login whose picture came from a social sign-in, that picture's own URL;
   null when there is none.
 - \`invitation\` is the Person's Invitation to a login (\`PersonInvitation\`): \`pending\`, \`expired\` or \`declined\`,
-  with when it was sent and when it expires; null when there is none (always, for a Person with a login).`;
+  with when it was sent and when it expires; null when there is none (always, for a Person with a login).
+- \`deactivatedAt\` and \`deactivationCause\` say when and why an inactive Person was deactivated in this Church:
+  \`administrator\` (one of its administrators), \`consentRefused\` or \`consentRevoked\` (the person, or their Guardian,
+  refused or revoked consent). Both null while active: reactivating clears them, and a later deactivation starts over.`;
 
 const PHOTO = `**Photo**: upload the image first (\`POST /api/v1/uploads\`, crop it before: it is stored as sent) and send its id in
 \`photoUploadId\`. PNG, JPEG or WebP up to 2 MB, judged by the content; the upload is used up.`;
@@ -163,7 +166,8 @@ registry.registerPath({
 - Turning \`guest\` off clears \`guestFrom\`. An edit that changes nothing changes no version and sends no event.
 - \`active: false\` **deactivates** the Person in this Church (reversible), in one go: their Church administrator role
   and every Ministry leadership end (\`ministry.leader_removed\` for each); the Ministries they serve in and the rest
-  are kept. A login loses access to this Church only. \`active: true\` reactivates them with no role nor leadership.
+  are kept. A login loses access to this Church only. It records \`deactivatedAt\` and \`deactivationCause:
+  administrator\`. \`active: true\` reactivates them with no role nor leadership, clearing both.
 - \`churchAdministrator\` makes a Person with a login one of the Church's administrators, or removes the role (the
   Church administrators, and the Instance administrator). The Church always keeps an active administrator.
 - **Naming oneself**: the Instance administrator sends \`{ "churchAdministrator": true }\` alone on their own Person

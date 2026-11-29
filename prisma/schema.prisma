@@ -168,6 +168,11 @@ model Link {
   church              Church           @relation(fields: [churchId], references: [id], onDelete: Cascade)
   /// false = deactivated in this Church: the person loses access to it only, and holds no role there
   active              Boolean          @default(true)
+  /// When the Link was last deactivated; null while active (reactivating clears it). A database check keeps it and
+  /// its cause both set or both null
+  deactivatedAt       DateTime?
+  /// Why: administrator | consentRefused | consentRevoked (DEACTIVATION_CAUSES); null while active
+  deactivationCause   String?
   churchAdministrator Boolean          @default(false)
   /// Free text (elder, deaconess, treasurer...) that grants nothing; max 100
   churchOffice        String?

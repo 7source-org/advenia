@@ -231,6 +231,8 @@ describe("registerPerson", () => {
             hasLogin: false,
             churchAdministrator: false,
             lastUsedAt: null,
+            deactivatedAt: null,
+            deactivationCause: null,
             invitation: null,
             notes: null,
             ministries: [],
@@ -1067,6 +1069,67 @@ describe("deactivating and reactivating", () => {
         expect(reactivated).toMatchObject({ active: true, churchAdministrator: false });
         const { data: leaders } = await listMinistryLeaders(context, sound.id, listMinistryLeadersQuery.parse({}));
         expect(leaders).toEqual([]);
+    });
+
+    it("records when and why a deactivation happened; reactivating clears both and a later deactivation starts over", async () => {
+        const { context } = await churchWithAdministrator();
+        const davi = await register(context);
+        expect(await getPerson(context, davi.id)).toMatchObject({ deactivatedAt: null, deactivationCause: null });
+
+        const before = Date.now();
+        const first = await updatePerson(context, davi.id, { active: false });
+        expect(first).toMatchObject({ active: false, deactivationCause: "administrator" });
+        expect(first.deactivatedAt!.getTime()).toBeGreaterThanOrEqual(before - 1000);
+
+        // An edit of something else keeps the date
+        expect((await updatePerson(context, davi.id, { churchOffice: "Elder" })).deactivatedAt).toEqual(first.deactivatedAt);
+
+        expect(await updatePerson(context, davi.id, { active: true })).toMatchObject({ deactivatedAt: null, deactivationCause: null });
+        const again = await updatePerson(context, davi.id, { active: false });
+        expect(again).toMatchObject({ deactivationCause: "administrator" });
+        expect(again.deactivatedAt!.getTime()).toBeGreaterThan(first.deactivatedAt!.getTime());
+    });
+
+    it("shows the deactivation date and cause to the Church's administrators, the Instance administrator and webhooks only", async () => {
+        const { church, context } = await churchWithAdministrator();
+        const endpoint = await createWebhookEndpoint(context, {
+            url: "https://hooks.example.com/advenia",
+            description: null,
+            events: ["person.deactivated"],
+        });
+        const sound = await createMinistry(context, { name: "Sound", description: null, icon: "audio-lines", color: "blue" });
+        const lia = await regularLogin({ name: "Lia Leader" });
+        await linkLogin(lia.login, church);
+        await nameMinistryLeader(context, sound.id, { personId: lia.login.personId });
+        const davi = await register(context, { ministryIds: [sound.id] });
+        const deactivated = await updatePerson(context, davi.id, { active: false });
+
+        const instance = await resolveChurchContext((await instanceAdministrator()).actor, { id: church.id });
+        expect(await getPerson(instance, davi.id)).toMatchObject({
+            deactivatedAt: deactivated.deactivatedAt,
+            deactivationCause: "administrator",
+        });
+        // A leader reaches them from their Ministry, without when or why
+        const leader = await getPerson(await resolveChurchContext(lia.actor, { id: church.id }), davi.id);
+        expect(leader).toMatchObject({ active: false });
+        expect(leader).not.toHaveProperty("deactivatedAt");
+        expect(leader).not.toHaveProperty("deactivationCause");
+
+        const { data: deliveries } = await listWebhookDeliveries(context, endpoint.id, listWebhookDeliveriesQuery.parse({}));
+        expect(deliveries[0]!.payload).toMatchObject({
+            data: { id: davi.id, deactivatedAt: deactivated.deactivatedAt!.toISOString(), deactivationCause: "administrator" },
+        });
+    });
+
+    it("records the date and cause in the database consistently: both or neither, and a known cause", async () => {
+        const { church } = await churchWithAdministrator();
+        const { link } = await personWithoutLogin(church);
+
+        await expect(db.link.update({ where: { id: link.id }, data: { deactivatedAt: new Date() } })).rejects.toThrow();
+        await expect(db.link.update({ where: { id: link.id }, data: { deactivationCause: "administrator" } })).rejects.toThrow();
+        await expect(
+            db.link.update({ where: { id: link.id }, data: { active: false, deactivatedAt: new Date(), deactivationCause: "bored" } }),
+        ).rejects.toThrow();
     });
 
     it("refuses deactivating the Church's last active administrator", async () => {

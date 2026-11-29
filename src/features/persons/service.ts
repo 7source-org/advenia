@@ -38,6 +38,8 @@ import { emitEvent } from "@/lib/webhooks";
 import type { WebhookEventType } from "@/lib/webhooks/events";
 import {
     type AcceptInvitationInput,
+    DEACTIVATION_CAUSES,
+    type DeactivationCause,
     type EffectiveIdentity,
     type EmailChangeInput,
     type EmailChangeTakenDetails,
@@ -306,6 +308,8 @@ const linkSelect = {
     personId: true,
     churchId: true,
     active: true,
+    deactivatedAt: true,
+    deactivationCause: true,
     churchAdministrator: true,
     lastUsedAt: true,
     churchOffice: true,
@@ -394,6 +398,9 @@ const toPerson = (link: LinkRow, identity: EffectiveIdentity, invitation: Invita
         hasLogin: identity.userId !== null,
         churchAdministrator: link.churchAdministrator,
         lastUsedAt: link.lastUsedAt,
+        deactivatedAt: link.deactivatedAt,
+        // The database checks the cause is a known one: anything else is a bug, not data to pass on
+        deactivationCause: link.deactivationCause === null ? null : z.enum(DEACTIVATION_CAUSES).parse(link.deactivationCause),
         invitation: invitation ? toInvitation(invitation) : null,
     }),
     ...(visibility.notes && { notes: link.notes }),
@@ -1336,7 +1343,13 @@ export async function updatePerson(
             if (Object.keys(link).length || activeChanged || roleChanged) {
                 await tx.link.update({
                     where: { id: current.id },
-                    data: { ...link, active: nextActive, churchAdministrator: nextAdministrator },
+                    data: {
+                        ...link,
+                        active: nextActive,
+                        churchAdministrator: nextAdministrator,
+                        // Each deactivation records when and why; reactivating clears both
+                        ...(activeChanged && (nextActive ? reactivated : deactivatedBy("administrator"))),
+                    },
                     select: { id: true },
                 });
             }
@@ -1378,6 +1391,12 @@ export async function updatePerson(
     return getPerson(context, personId);
 }
 
+/** What a Link records when it is deactivated: when and why. */
+export const deactivatedBy = (cause: DeactivationCause) => ({ deactivatedAt: new Date(), deactivationCause: cause });
+
+/** Reactivating a Link clears when and why it was deactivated: a later deactivation starts over. */
+export const reactivated = { deactivatedAt: null, deactivationCause: null } as const;
+
 /** The Church always keeps an active administrator, whoever asks. Run under the Church's lock. */
 async function assertAnotherAdministrator(tx: Tx, linkId: string, churchId: string) {
     const others = await tx.link.count({ where: { churchId, active: true, churchAdministrator: true, id: { not: linkId } } });
@@ -1409,7 +1428,7 @@ async function nameMyselfAdministrator(context: ChurchContext, personId: string,
         await tx.link.upsert({
             where,
             create: { personId, churchId: church.id, churchAdministrator: true },
-            update: { active: true, churchAdministrator: true },
+            update: { active: true, churchAdministrator: true, ...reactivated },
         });
         await audit(
             { action: "church.administrator-self-name", userId: actor.userId, entity: "person", entityId: personId, churchId: church.id },

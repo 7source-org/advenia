@@ -31,9 +31,10 @@ function useStanding({ churchId, person }: StandingProps) {
     return { pending, run, startTransition };
 }
 
-/** The Privacy tab, in this slice: deactivate or reactivate the Person, told it is reversible. */
+/** The Privacy tab, in this slice: deactivate or reactivate the Person, told it is reversible, and since when inactive. */
 export function PrivacyTab(props: StandingProps) {
     const t = useTranslations("People");
+    const format = useFormatter();
     const { person } = props;
     const { pending, run, startTransition } = useStanding(props);
     const [confirming, setConfirming] = useState(false);
@@ -59,6 +60,9 @@ export function PrivacyTab(props: StandingProps) {
                 </>
             ) : (
                 <>
+                    {person.deactivatedAt && (
+                        <p>{t("inactiveSince", { date: format.dateTime(new Date(person.deactivatedAt), { dateStyle: "long" }) })}</p>
+                    )}
                     <p className="text-muted-foreground">{t("reactivateExplanation")}</p>
                     <Button
                         disabled={pending}

@@ -40,6 +40,14 @@ export const personInvitationSchema = z
 
 export type PersonInvitation = z.infer<typeof personInvitationSchema>;
 
+/**
+ * Why a Link was deactivated: by one of the Church's administrators, or by the person (or their Guardian) refusing or
+ * revoking consent.
+ */
+export const DEACTIVATION_CAUSES = ["administrator", "consentRefused", "consentRevoked"] as const;
+
+export type DeactivationCause = (typeof DEACTIVATION_CAUSES)[number];
+
 /** A Ministry a Person serves in or leads (leading does not imply serving). */
 export const personMinistrySchema = z.object({
     id: z.string(),
@@ -83,6 +91,10 @@ export const personSchema = z.object({
     churchAdministrator: z.boolean().optional(),
     /** When the Person's login last used this Church; null = never, or no login */
     lastUsedAt: z.date().nullable().optional(),
+    /** When the Person was deactivated in this Church; null while active (reactivating clears it) */
+    deactivatedAt: z.date().nullable().optional(),
+    /** Why: `administrator`, `consentRefused` or `consentRevoked`; null while active */
+    deactivationCause: z.enum(DEACTIVATION_CAUSES).nullable().optional(),
     /** The Person's Invitation to a login; null = none (and always null once there is a login) */
     invitation: personInvitationSchema.nullable().optional(),
     /** Private to the Church's administrators (the person can see them); null = none */

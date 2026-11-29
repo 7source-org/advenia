@@ -761,6 +761,7 @@
         "deactivateExplanation": "Quien se fue deja de ser programado. Su rol de administrador de la Iglesia y sus liderazgos de Ministerios terminan; su registro, su historial y los Ministerios en los que sirve se conservan. Puedes reactivarlo en cualquier momento.",
         "deactivated": "{name} fue desactivado(a)",
         "reactivate": "Reactivar",
+        "inactiveSince": "Inactivo desde {date}",
         "reactivateExplanation": "Esta persona está inactiva en la Iglesia. Reactivarla trae de vuelta su registro, sin los roles ni liderazgos que tenía.",
         "reactivated": "{name} fue reactivado(a)",
         "login": "Inicio de sesión en Advenia",

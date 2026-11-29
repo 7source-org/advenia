@@ -761,6 +761,7 @@
         "deactivateExplanation": "Quem saiu deixa de ser escalado. O papel de administrador da Igreja e as lideranças de Ministérios terminam; o cadastro, o histórico e os Ministérios em que serve são mantidos. Você pode reativar a qualquer momento.",
         "deactivated": "{name} foi desativado(a)",
         "reactivate": "Reativar",
+        "inactiveSince": "Inativo desde {date}",
         "reactivateExplanation": "Esta pessoa está inativa na Igreja. Reativar traz o cadastro de volta, sem os papéis e lideranças que tinha.",
         "reactivated": "{name} foi reativado(a)",
         "login": "Login no Advenia",

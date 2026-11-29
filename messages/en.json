@@ -761,6 +761,7 @@
         "deactivateExplanation": "Someone who left stops being scheduled. Their Church administrator role and Ministry leaderships end; their record, history and the Ministries they serve in are kept. You can reactivate them at any time.",
         "deactivated": "{name} was deactivated",
         "reactivate": "Reactivate",
+        "inactiveSince": "Inactive since {date}",
         "reactivateExplanation": "This person is inactive in the Church. Reactivating brings their record back, without the roles or leaderships they had.",
         "reactivated": "{name} was reactivated",
         "login": "Login to Advenia",

@@ -155,6 +155,8 @@ async function seedDemoChurches() {
     for (const church of churches) await seedDemoPersons(church);
     for (const church of churches) await seedDemoInvitations(church);
     for (const church of churches) await seedDemoServing(church);
+    // After the serving marks, so the active Link left in "No Ministry" stays there
+    for (const church of churches) await seedDemoInactive(church);
 }
 
 /** Demo phones per country (E.164), so each Church's numbers read national. */
@@ -191,6 +193,25 @@ async function seedDemoPersons(church: { id: string; slug: string; country: stri
         }
     });
     logger.info({ churchId: church.id, persons: demo.length }, "demo persons without a login");
+}
+
+/**
+ * A demo inactive Person (once per Church): deactivated by an administrator 40 days ago, as `updatePerson` records it,
+ * so "Inactive since" and the Inactive filter have someone to show.
+ */
+async function seedDemoInactive(church: { id: string; country: string }) {
+    if (await db.link.count({ where: { churchId: church.id, active: false } })) return;
+    const deactivatedAt = new Date(Date.now() - 40 * 24 * 60 * 60 * 1000);
+    await db.$transaction(async (tx) => {
+        const { id } = await tx.person.create({
+            data: { name: "Rui Costa", phone: church.country === "KE" ? "+254712650004" : "+5511987650004" },
+            select: { id: true },
+        });
+        await tx.link.create({
+            data: { personId: id, churchId: church.id, active: false, deactivatedAt, deactivationCause: "administrator" },
+        });
+    });
+    logger.info({ churchId: church.id }, "demo inactive person");
 }
 
 /**

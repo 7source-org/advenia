@@ -89,6 +89,9 @@ export async function createChurchRow(overrides: ChurchOverrides = {}) {
     });
 }
 
+/** An inactive Link records when and why, as an administrator's deactivation leaves it. */
+const inactiveSince = (active: boolean) => (active ? {} : { deactivatedAt: new Date(), deactivationCause: "administrator" });
+
 /** Ties a login to a Church: an active Link without the Church administrator role unless told otherwise. */
 export async function linkLogin(
     login: { id: string },
@@ -96,7 +99,7 @@ export async function linkLogin(
     { active = true, churchAdministrator = false }: { active?: boolean; churchAdministrator?: boolean } = {},
 ) {
     const person = await db.person.findUniqueOrThrow({ where: { userId: login.id }, select: { id: true } });
-    return db.link.create({ data: { personId: person.id, churchId: church.id, active, churchAdministrator } });
+    return db.link.create({ data: { personId: person.id, churchId: church.id, active, churchAdministrator, ...inactiveSince(active) } });
 }
 
 /** A Ministry of the Church, as `createMinistry` leaves it, for tests about the marks on it (not the Ministry rules). */
@@ -104,7 +107,8 @@ export const ministryRow = (church: { id: string }, name: string) =>
     db.ministry.create({ data: { churchId: church.id, name, nameKey: name.toLowerCase(), icon: "audio-lines", color: "blue" } });
 
 /** Deactivates a Link directly, for tests about something else (the rule itself is `updatePerson`'s). */
-export const deactivateLink = (link: { id: string }) => db.link.update({ where: { id: link.id }, data: { active: false } });
+export const deactivateLink = (link: { id: string }) =>
+    db.link.update({ where: { id: link.id }, data: { active: false, ...inactiveSince(false) } });
 
 /** Deactivates a Church (until deactivating Churches goes through its service). */
 export const deactivateChurchRow = (church: { id: string }) => db.church.update({ where: { id: church.id }, data: { active: false } });
@@ -128,7 +132,7 @@ export async function personWithoutLogin(church: { id: string }, overrides: Pers
         data: { name: identity.name ?? `Person ${sequence}`, email: identity.email ?? null, phone: identity.phone ?? null },
     });
     const link = await db.link.create({
-        data: { personId: person.id, churchId: church.id, active, guest, guestFrom, churchOffice, notes },
+        data: { personId: person.id, churchId: church.id, active, guest, guestFrom, churchOffice, notes, ...inactiveSince(active) },
     });
     return { person, link };
 }
