@@ -157,6 +157,23 @@ async function seedDemoChurches() {
     for (const church of churches) await seedDemoServing(church);
     // After the serving marks, so the active Link left in "No Ministry" stays there
     for (const church of churches) await seedDemoInactive(church);
+    await seedDemoPrivacy(churches[0]!);
+}
+
+/**
+ * Demo privacy (the first demo Church only): its Data protection contact set, as `updateChurch` stores it. The other
+ * demo Churches keep none, so their administrators see the privacy setup card.
+ */
+async function seedDemoPrivacy(church: { id: string; slug: string }) {
+    await db.church.updateMany({
+        where: { id: church.id, dataProtectionContactName: null },
+        data: {
+            dataProtectionContactName: "Secretaria da igreja",
+            dataProtectionContactEmail: `privacidade.${church.slug}@example.com`,
+            dataProtectionContactPhone: "+5511987650010",
+        },
+    });
+    logger.info({ churchId: church.id }, "demo privacy");
 }
 
 /** Demo phones per country (E.164), so each Church's numbers read national. */

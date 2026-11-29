@@ -170,6 +170,8 @@ test.describe("Churches API", () => {
         expect(church).toEqual({
             ...settings,
             active: true,
+            // Set by its administrators (the Privacy setup card)
+            dataProtectionContact: null,
             id: expect.any(String),
             createdAt: expect.any(String),
             updatedAt: expect.any(String),

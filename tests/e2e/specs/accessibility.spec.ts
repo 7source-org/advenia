@@ -45,7 +45,11 @@ for (const colorScheme of ["light", "dark"] as const) {
             }
         });
 
-        test("a Church's webhook, Ministries, Ministry and People pages have no WCAG violations", async ({ request, browser, baseURL }) => {
+        test("a Church's pages as its administrator (Home, settings, webhooks, Ministries, People) have no WCAG violations", async ({
+            request,
+            browser,
+            baseURL,
+        }) => {
             // The shared admin only reads a Church it doesn't run: a new login runs this one, with every action offered
             const { context, user } = await newUserContext(browser, baseURL!, { colorScheme });
             const church = await createChurchRunBy(request, { context, user });
@@ -65,6 +69,9 @@ for (const colorScheme of ["light", "dark"] as const) {
             });
             const page = await context.newPage();
             const paths = [
+                // Its administrator's Home shows the privacy setup card, and the settings the editable Privacy section
+                `/${church.slug}`,
+                `/${church.slug}/settings`,
                 `/${church.slug}/webhooks`,
                 `/${church.slug}/webhooks/${endpoint.id}`,
                 `/${church.slug}/ministries`,

@@ -999,5 +999,32 @@
         "sabbath-school": "Escuela Sabática",
         "deacons": "Diáconos",
         "deaconesses": "Diaconisas"
+    },
+    "Privacy": {
+        "settingsTitle": "Privacidad",
+        "settingsDescription": "Lo que tu iglesia les dice a las personas sobre sus datos.",
+        "contactTitle": "Contacto de protección de datos",
+        "contactDescription": "Quien responde a las personas de tu iglesia sobre sus datos. Aparece junto al aviso de privacidad, y un cambio se ve al instante.",
+        "contactPrefilled": "Completamos con tu nombre y correo. Cámbialos si responde otra persona, como la secretaría de la iglesia. Nada se guarda hasta que guardes.",
+        "contactName": "Nombre o función",
+        "contactNameHint": "Una persona o una función, como \"Secretaría de la iglesia\".",
+        "contactEmail": "Correo electrónico",
+        "contactPhone": "Teléfono (opcional)",
+        "contactSave": "Guardar contacto",
+        "contactSaving": "Guardando...",
+        "contactSaved": "Contacto de protección de datos guardado",
+        "contactNotSet": "Todavía no definido.",
+        "setupTitle": "Configura la privacidad de tu iglesia",
+        "setupDescription": "Dos pasos cortos para que {name} les diga a las personas qué hace con sus datos. Mientras tanto, todo lo demás sigue funcionando.",
+        "why": "¿Por qué?",
+        "stepDone": "Listo",
+        "stepNext": "Siguiente",
+        "contactStepTitle": "Define el contacto de protección de datos",
+        "contactStepWhy": "Las personas tienen derecho a preguntar qué hace la iglesia con sus datos. Este contacto es quien responde.",
+        "contactStepAction": "Definir contacto",
+        "contactStepChange": "Cambiar contacto",
+        "noticeStepTitle": "Revisa y publica el aviso de privacidad",
+        "noticeStepWhy": "El aviso les cuenta a las personas qué guarda la iglesia sobre ellas y por qué. Advenia ya tiene un texto listo para que lo revises.",
+        "cancel": "Cancelar"
     }
 }

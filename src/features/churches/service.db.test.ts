@@ -730,6 +730,109 @@ describe("updateChurch", () => {
     });
 });
 
+describe("the Data protection contact", () => {
+    const contact = { name: "Secretaria da igreja", email: " Secretaria@Example.com ", phone: "(11) 98765-4321" };
+
+    async function administeredChurch() {
+        const church = await createChurchRow({ country: "BR" });
+        const { login, actor } = await regularLogin();
+        await linkLogin(login, church, { churchAdministrator: true });
+        return { church, actor };
+    }
+
+    const churchLog = async (actor: Actor, churchId: string) =>
+        (await listChurchAuditLogs(await resolveChurchContext(actor, { id: churchId }), listAuditLogsQuery.parse({}))).data;
+
+    it("is null until a Church administrator sets it", async () => {
+        const { church, actor } = await administeredChurch();
+
+        await expect(getChurch(actor, church.id)).resolves.toMatchObject({ dataProtectionContact: null });
+    });
+
+    it("is set by a Church administrator, the e-mail lowercased and the phone typed national stored in E.164", async () => {
+        const { church, actor } = await administeredChurch();
+
+        const updated = await updateChurch(actor, church.id, { dataProtectionContact: contact });
+
+        const expected = { name: "Secretaria da igreja", email: "secretaria@example.com", phone: "+5511987654321" };
+        expect(updated.dataProtectionContact).toEqual(expected);
+        await expect(getChurch(actor, church.id)).resolves.toMatchObject({ dataProtectionContact: expected });
+    });
+
+    it("takes no phone, and is replaced whole: a change without the phone drops it", async () => {
+        const { church, actor } = await administeredChurch();
+        await updateChurch(actor, church.id, { dataProtectionContact: contact });
+
+        const updated = await updateChurch(actor, church.id, { dataProtectionContact: { name: "Ana Souza", email: "ana@example.com" } });
+
+        expect(updated.dataProtectionContact).toEqual({ name: "Ana Souza", email: "ana@example.com", phone: null });
+    });
+
+    it("refuses an invalid phone, changing nothing", async () => {
+        const { church, actor } = await administeredChurch();
+
+        await expect(updateChurch(actor, church.id, { dataProtectionContact: { ...contact, phone: "123" } })).rejects.toMatchObject({
+            status: 400,
+            code: "PHONE_INVALID",
+        });
+        await expect(getChurch(actor, church.id)).resolves.toMatchObject({ dataProtectionContact: null });
+    });
+
+    it("is audited as church.dataProtectionContact.update with the changed field names, never their values", async () => {
+        const { church, actor } = await administeredChurch();
+        await updateChurch(actor, church.id, { dataProtectionContact: contact });
+
+        await updateChurch(actor, church.id, { dataProtectionContact: { ...contact, phone: null } });
+
+        expect(await churchLog(actor, church.id)).toEqual([
+            expect.objectContaining({
+                action: "church.dataProtectionContact.update",
+                entityId: church.id,
+                metadata: { fields: ["phone"] },
+            }),
+            expect.objectContaining({
+                action: "church.dataProtectionContact.update",
+                entityId: church.id,
+                user: expect.objectContaining({ id: actor.userId }),
+                metadata: { fields: ["name", "email", "phone"] },
+            }),
+        ]);
+    });
+
+    it("changes nothing when sent as it already is", async () => {
+        const { church, actor } = await administeredChurch();
+        const first = await updateChurch(actor, church.id, { dataProtectionContact: contact });
+
+        const again = await updateChurch(actor, church.id, { dataProtectionContact: contact });
+
+        expect(again.updatedAt).toEqual(first.updatedAt);
+        expect(await churchLog(actor, church.id)).toHaveLength(1);
+    });
+
+    it("is set together with other settings, each audited on its own", async () => {
+        const { church, actor } = await administeredChurch();
+
+        await updateChurch(actor, church.id, { name: "IASD Renamed", dataProtectionContact: contact });
+
+        expect((await churchLog(actor, church.id)).map(({ action }) => action).sort()).toEqual([
+            "church.dataProtectionContact.update",
+            "church.update",
+        ]);
+    });
+
+    it("is the Church administrators' only", async () => {
+        const { church } = await administeredChurch();
+        const linked = await regularLogin();
+        await linkLogin(linked.login, church);
+        const { actor: instance } = await instanceAdministrator();
+
+        for (const actor of [linked.actor, instance]) {
+            await expect(updateChurch(actor, church.id, { dataProtectionContact: contact })).rejects.toMatchObject({ status: 403 });
+        }
+        await expect(getChurch(instance, church.id)).resolves.toMatchObject({ dataProtectionContact: null });
+    });
+});
+
 describe("an Instance administrator's visit", () => {
     const visits = async (actor: Parameters<typeof resolveChurchContext>[0], church: { id: string }) =>
         (

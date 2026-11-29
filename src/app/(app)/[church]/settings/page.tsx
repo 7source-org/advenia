@@ -9,6 +9,7 @@ import { env } from "@/lib/env";
 import { currentChurch } from "../current-church";
 import { ChurchSettingsForm } from "./church-settings-form";
 import { ChurchSlugForm } from "./church-slug-form";
+import { ChurchPrivacySettings } from "./data-protection-contact-form";
 
 type ChurchSettingsPageProps = { params: Promise<{ church: string }> };
 
@@ -48,6 +49,13 @@ export default async function ChurchSettingsPage({ params }: ChurchSettingsPageP
                 church={settings}
                 countries={countryOptions(await getLocale())}
                 detectedTimeZone={isTimeZone(detected) ? detected : null}
+                canEdit={canEdit}
+            />
+            <ChurchPrivacySettings
+                churchId={church.id}
+                country={church.country}
+                version={settings.version}
+                contact={church.dataProtectionContact}
                 canEdit={canEdit}
             />
             {canChangeSlug && <ChurchSlugForm church={settings} appUrl={env.NEXT_PUBLIC_APP_URL} />}

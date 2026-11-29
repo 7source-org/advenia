@@ -999,5 +999,32 @@
         "sabbath-school": "Sabbath School",
         "deacons": "Deacons",
         "deaconesses": "Deaconesses"
+    },
+    "Privacy": {
+        "settingsTitle": "Privacy",
+        "settingsDescription": "What your church tells its people about their data.",
+        "contactTitle": "Data protection contact",
+        "contactDescription": "Who answers your church's people about their data. It shows beside your privacy notice, and a change shows at once.",
+        "contactPrefilled": "We filled in your name and e-mail. Change them if someone else answers, such as the church secretary. Nothing is saved until you save.",
+        "contactName": "Name or role",
+        "contactNameHint": "A person or a role, such as \"Church secretary\".",
+        "contactEmail": "E-mail",
+        "contactPhone": "Phone (optional)",
+        "contactSave": "Save contact",
+        "contactSaving": "Saving...",
+        "contactSaved": "Data protection contact saved",
+        "contactNotSet": "Not set yet.",
+        "setupTitle": "Set up your church's privacy",
+        "setupDescription": "Two short steps so {name} can tell its people what it does with their data. Everything else keeps working meanwhile.",
+        "why": "Why?",
+        "stepDone": "Done",
+        "stepNext": "Next",
+        "contactStepTitle": "Name the data protection contact",
+        "contactStepWhy": "People have the right to ask what the church does with their data. This contact is who they ask.",
+        "contactStepAction": "Set the contact",
+        "contactStepChange": "Change contact",
+        "noticeStepTitle": "Review and publish the privacy notice",
+        "noticeStepWhy": "The notice tells people what the church keeps about them and why. Advenia has a ready text for you to review.",
+        "cancel": "Cancel"
     }
 }

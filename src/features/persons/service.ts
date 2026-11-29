@@ -1012,7 +1012,7 @@ function nameOf(value: string): string {
 }
 
 /** A phone typed national (read as one of the Church's country) or international, in E.164; blank = none. */
-function phoneOf(value: string | null | undefined, country: string): string | null {
+export function phoneOf(value: string | null | undefined, country: string): string | null {
     const typed = blank(value);
     if (!typed) return null;
     const phone = normalizePhone(typed, country);

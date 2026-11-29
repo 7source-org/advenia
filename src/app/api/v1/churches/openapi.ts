@@ -84,7 +84,7 @@ registry.registerPath({
     tags: ["Churches"],
     summary: "Update a Church",
     description:
-        "Only the fields sent change. `name`, `timeZone`, `country` and `defaultLanguage` are the Church administrators' (an Instance administrator who isn't one gets 403). `slug` and `active` are the Instance administrator's only: the slug with the creation's rules (the old one is not redirected, so links to it stop working); `active: false` deactivates the Church (hidden from its people, data intact; the Instance administrator may still name its administrators). Send the ETag of `GET` in `If-Match` to fail with 412 when someone else changed the Church meanwhile.",
+        "Only the fields sent change. `name`, `timeZone`, `country`, `defaultLanguage` and `dataProtectionContact` are the Church administrators' (an Instance administrator who isn't one gets 403). `dataProtectionContact` (`{ name, email, phone }`) replaces the whole Data protection contact, who answers the Church's people about their data: a name (a person or a role, up to 100 characters), an e-mail and an optional phone, typed national (read as one of the Church's country) or international and stored in E.164; leaving the phone out drops it. It is required to publish the Privacy notice, can be changed but not cleared, cuts no new notice version and shows at once wherever it appears; it is audited as `church.dataProtectionContact.update`, naming only the fields changed. `slug` and `active` are the Instance administrator's only: the slug with the creation's rules (the old one is not redirected, so links to it stop working); `active: false` deactivates the Church (hidden from its people, data intact; the Instance administrator may still name its administrators). Send the ETag of `GET` in `If-Match` to fail with 412 when someone else changed the Church meanwhile.",
     security: authenticated,
     request: {
         params: z.object({ id: z.string() }),
@@ -92,7 +92,9 @@ registry.registerPath({
     },
     responses: {
         200: { ...json("Updated Church", Church), headers: withEtag },
-        400: error("Invalid body (slug format or reserved slug, unknown country, time zone or language) or If-Match"),
+        400: error(
+            "Invalid body (slug format or reserved slug, unknown country, time zone or language; PHONE_INVALID: the contact's phone) or If-Match",
+        ),
         401: error("Missing or invalid credentials"),
         403: error("Not a Church administrator of this Church, or a slug change by anyone but an Instance administrator"),
         404: error("CHURCH_NOT_FOUND: no such Church, or none the caller can see"),

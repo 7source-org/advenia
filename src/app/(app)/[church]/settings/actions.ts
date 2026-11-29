@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 import { type ChurchSettingsInput, type ChurchSlugInput, churchSettingsSchema, churchSlugSchema } from "@/features/churches/schemas";
 import { updateChurch } from "@/features/churches/service";
+import { type DataProtectionContactInput, dataProtectionContactInputSchema } from "@/features/privacy/schemas";
 import { runAction } from "@/lib/action";
 import { requireActor } from "@/lib/auth";
 
@@ -25,6 +26,18 @@ export async function changeChurchSlugAction(churchId: string, input: ChurchSlug
         const actor = await requireActor();
         const { slug } = churchSlugSchema(await getTranslations("Validation")).parse(input);
         const church = await updateChurch(actor, churchId, { slug }, new Date(version));
+        revalidatePath("/", "layout");
+        return church;
+    });
+}
+
+/** The Data protection contact, from the settings' Privacy section or the Home's privacy setup card. */
+export async function updateDataProtectionContactAction(churchId: string, input: DataProtectionContactInput, version: string) {
+    return runAction(async () => {
+        const actor = await requireActor();
+        const dataProtectionContact = dataProtectionContactInputSchema(await getTranslations("Validation")).parse(input);
+        const church = await updateChurch(actor, churchId, { dataProtectionContact }, new Date(version));
+        // Shown on the Home's setup card and in the settings
         revalidatePath("/", "layout");
         return church;
     });

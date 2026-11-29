@@ -82,6 +82,14 @@ model Church {
   defaultLanguage String
   /// false = deactivated by the Instance administrator: hidden from its people, data intact
   active          Boolean           @default(true)
+  /// The Data protection contact (GLOSSARY.md): who answers the Church's people about their data, a person or a
+  /// role. All three null until set; name and e-mail are set together, and are required to publish the Privacy
+  /// notice's version 1
+  dataProtectionContactName  String?
+  /// Lowercased
+  dataProtectionContactEmail String?
+  /// E.164, optional
+  dataProtectionContactPhone String?
   /// Set when deleted (ADR 0004): gone for everyone, the Instance administrator included, its rows kept
   deletedAt       DateTime?
   createdAt       DateTime          @default(now())

@@ -5,7 +5,8 @@ import { type Paginated, toPrismaOrderBy, toPrismaPage } from "@/lib/api/paginat
 import { audit, auditOnce } from "@/lib/audit";
 import { MINISTRY_CATALOG_KEYS } from "@/features/ministries/schemas";
 import { addCatalogMinistries } from "@/features/ministries/service";
-import { type FirstAdministrator, queueInvitationEmail, registerFirstAdministrator } from "@/features/persons/service";
+import { type FirstAdministrator, phoneOf, queueInvitationEmail, registerFirstAdministrator } from "@/features/persons/service";
+import type { DataProtectionContact, DataProtectionContactInput } from "@/features/privacy/schemas";
 import { afterRemoval, removeChurchLinks } from "@/features/privacy/service";
 import type { Actor } from "@/lib/auth";
 import { authorize } from "@/lib/auth/authorize";
@@ -37,6 +38,9 @@ const churchSelect = {
     country: true,
     defaultLanguage: true,
     active: true,
+    dataProtectionContactName: true,
+    dataProtectionContactEmail: true,
+    dataProtectionContactPhone: true,
     createdAt: true,
     updatedAt: true,
 } satisfies Prisma.ChurchSelect;
@@ -49,7 +53,26 @@ const isSlugTaken = (error: unknown) => error instanceof Prisma.PrismaClientKnow
 const slugTaken = () => ApiError.conflict("Another Church already has this slug", "CHURCH_SLUG_TAKEN");
 
 // The database stores the language as text: anything outside the shipped locales is a bug, not data to pass on
-const toChurch = (row: ChurchRow): Church => ({ ...row, defaultLanguage: churchSchema.shape.defaultLanguage.parse(row.defaultLanguage) });
+const toChurch = ({ dataProtectionContactName, dataProtectionContactEmail, dataProtectionContactPhone, ...row }: ChurchRow): Church => ({
+    ...row,
+    defaultLanguage: churchSchema.shape.defaultLanguage.parse(row.defaultLanguage),
+    // A database check keeps the contact whole: name and e-mail together
+    dataProtectionContact:
+        dataProtectionContactName !== null && dataProtectionContactEmail !== null
+            ? { name: dataProtectionContactName, email: dataProtectionContactEmail, phone: dataProtectionContactPhone }
+            : null,
+});
+
+/** The contact as stored: the e-mail lowercased, the phone in E.164 read against the Church's country. */
+const contactOf = (input: DataProtectionContactInput, country: string): DataProtectionContact => ({
+    name: input.name.trim(),
+    email: input.email.trim().toLowerCase(),
+    phone: phoneOf(input.phone, country),
+});
+
+/** The contact's fields that differ from the current one (all of them when there is none yet). */
+const changedContactFields = (next: DataProtectionContact, current: DataProtectionContact | null) =>
+    (["name", "email", "phone"] as const).filter((field) => next[field] !== current?.[field]);
 
 const churchNotFound = () => ApiError.notFound("Church not found", "CHURCH_NOT_FOUND");
 
@@ -307,34 +330,56 @@ export async function createChurch(actor: Actor, input: CreateChurchInput): Prom
 // ── Settings ─────────────────────────────────────────────────────────────────
 
 /**
- * Changes a Church's settings (name, time zone, country, default language: its Church administrators) and/or its slug
- * (the Instance administrator only; old links are not redirected). `expectedUpdatedAt` (from If-Match) makes it fail
- * with 412 when someone else changed the Church meanwhile.
+ * Changes a Church's settings (name, time zone, country, default language, the Data protection contact: its Church
+ * administrators) and/or its slug (the Instance administrator only; old links are not redirected). The contact is
+ * replaced whole and audited on its own, by field names (`church.dataProtectionContact.update`): it is personal data.
+ * `expectedUpdatedAt` (from If-Match) makes it fail with 412 when someone else changed the Church meanwhile.
  */
 export async function updateChurch(actor: Actor, id: string, input: UpdateChurchInput, expectedUpdatedAt?: Date): Promise<Church> {
     const context = await resolveChurchContext(actor, { id });
     authorize(context, "church:settings");
-    const { slug, active, ...sent } = input;
+    const { slug, active, dataProtectionContact, ...sent } = input;
     const settings = Object.fromEntries(Object.entries(sent).filter(([, value]) => value !== undefined)) as typeof sent;
-    if (Object.keys(settings).length > 0) authorize(context, "church:administer");
+    if (Object.keys(settings).length > 0 || dataProtectionContact !== undefined) authorize(context, "church:administer");
+    // Read against the country it is saved with, when that changes too
+    const contact = dataProtectionContact && contactOf(dataProtectionContact, settings.country ?? context.church.country);
+    const contactFields = contact ? changedContactFields(contact, context.church.dataProtectionContact) : [];
     // Sending the slug or state it already has (e.g. a whole GET body back) changes nothing, so it needs no permission
     const slugChanges = slug !== undefined && slug !== context.church.slug;
     const activeChanges = active !== undefined && active !== context.church.active;
     // Its address and whether it is in service are the Instance administrator's
     if (slugChanges || activeChanges) authorize(actor, "churches:manage");
     if (slugChanges) assertSlugAllowed(slug);
-    if (Object.keys(settings).length === 0 && !slugChanges && !activeChanges) return context.church;
+    const settingsChange = Object.keys(settings).length > 0 || contactFields.length > 0;
+    if (!settingsChange && !slugChanges && !activeChanges) return context.church;
 
     try {
         await db.$transaction(async (tx) => {
             const { count } = await tx.church.updateMany({
                 where: { id, ...notDeleted, ...(expectedUpdatedAt && { updatedAt: expectedUpdatedAt }) },
-                data: { ...settings, ...(slugChanges && { slug }), ...(activeChanges && { active }) },
+                data: {
+                    ...settings,
+                    ...(contact &&
+                        contactFields.length > 0 && {
+                            dataProtectionContactName: contact.name,
+                            dataProtectionContactEmail: contact.email,
+                            dataProtectionContactPhone: contact.phone,
+                        }),
+                    ...(slugChanges && { slug }),
+                    ...(activeChanges && { active }),
+                },
             });
             if (!count) throw ApiError.preconditionFailed();
             const entry = { userId: actor.userId, entity: "church", entityId: id };
             // The settings are the Church's own business; its address is the Instance's, like its creation
             if (Object.keys(settings).length > 0) await audit({ ...entry, action: "church.update", churchId: id, metadata: settings }, tx);
+            // Personal data: which fields changed, never their values (the entry outlives whoever the contact was)
+            if (contactFields.length > 0) {
+                await audit(
+                    { ...entry, action: "church.dataProtectionContact.update", churchId: id, metadata: { fields: contactFields } },
+                    tx,
+                );
+            }
             if (slugChanges) {
                 await audit({ ...entry, action: "church.slug-change", metadata: { slug, previousSlug: context.church.slug } }, tx);
             }
@@ -348,7 +393,7 @@ export async function updateChurch(actor: Actor, id: string, input: UpdateChurch
     const church = await getChurch(actor, id);
     // Settings changed together with a deactivation travel only in church.deactivated's data: the Church is already
     // inactive, so church.updated is dropped (no one can change settings while reactivating: its Links are hidden then)
-    if (Object.keys(settings).length > 0 || slugChanges) await emitEvent({ churchId: id, type: "church.updated", data: church });
+    if (settingsChange || slugChanges) await emitEvent({ churchId: id, type: "church.updated", data: church });
     if (activeChanges) await emitEvent({ churchId: id, type: active ? "church.reactivated" : "church.deactivated", data: church });
     return church;
 }

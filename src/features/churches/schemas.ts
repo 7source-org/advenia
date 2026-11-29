@@ -1,6 +1,7 @@
 import type { useTranslations } from "next-intl";
 import { z } from "zod";
 import { ministryCatalogKeysSchema } from "@/features/ministries/schemas";
+import { dataProtectionContactInputSchema, dataProtectionContactSchema } from "@/features/privacy/schemas";
 import { locales } from "@/i18n/config";
 import { isCountry } from "@/i18n/countries";
 import { isTimeZone } from "@/i18n/time-zone";
@@ -24,6 +25,8 @@ export const churchSchema = z.object({
     defaultLanguage: z.enum(locales),
     /** false = deactivated: hidden from its people, data intact */
     active: z.boolean(),
+    /** Who answers its people about their data (null: not set yet; required to publish the Privacy notice) */
+    dataProtectionContact: dataProtectionContactSchema.meta({ id: "DataProtectionContact" }).nullable(),
     createdAt: z.date(),
     updatedAt: z.date(),
 });
@@ -147,6 +150,8 @@ export const updateChurchSchema = (t: ValidationT) =>
             slug: slugSchema(t),
             /** false = deactivated (Instance administrator only): hidden from its people, data intact */
             active: z.boolean(),
+            /** The Data protection contact, replaced whole (Church administrators); it can be changed, never cleared */
+            dataProtectionContact: dataProtectionContactInputSchema(t),
         })
         .partial();
 

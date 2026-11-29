@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { resolveChurchContext } from "@/features/churches/service";
+import { resolveChurchContext, updateChurch } from "@/features/churches/service";
 import { addMinistryPerson, createMinistry, nameMinistryLeader } from "@/features/ministries/service";
 import { cancelInvitation, registerPerson, sendInvitation, updateMyProfile, updatePerson } from "@/features/persons/service";
 import { updateUser } from "@/features/users/service";
@@ -30,10 +30,13 @@ const PERSONAL = {
     loginNewName: "Otávio M. Lacerda",
     loginPhone: "+5511955443322",
     loginBirthDate: "1979-11-23",
+    contactName: "Lucimar Fagundes",
+    contactEmail: "lucimar.fagundes@example.com",
+    contactPhone: "+5511944332211",
 };
 
 describe("audit metadata", () => {
-    it("never carries a personal value through registering, editing, inviting, deactivating and removing people", async () => {
+    it("never carries a personal value through registering, editing, inviting, deactivating and removing people, nor the contact", async () => {
         const church = await createChurchRow();
         const admin = await regularLogin({ name: "Ana Admin" });
         await linkLogin(admin.login, church, { churchAdministrator: true });
@@ -77,8 +80,16 @@ describe("audit metadata", () => {
         await updateUser((await instanceAdministrator()).actor, otavio.login.id, { role: "admin", active: false });
         await removePerson(context, otavio.login.personId, { confirmation: PERSONAL.loginNewName });
 
+        // The Church's Data protection contact, set and changed
+        await updateChurch(admin.actor, church.id, { dataProtectionContact: { name: PERSONAL.contactName, email: PERSONAL.contactEmail } });
+        await updateChurch(admin.actor, church.id, {
+            dataProtectionContact: { name: PERSONAL.contactName, email: PERSONAL.contactEmail, phone: PERSONAL.contactPhone },
+        });
+
         const entries = await db.auditLog.findMany({ select: { action: true, metadata: true } });
-        expect(entries.map(({ action }) => action)).toEqual(expect.arrayContaining(["person.create", "user.update", "link.remove"]));
+        expect(entries.map(({ action }) => action)).toEqual(
+            expect.arrayContaining(["person.create", "user.update", "link.remove", "church.dataProtectionContact.update"]),
+        );
         const leaks = entries.flatMap(({ action, metadata }) => {
             const text = JSON.stringify(metadata ?? null).toLowerCase();
             return Object.values(PERSONAL)
