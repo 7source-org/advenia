@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { E2E_USER } from "../setup/accounts";
-import { churchRunByNewLogin } from "../setup/churches";
+import { churchRunByNewLogin, createChurchRunBy, linkToChurch } from "../setup/churches";
 import { waitForEmail } from "../setup/mailpit";
+import { startWebhookReceiver } from "../setup/webhook-receiver";
 import { newUserContext } from "../setup/users";
 
 const signedOut = { storageState: { cookies: [], origins: [] } };
@@ -273,5 +274,62 @@ test.describe("own identity", () => {
         expect(refused.status()).toBe(403);
         expect((await refused.json()).error.code).toBe("SESSION_REQUIRED");
         await Promise.all([api.dispose(), signedOutApi.dispose(), context.close()]);
+    });
+});
+
+test.describe("account deletion", () => {
+    test("is refused, naming the Church, while the person is its last active administrator", async ({ request, browser, baseURL }) => {
+        const login = await newUserContext(browser, baseURL!);
+        const church = await createChurchRunBy(request, login);
+
+        const refused = await login.context.request.delete("/api/v1/me", { data: { confirmEmail: login.user.email } });
+        expect(refused.status()).toBe(409);
+        expect((await refused.json()).error).toMatchObject({ code: "LAST_CHURCH_ADMINISTRATOR", details: { churches: [church.name] } });
+
+        const page = await login.context.newPage();
+        await page.goto("/settings");
+        await page.getByRole("button", { name: "Delete my account" }).click();
+        await page.getByRole("dialog").getByLabel("Your e-mail").fill(login.user.email);
+        await page.getByRole("dialog").getByRole("button", { name: "Delete forever" }).click();
+        await expect(
+            page.getByText(`You are the last active administrator of ${church.name}: name another administrator there first`),
+        ).toBeVisible();
+        expect((await login.context.request.get("/api/v1/me")).status()).toBe(200);
+        await login.context.close();
+    });
+
+    test("the export shows what each Church keeps, and deleting tells every Church's webhooks", async ({ request, browser, baseURL }) => {
+        const receiver = await startWebhookReceiver();
+        const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+        const api = administrator.context.request;
+        const base = `/api/v1/churches/${church.id}`;
+        expect((await api.post(`${base}/webhooks`, { data: { url: receiver.url, events: ["person.removed"] } })).status()).toBe(201);
+        const member = await newUserContext(browser, baseURL!);
+        const personId = await linkToChurch(api, church, member);
+        const edited = await api.patch(`${base}/persons/${personId}`, {
+            data: { churchOffice: "Deacon", guest: true, guestFrom: "Kisumu" },
+        });
+        expect(edited.status()).toBe(200);
+        const music = await (await api.post(`${base}/ministries`, { data: { name: "Music" } })).json();
+        expect((await api.post(`${base}/ministries/${music.id}/people`, { data: { personId } })).status()).toBe(201);
+
+        const exported = await (await member.context.request.get("/api/v1/me/export")).json();
+        expect(exported.links).toEqual([
+            expect.objectContaining({
+                churchId: church.id,
+                churchOffice: "Deacon",
+                guest: true,
+                guestFrom: "Kisumu",
+                servedMinistries: [{ id: music.id, name: "Music" }],
+            }),
+        ]);
+
+        expect((await member.context.request.delete("/api/v1/me", { data: { confirmEmail: member.user.email } })).status()).toBe(204);
+
+        const removed = await receiver.waitFor((webhook) => webhook.payload.type === "person.removed");
+        expect(removed.payload).toMatchObject({ churchId: church.id, data: { personId, churchId: church.id } });
+        expect((await api.get(`${base}/persons/${personId}`)).status()).toBe(404);
+        expect((await (await api.get(`${base}/ministries/${music.id}/people`)).json()).data).toEqual([]);
+        await Promise.all([receiver.close(), administrator.context.close(), member.context.close()]);
     });
 });

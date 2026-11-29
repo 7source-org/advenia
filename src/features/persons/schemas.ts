@@ -382,6 +382,9 @@ export const emailChangeSchema = (t: ValidationT) => z.object({ email: email(t) 
 
 export type EmailChangeInput = z.infer<ReturnType<typeof emailChangeSchema>>;
 
+/** `details` of the `409 LAST_CHURCH_ADMINISTRATOR` refusing to delete a login: the Churches it alone administers. */
+export type LastChurchAdministratorDetails = { churches: string[] };
+
 /** `details` of the `409 EMAIL_TAKEN` of an e-mail change: the Church where another Person has it (never who). */
 export type EmailChangeTakenDetails = { church: string };
 

@@ -155,9 +155,17 @@ export async function listMyChurches(actor: Actor, query: MyChurchesQuery): Prom
     };
 }
 
+/** The Ministries (not deleted) of a Link's leader or serving marks (not ended), by name. */
+const ministriesOfMarks = {
+    where: { ...notDeleted, ministry: notDeleted },
+    select: { ministry: { select: { id: true, name: true } } },
+    orderBy: [{ ministry: { nameKey: "asc" } }, { ministryId: "asc" }],
+} satisfies Prisma.Link$ministryLeadersArgs & Prisma.Link$ministryPeopleArgs;
+
 /**
  * Every Link of the actor, inactive ones and those of deactivated or deleted Churches too (the account export: data
- * still kept about the person, ADR 0004), with the Ministries it leads. Unpaginated: a person has one Link per Church they ever joined.
+ * still kept about the person, ADR 0004), with what the Church keeps on it and the Ministries it leads and serves in.
+ * Unpaginated: a person has one Link per Church they ever joined.
  */
 export async function listMyLinks(actor: Actor): Promise<MyLink[]> {
     const links = await db.link.findMany({
@@ -167,22 +175,21 @@ export async function listMyLinks(actor: Actor): Promise<MyLink[]> {
             churchAdministrator: true,
             active: true,
             createdAt: true,
+            churchOffice: true,
+            guest: true,
+            guestFrom: true,
             church: { select: { name: true } },
-            ministryLeaders: {
-                where: { ...notDeleted, ministry: notDeleted },
-                select: { ministry: { select: { id: true, name: true } } },
-                orderBy: [{ ministry: { nameKey: "asc" } }, { ministryId: "asc" }],
-            },
+            ministryLeaders: ministriesOfMarks,
+            ministryPeople: ministriesOfMarks,
         },
         orderBy: [{ church: { name: "asc" } }, { churchId: "asc" }],
     });
-    return links.map(({ churchId, church, churchAdministrator, active, createdAt, ministryLeaders }) => ({
-        churchId,
+    return links.map(({ church, createdAt, ministryLeaders, ministryPeople, ...link }) => ({
+        ...link,
         churchName: church.name,
-        churchAdministrator,
-        active,
         linkedAt: createdAt,
         ledMinistries: ministryLeaders.map(({ ministry }) => ministry),
+        servedMinistries: ministryPeople.map(({ ministry }) => ministry),
     }));
 }
 

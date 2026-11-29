@@ -12,7 +12,7 @@ registry.registerPath({
     tags: ["Users"],
     summary: "Export all data about the current user (data portability)",
     description:
-        "Profile, preferences, API keys (without secrets), sessions, activity and Links (every Church the user belongs to), as a downloadable JSON file.",
+        "Profile, preferences, API keys (without secrets), sessions, activity and Links (every Church the user belongs to, with church office, Guest mark and the Ministries they lead and serve in), as a downloadable JSON file.",
     security: authenticated,
     responses: {
         200: { description: "The export", content: { "application/json": { schema: AccountExport } } },
@@ -25,7 +25,8 @@ registry.registerPath({
     path: "/api/v1/me",
     tags: ["Users"],
     summary: "Delete the current user's account (right to erasure)",
-    description: "Irreversible. Only with a signed-in session (not with an API key); send the account e-mail to confirm.",
+    description:
+        "Irreversible. Only with a signed-in session (not with an API key); send the account e-mail to confirm. Erases the user's Person with its Links, serving and leader marks, and sends `person.removed` (`{ personId, churchId }`) to every Church where the user had a Link.",
     security: authenticated,
     request: { body: { content: { "application/json": { schema: DeleteAccount } } } },
     responses: {
@@ -33,6 +34,8 @@ registry.registerPath({
         400: error("E-mail doesn't match the account (EMAIL_CONFIRMATION_MISMATCH)"),
         401: error("Missing or invalid credentials"),
         403: error("Called with an API key (SESSION_REQUIRED)"),
-        409: error("The last active admin can't delete their account (LAST_ADMIN)"),
+        409: error(
+            "The last active admin can't delete their account (LAST_ADMIN), nor the last active administrator of a Church (LAST_CHURCH_ADMINISTRATOR; `details.churches` names those Churches)",
+        ),
     },
 });

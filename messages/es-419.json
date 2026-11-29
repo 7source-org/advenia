@@ -298,13 +298,14 @@
         "dataDescription": "Descarga una copia de todo lo que esta app guarda sobre ti (JSON).",
         "exportData": "Descargar mis datos",
         "deleteAccountTitle": "Eliminar cuenta",
-        "deleteAccountDescription": "Elimina de forma permanente tu cuenta, sesiones y claves de API. No se puede deshacer.",
+        "deleteAccountDescription": "Elimina de forma permanente tu cuenta, sesiones y claves de API, y todo lo que tus iglesias guardan sobre ti. No se puede deshacer.",
         "deleteAccount": "Eliminar mi cuenta",
         "deleteAccountConfirmTitle": "¿Eliminar tu cuenta?",
         "deleteAccountConfirmDescription": "Escribe tu correo ({email}) para confirmar. Todo se eliminará de inmediato.",
         "confirmEmail": "Tu correo",
         "deleteAccountForever": "Eliminar para siempre",
         "deletingAccount": "Eliminando...",
+        "deleteAccountLastAdministrator": "Solo tú administras {churches}: nombra a otra persona como administradora allí antes y luego elimina tu cuenta",
         "accountDeleted": "Tu cuenta fue eliminada",
         "twoFactorTitle": "Verificación en dos pasos",
         "twoFactorDescription": "Además de la contraseña, pide un código de una app de autenticación (Google Authenticator, Microsoft Authenticator, 1Password...) al iniciar sesión.",
@@ -527,7 +528,8 @@
                 "created": "una persona fue registrada en la Iglesia, un acceso existente aceptó una invitación (reemplazando a una persona, indicada en mergedFromPersonId), o un administrador de la instancia entró en ella como administrador",
                 "updated": "los datos de una persona o lo que la Iglesia guarda sobre ella cambiaron",
                 "deactivated": "una persona fue desactivada en la Iglesia (perdiendo su rol y liderazgos)",
-                "reactivated": "una persona fue reactivada en la Iglesia"
+                "reactivated": "una persona fue reactivada en la Iglesia",
+                "removed": "una persona salió de la Iglesia con todo lo que guardaba sobre ella, porque su acceso fue eliminado (solo se envían personId y churchId)"
             },
             "ministry": {
                 "created": "se creó un ministerio",

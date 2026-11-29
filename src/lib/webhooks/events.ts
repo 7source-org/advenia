@@ -16,6 +16,8 @@ export const WEBHOOK_EVENTS = {
     "person.deactivated":
         "A Person was deactivated in the Church, losing the Church administrator role and every Ministry leadership (data: Person)",
     "person.reactivated": "A Person was reactivated in the Church, with no role nor leadership (data: Person)",
+    "person.removed":
+        "A Person is gone from the Church, with everything the Church kept about them: their login was deleted (data: { personId, churchId } only; the Person is not found from then on)",
     "ministry.created": "A Ministry was created in the Church (data: Ministry)",
     "ministry.updated": "A Ministry's name, description, icon or colour changed (data: Ministry)",
     "ministry.deleted": "A Ministry was deleted: it is gone for everyone (data: Ministry, as it was)",

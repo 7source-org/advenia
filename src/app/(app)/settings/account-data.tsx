@@ -1,7 +1,7 @@
 "use client";
 
 import { DownloadIcon } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -9,11 +9,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import type { LastChurchAdministratorDetails } from "@/features/persons/schemas";
 import { deleteAccountAction } from "./actions";
 
 /** Privacy self-service: download everything about me, delete my account. */
 export function AccountData({ email }: { email: string }) {
     const t = useTranslations("Settings");
+    const format = useFormatter();
     const [open, setOpen] = useState(false);
     const [confirmEmail, setConfirmEmail] = useState("");
     const [pending, startTransition] = useTransition();
@@ -22,7 +24,15 @@ export function AccountData({ email }: { email: string }) {
     function remove() {
         startTransition(async () => {
             const result = await deleteAccountAction({ confirmEmail });
-            if (!result.ok) return void toast.error(result.error);
+            if (!result.ok) {
+                const message =
+                    result.code === "LAST_CHURCH_ADMINISTRATOR"
+                        ? t("deleteAccountLastAdministrator", {
+                              churches: format.list((result.details as LastChurchAdministratorDetails).churches, { type: "conjunction" }),
+                          })
+                        : result.error;
+                return void toast.error(message);
+            }
             toast.success(t("accountDeleted"));
             // Full page load: nothing of the deleted account stays in the client cache
             // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full reload is the point

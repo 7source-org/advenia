@@ -1,14 +1,16 @@
 import { expect, test } from "@playwright/test";
 import { ADMIN } from "../setup/accounts";
-import { churchRunByNewLogin, createChurchRunBy, linkToChurch } from "../setup/churches";
+import { churchRunByNewLogin, linkToChurch } from "../setup/churches";
 import { newUserContext } from "../setup/users";
 
 test("users download their data and can delete their account", async ({ browser, baseURL, request }) => {
     const login = await newUserContext(browser, baseURL!);
     const { context, user } = login;
     const { id } = await (await context.request.get("/api/v1/me")).json();
-    // The person runs one Church and was linked to another (then lost access to it)
-    const runs = await createChurchRunBy(request, login);
+    // The person helps run one Church and was linked to another (then lost access to it)
+    const { church: runs, administrator: coAdministrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    await linkToChurch(coAdministrator.context.request, runs, login, { asChurchAdministrator: true });
+    await coAdministrator.context.close();
     const { church: left, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
     const personId = await linkToChurch(administrator.context.request, left, login);
     const deactivated = await administrator.context.request.patch(`/api/v1/churches/${left.id}/persons/${personId}`, {

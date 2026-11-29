@@ -298,13 +298,14 @@
         "dataDescription": "Download a copy of everything this app stores about you (JSON).",
         "exportData": "Download my data",
         "deleteAccountTitle": "Delete account",
-        "deleteAccountDescription": "Permanently deletes your account, sessions and API keys. This can't be undone.",
+        "deleteAccountDescription": "Permanently deletes your account, sessions and API keys, and everything your Churches keep about you. This can't be undone.",
         "deleteAccount": "Delete my account",
         "deleteAccountConfirmTitle": "Delete your account?",
         "deleteAccountConfirmDescription": "Type your e-mail ({email}) to confirm. Everything will be deleted immediately.",
         "confirmEmail": "Your e-mail",
         "deleteAccountForever": "Delete forever",
         "deletingAccount": "Deleting...",
+        "deleteAccountLastAdministrator": "You are the last active administrator of {churches}: name another administrator there first, then delete your account",
         "accountDeleted": "Your account was deleted",
         "twoFactorTitle": "Two-factor authentication",
         "twoFactorDescription": "Besides your password, ask for a code from an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password...) when you sign in.",
@@ -527,7 +528,8 @@
                 "created": "a person was registered in the Church, an existing login accepted an invitation (replacing a person, named in mergedFromPersonId), or an Instance administrator joined it as administrator",
                 "updated": "a person's data or what the Church keeps about them changed",
                 "deactivated": "a person was deactivated in the Church (losing their role and leaderships)",
-                "reactivated": "a person was reactivated in the Church"
+                "reactivated": "a person was reactivated in the Church",
+                "removed": "a person is gone from the Church with everything it kept about them, because their login was deleted (only personId and churchId are sent)"
             },
             "ministry": {
                 "created": "a Ministry was created",
