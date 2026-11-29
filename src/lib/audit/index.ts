@@ -35,6 +35,15 @@ export async function audit(event: AuditEvent, tx?: Prisma.TransactionClient) {
     }
 }
 
+/** Records several events of one operation inside its transaction, in one statement (a removal of many Links). */
+export async function auditMany(events: readonly AuditEvent[], tx: Prisma.TransactionClient) {
+    if (!env.AUDIT_LOG_ENABLED || events.length === 0) return;
+    const log = await getLogger();
+    const requestId = log.bindings().requestId as string | undefined;
+    await tx.auditLog.createMany({ data: events.map((event) => ({ ...event, requestId })) });
+    for (const event of events) log.info({ audit: event }, `audit: ${event.action}`);
+}
+
 /**
  * Records `event` unless an entry of the same action, user and Church already carries this `key` (in `metadata.once`):
  * e.g. a visit once per session. Concurrent calls with one key wait for each other, so only one entry is written.

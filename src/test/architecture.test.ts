@@ -118,10 +118,10 @@ describe("Logical deletion (ADR 0004)", () => {
      */
     const PHYSICALLY_DELETABLE: Record<string, string> = {
         user: "privacy: a deleted login, or an invited one discarded before it was used",
-        person: "privacy: a Person removed, a login deleted (its Person goes with it), a Church's Person merged into a login",
-        link: "privacy: a Link removed (the privacy service's removal), a login deleted",
-        ministryPerson: "privacy: a Link removed, its serving marks with it; a login deleted (until it goes through removal)",
-        ministryLeader: "privacy: a Link removed, its leader marks with it; a login deleted (until it goes through removal)",
+        person: "privacy: a Person without a login removed with its only Link, a deleted login's; a Church's Person merged into a login",
+        link: "privacy: a Link removed (by an administrator, leaving, retention, a login or a Church deleted)",
+        ministryPerson: "privacy: a Link removed, its serving marks with it",
+        ministryLeader: "privacy: a Link removed, its leader marks with it",
         invitation: "an Invitation accepted or cancelled: its history is the audit log; privacy: a Link removed, with its Invitation",
         session: "Better Auth",
         account: "Better Auth",
@@ -145,6 +145,17 @@ describe("Logical deletion (ADR 0004)", () => {
         );
         expect(erased.length).toBeGreaterThan(0);
         expect(erased.filter(({ model }) => !(model in PHYSICALLY_DELETABLE))).toEqual([]);
+    });
+
+    it("erases Links and their marks only through the privacy service's one removal operation", () => {
+        const REMOVAL = "src/features/privacy/service.ts";
+        const erased = sources.flatMap((file) =>
+            [...read(file).matchAll(/\b\w+\s*\.\s*(link|ministryPerson|ministryLeader)\s*\.\s*(?:delete|deleteMany)\s*\(/g)].map(
+                ([, model]) => ({ file, model: model! }),
+            ),
+        );
+        expect(erased.length).toBeGreaterThan(0);
+        expect(erased.filter(({ file }) => file !== REMOVAL)).toEqual([]);
     });
 
     it("no nested write or raw SQL deletes rows behind the rule's back", () => {

@@ -642,7 +642,7 @@
         "reactivated": "{name} reactivada",
         "delete": "Eliminar",
         "deleteTitle": "¿Eliminar {name} para siempre?",
-        "deleteDescription": "Desaparece para todos, incluido tú: su gente pierde el acceso y su slug queda libre para otra iglesia. No se puede deshacer desde la app. Las cuentas siguen existiendo.",
+        "deleteDescription": "Desaparece para todos, incluido tú, y su slug queda libre para otra iglesia. Se borran los datos de todas las personas en ella: se va lo que la Iglesia guardaba sobre cada una, y quien fue registrado sin cuenta se va por completo. Las cuentas y sus otras Iglesias siguen. No se puede deshacer.",
         "deleteConfirmLabel": "Nombre de la iglesia",
         "deleteConfirmHint": "Escribe {name} para confirmar.",
         "deleting": "Eliminando...",

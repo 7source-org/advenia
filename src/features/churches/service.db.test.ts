@@ -3,8 +3,9 @@ import { listAuditLogsQuery } from "@/features/audit/schemas";
 import { listAuditLogs, listChurchAuditLogs } from "@/features/audit/service";
 import { listMinistriesQuery } from "@/features/ministries/schemas";
 import { listPersonsQuery } from "@/features/persons/schemas";
-import { acceptInvitation, listPersons, updatePerson } from "@/features/persons/service";
-import { listMinistries } from "@/features/ministries/service";
+import { acceptInvitation, listPersons, registerPerson, updatePerson } from "@/features/persons/service";
+import { addMinistryPerson, createMinistry, listMinistries } from "@/features/ministries/service";
+import { createWebhookEndpoint } from "@/features/webhooks/service";
 import { listUsersQuery } from "@/features/users/schemas";
 import { listUsers } from "@/features/users/service";
 import type { Actor } from "@/lib/auth";
@@ -894,13 +895,54 @@ describe("deactivating, reactivating and deleting a Church", () => {
             expect.objectContaining({ action: "church.delete", metadata: expect.objectContaining({ name: "Vila Nova" }) }),
         ]);
 
-        // ADR 0004: nothing is erased — the Church, its Links and its audit log remain in the database. Read straight from
+        // ADR 0004: the Church and its audit log remain in the database, its people's data doesn't. Read straight from
         // it: no service can reach a deleted row any more
         await expect(db.church.findUnique({ where: { id: church.id }, select: { deletedAt: true } })).resolves.toEqual({
             deletedAt: expect.any(Date),
         });
-        await expect(db.link.count({ where: { churchId: church.id } })).resolves.toBe(2);
         await expect(db.auditLog.count({ where: { churchId: church.id } })).resolves.toBeGreaterThan(0);
+    });
+
+    it("removes every Link in it with the Church, erasing its people's data and sending no events", async () => {
+        const { church, admin, member } = await populatedChurch();
+        const { actor } = await instanceAdministrator();
+        const context = await resolveChurchContext(admin.actor, { id: church.id });
+        const endpoint = await createWebhookEndpoint(context, {
+            url: "https://hooks.example.com/advenia",
+            description: null,
+            events: ["person.updated", "person.removed"],
+        });
+        const sound = await createMinistry(context, { name: "Sound", description: null, icon: "audio-lines", color: "blue" });
+        const davi = await registerPerson(context, { name: "Davi Lima", phone: "+5511988887777", ministryIds: [sound.id] });
+        await updatePerson(context, davi.id, { churchOffice: "Deacon" });
+        await addMinistryPerson(context, sound.id, { personId: member.login.personId });
+        const other = await createChurchRow({ name: "Central" });
+        const elsewhere = await linkLogin(member.login, other);
+        const deliveries = await db.webhookDelivery.count({ where: { endpointId: endpoint.id } });
+
+        await deleteChurch(actor, church.id, { name: "Vila Nova" });
+
+        expect(await db.link.count({ where: { churchId: church.id } })).toBe(0);
+        expect(await db.person.count({ where: { id: davi.id } })).toBe(0);
+        expect(await db.ministryPerson.count({ where: { ministryId: sound.id } })).toBe(0);
+        // Logins keep their Person and their other Churches
+        expect(await db.link.findMany({ where: { personId: member.login.personId }, select: { id: true } })).toEqual([
+            { id: elsewhere.id },
+        ]);
+        expect(await db.person.count({ where: { id: admin.login.personId } })).toBe(1);
+        // The deliveries naming its people go; no event is sent (a deleted Church delivers nothing)
+        expect(deliveries).toBeGreaterThan(0);
+        expect(await db.webhookDelivery.count({ where: { endpointId: endpoint.id } })).toBe(0);
+        // The Church row, its Ministries and its audit log stay, with each removal recorded
+        expect(await db.ministry.count({ where: { id: sound.id } })).toBe(1);
+        const removals = await db.auditLog.findMany({
+            where: { churchId: church.id, action: "link.remove" },
+            select: { entityId: true, userId: true, metadata: true },
+        });
+        expect(removals).toHaveLength(3);
+        expect(removals).toEqual(
+            expect.arrayContaining([{ entityId: davi.id, userId: actor.userId, metadata: { reason: "churchDeletion" } }]),
+        );
     });
 
     it("frees a deleted Church's slug for a new Church or another Church's new slug", async () => {

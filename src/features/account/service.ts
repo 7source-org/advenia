@@ -1,8 +1,8 @@
 import { listApiKeys } from "@/features/api-keys/service";
 import { deleteAvatarFile } from "@/features/avatars/service";
 import { listMyLinks } from "@/features/churches/service";
-import { announceRemovedPersons, deleteLoginPerson } from "@/features/persons/service";
 import { getPreferences } from "@/features/preferences/service";
+import { afterRemoval, removeLoginPerson } from "@/features/privacy/service";
 import { getCurrentUser } from "@/features/users/service";
 import { ApiError } from "@/lib/api/errors";
 import { audit } from "@/lib/audit";
@@ -45,8 +45,9 @@ export async function exportAccountData(actor: Actor): Promise<AccountExport> {
 }
 
 /**
- * Deletes the account and what belongs to it (its Person with its Links and their marks, sessions, logins, API keys,
- * avatar), telling each Church it had a Link in (`person.removed`). Refused for the last Instance administrator
+ * Deletes the account and what belongs to it: every Link of its Person removed as "remove a Link" does (reason
+ * `accountDeletion`: each Church told with `person.removed`, the deliveries naming the person erased in each), then the
+ * Person, sessions, logins, API keys and the avatar. Refused for the last Instance administrator
  * (`LAST_ADMIN`) and for the last active administrator of a Church (`LAST_CHURCH_ADMINISTRATOR`, naming the Churches).
  * Audit entries stay (they are the record that it happened) but no longer resolve to a name. Only from a signed-in
  * session: a leaked API key must not be able to erase an account.
@@ -64,14 +65,15 @@ export async function deleteAccount(actor: Actor, input: DeleteAccountInput) {
         if (otherAdmins === 0) throw ApiError.conflict("The last active admin can't delete their account", "LAST_ADMIN");
     }
 
-    const removed = await db.$transaction(async (tx) => {
-        const fromChurches = await deleteLoginPerson(user.id, tx);
+    const removals = await db.$transaction(async (tx) => {
+        // Every Link as removal removes it (each Church told, its deliveries naming the person erased), then the Person
+        const fromChurches = await removeLoginPerson(tx, user.id);
         await tx.apikey.deleteMany({ where: { referenceId: user.id } });
         await tx.user.delete({ where: { id: user.id } }); // cascades to sessions and accounts
         await audit({ action: "user.delete", userId: user.id, entity: "user", entityId: user.id }, tx);
         return fromChurches;
     });
-    await announceRemovedPersons(removed);
+    await afterRemoval(removals);
 
     if (user.image) {
         await deleteAvatarFile(user.id).catch(async (error) =>

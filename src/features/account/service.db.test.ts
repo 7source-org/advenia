@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { resolveChurchContext } from "@/features/churches/service";
+import { updatePerson } from "@/features/persons/service";
 import { listWebhookDeliveriesQuery } from "@/features/webhooks/schemas";
 import { createWebhookEndpoint, listWebhookDeliveries } from "@/features/webhooks/service";
 import { db } from "@/lib/db";
@@ -139,6 +140,44 @@ describe("deleteAccount", () => {
             [{ eventType: "person.removed", data: { personId: login.personId, churchId: norte.id } }],
             [],
         ]);
+    });
+
+    it("removes each Link as removal does: the deliveries naming the person erased in each Church, each removal audited", async () => {
+        const [central, norte] = [await createChurchRow(), await createChurchRow()];
+        const { login, actor } = await regularLogin();
+        await linkLogin(login, central);
+        await linkLogin(login, norte, { active: false });
+        const admin = await regularLogin();
+        await linkLogin(admin.login, central, { churchAdministrator: true });
+        const context = await resolveChurchContext(admin.actor, { id: central.id });
+        const endpoint = await createWebhookEndpoint(context, {
+            url: "https://hooks.example.com/a",
+            description: null,
+            events: ["person.updated", "person.removed"],
+        });
+        await updatePerson(context, login.personId, { churchOffice: "Elder" });
+        await updatePerson(context, admin.login.personId, { churchOffice: "Pastor" });
+
+        await deleteAccount(actor, { confirmEmail: login.email });
+
+        const left = await db.webhookDelivery.findMany({ where: { endpointId: endpoint.id }, select: { eventType: true, personId: true } });
+        expect(left).toEqual(
+            expect.arrayContaining([
+                { eventType: "person.updated", personId: admin.login.personId },
+                { eventType: "person.removed", personId: login.personId },
+            ]),
+        );
+        expect(left).toHaveLength(2);
+        const removals = await db.auditLog.findMany({
+            where: { action: "link.remove", entityId: login.personId },
+            select: { churchId: true, userId: true, metadata: true },
+        });
+        expect(removals).toEqual(
+            expect.arrayContaining(
+                [central, norte].map(({ id }) => ({ churchId: id, userId: login.id, metadata: { reason: "accountDeletion" } })),
+            ),
+        );
+        expect(removals).toHaveLength(2);
     });
 
     it("is refused while the person is the last active administrator of a Church, naming those Churches", async () => {

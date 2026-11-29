@@ -303,7 +303,9 @@ test.describe("account deletion", () => {
         const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
         const api = administrator.context.request;
         const base = `/api/v1/churches/${church.id}`;
-        expect((await api.post(`${base}/webhooks`, { data: { url: receiver.url, events: ["person.removed"] } })).status()).toBe(201);
+        const hooked = await api.post(`${base}/webhooks`, { data: { url: receiver.url, events: ["person.removed", "person.updated"] } });
+        expect(hooked.status()).toBe(201);
+        const endpoint = await hooked.json();
         const member = await newUserContext(browser, baseURL!);
         const personId = await linkToChurch(api, church, member);
         const edited = await api.patch(`${base}/persons/${personId}`, {
@@ -330,6 +332,9 @@ test.describe("account deletion", () => {
         expect(removed.payload).toMatchObject({ churchId: church.id, data: { personId, churchId: church.id } });
         expect((await api.get(`${base}/persons/${personId}`)).status()).toBe(404);
         expect((await (await api.get(`${base}/ministries/${music.id}/people`)).json()).data).toEqual([]);
+        // The deliveries that named the person are erased: only the order to erase them is left
+        const deliveries = await (await api.get(`${base}/webhooks/${endpoint.id}/deliveries`)).json();
+        expect(deliveries.data.map(({ eventType }: { eventType: string }) => eventType)).toEqual(["person.removed"]);
         await Promise.all([receiver.close(), administrator.context.close(), member.context.close()]);
     });
 });

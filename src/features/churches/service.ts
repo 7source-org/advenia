@@ -6,6 +6,7 @@ import { audit, auditOnce } from "@/lib/audit";
 import { MINISTRY_CATALOG_KEYS } from "@/features/ministries/schemas";
 import { addCatalogMinistries } from "@/features/ministries/service";
 import { type FirstAdministrator, queueInvitationEmail, registerFirstAdministrator } from "@/features/persons/service";
+import { afterRemoval, removeChurchLinks } from "@/features/privacy/service";
 import type { Actor } from "@/lib/auth";
 import { authorize } from "@/lib/auth/authorize";
 import { type ChurchRole, can, churchRolesOf } from "@/lib/auth/permissions";
@@ -354,8 +355,9 @@ export async function updateChurch(actor: Actor, id: string, input: UpdateChurch
 
 /**
  * Deletes a Church (Instance administrator only), confirmed by its name. Logical (ADR 0004): it is gone for everyone and
- * frees its slug, while its rows (Links, audit log, webhook endpoints...) stay untouched; an instance-level audit entry
- * keeps its id and name.
+ * frees its slug; its rows (Ministries, audit log, webhook endpoints...) stay, but not its people's data: every Link in
+ * it is removed in the same transaction (reason `churchDeletion`, no events). An instance-level audit entry keeps its id
+ * and name.
  */
 export async function deleteChurch(actor: Actor, id: string, confirmation: DeleteChurchInput): Promise<void> {
     authorize(actor, "churches:manage");
@@ -365,9 +367,11 @@ export async function deleteChurch(actor: Actor, id: string, confirmation: Delet
     if (confirmation.name.trim() !== church.name) {
         throw ApiError.badRequest("The name typed isn't the Church's: nothing was deleted", "CHURCH_NAME_MISMATCH");
     }
-    await db.$transaction(async (tx) => {
+    const removals = await db.$transaction(async (tx) => {
         const { count } = await tx.church.updateMany({ where: { id, ...notDeleted }, data: { deletedAt: new Date() } });
         if (!count) throw churchNotFound();
+        // Its people's data goes with it: every Link removed, in this transaction
+        const removed = await removeChurchLinks(tx, id, actor.userId);
         await audit(
             {
                 action: "church.delete",
@@ -378,5 +382,8 @@ export async function deleteChurch(actor: Actor, id: string, confirmation: Delet
             },
             tx,
         );
+        return removed;
     });
+    // A deleted Church delivers no events: only the photo files of its Persons without a login go
+    await afterRemoval(removals, { announce: false });
 }

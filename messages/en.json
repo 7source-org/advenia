@@ -642,7 +642,7 @@
         "reactivated": "{name} reactivated",
         "delete": "Delete",
         "deleteTitle": "Delete {name} for good?",
-        "deleteDescription": "It disappears for everyone, you included: its people lose access to it and its slug becomes free for another Church. This can't be undone in the app. The logins themselves stay.",
+        "deleteDescription": "It disappears for everyone, you included, and its slug becomes free for another Church. Everyone's data in it is erased: what the Church kept about its people goes, and people registered without a login go entirely. Logins and their other Churches stay. This can't be undone.",
         "deleteConfirmLabel": "Church name",
         "deleteConfirmHint": "Type {name} to confirm.",
         "deleting": "Deleting...",
