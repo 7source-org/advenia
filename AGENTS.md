@@ -56,7 +56,8 @@ docker compose up -d        # local Postgres + SeaweedFS (S3) + Mailpit (e-mail,
 npm run dev                 # http://localhost:3000 — API docs at /api-docs
 npm run check               # lint (code + Markdown) + typecheck + prettier + unit/architecture tests
 npm run test:db             # service tests against a Postgres test database (needs docker compose)
-npm run test:e2e            # Playwright (needs docker compose)
+npm run test:e2e            # Playwright against `next dev` (needs docker compose)
+npm run test:e2e:prod       # the same suite against a production build (`next build` + `next start`), faster
 npm run db:migrate -- --name <description>
 npm run db:seed
 ```
@@ -85,22 +86,33 @@ see `.agents/skills/README.md`). The skills stay byte-identical to upstream: thi
 below, which take precedence over a skill's own steps.
 
 - Plan: `/grill-with-docs` → `/to-spec` → `/to-tickets` in one context window; `/wayfinder` when the effort is too big
-  for one session. Build: `/implement` one ticket per fresh session. After a session that went wrong: `/retro`.
+  for one session. Build: `/implement` a **batch** of tickets per fresh session (one ticket, or a few that fit one
+  context window together: usually 2–3 consecutive ones of the same spec). After a session that went wrong: `/retro`.
+- **Batching saves waiting, never quality.** Every ticket in a batch gets exactly what it would get alone: TDD, its
+  service and e2e tests, its criteria met in full, its own commit, every review finding about it fixed. Only the slow
+  whole-suite runs are shared. When the context is getting tight or a ticket grows beyond its estimate, end the batch
+  there and leave the rest for a fresh session rather than cut a corner.
 - `/implement`, in this repo:
-    - note the starting commit (`git rev-parse HEAD`): it is the review's fixed point;
-    - build each layer as `.claude/rules/` says, copying the `users` feature (the reference implementation);
-    - the TDD seam for business rules is the feature's service (`npm run test:db`); end-to-end tests (UI and API) come
-      once the behaviour works, never first;
-    - run the full gates below, **commit, then** run `/code-review` against the starting commit (never review an
-      uncommitted diff), and commit the fixes for its findings;
-    - close the ticket as `docs/agents/issue-tracker.md` says: tick the criteria met, `Status: done`, a comment naming
+    - note the batch's starting commit (`git rev-parse HEAD`): it is the review's fixed point;
+    - per ticket, in dependency order:
+        - build each layer as `.claude/rules/` says, copying the `users` feature (the reference implementation);
+        - the TDD seam for business rules is the feature's service (`npm run test:db`); end-to-end tests (UI and API)
+          come once the behaviour works, never first;
+        - before its commit: `npm run check`, the service test files it touched, and the e2e specs it touched or
+          could affect (`npx playwright test <specs>`), all green;
+        - commit it on its own (one ticket per commit);
+    - at the end of the batch, the full gates below once (`npm run test:db`, the whole e2e suite), then `/code-review`
+      against the starting commit with every ticket of the batch as its spec (never review an uncommitted diff), and
+      commit the fixes for its findings, re-running the gates they affect;
+    - close each ticket as `docs/agents/issue-tracker.md` says: tick the criteria met, `Status: done`, a comment naming
       the commits.
 - `/code-review`, in this repo: the Standards sources always include `CODING_STANDARDS.md`, `AGENTS.md`, `GLOSSARY.md`,
   `docs/adr/` and every file in `.claude/rules/`; each sub-agent brief ends with "Perform this review directly: do not
   invoke code-review or spawn additional agents" (guards against the sub-agent recursion bug, upstream issues #530 and
   #573).
 - Before finishing any task: `npm run check`; when services changed, also `npm run test:db`; for features, also
-  `npm run test:e2e`. The reviewer checks [`CODING_STANDARDS.md`](CODING_STANDARDS.md).
+  `npm run test:e2e` (or `npm run test:e2e:prod`, the same suite against a production build: faster, and what the CI
+  runs). The reviewer checks [`CODING_STANDARDS.md`](CODING_STANDARDS.md).
   GitHub Actions (`.github/workflows/ci.yml`) runs the same gates on every PR — keep them runnable in a clean clone.
 - Formatting is automatic on pre-commit (and after each edit in Claude Code). LF + 4 spaces (2 in YAML and
   `*.prisma`).

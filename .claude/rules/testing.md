@@ -36,4 +36,7 @@ paths:
   `npm run test:e2e` (the last two need `docker compose up -d`). Playwright starts the dev server with the test
   settings of `tests/e2e/server.env` (rate limits off, local webhooks, CORS, API docs): stop your own `npm run dev`
   first, or it is reused without them. `E2E_BASE_URL=<url>` tests a running server instead (the CI runs the
-  production image with the same `server.env`).
+  production image with the same `server.env`). `npm run test:e2e:prod [-- <specs>]` builds, starts `next start` on
+  port 3000 with `server.env`, runs the suite and stops the server: no page compiles on first access, so it is the
+  faster way to run the whole suite. A failure that shows only on one server is a real bug, never a reason to skip
+  the run on the other.

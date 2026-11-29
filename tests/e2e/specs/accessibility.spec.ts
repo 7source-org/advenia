@@ -77,7 +77,10 @@ for (const colorScheme of ["light", "dark"] as const) {
             ];
             for (const path of paths) {
                 await page.goto(path);
-                await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+                // With the Person dialog open the page behind it leaves the accessibility tree (its h1 included): wait
+                // for the dialog's tab itself, so the scan covers the open dialog rather than the list before it opens
+                if (path.includes("person=")) await expect(page.getByRole("dialog").getByRole("tabpanel")).toBeVisible();
+                else await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
                 expect(summarize((await scan(page)).violations), path).toEqual([]);
             }
             // Deleting the Church deletes its endpoint

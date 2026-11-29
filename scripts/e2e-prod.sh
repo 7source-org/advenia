@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# E2E against a production build (`next build` + `next start`), as the CI does with its image: no page compiles on
+# first access, so the full suite runs much faster than against `next dev`. Same tests, same settings
+# (tests/e2e/server.env), same assertions — only the server differs. Arguments go to Playwright
+# (`npm run test:e2e:prod -- tests/e2e/specs/people.spec.ts`). Needs `docker compose up -d` and a seeded database.
+set -euo pipefail
+
+PORT=3000
+BASE_URL="http://localhost:${PORT}"
+
+# Never take over a server someone else started (another project, or your own `npm run dev`)
+if (echo > "/dev/tcp/127.0.0.1/${PORT}") 2>/dev/null; then
+    echo "Port ${PORT} is in use: stop that server first (it may belong to another project)." >&2
+    exit 1
+fi
+
+# The server under test gets the test-only settings, as `playwright.config.ts` gives `npm run dev`
+set -a
+# shellcheck source=/dev/null
+source tests/e2e/server.env
+set +a
+
+npm run build
+
+# Its own process group (setsid): `next start` forks `next-server`, and the whole group is stopped together
+setsid npx next start --port "${PORT}" > .next/e2e-server.log 2>&1 &
+SERVER_PID=$!
+# Stopped however the run ends (success, failure, Ctrl+C)
+trap 'kill -TERM -- "-${SERVER_PID}" 2>/dev/null || true; wait "${SERVER_PID}" 2>/dev/null || true' EXIT
+
+for _ in $(seq 1 60); do
+    curl -fs "${BASE_URL}/api/health" > /dev/null && break
+    kill -0 "${SERVER_PID}" 2>/dev/null || { cat .next/e2e-server.log >&2; exit 1; }
+    sleep 1
+done
+curl -fs "${BASE_URL}/api/health" > /dev/null || { echo "The server did not answer in 60s (.next/e2e-server.log)." >&2; exit 1; }
+
+E2E_BASE_URL="${BASE_URL}" npx playwright test "$@"

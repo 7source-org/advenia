@@ -33,6 +33,7 @@
         "test:watch": "vitest --project unit",
         "test:db": "vitest run --project db",
         "test:e2e": "playwright test",
+        "test:e2e:prod": "bash scripts/e2e-prod.sh",
         "prepare": "husky",
         "postinstall": "prisma generate",
         "db:generate": "prisma generate",
