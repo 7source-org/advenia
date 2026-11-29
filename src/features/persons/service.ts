@@ -1112,9 +1112,9 @@ async function createChurchPerson(
 export async function registerPerson(context: ChurchContext, input: RegisterPersonInput): Promise<Person> {
     authorize(context, "church:register-people");
     const { person, link } = registrationOf(context, input);
-    if (link.notes) authorize(context, "church:people-notes");
-    // The church office is the administrators' to give
-    if (link.churchOffice) authorize(context, "church:manage-people");
+    // Sent at all, even blank: notes and the church office are the administrators' to write
+    if (input.notes !== undefined) authorize(context, "church:people-notes");
+    if (input.churchOffice !== undefined) authorize(context, "church:manage-people");
     // Inviting is managing people: the Church's administrators
     if (input.invite) {
         authorize(context, "church:manage-people");

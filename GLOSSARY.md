@@ -36,7 +36,8 @@ _Avoid_: Department, team
 **Ministry leader**:
 A person with a login who coordinates one Ministry and builds its Schedules, named by a Church administrator or by
 another leader of that Ministry; a Ministry may have several, and leading one Ministry says nothing about the others
-(_líder de ministério_).
+(_líder de ministério_). Leading any Ministry of a Church also makes them one of its Ministry leaders there: they see
+its people by name and the contacts of their Ministries' people, and register newcomers into those Ministries.
 _Avoid_: Ministry Admin, coordinator, director
 
 **Position**:

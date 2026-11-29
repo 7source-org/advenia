@@ -122,7 +122,7 @@ ${PHOTO}`,
         ),
         ...common,
         403: error(
-            "Not one of the Church's administrators nor a Ministry leader (`church:register-people`); a leader sending a Ministry they don't lead, `churchOffice`, `notes` or `invite` (`church:manage-people`); or an API key without the write scope",
+            "Not one of the Church's administrators nor a Ministry leader (`church:register-people`); a leader sending a Ministry they don't lead (`ministry:manage-people`), `churchOffice` or `invite` (`church:manage-people`) or `notes` (`church:people-notes`); or an API key without the write scope",
         ),
         404: notFound("nothing was registered; MINISTRY_NOT_FOUND: one of `ministryIds` isn't a Ministry of the Church"),
         409: error(`EMAIL_REQUIRED: \`invite\` without an \`email\`. EMAIL_TAKEN: another Person of the Church (inactive ones included) has this e-mail; \`details\` gives their

@@ -767,6 +767,7 @@ describe("a Ministry leader's People", () => {
         await failure(register(leaderContext, { ministryIds: [music.id] }), 403, "FORBIDDEN");
         await failure(register(leaderContext, { ministryIds: [sound.id, music.id] }), 403, "FORBIDDEN");
         await failure(register(leaderContext, { ministryIds: [sound.id], churchOffice: "Elder" }), 403, "FORBIDDEN");
+        await failure(register(leaderContext, { ministryIds: [sound.id], churchOffice: "" }), 403, "FORBIDDEN");
         await failure(register(leaderContext, { ministryIds: [sound.id], notes: "Private" }), 403, "FORBIDDEN");
         await failure(register(leaderContext, { ministryIds: [sound.id], email: "new@example.com", invite: true }), 403, "FORBIDDEN");
 

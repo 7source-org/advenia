@@ -779,7 +779,7 @@
         "descriptionLeader": "Everyone in {name} by name, with the contacts of the people in the Ministries you lead.",
         "contactsHidden": "You see the contacts of the people in the Ministries you lead only.",
         "ministriesFieldRequired": "Serves in",
-        "ministriesFieldHint": "At least one of the Ministries you lead, so you keep reaching them."
+        "ministriesFieldHint": "At least one of the Ministries you lead, so you keep seeing their contacts."
     },
     "ChurchBanner": {
         "label": "Read-only view",
