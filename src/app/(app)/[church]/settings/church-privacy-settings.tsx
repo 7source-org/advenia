@@ -1,0 +1,58 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import type { DataProtectionContact } from "@/features/privacy/schemas";
+import { formatPhone } from "@/lib/phone";
+import { type ContactFormProps, DataProtectionContactForm } from "../data-protection-contact-form";
+
+type ContactCardProps = Omit<ContactFormProps, "initial" | "idPrefix" | "onSaved" | "secondaryAction"> & {
+    contact: DataProtectionContact | null;
+    /** false: shown read-only (an Instance administrator who isn't one of the Church's administrators) */
+    canEdit: boolean;
+};
+
+/** The Church settings' Privacy section: the Data protection contact. */
+export function ChurchPrivacySettings({ contact, canEdit, ...props }: ContactCardProps) {
+    const t = useTranslations("Privacy");
+
+    return (
+        <Card className="max-w-xl">
+            <CardHeader>
+                <CardTitle>{t("settingsTitle")}</CardTitle>
+                <CardDescription>{t("settingsDescription")}</CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-4">
+                <div className="flex flex-col gap-1">
+                    <p className="font-medium">{t("contactTitle")}</p>
+                    <p className="text-muted-foreground text-sm">{t("contactDescription")}</p>
+                </div>
+                {canEdit ? (
+                    <DataProtectionContactForm {...props} initial={contact} idPrefix="privacy-contact" />
+                ) : (
+                    <ContactSummary contact={contact} country={props.country} />
+                )}
+            </CardContent>
+        </Card>
+    );
+}
+
+function ContactSummary({ contact, country }: { contact: DataProtectionContact | null; country: string }) {
+    const t = useTranslations("Privacy");
+    if (!contact) return <p className="text-muted-foreground text-sm">{t("contactNotSet")}</p>;
+    const rows = [
+        [t("contactName"), contact.name],
+        [t("contactEmail"), contact.email],
+        ...(contact.phone ? [[t("contactPhone"), formatPhone(contact.phone, country)]] : []),
+    ];
+    return (
+        <dl className="grid gap-4 sm:grid-cols-[auto_1fr] sm:gap-x-6">
+            {rows.map(([term, value]) => (
+                <div key={term} className="contents">
+                    <dt className="text-muted-foreground text-sm">{term}</dt>
+                    <dd className="text-sm font-medium break-all">{value}</dd>
+                </div>
+            ))}
+        </dl>
+    );
+}

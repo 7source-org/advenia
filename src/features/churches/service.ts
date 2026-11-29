@@ -5,7 +5,7 @@ import { type Paginated, toPrismaOrderBy, toPrismaPage } from "@/lib/api/paginat
 import { audit, auditOnce } from "@/lib/audit";
 import { MINISTRY_CATALOG_KEYS } from "@/features/ministries/schemas";
 import { addCatalogMinistries } from "@/features/ministries/service";
-import { type FirstAdministrator, phoneOf, queueInvitationEmail, registerFirstAdministrator } from "@/features/persons/service";
+import { type FirstAdministrator, emailOf, phoneOf, queueInvitationEmail, registerFirstAdministrator } from "@/features/persons/service";
 import type { DataProtectionContact, DataProtectionContactInput } from "@/features/privacy/schemas";
 import { afterRemoval, removeChurchLinks } from "@/features/privacy/service";
 import type { Actor } from "@/lib/auth";
@@ -52,25 +52,36 @@ const isSlugTaken = (error: unknown) => error instanceof Prisma.PrismaClientKnow
 
 const slugTaken = () => ApiError.conflict("Another Church already has this slug", "CHURCH_SLUG_TAKEN");
 
+/** The Data protection contact from its three columns: a database check keeps it whole (name and e-mail together). */
+const contactFromColumns = (
+    row: Pick<ChurchRow, "dataProtectionContactName" | "dataProtectionContactEmail" | "dataProtectionContactPhone">,
+) =>
+    row.dataProtectionContactName !== null && row.dataProtectionContactEmail !== null
+        ? { name: row.dataProtectionContactName, email: row.dataProtectionContactEmail, phone: row.dataProtectionContactPhone }
+        : null;
+
+/** The Data protection contact into its three columns. */
+const contactColumns = ({ name, email, phone }: DataProtectionContact) => ({
+    dataProtectionContactName: name,
+    dataProtectionContactEmail: email,
+    dataProtectionContactPhone: phone,
+});
+
 // The database stores the language as text: anything outside the shipped locales is a bug, not data to pass on
 const toChurch = ({ dataProtectionContactName, dataProtectionContactEmail, dataProtectionContactPhone, ...row }: ChurchRow): Church => ({
     ...row,
     defaultLanguage: churchSchema.shape.defaultLanguage.parse(row.defaultLanguage),
-    // A database check keeps the contact whole: name and e-mail together
-    dataProtectionContact:
-        dataProtectionContactName !== null && dataProtectionContactEmail !== null
-            ? { name: dataProtectionContactName, email: dataProtectionContactEmail, phone: dataProtectionContactPhone }
-            : null,
+    dataProtectionContact: contactFromColumns({ dataProtectionContactName, dataProtectionContactEmail, dataProtectionContactPhone }),
 });
 
 /** The contact as stored: the e-mail lowercased, the phone in E.164 read against the Church's country. */
 const contactOf = (input: DataProtectionContactInput, country: string): DataProtectionContact => ({
     name: input.name.trim(),
-    email: input.email.trim().toLowerCase(),
+    // The contract requires both: never blank here
+    email: emailOf(input.email) ?? "",
     phone: phoneOf(input.phone, country),
 });
 
-/** The contact's fields that differ from the current one (all of them when there is none yet). */
 const changedContactFields = (next: DataProtectionContact, current: DataProtectionContact | null) =>
     (["name", "email", "phone"] as const).filter((field) => next[field] !== current?.[field]);
 
@@ -344,6 +355,7 @@ export async function updateChurch(actor: Actor, id: string, input: UpdateChurch
     // Read against the country it is saved with, when that changes too
     const contact = dataProtectionContact && contactOf(dataProtectionContact, settings.country ?? context.church.country);
     const contactFields = contact ? changedContactFields(contact, context.church.dataProtectionContact) : [];
+    const contactChange = contact && contactFields.length > 0 ? contactColumns(contact) : undefined;
     // Sending the slug or state it already has (e.g. a whole GET body back) changes nothing, so it needs no permission
     const slugChanges = slug !== undefined && slug !== context.church.slug;
     const activeChanges = active !== undefined && active !== context.church.active;
@@ -359,12 +371,7 @@ export async function updateChurch(actor: Actor, id: string, input: UpdateChurch
                 where: { id, ...notDeleted, ...(expectedUpdatedAt && { updatedAt: expectedUpdatedAt }) },
                 data: {
                     ...settings,
-                    ...(contact &&
-                        contactFields.length > 0 && {
-                            dataProtectionContactName: contact.name,
-                            dataProtectionContactEmail: contact.email,
-                            dataProtectionContactPhone: contact.phone,
-                        }),
+                    ...contactChange,
                     ...(slugChanges && { slug }),
                     ...(activeChanges && { active }),
                 },

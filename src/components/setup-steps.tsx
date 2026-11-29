@@ -6,7 +6,7 @@ export type SetupStep = {
     title: string;
     /** One or two sentences on why the step matters, after the `whyLabel` */
     why: string;
-    /** done: finished; next: the one to do now; later: waits for an earlier one */
+    /** done: finished; next: still to do (the first of them is the current step); later: waits for an earlier one */
     status: "done" | "next" | "later";
     /** What the step's state reads to a screen reader and beside its title ("Done", "Next") */
     statusLabel?: string;
@@ -26,10 +26,11 @@ type SetupStepsProps = {
  * Its states come from the data, never from the order: a later feature may add a step.
  */
 export function SetupSteps({ steps, whyLabel, className }: SetupStepsProps) {
+    const current = steps.find(({ status }) => status !== "done")?.id;
     return (
         <ol className={cn("flex flex-col gap-4", className)}>
             {steps.map((step, index) => (
-                <li key={step.id} className="flex gap-3" aria-current={step.status === "next" ? "step" : undefined}>
+                <li key={step.id} className="flex gap-3" aria-current={step.id === current ? "step" : undefined}>
                     <span
                         aria-hidden
                         className={cn(

@@ -1024,7 +1024,6 @@
         "contactStepAction": "Set the contact",
         "contactStepChange": "Change contact",
         "noticeStepTitle": "Review and publish the privacy notice",
-        "noticeStepWhy": "The notice tells people what the church keeps about them and why. Advenia has a ready text for you to review.",
-        "cancel": "Cancel"
+        "noticeStepWhy": "The notice tells people what the church keeps about them and why. Advenia has a ready text for you to review."
     }
 }

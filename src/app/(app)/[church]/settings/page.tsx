@@ -9,7 +9,7 @@ import { env } from "@/lib/env";
 import { currentChurch } from "../current-church";
 import { ChurchSettingsForm } from "./church-settings-form";
 import { ChurchSlugForm } from "./church-slug-form";
-import { ChurchPrivacySettings } from "./data-protection-contact-form";
+import { ChurchPrivacySettings } from "./church-privacy-settings";
 
 type ChurchSettingsPageProps = { params: Promise<{ church: string }> };
 

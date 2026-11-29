@@ -22,6 +22,8 @@ test.describe("Privacy setup (UI)", () => {
         await expect(card.getByRole("listitem").first()).toContainText("Name the data protection contact");
         await expect(card.getByRole("listitem").first()).toContainText("Why?");
         await expect(card.getByRole("listitem").first()).toHaveAttribute("aria-current", "step");
+        await expect(card.getByRole("listitem").nth(1)).toContainText("Review and publish the privacy notice");
+        await expect(card.getByRole("listitem").nth(1)).toContainText("Next");
 
         await card.getByRole("button", { name: "Set the contact" }).click();
         const dialog = page.getByRole("dialog", { name: "Data protection contact" });
@@ -68,12 +70,16 @@ test.describe("Privacy setup (UI)", () => {
         await administrator.context.close();
     });
 
-    test("registering people stays open while the card shows", async ({ request, browser, baseURL }) => {
+    test("registering and inviting people stay open while the card shows", async ({ request, browser, baseURL }) => {
         const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
-        const registered = await administrator.context.request.post(`/api/v1/churches/${church.id}/persons`, {
-            data: { name: "Rosa", phone: "0712 345 679" },
+        const api = administrator.context.request;
+        const registered = await api.post(`/api/v1/churches/${church.id}/persons`, {
+            data: { name: "Rosa", email: `rosa-${unique()}@example.com` },
         });
         expect(registered.status()).toBe(201);
+        const person = await registered.json();
+        const invited = await api.post(`/api/v1/churches/${church.id}/persons/${person.id}/invitation`, { data: {} });
+        expect(invited.status()).toBe(201);
         await administrator.context.close();
     });
 

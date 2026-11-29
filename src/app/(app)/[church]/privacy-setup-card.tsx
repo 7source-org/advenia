@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { DataProtectionContact } from "@/features/privacy/schemas";
-import { DataProtectionContactForm } from "./settings/data-protection-contact-form";
+import { DataProtectionContactForm } from "./data-protection-contact-form";
 
 type PrivacySetupCardProps = {
     church: { id: string; name: string; country: string; version: string };
@@ -22,29 +22,27 @@ type PrivacySetupCardProps = {
  */
 export function PrivacySetupCard({ church, contact, administrator }: PrivacySetupCardProps) {
     const t = useTranslations("Privacy");
+    const tCommon = useTranslations("Common");
     const [open, setOpen] = useState(false);
-    const contactDone = contact !== null;
+    // The contact step's state; the notice is always what comes after it
+    const contactStep = contact
+        ? { status: "done" as const, label: t("stepDone"), variant: "outline" as const, action: t("contactStepChange") }
+        : { status: "next" as const, label: t("stepNext"), variant: "default" as const, action: t("contactStepAction") };
 
     const steps: SetupStep[] = [
         {
             id: "contact",
             title: t("contactStepTitle"),
             why: t("contactStepWhy"),
-            status: contactDone ? "done" : "next",
-            statusLabel: contactDone ? t("stepDone") : t("stepNext"),
+            status: contactStep.status,
+            statusLabel: contactStep.label,
             action: (
-                <Button variant={contactDone ? "outline" : "default"} size="sm" onClick={() => setOpen(true)}>
-                    {contactDone ? t("contactStepChange") : t("contactStepAction")}
+                <Button variant={contactStep.variant} size="sm" onClick={() => setOpen(true)}>
+                    {contactStep.action}
                 </Button>
             ),
         },
-        {
-            id: "notice",
-            title: t("noticeStepTitle"),
-            why: t("noticeStepWhy"),
-            status: contactDone ? "next" : "later",
-            statusLabel: contactDone ? t("stepNext") : undefined,
-        },
+        { id: "notice", title: t("noticeStepTitle"), why: t("noticeStepWhy"), status: "next", statusLabel: t("stepNext") },
     ];
 
     return (
@@ -60,7 +58,7 @@ export function PrivacySetupCard({ church, contact, administrator }: PrivacySetu
                 <DialogContent className="sm:max-w-lg">
                     <DialogHeader>
                         <DialogTitle>{t("contactTitle")}</DialogTitle>
-                        <DialogDescription>{contactDone ? t("contactDescription") : t("contactPrefilled")}</DialogDescription>
+                        <DialogDescription>{contact ? t("contactDescription") : t("contactPrefilled")}</DialogDescription>
                     </DialogHeader>
                     <DataProtectionContactForm
                         churchId={church.id}
@@ -71,7 +69,7 @@ export function PrivacySetupCard({ church, contact, administrator }: PrivacySetu
                         onSaved={() => setOpen(false)}
                         secondaryAction={
                             <Button type="button" variant="outline" onClick={() => setOpen(false)}>
-                                {t("cancel")}
+                                {tCommon("cancel")}
                             </Button>
                         }
                     />

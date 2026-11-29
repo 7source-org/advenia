@@ -1011,7 +1011,10 @@ function nameOf(value: string): string {
     return name;
 }
 
-/** A phone typed national (read as one of the Church's country) or international, in E.164; blank = none. */
+/**
+ * A phone typed national (read as one of the Church's country) or international, in E.164; blank = none. The contact
+ * rules every phone of a Church follows (a Person's, the Data protection contact's).
+ */
 export function phoneOf(value: string | null | undefined, country: string): string | null {
     const typed = blank(value);
     if (!typed) return null;
@@ -1021,7 +1024,7 @@ export function phoneOf(value: string | null | undefined, country: string): stri
 }
 
 /** An e-mail lower-cased; blank = none. */
-function emailOf(value: string | null | undefined): string | null {
+export function emailOf(value: string | null | undefined): string | null {
     const email = blank(value)?.toLowerCase() ?? null;
     if (email && !z.email().safeParse(email).success) throw ApiError.badRequest("This isn't a valid e-mail", "EMAIL_INVALID");
     return email;
