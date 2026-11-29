@@ -27,5 +27,9 @@ export default async function InvitationPage({ params }: InvitationPageProps) {
         throw error;
     }
     const session = await getSession();
-    return <InvitationCard token={token} invitation={invitation} signedInAs={session?.user.email ?? null} />;
+    const signedInAs = session?.user.email ?? null;
+    // E-mails are stored lower-cased; the service decides again by the login itself
+    return (
+        <InvitationCard token={token} invitation={invitation} signedInAs={signedInAs} signedInAsInvitee={signedInAs === invitation.email} />
+    );
 }

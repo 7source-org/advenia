@@ -42,13 +42,15 @@ type InvitationCardProps = {
     invitation: InvitationDetails;
     /** The e-mail of the login signed in on this browser, if any */
     signedInAs: string | null;
+    /** Whether that login is the invitee's (the e-mail's): it may accept */
+    signedInAsInvitee: boolean;
 };
 
 /**
  * The Invitation: who invites to which Church, then Accept or Decline. With no login for the e-mail, accepting takes a
  * new password; with one, it takes that login's session: sign in, or sign out of another account first.
  */
-export function InvitationCard({ token, invitation, signedInAs }: InvitationCardProps) {
+export function InvitationCard({ token, invitation, signedInAs, signedInAsInvitee }: InvitationCardProps) {
     const t = useTranslations("Invitation");
     const tValidation = useTranslations("Validation");
     const format = useFormatter();
@@ -63,9 +65,13 @@ export function InvitationCard({ token, invitation, signedInAs }: InvitationCard
     async function accept({ password }: Partial<NewPasswordInput> = {}) {
         const result = await acceptInvitationAction(token, { password });
         if (!result.ok) {
+            if (result.code === "CHURCH_LOGIN_EXISTS") {
+                // The login already has the Church: the Invitation was cancelled, so the link now shows it dead
+                toast.error(t("alreadyLinked", { church: invitation.churchName }));
+                router.refresh();
+                return;
+            }
             toast.error(result.error);
-            // The link may have died meanwhile (cancelled because the login is already the Church's): show it
-            if (result.code === "CHURCH_LOGIN_EXISTS") router.refresh();
             return;
         }
         toast.success(t("accepted", { church: invitation.churchName }));
@@ -85,21 +91,30 @@ export function InvitationCard({ token, invitation, signedInAs }: InvitationCard
 
     async function acceptWithLogin() {
         setBusy(true);
-        await accept();
-        setBusy(false);
+        try {
+            await accept();
+        } finally {
+            setBusy(false);
+        }
     }
 
     async function signOutOfOther() {
         setBusy(true);
-        await signOut();
-        router.refresh();
-        setBusy(false);
+        try {
+            const { error } = await signOut();
+            if (error) {
+                toast.error(t("signOutFailed"));
+                return;
+            }
+            router.refresh();
+        } finally {
+            setBusy(false);
+        }
     }
 
     if (declined) return <InvitationGone reason="declined" />;
 
     const here = `/invitation/${encodeURIComponent(token)}`;
-    const ownSession = signedInAs?.toLowerCase() === invitation.email.toLowerCase();
 
     const expires = format.dateTime(invitation.expiresAt, { dateStyle: "long", timeStyle: "short" });
     return (
@@ -124,7 +139,7 @@ export function InvitationCard({ token, invitation, signedInAs }: InvitationCard
                         <dd className="font-medium">{invitation.email}</dd>
                     </dl>
                     {invitation.hasLogin ? (
-                        ownSession ? (
+                        signedInAsInvitee ? (
                             <>
                                 <p className="text-sm text-muted-foreground">{t("acceptAs", { email: invitation.email })}</p>
                                 <Button type="button" disabled={busy} onClick={acceptWithLogin}>
