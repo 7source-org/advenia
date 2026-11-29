@@ -3,15 +3,17 @@ import {
     addMinistryPersonSchema,
     listMinistryPeopleQuery,
     listPeopleCandidatesQuery,
+    ministryPersonRefSchema,
     ministryPersonSchema,
 } from "@/features/ministries/schemas";
 import { paginatedSchema } from "@/lib/api/pagination";
 import { ErrorResponseSchema, authenticated, registry } from "@/lib/openapi";
-import { MinistryLeader } from "../leaders/openapi";
 
 // Who serves in a Ministry: /people (GET, POST), /people/{personId} (DELETE) and /people-candidates (GET)
 
 export const MinistryPerson = ministryPersonSchema.meta({ id: "MinistryPerson" });
+/** A Person as candidates and `ministry.person_*` events name them: id, name and photo only */
+const MinistryPersonRef = ministryPersonRefSchema.meta({ id: "MinistryPersonRef" });
 // Documentation only: the English translator isn't needed to describe the shape
 const noTranslation = ((key: string) => key) as never;
 const AddMinistryPerson = addMinistryPersonSchema(noTranslation).meta({ id: "AddMinistryPerson" });
@@ -73,8 +75,8 @@ nothing and answers 200. Sends \`ministry.person_added\`. Send an \`Idempotency-
     security: authenticated,
     request: { params: ministryParams, body: { content: { "application/json": { schema: AddMinistryPerson } } } },
     responses: {
-        200: json("Already serving: nothing changed", MinistryLeader),
-        201: json("Person added (name and photo)", MinistryLeader),
+        200: json("Already serving: nothing changed", MinistryPersonRef),
+        201: json("Person added (name and photo)", MinistryPersonRef),
         400: error("Invalid data (no personId)"),
         ...common,
         403: forbidden("write"),
@@ -109,7 +111,7 @@ Person id, name and photo only, searched by name (never the e-mail).`,
     security: authenticated,
     request: { params: ministryParams, query: listPeopleCandidatesQuery },
     responses: {
-        200: json("Candidates in alphabetical order", paginatedSchema(MinistryLeader)),
+        200: json("Candidates in alphabetical order", paginatedSchema(MinistryPersonRef)),
         400: error("Invalid query"),
         ...common,
         403: forbidden("read"),

@@ -80,8 +80,8 @@ export async function listMinistries(context: ChurchContext, query: ListMinistri
             select: {
                 ...ministrySelect,
                 leaders: { where: activeLeadership, select: { link: { select: { id: true, personId: true } } } },
-                // Only whether the actor serves in it
-                people: { where: { ...activeServing, linkId: context.link?.id ?? "" }, select: { id: true } },
+                // Only whether the actor serves in it: without a Link, nowhere
+                people: { where: context.link ? { ...activeServing, linkId: context.link.id } : { id: { in: [] } }, select: { id: true } },
             },
             orderBy: [{ nameKey: "asc" }, { id: "asc" }],
             ...toPrismaPage(query),
@@ -623,14 +623,25 @@ const personCandidateNotFound = () =>
     ApiError.notFound("This Person has no active Link in the Church", "MINISTRY_PERSON_CANDIDATE_NOT_FOUND");
 const ministryPersonNotFound = () => ApiError.notFound("This Person doesn't serve in the Ministry", "MINISTRY_PERSON_NOT_FOUND");
 
-/** The `ministry.person-add` / `ministry.person-remove` entry of a Ministry in its Church's audit log. */
+/**
+ * The `ministry.person-add` / `ministry.person-remove` entry in the Church's audit log: on the Person (as every entry
+ * about someone in the Church), naming the Ministry.
+ */
 const auditServing = (
     tx: Prisma.TransactionClient,
-    entry: { action: "ministry.person-add" | "ministry.person-remove"; userId: string; churchId: string; ministryId: string },
-    metadata: Prisma.InputJsonObject,
+    context: ChurchContext,
+    action: "ministry.person-add" | "ministry.person-remove",
+    { personId, ministryId, left }: { personId: string; ministryId: string; left?: boolean },
 ) =>
     audit(
-        { action: entry.action, userId: entry.userId, entity: "ministry", entityId: entry.ministryId, churchId: entry.churchId, metadata },
+        {
+            action,
+            userId: context.actor.userId,
+            entity: "person",
+            entityId: personId,
+            churchId: context.church.id,
+            metadata: { ministryId, ...(left !== undefined && { left }) },
+        },
         tx,
     );
 
@@ -645,7 +656,7 @@ export async function addMinistryPerson(
 ): Promise<{ person: MinistryPersonRef; added: boolean }> {
     const ministryContext = await resolveMinistryContext(context, ministryId);
     authorize(ministryContext, "ministry:manage-people");
-    const { actor, church } = context;
+    const { church } = context;
     const [link, person] = await Promise.all([
         db.link.findFirst({ where: { personId: input.personId, churchId: church.id, active: true }, select: { id: true } }),
         personRefOf(church.id, input.personId),
@@ -660,8 +671,7 @@ export async function addMinistryPerson(
             });
             if (existing) return false;
             await tx.ministryPerson.create({ data: { ministryId, linkId: link.id }, select: { id: true } });
-            const entry = { action: "ministry.person-add", userId: actor.userId, churchId: church.id, ministryId } as const;
-            await auditServing(tx, entry, { personId: person.personId });
+            await auditServing(tx, context, "ministry.person-add", { personId: person.personId, ministryId });
             return true;
         })
         .catch((error: unknown) => {
@@ -682,7 +692,7 @@ export async function removeMinistryPerson(context: ChurchContext, ministryId: s
     const ministryContext = await resolveMinistryContext(context, ministryId);
     const leaving = context.link !== null && context.link.personId === personId;
     if (!leaving) authorize(ministryContext, "ministry:manage-people");
-    const { actor, church } = context;
+    const { church } = context;
     const person = await personRefOf(church.id, personId);
     if (!person) throw ministryPersonNotFound();
     await db.$transaction(async (tx) => {
@@ -692,8 +702,7 @@ export async function removeMinistryPerson(context: ChurchContext, ministryId: s
         });
         // Not serving (or removed meanwhile by someone else)
         if (!count) throw ministryPersonNotFound();
-        const entry = { action: "ministry.person-remove", userId: actor.userId, churchId: church.id, ministryId } as const;
-        await auditServing(tx, entry, { personId, left: leaving });
+        await auditServing(tx, context, "ministry.person-remove", { personId, ministryId, left: leaving });
     });
     await emitEvent({ churchId: church.id, type: "ministry.person_removed", data: { ministryId, person }, personId });
 }
@@ -708,8 +717,8 @@ export async function assertMayAddPeople(context: ChurchContext, ministryIds: re
 
 /**
  * Adds a just registered Person's Link to who serves in these Ministries **inside the given transaction** (the persons
- * feature, registering them after `assertMayAddPeople`), each audited as `ministry.person-add`. Returns the Ministries,
- * for `announceAddedPeople` after commit; one deleted meanwhile is not found.
+ * feature, registering them after `assertMayAddPeople`), each once and audited as `ministry.person-add`. Returns the
+ * Ministries added, for `announceAddedPeople` after commit; one deleted meanwhile is not found.
  */
 export async function addServingMarks(
     tx: Prisma.TransactionClient,
@@ -717,17 +726,18 @@ export async function addServingMarks(
     personId: string,
     ministryIds: readonly string[],
 ): Promise<string[]> {
-    if (ministryIds.length === 0) return [];
-    const { actor, church } = context;
+    // Each Ministry once: a repeat is the same Ministry, not a missing one
+    const unique = [...new Set(ministryIds)];
+    if (unique.length === 0) return [];
+    const { church } = context;
     const link = await tx.link.findUniqueOrThrow({ where: { personId_churchId: { personId, churchId: church.id } }, select: { id: true } });
-    const found = await tx.ministry.count({ where: { id: { in: [...ministryIds] }, churchId: church.id, ...notDeleted } });
-    if (found !== ministryIds.length) throw ministryNotFound();
-    for (const ministryId of ministryIds) {
+    const found = await tx.ministry.count({ where: { id: { in: unique }, churchId: church.id, ...notDeleted } });
+    if (found !== unique.length) throw ministryNotFound();
+    for (const ministryId of unique) {
         await tx.ministryPerson.create({ data: { ministryId, linkId: link.id }, select: { id: true } });
-        const entry = { action: "ministry.person-add", userId: actor.userId, churchId: church.id, ministryId } as const;
-        await auditServing(tx, entry, { personId });
+        await auditServing(tx, context, "ministry.person-add", { personId, ministryId });
     }
-    return [...ministryIds];
+    return unique;
 }
 
 /** Sends `ministry.person_added` for the marks `addServingMarks` created, once committed. */

@@ -885,7 +885,7 @@ describe("Who serves in a Ministry", () => {
         });
 
         expect(await peopleNames(context, sound.id)).toEqual(["Carla Dias"]);
-        const { data: entries } = await listChurchAuditLogs(context, listAuditLogsQuery.parse({ entityId: sound.id }));
+        const { data: entries } = await listChurchAuditLogs(context, listAuditLogsQuery.parse({ entityId: carla.person.id }));
         expect(entries.filter(({ action }) => action === "ministry.person-add")).toHaveLength(1);
         const { data: deliveries } = await listWebhookDeliveries(context, endpoint.id, listWebhookDeliveriesQuery.parse({}));
         expect(deliveries).toHaveLength(1);
@@ -1036,17 +1036,19 @@ describe("Who serves in a Ministry", () => {
         await removeMinistryPerson(context, sound.id, carla.person.id);
         await removeMinistryPerson(await contextOf(bruno, church), sound.id, bruno.login.personId);
 
-        const { data: entries } = await listChurchAuditLogs(context, listAuditLogsQuery.parse({ entityId: sound.id }));
-        expect(
-            entries
-                .map(({ action, user, metadata }) => ({ action, userId: user?.id, metadata }))
-                .toReversed()
-                .slice(1),
-        ).toEqual([
-            { action: "ministry.person-add", userId: admin.login.id, metadata: { personId: carla.person.id } },
-            { action: "ministry.person-add", userId: admin.login.id, metadata: { personId: bruno.login.personId } },
-            { action: "ministry.person-remove", userId: admin.login.id, metadata: { personId: carla.person.id, left: false } },
-            { action: "ministry.person-remove", userId: bruno.login.id, metadata: { personId: bruno.login.personId, left: true } },
+        // On each Person's entries, naming the Ministry
+        const entriesOf = async (personId: string) =>
+            (await listChurchAuditLogs(context, listAuditLogsQuery.parse({ entityId: personId }))).data
+                .filter(({ action }) => action.startsWith("ministry.person-"))
+                .map(({ action, entity, user, metadata }) => ({ action, entity, userId: user?.id, metadata }))
+                .toReversed();
+        expect(await entriesOf(carla.person.id)).toEqual([
+            { action: "ministry.person-add", entity: "person", userId: admin.login.id, metadata: { ministryId: sound.id } },
+            { action: "ministry.person-remove", entity: "person", userId: admin.login.id, metadata: { ministryId: sound.id, left: false } },
+        ]);
+        expect(await entriesOf(bruno.login.personId)).toEqual([
+            { action: "ministry.person-add", entity: "person", userId: admin.login.id, metadata: { ministryId: sound.id } },
+            { action: "ministry.person-remove", entity: "person", userId: bruno.login.id, metadata: { ministryId: sound.id, left: true } },
         ]);
         const { data: deliveries } = await listWebhookDeliveries(context, endpoint.id, listWebhookDeliveriesQuery.parse({}));
         const carlaRef = { ministryId: sound.id, person: { personId: carla.person.id, name: "Carla Dias", photo: null } };

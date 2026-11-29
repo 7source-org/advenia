@@ -600,8 +600,10 @@ describe("the Ministries of a Person", () => {
         expect((await listMinistryPeople(context, sound.id, listMinistryPeopleQuery.parse({}))).data.map(({ name }) => name)).toEqual([
             "Davi Rocha",
         ]);
-        const { data: entries } = await listChurchAuditLogs(context, listAuditLogsQuery.parse({ entityId: sound.id }));
-        expect(entries[0]).toMatchObject({ action: "ministry.person-add", metadata: { personId: davi.id } });
+        const { data: entries } = await listChurchAuditLogs(context, listAuditLogsQuery.parse({ entityId: davi.id }));
+        expect(entries.filter(({ action }) => action === "ministry.person-add").map(({ metadata }) => metadata)).toEqual(
+            expect.arrayContaining([{ ministryId: sound.id }, { ministryId: music.id }]),
+        );
         const { data: deliveries } = await listWebhookDeliveries(context, endpoint.id, listWebhookDeliveriesQuery.parse({}));
         expect(deliveries).toHaveLength(2);
     });
