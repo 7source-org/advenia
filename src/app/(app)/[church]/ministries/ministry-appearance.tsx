@@ -91,3 +91,29 @@ export function MinistryTile({ icon, color, size = "md" }: { icon: MinistryIcon;
         </span>
     );
 }
+
+/**
+ * A Ministry as a chip in its colour (the People list and a Person's Ministries tab): its name, `suffix` when given
+ * ("(leader)"), and `action` (a remove button) at its end.
+ */
+export function MinistryChip({
+    name,
+    color,
+    suffix,
+    action,
+}: {
+    name: string;
+    color: MinistryColor;
+    suffix?: string;
+    action?: React.ReactNode;
+}) {
+    return (
+        <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium", MINISTRY_COLOR_CLASSES[color])}>
+            <span>
+                {name}
+                {suffix && <span className="ml-1 font-normal">{suffix}</span>}
+            </span>
+            {action}
+        </span>
+    );
+}

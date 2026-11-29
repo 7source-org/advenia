@@ -25,6 +25,7 @@ import {
     toRegisterPersonInput,
     toUpdatePersonInput,
 } from "@/features/persons/schemas";
+import type { MinistryColor } from "@/features/ministries/schemas";
 import { localeNames, locales } from "@/i18n/config";
 import { formatPhone } from "@/lib/phone";
 import { registerPersonAction, updatePersonAction } from "./actions";
@@ -40,6 +41,7 @@ const empty: RegisterPersonFormValues = {
     guestFrom: "",
     churchOffice: "",
     notes: "",
+    ministryIds: [],
     invite: false,
     inviteAsChurchAdministrator: false,
 };
@@ -71,6 +73,7 @@ const valuesOf = (person: PersonView, country: string): RegisterPersonFormValues
     guestFrom: person.guestFrom ?? "",
     churchOffice: person.churchOffice ?? "",
     notes: person.notes ?? "",
+    ministryIds: [],
     invite: false,
     inviteAsChurchAdministrator: false,
 });
@@ -83,8 +86,21 @@ type PersonFormDialogProps = {
     canWriteNotes: boolean;
 };
 
-/** Registering a Person: the button atop the People list and its dialog. */
-export function RegisterPersonDialog(props: PersonFormDialogProps & { canInvite: boolean }) {
+/** A Ministry the registrant may put the new Person in. */
+export type MinistryOption = { id: string; name: string; color: MinistryColor };
+
+type RegisterPersonDialogProps = PersonFormDialogProps & {
+    canInvite: boolean;
+    /** The Ministries the registrant may add people to, offered as checkboxes */
+    ministries: MinistryOption[];
+    /** Checked when the dialog opens (the Ministry it was opened from) */
+    defaultMinistryIds?: string[];
+    /** Open the new Person over the People list afterwards (default); false stays on the page */
+    openAfterRegister?: boolean;
+};
+
+/** Registering a Person: the button atop the People list (and on a Ministry page) and its dialog. */
+export function RegisterPersonDialog(props: RegisterPersonDialogProps) {
     return <PersonFormDialog {...props} />;
 }
 
@@ -101,8 +117,11 @@ function PersonFormDialog({
     country,
     canWriteNotes,
     canInvite = false,
+    ministries = [],
+    defaultMinistryIds = [],
+    openAfterRegister = true,
     person,
-}: PersonFormDialogProps & { canInvite?: boolean; person?: PersonView }) {
+}: PersonFormDialogProps & Partial<Omit<RegisterPersonDialogProps, keyof PersonFormDialogProps>> & { person?: PersonView }) {
     const t = useTranslations("People");
     const tValidation = useTranslations("Validation");
     const router = useRouter();
@@ -136,8 +155,9 @@ function PersonFormDialog({
 
     const openChange = (next: boolean) => {
         setOpen(next);
-        // Opening an edit starts from the Person as the page last read them
+        // Opening an edit starts from the Person as the page last read them; a registration from its Ministries
         if (next && person) form.reset(valuesOf(person, country));
+        if (next && !person) form.reset({ ...empty, ministryIds: defaultMinistryIds });
         if (!next) {
             form.reset(empty);
             clearWarnings();
@@ -173,7 +193,8 @@ function PersonFormDialog({
             toast.success(t(editing ? "saved" : values.invite ? "registeredInvited" : "registered", { name: result.data.name }));
             openChange(false);
             // The new Person opens over the list
-            if (!editing) router.push(peopleHref(pathname, searchParams, { person: result.data.id, tab: "data" }), { scroll: false });
+            if (!editing && openAfterRegister)
+                router.push(peopleHref(pathname, searchParams, { person: result.data.id, tab: "data" }), { scroll: false });
             return;
         }
         if (result.code === "STALE_RESOURCE") return setStale(true);
@@ -404,6 +425,41 @@ function PersonFormDialog({
                                         <FieldDescription id="person-notes-hint">{t("notesHint")}</FieldDescription>
                                         {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
                                     </Field>
+                                )}
+                            />
+                        )}
+                        {!editing && ministries.length > 0 && (
+                            <Controller
+                                name="ministryIds"
+                                control={form.control}
+                                render={({ field }) => (
+                                    <fieldset className="flex flex-col gap-2">
+                                        <legend className="mb-2 text-sm font-medium">{t("ministriesField")}</legend>
+                                        <div className="flex flex-wrap gap-x-4 gap-y-2">
+                                            {ministries.map((ministry) => {
+                                                const id = `person-ministry-${ministry.id}`;
+                                                return (
+                                                    <Field key={ministry.id} orientation="horizontal" className="w-auto">
+                                                        <Checkbox
+                                                            id={id}
+                                                            aria-labelledby={`${id}-label`}
+                                                            checked={field.value.includes(ministry.id)}
+                                                            onCheckedChange={(checked) =>
+                                                                field.onChange(
+                                                                    checked === true
+                                                                        ? [...field.value, ministry.id]
+                                                                        : field.value.filter((value) => value !== ministry.id),
+                                                                )
+                                                            }
+                                                        />
+                                                        <FieldLabel id={`${id}-label`} htmlFor={id} className="font-normal">
+                                                            {ministry.name}
+                                                        </FieldLabel>
+                                                    </Field>
+                                                );
+                                            })}
+                                        </div>
+                                    </fieldset>
                                 )}
                             />
                         )}

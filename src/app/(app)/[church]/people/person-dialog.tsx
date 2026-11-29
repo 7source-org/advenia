@@ -9,7 +9,8 @@ import { UserAvatar } from "@/components/user-avatar";
 import { localeNames } from "@/i18n/config";
 import { formatPhone } from "@/lib/phone";
 import { PersonBadges } from "./person-badges";
-import { EditPersonDialog } from "./person-form-dialog";
+import { EditPersonDialog, type MinistryOption } from "./person-form-dialog";
+import { MinistriesTab } from "./person-ministries";
 import { AccessTab, PrivacyTab } from "./person-standing";
 import { type PersonTab, type PersonView, peopleHref } from "./person-view";
 
@@ -86,13 +87,24 @@ type PersonDialogProps = {
     canWriteNotes: boolean;
     /** Whether the viewer names and removes the Church's administrators */
     canNameAdministrators: boolean;
+    /** The Ministries the viewer adds people to and removes them from */
+    manageableMinistries: MinistryOption[];
 };
 
 /**
  * The Person over the People list, in a centred dialog (the whole screen on a phone) with tabs. The open Person and
  * tab live in the URL, so a link opens them directly; closing goes back to the list as it was.
  */
-export function PersonDialog({ person, tab, churchId, country, canManage, canWriteNotes, canNameAdministrators }: PersonDialogProps) {
+export function PersonDialog({
+    person,
+    tab,
+    churchId,
+    country,
+    canManage,
+    canWriteNotes,
+    canNameAdministrators,
+    manageableMinistries,
+}: PersonDialogProps) {
     const t = useTranslations("People");
     const router = useRouter();
     const pathname = usePathname();
@@ -100,6 +112,7 @@ export function PersonDialog({ person, tab, churchId, country, canManage, canWri
     // Privacy: who deactivates; Access: who reads whether there is a login (a login's standing, or the Invitation)
     const tabs = {
         data: true,
+        ministries: true,
         privacy: canManage,
         access: person?.hasLogin !== undefined,
     } satisfies Record<PersonTab, boolean>;
@@ -134,11 +147,15 @@ export function PersonDialog({ person, tab, churchId, country, canManage, canWri
                             }>
                             <TabsList aria-label={t("personTabs", { name: person.name })}>
                                 <TabsTrigger value="data">{t("tabData")}</TabsTrigger>
+                                <TabsTrigger value="ministries">{t("tabMinistries")}</TabsTrigger>
                                 {tabs.privacy && <TabsTrigger value="privacy">{t("tabPrivacy")}</TabsTrigger>}
                                 {tabs.access && <TabsTrigger value="access">{t("tabAccess")}</TabsTrigger>}
                             </TabsList>
                             <TabsContent value="data" className="pt-4">
                                 <DataTab person={person} country={country} />
+                            </TabsContent>
+                            <TabsContent value="ministries" className="pt-4">
+                                <MinistriesTab churchId={churchId} person={person} manageable={manageableMinistries} />
                             </TabsContent>
                             {tabs.privacy && (
                                 <TabsContent value="privacy" className="pt-4">

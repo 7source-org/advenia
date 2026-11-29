@@ -15,29 +15,68 @@ import {
     type MinistryLeader,
     type NameMinistryLeaderFormValues,
     type NameMinistryLeaderInput,
+    addMinistryPersonSchema,
     nameMinistryLeaderSchema,
 } from "@/features/ministries/schemas";
-import { nameMinistryLeaderAction, searchLeaderCandidatesAction } from "../actions";
+import { addMinistryPersonAction, nameMinistryLeaderAction, searchLeaderCandidatesAction, searchPeopleCandidatesAction } from "../actions";
 
-type NameLeaderDialogProps = { churchId: string; ministryId: string; ministryName: string };
+/** What the picker picks for: a leader of the Ministry, or someone to serve in it. */
+type PickerKind = "leader" | "person";
+
+/** Each kind's texts (in `Ministries`) and actions: the dialog is the same. */
+const KINDS = {
+    leader: {
+        search: searchLeaderCandidatesAction,
+        submit: nameMinistryLeaderAction,
+        text: {
+            trigger: "nameLeader",
+            title: "nameLeaderTitle",
+            description: "nameLeaderDescription",
+            empty: "noCandidates",
+            confirm: "nameLeaderConfirm",
+            submitting: "namingLeader",
+            done: "leaderNamed",
+        },
+    },
+    person: {
+        search: searchPeopleCandidatesAction,
+        submit: addMinistryPersonAction,
+        text: {
+            trigger: "addPerson",
+            title: "addPersonTitle",
+            description: "addPersonDescription",
+            empty: "noPeopleCandidates",
+            confirm: "addPersonConfirm",
+            submitting: "addingPerson",
+            done: "personAdded",
+        },
+    },
+} as const;
+
+type PersonPickerDialogProps = { kind: PickerKind; churchId: string; ministryId: string; ministryName: string };
 
 /** Typing pauses this long before searching, so each keystroke isn't a request */
 const SEARCH_DELAY_MS = 250;
 
 /**
- * "Name leader": the design system's PersonPicker over the Church's active Links not leading the Ministry yet, found by
- * name (only names and photos travel to the browser).
+ * "Name leader" and "Add person": the design system's PersonPicker over the Ministry's candidates, found by name (only
+ * names and photos travel to the browser).
  */
-export function NameLeaderDialog({ churchId, ministryId, ministryName }: NameLeaderDialogProps) {
+export function PersonPickerDialog({ kind, churchId, ministryId, ministryName }: PersonPickerDialogProps) {
     const t = useTranslations("Ministries");
     const tValidation = useTranslations("Validation");
+    const { search, submit, text } = KINDS[kind];
     const inputId = useId();
     const [open, setOpen] = useState(false);
     const [candidates, setCandidates] = useState<MinistryLeader[]>([]);
     const [searching, setSearching] = useState(false);
     // The person chosen, to show their name in the field (the form holds only their id)
     const [chosen, setChosen] = useState<MinistryLeader | null>(null);
-    const schema = useMemo(() => nameMinistryLeaderSchema(tValidation), [tValidation]);
+    // Both kinds send `{ personId }`; only the message of an empty choice differs
+    const schema = useMemo(
+        () => (kind === "leader" ? nameMinistryLeaderSchema : addMinistryPersonSchema)(tValidation),
+        [kind, tValidation],
+    );
     const form = useForm<NameMinistryLeaderFormValues, unknown, NameMinistryLeaderInput>({
         resolver: zodResolver(schema),
         defaultValues: { personId: "" },
@@ -46,12 +85,12 @@ export function NameLeaderDialog({ churchId, ministryId, ministryName }: NameLea
     // Only the latest search's answer is shown (an earlier one may arrive after it)
     const latest = useRef(0);
 
-    function searchCandidates(search: string) {
+    function searchCandidates(value: string) {
         clearTimeout(timer.current);
         const request = ++latest.current;
         setSearching(true);
         timer.current = setTimeout(async () => {
-            const result = await searchLeaderCandidatesAction(churchId, ministryId, search);
+            const result = await search(churchId, ministryId, value);
             if (request !== latest.current) return;
             setSearching(false);
             if (result.ok) setCandidates(result.data);
@@ -71,22 +110,22 @@ export function NameLeaderDialog({ churchId, ministryId, ministryName }: NameLea
     }
 
     async function onSubmit(values: NameMinistryLeaderInput) {
-        const result = await nameMinistryLeaderAction(churchId, ministryId, values);
+        const result = await submit(churchId, ministryId, values);
         if (!result.ok) return void toast.error(result.error);
-        toast.success(t("leaderNamed", { name: chosen?.name ?? "", ministry: ministryName }));
+        toast.success(t(text.done, { name: chosen?.name ?? "", ministry: ministryName }));
         setOpen(false);
     }
 
     return (
         <Dialog open={open} onOpenChange={handleOpenChange}>
-            <DialogTrigger render={<Button />}>
-                <UserPlusIcon /> {t("nameLeader")}
+            <DialogTrigger render={<Button variant={kind === "leader" ? "default" : "outline"} />}>
+                <UserPlusIcon /> {t(text.trigger)}
             </DialogTrigger>
             <DialogContent className="sm:max-w-md">
                 <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="grid gap-4">
                     <DialogHeader>
-                        <DialogTitle>{t("nameLeaderTitle", { ministry: ministryName })}</DialogTitle>
-                        <DialogDescription>{t("nameLeaderDescription")}</DialogDescription>
+                        <DialogTitle>{t(text.title, { ministry: ministryName })}</DialogTitle>
+                        <DialogDescription>{t(text.description)}</DialogDescription>
                     </DialogHeader>
                     <Controller
                         name="personId"
@@ -112,7 +151,7 @@ export function NameLeaderDialog({ churchId, ministryId, ministryName }: NameLea
                                         onBlur={field.onBlur}
                                     />
                                     <ComboboxContent>
-                                        <ComboboxEmpty>{searching ? t("searchingPeople") : t("noCandidates")}</ComboboxEmpty>
+                                        <ComboboxEmpty>{searching ? t("searchingPeople") : t(text.empty)}</ComboboxEmpty>
                                         <ComboboxList>
                                             {(person: MinistryLeader) => (
                                                 <ComboboxItem key={person.personId} value={person}>
@@ -129,7 +168,7 @@ export function NameLeaderDialog({ churchId, ministryId, ministryName }: NameLea
                     />
                     <DialogFooter>
                         <Button type="submit" disabled={form.formState.isSubmitting}>
-                            {form.formState.isSubmitting ? t("namingLeader") : t("nameLeaderConfirm")}
+                            {form.formState.isSubmitting ? t(text.submitting) : t(text.confirm)}
                         </Button>
                     </DialogFooter>
                 </form>

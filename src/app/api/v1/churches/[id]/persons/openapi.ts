@@ -62,7 +62,8 @@ registry.registerPath({
     description: `${DOCS}
 
 \`filter\`: \`active\` (default), \`guests\` (active Guests), \`invitation\` (active people with an Invitation to a
-login, in any state) or \`inactive\`. \`search\` matches the name only, never the
+login, in any state), \`no-ministry\` (active people who neither serve in nor lead a Ministry) or \`inactive\`.
+\`ministryId\` narrows it to who serves in or leads that Ministry. \`search\` matches the name only, never the
 e-mail or the phone.`,
     security: authenticated,
     request: { params: churchParam, query: listPersonsQuery },
@@ -80,7 +81,7 @@ registry.registerPath({
     path: `${base}/counts`,
     tags: ["People"],
     summary: "How many people each filter shows",
-    description: "The count per `filter` of `GET /persons` for the same `search`: the People screen's filter chips.",
+    description: "The count per `filter` of `GET /persons` for the same `search` and `ministryId`: the People screen's filter chips.",
     security: authenticated,
     request: { params: churchParam, query: personCountsQuery },
     responses: {
@@ -102,7 +103,8 @@ registry.registerPath({
 e-mail is lower-cased. \`guestFrom\` is kept only with \`guest\`. An e-mail with a login in another Church is registered
 as any new e-mail: logins are joined only through an invitation. \`invite: true\` also sends the Person an Invitation to
 a login (the Church's administrators; needs an \`email\`), \`inviteAsChurchAdministrator\` as on
-\`POST /persons/{personId}/invitation\`. Send an \`Idempotency-Key\` to retry safely.
+\`POST /persons/{personId}/invitation\`. \`ministryIds\` puts them among who serves in those Ministries at once
+(each one of the Church's, sent as \`ministry.person_added\`). Send an \`Idempotency-Key\` to retry safely.
 
 ${PHOTO}`,
     security: authenticated,
@@ -116,7 +118,7 @@ ${PHOTO}`,
         403: error(
             "Not one of the Church's administrators (`church:register-people`; `church:manage-people` for `invite`), or an API key without the write scope",
         ),
-        404: notFound("nothing was registered"),
+        404: notFound("nothing was registered; MINISTRY_NOT_FOUND: one of `ministryIds` isn't a Ministry of the Church"),
         409: error(`EMAIL_REQUIRED: \`invite\` without an \`email\`. EMAIL_TAKEN: another Person of the Church (inactive ones included) has this e-mail; \`details\` gives their
 \`name\`, whether they are \`inactive\` and, for an administrator, their \`personId\` to reactivate them instead.
 POSSIBLE_DUPLICATE: other Persons of the Church have this phone; \`details.names\` lists them; send \`confirmDuplicate: true\` to register anyway.`),

@@ -8,9 +8,10 @@ import { UserAvatar } from "@/components/user-avatar";
 import type { Paginated } from "@/lib/api/pagination";
 import { formatPhone } from "@/lib/phone";
 import { PersonBadges } from "./person-badges";
+import { PersonMinistryChips } from "./person-ministries";
 import { type PersonView, peopleHref } from "./person-view";
 
-type Column = "columnName" | "columnContact" | "columnStatus";
+type Column = "columnName" | "columnMinistries" | "columnContact" | "columnStatus";
 
 function Header({ column }: { column: Column }) {
     const t = useTranslations("People");
@@ -53,6 +54,11 @@ type PeopleTableProps = {
 export function PeopleTable({ data, pagination, sort, country, emptyMessage }: PeopleTableProps) {
     const columns: DataTableColumn<PersonView>[] = [
         { accessorKey: "name", header: () => <Header column="columnName" />, cell: ({ row }) => <NameCell person={row.original} /> },
+        {
+            id: "ministries",
+            header: () => <Header column="columnMinistries" />,
+            cell: ({ row }) => <PersonMinistryChips person={row.original} />,
+        },
         {
             id: "contact",
             header: () => <Header column="columnContact" />,

@@ -22,6 +22,9 @@ export const WEBHOOK_EVENTS = {
     "ministry.leader_added": "A Person was named leader of a Ministry (data: { ministryId, leader: MinistryLeader })",
     "ministry.leader_removed":
         "A Person stopped leading a Ministry: removed, stepped down or its Link deactivated (data: { ministryId, leader: MinistryLeader })",
+    "ministry.person_added": "A Person was added to who serves in a Ministry (data: { ministryId, person: { personId, name, photo } })",
+    "ministry.person_removed":
+        "A Person stopped serving in a Ministry: removed or left it (data: { ministryId, person: { personId, name, photo } })",
 } as const;
 
 export type WebhookEventType = keyof typeof WEBHOOK_EVENTS;

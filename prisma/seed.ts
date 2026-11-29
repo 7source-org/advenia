@@ -154,6 +154,7 @@ async function seedDemoChurches() {
     for (const church of churches) await seedDemoLeaders(church);
     for (const church of churches) await seedDemoPersons(church);
     for (const church of churches) await seedDemoInvitations(church);
+    for (const church of churches) await seedDemoServing(church);
 }
 
 /** Demo phones per country (E.164), so each Church's numbers read national. */
@@ -242,6 +243,26 @@ async function seedDemoLeaders(church: { id: string }) {
     }));
     const { count } = await db.ministryLeader.createMany({ data: marks });
     logger.info({ churchId: church.id, leaders: count }, "demo ministry leaders");
+}
+
+/**
+ * Demo serving marks (once per Church): every Link of the Church, logins and Persons without one alike, serves in two
+ * Ministries of the first five (by name, so several people share each), except the last Link, left in "No Ministry".
+ */
+async function seedDemoServing(church: { id: string }) {
+    if (await db.ministryPerson.count({ where: { ministry: { churchId: church.id } } })) return;
+    const [ministries, links] = await Promise.all([
+        db.ministry.findMany({ where: { churchId: church.id, ...notDeleted }, select: { id: true }, orderBy: { nameKey: "asc" }, take: 5 }),
+        db.link.findMany({ where: { churchId: church.id }, select: { id: true }, orderBy: { createdAt: "asc" } }),
+    ]);
+    if (ministries.length < 2) return;
+    const marks = links
+        .slice(0, -1)
+        .flatMap((link, index) =>
+            [index, index + 1].map((offset) => ({ ministryId: ministries[offset % ministries.length]!.id, linkId: link.id })),
+        );
+    const { count } = await db.ministryPerson.createMany({ data: marks });
+    logger.info({ churchId: church.id, serving: count }, "demo serving marks");
 }
 
 async function main() {

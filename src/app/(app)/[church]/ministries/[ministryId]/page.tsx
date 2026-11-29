@@ -1,25 +1,32 @@
-import { ArrowLeftIcon } from "lucide-react";
+import { ArrowLeftIcon, MailIcon, PhoneIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
+import { FilterChips } from "@/components/filter-chips";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { UserAvatar } from "@/components/user-avatar";
-import { listMinistryLeadersQuery } from "@/features/ministries/schemas";
-import { listMinistryLeaders, resolveMinistryContext } from "@/features/ministries/service";
+import { listMinistriesQuery, listMinistryLeadersQuery, listMinistryPeopleQuery } from "@/features/ministries/schemas";
+import { listMinistries, listMinistryLeaders, listMinistryPeople, resolveMinistryContext } from "@/features/ministries/service";
 import { ApiError } from "@/lib/api/errors";
 import { MAX_PAGE_SIZE } from "@/lib/api/pagination";
 import { can } from "@/lib/auth/permissions";
+import { formatPhone } from "@/lib/phone";
 import { currentChurch } from "../../current-church";
+import { RegisterPersonDialog } from "../../people/person-form-dialog";
 import { MinistryTile } from "../ministry-appearance";
 import { LeaderActions } from "./leader-actions";
-import { NameLeaderDialog } from "./name-leader-dialog";
+import { PersonPickerDialog } from "./person-picker-dialog";
+import { ServingActions } from "./serving-actions";
 
-type MinistryPageProps = { params: Promise<{ church: string; ministryId: string }> };
+type MinistryPageProps = {
+    params: Promise<{ church: string; ministryId: string }>;
+    searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
 
 /** The Ministry of the URL for the viewer; one out of reach (another Church's, deleted, unknown) is the 404 page. */
-async function currentMinistry({ params }: MinistryPageProps) {
+async function currentMinistry({ params }: Pick<MinistryPageProps, "params">) {
     const { church, ministryId } = await params;
     const context = await currentChurch(church);
     if (!can(context, "church:ministries")) notFound();
@@ -36,14 +43,31 @@ export async function generateMetadata(props: MinistryPageProps): Promise<Metada
     return { title: ministry.name };
 }
 
-/** A Ministry and its leaders: seen by everyone linked to the Church; its leaders and the Church's administrators manage them. */
+/**
+ * A Ministry, its leaders and who serves in it: seen by everyone linked to the Church (names and photos); its leaders
+ * and the Church's administrators manage both, and see the contacts and the inactive (`?people=inactive`).
+ */
 export default async function MinistryPage(props: MinistryPageProps) {
     const context = await currentMinistry(props);
     const { church, ministry } = context;
     const myPersonId = context.link?.personId;
     const canManageLeaders = can(context, "ministry:manage-leaders");
+    const canManagePeople = can(context, "ministry:manage-people");
+    const seesDetails = can(context, "ministry:people-details");
+    const filter = seesDetails && (await props.searchParams).people === "inactive" ? "inactive" : "active";
     const t = await getTranslations("Ministries");
-    const leaders = await listMinistryLeaders(context, ministry.id, listMinistryLeadersQuery.parse({ pageSize: MAX_PAGE_SIZE }));
+    const [leaders, people] = await Promise.all([
+        listMinistryLeaders(context, ministry.id, listMinistryLeadersQuery.parse({ pageSize: MAX_PAGE_SIZE })),
+        listMinistryPeople(context, ministry.id, listMinistryPeopleQuery.parse({ pageSize: MAX_PAGE_SIZE, filter })),
+    ]);
+    // Registering from here starts in this Ministry, among those the registrant may add people to
+    const canRegister = canManagePeople && can(context, "church:register-people");
+    const ministries = canRegister
+        ? (await listMinistries(context, listMinistriesQuery.parse({ pageSize: MAX_PAGE_SIZE }))).data
+              .filter(({ canManagePeople: manages }) => manages)
+              .map(({ id, name, color }) => ({ id, name, color }))
+        : [];
+    const path = `/${church.slug}/ministries/${ministry.id}`;
 
     return (
         <>
@@ -53,17 +77,25 @@ export default async function MinistryPage(props: MinistryPageProps) {
                 className={buttonVariants({ variant: "ghost", className: "self-start" })}>
                 <ArrowLeftIcon /> {t("backToList")}
             </Link>
-            <div className="flex items-start gap-4">
+            <div className="flex flex-wrap items-start gap-4">
                 <MinistryTile icon={ministry.icon} color={ministry.color} />
-                <div className="flex min-w-0 flex-col gap-1">
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
                     <h1 className="type-title break-words">{ministry.name}</h1>
-                    {context.leading && (
-                        <Badge variant="secondary" className="self-start">
-                            {t("youLead")}
-                        </Badge>
-                    )}
+                    <div className="flex flex-wrap gap-1">
+                        {context.leading && <Badge variant="secondary">{t("youLead")}</Badge>}
+                        {context.serving && <Badge variant="secondary">{t("youServe")}</Badge>}
+                    </div>
                     {ministry.description && <p className="max-w-prose break-words text-muted-foreground">{ministry.description}</p>}
                 </div>
+                {context.serving && myPersonId && (
+                    <ServingActions
+                        churchId={church.id}
+                        ministryId={ministry.id}
+                        ministryName={ministry.name}
+                        person={{ personId: myPersonId, name: "" }}
+                        self
+                    />
+                )}
             </div>
             <section aria-labelledby="ministry-leaders" className="flex max-w-2xl flex-col gap-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -73,7 +105,9 @@ export default async function MinistryPage(props: MinistryPageProps) {
                         </h2>
                         <p className="text-sm text-muted-foreground">{t("leadersDescription")}</p>
                     </div>
-                    {canManageLeaders && <NameLeaderDialog churchId={church.id} ministryId={ministry.id} ministryName={ministry.name} />}
+                    {canManageLeaders && (
+                        <PersonPickerDialog kind="leader" churchId={church.id} ministryId={ministry.id} ministryName={ministry.name} />
+                    )}
                 </div>
                 {leaders.data.length === 0 ? (
                     <p className="rounded-lg border border-dashed p-6 text-center text-muted-foreground">{t("noLeader")}</p>
@@ -93,6 +127,104 @@ export default async function MinistryPage(props: MinistryPageProps) {
                                         ministryName={ministry.name}
                                         leader={leader}
                                         self={leader.personId === myPersonId}
+                                    />
+                                )}
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </section>
+            <section aria-labelledby="ministry-people" className="flex max-w-2xl flex-col gap-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-col gap-1">
+                        <h2 id="ministry-people" className="text-lg font-semibold">
+                            {t("peopleTitle")}
+                        </h2>
+                        <p className="text-sm text-muted-foreground">
+                            {seesDetails ? t("peopleDescriptionDetails") : t("peopleDescription")}
+                        </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                        {canManagePeople && (
+                            <PersonPickerDialog kind="person" churchId={church.id} ministryId={ministry.id} ministryName={ministry.name} />
+                        )}
+                        {canRegister && (
+                            <RegisterPersonDialog
+                                churchId={church.id}
+                                country={church.country}
+                                canWriteNotes={can(context, "church:people-notes")}
+                                canInvite={can(context, "church:manage-people")}
+                                ministries={ministries}
+                                defaultMinistryIds={[ministry.id]}
+                                openAfterRegister={false}
+                            />
+                        )}
+                    </div>
+                </div>
+                {seesDetails && (
+                    <FilterChips
+                        label={t("peopleFilters")}
+                        selected={filter}
+                        chips={[
+                            {
+                                key: "active",
+                                label: t("peopleActive"),
+                                href: path,
+                                count: filter === "active" ? people.pagination.total : undefined,
+                            },
+                            {
+                                key: "inactive",
+                                label: t("peopleInactive"),
+                                href: `${path}?people=inactive`,
+                                count: filter === "inactive" ? people.pagination.total : undefined,
+                            },
+                        ]}
+                    />
+                )}
+                {people.data.length === 0 ? (
+                    <p className="rounded-lg border border-dashed p-6 text-center text-muted-foreground">
+                        {filter === "inactive" ? t("noInactivePeople") : t("noPeople")}
+                    </p>
+                ) : (
+                    <ul aria-labelledby="ministry-people" className="divide-y rounded-lg border">
+                        {people.data.map((person) => (
+                            <li key={person.personId} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                                <UserAvatar user={{ name: person.name, image: person.photo }} />
+                                <span className="flex min-w-0 flex-1 flex-col">
+                                    <span className="break-words">
+                                        {person.name}
+                                        {person.personId === myPersonId && <span className="ml-1 text-muted-foreground">{t("you")}</span>}
+                                        {person.active === false && (
+                                            <Badge variant="destructive" className="ml-2">
+                                                {t("inactive")}
+                                            </Badge>
+                                        )}
+                                    </span>
+                                    {(person.phone || person.email) && (
+                                        <span className="flex flex-wrap gap-x-3 text-sm text-muted-foreground">
+                                            {person.phone && (
+                                                <a href={`tel:${person.phone}`} className="inline-flex items-center gap-1 hover:underline">
+                                                    <PhoneIcon className="size-3.5" aria-hidden />{" "}
+                                                    {formatPhone(person.phone, church.country)}
+                                                </a>
+                                            )}
+                                            {person.email && (
+                                                <a
+                                                    href={`mailto:${person.email}`}
+                                                    className="inline-flex items-center gap-1 break-all hover:underline">
+                                                    <MailIcon className="size-3.5" aria-hidden /> {person.email}
+                                                </a>
+                                            )}
+                                        </span>
+                                    )}
+                                </span>
+                                {canManagePeople && person.personId !== myPersonId && (
+                                    <ServingActions
+                                        churchId={church.id}
+                                        ministryId={ministry.id}
+                                        ministryName={ministry.name}
+                                        person={person}
+                                        self={false}
                                     />
                                 )}
                             </li>

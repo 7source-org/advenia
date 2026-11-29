@@ -31,7 +31,8 @@
         "ministryCatalogKeysRequired": "Escolha pelo menos um ministério",
         "ministryLeaderRequired": "Escolha a pessoa que vai liderar",
         "personNameRequired": "Informe o nome da pessoa",
-        "dateInvalid": "Informe uma data válida"
+        "dateInvalid": "Informe uma data válida",
+        "ministryPersonRequired": "Escolha a pessoa que vai servir"
     },
     "Errors": {
         "title": "Algo deu errado",
@@ -105,7 +106,9 @@
             "PASSWORD_REQUIRED": "Escolha uma senha",
             "PASSWORD_TOO_SHORT": "A senha é curta demais",
             "PASSWORD_TOO_LONG": "A senha é longa demais",
-            "INVITATION_SIGN_IN_REQUIRED": "Este e-mail já tem um acesso: entre com ele para aceitar"
+            "INVITATION_SIGN_IN_REQUIRED": "Este e-mail já tem um acesso: entre com ele para aceitar",
+            "MINISTRY_PERSON_CANDIDATE_NOT_FOUND": "Essa pessoa não está ativa na igreja, então não pode servir nos ministérios dela",
+            "MINISTRY_PERSON_NOT_FOUND": "Essa pessoa não serve neste ministério"
         }
     },
     "SignIn": {
@@ -494,7 +497,9 @@
                 "updated": "um ministério teve o nome, a descrição, o ícone ou a cor alterados",
                 "deleted": "um ministério foi excluído",
                 "leader_added": "alguém passou a liderar um ministério",
-                "leader_removed": "alguém deixou de liderar um ministério (foi removido da liderança, saiu dela ou teve o acesso desativado)"
+                "leader_removed": "alguém deixou de liderar um ministério (foi removido da liderança, saiu dela ou teve o acesso desativado)",
+                "person_added": "alguém passou a servir em um ministério",
+                "person_removed": "alguém deixou de servir em um ministério (removido ou saiu)"
             }
         }
     },
@@ -650,7 +655,8 @@
             "active": "Ativos",
             "guests": "Convidados",
             "inactive": "Inativos",
-            "invitation": "Convite de login"
+            "invitation": "Convite de login",
+            "no-ministry": "Sem ministério"
         },
         "noResults": "Ninguém neste filtro.",
         "noResultsSearch": "Ninguém com este nome.",
@@ -755,7 +761,20 @@
         "inviteField": "Convidar para o Advenia",
         "inviteFieldHint": "Envia um e-mail para ela entrar. Precisa de e-mail.",
         "registeredInvited": "{name} foi cadastrado e convidado",
-        "emailCancelsInvitation": "Alterar ou apagar o e-mail cancela o convite de {name}: o link que ela recebeu deixa de funcionar."
+        "emailCancelsInvitation": "Alterar ou apagar o e-mail cancela o convite de {name}: o link que ela recebeu deixa de funcionar.",
+        "allMinistries": "Todos os ministérios",
+        "ministryFilter": "Filtrar por ministério",
+        "columnMinistries": "Ministérios",
+        "leaderSuffix": "(líder)",
+        "tabMinistries": "Ministérios",
+        "noMinistry": "Ainda não serve em nenhum ministério.",
+        "personMinistries": "Ministérios de {name}",
+        "removeFromMinistry": "Remover {name} de {ministry}",
+        "addToMinistry": "Adicionar a um ministério",
+        "addedToMinistry": "{name} agora serve em {ministry}",
+        "removedFromMinistry": "{name} não serve mais em {ministry}",
+        "inactiveNoMinistry": "Reative esta pessoa para adicioná-la a um ministério.",
+        "ministriesField": "Serve em (opcional)"
     },
     "ChurchBanner": {
         "label": "Visualização somente leitura",
@@ -877,7 +896,35 @@
         "stepDownTitle": "Deixar a liderança de {ministry}?",
         "stepDownDescription": "Você continua com acesso à igreja. Para liderar de novo, um administrador da igreja ou outro líder precisa nomear você.",
         "stepDownConfirm": "Deixar a liderança",
-        "steppedDown": "Você não lidera mais {ministry}"
+        "steppedDown": "Você não lidera mais {ministry}",
+        "addPerson": "Adicionar pessoa",
+        "addPersonTitle": "Adicionar alguém a {ministry}",
+        "addPersonDescription": "Busque pelo nome entre as pessoas ativas da igreja, com ou sem login.",
+        "noPeopleCandidates": "Ninguém encontrado: aparecem aqui só as pessoas ativas da igreja que ainda não servem neste ministério.",
+        "addPersonConfirm": "Adicionar pessoa",
+        "addingPerson": "Adicionando…",
+        "personAdded": "{name} agora serve em {ministry}",
+        "youServe": "Você serve",
+        "peopleTitle": "Pessoas",
+        "peopleDescription": "Quem serve neste ministério. Todos na igreja veem os nomes e as fotos.",
+        "peopleDescriptionDetails": "Quem serve neste ministério. Todos na igreja veem os nomes e as fotos; os contatos, só você e os outros líderes e administradores.",
+        "peopleFilters": "Mostrar quem serve",
+        "peopleActive": "Ativos",
+        "peopleInactive": "Inativos",
+        "noPeople": "Ninguém serve neste ministério ainda",
+        "noInactivePeople": "Nenhuma pessoa inativa serve neste ministério",
+        "inactive": "Inativa",
+        "removePerson": "Remover",
+        "removePersonFor": "Remover {name} deste ministério",
+        "removePersonTitle": "Remover {name} de {ministry}?",
+        "removePersonDescription": "A pessoa continua na igreja; só deixa de servir neste ministério.",
+        "removePersonConfirm": "Remover pessoa",
+        "personRemoved": "{name} não serve mais em {ministry}",
+        "leave": "Sair deste ministério",
+        "leaveTitle": "Sair de {ministry}?",
+        "leaveDescription": "Você continua na igreja. Para voltar a servir aqui, um líder ou um administrador da igreja precisa adicionar você.",
+        "leaveConfirm": "Sair do ministério",
+        "left": "Você não serve mais em {ministry}"
     },
     "MinistryCatalog": {
         "sound": "Sonoplastia",

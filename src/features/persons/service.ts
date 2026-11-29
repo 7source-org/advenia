@@ -11,7 +11,13 @@ import {
     storedAvatarVersion,
 } from "@/features/avatars/service";
 import type { ChurchContext } from "@/features/churches/service";
-import { announceEndedLeaderships, endLinkLeaderships } from "@/features/ministries/service";
+import {
+    addServingMarks,
+    announceAddedPeople,
+    announceEndedLeaderships,
+    assertMayAddPeople,
+    endLinkLeaderships,
+} from "@/features/ministries/service";
 import { claimUpload, discardUpload, findClaimableUpload } from "@/features/uploads/service";
 import { type Locale, isLocale } from "@/i18n/config";
 import { ApiError } from "@/lib/api/errors";
@@ -21,7 +27,7 @@ import { type Actor, auth, initialRole } from "@/lib/auth";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/lib/auth/schemas";
 import { authorize } from "@/lib/auth/authorize";
 import { can } from "@/lib/auth/permissions";
-import { db } from "@/lib/db";
+import { db, notDeleted } from "@/lib/db";
 import { queueEmail } from "@/lib/email";
 import { env } from "@/lib/env";
 import { getLogger } from "@/lib/logger";
@@ -45,6 +51,8 @@ import {
     type PersonCountsQuery,
     type PersonFilter,
     type PersonInvitation,
+    type PersonMinistry,
+    personMinistrySchema,
     type PossibleDuplicateDetails,
     type RegisterPersonInput,
     type SendInvitationInput,
@@ -186,7 +194,62 @@ export async function pageOfPersonsWithLogin(
     };
 }
 
+/**
+ * A page of the given Persons, with or without a login, sorted by their effective name and optionally matching a name
+ * (case-insensitive, never the e-mail): who serves in a Ministry, for instance. Unknown ids are left out.
+ */
+export async function pageOfPersons(
+    personIds: readonly string[],
+    query: PaginationQuery & { search?: string },
+): Promise<Paginated<EffectiveIdentity>> {
+    const ids = [...new Set(personIds)];
+    const empty = { data: [], pagination: { page: query.page, pageSize: query.pageSize, total: 0 } };
+    if (ids.length === 0) return empty;
+    const from = Prisma.sql`
+        FROM "person" p
+        LEFT JOIN "user" u ON u."id" = p."userId"
+        WHERE p."id" = ANY(${ids}::text[])
+        ${query.search ? Prisma.sql`AND ${effectiveName} ILIKE ${containing(query.search)}` : Prisma.empty}`;
+    const { skip, take } = toPrismaPage(query);
+    const [rows, [count]] = await Promise.all([
+        db.$queryRaw<{ id: string }[]>`
+            SELECT p."id" ${from} ORDER BY lower(${effectiveName}) ASC, p."id" ASC LIMIT ${take} OFFSET ${skip}`,
+        db.$queryRaw<{ total: number }[]>`SELECT COUNT(*)::int AS "total" ${from}`,
+    ]);
+    const identities = await effectiveIdentities(rows.map(({ id }) => id));
+    return {
+        data: rows.flatMap(({ id }) => identities.get(id) ?? []),
+        pagination: { page: query.page, pageSize: query.pageSize, total: count?.total ?? 0 },
+    };
+}
+
 // ── A Church's people ────────────────────────────────────────────────────────
+
+const ministryChipSelect = { id: true, name: true, nameKey: true, color: true } satisfies Prisma.MinistrySelect;
+
+/** The Ministries a Link serves in or leads, in name order (as the Ministries list sorts them). */
+function ministriesOf(link: Pick<LinkRow, "ministryPeople" | "ministryLeaders">): PersonMinistry[] {
+    type Entry = { id: string; name: string; nameKey: string; color: string; serving: boolean; leader: boolean };
+    const byId = new Map<string, Entry>();
+    const mark = ({ ministry }: { ministry: { id: string; name: string; nameKey: string; color: string } }, as: "serving" | "leader") => {
+        const entry = byId.get(ministry.id) ?? { ...ministry, serving: false, leader: false };
+        byId.set(ministry.id, { ...entry, [as]: true });
+    };
+    for (const serving of link.ministryPeople) mark(serving, "serving");
+    for (const leading of link.ministryLeaders) mark(leading, "leader");
+    return (
+        [...byId.values()]
+            .toSorted((a, b) => (a.nameKey < b.nameKey ? -1 : a.nameKey > b.nameKey ? 1 : a.id.localeCompare(b.id)))
+            // The database stores the colour as text: anything outside the palette is a bug, not data to pass on
+            .map(({ id, name, color, serving, leader }) => ({
+                id,
+                name,
+                color: personMinistrySchema.shape.color.parse(color),
+                serving,
+                leader,
+            }))
+    );
+}
 
 const linkSelect = {
     personId: true,
@@ -201,6 +264,9 @@ const linkSelect = {
     createdAt: true,
     updatedAt: true,
     person: { select: { updatedAt: true } },
+    // The Ministries (not deleted) it serves in and leads, for the chips
+    ministryPeople: { where: { ...notDeleted, ministry: notDeleted }, select: { ministry: { select: ministryChipSelect } } },
+    ministryLeaders: { where: { ...notDeleted, ministry: notDeleted }, select: { ministry: { select: ministryChipSelect } } },
 } satisfies Prisma.LinkSelect;
 
 type LinkRow = Prisma.LinkGetPayload<{ select: typeof linkSelect }>;
@@ -219,7 +285,7 @@ const webhookVisibility: Visibility = { notes: false };
  * route, versioned so a browser caches it until it changes. A social sign-in's picture lives elsewhere: its own URL.
  * Null: none (initials stand in).
  */
-const photoUrl = (churchId: string, { personId, photo, photoVersion }: EffectiveIdentity) =>
+export const photoUrl = (churchId: string, { personId, photo, photoVersion }: EffectiveIdentity) =>
     photoVersion ? `/api/v1/churches/${churchId}/persons/${personId}/photo?v=${photoVersion}` : photo;
 
 const toPerson = (link: LinkRow, identity: EffectiveIdentity, invitation: InvitationRow | undefined, visibility: Visibility): Person => ({
@@ -240,6 +306,7 @@ const toPerson = (link: LinkRow, identity: EffectiveIdentity, invitation: Invita
     invitation: invitation ? toInvitation(invitation) : null,
     // Omitted, never null, for a reader who may not read them
     ...(visibility.notes && { notes: link.notes }),
+    ministries: ministriesOf(link),
     createdAt: link.createdAt,
     // One version for the Person and its Link in this Church
     updatedAt: link.updatedAt > link.person.updatedAt ? link.updatedAt : link.person.updatedAt,
@@ -282,18 +349,28 @@ const filterCondition: Record<PersonFilter, Prisma.Sql> = {
     guests: Prisma.sql`l."active" AND l."guest"`,
     invitation: Prisma.sql`l."active" AND EXISTS (
         SELECT 1 FROM "invitation" i WHERE i."personId" = l."personId" AND i."churchId" = l."churchId")`,
+    "no-ministry": Prisma.sql`l."active" AND NOT ${inMinistry(Prisma.empty)}`,
     inactive: Prisma.sql`NOT l."active"`,
 };
+
+/** The Link serves in or leads a Ministry not deleted (this one, when `ministry` narrows it). */
+function inMinistry(ministry: Prisma.Sql) {
+    const marks = (table: string) => Prisma.sql`EXISTS (
+        SELECT 1 FROM ${Prisma.raw(`"${table}"`)} mark JOIN "ministry" m ON m."id" = mark."ministryId"
+        WHERE mark."linkId" = l."id" AND mark."deletedAt" IS NULL AND m."deletedAt" IS NULL ${ministry})`;
+    return Prisma.sql`(${marks("ministryPerson")} OR ${marks("ministryLeader")})`;
+}
 
 /** A name search as an ILIKE pattern, its wildcards taken literally. */
 const containing = (search: string) => `%${search.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
 
-const peopleOf = (churchId: string, search: string | undefined) => Prisma.sql`
+const peopleOf = (churchId: string, { search, ministryId }: { search?: string; ministryId?: string }) => Prisma.sql`
     FROM "link" l
     JOIN "person" p ON p."id" = l."personId"
     LEFT JOIN "user" u ON u."id" = p."userId"
     WHERE l."churchId" = ${churchId}
-    ${search ? Prisma.sql`AND ${effectiveName} ILIKE ${containing(search)}` : Prisma.empty}`;
+    ${search ? Prisma.sql`AND ${effectiveName} ILIKE ${containing(search)}` : Prisma.empty}
+    ${ministryId ? Prisma.sql`AND ${inMinistry(Prisma.sql`AND m."id" = ${ministryId}`)}` : Prisma.empty}`;
 
 const orderBy = (sort: ListPersonsQuery["sort"]) => {
     const [field, direction] = sort.split(":") as ["name" | "createdAt", SortDirection];
@@ -303,11 +380,12 @@ const orderBy = (sort: ListPersonsQuery["sort"]) => {
 
 /**
  * The Church's people, with or without a login, in one list: searched by name (never e-mail or phone), filtered
- * (`active` by default, `guests`, `invitation`, `inactive`), sorted and paginated.
+ * (`active` by default, `guests`, `invitation`, `no-ministry`, `inactive`) and by a Ministry they serve in or lead,
+ * sorted and paginated.
  */
 export async function listPersons(context: ChurchContext, query: ListPersonsQuery): Promise<Paginated<Person>> {
     authorize(context, "church:people");
-    const from = peopleOf(context.church.id, query.search);
+    const from = peopleOf(context.church.id, query);
     const where = Prisma.sql`AND ${filterCondition[query.filter]}`;
     const { skip, take } = toPrismaPage(query);
     const [rows, [count]] = await Promise.all([
@@ -323,7 +401,7 @@ export async function listPersons(context: ChurchContext, query: ListPersonsQuer
     return { data, pagination: { page: query.page, pageSize: query.pageSize, total: count?.total ?? 0 } };
 }
 
-/** How many people each filter of the list shows, for a search. */
+/** How many people each filter of the list shows, for a search (and a Ministry). */
 export async function countPersons(context: ChurchContext, query: PersonCountsQuery): Promise<PersonCounts> {
     authorize(context, "church:people");
     const columns = Prisma.join(
@@ -331,7 +409,7 @@ export async function countPersons(context: ChurchContext, query: PersonCountsQu
             (filter) => Prisma.sql`(COUNT(*) FILTER (WHERE ${filterCondition[filter]}))::int AS ${Prisma.raw(`"${filter}"`)}`,
         ),
     );
-    const [counts] = await db.$queryRaw<PersonCounts[]>`SELECT ${columns} ${peopleOf(context.church.id, query.search)}`;
+    const [counts] = await db.$queryRaw<PersonCounts[]>`SELECT ${columns} ${peopleOf(context.church.id, query)}`;
     return counts!;
 }
 
@@ -969,7 +1047,8 @@ async function createChurchPerson(
 
 /**
  * Registers a Person without a login in the Church (its administrators): a name and a phone or an e-mail, with what
- * the Church keeps about them on the Link. Person and Link are created together: the Church owns the Person.
+ * the Church keeps about them on the Link and the Ministries they serve in. Person, Link and serving marks are created
+ * together: the Church owns the Person.
  */
 export async function registerPerson(context: ChurchContext, input: RegisterPersonInput): Promise<Person> {
     authorize(context, "church:register-people");
@@ -981,9 +1060,12 @@ export async function registerPerson(context: ChurchContext, input: RegisterPers
         assertInvitable({ hasLogin: false, email: person.email, active: true });
     }
     const { church, actor } = context;
+    // Each Ministry one of the Church's the registrant may add people to
+    const ministryIds = [...new Set(input.ministryIds ?? [])];
+    await assertMayAddPeople(context, ministryIds);
     const photo = input.photoUploadId ? await storePhoto(actor, input.photoUploadId) : null;
 
-    const { personId, sent } = await attachingPhoto(photo, () =>
+    const { personId, sent, servingIn } = await attachingPhoto(photo, () =>
         db.$transaction(async (tx) => {
             await lockChurch(tx, church.id);
             if (person.email) await assertEmailFree(tx, context, person.email);
@@ -992,8 +1074,9 @@ export async function registerPerson(context: ChurchContext, input: RegisterPers
             // The upload is used once: claimed with the Person that keeps its photo
             if (photo) await claimUpload(actor, photo.uploadId, tx);
             const id = await createChurchPerson(tx, context, person, link, photo?.key ?? null);
+            const servingIn = await addServingMarks(tx, context, id, ministryIds);
             const sent = input.invite ? await writeInvitation(tx, context, id, input.inviteAsChurchAdministrator ?? false) : null;
-            return { personId: id, sent };
+            return { personId: id, sent, servingIn };
         }),
     );
     // Its file now lives under the photo's key
@@ -1002,6 +1085,7 @@ export async function registerPerson(context: ChurchContext, input: RegisterPers
 
     const [data] = await readPersons(church.id, [personId], webhookVisibility);
     await emitEvent({ churchId: church.id, type: "person.created", data: data!, personId });
+    await announceAddedPeople(church.id, personId, servingIn);
     return getPerson(context, personId);
 }
 

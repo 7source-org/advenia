@@ -3,6 +3,7 @@ import { z } from "zod";
 import { type Locale, locales } from "@/i18n/config";
 import { paginationQuery, sortQuery } from "@/lib/api/pagination";
 import { newPassword } from "@/lib/auth/schemas";
+import { MINISTRY_COLORS } from "@/features/ministries/schemas";
 
 // Contract of the persons feature (ADR 0005): a Person is kept once per Instance, with or without a Login, and a Link
 // ties it to one Church. Used by the service, the API routes, the UI and the OpenAPI documentation (safe to import in
@@ -39,6 +40,20 @@ export const personInvitationSchema = z
 
 export type PersonInvitation = z.infer<typeof personInvitationSchema>;
 
+/** A Ministry a Person serves in or leads (leading does not imply serving). */
+export const personMinistrySchema = z.object({
+    id: z.string(),
+    name: z.string(),
+    /** The Ministry's palette key, for its chip */
+    color: z.enum(MINISTRY_COLORS),
+    /** Whether the Person serves in it */
+    serving: z.boolean(),
+    /** Whether the Person leads it */
+    leader: z.boolean(),
+});
+
+export type PersonMinistry = z.infer<typeof personMinistrySchema>;
+
 /** A Person as one Church sees it: the effective identity plus its Link in that Church. */
 export const personSchema = z.object({
     /** The Person's id (`personId`): how every Church-scoped contract refers to people, with or without a login */
@@ -72,6 +87,8 @@ export const personSchema = z.object({
     invitation: personInvitationSchema.nullable().optional(),
     /** Private to the Church's administrators (the person can see them); null = none */
     notes: z.string().nullable().optional(),
+    /** The Ministries they serve in or lead, by name */
+    ministries: z.array(personMinistrySchema),
     /** When the Person was tied to the Church */
     createdAt: z.date(),
     /** Version of the Person and its Link in this Church — send it back in If-Match */
@@ -82,9 +99,9 @@ export type Person = z.infer<typeof personSchema>;
 
 /**
  * The filter chips of the People list (`?filter=`): who is active (default), active Guests, active people with an
- * Invitation to a login (in any state), who is inactive.
+ * Invitation to a login (in any state), active people who neither serve in nor lead any Ministry, who is inactive.
  */
-export const PERSON_FILTERS = ["active", "guests", "invitation", "inactive"] as const;
+export const PERSON_FILTERS = ["active", "guests", "invitation", "no-ministry", "inactive"] as const;
 
 export type PersonFilter = (typeof PERSON_FILTERS)[number];
 
@@ -94,12 +111,14 @@ export const listPersonsQuery = paginationQuery.extend({
     /** Case-insensitive match on the name (never the e-mail or the phone) */
     search: personSearch,
     filter: z.enum(PERSON_FILTERS).default("active"),
+    /** Only who serves in or leads this Ministry */
+    ministryId: z.string().trim().min(1).optional(),
     sort: sortQuery(["name", "createdAt"], "name:asc"),
 });
 
 export type ListPersonsQuery = z.infer<typeof listPersonsQuery>;
 
-export const personCountsQuery = z.object({ search: personSearch });
+export const personCountsQuery = z.object({ search: personSearch, ministryId: listPersonsQuery.shape.ministryId });
 
 export type PersonCountsQuery = z.infer<typeof personCountsQuery>;
 
@@ -154,6 +173,8 @@ export const registerPersonSchema = (t: ValidationT) =>
         photoUploadId: z.string().min(1).optional(),
         /** Register even though another Person of the Church has this phone (`POSSIBLE_DUPLICATE`) */
         confirmDuplicate: z.boolean().optional(),
+        /** The Ministries they serve in (each one of the Church's, `MINISTRY_NOT_FOUND`); repeats count once */
+        ministryIds: z.array(z.string().trim().min(1)).max(100).optional(),
         /** Also invite them to a login (the Church's administrators; needs an e-mail, `EMAIL_REQUIRED`) */
         invite: z.boolean().optional(),
         /** With `invite`: accepting makes them one of the Church's administrators */
@@ -316,6 +337,8 @@ export const registerPersonFormSchema = (t: ValidationT) => {
         guestFrom: text(t, GUEST_FROM_MAX_LENGTH),
         churchOffice: text(t, CHURCH_OFFICE_MAX_LENGTH),
         notes: text(t, PERSON_NOTES_MAX_LENGTH),
+        /** Registering only: the Ministries they serve in */
+        ministryIds: z.array(z.string()),
         /** Registering only: invite them to a login too */
         invite: z.boolean(),
         inviteAsChurchAdministrator: z.boolean(),
@@ -336,6 +359,7 @@ export const toRegisterPersonInput = (values: RegisterPersonFormValues, confirmD
     guestFrom: values.guest ? given(values.guestFrom) : undefined,
     churchOffice: given(values.churchOffice),
     notes: given(values.notes),
+    ...(values.ministryIds.length > 0 && { ministryIds: values.ministryIds }),
     ...(confirmDuplicate && { confirmDuplicate }),
     ...(values.invite && { invite: true, inviteAsChurchAdministrator: values.inviteAsChurchAdministrator }),
 });

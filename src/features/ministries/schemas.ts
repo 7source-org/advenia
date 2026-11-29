@@ -213,6 +213,10 @@ export const ministryListItemSchema = ministrySchema.extend({
     leading: z.boolean(),
     /** Whether the caller may name and remove its leaders (a Church administrator or one of its leaders) */
     canManageLeaders: z.boolean(),
+    /** Whether the caller may add and remove who serves in it (a Church administrator or one of its leaders) */
+    canManagePeople: z.boolean(),
+    /** Whether the caller serves in it */
+    serving: z.boolean(),
 });
 
 export type MinistryListItem = z.infer<typeof ministryListItemSchema>;
@@ -239,3 +243,56 @@ export const nameMinistryLeaderSchema = (t: ValidationT) =>
 
 export type NameMinistryLeaderInput = z.infer<ReturnType<typeof nameMinistryLeaderSchema>>;
 export type NameMinistryLeaderFormValues = z.input<ReturnType<typeof nameMinistryLeaderSchema>>;
+
+// ── Who serves in a Ministry ─────────────────────────────────────────────────
+
+/**
+ * A Person serving in a Ministry. Everyone linked to the Church sees name and photo; the Ministry's leaders, the Church's
+ * administrators and the Instance administrator also see the contacts and whether the Person is active (omitted, never
+ * null, for anyone else).
+ */
+export const ministryPersonSchema = z.object({
+    personId: z.string(),
+    name: z.string(),
+    /** Photo URL (null: none) */
+    photo: z.string().nullable(),
+    /** E.164; null = none */
+    phone: z.string().nullable().optional(),
+    email: z.email().nullable().optional(),
+    /** false = deactivated in the Church: still serving, out of the list unless asked for (`filter=inactive`) */
+    active: z.boolean().optional(),
+});
+
+export type MinistryPerson = z.infer<typeof ministryPersonSchema>;
+
+/** A Person as a candidate to serve, or as webhooks name them: name and photo only. */
+export const ministryPersonRefSchema = ministryLeaderSchema;
+
+export type MinistryPersonRef = MinistryLeader;
+
+/** Data of `ministry.person_added` and `ministry.person_removed`. */
+export const ministryPersonEventSchema = z.object({ ministryId: z.string(), person: ministryPersonRefSchema });
+
+export type MinistryPersonEvent = z.infer<typeof ministryPersonEventSchema>;
+
+/** Who serves: the active (default) or, for its leaders and the Church's administrators, the inactive. */
+export const MINISTRY_PEOPLE_FILTERS = ["active", "inactive"] as const;
+
+export const listMinistryPeopleQuery = paginationQuery.extend({
+    /** Case-insensitive match on the name (never the e-mail) */
+    search: z.string().trim().min(1).max(100).optional(),
+    filter: z.enum(MINISTRY_PEOPLE_FILTERS).default("active"),
+});
+
+export type ListMinistryPeopleQuery = z.infer<typeof listMinistryPeopleQuery>;
+
+/** Who may be added: the Church's active Persons not serving in the Ministry yet, found by name. */
+export const listPeopleCandidatesQuery = listLeaderCandidatesQuery;
+
+export type ListPeopleCandidatesQuery = z.infer<typeof listPeopleCandidatesQuery>;
+
+export const addMinistryPersonSchema = (t: ValidationT) =>
+    z.object({ personId: z.string(t("ministryPersonRequired")).trim().min(1, t("ministryPersonRequired")) });
+
+export type AddMinistryPersonInput = z.infer<ReturnType<typeof addMinistryPersonSchema>>;
+export type AddMinistryPersonFormValues = z.input<ReturnType<typeof addMinistryPersonSchema>>;

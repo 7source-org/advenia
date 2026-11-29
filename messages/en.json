@@ -31,7 +31,8 @@
         "ministryCatalogKeysRequired": "Choose at least one Ministry",
         "ministryLeaderRequired": "Choose the person to name leader",
         "personNameRequired": "Enter the person's name",
-        "dateInvalid": "Enter a valid date"
+        "dateInvalid": "Enter a valid date",
+        "ministryPersonRequired": "Choose the person to add"
     },
     "Errors": {
         "title": "Something went wrong",
@@ -105,7 +106,9 @@
             "PASSWORD_REQUIRED": "Choose a password",
             "PASSWORD_TOO_SHORT": "The password is too short",
             "PASSWORD_TOO_LONG": "The password is too long",
-            "INVITATION_SIGN_IN_REQUIRED": "This e-mail already has a login: sign in with it to accept"
+            "INVITATION_SIGN_IN_REQUIRED": "This e-mail already has a login: sign in with it to accept",
+            "MINISTRY_PERSON_CANDIDATE_NOT_FOUND": "This person has no active access to the Church, so they can't serve in its Ministries",
+            "MINISTRY_PERSON_NOT_FOUND": "This person doesn't serve in this Ministry"
         }
     },
     "SignIn": {
@@ -494,7 +497,9 @@
                 "updated": "a Ministry's name, description, icon or color changed",
                 "deleted": "a Ministry was deleted",
                 "leader_added": "someone was named leader of a Ministry",
-                "leader_removed": "someone stopped leading a Ministry (removed, stepped down or their access deactivated)"
+                "leader_removed": "someone stopped leading a Ministry (removed, stepped down or their access deactivated)",
+                "person_added": "someone was added to who serves in a Ministry",
+                "person_removed": "someone stopped serving in a Ministry (removed or left it)"
             }
         }
     },
@@ -650,7 +655,8 @@
             "active": "Active",
             "guests": "Guests",
             "inactive": "Inactive",
-            "invitation": "Login invitation"
+            "invitation": "Login invitation",
+            "no-ministry": "No Ministry"
         },
         "noResults": "No one in this filter.",
         "noResultsSearch": "No one matches this search.",
@@ -755,7 +761,20 @@
         "inviteField": "Invite to Advenia",
         "inviteFieldHint": "Sends an e-mail to sign in. Needs an e-mail.",
         "registeredInvited": "{name} was registered and invited",
-        "emailCancelsInvitation": "Changing or clearing the e-mail cancels {name}'s invitation: the link they received stops working."
+        "emailCancelsInvitation": "Changing or clearing the e-mail cancels {name}'s invitation: the link they received stops working.",
+        "allMinistries": "All Ministries",
+        "ministryFilter": "Filter by Ministry",
+        "columnMinistries": "Ministries",
+        "leaderSuffix": "(leader)",
+        "tabMinistries": "Ministries",
+        "noMinistry": "Doesn't serve in any Ministry yet.",
+        "personMinistries": "Ministries of {name}",
+        "removeFromMinistry": "Remove {name} from {ministry}",
+        "addToMinistry": "Add to a Ministry",
+        "addedToMinistry": "{name} now serves in {ministry}",
+        "removedFromMinistry": "{name} no longer serves in {ministry}",
+        "inactiveNoMinistry": "Reactivate this person to add them to a Ministry.",
+        "ministriesField": "Serves in (optional)"
     },
     "ChurchBanner": {
         "label": "Read-only view",
@@ -877,7 +896,35 @@
         "stepDownTitle": "Step down as leader of {ministry}?",
         "stepDownDescription": "You keep your access to the Church. To lead it again, a Church administrator or another leader has to name you.",
         "stepDownConfirm": "Step down",
-        "steppedDown": "You no longer lead {ministry}"
+        "steppedDown": "You no longer lead {ministry}",
+        "addPerson": "Add person",
+        "addPersonTitle": "Add someone to {ministry}",
+        "addPersonDescription": "Search by name among the Church's active people, with or without a login.",
+        "noPeopleCandidates": "No one found: only the Church's active people who don't serve in this Ministry yet appear here.",
+        "addPersonConfirm": "Add person",
+        "addingPerson": "Adding…",
+        "personAdded": "{name} now serves in {ministry}",
+        "youServe": "You serve",
+        "peopleTitle": "People",
+        "peopleDescription": "Who serves in this Ministry. Everyone in the Church sees their names and photos.",
+        "peopleDescriptionDetails": "Who serves in this Ministry. Everyone in the Church sees their names and photos; their contacts only you and the other leaders and administrators.",
+        "peopleFilters": "Show who serves",
+        "peopleActive": "Active",
+        "peopleInactive": "Inactive",
+        "noPeople": "No one serves in this Ministry yet",
+        "noInactivePeople": "No inactive person serves in this Ministry",
+        "inactive": "Inactive",
+        "removePerson": "Remove",
+        "removePersonFor": "Remove {name} from this Ministry",
+        "removePersonTitle": "Remove {name} from {ministry}?",
+        "removePersonDescription": "They stay in the Church; only their place in this Ministry ends.",
+        "removePersonConfirm": "Remove person",
+        "personRemoved": "{name} no longer serves in {ministry}",
+        "leave": "Leave this Ministry",
+        "leaveTitle": "Leave {ministry}?",
+        "leaveDescription": "You stay in the Church. To serve here again, a leader or a Church administrator has to add you.",
+        "leaveConfirm": "Leave Ministry",
+        "left": "You no longer serve in {ministry}"
     },
     "MinistryCatalog": {
         "sound": "Audio/Visual",

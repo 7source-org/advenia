@@ -182,6 +182,7 @@ model Link {
   createdAt           DateTime         @default(now())
   updatedAt           DateTime         @updatedAt
   ministryLeaders     MinistryLeader[]
+  ministryPeople      MinistryPerson[]
 
   @@unique([personId, churchId])
   @@index([churchId])
@@ -209,6 +210,7 @@ model Ministry {
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
   leaders     MinistryLeader[]
+  people      MinistryPerson[]
 
   @@unique([churchId, nameKey], where: raw("\"deletedAt\" IS NULL"))
   @@index([churchId])
@@ -233,6 +235,27 @@ model MinistryLeader {
   @@index([ministryId])
   @@index([linkId])
   @@map("ministryLeader")
+}
+
+/// A Ministry person mark (who serves in a Ministry): this Link serves in this Ministry. Managed by the Church's
+/// administrators and the Ministry's leaders; the person may leave, never join. Kept while the Link is deactivated; ended
+/// logically (deleted-at) when removed, left or the Ministry deleted; erased with its Link only (privacy).
+model MinistryPerson {
+  id         String    @id @default(uuid(7))
+  ministryId String
+  ministry   Ministry  @relation(fields: [ministryId], references: [id], onDelete: Cascade)
+  /// The Link (Person + Church) that serves
+  linkId     String
+  link       Link      @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  /// Set when the mark ended (ADR 0004)
+  deletedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@unique([ministryId, linkId], where: raw("\"deletedAt\" IS NULL"))
+  @@index([ministryId])
+  @@index([linkId])
+  @@map("ministryPerson")
 }
 
 // ── Uploads (src/features/uploads) ───────────────────────────────────────────

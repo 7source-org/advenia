@@ -6,10 +6,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PERSON_FILTERS, type Person, listPersonsQuery } from "@/features/persons/schemas";
 import { countPersons, getPerson, listPersons } from "@/features/persons/service";
+import { listMinistriesQuery } from "@/features/ministries/schemas";
+import { listMinistries } from "@/features/ministries/service";
+import { MAX_PAGE_SIZE } from "@/lib/api/pagination";
 import { ApiError } from "@/lib/api/errors";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../current-church";
 import type { ChurchContext } from "@/features/churches/service";
+import { MinistryFilter } from "./ministry-filter";
 import { PeopleTable } from "./people-table";
 import { PersonDialog } from "./person-dialog";
 import { PERSON_TABS, type PersonTab, peopleHref, toPersonView } from "./person-view";
@@ -52,16 +56,23 @@ export default async function PeoplePage({ params, searchParams }: PeoplePagePro
     // Invalid params fall back to the defaults (the active people, page 1)
     const query = listPersonsQuery.catch(listPersonsQuery.parse({})).parse(raw);
     const tab: PersonTab = PERSON_TABS.find((value) => value === single(raw.tab)) ?? "data";
-    const [persons, counts, person] = await Promise.all([
+    const [persons, counts, person, ministryPage] = await Promise.all([
         listPersons(context, query),
-        countPersons(context, { search: query.search }),
+        countPersons(context, { search: query.search, ministryId: query.ministryId }),
         openPerson(context, single(raw.person)),
+        listMinistries(context, listMinistriesQuery.parse({ pageSize: MAX_PAGE_SIZE })),
     ]);
+    const ministries = ministryPage.data.map(({ id, name, color }) => ({ id, name, color }));
+    // Where the viewer adds people and registers them: the Ministries they may manage who serves in
+    const manageableMinistries = ministryPage.data
+        .filter(({ canManagePeople }) => canManagePeople)
+        .map(({ id, name, color }) => ({ id, name, color }));
 
     const { church } = context;
     const path = `/${church.slug}/people`;
     const listParams = new URLSearchParams({
         ...(query.search && { search: query.search }),
+        ...(query.ministryId && { ministryId: query.ministryId }),
         ...(query.sort !== "name:asc" && { sort: query.sort }),
     });
     const chips = PERSON_FILTERS.map((filter) => ({
@@ -84,12 +95,14 @@ export default async function PeoplePage({ params, searchParams }: PeoplePagePro
                         country={church.country}
                         canWriteNotes={can(context, "church:people-notes")}
                         canInvite={can(context, "church:manage-people")}
+                        ministries={manageableMinistries}
                     />
                 )}
             </div>
             <div className="flex flex-col gap-3">
                 <form role="search" className="flex max-w-md gap-2">
                     {query.filter !== "active" && <input type="hidden" name="filter" value={query.filter} />}
+                    {query.ministryId && <input type="hidden" name="ministryId" value={query.ministryId} />}
                     {query.sort !== "name:asc" && <input type="hidden" name="sort" value={query.sort} />}
                     <Input
                         name="search"
@@ -102,7 +115,10 @@ export default async function PeoplePage({ params, searchParams }: PeoplePagePro
                         {t("searchSubmit")}
                     </Button>
                 </form>
-                <FilterChips chips={chips} selected={query.filter} label={t("filters")} />
+                <div className="flex flex-wrap items-center gap-3">
+                    <FilterChips chips={chips} selected={query.filter} label={t("filters")} />
+                    {ministries.length > 0 && <MinistryFilter ministries={ministries} selected={query.ministryId} />}
+                </div>
             </div>
             <PeopleTable
                 data={persons.data.map(toPersonView)}
@@ -120,6 +136,7 @@ export default async function PeoplePage({ params, searchParams }: PeoplePagePro
                 canWriteNotes={can(context, "church:people-notes")}
                 // The Instance administrator's view stays read-only: they act on a Church by naming themselves first
                 canNameAdministrators={can(context, "church:manage-people") && can(context, "church:administrators")}
+                manageableMinistries={manageableMinistries}
             />
         </>
     );

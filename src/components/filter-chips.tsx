@@ -5,7 +5,8 @@ import { cn } from "@/lib/utils";
 export type FilterChip = {
     key: string;
     label: string;
-    count: number;
+    /** Left out: no count shown (it isn't known without listing that filter) */
+    count?: number;
     /** Where choosing it leads (the list's URL with the filter, mirroring the API's query) */
     href: string;
 };
@@ -34,7 +35,7 @@ export function FilterChips({ chips, selected, label }: { chips: FilterChip[]; s
                                 )}>
                                 {active && <CheckIcon className="size-3.5" aria-hidden />}
                                 {chip.label}
-                                <span className="font-medium tabular-nums">{chip.count}</span>
+                                {chip.count !== undefined && <span className="font-medium tabular-nums">{chip.count}</span>}
                             </Link>
                         </li>
                     );

@@ -330,7 +330,13 @@ test.describe("People API", () => {
         expect(guests).toMatchObject({ data: [{ id: davi.id }], pagination: { total: 1 } });
         const found = await (await api.get(`${base}?search=${encodeURIComponent(`marta ${id}`)}`)).json();
         expect(found.data.map((person: { id: string }) => person.id)).toEqual([marta.id]);
-        expect(await (await api.get(`${base}/counts`)).json()).toEqual({ active: 3, guests: 1, invitation: 0, inactive: 0 });
+        expect(await (await api.get(`${base}/counts`)).json()).toEqual({
+            active: 3,
+            guests: 1,
+            invitation: 0,
+            "no-ministry": 3,
+            inactive: 0,
+        });
         expect((await api.get(`${base}?filter=everyone`)).status()).toBe(400);
 
         const read = await api.get(`${base}/${davi.id}`);

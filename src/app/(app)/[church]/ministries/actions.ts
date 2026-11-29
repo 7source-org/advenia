@@ -5,23 +5,29 @@ import { getTranslations } from "next-intl/server";
 import { resolveChurchContext } from "@/features/churches/service";
 import {
     type AddFromMinistryCatalogFormValues,
+    type AddMinistryPersonFormValues,
     type CreateMinistryFormValues,
     type MinistryLeader,
     type NameMinistryLeaderFormValues,
     type UpdateMinistryFormValues,
     addFromMinistryCatalogSchema,
+    addMinistryPersonSchema,
     createMinistrySchema,
     listLeaderCandidatesQuery,
+    listPeopleCandidatesQuery,
     nameMinistryLeaderSchema,
     updateMinistrySchema,
 } from "@/features/ministries/schemas";
 import {
     addFromMinistryCatalog,
+    addMinistryPerson,
     createMinistry,
     deleteMinistry,
     listLeaderCandidates,
+    listPeopleCandidates,
     nameMinistryLeader,
     removeMinistryLeader,
+    removeMinistryPerson,
     updateMinistry,
 } from "@/features/ministries/service";
 import { runAction } from "@/lib/action";
@@ -85,5 +91,34 @@ export async function removeMinistryLeaderAction(churchId: string, ministryId: s
         const context = await resolveChurchContext(await requireActor(), { id: churchId });
         await removeMinistryLeader(context, ministryId, personId);
         revalidatePath(`/${context.church.slug}/ministries`, "layout");
+    });
+}
+
+// ── Who serves in a Ministry ─────────────────────────────────────────────────
+
+/** The people "Add person" offers (name and photo only), first page of the search. */
+export async function searchPeopleCandidatesAction(churchId: string, ministryId: string, search: string) {
+    return runAction(async (): Promise<MinistryLeader[]> => {
+        const context = await resolveChurchContext(await requireActor(), { id: churchId });
+        const query = listPeopleCandidatesQuery.parse({ search: search.trim() || undefined, pageSize: 10 });
+        return (await listPeopleCandidates(context, ministryId, query)).data;
+    });
+}
+
+/** Adds a Person to who serves; the Ministry page and the People list both show it, so the whole Church is revalidated. */
+export async function addMinistryPersonAction(churchId: string, ministryId: string, input: AddMinistryPersonFormValues) {
+    return runAction(async () => {
+        const context = await resolveChurchContext(await requireActor(), { id: churchId });
+        await addMinistryPerson(context, ministryId, addMinistryPersonSchema(await getTranslations("Validation")).parse(input));
+        revalidatePath(`/${context.church.slug}`, "layout");
+    });
+}
+
+/** Removes a Person from who serves; the actor removing themselves leaves the Ministry. */
+export async function removeMinistryPersonAction(churchId: string, ministryId: string, personId: string) {
+    return runAction(async () => {
+        const context = await resolveChurchContext(await requireActor(), { id: churchId });
+        await removeMinistryPerson(context, ministryId, personId);
+        revalidatePath(`/${context.church.slug}`, "layout");
     });
 }

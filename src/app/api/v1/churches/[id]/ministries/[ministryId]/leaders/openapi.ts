@@ -61,7 +61,7 @@ registry.registerPath({
     path: `${base}/leaders`,
     tags: ["Ministries"],
     summary: "Name a leader of a Ministry",
-    description: `Names a Person with an active Link in the Church (find one with \`leader-candidates\`). Naming someone who
+    description: `Names a Person with a login and an active Link in the Church (find one with \`leader-candidates\`). Naming someone who
 already leads the Ministry changes nothing and answers 200 with the leader. Send an \`Idempotency-Key\` to retry safely.`,
     security: authenticated,
     request: { params: ministryParams, body: { content: { "application/json": { schema: NameMinistryLeader } } } },
@@ -72,6 +72,7 @@ already leads the Ministry changes nothing and answers 200 with the leader. Send
         ...common,
         403: forbidden,
         404: notFound("; LEADER_CANDIDATE_NOT_FOUND: the Person has no active Link in the Church"),
+        409: error("PERSON_WITHOUT_LOGIN: only a Person with a login can lead a Ministry"),
     },
 });
 
@@ -97,7 +98,7 @@ registry.registerPath({
     path: `${base}/leader-candidates`,
     tags: ["Ministries"],
     summary: "Search who may be named leader of a Ministry",
-    description: `The Church's active Links (its administrators included) not leading the Ministry yet, in alphabetical order:
+    description: `The Church's active Persons with a login (its administrators included) not leading the Ministry yet, in alphabetical order:
 Person id, name and photo only, searched by name.`,
     security: authenticated,
     request: { params: ministryParams, query: listLeaderCandidatesQuery },

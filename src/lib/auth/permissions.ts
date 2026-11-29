@@ -73,6 +73,10 @@ export type MinistryRole = ChurchRole | "ministryLeader";
 const ministryPermissions = {
     /** Name and remove the Ministry's leaders (a leader may step down): its Church administrators and its own leaders */
     "ministry:manage-leaders": ["churchAdministrator", "ministryLeader"],
+    /** Add and remove who serves in the Ministry (a person serving may leave it, never join): its Church administrators and leaders */
+    "ministry:manage-people": ["churchAdministrator", "ministryLeader"],
+    /** See the contacts of who serves in the Ministry and who of them is inactive (others see names and photos) */
+    "ministry:people-details": ["churchAdministrator", "ministryLeader", "instanceAdministrator"],
 } satisfies Record<string, MinistryRole[]>;
 
 export type MinistryPermission = keyof typeof ministryPermissions;

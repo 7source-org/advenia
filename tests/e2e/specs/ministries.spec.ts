@@ -618,3 +618,179 @@ test.describe("Ministry leaders", () => {
         await Promise.all([anonymous.dispose(), administrator.context.close(), member.context.close(), stranger.context.close()]);
     });
 });
+
+test.describe("Who serves in a Ministry", () => {
+    test("leaders and administrators add and remove people; everyone sees them by name and a person serving leaves", async ({
+        request,
+        browser,
+        baseURL,
+    }) => {
+        const { church, administrator } = await newChurch(request, browser, baseURL!);
+        const api = administrator.context.request;
+        const base = `/api/v1/churches/${church.id}/ministries`;
+        const music = await (await api.post(base, { data: { name: "Music" } })).json();
+        const suffix = unique();
+        await api.post(`/api/v1/churches/${church.id}/persons`, { data: { name: `Carla ${suffix}`, phone: "+5511987650011" } });
+        const member = await plainLink(browser, baseURL!, church, administrator.context.request, `Eva ${suffix}`);
+
+        // The administrator adds Carla (no login) from the Ministry page and sees her phone
+        const page = await administrator.context.newPage();
+        await page.goto(`/${church.slug}/ministries/${music.id}`);
+        await expect(page.getByText("No one serves in this Ministry yet")).toBeVisible();
+        await page.getByRole("button", { name: "Add person" }).click();
+        const dialog = page.getByRole("dialog");
+        await dialog.getByLabel("Person").fill("carla");
+        await page.getByRole("option", { name: `Carla ${suffix}` }).click();
+        await dialog.getByRole("button", { name: "Add person" }).click();
+        await expect(dialog).toBeHidden();
+        await expect(page.getByText(`Carla ${suffix} now serves in Music`)).toBeVisible();
+        const people = page.getByRole("list", { name: "People" });
+        await expect(people.getByRole("listitem")).toHaveCount(1);
+        await expect(people.getByRole("listitem").first()).toContainText("+55 11 98765 0011");
+
+        // Registering from the Ministry starts in it
+        await page.getByRole("button", { name: "Register person" }).click();
+        const register = page.getByRole("dialog", { name: "Register person" });
+        await expect(register.getByRole("checkbox", { name: "Music" })).toBeChecked();
+        await register.getByLabel("Name").fill(`Davi ${suffix}`);
+        await register.getByLabel("E-mail").fill(`davi-${suffix}@example.com`);
+        await register.getByRole("button", { name: "Register", exact: true }).click();
+        await expect(register).toBeHidden();
+        await expect(people.getByRole("listitem")).toHaveCount(2);
+
+        // Eva, linked without a role, is added through the API: she sees names only, can't add, and leaves
+        expect((await api.post(`${base}/${music.id}/people`, { data: { personId: member.personId } })).status()).toBe(201);
+        const evaPage = await member.context.newPage();
+        await evaPage.goto(`/${church.slug}/ministries/${music.id}`);
+        const evaPeople = evaPage.getByRole("list", { name: "People" });
+        await expect(evaPeople.getByText(`Carla ${suffix}`)).toBeVisible();
+        await expect(evaPeople).not.toContainText("98765");
+        await expect(evaPage.getByRole("button", { name: "Add person" })).toHaveCount(0);
+        await expect(evaPage.getByText("You serve")).toBeVisible();
+        await evaPage.getByRole("button", { name: "Leave this Ministry" }).click();
+        await evaPage.getByRole("alertdialog").getByRole("button", { name: "Leave Ministry" }).click();
+        await expect(evaPage.getByText("You no longer serve in Music")).toBeVisible();
+        await expect(evaPeople.getByText(`Eva ${suffix}`)).toHaveCount(0);
+        await expect(evaPage.getByRole("button", { name: "Leave this Ministry" })).toHaveCount(0);
+
+        // The administrator removes Carla
+        await page.reload();
+        await page.getByRole("button", { name: `Remove Carla ${suffix} from this Ministry` }).click();
+        await page.getByRole("alertdialog").getByRole("button", { name: "Remove person" }).click();
+        await expect(page.getByText(`Carla ${suffix} no longer serves in Music`)).toBeVisible();
+        await expect(people.getByRole("listitem")).toHaveCount(1);
+        await Promise.all([administrator.context.close(), member.context.close()]);
+    });
+
+    test("the People list shows Ministries as chips, filters by them and edits them on the Ministries tab", async ({
+        request,
+        browser,
+        baseURL,
+    }) => {
+        const { church, administrator } = await newChurch(request, browser, baseURL!);
+        const api = administrator.context.request;
+        const base = `/api/v1/churches/${church.id}/ministries`;
+        const music = await (await api.post(base, { data: { name: "Music" } })).json();
+        await api.post(base, { data: { name: "Sound" } });
+        const suffix = unique();
+        const carla = await (
+            await api.post(`/api/v1/churches/${church.id}/persons`, {
+                data: { name: `Carla ${suffix}`, phone: "+5511987650012", ministryIds: [music.id] },
+            })
+        ).json();
+        expect(carla.ministries).toMatchObject([{ id: music.id, name: "Music", serving: true, leader: false }]);
+
+        const page = await administrator.context.newPage();
+        await page.goto(`/${church.slug}/people`);
+        await expect(page.getByRole("row", { name: new RegExp(`Carla ${suffix}`) })).toContainText("Music");
+        const filters = page.getByRole("navigation", { name: "Filter people" });
+        await filters.getByRole("link", { name: "No Ministry 1" }).click();
+        await expect(page.getByRole("row", { name: new RegExp(`Carla ${suffix}`) })).toHaveCount(0);
+        await expect(page.getByRole("row", { name: new RegExp(administrator.user.name) })).toBeVisible();
+
+        await page.goto(`/${church.slug}/people`);
+        await page.getByRole("combobox", { name: "Filter by Ministry" }).click();
+        await page.getByRole("option", { name: "Music" }).click();
+        await expect(page).toHaveURL(new RegExp(`ministryId=${music.id}`));
+        await expect(page.getByRole("row")).toHaveCount(2);
+
+        // Ministries tab: remove Music, add Sound
+        await page.getByRole("link", { name: new RegExp(`Carla ${suffix}`) }).click();
+        const person = page.getByRole("dialog", { name: `Carla ${suffix}` });
+        await person.getByRole("tab", { name: "Ministries" }).click();
+        await person.getByRole("button", { name: `Remove Carla ${suffix} from Music` }).click();
+        await expect(page.getByText(`Carla ${suffix} no longer serves in Music`)).toBeVisible();
+        await expect(person.getByText("Doesn't serve in any Ministry yet.")).toBeVisible();
+        await person.getByRole("combobox", { name: "Add to a Ministry" }).click();
+        await page.getByRole("option", { name: "Sound" }).click();
+        await expect(page.getByText(`Carla ${suffix} now serves in Sound`)).toBeVisible();
+        await expect(person.getByRole("list", { name: `Ministries of Carla ${suffix}` })).toContainText("Sound");
+        await administrator.context.close();
+    });
+
+    test("lists, adds and removes people and searches candidates through the API, with its 400, 401, 403 and 404", async ({
+        request,
+        browser,
+        baseURL,
+        playwright,
+    }) => {
+        const { church, administrator } = await newChurch(request, browser, baseURL!);
+        const page = await administrator.context.newPage();
+        await page.goto("/api-keys");
+        await page.getByRole("button", { name: "New API key" }).click();
+        await page.getByLabel("Name").fill("Serving sync");
+        await page.getByRole("button", { name: "Create key" }).click();
+        const key = await page.getByLabel("Key", { exact: true }).inputValue();
+        const api = await playwright.request.newContext({
+            baseURL,
+            storageState: { cookies: [], origins: [] },
+            extraHTTPHeaders: { "x-api-key": key },
+        });
+        const base = `/api/v1/churches/${church.id}/ministries`;
+        const music = await (await api.post(base, { data: { name: "Music" } })).json();
+        const people = `${base}/${music.id}/people`;
+        const suffix = unique();
+        const carla = await (
+            await api.post(`/api/v1/churches/${church.id}/persons`, { data: { name: `Carla ${suffix}`, phone: "+5511987650013" } })
+        ).json();
+        const member = await plainLink(browser, baseURL!, church, administrator.context.request, `Eva ${suffix}`);
+
+        // Candidates: id, name and photo, by name only
+        expect((await (await api.get(`${base}/${music.id}/people-candidates?search=carla`)).json()).data).toEqual([
+            { personId: carla.id, name: `Carla ${suffix}`, photo: null },
+        ]);
+        const added = await api.post(people, { data: { personId: carla.id } });
+        expect(added.status()).toBe(201);
+        expect(await added.json()).toEqual({ personId: carla.id, name: `Carla ${suffix}`, photo: null });
+        expect((await api.post(people, { data: { personId: carla.id } })).status()).toBe(200);
+        expect(await (await api.get(people)).json()).toEqual({
+            data: [{ personId: carla.id, name: `Carla ${suffix}`, photo: null, phone: "+5511987650013", email: null, active: true }],
+            pagination: { page: 1, pageSize: 20, total: 1 },
+        });
+        expect((await api.post(people, { data: {} })).status()).toBe(400);
+        const unknown = await api.post(people, { data: { personId: "unknown" } });
+        expect(unknown.status()).toBe(404);
+        expect((await unknown.json()).error.code).toBe("MINISTRY_PERSON_CANDIDATE_NOT_FOUND");
+
+        // A plain Link sees names only, can't add (not even themselves) nor see the inactive, and may leave
+        const memberApi = member.context.request;
+        expect((await (await memberApi.get(people)).json()).data).toEqual([{ personId: carla.id, name: `Carla ${suffix}`, photo: null }]);
+        expect((await memberApi.post(people, { data: { personId: member.personId } })).status()).toBe(403);
+        expect((await memberApi.get(`${people}?filter=inactive`)).status()).toBe(403);
+        expect((await memberApi.delete(`${people}/${carla.id}`)).status()).toBe(403);
+        expect((await api.post(people, { data: { personId: member.personId } })).status()).toBe(201);
+        expect((await memberApi.delete(`${people}/${member.personId}`)).status()).toBe(204);
+
+        const anonymous = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+        expect((await anonymous.get(people)).status()).toBe(401);
+        expect((await api.delete(`${people}/${carla.id}`)).status()).toBe(204);
+        const gone = await api.delete(`${people}/${carla.id}`);
+        expect(gone.status()).toBe(404);
+        expect((await gone.json()).error.code).toBe("MINISTRY_PERSON_NOT_FOUND");
+        // Leaders need a login
+        const leader = await api.post(`${base}/${music.id}/leaders`, { data: { personId: carla.id } });
+        expect(leader.status()).toBe(409);
+        expect((await leader.json()).error.code).toBe("PERSON_WITHOUT_LOGIN");
+        await Promise.all([api.dispose(), anonymous.dispose(), administrator.context.close(), member.context.close()]);
+    });
+});
