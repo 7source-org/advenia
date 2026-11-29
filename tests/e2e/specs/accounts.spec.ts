@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { E2E_USER } from "../setup/accounts";
+import { churchRunByNewLogin } from "../setup/churches";
 import { waitForEmail } from "../setup/mailpit";
 import { newUserContext } from "../setup/users";
 
@@ -207,6 +208,31 @@ test.describe("own identity", () => {
         await context.close();
     });
 
+    test("an e-mail another Person of one of the person's Churches uses is refused, naming the Church", async ({
+        request,
+        browser,
+        baseURL,
+    }) => {
+        const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+        const taken = `maria-${Date.now()}@example.com`;
+        const registered = await administrator.context.request.post(`/api/v1/churches/${church.id}/persons`, {
+            data: { name: "Maria Souza", email: taken },
+        });
+        expect(registered.status()).toBe(201);
+
+        const refused = await administrator.context.request.post("/api/v1/me/email", { data: { email: taken } });
+        expect(refused.status()).toBe(409);
+        expect((await refused.json()).error).toMatchObject({ code: "EMAIL_TAKEN", details: { church: church.name } });
+
+        const page = await administrator.context.newPage();
+        await page.goto("/settings");
+        await page.getByRole("button", { name: "Change", exact: true }).click();
+        await page.getByLabel("New e-mail").fill(taken);
+        await page.getByRole("button", { name: "Send link" }).click();
+        await expect(page.getByText(`Another person of ${church.name} uses this e-mail. Talk to its administrator.`)).toBeVisible();
+        await administrator.context.close();
+    });
+
     test("the API changes the profile and starts the e-mail change only from a session", async ({ browser, baseURL, playwright }) => {
         const { context, user } = await newUserContext(browser, baseURL!);
 
@@ -219,7 +245,13 @@ test.describe("own identity", () => {
         expect(invalid.status()).toBe(400);
         expect((await invalid.json()).error.code).toBe("BIRTH_DATE_INVALID");
 
-        const started = await context.request.post("/api/v1/me/email", { data: { email: `api-${Date.now()}@example.com` } });
+        // A sign-up's address isn't verified: it is verified first, then the change is asked for again
+        const newEmail = `api-${Date.now()}@example.com`;
+        const unverified = await context.request.post("/api/v1/me/email", { data: { email: newEmail } });
+        expect(unverified.status()).toBe(409);
+        expect((await unverified.json()).error.code).toBe("EMAIL_NOT_VERIFIED");
+        await context.request.get((await waitForEmail(user.email, { subject: /Confirm your e-mail/ })).link!);
+        const started = await context.request.post("/api/v1/me/email", { data: { email: newEmail } });
         expect(started.status()).toBe(202);
         expect(await started.json()).toEqual({ status: "pending" });
         expect((await context.request.post("/api/v1/me/email", { data: { email: "not-an-email" } })).status()).toBe(400);

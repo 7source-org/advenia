@@ -26,7 +26,9 @@ registry.registerPath({
         400: error("Invalid e-mail, or your current one (EMAIL_UNCHANGED)"),
         401: error("Missing or invalid credentials"),
         403: error("Called with an API key (SESSION_REQUIRED)"),
-        409: error("EMAIL_TAKEN: another Person of one of your Churches has this e-mail; `details.church` names the Church"),
+        409: error(
+            "EMAIL_TAKEN: another Person of one of your Churches has this e-mail (`details.church` names the Church); EMAIL_NOT_VERIFIED: your current e-mail isn't verified yet, so a link was sent to it: verify it, then ask again",
+        ),
         429: error("Too many e-mail change requests"),
     },
 });

@@ -1,12 +1,14 @@
 "use client";
 
+import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
-import { useState, useTransition } from "react";
+import { useMemo, useState } from "react";
+import { Controller, useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import type { EmailChangeTakenDetails } from "@/features/persons/schemas";
+import { type EmailChangeInput, type EmailChangeTakenDetails, emailChangeSchema } from "@/features/persons/schemas";
 import { requestEmailChangeAction } from "./actions";
 
 /**
@@ -16,31 +18,28 @@ import { requestEmailChangeAction } from "./actions";
  */
 export function EmailChangeDialog({ email, error }: { email: string; error: string | null }) {
     const t = useTranslations("Settings");
+    const tValidation = useTranslations("Validation");
+    const schema = useMemo(() => emailChangeSchema(tValidation), [tValidation]);
+    const form = useForm<EmailChangeInput>({ resolver: zodResolver(schema), defaultValues: { email: "" } });
     const [open, setOpen] = useState(false);
-    const [newEmail, setNewEmail] = useState("");
-    const [failure, setFailure] = useState<string>();
     const [sent, setSent] = useState(false);
-    const [pending, startTransition] = useTransition();
+    const pending = form.formState.isSubmitting;
 
     function openChange(next: boolean) {
         if (pending) return;
         setOpen(next);
-        setNewEmail("");
-        setFailure(undefined);
+        form.reset({ email: "" });
         setSent(false);
     }
 
-    function submit(event: React.FormEvent) {
-        event.preventDefault();
-        setFailure(undefined);
-        startTransition(async () => {
-            const result = await requestEmailChangeAction({ email: newEmail });
-            if (result.ok) return setSent(true);
-            if (result.code === "EMAIL_TAKEN") {
-                return setFailure(t("emailTakenInChurch", { church: (result.details as EmailChangeTakenDetails).church }));
-            }
-            setFailure(result.fieldErrors?.email?.[0] ?? result.error);
-        });
+    async function submit(values: EmailChangeInput) {
+        const result = await requestEmailChangeAction(values);
+        if (result.ok) return setSent(true);
+        const message =
+            result.code === "EMAIL_TAKEN"
+                ? t("emailTakenInChurch", { church: (result.details as EmailChangeTakenDetails).church })
+                : (result.fieldErrors?.email?.[0] ?? result.error);
+        form.setError("email", { message });
     }
 
     return (
@@ -66,25 +65,30 @@ export function EmailChangeDialog({ email, error }: { email: string; error: stri
                                 </DialogFooter>
                             </>
                         ) : (
-                            <form onSubmit={submit} noValidate className="grid gap-4">
+                            <form onSubmit={form.handleSubmit(submit)} noValidate className="grid gap-4">
                                 <DialogHeader>
                                     <DialogTitle>{t("changeEmailTitle")}</DialogTitle>
                                     <DialogDescription>{t("changeEmailDescription", { email })}</DialogDescription>
                                 </DialogHeader>
-                                <Field data-invalid={Boolean(failure)}>
-                                    <FieldLabel htmlFor="new-email">{t("newEmail")}</FieldLabel>
-                                    <Input
-                                        id="new-email"
-                                        type="email"
-                                        autoComplete="email"
-                                        value={newEmail}
-                                        onChange={(event) => setNewEmail(event.target.value)}
-                                        aria-invalid={Boolean(failure)}
-                                    />
-                                    {failure && <FieldError>{failure}</FieldError>}
-                                </Field>
+                                <Controller
+                                    name="email"
+                                    control={form.control}
+                                    render={({ field, fieldState }) => (
+                                        <Field data-invalid={fieldState.invalid}>
+                                            <FieldLabel htmlFor="new-email">{t("newEmail")}</FieldLabel>
+                                            <Input
+                                                {...field}
+                                                id="new-email"
+                                                type="email"
+                                                autoComplete="email"
+                                                aria-invalid={fieldState.invalid}
+                                            />
+                                            {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+                                        </Field>
+                                    )}
+                                />
                                 <DialogFooter>
-                                    <Button type="submit" disabled={pending || !newEmail.trim()}>
+                                    <Button type="submit" disabled={pending}>
                                         {pending ? t("sending") : t("sendEmailChange")}
                                     </Button>
                                 </DialogFooter>

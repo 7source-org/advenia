@@ -1464,19 +1464,21 @@ export async function updateMyProfile(actor: Actor, input: UpdateProfileInput): 
     if (!person) throw missingPerson(actor.userId);
     const country = churches[0]?.church.country;
 
-    const name = changesOf(login, { ...(input.name !== undefined && { name: nameOf(input.name) }) });
-    const own = changesOf(person, {
+    const loginChanges = changesOf(login, { ...(input.name !== undefined && { name: nameOf(input.name) }) });
+    const personChanges = changesOf(person, {
         ...(input.phone !== undefined && { phone: phoneOf(input.phone, country ?? "") }),
         ...(input.birthDate !== undefined && {
             birthDate: birthDateOf(input.birthDate ?? undefined, login.timeZone ?? env.APP_DEFAULT_TIMEZONE),
         }),
     });
-    const fields = [...Object.keys(name), ...Object.keys(own)];
+    const fields = [...Object.keys(loginChanges), ...Object.keys(personChanges)];
     if (fields.length === 0) return getMyPerson(actor);
 
     await db.$transaction(async (tx) => {
-        if (name.name) await tx.user.update({ where: { id: actor.userId }, data: name, select: { id: true } });
-        if (Object.keys(own).length) await tx.person.update({ where: { id: person.id }, data: own, select: { id: true } });
+        if (loginChanges.name) await tx.user.update({ where: { id: actor.userId }, data: loginChanges, select: { id: true } });
+        if (Object.keys(personChanges).length) {
+            await tx.person.update({ where: { id: person.id }, data: personChanges, select: { id: true } });
+        }
         // Field names only, in the Instance log: the change is the person's own, in no Church in particular
         await audit(
             { action: "user.profile-update", userId: actor.userId, entity: "user", entityId: actor.userId, metadata: { fields } },
@@ -1508,7 +1510,8 @@ export async function assertEmailChangeAllowed(userId: string, email: string): P
 
 /**
  * Starts changing the login's e-mail through Better Auth's flow: the old address confirms, then the new one verifies,
- * and only then it changes (`recordEmailChange`). Only from a signed-in session, whose request headers Better Auth
+ * and only then it changes (`recordEmailChange`); a current address not yet verified is verified first
+ * (`409 EMAIL_NOT_VERIFIED`, a link sent to it). Only from a signed-in session, whose request headers Better Auth
  * reads: a leaked API key must not move the account. The answer is the same whether or not another account has the
  * address (Better Auth then sends nothing); only a Person of the person's own Churches is named, by its Church.
  */
@@ -1516,11 +1519,17 @@ export async function requestEmailChange(actor: Actor, input: EmailChangeInput, 
     if (actor.via !== "session") throw ApiError.forbidden("The e-mail is changed only from a signed-in session", "SESSION_REQUIRED");
     const email = emailOf(input.email);
     if (!email) throw ApiError.badRequest("This isn't a valid e-mail", "EMAIL_INVALID");
-    const login = await db.user.findUniqueOrThrow({ where: { id: actor.userId }, select: { email: true } });
+    const login = await db.user.findUniqueOrThrow({ where: { id: actor.userId }, select: { email: true, emailVerified: true } });
     if (email === login.email) throw ApiError.badRequest("This is already the login's e-mail", "EMAIL_UNCHANGED");
     // Each request sends an e-mail: a budget per login, UI and API alike
     await consumeRateLimit(`email-change:${actor.userId}`, { points: 5, duration: 60 * 60 });
     await assertEmailChangeAllowed(actor.userId, email);
+    // Better Auth asks an unverified address for no confirmation: whoever holds the session would move the account.
+    // The current address is verified first (a link sent to it), and the change asked for again
+    if (!login.emailVerified) {
+        await auth.api.sendVerificationEmail({ body: { email: login.email, callbackURL: "/settings" } });
+        throw ApiError.conflict("Confirm the login's current e-mail first: a link was sent to it", "EMAIL_NOT_VERIFIED");
+    }
 
     await auth.api.changeEmail({ body: { newEmail: email, callbackURL: "/settings" }, headers: requestHeaders });
     // No address in the log: it is kept longer than the data

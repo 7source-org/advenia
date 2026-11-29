@@ -110,7 +110,8 @@
             "MINISTRY_PERSON_CANDIDATE_NOT_FOUND": "Esta persona no está activa en la iglesia, así que no puede servir en sus ministerios",
             "MINISTRY_PERSON_NOT_FOUND": "Esta persona no sirve en este ministerio",
             "MINISTRY_REQUIRED": "Elige al menos uno de los ministerios que lideras",
-            "EMAIL_UNCHANGED": "Este ya es tu correo"
+            "EMAIL_UNCHANGED": "Este ya es tu correo",
+            "EMAIL_NOT_VERIFIED": "Confirma primero tu correo actual: te enviamos un enlace. Luego pide el cambio de nuevo."
         }
     },
     "SignIn": {

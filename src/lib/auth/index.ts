@@ -31,17 +31,24 @@ export const initialRole = (email: string, requested?: string | null) =>
 /** The Person rules of identity changes. Imported lazily: the persons feature itself depends on this module. */
 const persons = () => import("@/features/persons/service");
 
+/** A login's e-mail changing to `email`. */
+type EmailChange = { userId: string; email: string };
+
 /**
  * The e-mail change a verification link completes: its last step (`change-email-verification`), sent to the new
  * address after the old one confirmed. Null for any other link (or an invalid one, which Better Auth refuses).
  */
-async function emailChangeOf(token: unknown): Promise<{ userId: string; email: string } | null> {
+async function emailChangeOf(token: unknown): Promise<EmailChange | null> {
     if (typeof token !== "string") return null;
     const payload = await verifyJWT<{ requestType?: string; userId?: string; updateTo?: string }>(token, env.BETTER_AUTH_SECRET);
     return payload?.requestType === "change-email-verification" && payload.userId && payload.updateTo
         ? { userId: payload.userId, email: payload.updateTo }
         : null;
 }
+
+/** The e-mail change a Better Auth request completes: only `/verify-email` with an e-mail change's last link. */
+const emailChangeVerifiedBy = (ctx: { path?: string; query?: Record<string, unknown> } | null | undefined) =>
+    ctx?.path === "/verify-email" ? emailChangeOf(ctx.query?.token) : null;
 
 export const auth = betterAuth({
     appName: env.NEXT_PUBLIC_APP_NAME,
@@ -107,8 +114,7 @@ export const auth = betterAuth({
         // The new address is checked again when verified: a Person of the person's Churches may have been registered
         // with it meanwhile. The link then lands where it would, with the error, and the e-mail stays
         before: createAuthMiddleware(async (ctx) => {
-            if (ctx.path !== "/verify-email") return;
-            const change = await emailChangeOf(ctx.query?.token);
+            const change = await emailChangeVerifiedBy(ctx);
             if (!change) return;
             try {
                 await (await persons()).assertEmailChangeAllowed(change.userId, change.email);
@@ -152,8 +158,7 @@ export const auth = betterAuth({
             update: {
                 // A verified e-mail change: audited, and every Church of the person's told
                 after: async (user, ctx) => {
-                    if (ctx?.path !== "/verify-email") return;
-                    const change = await emailChangeOf(ctx.query?.token);
+                    const change = await emailChangeVerifiedBy(ctx);
                     if (change?.userId === user.id && user.email === change.email) await (await persons()).recordEmailChange(user.id);
                 },
             },

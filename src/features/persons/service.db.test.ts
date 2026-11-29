@@ -2136,6 +2136,21 @@ describe("requestEmailChange", () => {
         expect(await getCurrentUser(own.actor)).toMatchObject({ email: "bruno.new@example.com", emailVerified: true });
     });
 
+    it("asks a login whose e-mail isn't verified to confirm it first, so a borrowed session can't move the account", async () => {
+        const own = await signedInLogin({ name: "Bruno", email: "bruno@example.com", verified: false });
+
+        await failure(requestEmailChange(own.actor, { email: "bruno.new@example.com" }, own.headers), 409, "EMAIL_NOT_VERIFIED");
+
+        expect(await emailsTo("bruno.new@example.com")).toEqual([]);
+        const [verify] = await emailsTo("bruno@example.com");
+        expect(verify).toMatchObject({ template: "verify-email" });
+        await follow(verify!.props.url as string);
+
+        await requestEmailChange(own.actor, { email: "bruno.new@example.com" }, own.headers);
+        expect((await emailsTo("bruno@example.com")).map(({ template }) => template)).toEqual(["verify-email", "change-email-confirm"]);
+        expect(await emailsTo("bruno.new@example.com")).toEqual([]);
+    });
+
     it("refuses, before sending anything, an address another Person uses in one of the person's Churches, naming the Church", async () => {
         const { own, church } = await signedInServing();
         await personWithoutLogin(church, { email: "maria@example.com", active: false });

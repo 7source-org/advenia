@@ -130,13 +130,13 @@ export async function personWithoutLogin(church: { id: string }, overrides: Pers
 }
 
 /**
- * A login with a password, signed in through Better Auth: its actor and the request headers carrying its session
+ * A login with a password (its e-mail verified unless told otherwise), signed in through Better Auth: its actor and the request headers carrying its session
  * cookie, for services that hand the session on to Better Auth (changing the e-mail).
  */
-export async function signedInLogin({ name = "Signed In", email }: { name?: string; email: string }) {
+export async function signedInLogin({ name = "Signed In", email, verified = true }: { name?: string; email: string; verified?: boolean }) {
     const password = "a-long-password";
     const { user } = await auth.api.createUser({ body: { name, email, password, role: "user" } });
-    await db.user.update({ where: { id: user.id }, data: { emailVerified: true } });
+    await db.user.update({ where: { id: user.id }, data: { emailVerified: verified } });
     const { headers: answer } = await auth.api.signInEmail({ body: { email, password }, returnHeaders: true });
     const cookie = answer
         .getSetCookie()
