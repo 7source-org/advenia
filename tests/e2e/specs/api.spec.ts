@@ -64,6 +64,12 @@ test.describe("public Instance endpoint", () => {
         expect(logo.headers()["content-type"]).toContain("image/svg+xml");
     });
 
+    test("refuses an API key that isn't valid instead of answering as anonymous", async ({ request }) => {
+        const response = await request.get("/api/v1/instance", { headers: { "x-api-key": "sk_not-a-real-key" } });
+
+        expect(response.status()).toBe(401);
+    });
+
     test("is documented as public", async ({ request }) => {
         const spec = await (await request.get("/api/docs")).json();
 

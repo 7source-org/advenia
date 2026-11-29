@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
-import { enabledSocialProviders } from "@/lib/auth/social";
-import { env } from "@/lib/env";
+import { getInstance } from "@/features/instance/service";
 import { SignInForm } from "./sign-in-form";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -11,10 +10,11 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default function SignInPage() {
+    const { signIn } = getInstance();
     // Suspense is required by useSearchParams in the form (callbackUrl)
     return (
         <Suspense>
-            <SignInForm signUpEnabled={env.AUTH_SIGN_UP_ENABLED} socialProviders={enabledSocialProviders} />
+            <SignInForm signUpEnabled={signIn.signUp} socialProviders={signIn.socialProviders} />
         </Suspense>
     );
 }

@@ -10,7 +10,7 @@ export const API_VERSIONS = ["v1"] as const;
 export const instanceSchema = z
     .object({
         name: z.string().meta({ description: "The Instance's name, as its operator set it", example: "Advenia" }),
-        logoUrl: z.url().meta({ description: "Absolute URL of the logo (SVG)" }),
+        logoUrl: z.url().meta({ description: "Absolute URL of the Advenia logo (SVG), served by the Instance" }),
         version: z.string().meta({ description: "Advenia version the Instance runs (semver)", example: "0.1.0" }),
         apiVersions: z.array(z.enum(API_VERSIONS)).meta({ description: "API versions served, as in `/api/<version>`" }),
         signIn: z

@@ -21,7 +21,8 @@ Server Action (UI)     API route /api/v1/<feature> (other systems)
   messages) are plain; form/body schemas are factories receiving the `Validation` translator.
 - **Service** (`service.ts`): receives an `Actor` (`{ userId, role, via: "session" | "apiKey", scopes }`) and validated input, returns
   plain data. All authorization and business rules live here. No `next/*` or React imports (lint enforces it) — it
-  must be callable from actions, routes, jobs and scripts. Errors: `ApiError` with an English message and a specific
+  must be callable from actions, routes, jobs and scripts. A public service (read before anyone signs in, such as
+  `instance`) takes no `Actor`: it returns only what any caller may see, and its route still calls `publicCaller`. Errors: `ApiError` with an English message and a specific
   `code` (`ApiError.notFound("Document not found", "DOCUMENT_NOT_FOUND")`) + translation in `Errors.codes` of every
   locale (architecture test enforces it). Audit relevant mutations with `audit()`.
 - **API route** (`src/app/api/v1/<feature>/route.ts`): `export const GET = apiHandler({ route }, ...)` (session or

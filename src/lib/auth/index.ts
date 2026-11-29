@@ -10,7 +10,7 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { ApiError } from "@/lib/api/errors";
 import { audit } from "@/lib/audit";
-import { API_KEY_HEADER } from "@/lib/auth/constants";
+import { API_KEY_HEADER, EMAIL_AND_PASSWORD_ENABLED } from "@/lib/auth/constants";
 import { API_SCOPES, type ApiScope, type Role, toRole } from "@/lib/auth/permissions";
 import { socialProviders } from "@/lib/auth/social";
 import { db } from "@/lib/db";
@@ -56,7 +56,7 @@ export const auth = betterAuth({
     secret: env.BETTER_AUTH_SECRET,
     database: prismaAdapter(db, { provider: "postgresql" }),
     emailAndPassword: {
-        enabled: true,
+        enabled: EMAIL_AND_PASSWORD_ENABLED,
         minPasswordLength: 8,
         // Closed sign-up: users only join through an admin invite (Users screen / POST /api/v1/users)
         disableSignUp: !env.AUTH_SIGN_UP_ENABLED,

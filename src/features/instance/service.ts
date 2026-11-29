@@ -1,5 +1,5 @@
 import { API_VERSIONS, type Instance } from "@/features/instance/schemas";
-import type { SocialProvider } from "@/lib/auth/constants";
+import { EMAIL_AND_PASSWORD_ENABLED, type SocialProvider } from "@/lib/auth/constants";
 import { enabledSocialProviders } from "@/lib/auth/social";
 import { env } from "@/lib/env";
 import { version } from "../../../package.json";
@@ -22,11 +22,15 @@ export function describeInstance(config: InstanceConfig): Instance {
         logoUrl: `${config.appUrl.replace(/\/+$/, "")}/icon.svg`,
         version,
         apiVersions: [...API_VERSIONS],
-        signIn: { emailAndPassword: true, signUp: config.signUpEnabled, socialProviders: [...config.socialProviders] },
+        signIn: {
+            emailAndPassword: EMAIL_AND_PASSWORD_ENABLED,
+            signUp: config.signUpEnabled,
+            socialProviders: [...config.socialProviders],
+        },
     };
 }
 
-/** This Instance, as `GET /api/v1/instance` answers it. */
+/** This Instance, as `GET /api/v1/instance` answers it and the sign-in page offers it. */
 export function getInstance(): Instance {
     return describeInstance({
         name: env.NEXT_PUBLIC_APP_NAME,
