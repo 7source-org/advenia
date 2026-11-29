@@ -38,6 +38,40 @@ test("OpenAPI spec documents the v1 API and both authentication methods", async 
     expect(Object.keys(spec.components.securitySchemes)).toEqual(expect.arrayContaining(["apiKey", "sessionCookie"]));
 });
 
+test.describe("public Instance endpoint", () => {
+    test.use({ storageState: { cookies: [], origins: [] } });
+
+    test("tells a signed-out client which Instance it is talking to", async ({ request }) => {
+        const response = await request.get("/api/v1/instance");
+        const instance = await response.json();
+
+        expect(response.status()).toBe(200);
+        expect(instance).toEqual({
+            name: expect.any(String),
+            logoUrl: expect.stringMatching(/^https?:\/\/.+\/icon\.svg$/),
+            version: expect.stringMatching(/^\d+\.\d+\.\d+/),
+            apiVersions: ["v1"],
+            signIn: { emailAndPassword: true, signUp: expect.any(Boolean), socialProviders: expect.any(Array) },
+        });
+        expect(instance.name).not.toBe("");
+    });
+
+    test("serves the logo it names, without a session", async ({ request }) => {
+        const { logoUrl } = await (await request.get("/api/v1/instance")).json();
+        const logo = await request.get(new URL(logoUrl).pathname);
+
+        expect(logo.status()).toBe(200);
+        expect(logo.headers()["content-type"]).toContain("image/svg+xml");
+    });
+
+    test("is documented as public", async ({ request }) => {
+        const spec = await (await request.get("/api/docs")).json();
+
+        expect(spec.paths["/api/v1/instance"].get.security).toEqual([]);
+        expect(spec.components.schemas.Instance).toBeDefined();
+    });
+});
+
 test.describe("v1 API", () => {
     test("lists users with pagination and search (session)", async ({ request }) => {
         const response = await request.get("/api/v1/users?pageSize=5&search=e2e@example.com");

@@ -1,10 +1,8 @@
+import { SOCIAL_PROVIDERS } from "@/lib/auth/constants";
 import { env } from "@/lib/env";
 
 // Social sign-in (OAuth). A provider is on when its client id and secret are set; each app registers its own OAuth
 // application and callback URL: `${BETTER_AUTH_URL}/api/auth/callback/<provider>`.
-
-export const SOCIAL_PROVIDERS = ["google", "microsoft", "github"] as const;
-export type SocialProvider = (typeof SOCIAL_PROVIDERS)[number];
 
 // With sign-up closed (invite-only), social sign-in only works for existing accounts
 const common = { disableImplicitSignUp: !env.AUTH_SIGN_UP_ENABLED };

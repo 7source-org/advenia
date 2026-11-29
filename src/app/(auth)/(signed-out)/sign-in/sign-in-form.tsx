@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input";
 import { signIn } from "@/lib/auth/client";
 import { safeCallbackUrl } from "@/lib/auth/redirect";
 import { type SignInInput, signInSchema } from "@/lib/auth/schemas";
-import type { SocialProvider } from "@/lib/auth/social";
+import type { SocialProvider } from "@/lib/auth/constants";
 
 type SignInFormProps = { signUpEnabled: boolean; socialProviders: readonly SocialProvider[] };
 
