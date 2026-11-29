@@ -12,7 +12,7 @@ export const WEBHOOK_EVENTS = {
     "church.user_linked": "A login gained access to the Church: linked or invited (data: ChurchLogin)",
     "church.user_deactivated": "No longer sent: deactivating someone sends person.deactivated (goes with Church logins)",
     "person.created":
-        "A Person was registered in the Church, or an Instance administrator tied themselves to it by naming themselves its administrator (data: Person, as its administrators see it, without notes)",
+        "A Person was registered in the Church, an existing login accepted an Invitation (data also holds mergedFromPersonId, the replaced Person id, not found from then on), or an Instance administrator tied themselves to it by naming themselves its administrator (data: Person, as its administrators see it, without notes)",
     "person.updated":
         "A Person's identity or what the Church keeps about them changed (data: Person, as its administrators see it, without notes)",
     "person.deactivated":

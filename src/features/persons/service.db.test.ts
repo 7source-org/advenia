@@ -1476,7 +1476,7 @@ describe("an Invitation's link", () => {
         // The Church's language when the Person had none; verified: the link reached the address
         expect(login).toMatchObject({ name: "Davi Lima", locale: "pt-BR", emailVerified: true, role: "user", image: null });
         // The session opened is the new login's
-        const session = await db.session.findFirstOrThrow({ where: { token: accepted.token } });
+        const session = await db.session.findFirstOrThrow({ where: { token: accepted.token! } });
         expect(session.userId).toBe(login.id);
         // The identity moved to the login: the Person's columns are cleared, phone and birth date stay
         expect(await db.person.findUniqueOrThrow({ where: { id: davi.id } })).toMatchObject({
@@ -1599,5 +1599,149 @@ describe("an Invitation's link", () => {
         await declineInvitation(null, token);
 
         expect(await db.invitation.findUniqueOrThrow({ where: { personId: davi.id } })).toMatchObject({ declinedAt: expect.any(Date) });
+    });
+});
+
+describe("an Invitation's link, when the e-mail already has a login", () => {
+    /**
+     * A Church whose administrator registered Davi, invited, with what the Church keeps about him; and Davi's own
+     * login, with its own identity, which already has a Person.
+     */
+    async function invitedWithLogin(asChurchAdministrator = false) {
+        const setup = await churchWithAdministrator({ name: "IASD Central" });
+        const upload = await uploaded(setup.admin.actor, PNG);
+        const davi = await register(setup.context, {
+            name: "Davi as registered",
+            email: "davi@example.com",
+            phone: "+5511988887777",
+            birthDate: "1980-01-01",
+            churchOffice: "Deacon",
+            notes: "Plays the organ",
+            photoUploadId: upload.id,
+        });
+        await sendInvitation(setup.context, davi.id, { asChurchAdministrator });
+        const url = (await queuedJobs("email.send")).at(-1)!.props.url as string;
+        const own = await regularLogin({ name: "Davi Lima", email: "davi@example.com" });
+        const ownPersonId = await personIdOfLogin(own.login.id);
+        await db.person.update({ where: { id: ownPersonId }, data: { phone: "+5511977776666", birthDate: new Date("1990-05-17") } });
+        return { ...setup, davi, own, ownPersonId, token: url.slice(url.lastIndexOf("/") + 1) };
+    }
+
+    it("merges the Church's Person into the login: the login's identity wins, the Church keeps what it recorded", async () => {
+        const { church, context, davi, own, ownPersonId, token } = await invitedWithLogin();
+        const { photoKey } = await db.person.findUniqueOrThrow({ where: { id: davi.id } });
+
+        const accepted = await acceptInvitation(own.actor, token, {});
+
+        // The caller's own session stays: no new one is opened
+        expect(accepted).toEqual({
+            token: null,
+            personId: ownPersonId,
+            user: { id: own.login.id, name: "Davi Lima", email: "davi@example.com" },
+            church: { id: church.id, slug: church.slug },
+        });
+        expect(await getPerson(context, ownPersonId)).toMatchObject({
+            id: ownPersonId,
+            hasLogin: true,
+            name: "Davi Lima",
+            phone: "+5511977776666",
+            birthDate: "1990-05-17",
+            churchOffice: "Deacon",
+            notes: "Plays the organ",
+            churchAdministrator: false,
+            invitation: null,
+        });
+        // The Church's Person is gone, with its photo file and the Invitation
+        await failure(getPerson(context, davi.id), 404, "PERSON_NOT_FOUND");
+        expect(await db.person.count({ where: { id: davi.id } })).toBe(0);
+        expect(storedFiles.has(photoKey!)).toBe(false);
+        expect(await db.invitation.count()).toBe(0);
+        await failure(getInvitationByToken(token), 404, "INVITATION_NOT_FOUND");
+        expect(await loginsWithoutPerson()).toEqual([]);
+    });
+
+    it("keeps the Guest mark and applies the Church administrator role it was sent with", async () => {
+        const { context, davi, own, ownPersonId, token } = await invitedWithLogin(true);
+        await updatePerson(context, davi.id, { guest: true, guestFrom: "IASD Norte" });
+
+        await acceptInvitation(own.actor, token, {});
+
+        expect(await getPerson(context, ownPersonId)).toMatchObject({ guest: true, guestFrom: "IASD Norte", churchAdministrator: true });
+    });
+
+    it("tells integrations which Person id it replaced, re-points its deliveries and is audited without values", async () => {
+        const { context, davi, own, ownPersonId, token } = await invitedWithLogin(true);
+        const endpoint = await createWebhookEndpoint(context, {
+            url: "https://hooks.example.com/advenia",
+            description: null,
+            events: ["person.created", "person.updated", "church.administrator_added"],
+        });
+        await updatePerson(context, davi.id, { churchOffice: "Elder" });
+
+        await acceptInvitation(own.actor, token, {});
+
+        const { data: deliveries } = await listWebhookDeliveries(
+            context,
+            endpoint.id,
+            listWebhookDeliveriesQuery.parse({ sort: "createdAt:asc" }),
+        );
+        expect(deliveries.map(({ eventType }) => eventType).sort()).toEqual([
+            "church.administrator_added",
+            "person.created",
+            "person.updated",
+        ]);
+        const created = deliveries.find(({ eventType }) => eventType === "person.created")!;
+        expect((created.payload as { data: object }).data).toMatchObject({ id: ownPersonId, mergedFromPersonId: davi.id });
+        // Every delivery naming the Church's Person now names the login's, so removing its data finds them
+        const references = await db.webhookDelivery.findMany({ where: { endpointId: endpoint.id }, select: { personId: true } });
+        expect(references.map(({ personId }) => personId)).toEqual([ownPersonId, ownPersonId, ownPersonId]);
+
+        const { data: entries } = await listChurchAuditLogs(
+            context,
+            listAuditLogsQuery.parse({ entityId: ownPersonId, sort: "createdAt:asc" }),
+        );
+        expect(entries.map(({ action, user, metadata }) => ({ action, userId: user?.id, metadata }))).toEqual([
+            { action: "person.login-link", userId: own.login.id, metadata: { mergedPersonId: davi.id } },
+            { action: "church.administrator-add", userId: own.login.id, metadata: null },
+        ]);
+    });
+
+    it("needs that login's session: none, another login's or an API key is refused", async () => {
+        const { admin, davi, own, token } = await invitedWithLogin();
+
+        await failure(acceptInvitation(null, token, { password: "a-long-password" }), 403, "INVITATION_SIGN_IN_REQUIRED");
+        await failure(acceptInvitation(admin.actor, token, {}), 403, "INVITATION_SIGN_IN_REQUIRED");
+        await failure(acceptInvitation(apiKeyActorFor(own.login), token, {}), 403, "SESSION_REQUIRED");
+        expect(await db.person.count({ where: { id: davi.id } })).toBe(1);
+        expect(await getInvitationByToken(token)).toMatchObject({ hasLogin: true });
+    });
+
+    it("is refused while the Church is inactive", async () => {
+        const { church, davi, own, token } = await invitedWithLogin();
+        await deactivateChurchRow(church);
+
+        await failure(acceptInvitation(own.actor, token, {}), 409, "CHURCH_INACTIVE");
+        expect(await db.person.count({ where: { id: davi.id } })).toBe(1);
+    });
+
+    it("cancels the Invitation when the login is already linked to the Church: Links are never merged", async () => {
+        const { church, context, davi, own, token } = await invitedWithLogin();
+        await linkLogin(own.login, church);
+
+        await failure(acceptInvitation(own.actor, token, {}), 409, "CHURCH_LOGIN_EXISTS");
+
+        expect((await getPerson(context, davi.id)).invitation).toBeNull();
+        await failure(getInvitationByToken(token), 404, "INVITATION_NOT_FOUND");
+        const { data } = await listChurchAuditLogs(context, listAuditLogsQuery.parse({ entityId: davi.id, sort: "createdAt:asc" }));
+        expect(data.at(-1)).toMatchObject({ action: "person.invite-cancel", metadata: { reason: "church-login-exists" } });
+    });
+
+    it("is declined with the token alone, signed in or not, merging nothing", async () => {
+        const { context, davi, own, token } = await invitedWithLogin();
+
+        await declineInvitation(null, token);
+
+        expect((await getPerson(context, davi.id)).invitation).toMatchObject({ state: "declined" });
+        expect(await db.link.count({ where: { personId: await personIdOfLogin(own.login.id) } })).toBe(0);
     });
 });

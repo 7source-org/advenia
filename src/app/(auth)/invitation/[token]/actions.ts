@@ -13,7 +13,10 @@ async function linkHolder() {
     return session ? sessionActor(session.user, session.session.id) : null;
 }
 
-/** Accepts the Invitation: the new login is signed in (its session cookie set) and lands on the Church's slug. */
+/**
+ * Accepts the Invitation and lands on the Church's slug: a new login is signed in (its session cookie set), an existing
+ * one accepts from the session signed in on this browser.
+ */
 export async function acceptInvitationAction(token: string, input: AcceptInvitationInput) {
     return runAction(async () => {
         const data = acceptInvitationSchema(await getTranslations("Validation")).parse(input);

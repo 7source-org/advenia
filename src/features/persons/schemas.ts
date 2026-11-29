@@ -238,8 +238,9 @@ export type AcceptInvitationInput = z.infer<ReturnType<typeof acceptInvitationSc
 /** An accepted Invitation: the session it opened, as Better Auth's sign-in answers, and the Church to land on. */
 export const invitationAcceptanceSchema = z
     .object({
-        /** The session token (also set as the session cookie for browsers): a native app sends it as its session */
-        token: z.string(),
+        /** The session token (also set as the session cookie for browsers): a native app sends it as its session. Null when
+         * an existing login accepted: its own session stays */
+        token: z.string().nullable(),
         personId: z.string(),
         user: z.object({ id: z.string(), name: z.string(), email: z.email() }),
         church: z.object({ id: z.string(), slug: z.string() }),

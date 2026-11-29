@@ -410,6 +410,11 @@
         "accepting": "Aceptando...",
         "accepted": "¡Bienvenido a {church}!",
         "hasLogin": "{email} ya tiene un acceso. Inicia sesión con él para aceptar, o rechaza la invitación.",
+        "signIn": "Iniciar sesión para aceptar",
+        "acceptAs": "Iniciaste sesión como {email}. Aceptar vincula tu acceso a la Iglesia: se mantienen tu nombre, foto y contactos, y la Iglesia conserva lo que registró sobre ti.",
+        "acceptWithLogin": "Aceptar",
+        "signedInAsOther": "Iniciaste sesión como {current}. Cierra sesión e inicia como {email} para aceptar, o rechaza la invitación.",
+        "signOut": "Cerrar sesión",
         "decline": "Rechazar",
         "declineTitle": "¿Rechazar la invitación de {church}?",
         "declineDescription": "El enlace deja de funcionar. La iglesia puede invitarte de nuevo más adelante.",
@@ -481,7 +486,7 @@
                 "user_deactivated": "ya no se envía: desactivar a alguien envía “una persona fue desactivada”"
             },
             "person": {
-                "created": "una persona fue registrada en la Iglesia, o un administrador de la instancia entró en ella como administrador",
+                "created": "una persona fue registrada en la Iglesia, un acceso existente aceptó una invitación (reemplazando a una persona, indicada en mergedFromPersonId), o un administrador de la instancia entró en ella como administrador",
                 "updated": "los datos de una persona o lo que la Iglesia guarda sobre ella cambiaron",
                 "deactivated": "una persona fue desactivada en la Iglesia (perdiendo su rol y liderazgos)",
                 "reactivated": "una persona fue reactivada en la Iglesia"

@@ -41,24 +41,34 @@ registry.registerPath({
     method: "post",
     path: "/api/v1/invitations/{token}/accept",
     tags: ["Invitations"],
-    summary: "Accept an Invitation, creating the login",
+    summary: "Accept an Invitation, creating the login or merging into an existing one",
     description: `${DOCS} ${NO_API_KEY}
 
 When the e-mail has no login, \`password\` (8 to 128 characters) creates it from what the Church registered: name,
 e-mail (verified), photo as its avatar and language (the Church's default when none). The Person keeps its id
 (\`person.updated\` is sent to the Church's webhooks) and "as Church administrator" is applied. The answer is a signed-in
 session, as Better Auth's sign-in gives it: its token in the body (a native app sends it as its session) and its cookie
-on the response (a browser). Refused while the Church is inactive (\`409 CHURCH_INACTIVE\`). When the e-mail already has
-a login, that login must accept from its own session (\`403 INVITATION_SIGN_IN_REQUIRED\` otherwise).`,
+on the response (a browser).
+
+When the e-mail already has a login, that login accepts from its own session (\`403 INVITATION_SIGN_IN_REQUIRED\` with
+no session or another login's; \`password\` is ignored). The Church's Person merges into the login's: the login's
+identity wins every field (phone and birth date included), the Church keeps what it recorded (church office, notes,
+the Guest mark, Ministries) and "as Church administrator" is applied. \`person.created\` is sent with
+\`mergedFromPersonId\`, the replaced Person id, which is not found from then on. The caller's session stays: \`token\` is
+null. A login already linked to the Church is never merged: the Invitation is cancelled (\`409 CHURCH_LOGIN_EXISTS\`).
+
+Refused while the Church is inactive (\`409 CHURCH_INACTIVE\`).`,
     security: [],
     request: { params: tokenParam, body: { content: { "application/json": { schema: AcceptInvitation } } } },
     responses: {
-        200: json("Accepted and signed in", invitationAcceptanceSchema),
+        200: json("Accepted: signed in, or merged into the caller's login", invitationAcceptanceSchema),
         401: error("An API key that isn't valid"),
         400: error("Invalid body, PASSWORD_REQUIRED, PASSWORD_TOO_SHORT or PASSWORD_TOO_LONG"),
-        403: error("SESSION_REQUIRED: called with an API key; INVITATION_SIGN_IN_REQUIRED: the e-mail already has a login"),
+        403: error("SESSION_REQUIRED: called with an API key; INVITATION_SIGN_IN_REQUIRED: the e-mail has a login, not the caller's"),
         ...common,
-        409: error("INVITATION_EXPIRED: past its expiry; CHURCH_INACTIVE: the Church is inactive"),
+        409: error(
+            "INVITATION_EXPIRED: past its expiry; CHURCH_INACTIVE: the Church is inactive; CHURCH_LOGIN_EXISTS: the login is already linked to the Church (the Invitation is cancelled)",
+        ),
         429: error("Rate limit exceeded, or too many attempts on this link (10 per 15 minutes)"),
     },
 });

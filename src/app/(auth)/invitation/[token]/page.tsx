@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { getInvitationByToken } from "@/features/persons/service";
 import { ApiError } from "@/lib/api/errors";
+import { getSession } from "@/lib/auth";
 import { InvitationCard, InvitationGone } from "./invitation-card";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -11,7 +12,10 @@ export async function generateMetadata(): Promise<Metadata> {
 
 type InvitationPageProps = { params: Promise<{ token: string }> };
 
-/** Reached from a Church's invitation e-mail: public, the link's token is the proof. */
+/**
+ * Reached from a Church's invitation e-mail: public, the link's token is the proof. When the e-mail has a login, who is
+ * signed in on this browser decides what it offers: sign in, sign out of another account, or accept.
+ */
 export default async function InvitationPage({ params }: InvitationPageProps) {
     const { token } = await params;
     let invitation;
@@ -22,5 +26,6 @@ export default async function InvitationPage({ params }: InvitationPageProps) {
         if (error instanceof ApiError && error.status === 404) return <InvitationGone reason="invalid" />;
         throw error;
     }
-    return <InvitationCard token={token} invitation={invitation} />;
+    const session = await getSession();
+    return <InvitationCard token={token} invitation={invitation} signedInAs={session?.user.email ?? null} />;
 }

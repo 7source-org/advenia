@@ -1,14 +1,24 @@
 import { type APIRequestContext, type Browser, expect, test } from "@playwright/test";
 import { churchRunByNewLogin, unique } from "../setup/churches";
 import { waitForEmail } from "../setup/mailpit";
+import { newUserContext } from "../setup/users";
 
 const signedOut = { storageState: { cookies: [], origins: [] } };
 
-/** A Church run by a new login, and a Person without a login it registered and invited: the e-mail's link and token. */
-async function invitedPerson(request: APIRequestContext, browser: Browser, baseURL: string, asChurchAdministrator = false) {
+/**
+ * A Church run by a new login, and a Person without a login it registered and invited (to `email` when given, such as
+ * an existing login's): the e-mail's link and token.
+ */
+async function invitedPerson(
+    request: APIRequestContext,
+    browser: Browser,
+    baseURL: string,
+    asChurchAdministrator = false,
+    invitee?: string,
+) {
     const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL);
     const id = unique();
-    const email = `invitee-${id}@example.com`;
+    const email = invitee ?? `invitee-${id}@example.com`;
     const name = `Rosa ${id}`;
     const api = administrator.context.request;
     const registered = await api.post(`/api/v1/churches/${church.id}/persons`, { data: { name, email, language: "en" } });
@@ -68,6 +78,58 @@ test.describe("Invitations (UI)", () => {
         expect((await read.json()).invitation).toMatchObject({ state: "declined" });
         await page.goto(path);
         await expect(page.getByRole("heading", { level: 1, name: "This invitation link isn't valid" })).toBeVisible();
+    });
+
+    test("an invitee with a login signs out of another account, signs in, accepts and lands on the Church as themselves", async ({
+        request,
+        browser,
+        baseURL,
+    }) => {
+        const invitee = await newUserContext(browser, baseURL!, {}, "Rosa Own Name");
+        const other = await newUserContext(browser, baseURL!);
+        const { church, administrator, person, path } = await invitedPerson(request, browser, baseURL!, true, invitee.user.email);
+        const page = await other.context.newPage();
+
+        // Another account signed in on the browser: sign out first
+        await page.goto(path);
+        await expect(page.getByText(`You're signed in as ${other.user.email}.`)).toBeVisible();
+        await page.getByRole("button", { name: "Sign out" }).click();
+
+        // Signed out: sign in as that e-mail, back to the link
+        await expect(page.getByText(`${invitee.user.email} already has a login.`)).toBeVisible();
+        await page.getByRole("link", { name: "Sign in to accept" }).click();
+        await page.getByLabel("Email").fill(invitee.user.email);
+        await page.getByLabel("Password").fill(invitee.user.password);
+        await page.getByRole("button", { name: "Sign in" }).click();
+        await expect(page).toHaveURL(new RegExp(`${path}$`));
+
+        await page.getByRole("button", { name: "Accept", exact: true }).click();
+        await expect(page).toHaveURL(new RegExp(`/${church.slug}$`));
+
+        // The login's own identity, now one of the Church's administrators; the Church's Person is gone
+        const me = await (await page.request.get("/api/v1/me")).json();
+        expect(me).toMatchObject({ name: "Rosa Own Name", email: invitee.user.email });
+        const api = administrator.context.request;
+        const merged = await api.get(`/api/v1/churches/${church.id}/persons/${me.personId}`);
+        expect(await merged.json()).toMatchObject({ name: "Rosa Own Name", hasLogin: true, churchAdministrator: true });
+        expect((await api.get(`/api/v1/churches/${church.id}/persons/${person.id}`)).status()).toBe(404);
+        await Promise.all([invitee.context.close(), other.context.close()]);
+    });
+
+    test("an invitee with a login declines, merging nothing", async ({ request, browser, baseURL }) => {
+        const invitee = await newUserContext(browser, baseURL!);
+        const { church, administrator, person, path } = await invitedPerson(request, browser, baseURL!, false, invitee.user.email);
+        const page = await invitee.context.newPage();
+
+        await page.goto(path);
+        await expect(page.getByRole("button", { name: "Accept", exact: true })).toBeVisible();
+        await page.getByRole("button", { name: "Decline" }).click();
+        await page.getByRole("alertdialog").getByRole("button", { name: "Decline" }).click();
+        await expect(page.getByRole("heading", { level: 1, name: "Invitation declined" })).toBeVisible();
+
+        const read = await administrator.context.request.get(`/api/v1/churches/${church.id}/persons/${person.id}`);
+        expect(await read.json()).toMatchObject({ hasLogin: false, invitation: { state: "declined" } });
+        await invitee.context.close();
     });
 
     test("an unknown link says so", async ({ browser }) => {
@@ -139,6 +201,41 @@ test.describe("Invitations API", () => {
         const again = await app.post(`/api/v1/invitations/${token}/accept`, { data: { password: "a-long-password" } });
         expect((await again.json()).error.code).toBe("INVITATION_NOT_FOUND");
         await Promise.all([app.dispose(), withKey.dispose(), badKey.dispose()]);
+    });
+
+    test("an existing login accepts from its own session, merging the Church's Person", async ({
+        request,
+        browser,
+        baseURL,
+        playwright,
+    }) => {
+        const invitee = await newUserContext(browser, baseURL!);
+        const { church, administrator, person, token } = await invitedPerson(request, browser, baseURL!, false, invitee.user.email);
+        const app = await playwright.request.newContext({ baseURL, ...signedOut });
+
+        expect(await (await app.get(`/api/v1/invitations/${token}`)).json()).toMatchObject({ hasLogin: true });
+        // Without that login's session: refused, password or not
+        const anonymous = await app.post(`/api/v1/invitations/${token}/accept`, { data: { password: "a-long-password" } });
+        expect(anonymous.status()).toBe(403);
+        expect((await anonymous.json()).error.code).toBe("INVITATION_SIGN_IN_REQUIRED");
+        const another = await administrator.context.request.post(`/api/v1/invitations/${token}/accept`, { data: {} });
+        expect((await another.json()).error.code).toBe("INVITATION_SIGN_IN_REQUIRED");
+
+        const own = invitee.context.request;
+        const { personId } = await (await own.get("/api/v1/me")).json();
+        const accepted = await own.post(`/api/v1/invitations/${token}/accept`, { data: {} });
+        expect(accepted.status()).toBe(200);
+        expect(await accepted.json()).toEqual({
+            token: null,
+            personId,
+            user: { id: expect.any(String), name: invitee.user.name, email: invitee.user.email },
+            church: { id: church.id, slug: church.slug },
+        });
+        const api = administrator.context.request;
+        expect((await api.get(`/api/v1/churches/${church.id}/persons/${person.id}`)).status()).toBe(404);
+        expect((await api.get(`/api/v1/churches/${church.id}/persons/${personId}`)).status()).toBe(200);
+        expect((await app.get(`/api/v1/invitations/${token}`)).status()).toBe(404);
+        await Promise.all([app.dispose(), invitee.context.close()]);
     });
 
     test("declines with the token alone", async ({ request, browser, baseURL, playwright }) => {

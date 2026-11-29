@@ -1,17 +1,19 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import type { InvitationDetails } from "@/features/persons/schemas";
+import { signOut } from "@/lib/auth/client";
 import { PASSWORD_MIN_LENGTH, type NewPasswordInput, newPasswordSchema } from "@/lib/auth/schemas";
 import { acceptInvitationAction, declineInvitationAction } from "./actions";
 
@@ -35,8 +37,18 @@ export function InvitationGone({ reason }: { reason: "expired" | "invalid" | "de
     );
 }
 
-/** The Invitation: who invites to which Church, then a password and Accept (no login for the e-mail yet) or Decline. */
-export function InvitationCard({ token, invitation }: { token: string; invitation: InvitationDetails }) {
+type InvitationCardProps = {
+    token: string;
+    invitation: InvitationDetails;
+    /** The e-mail of the login signed in on this browser, if any */
+    signedInAs: string | null;
+};
+
+/**
+ * The Invitation: who invites to which Church, then Accept or Decline. With no login for the e-mail, accepting takes a
+ * new password; with one, it takes that login's session: sign in, or sign out of another account first.
+ */
+export function InvitationCard({ token, invitation, signedInAs }: InvitationCardProps) {
     const t = useTranslations("Invitation");
     const tValidation = useTranslations("Validation");
     const format = useFormatter();
@@ -46,10 +58,14 @@ export function InvitationCard({ token, invitation }: { token: string; invitatio
     const schema = useMemo(() => newPasswordSchema(tValidation), [tValidation]);
     const form = useForm<NewPasswordInput>({ resolver: zodResolver(schema), defaultValues: { password: "", confirmPassword: "" } });
 
-    async function accept({ password }: NewPasswordInput) {
+    const [busy, setBusy] = useState(false);
+
+    async function accept({ password }: Partial<NewPasswordInput> = {}) {
         const result = await acceptInvitationAction(token, { password });
         if (!result.ok) {
             toast.error(result.error);
+            // The link may have died meanwhile (cancelled because the login is already the Church's): show it
+            if (result.code === "CHURCH_LOGIN_EXISTS") router.refresh();
             return;
         }
         toast.success(t("accepted", { church: invitation.churchName }));
@@ -67,7 +83,23 @@ export function InvitationCard({ token, invitation }: { token: string; invitatio
         setDeclined(true);
     }
 
+    async function acceptWithLogin() {
+        setBusy(true);
+        await accept();
+        setBusy(false);
+    }
+
+    async function signOutOfOther() {
+        setBusy(true);
+        await signOut();
+        router.refresh();
+        setBusy(false);
+    }
+
     if (declined) return <InvitationGone reason="declined" />;
+
+    const here = `/invitation/${encodeURIComponent(token)}`;
+    const ownSession = signedInAs?.toLowerCase() === invitation.email.toLowerCase();
 
     const expires = format.dateTime(invitation.expiresAt, { dateStyle: "long", timeStyle: "short" });
     return (
@@ -92,7 +124,30 @@ export function InvitationCard({ token, invitation }: { token: string; invitatio
                         <dd className="font-medium">{invitation.email}</dd>
                     </dl>
                     {invitation.hasLogin ? (
-                        <p className="text-sm text-muted-foreground">{t("hasLogin", { email: invitation.email })}</p>
+                        ownSession ? (
+                            <>
+                                <p className="text-sm text-muted-foreground">{t("acceptAs", { email: invitation.email })}</p>
+                                <Button type="button" disabled={busy} onClick={acceptWithLogin}>
+                                    {busy ? t("accepting") : t("acceptWithLogin")}
+                                </Button>
+                            </>
+                        ) : signedInAs ? (
+                            <>
+                                <p className="text-sm text-muted-foreground">
+                                    {t("signedInAsOther", { current: signedInAs, email: invitation.email })}
+                                </p>
+                                <Button type="button" disabled={busy} onClick={signOutOfOther}>
+                                    {t("signOut")}
+                                </Button>
+                            </>
+                        ) : (
+                            <>
+                                <p className="text-sm text-muted-foreground">{t("hasLogin", { email: invitation.email })}</p>
+                                <Link href={`/sign-in?callbackUrl=${encodeURIComponent(here)}`} className={buttonVariants()}>
+                                    {t("signIn")}
+                                </Link>
+                            </>
+                        )
                     ) : (
                         <form onSubmit={form.handleSubmit(accept)} noValidate>
                             <FieldGroup>

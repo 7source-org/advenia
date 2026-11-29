@@ -410,6 +410,11 @@
         "accepting": "Aceitando...",
         "accepted": "Bem-vindo à {church}!",
         "hasLogin": "{email} já tem um acesso. Entre com ele para aceitar, ou recuse o convite.",
+        "signIn": "Entrar para aceitar",
+        "acceptAs": "Você entrou como {email}. Aceitar liga o seu acesso à Igreja: o seu nome, foto e contatos são mantidos, e a Igreja guarda o que registrou sobre você.",
+        "acceptWithLogin": "Aceitar",
+        "signedInAsOther": "Você entrou como {current}. Saia e entre como {email} para aceitar, ou recuse o convite.",
+        "signOut": "Sair",
         "decline": "Recusar",
         "declineTitle": "Recusar o convite da {church}?",
         "declineDescription": "O link deixa de funcionar. A igreja pode convidar você de novo depois.",
@@ -481,7 +486,7 @@
                 "user_deactivated": "não é mais enviado: desativar alguém envia “uma pessoa foi desativada”"
             },
             "person": {
-                "created": "uma pessoa foi cadastrada na Igreja, ou um administrador da instância entrou nela como administrador",
+                "created": "uma pessoa foi cadastrada na Igreja, um acesso existente aceitou um convite (substituindo uma pessoa, indicada em mergedFromPersonId), ou um administrador da instância entrou nela como administrador",
                 "updated": "os dados de uma pessoa ou o que a Igreja guarda sobre ela mudaram",
                 "deactivated": "uma pessoa foi desativada na Igreja (perdendo seu papel e lideranças)",
                 "reactivated": "uma pessoa foi reativada na Igreja"

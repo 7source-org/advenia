@@ -359,7 +359,7 @@ const toInvitation = (row: InvitationRow): PersonInvitation => ({
 export const hashInvitationToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
 /** Why an Invitation went without being accepted, in the audit log. */
-type CancelReason = "cancelled" | "email-changed" | "deactivated";
+type CancelReason = "cancelled" | "email-changed" | "deactivated" | "church-login-exists";
 
 /** Only a Person without a login, with an e-mail and an active Link, is invited. */
 function assertInvitable({ hasLogin, email, active }: { hasLogin: boolean; email: string | null; active: boolean }) {
@@ -434,7 +434,12 @@ async function queueInvitationEmail(context: ChurchContext, personId: string, to
 }
 
 /** Ends the Person's Invitation in the Church, if any (its link dies), audited with why. Whether there was one. */
-async function endInvitation(tx: Tx, context: ChurchContext, personId: string, reason: CancelReason): Promise<boolean> {
+async function endInvitation(
+    tx: Tx,
+    context: { church: { id: string }; actor: { userId: string } },
+    personId: string,
+    reason: CancelReason,
+): Promise<boolean> {
     const { count } = await tx.invitation.deleteMany({ where: { personId, churchId: context.church.id } });
     if (count === 0) return false;
     await audit(
@@ -514,12 +519,17 @@ async function heldInvitation(token: string, tx: Tx = db): Promise<HeldInvitatio
     return invitation;
 }
 
-/** Whether an e-mail already has a login: accepting then goes through that login's session. */
-const loginExists = async (email: string) => (await db.user.findUnique({ where: { email }, select: { id: true } })) !== null;
+/** The login an e-mail already has, if any: accepting then goes through that login's session (the merge). */
+const loginOf = (email: string) => db.user.findUnique({ where: { email }, select: { id: true, name: true, email: true } });
+
+type ExistingLogin = NonNullable<Awaited<ReturnType<typeof loginOf>>>;
 
 const churchInactive = () => ApiError.conflict("The Church is inactive: it can't be joined now", "CHURCH_INACTIVE");
 
 const signInRequired = () => ApiError.forbidden("This e-mail already has a login: sign in as it to accept", "INVITATION_SIGN_IN_REQUIRED");
+
+const churchLoginExists = () =>
+    ApiError.conflict("This login is already one of the Church's people: the invitation was cancelled", "CHURCH_LOGIN_EXISTS");
 
 /**
  * What an Invitation's link shows whoever holds it (no credentials: the token is the proof): the Church, who invited,
@@ -528,16 +538,13 @@ const signInRequired = () => ApiError.forbidden("This e-mail already has a login
 export async function getInvitationByToken(token: string): Promise<InvitationDetails> {
     const invitation = await heldInvitation(token);
     const email = invitation.person.email!;
-    const [inviter, hasLogin] = await Promise.all([
-        invitation.inviterId ? effectiveIdentity(invitation.inviterId) : null,
-        loginExists(email),
-    ]);
+    const [inviter, hasLogin] = await Promise.all([invitation.inviterId ? effectiveIdentity(invitation.inviterId) : null, loginOf(email)]);
     return {
         churchName: invitation.church.name,
         inviterName: inviter?.name ?? null,
         name: invitation.person.name ?? "",
         email,
-        hasLogin,
+        hasLogin: hasLogin !== null,
         expiresAt: invitation.expiresAt,
     };
 }
@@ -570,7 +577,8 @@ async function photoBytes(key: string | null): Promise<{ bytes: Uint8Array; type
 }
 
 /**
- * Accepts an Invitation whose e-mail has no login: the login is made from what the Church registered (name, e-mail,
+ * Accepts an Invitation. When its e-mail already has a login, that login's session merges the Church's Person into it
+ * (see `mergeIntoLogin`); otherwise the login is made from what the Church registered (name, e-mail,
  * photo as its avatar, language or else the Church's), verified since the link reached the address, with the chosen
  * password. The Person keeps its id and its identity moves to the login (its columns cleared); "as Church
  * administrator" is applied and the Invitation goes. The person is then signed in: the session as Better Auth's
@@ -587,7 +595,8 @@ export async function acceptInvitation(
     const held = await heldInvitation(token);
     if (!held.church.active) throw churchInactive();
     const email = held.person.email!;
-    if (await loginExists(email)) throw signInRequired();
+    const login = await loginOf(email);
+    if (login) return mergeIntoLogin(actor, token, held.church.id, login);
     const password = newPasswordOf(input.password);
     // Each attempt hashes a password and may create a login: a few per link, however it is called
     await consumeRateLimit(`invitation-accept:${held.id}`, { points: 10, duration: 15 * 60 });
@@ -675,6 +684,71 @@ export async function acceptInvitation(
         token: session.token,
         personId,
         user: { id: userId, name: session.user.name, email },
+        church: { id: church.id, slug: church.slug },
+    };
+}
+
+/**
+ * Accepts an Invitation whose e-mail already has a login, from that login's session (none, or another login's, is
+ * refused): the Church's Person merges into the login's. In one transaction the Link moves to the login's Person
+ * (keeping church office, notes, the Guest mark and every mark on the Link), the deliveries naming the Church's Person
+ * name the login's, "as Church administrator" is applied and the Church's Person goes with its Invitation; its photo
+ * file goes after the commit. The login's identity wins every field, phone and birth date included. A login already
+ * linked to the Church is never merged: the Invitation is cancelled instead (`409 CHURCH_LOGIN_EXISTS`). The caller's
+ * session stays, so no session token is returned.
+ */
+async function mergeIntoLogin(actor: Actor | null, token: string, churchId: string, login: ExistingLogin): Promise<InvitationAcceptance> {
+    if (actor?.userId !== login.id) throw signInRequired();
+
+    const outcome = await db.$transaction(async (tx) => {
+        await lockChurch(tx, churchId);
+        // Read again under the lock: a resend, a cancel or another acceptance may have come first
+        const invitation = await heldInvitation(token, tx);
+        const { church, person, personId: mergedPersonId } = invitation;
+        if (!church.active) throw churchInactive();
+        const personId = await personIdOfLogin(login.id, tx);
+        const by = { church, actor: { userId: login.id } };
+
+        const linked = await tx.link.findUnique({ where: { personId_churchId: { personId, churchId: church.id } }, select: { id: true } });
+        if (linked) {
+            await endInvitation(tx, by, mergedPersonId, "church-login-exists");
+            return { linked: true } as const;
+        }
+
+        await tx.link.update({
+            where: { personId_churchId: { personId: mergedPersonId, churchId: church.id } },
+            data: { personId, ...(invitation.asChurchAdministrator && { churchAdministrator: true }) },
+            select: { id: true },
+        });
+        await tx.webhookDelivery.updateMany({ where: { personId: mergedPersonId }, data: { personId } });
+        await tx.invitation.delete({ where: { id: invitation.id } });
+        await tx.person.delete({ where: { id: mergedPersonId }, select: { id: true } });
+
+        const onPerson = { userId: login.id, entity: "person", entityId: personId, churchId: church.id };
+        await audit({ ...onPerson, action: "person.login-link", metadata: { mergedPersonId } }, tx);
+        if (invitation.asChurchAdministrator) await audit({ ...onPerson, action: "church.administrator-add" }, tx);
+        return {
+            linked: false,
+            personId,
+            mergedPersonId,
+            church,
+            administrator: invitation.asChurchAdministrator,
+            photoKey: person.photoKey,
+        } as const;
+    });
+    // Committed: a cancelled Invitation stays cancelled
+    if (outcome.linked) throw churchLoginExists();
+    if (outcome.photoKey) await deleteQuietly(outcome.photoKey);
+
+    const { church, personId, mergedPersonId } = outcome;
+    const [data] = await readPersons(church.id, [personId], webhookVisibility);
+    // Integrations re-key the merged Person's id, which is not found from now on
+    await emitEvent({ churchId: church.id, type: "person.created", data: { ...data!, mergedFromPersonId: mergedPersonId }, personId });
+    if (outcome.administrator) await emitEvent({ churchId: church.id, type: "church.administrator_added", data: data!, personId });
+    return {
+        token: null,
+        personId,
+        user: login,
         church: { id: church.id, slug: church.slug },
     };
 }
