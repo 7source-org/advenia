@@ -22,7 +22,7 @@ registry.registerPath({
     tags: ["Users"],
     summary: "List the Instance's logins",
     description:
-        "Instance-level: every login of the Instance, whatever Churches it belongs to (a Church's own logins are `GET /api/v1/churches/{churchId}/users`). Requires `users:read` (Instance administrators).",
+        "Instance-level: every login of the Instance, whatever Churches it belongs to (a Church's own people are `GET /api/v1/churches/{churchId}/persons`). Requires `users:read` (Instance administrators).",
     security: authenticated,
     request: { query: listUsersQuery },
     responses: {
@@ -40,7 +40,7 @@ registry.registerPath({
     tags: ["Users"],
     summary: "Invite a login to the Instance",
     description:
-        "Creates the account and e-mails a link (valid 7 days) to choose the password; `role: admin` makes them an Instance administrator. Linked to no Church: invite into a Church with `POST /api/v1/churches/{churchId}/users`. Requires `users:manage` (Instance administrators).",
+        "Creates the account and e-mails a link (valid 7 days) to choose the password; `role: admin` makes them an Instance administrator. Linked to no Church: a Church invites them by registering a Person with their e-mail and sending it an Invitation (`POST /api/v1/churches/{churchId}/persons`). Requires `users:manage` (Instance administrators).",
     security: authenticated,
     request: { body: { content: { "application/json": { schema: InviteUser } } } },
     responses: {

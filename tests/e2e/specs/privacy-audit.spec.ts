@@ -1,18 +1,19 @@
 import { expect, test } from "@playwright/test";
 import { ADMIN } from "../setup/accounts";
-import { churchRunByNewLogin, kenyaChurch, unique } from "../setup/churches";
+import { churchRunByNewLogin, createChurchRunBy, linkToChurch } from "../setup/churches";
 import { newUserContext } from "../setup/users";
 
 test("users download their data and can delete their account", async ({ browser, baseURL, request }) => {
-    const { context, user } = await newUserContext(browser, baseURL!);
+    const login = await newUserContext(browser, baseURL!);
+    const { context, user } = login;
     const { id } = await (await context.request.get("/api/v1/me")).json();
     // The person runs one Church and was linked to another (then lost access to it)
-    const runs = await (await request.post("/api/v1/churches", { data: kenyaChurch(unique(), user.email) })).json();
+    const runs = await createChurchRunBy(request, login);
     const { church: left, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
-    expect((await administrator.context.request.post(`/api/v1/churches/${left.id}/users`, { data: { email: user.email } })).status()).toBe(
-        201,
-    );
-    const deactivated = await administrator.context.request.patch(`/api/v1/churches/${left.id}/users/${id}`, { data: { active: false } });
+    const personId = await linkToChurch(administrator.context.request, left, login);
+    const deactivated = await administrator.context.request.patch(`/api/v1/churches/${left.id}/persons/${personId}`, {
+        data: { active: false },
+    });
     expect(deactivated.status()).toBe(200);
     await administrator.context.close();
     const page = await context.newPage();
@@ -52,7 +53,8 @@ test("users download their data and can delete their account", async ({ browser,
 
 test.describe("account deletion API", () => {
     test("requires a session, the right e-mail, and never removes the last admin", async ({ browser, baseURL, playwright, request }) => {
-        const { context, user } = await newUserContext(browser, baseURL!);
+        const login = await newUserContext(browser, baseURL!);
+        const { context, user } = login;
         const mismatch = await context.request.delete("/api/v1/me", { data: { confirmEmail: "someone-else@example.com" } });
         expect((await mismatch.json()).error.code).toBe("EMAIL_CONFIRMATION_MISMATCH");
 
@@ -84,7 +86,8 @@ test.describe("account deletion API", () => {
 });
 
 test("the audit log lists who did what, filtered by action", async ({ page, browser, baseURL }) => {
-    const { context, user } = await newUserContext(browser, baseURL!);
+    const login = await newUserContext(browser, baseURL!);
+    const { context, user } = login;
     await context.close();
 
     await page.goto("/");

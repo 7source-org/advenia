@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { kenyaChurch, unique } from "../setup/churches";
+import { createChurchRunBy, kenyaChurch, unique } from "../setup/churches";
 import { newUserContext } from "../setup/users";
 
 const signedOut = { storageState: { cookies: [], origins: [] } };
@@ -12,7 +12,7 @@ test.describe("Church settings (UI)", () => {
     }) => {
         const { context, user } = await newUserContext(browser, baseURL!);
         const id = unique();
-        const church = await (await request.post("/api/v1/churches", { data: kenyaChurch(id, user.email) })).json();
+        const church = await createChurchRunBy(request, { context, user }, kenyaChurch(id, user.email));
         const page = await context.newPage();
 
         await page.goto(`/${church.slug}`);
@@ -91,7 +91,7 @@ test.describe("Church settings (UI)", () => {
 test.describe("Church settings API", () => {
     test("a Church administrator updates the settings with optimistic concurrency", async ({ request, browser, baseURL }) => {
         const { context, user } = await newUserContext(browser, baseURL!);
-        const church = await (await request.post("/api/v1/churches", { data: kenyaChurch(unique(), user.email) })).json();
+        const church = await createChurchRunBy(request, { context, user });
         const api = context.request;
         const etag = (await api.get(`/api/v1/churches/${church.id}`)).headers().etag!;
 

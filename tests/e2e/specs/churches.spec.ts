@@ -1,8 +1,8 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
-import { kenyaChurch, unique } from "../setup/churches";
+import { acceptInvitationFrom, createChurchRunBy, kenyaChurch, unique } from "../setup/churches";
 import { CHURCH } from "../setup/accounts";
 import { waitForEmail } from "../setup/mailpit";
-import { newUserContext, signedInContext } from "../setup/users";
+import { newInstanceAdministrator, newUserContext, signedInContext } from "../setup/users";
 
 const signedOut = { storageState: { cookies: [], origins: [] } };
 
@@ -35,21 +35,18 @@ test.describe("Church list (UI)", () => {
         await expect(row).toContainText(`/eglise-centrale-${id}`);
         await expect(row).toContainText("Kenya");
         await expect(row).toContainText("Active");
-        await expect(row.getByRole("cell").nth(3)).toHaveText("1");
+        // No active administrator until the invited one accepts
+        await expect(row.getByRole("cell").nth(3)).toHaveText("None");
         await row.getByRole("link", { name }).click();
         await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
 
-        // The new administrator sets a password from the invitation and lands on their Church
-        const invite = await waitForEmail(administratorEmail, { subject: /invited/ });
+        // The new administrator accepts the invitation with a password and lands signed in on their Church
+        const invite = await waitForEmail(administratorEmail, { subject: new RegExp(`^${name} invited you to`) });
         const invitee = await (await browser.newContext({ baseURL, ...signedOut })).newPage();
         await invitee.goto(invite.link!);
-        await invitee.getByLabel("New password").fill("first-admin-password");
+        await invitee.getByLabel("Choose a password").fill("first-admin-password");
         await invitee.getByLabel("Confirm password").fill("first-admin-password");
-        await invitee.getByRole("button", { name: "Save password" }).click();
-        await expect(invitee).toHaveURL("/sign-in");
-        await invitee.getByLabel("Email").fill(administratorEmail);
-        await invitee.getByLabel("Password").fill("first-admin-password");
-        await invitee.getByRole("button", { name: "Sign in" }).click();
+        await invitee.getByRole("button", { name: "Accept and sign in" }).click();
         await expect(invitee).toHaveURL(`/eglise-centrale-${id}`);
         await expect(invitee.getByRole("heading", { name, level: 1 })).toBeVisible();
         await expect(invitee.getByText("Hello, Marie Wanjiru.")).toBeVisible();
@@ -105,12 +102,8 @@ test.describe("Church switcher and last-used Church", () => {
     test("a login with several Churches switches between them and lands on the last one opened", async ({ request, browser, baseURL }) => {
         const { context, user } = await newUserContext(browser, baseURL!);
         const id = unique();
-        const first = await (
-            await request.post("/api/v1/churches", { data: { ...kenyaChurch(`a${id}`, user.email), name: `A ${id}` } })
-        ).json();
-        const second = await (
-            await request.post("/api/v1/churches", { data: { ...kenyaChurch(`b${id}`, user.email), name: `B ${id}` } })
-        ).json();
+        const first = await createChurchRunBy(request, { context, user }, { ...kenyaChurch(`a${id}`, user.email), name: `A ${id}` });
+        const second = await createChurchRunBy(request, { context, user }, { ...kenyaChurch(`b${id}`, user.email), name: `B ${id}` });
 
         // Nothing opened yet: the first Church by name
         const page = await context.newPage();
@@ -147,7 +140,7 @@ test.describe("Church switcher and last-used Church", () => {
 
     test("a login with a single Church sees no switcher", async ({ request, browser, baseURL }) => {
         const { context, user } = await newUserContext(browser, baseURL!);
-        const church = await (await request.post("/api/v1/churches", { data: kenyaChurch(unique(), user.email) })).json();
+        const church = await createChurchRunBy(request, { context, user });
 
         const page = await context.newPage();
         await page.goto("/");
@@ -186,7 +179,8 @@ test.describe("Churches API", () => {
         const list = await request.get(`/api/v1/churches?search=${id}`);
         expect(list.status()).toBe(200);
         expect(await list.json()).toMatchObject({
-            data: [{ id: church.id, slug: input.slug, administratorCount: 1 }],
+            // The first administrator is invited: none is active until they accept
+            data: [{ id: church.id, slug: input.slug, administratorCount: 0 }],
             pagination: { total: 1 },
         });
 
@@ -224,14 +218,39 @@ test.describe("Churches API", () => {
         await anonymous.dispose();
     });
 
+    test("an Instance administrator naming their own e-mail is its administrator at once, with no invitation", async ({
+        request,
+        browser,
+        baseURL,
+    }) => {
+        const login = await newInstanceAdministrator(request, browser, baseURL!);
+        const api = login.context.request;
+
+        const created = await api.post("/api/v1/churches", { data: kenyaChurch(unique(), login.user.email.toUpperCase()) });
+        expect(created.status()).toBe(201);
+        const church = await created.json();
+
+        expect(await (await api.get("/api/v1/me/churches")).json()).toMatchObject({
+            data: [{ id: church.id, churchAdministrator: true }],
+        });
+        const people = await (await api.get(`/api/v1/churches/${church.id}/persons`)).json();
+        expect(people.data).toEqual([expect.objectContaining({ id: login.personId, churchAdministrator: true, invitation: null })]);
+        await login.context.close();
+    });
+
     test("a linked login sees only its Church; a stranger sees none", async ({ request, browser, baseURL }) => {
-        const { context: memberContext, user: member } = await newUserContext(browser, baseURL!);
+        const login = await newUserContext(browser, baseURL!);
+        const { context: memberContext, user: member } = login;
         const { context: strangerContext } = await newUserContext(browser, baseURL!);
-        // The member's existing login becomes the first administrator: linked at once
+        // The member's existing login is invited as first administrator: tied to the Church only once it accepts
         const church = await (await request.post("/api/v1/churches", { data: kenyaChurch(unique(), member.email) })).json();
         await request.post("/api/v1/churches", { data: kenyaChurch(unique()) });
 
         const memberApi: APIRequestContext = memberContext.request;
+        expect(await (await memberApi.get("/api/v1/me/churches")).json()).toMatchObject({ data: [], pagination: { total: 0 } });
+        expect((await memberApi.get(`/api/v1/churches/${church.id}`)).status()).toBe(404);
+        await acceptInvitationFrom(church, login);
+
         expect(await (await memberApi.get("/api/v1/me/churches")).json()).toMatchObject({
             data: [{ id: church.id, slug: church.slug, churchAdministrator: true }],
             pagination: { total: 1 },

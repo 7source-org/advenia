@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { ADMIN, CHURCH } from "../setup/accounts";
-import { churchRunByNewLogin } from "../setup/churches";
+import { churchRunByNewLogin, linkToChurch } from "../setup/churches";
 import { newUserContext } from "../setup/users";
 
 test("home lands on the person's last-used Church and greets them", async ({ page }) => {
@@ -18,7 +18,7 @@ test("the menu shows the open Church's screens, the Instance's and the person's 
     for (const [name, href] of [
         ["Home", `/${CHURCH.slug}`],
         ["Church settings", `/${CHURCH.slug}/settings`],
-        ["Church logins", `/${CHURCH.slug}/users`],
+        ["People", `/${CHURCH.slug}/people`],
         ["Church audit log", `/${CHURCH.slug}/audit-log`],
         ["Church webhooks", `/${CHURCH.slug}/webhooks`],
         ["Churches", "/churches"],
@@ -44,15 +44,14 @@ test("an Instance administrator reaches the instance-level users list from insid
 test("a linked login without a role sees only the Church's Home and their own screens", async ({ request, browser, baseURL }) => {
     const member = await newUserContext(browser, baseURL!);
     const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
-    const linked = await administrator.context.request.post(`/api/v1/churches/${church.id}/users`, { data: { email: member.user.email } });
-    expect(linked.status()).toBe(201);
+    await linkToChurch(administrator.context.request, church, member);
     const page = await member.context.newPage();
 
     await page.goto("/");
     await expect(page).toHaveURL(`/${church.slug}`);
     await expect(page.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("href", `/${church.slug}`);
     await expect(page.getByRole("link", { name: "API keys" })).toBeVisible();
-    for (const name of ["Church settings", "Church logins", "Church audit log", "Church webhooks", "Churches", "Users"]) {
+    for (const name of ["People", "Church settings", "Church audit log", "Church webhooks", "Churches", "Users"]) {
         await expect(page.getByRole("link", { name, exact: true })).toHaveCount(0);
     }
     await Promise.all([member.context.close(), administrator.context.close()]);

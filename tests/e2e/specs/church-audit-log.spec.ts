@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { kenyaChurch, unique } from "../setup/churches";
+import { createChurchRunBy, kenyaChurch, unique } from "../setup/churches";
 import { ADMIN } from "../setup/accounts";
 import { newUserContext } from "../setup/users";
 
@@ -13,7 +13,7 @@ test.describe("Church audit log (UI)", () => {
         baseURL,
     }) => {
         const { context, user } = await newUserContext(browser, baseURL!);
-        const church = await (await request.post("/api/v1/churches", { data: kenyaChurch(unique(), user.email) })).json();
+        const church = await createChurchRunBy(request, { context, user });
         expect((await context.request.patch(`/api/v1/churches/${church.id}`, { data: { name: `${church.name} renamed` } })).status()).toBe(
             200,
         );
@@ -38,7 +38,7 @@ test.describe("Church audit log (UI)", () => {
 
     test("the Instance administrator's own log has no Church's inner acts", async ({ page, request, browser, baseURL }) => {
         const { context, user } = await newUserContext(browser, baseURL!);
-        const church = await (await request.post("/api/v1/churches", { data: kenyaChurch(unique(), user.email) })).json();
+        const church = await createChurchRunBy(request, { context, user });
         await context.request.patch(`/api/v1/churches/${church.id}`, { data: { name: `${church.name} renamed` } });
 
         // Entries of this Church only: the shared database keeps every earlier run's
@@ -61,18 +61,18 @@ test.describe("Church audit log API", () => {
     test("each Church administrator reads only their Church's entries", async ({ request, browser, baseURL }) => {
         const a = await newUserContext(browser, baseURL!);
         const b = await newUserContext(browser, baseURL!);
-        const churchA = await (await request.post("/api/v1/churches", { data: kenyaChurch(unique(), a.user.email) })).json();
-        const churchB = await (await request.post("/api/v1/churches", { data: kenyaChurch(unique(), b.user.email) })).json();
+        const churchA = await createChurchRunBy(request, a);
+        const churchB = await createChurchRunBy(request, b);
         await a.context.request.patch(`/api/v1/churches/${churchA.id}`, { data: { name: "A renamed" } });
 
-        const entries = await a.context.request.get(`/api/v1/churches/${churchA.id}/audit-logs?action=church.`);
+        const entries = await a.context.request.get(`/api/v1/churches/${churchA.id}/audit-logs?action=church.update`);
         expect(entries.status()).toBe(200);
         expect(await entries.json()).toMatchObject({ data: [{ action: "church.update", entityId: churchA.id }], pagination: { total: 1 } });
 
         const hidden = await b.context.request.get(`/api/v1/churches/${churchA.id}/audit-logs`);
         expect(hidden.status()).toBe(404);
         expect((await hidden.json()).error.code).toBe("CHURCH_NOT_FOUND");
-        expect(await (await b.context.request.get(`/api/v1/churches/${churchB.id}/audit-logs?action=church.`)).json()).toMatchObject({
+        expect(await (await b.context.request.get(`/api/v1/churches/${churchB.id}/audit-logs?action=church.update`)).json()).toMatchObject({
             data: [],
             pagination: { total: 0 },
         });

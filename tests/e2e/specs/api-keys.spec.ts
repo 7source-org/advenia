@@ -1,6 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 import { ADMIN, CHURCH } from "../setup/accounts";
-import { churchRunByNewLogin, kenyaChurch, unique } from "../setup/churches";
+import { churchRunByNewLogin, createChurchRunBy, kenyaChurch, linkToChurch, unique } from "../setup/churches";
 import { newUserContext } from "../setup/users";
 
 const signedOut = { storageState: { cookies: [], origins: [] } };
@@ -69,10 +69,9 @@ test("an API key created in the UI authenticates API calls until it is revoked",
 test("an API key acts with its owner's standing, Church by Church", async ({ request, browser, playwright, baseURL }) => {
     const owner = await newUserContext(browser, baseURL!);
     // Run by the key's owner, merely linked, and out of reach
-    const runs = await (await request.post("/api/v1/churches", { data: kenyaChurch(unique(), owner.user.email) })).json();
+    const runs = await createChurchRunBy(request, owner);
     const { church: linked, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
-    const access = await administrator.context.request.post(`/api/v1/churches/${linked.id}/users`, { data: { email: owner.user.email } });
-    expect(access.status()).toBe(201);
+    await linkToChurch(administrator.context.request, linked, owner);
     const outside = await (await request.post("/api/v1/churches", { data: kenyaChurch(unique()) })).json();
 
     const page = await owner.context.newPage();
@@ -89,14 +88,14 @@ test("an API key acts with its owner's standing, Church by Church", async ({ req
     // Where the owner is Church administrator, a write key runs the Church
     const renamed = await write.patch(`/api/v1/churches/${runs.id}`, { data: { name: `${runs.name} renamed` } });
     expect(renamed.status()).toBe(200);
-    expect((await write.get(`/api/v1/churches/${runs.id}/users`)).status()).toBe(200);
+    expect((await write.get(`/api/v1/churches/${runs.id}/persons`)).status()).toBe(200);
 
     // Where the owner is only linked: reads the Church, any act of the role is 403
     expect((await write.get(`/api/v1/churches/${linked.id}`)).status()).toBe(200);
     const forbidden = await write.patch(`/api/v1/churches/${linked.id}`, { data: { name: "Taken over" } });
     expect(forbidden.status()).toBe(403);
     expect((await forbidden.json()).error.code).toBe("FORBIDDEN");
-    expect((await write.get(`/api/v1/churches/${linked.id}/users`)).status()).toBe(403);
+    expect((await write.get(`/api/v1/churches/${linked.id}/persons`)).status()).toBe(403);
 
     // Outside the owner's Churches, the Church doesn't exist for the key
     for (const call of [
@@ -109,7 +108,7 @@ test("an API key acts with its owner's standing, Church by Church", async ({ req
     }
 
     // A read key reads what its owner may, and changes nothing even where the owner could
-    expect((await read.get(`/api/v1/churches/${runs.id}/users`)).status()).toBe(200);
+    expect((await read.get(`/api/v1/churches/${runs.id}/persons`)).status()).toBe(200);
     const readOnly = await read.patch(`/api/v1/churches/${runs.id}`, { data: { name: "Read only" } });
     expect(readOnly.status()).toBe(403);
     expect((await readOnly.json()).error.code).toBe("INSUFFICIENT_SCOPE");

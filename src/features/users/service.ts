@@ -8,7 +8,6 @@ import { type Role, toRole } from "@/lib/auth/permissions";
 import { createPasswordSetupLink } from "@/lib/auth/tokens";
 import type { Locale } from "@/i18n/config";
 import { db } from "@/lib/db";
-import { deleteLoginPerson } from "@/features/persons/service";
 import { queueEmail } from "@/lib/email";
 import { env } from "@/lib/env";
 import { consumeInvitationBudget } from "@/lib/rate-limit";
@@ -80,24 +79,14 @@ export async function inviteUser(actor: Actor, input: InviteUserInput): Promise<
 export type InvitedLogin = { id: string; email: string; name: string; role: Role };
 
 /**
- * First half of an invitation, for features that invite as part of their own operation (e.g. a Church's first
- * administrator): the login, without a password, for an e-mail the caller checked has none. Counts against the
- * inviter's invitation budget. Authorization is the caller's; if the caller's operation fails, it removes the login
- * with `discardInvitedLogin`, and on success sends `sendInvitation`.
+ * First half of an Instance-level invitation: the login, without a password, for an e-mail the caller checked has
+ * none. Counts against the inviter's invitation budget. Authorization is the caller's, who then sends `sendInvitation`.
  */
 export async function createInvitedLogin(actor: Actor, input: { email: string; name: string; role: Role }): Promise<InvitedLogin> {
     // Each invite sends an e-mail: cap it per admin (UI and API alike), so a leaked key can't spam from our domain
     await consumeInvitationBudget(actor.userId);
     const { user } = await auth.api.createUser({ body: input });
     return { id: user.id, ...input };
-}
-
-/** Undoes `createInvitedLogin` when the operation it was part of failed (no e-mail was sent yet). */
-export async function discardInvitedLogin(login: { id: string }) {
-    await db.$transaction(async (tx) => {
-        await deleteLoginPerson(login.id, tx);
-        await tx.user.delete({ where: { id: login.id } }); // cascades to its accounts
-    });
 }
 
 /** Second half of an invitation: the e-mail with a link (valid 7 days) to choose a password, in `locale`. */

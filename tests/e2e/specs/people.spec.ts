@@ -1,7 +1,7 @@
 import { type APIRequestContext, type Browser, expect, test } from "@playwright/test";
-import { churchRunByNewLogin, unique } from "../setup/churches";
+import { churchRunByNewLogin, linkToChurch, unique } from "../setup/churches";
 import { waitForEmail } from "../setup/mailpit";
-import { newUserContext } from "../setup/users";
+import { newInstanceAdministrator, newUserContext } from "../setup/users";
 
 const signedOut = { storageState: { cookies: [], origins: [] } };
 
@@ -9,10 +9,8 @@ const signedOut = { storageState: { cookies: [], origins: [] } };
 async function churchWithMember(request: APIRequestContext, browser: Browser, baseURL: string) {
     const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL);
     const login = await newUserContext(browser, baseURL, {}, `Member ${unique()}`);
-    const linked = await administrator.context.request.post(`/api/v1/churches/${church.id}/users`, { data: { email: login.user.email } });
-    expect(linked.status()).toBe(201);
-    const { personId } = await (await login.context.request.get("/api/v1/me")).json();
-    const member = { ...login, user: { ...login.user, personId: personId as string } };
+    const personId = await linkToChurch(administrator.context.request, church, login);
+    const member = { ...login, user: { ...login.user, personId } };
     return { church, administrator, member };
 }
 
@@ -233,8 +231,10 @@ test.describe("People (UI)", () => {
         await Promise.all([administrator.context.close(), member.context.close()]);
     });
 
-    test("the Instance administrator names themselves from the read-only banner", async ({ page, request, browser, baseURL }) => {
+    test("the Instance administrator names themselves from the read-only banner", async ({ request, browser, baseURL }) => {
         const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+        const instance = await newInstanceAdministrator(request, browser, baseURL!);
+        const page = await instance.context.newPage();
 
         await page.goto(`/${church.slug}/people`);
         const banner = page.getByRole("complementary", { name: "Read-only view" });
@@ -247,6 +247,20 @@ test.describe("People (UI)", () => {
         const audit = await administrator.context.newPage();
         await audit.goto(`/${church.slug}/audit-log?action=church.administrator-self-name`);
         await expect(audit.getByRole("row", { name: /church\.administrator-self-name/ })).toHaveCount(1);
+        await Promise.all([administrator.context.close(), instance.context.close()]);
+    });
+
+    test("People replaces Church logins: in the menu, and the old screen and routes are gone", async ({ request, browser, baseURL }) => {
+        const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+        const page = await administrator.context.newPage();
+
+        await page.goto(`/${church.slug}`);
+        await expect(page.getByRole("link", { name: "People", exact: true })).toBeVisible();
+        await expect(page.getByRole("link", { name: "Church logins" })).toHaveCount(0);
+        expect((await page.goto(`/${church.slug}/users`))?.status()).toBe(404);
+        const api = administrator.context.request;
+        expect((await api.get(`/api/v1/churches/${church.id}/users`)).status()).toBe(404);
+        expect((await api.post(`/api/v1/churches/${church.id}/users`, { data: { email: "x@example.com" } })).status()).toBe(404);
         await administrator.context.close();
     });
 

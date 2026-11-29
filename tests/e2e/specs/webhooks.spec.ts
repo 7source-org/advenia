@@ -1,6 +1,6 @@
 import { type APIRequestContext, type Browser, expect, test } from "@playwright/test";
 import { verifyWebhook } from "../../../src/lib/webhooks/signature";
-import { kenyaChurch, unique } from "../setup/churches";
+import { createChurchRunBy, linkToChurch } from "../setup/churches";
 import { newUserContext } from "../setup/users";
 import { startWebhookReceiver as startReceiver } from "../setup/webhook-receiver";
 
@@ -22,12 +22,10 @@ const startWebhookReceiver = async (...args: Parameters<typeof startReceiver>) =
 
 /** A new Church run by a new login: the login's browser context, and the Church. */
 async function administeredChurch(request: APIRequestContext, browser: Browser, baseURL: string) {
-    const { context, user } = await newUserContext(browser, baseURL);
-    const created = await request.post("/api/v1/churches", { data: kenyaChurch(unique(), user.email) });
-    expect(created.status()).toBe(201);
-    const church: Church = await created.json();
+    const administrator = await newUserContext(browser, baseURL);
+    const church: Church = await createChurchRunBy(request, administrator);
     churches.push(church.id);
-    return { context, user, church };
+    return { ...administrator, church };
 }
 
 test.afterEach(async ({ request }) => {
@@ -114,7 +112,7 @@ test("a linked login without the role finds no screen; the Instance administrato
     await context.request.post(`${base}/${endpoint.id}/test`);
     await receiver.waitFor((w) => w.payload.type === "webhook.test");
     const member = await newUserContext(browser, baseURL!);
-    await context.request.post(`/api/v1/churches/${church.id}/users`, { data: { email: member.user.email } });
+    await linkToChurch(context.request, church, member);
 
     expect((await (await member.context.newPage()).goto(`/${church.slug}/webhooks`))?.status()).toBe(404);
 
@@ -191,26 +189,24 @@ test.describe("webhooks API", () => {
         const otherReceiver = await startWebhookReceiver();
         const central = await administeredChurch(request, browser, baseURL!);
         const other = await administeredChurch(request, browser, baseURL!);
-        const events = ["church.user_linked", "church.administrator_added", "person.deactivated"];
+        const events = ["person.created", "church.administrator_added", "person.deactivated"];
         const centralBase = `/api/v1/churches/${central.church.id}/webhooks`;
         const endpoint = await (await central.context.request.post(centralBase, { data: { url: centralReceiver.url, events } })).json();
         await other.context.request.post(`/api/v1/churches/${other.church.id}/webhooks`, { data: { url: otherReceiver.url, events } });
 
         const member = await newUserContext(browser, baseURL!);
-        const invited = await central.context.request.post(`/api/v1/churches/${central.church.id}/users`, {
-            data: { email: member.user.email },
-        });
-        expect(invited.status()).toBe(201);
-        const { personId } = await (await member.context.request.get("/api/v1/me")).json();
+        // Registered, then merged into the login on acceptance: person.created twice
+        const personId = await linkToChurch(central.context.request, central.church, member);
         const person = `/api/v1/churches/${central.church.id}/persons/${personId}`;
         await central.context.request.patch(person, { data: { churchAdministrator: true } });
         await central.context.request.patch(person, { data: { active: false } });
 
         // Each event is its own delivery job: they arrive in any order
-        await expect.poll(() => centralReceiver.received.length).toBe(3);
+        await expect.poll(() => centralReceiver.received.length).toBe(4);
         expect(centralReceiver.received.map((w) => [w.payload.type, w.payload.churchId, w.payload.data.email])).toEqual(
             expect.arrayContaining([
-                ["church.user_linked", central.church.id, member.user.email],
+                ["person.created", central.church.id, member.user.email],
+                ["person.created", central.church.id, member.user.email],
                 ["church.administrator_added", central.church.id, member.user.email],
                 ["person.deactivated", central.church.id, member.user.email],
             ]),
@@ -222,7 +218,7 @@ test.describe("webhooks API", () => {
         expect(foreign.status()).toBe(404);
         expect((await foreign.json()).error.code).toBe("CHURCH_NOT_FOUND");
         const plain = await newUserContext(browser, baseURL!);
-        await central.context.request.post(`/api/v1/churches/${central.church.id}/users`, { data: { email: plain.user.email } });
+        await linkToChurch(central.context.request, central.church, plain);
         expect((await plain.context.request.get(centralBase)).status()).toBe(403);
         expect((await plain.context.request.post(centralBase, { data: { url: centralReceiver.url, events } })).status()).toBe(403);
 
@@ -237,7 +233,7 @@ test.describe("webhooks API", () => {
     test("a deactivated Church announces it, then delivers nothing until reactivated", async ({ request, browser, baseURL }) => {
         const receiver = await startWebhookReceiver();
         const { context, church } = await administeredChurch(request, browser, baseURL!);
-        const events = ["church.deactivated", "church.reactivated", "church.administrator_added", "church.user_linked"];
+        const events = ["church.deactivated", "church.reactivated", "church.administrator_added", "person.created"];
         await context.request.post(`/api/v1/churches/${church.id}/webhooks`, { data: { url: receiver.url, events } });
 
         // The shared admin is the Instance administrator: deactivates, rescues it by naming someone, reactivates

@@ -3,10 +3,9 @@ import { Prisma } from "@prisma/client";
 import { ApiError } from "@/lib/api/errors";
 import { type Paginated, toPrismaOrderBy, toPrismaPage } from "@/lib/api/pagination";
 import { audit, auditOnce } from "@/lib/audit";
-import { createInvitedLogin, discardInvitedLogin, sendInvitation } from "@/features/users/service";
 import { MINISTRY_CATALOG_KEYS } from "@/features/ministries/schemas";
 import { addCatalogMinistries } from "@/features/ministries/service";
-import { effectiveIdentity, personIdOfLogin, updatePerson, versionOf } from "@/features/persons/service";
+import { type FirstAdministrator, queueInvitationEmail, registerFirstAdministrator } from "@/features/persons/service";
 import type { Actor } from "@/lib/auth";
 import { authorize } from "@/lib/auth/authorize";
 import { type ChurchRole, can, churchRolesOf } from "@/lib/auth/permissions";
@@ -15,17 +14,13 @@ import { emitEvent } from "@/lib/webhooks";
 import {
     type Church,
     type ChurchListItem,
-    type ChurchLogin,
     type CreateChurchInput,
     type DeleteChurchInput,
-    type InviteToChurchInput,
-    type ListChurchLoginsQuery,
     type ListChurchesQuery,
     type MyChurch,
     type MyLink,
     type MyChurchesQuery,
     type UpdateChurchInput,
-    type UpdateChurchLoginInput,
     churchSchema,
 } from "./schemas";
 import { isReservedSlug, isValidSlug } from "./slug";
@@ -244,52 +239,48 @@ function assertSlugAllowed(slug: string) {
 // ── Creation ─────────────────────────────────────────────────────────────────
 
 /**
- * Creates a Church (Instance administrator only) with its first Church administrator: an e-mail that has a login is
- * linked at once; an unknown one gets a login and the invitation e-mail, in the Church's language.
+ * Creates a Church (Instance administrator only) with its first Church administrator, named by e-mail: registered as a
+ * Person of the Church and invited "as Church administrator" (`registerFirstAdministrator`), or, for the Instance
+ * administrator's own e-mail, linked at once with the role. The Invitation's e-mail goes once the Church exists.
  */
 export async function createChurch(actor: Actor, input: CreateChurchInput): Promise<Church> {
     authorize(actor, "churches:manage");
     const { administratorEmail, administratorName, defaultMinistries = MINISTRY_CATALOG_KEYS, ...settings } = input;
     assertSlugAllowed(settings.slug);
-    // Checked before inviting, so a taken slug never leaves an invited login behind (the unique index still decides)
+    // Checked first, so a taken slug spends none of the invitations' budget (the unique index still decides)
     if (await db.church.findFirst({ where: { slug: settings.slug, ...notDeleted }, select: { id: true } })) throw slugTaken();
 
-    const email = administratorEmail.toLowerCase();
-    const existing = await db.user.findUnique({ where: { email }, select: { id: true } });
-    const invited = existing
-        ? null
-        : await createInvitedLogin(actor, { email, name: administratorName || email.split("@")[0]!, role: "user" });
-    const administratorId = existing?.id ?? invited!.id;
-
-    let row: ChurchRow;
+    let created: { context: ChurchContext; administrator: FirstAdministrator };
     try {
-        row = await db.$transaction(async (tx) => {
-            const created = await tx.church.create({ data: settings, select: churchSelect });
-            const personId = await personIdOfLogin(administratorId, tx);
-            await tx.link.create({ data: { personId, churchId: created.id, churchAdministrator: true } });
+        created = await db.$transaction(async (tx) => {
+            const church = toChurch(await tx.church.create({ data: settings, select: churchSelect }));
+            const context: ChurchContext = { church, actor, link: null, churchRoles: churchRolesOf(null, actor) };
+            const administrator = await registerFirstAdministrator(tx, context, { email: administratorEmail, name: administratorName });
             // No events for them: the new Church has no webhook endpoints yet
-            await addCatalogMinistries(tx, toChurch(created), actor.userId, defaultMinistries);
+            await addCatalogMinistries(tx, church, actor.userId, defaultMinistries);
             await audit(
                 {
                     action: "church.create",
                     userId: actor.userId,
                     entity: "church",
-                    entityId: created.id,
-                    metadata: { slug: created.slug, administratorId, invited: Boolean(invited) },
+                    entityId: church.id,
+                    metadata: {
+                        slug: church.slug,
+                        administratorPersonId: administrator.personId,
+                        invited: administrator.invitationToken !== null,
+                    },
                 },
                 tx,
             );
-            return created;
+            return { context, administrator };
         });
     } catch (error) {
-        // No Church, no administrator: an invited login must not outlive the failed creation (no e-mail went out yet)
-        if (invited) await discardInvitedLogin(invited);
         throw isSlugTaken(error) ? slugTaken() : error;
     }
 
-    const church = toChurch(row);
-    if (invited) await sendInvitation(actor, invited, church.defaultLanguage);
-    return church;
+    const { context, administrator } = created;
+    if (administrator.invitationToken) await queueInvitationEmail(context, administrator.personId, administrator.invitationToken);
+    return context.church;
 }
 
 // ── Settings ─────────────────────────────────────────────────────────────────
@@ -368,139 +359,4 @@ export async function deleteChurch(actor: Actor, id: string, confirmation: Delet
             tx,
         );
     });
-}
-
-// ── Church logins ────────────────────────────────────────────────────────────
-
-const linkSelect = {
-    id: true,
-    personId: true,
-    active: true,
-    churchAdministrator: true,
-    createdAt: true,
-    updatedAt: true,
-    person: { select: { updatedAt: true } },
-} satisfies Prisma.LinkSelect;
-const loginSelect = { id: true, name: true, email: true, image: true } satisfies Prisma.UserSelect;
-
-type LinkRow = Prisma.LinkGetPayload<{ select: typeof linkSelect }>;
-type LoginUserRow = Prisma.UserGetPayload<{ select: typeof loginSelect }>;
-
-const toChurchLogin = (user: LoginUserRow, link: LinkRow): ChurchLogin => ({
-    ...user,
-    churchAdministrator: link.churchAdministrator,
-    active: link.active,
-    createdAt: link.createdAt,
-    // One version for the Person and its Link in this Church, as the Person's
-    updatedAt: versionOf(link),
-});
-
-const churchLoginNotFound = () => ApiError.notFound("This login has no access to the Church", "CHURCH_LOGIN_NOT_FOUND");
-
-/**
- * Who has access to the Church (inactive Links included), for its administrators and the Instance administrator.
- * The name of a login's Person lives on the login: the Church's login ids are read first, then paged on the logins
- * (searched by name or e-mail and sorted there, which the effective identity can't do; the list goes with the
- * Church logins screen).
- */
-export async function listChurchLogins(context: ChurchContext, query: ListChurchLoginsQuery): Promise<Paginated<ChurchLogin>> {
-    authorize(context, "church:logins");
-    const rows = await db.link.findMany({
-        where: { churchId: context.church.id, person: { userId: { not: null } } },
-        select: { ...linkSelect, person: { select: { userId: true, updatedAt: true } } },
-    });
-    const links = new Map(rows.map((link) => [link.person.userId!, link]));
-    const where: Prisma.UserWhereInput = {
-        id: { in: [...links.keys()] },
-        ...(query.search && {
-            OR: [{ name: { contains: query.search, mode: "insensitive" } }, { email: { contains: query.search, mode: "insensitive" } }],
-        }),
-    };
-    const [users, total] = await Promise.all([
-        db.user.findMany({ where, select: loginSelect, orderBy: toPrismaOrderBy(query.sort), ...toPrismaPage(query) }),
-        db.user.count({ where }),
-    ]);
-    return {
-        data: users.map((user) => toChurchLogin(user, links.get(user.id)!)),
-        pagination: { page: query.page, pageSize: query.pageSize, total },
-    };
-}
-
-/** One login's access to the Church (not found when it has no Link there). */
-export async function getChurchLogin(context: ChurchContext, userId: string): Promise<ChurchLogin> {
-    authorize(context, "church:logins");
-    return readChurchLogin(context.church.id, userId);
-}
-
-async function readChurchLogin(churchId: string, userId: string): Promise<ChurchLogin> {
-    const link = await db.link.findFirst({ where: { person: { userId }, churchId }, select: linkSelect });
-    const identity = link && (await effectiveIdentity(link.personId));
-    if (!link || !identity) throw churchLoginNotFound();
-    return toChurchLogin({ id: userId, name: identity.name, email: identity.email!, image: identity.photo }, link);
-}
-
-/**
- * Gives an e-mail access to the Church (its administrators only): a login is linked at once (a deactivated Link is
- * reactivated, without its old role); an unknown e-mail gets a login and the invitation, in the Church's language.
- */
-export async function inviteToChurch(context: ChurchContext, input: InviteToChurchInput): Promise<ChurchLogin> {
-    authorize(context, "church:administer");
-    const { actor, church } = context;
-    const email = input.email.toLowerCase();
-    const entry = { userId: actor.userId, entity: "user", churchId: church.id };
-
-    const existing = await db.user.findUnique({ where: { email }, select: { id: true } });
-    if (existing) {
-        const link = await db.link.findFirst({ where: { person: { userId: existing.id }, churchId: church.id }, select: linkSelect });
-        if (link?.active) throw ApiError.conflict("This login already has access to the Church", "CHURCH_LOGIN_EXISTS");
-        await db.$transaction(async (tx) => {
-            if (link) await tx.link.update({ where: { id: link.id }, data: { active: true, churchAdministrator: false } });
-            else await tx.link.create({ data: { personId: await personIdOfLogin(existing.id, tx), churchId: church.id } });
-            await audit({ ...entry, action: link ? "church.user-reactivate" : "church.user-link", entityId: existing.id }, tx);
-        });
-        return announceLinked(church.id, existing.id);
-    }
-
-    const invited = await createInvitedLogin(actor, { email, name: input.name || email.split("@")[0]!, role: "user" });
-    try {
-        await db.$transaction(async (tx) => {
-            await tx.link.create({ data: { personId: await personIdOfLogin(invited.id, tx), churchId: church.id } });
-            await audit({ ...entry, action: "church.user-invite", entityId: invited.id }, tx);
-        });
-    } catch (error) {
-        // No Link, no reason for the login to exist (no e-mail went out yet)
-        await discardInvitedLogin(invited);
-        throw error;
-    }
-    await sendInvitation(actor, invited, church.defaultLanguage);
-    return announceLinked(church.id, invited.id);
-}
-
-/** A login gained access to the Church (linked, invited or reactivated): its webhooks hear of it. */
-async function announceLinked(churchId: string, userId: string): Promise<ChurchLogin> {
-    const login = await readChurchLogin(churchId, userId);
-    await emitEvent({ churchId, type: "church.user_linked", data: login, personId: await personIdOfLogin(userId) });
-    return login;
-}
-
-/**
- * Changes a login's tie to the Church through its Person (`updatePerson`, which holds the rules: deactivating drops
- * the role and every leadership, the Church keeps an active administrator, the Instance administrator names
- * themselves). Kept for the Church logins screen and route until People replaces them.
- */
-export async function updateChurchLogin(
-    context: ChurchContext,
-    userId: string,
-    input: UpdateChurchLoginInput,
-    expectedUpdatedAt?: Date,
-): Promise<ChurchLogin> {
-    authorize(context, "church:logins");
-    const person = await db.person.findUnique({ where: { userId }, select: { id: true } });
-    if (!person) throw churchLoginNotFound();
-    try {
-        await updatePerson(context, person.id, input, expectedUpdatedAt);
-    } catch (error) {
-        throw error instanceof ApiError && error.code === "PERSON_NOT_FOUND" ? churchLoginNotFound() : error;
-    }
-    return readChurchLogin(context.church.id, userId);
 }

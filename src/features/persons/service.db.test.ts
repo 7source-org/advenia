@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { deleteAccount } from "@/features/account/service";
 import { listAuditLogsQuery } from "@/features/audit/schemas";
 import { listChurchAuditLogs } from "@/features/audit/service";
-import { type ChurchContext, createChurch, openChurch, resolveChurchContext } from "@/features/churches/service";
+import { type ChurchContext, openChurch, resolveChurchContext } from "@/features/churches/service";
 import { listMinistryLeadersQuery } from "@/features/ministries/schemas";
 import { createMinistry, listMinistryLeaders, nameMinistryLeader, removeMinistryLeader } from "@/features/ministries/service";
 import { can } from "@/lib/auth/permissions";
@@ -62,17 +62,6 @@ describe("every login has one Person", () => {
         const { actor } = await instanceAdministrator();
         // The Instance-level invitation
         const invited = await inviteUser(actor, { name: "Elisa", email: "elisa@example.com", role: "user" });
-        // A Church's first administrator with no login yet
-        await createChurch(actor, {
-            name: "IASD Central",
-            slug: "iasd-central",
-            country: "BR",
-            timeZone: "America/Sao_Paulo",
-            defaultLanguage: "pt-BR",
-            administratorEmail: "fabio@example.com",
-            administratorName: "Fábio",
-            defaultMinistries: [],
-        });
         // Created through Better Auth directly (the seed's admin, the admin plugin)
         await auth.api.createUser({ body: { name: "Gabi", email: "gabi@example.com", password: "a-long-password", role: "user" } });
 

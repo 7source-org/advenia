@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { type Page, expect, test } from "@playwright/test";
-import { churchRunByNewLogin, kenyaChurch, unique } from "../setup/churches";
+import { churchRunByNewLogin, createChurchRunBy, unique } from "../setup/churches";
 import { waitForEmail } from "../setup/mailpit";
 import { newUserContext } from "../setup/users";
 
@@ -38,7 +38,7 @@ for (const colorScheme of ["light", "dark"] as const) {
                 ...{ administratorEmail: `${slug}@example.com`, administratorName: "A11y Admin" },
             };
             expect((await request.post("/api/v1/churches", { data })).status()).toBe(201);
-            for (const path of [`/${slug}`, `/${slug}/settings`, `/${slug}/audit-log`, `/${slug}/users`]) {
+            for (const path of [`/${slug}`, `/${slug}/settings`, `/${slug}/audit-log`, `/${slug}/people`]) {
                 await page.goto(path);
                 await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
                 expect(summarize((await scan(page)).violations), path).toEqual([]);
@@ -48,7 +48,7 @@ for (const colorScheme of ["light", "dark"] as const) {
         test("a Church's webhook, Ministries, Ministry and People pages have no WCAG violations", async ({ request, browser, baseURL }) => {
             // The shared admin only reads a Church it doesn't run: a new login runs this one, with every action offered
             const { context, user } = await newUserContext(browser, baseURL!, { colorScheme });
-            const church = await (await request.post("/api/v1/churches", { data: kenyaChurch(unique(), user.email) })).json();
+            const church = await createChurchRunBy(request, { context, user });
             const created = await context.request.post(`/api/v1/churches/${church.id}/webhooks`, {
                 data: { url: "https://example.com/a11y", events: ["church.updated"] },
             });

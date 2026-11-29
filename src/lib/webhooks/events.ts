@@ -1,7 +1,7 @@
 // Catalog of the events other systems can subscribe to (safe to import in client components).
 // Add one line per event and emit it from the service with `emitEvent` (./index.ts) after the change is committed.
 // Every event belongs to one Church and reaches only that Church's endpoints. Payloads use the same public contract
-// as the API (e.g. `Church` and `ChurchLogin` from src/features/churches/schemas.ts).
+// as the API (e.g. `Church` from src/features/churches/schemas.ts and `Person` from src/features/persons/schemas.ts).
 
 export const WEBHOOK_EVENTS = {
     "church.updated": "The Church's settings or slug changed (data: Church)",
@@ -9,8 +9,6 @@ export const WEBHOOK_EVENTS = {
     "church.reactivated": "The Church was reactivated (data: Church)",
     "church.administrator_added": "A Person with a login became a Church administrator (data: Person)",
     "church.administrator_removed": "A Person stopped being a Church administrator (data: Person)",
-    "church.user_linked": "A login gained access to the Church: linked or invited (data: ChurchLogin)",
-    "church.user_deactivated": "No longer sent: deactivating someone sends person.deactivated (goes with Church logins)",
     "person.created":
         "A Person was registered in the Church, an existing login accepted an Invitation (data also holds mergedFromPersonId, the replaced Person id, not found from then on), or an Instance administrator tied themselves to it by naming themselves its administrator (data: Person, as its administrators see it, without notes)",
     "person.updated":

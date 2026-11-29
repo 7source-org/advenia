@@ -1,5 +1,5 @@
 import { type APIRequestContext, type Browser, expect, test } from "@playwright/test";
-import { churchRunByNewLogin, kenyaChurch, unique } from "../setup/churches";
+import { churchRunByNewLogin, kenyaChurch, linkToChurch, unique } from "../setup/churches";
 import { newUserContext } from "../setup/users";
 
 // A Church's Ministries: seen by everyone linked to it (and read-only by the Instance administrator), created by its
@@ -19,13 +19,10 @@ async function newChurch(request: APIRequestContext, browser: Browser, baseURL: 
     return { church: church as Church, administrator };
 }
 
-/** A new login with a plain Link in the Church (given by its administrator), with its login id. */
+/** A new login with a plain Link in the Church (invited by its administrator, accepted), with its Person id. */
 async function plainLink(browser: Browser, baseURL: string, church: Church, administrator: APIRequestContext, name?: string) {
     const member = await newUserContext(browser, baseURL, {}, name);
-    const linked = await administrator.post(`/api/v1/churches/${church.id}/users`, { data: { email: member.user.email } });
-    expect(linked.status()).toBe(201);
-    const personId = (await (await member.context.request.get("/api/v1/me")).json()).personId as string;
-    return { ...member, id: (await linked.json()).id as string, personId };
+    return { ...member, personId: await linkToChurch(administrator, church, member) };
 }
 
 test.afterEach(async ({ request }) => {

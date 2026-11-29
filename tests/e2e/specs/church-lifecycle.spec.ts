@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { kenyaChurch, unique } from "../setup/churches";
+import { createChurchRunBy, kenyaChurch, unique } from "../setup/churches";
 import { newUserContext } from "../setup/users";
 
 const signedOut = { storageState: { cookies: [], origins: [] } };
@@ -7,7 +7,7 @@ const signedOut = { storageState: { cookies: [], origins: [] } };
 test.describe("Church lifecycle (UI)", () => {
     test("deactivating hides a Church from its people; reactivating brings it back", async ({ page, request, browser, baseURL }) => {
         const member = await newUserContext(browser, baseURL!);
-        const church = await (await request.post("/api/v1/churches", { data: kenyaChurch(unique(), member.user.email) })).json();
+        const church = await createChurchRunBy(request, member);
         const memberPage = await member.context.newPage();
         await memberPage.goto("/");
         await expect(memberPage).toHaveURL(`/${church.slug}`);
@@ -35,7 +35,7 @@ test.describe("Church lifecycle (UI)", () => {
 
     test("deleting asks for the Church's name, then erases it", async ({ page, request, browser, baseURL }) => {
         const member = await newUserContext(browser, baseURL!);
-        const church = await (await request.post("/api/v1/churches", { data: kenyaChurch(unique(), member.user.email) })).json();
+        const church = await createChurchRunBy(request, member);
 
         await page.goto(`/churches?search=${church.slug}`);
         await page.getByRole("button", { name: `Actions for ${church.name}` }).click();
@@ -58,7 +58,7 @@ test.describe("Church lifecycle (UI)", () => {
 test.describe("Church lifecycle API", () => {
     test("only the Instance administrator deactivates, reactivates and deletes", async ({ request, browser, baseURL }) => {
         const admin = await newUserContext(browser, baseURL!);
-        const church = await (await request.post("/api/v1/churches", { data: kenyaChurch(unique(), admin.user.email) })).json();
+        const church = await createChurchRunBy(request, admin);
         const own = admin.context.request;
 
         expect((await own.patch(`/api/v1/churches/${church.id}`, { data: { active: false } })).status()).toBe(403);

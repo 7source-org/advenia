@@ -7,7 +7,6 @@ import {
     ScrollTextIcon,
     SettingsIcon,
     UserRoundCogIcon,
-    UsersIcon,
     UsersRoundIcon,
     WebhookIcon,
 } from "lucide-react";
@@ -44,7 +43,6 @@ export const churchNavigation: ChurchNavItem[] = [
     { titleKey: "churchPeople", path: "/people", icon: UsersRoundIcon, permission: "church:people" },
     { titleKey: "churchMinistries", path: "/ministries", icon: HeartHandshakeIcon, permission: "church:ministries" },
     { titleKey: "churchSettings", path: "/settings", icon: SettingsIcon, permission: "church:settings" },
-    { titleKey: "churchLogins", path: "/users", icon: UsersIcon, permission: "church:logins" },
     { titleKey: "churchAuditLog", path: "/audit-log", icon: ScrollTextIcon, permission: "church:audit" },
     { titleKey: "churchWebhooks", path: "/webhooks", icon: WebhookIcon, permission: "church:webhooks" },
 ];

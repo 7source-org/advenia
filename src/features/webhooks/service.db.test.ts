@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type ChurchContext, deleteChurch, inviteToChurch, resolveChurchContext, updateChurch } from "@/features/churches/service";
+import { type ChurchContext, deleteChurch, resolveChurchContext, updateChurch } from "@/features/churches/service";
 import { updatePerson } from "@/features/persons/service";
 import { db } from "@/lib/db";
 import { listAuditLogsQuery } from "@/features/audit/schemas";
@@ -184,7 +184,7 @@ describe("events of a Church", () => {
         const central = await administeredChurch("Central");
         const vilaNova = await administeredChurch("Vila Nova");
         const subscribed = await subscribe(central.context, ["church.updated"]);
-        const otherEvent = await subscribe(central.context, ["church.user_linked"]);
+        const otherEvent = await subscribe(central.context, ["person.created"]);
         const otherChurch = await subscribe(vilaNova.context, ["church.updated"]);
 
         await updateChurch(central.admin.actor, central.church.id, { name: "IASD Central" });
@@ -235,17 +235,6 @@ describe("events of a Church", () => {
             data: { id: personId, name: "Bruno Lima", email: member.login.email, churchAdministrator: true, active: true },
         });
         expect(events[3]!.payload).toMatchObject({ data: { id: personId, churchAdministrator: false, active: false } });
-    });
-
-    it("announce an unknown e-mail invited into the Church as a linked login", async () => {
-        const { context } = await administeredChurch("Central");
-        const endpoint = await subscribe(context, ["church.user_linked"]);
-
-        const invited = await inviteToChurch(context, { email: "carla@example.com", name: "Carla" });
-
-        expect(await received(context, endpoint.id)).toEqual([
-            { eventType: "church.user_linked", payload: expect.objectContaining({ data: expect.objectContaining({ id: invited.id }) }) },
-        ]);
     });
 });
 

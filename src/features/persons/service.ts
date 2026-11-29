@@ -386,7 +386,8 @@ async function writeInvitation(tx: Tx, context: ChurchContext, personId: string,
     const sentAt = new Date();
     const data = {
         churchId: church.id,
-        inviterId: context.link?.personId ?? null,
+        // An Instance administrator inviting a new Church's first administrator has no Link there yet
+        inviterId: context.link?.personId ?? (await personIdOfLogin(actor.userId, tx)),
         asChurchAdministrator,
         tokenHash: hashInvitationToken(token),
         sentAt,
@@ -418,7 +419,7 @@ async function writeInvitation(tx: Tx, context: ChurchContext, personId: string,
  * The Invitation e-mail, after its transaction committed: one neutral template naming the Church and the inviter, the
  * same whether or not the address already has a login, in the Person's language or else the Church's.
  */
-async function queueInvitationEmail(context: ChurchContext, personId: string, token: string) {
+export async function queueInvitationEmail(context: ChurchContext, personId: string, token: string) {
     const { church, actor } = context;
     const [invitee, inviter] = await Promise.all([effectiveIdentity(personId), loginIdentities([actor.userId])]);
     if (!invitee?.email) return;
@@ -1216,4 +1217,43 @@ async function nameMyselfAdministrator(context: ChurchContext, personId: string,
     if (before === "inactive") await emitEvent({ churchId: church.id, type: "person.reactivated", data: data!, personId });
     await emitEvent({ churchId: church.id, type: "church.administrator_added", data: data!, personId });
     return getPerson(context, personId);
+}
+
+// ── A new Church's first administrator ───────────────────────────────────────
+
+/** Who `createChurch` named first administrator: their Person, and the Invitation's token (null: linked at once). */
+export type FirstAdministrator = { personId: string; invitationToken: string | null };
+
+/**
+ * Names a new Church's first administrator, in the transaction creating it (the Instance administrator's). Their own
+ * e-mail ties their Person to it at once with the role, as naming oneself does. Any other is registered as a Person of
+ * the Church (named `name`, or after the e-mail) and invited "as Church administrator": even an e-mail that has a
+ * login agrees before being tied to the Church, and until someone accepts the Church has no active administrator. The
+ * Invitation's e-mail is the caller's to queue (`queueInvitationEmail`) once the transaction commits. No events: the
+ * new Church has no webhook endpoints yet.
+ */
+export async function registerFirstAdministrator(
+    tx: Tx,
+    context: ChurchContext,
+    input: { email: string; name?: string },
+): Promise<FirstAdministrator> {
+    const { actor, church } = context;
+    const email = emailOf(input.email);
+    if (!email) throw ApiError.badRequest("The first administrator's e-mail is required", "EMAIL_REQUIRED");
+    const entry = { userId: actor.userId, entity: "person", churchId: church.id };
+
+    const own = await tx.user.findUnique({ where: { id: actor.userId }, select: { email: true } });
+    if (own?.email === email) {
+        const personId = await personIdOfLogin(actor.userId, tx);
+        await tx.link.create({ data: { personId, churchId: church.id, churchAdministrator: true }, select: { id: true } });
+        await audit({ ...entry, action: "church.administrator-self-name", entityId: personId }, tx);
+        return { personId, invitationToken: null };
+    }
+
+    const name = nameOf(blank(input.name) ?? email.split("@")[0]!);
+    const { id: personId } = await tx.person.create({ data: { name, email }, select: { id: true } });
+    await tx.link.create({ data: { personId, churchId: church.id }, select: { id: true } });
+    await audit({ ...entry, action: "person.create", entityId: personId, metadata: { fields: ["name", "email"] } }, tx);
+    const { token } = await writeInvitation(tx, context, personId, true);
+    return { personId, invitationToken: token };
 }

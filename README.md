@@ -109,7 +109,7 @@ Every feature exposes the same operations the UI uses under `/api/v1` — the sc
 - **Browser apps** on other origins: list them in `API_CORS_ORIGINS`.
 - **Webhooks**: a Church's administrators register URLs (the Church's Webhooks page or
   `/api/v1/churches/{id}/webhooks`) that receive that Church's events only, such as `church.updated` or
-  `church.user_linked`, signed with [Standard Webhooks](https://www.standardwebhooks.com) — verify them with any
+  `person.created`, signed with [Standard Webhooks](https://www.standardwebhooks.com) — verify them with any
   Standard Webhooks library and the endpoint secret. Failed deliveries are retried for about an hour.
 
 ```bash
