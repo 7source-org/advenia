@@ -228,7 +228,7 @@ Only from a signed-in session, never an API key: a leaked key must not erase peo
         400: error("Invalid data; CONFIRMATION_MISMATCH: `confirmation` isn't the Person's name: nothing was removed"),
         ...common,
         403: error(
-            "Not one of the Church's administrators (`church:manage-people`; Ministry leaders and the Instance administrator never remove); SESSION_REQUIRED: called with an API key",
+            "Not one of the Church's administrators (`church:manage-people`: Ministry leaders never remove, nor does the Instance administrator unless named one of the Church's administrators); SESSION_REQUIRED: called with an API key",
         ),
         404: notFound("or PERSON_NOT_FOUND: the Person has no Link in this Church"),
         409: error("LAST_CHURCH_ADMINISTRATOR: the Church's last active administrator can't be removed"),

@@ -198,6 +198,28 @@ export async function loginIdentities(userIds: readonly string[]): Promise<Map<s
     return new Map([...identities.values()].map((identity) => [identity.userId!, identity]));
 }
 
+/**
+ * The effective name of each Person, keyed by Person id, reading only the names (the login's or the Person's own):
+ * for readers that show no more, such as the audit log. Unknown ids are left out.
+ */
+export async function effectiveNames(personIds: readonly string[], tx: Tx = db): Promise<Map<string, string>> {
+    if (personIds.length === 0) return new Map();
+    const persons = await tx.person.findMany({
+        where: { id: { in: [...new Set(personIds)] } },
+        select: { id: true, name: true, userId: true },
+    });
+    const userIds = persons.flatMap(({ userId }) => (userId ? [userId] : []));
+    const logins = new Map(
+        userIds.length
+            ? (await tx.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } })).map(({ id, name }) => [
+                  id,
+                  name,
+              ])
+            : [],
+    );
+    return new Map(persons.map(({ id, name, userId }) => [id, (userId ? logins.get(userId) : name) ?? ""]));
+}
+
 /** One Person's effective identity (null: no such Person). */
 export async function effectiveIdentity(personId: string): Promise<EffectiveIdentity | null> {
     return (await effectiveIdentities([personId])).get(personId) ?? null;

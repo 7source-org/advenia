@@ -82,8 +82,14 @@ export function TypedConfirmDialog({
                     {children && <div className="grid gap-2 text-sm">{children}</div>}
                     <Field>
                         <FieldLabel htmlFor={id}>{label}</FieldLabel>
-                        <Input id={id} value={typed} onChange={(event) => setTyped(event.target.value)} autoComplete="off" />
-                        <FieldDescription>{hint}</FieldDescription>
+                        <Input
+                            id={id}
+                            value={typed}
+                            onChange={(event) => setTyped(event.target.value)}
+                            autoComplete="off"
+                            aria-describedby={`${id}-hint`}
+                        />
+                        <FieldDescription id={`${id}-hint`}>{hint}</FieldDescription>
                     </Field>
                     <DialogFooter className="gap-2">
                         <Button type="button" variant="outline" disabled={pending} onClick={() => change(false)}>

@@ -667,6 +667,15 @@ test.describe("People API", () => {
             expect(mismatch.status()).toBe(400);
             expect(await code(mismatch)).toBe("CONFIRMATION_MISMATCH");
             expect((await remove(api, davi.id, "")).status()).toBe(400);
+            // Credentials are required, and another Church's administrator doesn't reach the Church
+            const anonymous = await playwright.request.newContext({ baseURL, ...signedOut });
+            expect((await remove(anonymous, davi.id, name)).status()).toBe(401);
+            await anonymous.dispose();
+            const another = await churchRunByNewLogin(request, browser, baseURL!);
+            const foreign = await remove(another.administrator.context.request, davi.id, name);
+            expect(foreign.status()).toBe(404);
+            expect(await code(foreign)).toBe("CHURCH_NOT_FOUND");
+            await another.administrator.context.close();
             // Only the Church's administrators remove
             expect((await remove(member.context.request, davi.id, name)).status()).toBe(403);
             const { personId: ownId } = await (await api.get("/api/v1/me")).json();

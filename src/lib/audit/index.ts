@@ -14,6 +14,12 @@ export type AuditEvent = {
     churchId?: string;
 };
 
+/** The request's logger and id, which every entry carries. */
+async function auditContext() {
+    const log = await getLogger();
+    return { log, requestId: log.bindings().requestId as string | undefined };
+}
+
 /**
  * Records who did what (auditLog table + structured log).
  * - Without `tx`: failures never break the main operation — they are only logged.
@@ -22,8 +28,7 @@ export type AuditEvent = {
 export async function audit(event: AuditEvent, tx?: Prisma.TransactionClient) {
     if (!env.AUDIT_LOG_ENABLED) return;
 
-    const log = await getLogger();
-    const requestId = log.bindings().requestId as string | undefined;
+    const { log, requestId } = await auditContext();
 
     try {
         await (tx ?? db).auditLog.create({ data: { ...event, requestId } });
@@ -35,12 +40,19 @@ export async function audit(event: AuditEvent, tx?: Prisma.TransactionClient) {
     }
 }
 
-/** Records several events of one operation inside its transaction, in one statement (a removal of many Links). */
+/**
+ * Records several events of one operation inside its transaction, in one statement (a removal of many Links); a
+ * failure fails the transaction, as `audit` with `tx` does.
+ */
 export async function auditMany(events: readonly AuditEvent[], tx: Prisma.TransactionClient) {
     if (!env.AUDIT_LOG_ENABLED || events.length === 0) return;
-    const log = await getLogger();
-    const requestId = log.bindings().requestId as string | undefined;
-    await tx.auditLog.createMany({ data: events.map((event) => ({ ...event, requestId })) });
+    const { log, requestId } = await auditContext();
+    try {
+        await tx.auditLog.createMany({ data: events.map((event) => ({ ...event, requestId })) });
+    } catch (error) {
+        log.error({ err: error, audit: events[0], count: events.length }, "failed to record audit events");
+        throw error;
+    }
     for (const event of events) log.info({ audit: event }, `audit: ${event.action}`);
 }
 

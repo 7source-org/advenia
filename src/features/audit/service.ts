@@ -4,7 +4,7 @@ import { type Paginated, toPrismaOrderBy, toPrismaPage } from "@/lib/api/paginat
 import type { Actor } from "@/lib/auth";
 import { authorize } from "@/lib/auth/authorize";
 import { can, toRole } from "@/lib/auth/permissions";
-import { effectiveIdentities, loginIdentities } from "@/features/persons/service";
+import { effectiveNames, loginIdentities } from "@/features/persons/service";
 import { db } from "@/lib/db";
 import type { AuditLogEntry, ListAuditLogsQuery } from "./schemas";
 
@@ -103,5 +103,5 @@ async function personsOf(churchId: string | null, personIds: string[]): Promise<
               ({ personId }) => personId,
           )
         : personIds;
-    return new Map([...(await effectiveIdentities(ids))].map(([id, { name }]) => [id, name]));
+    return effectiveNames(ids);
 }

@@ -1,13 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import type { ChurchContext } from "@/features/churches/service";
 import type { PersonRemoved } from "@/features/persons/schemas";
-import {
-    assertAnotherAdministrator,
-    effectiveIdentity,
-    lockChurch,
-    lockLoginForDeletion,
-    personNotFound,
-} from "@/features/persons/service";
+import { assertAnotherAdministrator, effectiveNames, lockChurch, lockLoginForDeletion, personNotFound } from "@/features/persons/service";
 import { ApiError } from "@/lib/api/errors";
 import { auditMany } from "@/lib/audit";
 import { authorize } from "@/lib/auth/authorize";
@@ -144,7 +138,8 @@ export async function afterRemoval(removals: readonly Removal[], { announce = tr
  * "remove a Link" with the reason `administrator`, confirmed by the Person's name typed (`400 CONFIRMATION_MISMATCH`).
  * Removing another administrator drops the role with the Link; the last active one is never removed
  * (`409 LAST_CHURCH_ADMINISTRATOR`). Only from a signed-in session (`403 SESSION_REQUIRED`): a leaked API key must
- * not erase people. Ministry leaders and the Instance administrator never remove.
+ * not erase people. Ministry leaders never remove, nor does the Instance administrator until named the Church's
+ * administrator.
  */
 export async function removePerson(context: ChurchContext, personId: string, input: RemovePersonInput): Promise<void> {
     authorize(context, "church:manage-people");
@@ -159,9 +154,10 @@ export async function removePerson(context: ChurchContext, personId: string, inp
             where: { personId_churchId: { personId, churchId: church.id } },
             select: { id: true, active: true, churchAdministrator: true },
         });
-        const identity = link && (await effectiveIdentity(personId));
-        if (!link || !identity) throw personNotFound();
-        if (input.confirmation.trim() !== identity.name.trim()) {
+        // Read under the Church's lock, in this transaction: the name confirmed is the one removed
+        if (!link) throw personNotFound();
+        const name = (await effectiveNames([personId], tx)).get(personId) ?? "";
+        if (input.confirmation.trim() !== name.trim()) {
             throw ApiError.badRequest("The name typed isn't the Person's: nothing was removed", "CONFIRMATION_MISMATCH");
         }
         if (link.active && link.churchAdministrator) await assertAnotherAdministrator(tx, link.id, church.id);
