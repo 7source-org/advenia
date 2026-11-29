@@ -9,6 +9,7 @@ import {
     sendInvitationSchema,
     updatePersonSchema,
 } from "@/features/persons/schemas";
+import { removePersonSchema } from "@/features/privacy/schemas";
 import { paginatedSchema } from "@/lib/api/pagination";
 import { ErrorResponseSchema, authenticated, registry } from "@/lib/openapi";
 
@@ -19,6 +20,7 @@ const noTranslation = ((key: string) => key) as never;
 const RegisterPerson = registerPersonSchema(noTranslation).meta({ id: "RegisterPerson" });
 const UpdatePerson = updatePersonSchema(noTranslation).meta({ id: "UpdatePerson" });
 const SendInvitation = sendInvitationSchema.meta({ id: "SendInvitation" });
+const RemovePerson = removePersonSchema(noTranslation).meta({ id: "RemovePerson" });
 
 const json = <T extends z.ZodType>(description: string, schema: T) => ({ description, content: { "application/json": { schema } } });
 const error = (description: string) => json(description, ErrorResponseSchema);
@@ -197,6 +199,39 @@ Persons of the Church have the new phone; send \`confirmDuplicate: true\` to sav
 Church's last active administrator can't be deactivated nor lose the role. PERSON_WITHOUT_LOGIN: only a Person with a
 login can be a Church administrator. PERSON_INACTIVE: an inactive Person can't be one.`),
         412: error("STALE_RESOURCE: the Person or its Link in this Church changed since the ETag sent in If-Match"),
+    },
+});
+
+registry.registerPath({
+    method: "delete",
+    path: `${base}/{personId}`,
+    tags: ["People"],
+    summary: "Remove a Person's data from the Church",
+    description: `A Church administrator removes a Person from the Church for good, active or not (no need to deactivate first),
+typing their name as \`confirmation\` (as the Church shows it). It can't be undone: to stop scheduling someone while
+keeping their record, deactivate them instead (\`PATCH\` with \`active: false\`).
+
+- Their Link goes with everything on it: the Ministries they serve in and lead, the Church administrator role, church
+  office, notes, the Guest mark and their pending Invitation. A Person **without a login** goes too, with their photo.
+  A Person **with a login** keeps their login and their other Churches.
+- The Church's webhook deliveries naming the Person are deleted, and \`person.removed\` (\`{ personId, churchId }\`)
+  tells its integrations to erase what they hold about them. The marks that fall send no events of their own.
+- The audit history stays, without personal data: entries about the Person show "Removed person". The removal is
+  recorded as \`link.remove\` with the reason \`administrator\`.
+- The Person is not found in the Church from then on (404 everywhere).
+
+Only from a signed-in session, never an API key: a leaked key must not erase people.`,
+    security: authenticated,
+    request: { params: personParams, body: { content: { "application/json": { schema: RemovePerson } } } },
+    responses: {
+        204: { description: "Person removed" },
+        400: error("Invalid data; CONFIRMATION_MISMATCH: `confirmation` isn't the Person's name: nothing was removed"),
+        ...common,
+        403: error(
+            "Not one of the Church's administrators (`church:manage-people`; Ministry leaders and the Instance administrator never remove); SESSION_REQUIRED: called with an API key",
+        ),
+        404: notFound("or PERSON_NOT_FOUND: the Person has no Link in this Church"),
+        409: error("LAST_CHURCH_ADMINISTRATOR: the Church's last active administrator can't be removed"),
     },
 });
 

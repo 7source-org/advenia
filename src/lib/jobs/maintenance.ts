@@ -1,4 +1,5 @@
 import { deleteExpiredIdempotencyKeys } from "@/lib/api/idempotency";
+import { deleteOrphanPhotos } from "@/features/persons/service";
 import { deleteStaleUploads } from "@/features/uploads/service";
 import { deleteOldAuditLogs } from "@/lib/audit";
 import { logger } from "@/lib/logger";
@@ -11,6 +12,7 @@ export async function cleanup() {
         "webhook-deliveries": deleteOldWebhookDeliveries,
         "audit-logs": deleteOldAuditLogs,
         uploads: deleteStaleUploads,
+        "person-photos": deleteOrphanPhotos,
     };
 
     for (const [name, task] of Object.entries(tasks)) {

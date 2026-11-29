@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
+import { registerPerson } from "@/features/persons/service";
+import { removePerson } from "@/features/privacy/service";
 import { createChurchRow, instanceAdministrator, linkLogin, regularLogin } from "@/test/db/factories";
 import { listAuditLogsQuery } from "./schemas";
 import { listAuditLogs, listChurchAuditLogs } from "./service";
@@ -30,6 +32,31 @@ describe("listChurchAuditLogs", () => {
         ]);
         expect(entries.pagination.total).toBe(1);
         expect((await listChurchAuditLogs(b.context, query)).data.map((entry) => entry.entityId)).toEqual([b.church.id]);
+    });
+
+    it("names the Person an entry is about while they are one of the Church's, and no one once removed", async () => {
+        const { church, context } = await churchWithAnEntry("A");
+        const davi = await registerPerson(context, { name: "Davi Lima", phone: "+5511988887777" });
+        const bruno = await regularLogin({ name: "Bruno Lima" });
+        await linkLogin(bruno.login, church, { churchAdministrator: true });
+        const brunoContext = await resolveChurchContext(bruno.actor, { id: church.id });
+        const eva = await registerPerson(brunoContext, { name: "Eva Dias", phone: "+5511977776666" });
+        // Elsewhere, Bruno is still someone: in this Church's log he is a removed person
+        await linkLogin(bruno.login, await createChurchRow());
+
+        const named = await listChurchAuditLogs(context, listAuditLogsQuery.parse({ action: "person.create" }));
+        expect(named.data.map(({ entityName }) => entityName).sort()).toEqual(["Davi Lima", "Eva Dias"]);
+
+        await removePerson(context, davi.id, { confirmation: "Davi Lima" });
+        await removePerson(context, bruno.login.personId, { confirmation: "Bruno Lima" });
+
+        const { data } = await listChurchAuditLogs(context, listAuditLogsQuery.parse({ action: "person.create" }));
+        expect(data.find(({ entityId }) => entityId === davi.id)).toMatchObject({ entity: "person", entityName: null });
+        // The entry Bruno made stays, by no one's name
+        expect(data.find(({ entityId }) => entityId === eva.id)).toMatchObject({
+            entityName: "Eva Dias",
+            user: { id: bruno.login.id, name: null, email: null },
+        });
     });
 
     it("lets an Instance administrator read any Church's log without a Link", async () => {

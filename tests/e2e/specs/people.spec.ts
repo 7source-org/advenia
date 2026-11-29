@@ -1,6 +1,7 @@
-import { type APIRequestContext, type Browser, expect, test } from "@playwright/test";
+import { type APIRequestContext, type APIResponse, type Browser, expect, test } from "@playwright/test";
 import { churchRunByNewLogin, linkToChurch, unique } from "../setup/churches";
 import { waitForEmail } from "../setup/mailpit";
+import { startWebhookReceiver } from "../setup/webhook-receiver";
 import { newInstanceAdministrator, newUserContext } from "../setup/users";
 
 const signedOut = { storageState: { cookies: [], origins: [] } };
@@ -231,6 +232,51 @@ test.describe("People (UI)", () => {
         );
         await page.getByRole("dialog").getByRole("button", { name: "Remove Church administrator" }).click();
         await expect(page.getByText("The Church needs at least one active administrator")).toBeVisible();
+        await Promise.all([administrator.context.close(), member.context.close()]);
+    });
+
+    test("a Church administrator removes a Person's data by typing their name, or deactivates instead", async ({
+        request,
+        browser,
+        baseURL,
+    }) => {
+        const { church, administrator, member } = await churchWithMember(request, browser, baseURL!);
+        const api = administrator.context.request;
+        const name = `Davi ${unique()}`;
+        const davi = await (await api.post(`/api/v1/churches/${church.id}/persons`, { data: { name, phone: "+254712345671" } })).json();
+        const page = await administrator.context.newPage();
+
+        await page.goto(`/${church.slug}/people?person=${davi.id}&tab=privacy`);
+        const person = page.getByRole("dialog", { name, exact: true });
+        await person.getByRole("button", { name: "Remove data" }).click();
+        const removal = page.getByRole("dialog", { name: `Remove ${name}'s data?` });
+        await expect(removal).toContainText("This can't be undone.");
+        await expect(removal).toContainText("past Schedules will show “Removed person”");
+        await expect(removal).toContainText("The person goes too, with their photo.");
+        const confirm = removal.getByRole("button", { name: "Remove for good" });
+        await expect(confirm).toBeDisabled();
+        await removal.getByLabel("Type the person's name to confirm").fill("Davi");
+        await expect(confirm).toBeDisabled();
+        await removal.getByLabel("Type the person's name to confirm").fill(name);
+        await confirm.click();
+        await expect(page.getByText(`${name}'s data was removed from the Church`)).toBeVisible();
+        await expect(page).toHaveURL(`/${church.slug}/people`);
+        await expect(page.getByRole("row", { name: new RegExp(name) })).toHaveCount(0);
+        expect((await api.get(`/api/v1/churches/${church.id}/persons/${davi.id}`)).status()).toBe(404);
+
+        // The audit history stays, about no one by name
+        await page.goto(`/${church.slug}/audit-log?action=link.remove`);
+        await expect(page.getByRole("row", { name: /link\.remove/ }).getByText("Removed person")).toBeVisible();
+
+        // A login's Person: their login stays; deactivating is offered instead, and taken
+        await page.goto(`/${church.slug}/people?person=${member.user.personId}&tab=privacy`);
+        const memberDialog = page.getByRole("dialog", { name: member.user.name, exact: true });
+        await memberDialog.getByRole("button", { name: "Remove data" }).click();
+        const memberRemoval = page.getByRole("dialog", { name: `Remove ${member.user.name}'s data?` });
+        await expect(memberRemoval).toContainText("Their login and their other Churches stay.");
+        await memberRemoval.getByRole("button", { name: "Deactivate instead" }).click();
+        await page.getByRole("alertdialog").getByRole("button", { name: "Deactivate" }).click();
+        await expect(page.getByText(`${member.user.name} was deactivated`)).toBeVisible();
         await Promise.all([administrator.context.close(), member.context.close()]);
     });
 
@@ -582,6 +628,67 @@ test.describe("People API", () => {
         // Leaving again, as one of its administrators, so the shared admin isn't tied to the Church
         expect((await request.patch(`${base}/${instanceId}`, { data: { active: false } })).status()).toBe(200);
         await Promise.all([administrator.context.close(), member.context.close()]);
+    });
+
+    test("removes a Person's data with DELETE from a session, telling integrations to erase them", async ({
+        request,
+        browser,
+        baseURL,
+        playwright,
+    }) => {
+        const { church, administrator, member } = await churchWithMember(request, browser, baseURL!);
+        const api = administrator.context.request;
+        const base = `/api/v1/churches/${church.id}/persons`;
+        const receiver = await startWebhookReceiver();
+        const endpoint = await (
+            await api.post(`/api/v1/churches/${church.id}/webhooks`, { data: { url: receiver.url, events: ["person.removed"] } })
+        ).json();
+        try {
+            const name = `Davi ${unique()}`;
+            const davi = await (await api.post(base, { data: { name, phone: "+254712345672" } })).json();
+            const remove = (context: typeof api, personId: string, confirmation: unknown) =>
+                context.delete(`${base}/${personId}`, { data: { confirmation } });
+            const code = async (response: APIResponse) => ((await response.json()) as { error: { code: string } }).error.code;
+
+            // An API key never erases people, its owner's though it is
+            const page = await administrator.context.newPage();
+            await page.goto("/api-keys");
+            await page.getByRole("button", { name: "New API key" }).click();
+            await page.getByLabel("Name").fill("Removal");
+            await page.getByRole("button", { name: "Create key" }).click();
+            const key = await page.getByLabel("Key", { exact: true }).inputValue();
+            const withKey = await playwright.request.newContext({ baseURL, ...signedOut, extraHTTPHeaders: { "x-api-key": key } });
+            const byKey = await remove(withKey, davi.id, name);
+            expect(byKey.status()).toBe(403);
+            expect(await code(byKey)).toBe("SESSION_REQUIRED");
+            await withKey.dispose();
+
+            const mismatch = await remove(api, davi.id, "Davi");
+            expect(mismatch.status()).toBe(400);
+            expect(await code(mismatch)).toBe("CONFIRMATION_MISMATCH");
+            expect((await remove(api, davi.id, "")).status()).toBe(400);
+            // Only the Church's administrators remove
+            expect((await remove(member.context.request, davi.id, name)).status()).toBe(403);
+            const { personId: ownId } = await (await api.get("/api/v1/me")).json();
+            const last = await remove(api, ownId, administrator.user.name);
+            expect(last.status()).toBe(409);
+            expect(await code(last)).toBe("LAST_CHURCH_ADMINISTRATOR");
+
+            expect((await remove(api, davi.id, ` ${name} `)).status()).toBe(204);
+            const removed = await receiver.waitFor(({ payload }) => payload.type === "person.removed");
+            expect(removed.payload.data).toEqual({ personId: davi.id, churchId: church.id });
+            for (const path of ["", "/photo"]) expect((await api.get(`${base}/${davi.id}${path}`)).status()).toBe(404);
+            expect((await remove(api, davi.id, name)).status()).toBe(404);
+
+            // A login's Person leaves this Church only: the login stays
+            expect((await remove(api, member.user.personId, member.user.name)).status()).toBe(204);
+            expect((await member.context.request.get("/api/v1/me")).status()).toBe(200);
+            expect((await member.context.request.get(base)).status()).toBe(404);
+        } finally {
+            await api.delete(`/api/v1/churches/${church.id}/webhooks/${endpoint.id}`);
+            await receiver.close();
+            await Promise.all([administrator.context.close(), member.context.close()]);
+        }
     });
 
     test("is read-only without notes for the Instance administrator, forbidden to a member and requires credentials", async ({

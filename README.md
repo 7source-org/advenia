@@ -111,6 +111,10 @@ Every feature exposes the same operations the UI uses under `/api/v1` — the sc
   `/api/v1/churches/{id}/webhooks`) that receive that Church's events only, such as `church.updated` or
   `person.created`, signed with [Standard Webhooks](https://www.standardwebhooks.com) — verify them with any
   Standard Webhooks library and the endpoint secret. Failed deliveries are retried for about an hour.
+  `person.removed` means "erase what you hold about this person": removing someone from a Church (by its
+  administrators, by leaving, by retention or with their login) deletes the deliveries that named them and sends it.
+  The Church, as the controller of its people's data, answers for the systems it connects: Advenia tells them to
+  erase, but can't guarantee they do.
 
 ```bash
 curl -H "x-api-key: sk_..." http://localhost:3000/api/v1/me
@@ -147,6 +151,10 @@ docker build --target migrate -t app-migrate .   # runs `prisma migrate deploy`
 - The job worker (e-mails, webhooks, cleanup) runs inside the app. To serve requests only on some replicas, set
   `JOBS_WORKER_ENABLED=false` there and run the same image with `true` as a worker deployment.
 - Set `SMTP_*` for e-mail and `OTEL_EXPORTER_OTLP_ENDPOINT` for traces. Keep `WEBHOOKS_ALLOW_LOCAL_URLS=false`.
+- **Personal data**: the application logs carry no personal data (names, e-mails, phones, birth dates, notes): keep it
+  that way in whatever you add to them, and in the proxies and log pipelines around the app. Removing someone in
+  Advenia erases them from the database and the bucket, not from your backups: make backups expire under a policy
+  of your own (and say so in your Churches' privacy notices), since erasure in Advenia doesn't reach them.
 
 ## Continuous integration
 

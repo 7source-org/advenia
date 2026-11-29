@@ -25,7 +25,8 @@ import { ApiError } from "@/lib/api/errors";
 import { type Actor, auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
-import { storedFiles } from "@/test/memory-storage";
+import { uploadFile } from "@/lib/storage";
+import { storedAt, storedFiles } from "@/test/memory-storage";
 import {
     actorFor,
     apiKeyActorFor,
@@ -42,6 +43,7 @@ import {
 import { type RegisterPersonInput, listPersonsQuery, personCountsQuery, registerPersonSchema } from "./schemas";
 import {
     countPersons,
+    deleteOrphanPhotos,
     effectiveIdentities,
     effectiveIdentity,
     acceptInvitation,
@@ -394,7 +396,8 @@ describe("registerPerson", () => {
         expect(data.map(({ action, user, metadata }) => ({ action, userId: user?.id, metadata }))).toEqual([
             { action: "person.create", userId: admin.login.id, metadata: { fields: ["name", "phone", "email", "guest", "notes"] } },
         ]);
-        expect(JSON.stringify(data)).not.toMatch(/Davi|davi@|Secret|\+55/);
+        // What is stored: the viewer names the Person live, while they are one of the Church's
+        expect(JSON.stringify(data.map(({ metadata }) => metadata))).not.toMatch(/Davi|davi@|Secret|\+55/);
     });
 
     it("tells the Church's webhooks, with the administrator's view without notes, naming the Person on the delivery", async () => {
@@ -1001,7 +1004,8 @@ describe("updatePerson", () => {
         expect(data.map(({ action, user, metadata }) => ({ action, userId: user?.id, metadata }))).toEqual([
             { action: "person.update", userId: admin.login.id, metadata: { fields: ["name", "guest", "guestFrom", "notes"] } },
         ]);
-        expect(JSON.stringify(data)).not.toMatch(/Davi|davi@|Secret|IASD/);
+        // What is stored: the viewer names the Person live, while they are one of the Church's
+        expect(JSON.stringify(data.map(({ metadata }) => metadata))).not.toMatch(/Davi|davi@|Secret|IASD/);
     });
 
     it("tells the Church's webhooks, without notes, and changes nothing when nothing changed", async () => {
@@ -1450,6 +1454,26 @@ describe("a Person's photo", () => {
         expect(await bytesOf(await getPersonPhoto(context, davi.id))).toEqual(PNG);
         expect([...storedFiles.keys()].filter((key) => key.startsWith("persons/photos/"))).toHaveLength(files);
         expect((await updatePerson(context, davi.id, { photoUploadId: upload.id })).photo).not.toBe(davi.photo);
+    });
+
+    it("left behind by a storage failure is collected by the maintenance cleanup once a day old, never one in use", async () => {
+        const { admin, context } = await churchWithAdministrator();
+        const davi = await register(context, { photoUploadId: (await uploaded(admin.actor, PNG)).id });
+        const inUse = photoKeyOf(davi);
+        const orphan = "persons/photos/orphan-old";
+        const fresh = "persons/photos/orphan-new";
+        await uploadFile({ key: orphan, body: PNG, contentType: "image/png" });
+        await uploadFile({ key: fresh, body: PNG, contentType: "image/png" });
+        const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+        storedAt.set(orphan, twoDaysAgo);
+        storedAt.set(inUse, twoDaysAgo);
+
+        await deleteOrphanPhotos();
+
+        expect(storedFiles.has(orphan)).toBe(false);
+        // A photo still being attached, and one a Person shows, stay
+        expect(storedFiles.has(fresh)).toBe(true);
+        expect(await bytesOf(await getPersonPhoto(context, davi.id))).toEqual(PNG);
     });
 
     it("of a login signed in elsewhere (a social sign-in's picture) is that picture's own URL", async () => {

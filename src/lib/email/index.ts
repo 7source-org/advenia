@@ -37,11 +37,11 @@ export async function sendEmail(job: EmailJob) {
     const { subject, element } = await buildEmail(job.template, job.locale, job.props as never);
 
     if (!env.SMTP_HOST) {
-        // No SMTP configured (e.g. a fresh clone): don't fail, make it visible
-        logger.warn({ to: job.to, template: job.template, subject }, "SMTP_HOST not set — e-mail not sent");
+        // No SMTP configured (e.g. a fresh clone): don't fail, make it visible. No recipient nor subject (they may name
+        // people): logs carry no personal data
+        logger.warn({ template: job.template }, "SMTP_HOST not set — e-mail not sent");
         return;
     }
-
     const [html, text] = await Promise.all([render(element), render(element, { plainText: true })]);
     const info = await transport().sendMail({ from: env.EMAIL_FROM, to: job.to, subject, html, text });
     logger.info({ template: job.template, messageId: info.messageId }, "e-mail sent");

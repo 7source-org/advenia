@@ -33,7 +33,7 @@ import { env } from "@/lib/env";
 import { getLogger } from "@/lib/logger";
 import { normalizePhone } from "@/lib/phone";
 import { consumeInvitationBudget, consumeRateLimit } from "@/lib/rate-limit";
-import { deleteFile, getFile, uploadFile } from "@/lib/storage";
+import { deleteFile, getFile, listFiles, uploadFile } from "@/lib/storage";
 import { emitEvent } from "@/lib/webhooks";
 import type { WebhookEventType } from "@/lib/webhooks/events";
 import {
@@ -427,7 +427,7 @@ async function readPersons(churchId: string, personIds: readonly string[], visib
     });
 }
 
-const personNotFound = () => ApiError.notFound("This Person isn't one of the Church's", "PERSON_NOT_FOUND");
+export const personNotFound = () => ApiError.notFound("This Person isn't one of the Church's", "PERSON_NOT_FOUND");
 
 /** One Person of the Church (inactive included), as the reader may see them. */
 export async function getPerson(context: ChurchContext, personId: string): Promise<Person> {
@@ -1088,6 +1088,9 @@ async function assertPhoneUnused(tx: Tx, churchId: string, phone: string, except
 
 // ── Photo ────────────────────────────────────────────────────────────────────
 
+/** Where the photos of Persons without a login are stored. */
+const PHOTOS_PREFIX = "persons/photos/";
+
 /** A new photo, already in storage under a key of its own; the transaction that saves the key claims its upload. */
 type StoredPhoto = { uploadId: string; key: string };
 
@@ -1101,7 +1104,7 @@ async function storePhoto(actor: Actor, uploadId: string): Promise<StoredPhoto> 
     const file = await getFile(upload.key);
     if (!file) throw ApiError.badRequest("Upload not found or already used", "UPLOAD_NOT_CLAIMABLE");
     const bytes = new Uint8Array(await new Response(file.body).arrayBuffer());
-    const key = `persons/photos/${randomUUID()}`;
+    const key = `${PHOTOS_PREFIX}${randomUUID()}`;
     await uploadFile({ key, body: bytes, contentType: avatarTypeOf(bytes) });
     return { uploadId, key };
 }
@@ -1109,6 +1112,23 @@ async function storePhoto(actor: Actor, uploadId: string): Promise<StoredPhoto> 
 /** A storage failure after the database is settled only orphans a file, which is never served. */
 const deleteQuietly = (key: string) =>
     deleteFile(key).catch(async (error: unknown) => (await getLogger()).warn({ err: error, key }, "failed to delete a photo file"));
+
+/**
+ * Maintenance: photo files no Person points at any more, left by a storage failure after the database settled (a
+ * removal, a replaced photo, an accepted Invitation). Only files older than a day: a new photo is stored before the
+ * transaction that attaches it commits. Returns how many went.
+ */
+export async function deleteOrphanPhotos(): Promise<number> {
+    const files = await listFiles(PHOTOS_PREFIX, { before: new Date(Date.now() - 24 * 60 * 60 * 1000), limit: 1000 });
+    if (files.length === 0) return 0;
+    const keys = files.map(({ key }) => key);
+    const kept = new Set(
+        (await db.person.findMany({ where: { photoKey: { in: keys } }, select: { photoKey: true } })).map(({ photoKey }) => photoKey),
+    );
+    const orphans = keys.filter((key) => !kept.has(key));
+    for (const key of orphans) await deleteQuietly(key);
+    return orphans.length;
+}
 
 /** Runs the transaction attaching a new photo; when it fails, the new photo's file goes and the old photo stays. */
 async function attachingPhoto<T>(photo: StoredPhoto | null, transaction: () => Promise<T>): Promise<T> {
@@ -1138,7 +1158,7 @@ export async function getPersonPhoto(context: ChurchContext, personId: string) {
 }
 
 /** One registration or edit at a time per Church: two can't both take an e-mail, nor both edit from one version. */
-const lockChurch = (tx: Tx, churchId: string) => tx.$executeRaw`SELECT 1 FROM "church" WHERE "id" = ${churchId} FOR UPDATE`;
+export const lockChurch = (tx: Tx, churchId: string) => tx.$executeRaw`SELECT 1 FROM "church" WHERE "id" = ${churchId} FOR UPDATE`;
 
 /** A new Person without a login and its Link in the Church, audited by field names. Run in the caller's transaction. */
 async function createChurchPerson(
@@ -1398,7 +1418,7 @@ export const deactivatedBy = (cause: DeactivationCause) => ({ deactivatedAt: new
 export const reactivated = { deactivatedAt: null, deactivationCause: null } as const;
 
 /** The Church always keeps an active administrator, whoever asks. Run under the Church's lock. */
-async function assertAnotherAdministrator(tx: Tx, linkId: string, churchId: string) {
+export async function assertAnotherAdministrator(tx: Tx, linkId: string, churchId: string) {
     const others = await tx.link.count({ where: { churchId, active: true, churchAdministrator: true, id: { not: linkId } } });
     if (others === 0) throw ApiError.conflict("The Church's last active administrator can't be removed", "LAST_CHURCH_ADMINISTRATOR");
 }

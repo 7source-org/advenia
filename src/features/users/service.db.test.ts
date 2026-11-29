@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { db } from "@/lib/db";
 import { createChurchRow, createLogin, instanceAdministrator, linkLogin, queuedJobs, regularLogin } from "@/test/db/factories";
 import { listUsersQuery } from "./schemas";
 import { getUser, inviteUser, listUsers, updateUser } from "./service";
@@ -78,6 +79,22 @@ describe("updateUser", () => {
         const { login: second, actor: secondActor } = await instanceAdministrator();
         await updateUser(actor, second.id, { active: false });
         await expect(updateUser(secondActor, actor.userId, { role: "user" })).rejects.toMatchObject({ status: 409, code: "LAST_ADMIN" });
+    });
+
+    it("is audited with the names of the fields that changed, never their values", async () => {
+        const { actor } = await instanceAdministrator();
+        const other = await createLogin();
+
+        await updateUser(actor, other.id, { role: "admin", active: true });
+        await updateUser(actor, other.id, { active: false });
+
+        const entries = await db.auditLog.findMany({
+            where: { action: "user.update", entityId: other.id },
+            select: { metadata: true },
+            orderBy: { createdAt: "asc" },
+        });
+        // Already active: only the role changed
+        expect(entries.map(({ metadata }) => metadata)).toEqual([{ fields: ["role"] }, { fields: ["active"] }]);
     });
 
     it("refuses to change one's own account", async () => {

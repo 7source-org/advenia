@@ -48,6 +48,11 @@ Deliveries are \`POST\` requests with a JSON body \`{ type, timestamp, churchId,
 Church the event belongs to. Answer 2xx within 10 seconds; anything else is retried with exponential backoff for about
 an hour. Deduplicate with \`webhook-id\`.
 
+**Personal data**: \`person.removed\` means "erase what you hold about this person": the Person was removed from the
+Church (by its administrators, by leaving, by retention or with their login), and the deliveries that named them are
+deleted from this history. The Church, as the controller of its people's data, answers for the systems it connects;
+Advenia tells them to erase but can't guarantee they do.
+
 Events:
 ${eventList}`;
 

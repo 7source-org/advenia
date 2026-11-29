@@ -1,4 +1,12 @@
-import { DeleteObjectCommand, GetObjectCommand, HeadBucketCommand, NoSuchKey, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+    DeleteObjectCommand,
+    GetObjectCommand,
+    HeadBucketCommand,
+    NoSuchKey,
+    PutObjectCommand,
+    S3Client,
+    paginateListObjectsV2,
+} from "@aws-sdk/client-s3";
 import { Upload } from "@aws-sdk/lib-storage";
 import { Readable, Transform } from "node:stream";
 import { ApiError } from "@/lib/api/errors";
@@ -99,6 +107,24 @@ export async function getFile(key: string) {
 
 export async function deleteFile(key: string) {
     await getClient().send(new DeleteObjectCommand({ Bucket: env.STORAGE_S3_BUCKET, Key: key }));
+}
+
+/** A stored file as a listing shows it. */
+export type StoredFile = { key: string; lastModified: Date };
+
+/**
+ * The files whose key starts with `prefix`, stored before `before`, at most `limit` of them (maintenance cleanups,
+ * which run again the next day for the rest).
+ */
+export async function listFiles(prefix: string, { before, limit }: { before: Date; limit: number }): Promise<StoredFile[]> {
+    const files: StoredFile[] = [];
+    for await (const page of paginateListObjectsV2({ client: getClient() }, { Bucket: env.STORAGE_S3_BUCKET, Prefix: prefix })) {
+        for (const { Key, LastModified } of page.Contents ?? []) {
+            if (Key && LastModified && LastModified < before) files.push({ key: Key, lastModified: LastModified });
+            if (files.length >= limit) return files;
+        }
+    }
+    return files;
 }
 
 /** Used by the readiness healthcheck. */

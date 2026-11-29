@@ -13,6 +13,8 @@ import {
     updatePersonSchema,
 } from "@/features/persons/schemas";
 import { cancelInvitation, getMyPerson, registerPerson, sendInvitation, updatePerson } from "@/features/persons/service";
+import { type RemovePersonInput, removePersonSchema } from "@/features/privacy/schemas";
+import { removePerson } from "@/features/privacy/service";
 import { runAction } from "@/lib/action";
 import { requireActor } from "@/lib/auth";
 
@@ -80,5 +82,17 @@ export async function cancelInvitationAction(churchId: string, personId: string)
         const context = await resolveChurchContext(await requireActor(), { id: churchId });
         await cancelInvitation(context, personId);
         revalidatePath(`/${context.church.slug}/people`);
+    });
+}
+
+/**
+ * Removes a Person's data from the Church for good, confirmed by their name typed. Roles and Ministries change with
+ * it: the whole Church is revalidated.
+ */
+export async function removePersonAction(churchId: string, personId: string, input: RemovePersonInput) {
+    return runAction(async () => {
+        const context = await resolveChurchContext(await requireActor(), { id: churchId });
+        await removePerson(context, personId, removePersonSchema(await getTranslations("Validation")).parse(input));
+        revalidatePath(`/${context.church.slug}`, "layout");
     });
 }

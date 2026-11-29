@@ -118,6 +118,8 @@ export async function updateUser(actor: Actor, id: string, input: UpdateUserInpu
         if (otherAdmins === 0) throw ApiError.conflict("The last active admin can't be demoted or deactivated", "LAST_ADMIN");
     }
 
+    // Field names only: the log is kept longer than the data
+    const fields = (["role", "active"] as const).filter((field) => input[field] !== undefined && input[field] !== current[field]);
     const data: Prisma.UserUpdateManyMutationInput = {
         ...(input.role && { role: input.role }),
         ...(input.active !== undefined && { banned: !input.active, banReason: input.active ? null : "Deactivated by an admin" }),
@@ -128,7 +130,7 @@ export async function updateUser(actor: Actor, id: string, input: UpdateUserInpu
         if (!count) throw ApiError.preconditionFailed();
         // Deactivation takes effect immediately: sign the user out everywhere
         if (input.active === false) await tx.session.deleteMany({ where: { userId: id } });
-        await audit({ action: "user.update", userId: actor.userId, entity: "user", entityId: id, metadata: input }, tx);
+        await audit({ action: "user.update", userId: actor.userId, entity: "user", entityId: id, metadata: { fields } }, tx);
     });
 
     return getUser(actor, id);

@@ -3,7 +3,8 @@ import type { ChurchContext } from "@/features/churches/service";
 import { type Paginated, toPrismaOrderBy, toPrismaPage } from "@/lib/api/pagination";
 import type { Actor } from "@/lib/auth";
 import { authorize } from "@/lib/auth/authorize";
-import { loginIdentities } from "@/features/persons/service";
+import { can, toRole } from "@/lib/auth/permissions";
+import { effectiveIdentities, loginIdentities } from "@/features/persons/service";
 import { db } from "@/lib/db";
 import type { AuditLogEntry, ListAuditLogsQuery } from "./schemas";
 
@@ -50,15 +51,57 @@ async function listEntries(churchId: string | null, query: ListAuditLogsQuery): 
         db.auditLog.count({ where }),
     ]);
 
-    // No foreign key (entries outlive deleted users): resolve the names of this page in one query
-    const identities = await loginIdentities(rows.flatMap(({ userId }) => (userId ? [userId] : [])));
-    const users = new Map([...identities].map(([id, { name, email }]) => [id, { id, name, email }]));
+    // No foreign key (entries outlive the people they name): resolve the names of this page, in a few queries
+    const [users, persons] = await Promise.all([
+        actorsOf(
+            churchId,
+            rows.flatMap(({ userId }) => (userId ? [userId] : [])),
+        ),
+        personsOf(
+            churchId,
+            rows.flatMap(({ entity, entityId }) => (entity === "person" && entityId ? [entityId] : [])),
+        ),
+    ]);
 
     return {
         data: rows.map(({ userId, ...row }) => ({
             ...row,
+            entityName: (row.entity === "person" && row.entityId && persons.get(row.entityId)) || null,
             user: userId ? (users.get(userId) ?? { id: userId, name: null, email: null }) : null,
         })),
         pagination: { page: query.page, pageSize: query.pageSize, total },
     };
+}
+
+/**
+ * The names of the logins that acted. In a Church's log, only of who is still one of its people (active or not) or an
+ * Instance administrator (who acts in any Church): someone removed from the Church is a removed person there.
+ */
+async function actorsOf(churchId: string | null, userIds: string[]) {
+    const identities = await loginIdentities(userIds);
+    let shown = (userId: string) => identities.has(userId);
+    if (churchId && identities.size > 0) {
+        const ids = [...identities.keys()];
+        const [linked, logins] = await Promise.all([
+            db.link.findMany({ where: { churchId, person: { userId: { in: ids } } }, select: { person: { select: { userId: true } } } }),
+            db.user.findMany({ where: { id: { in: ids } }, select: { id: true, role: true } }),
+        ]);
+        const kept = new Set([
+            ...linked.map(({ person }) => person.userId!),
+            ...logins.filter(({ role }) => can({ role: toRole(role) }, "churches:manage")).map(({ id }) => id),
+        ]);
+        shown = (userId) => kept.has(userId);
+    }
+    return new Map([...identities].filter(([id]) => shown(id)).map(([id, { name, email }]) => [id, { id, name, email } as const]));
+}
+
+/** The names of the Persons entries are about: in a Church's log, only of who is still one of its people. */
+async function personsOf(churchId: string | null, personIds: string[]): Promise<Map<string, string>> {
+    if (personIds.length === 0) return new Map();
+    const ids = churchId
+        ? (await db.link.findMany({ where: { churchId, personId: { in: personIds } }, select: { personId: true } })).map(
+              ({ personId }) => personId,
+          )
+        : personIds;
+    return new Map([...(await effectiveIdentities(ids))].map(([id, { name }]) => [id, name]));
 }

@@ -1,16 +1,17 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { TypedConfirmDialog } from "@/components/typed-confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import type { PersonStandingInput } from "@/features/persons/schemas";
-import { cancelInvitationAction, sendInvitationAction, setPersonStandingAction } from "./actions";
-import { INVITATION_TEXT, type PersonView } from "./person-view";
+import { cancelInvitationAction, removePersonAction, sendInvitationAction, setPersonStandingAction } from "./actions";
+import { INVITATION_TEXT, type PersonView, peopleHref } from "./person-view";
 
 type StandingProps = { churchId: string; person: PersonView };
 
@@ -31,7 +32,10 @@ function useStanding({ churchId, person }: StandingProps) {
     return { pending, run, startTransition };
 }
 
-/** The Privacy tab, in this slice: deactivate or reactivate the Person, told it is reversible, and since when inactive. */
+/**
+ * The Privacy tab, in this slice: deactivate or reactivate the Person, told it is reversible, and since when inactive;
+ * below, remove their data for good, offering deactivating instead.
+ */
 export function PrivacyTab(props: StandingProps) {
     const t = useTranslations("People");
     const format = useFormatter();
@@ -71,7 +75,63 @@ export function PrivacyTab(props: StandingProps) {
                     </Button>
                 </>
             )}
+            <RemoveData {...props} onDeactivateInstead={() => setConfirming(true)} />
         </section>
+    );
+}
+
+/**
+ * Removing the Person's data from the Church for good, active or not: a dialog says what goes and what stays, asks for
+ * their name typed and offers deactivating instead while they are active. Once removed, back to the list.
+ */
+function RemoveData({ churchId, person, onDeactivateInstead }: StandingProps & { onDeactivateInstead: () => void }) {
+    const t = useTranslations("People");
+    const router = useRouter();
+    const pathname = usePathname();
+    const searchParams = useSearchParams();
+    const [open, setOpen] = useState(false);
+
+    const remove = async (confirmation: string) => {
+        const result = await removePersonAction(churchId, person.id, { confirmation });
+        if (!result.ok) {
+            toast.error(result.error);
+            return false;
+        }
+        toast.success(t("dataRemoved", { name: person.name }));
+        router.push(peopleHref(pathname, searchParams, { person: null, tab: null }), { scroll: false });
+        return true;
+    };
+
+    return (
+        <div className="mt-4 flex flex-col items-start gap-3 border-t pt-4">
+            <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{t("removeDataHeading")}</h3>
+            <p className="text-muted-foreground">{t("removeDataExplanation")}</p>
+            <Button variant="outline" className="text-destructive" onClick={() => setOpen(true)}>
+                {t("removeData")}
+            </Button>
+            <TypedConfirmDialog
+                open={open}
+                onOpenChange={setOpen}
+                title={t("removeDataTitle", { name: person.name })}
+                description={t("removeDataDescription")}
+                expected={person.name}
+                label={t("removeDataConfirmLabel")}
+                hint={t("removeDataConfirmHint", { name: person.name })}
+                confirmLabel={t("removeDataConfirm")}
+                pendingLabel={t("removing")}
+                alternative={person.active ? { label: t("deactivateInstead"), onSelect: onDeactivateInstead } : undefined}
+                onConfirm={remove}>
+                <p>
+                    <strong>{t("removeDataGoesLabel")}</strong> {t("removeDataGoes")}{" "}
+                    {person.hasLogin ? t("removeDataGoesWithLogin") : t("removeDataGoesWithoutLogin")}
+                </p>
+                <p>
+                    <strong>{t("removeDataStaysLabel")}</strong> {t("removeDataStays")}
+                </p>
+                <p className="text-muted-foreground">{t("removeDataIntegrations")}</p>
+                {person.active && <p className="text-muted-foreground">{t("removeDataAlternative")}</p>}
+            </TypedConfirmDialog>
+        </div>
     );
 }
 

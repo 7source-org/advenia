@@ -20,11 +20,25 @@ function When({ value }: { value: Date }) {
 function Who({ user }: { user: AuditLogEntry["user"] }) {
     const t = useTranslations("AuditLog");
     if (!user) return <span className="text-muted-foreground">{t("system")}</span>;
-    if (!user.email) return <span className="text-muted-foreground">{t("deletedUser")}</span>;
+    if (!user.email) return <span className="text-muted-foreground">{t("removedPerson")}</span>;
     return (
         <div className="flex flex-col">
             <span>{user.name}</span>
             <span className="text-xs text-muted-foreground">{user.email}</span>
+        </div>
+    );
+}
+
+/** What an entry is about: a Person by their name ("Removed person" once gone), anything else by its kind. */
+function Entity({ entry: { entity, entityId, entityName } }: { entry: AuditLogEntry }) {
+    const t = useTranslations("AuditLog");
+    if (!entity) return null;
+    return (
+        <div className="flex flex-col" title={entityId ?? undefined}>
+            {entity === "person" && (
+                <span className={entityName ? undefined : "text-muted-foreground"}>{entityName ?? t("removedPerson")}</span>
+            )}
+            <span className="text-xs text-muted-foreground">{entity}</span>
         </div>
     );
 }
@@ -40,12 +54,7 @@ const columns: DataTableColumn<AuditLogEntry>[] = [
     {
         accessorKey: "entity",
         header: () => <Header column="columnEntity" />,
-        cell: ({ row }) =>
-            row.original.entity && (
-                <span className="text-xs" title={row.original.entityId ?? undefined}>
-                    {row.original.entity}
-                </span>
-            ),
+        cell: ({ row }) => <Entity entry={row.original} />,
     },
     {
         accessorKey: "metadata",

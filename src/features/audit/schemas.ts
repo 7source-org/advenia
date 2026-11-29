@@ -7,10 +7,18 @@ export const auditLogEntrySchema = z.object({
     id: z.string(),
     /** `entity.action`, e.g. "user.update", "webhook.create" */
     action: z.string(),
-    /** Who did it (null = the system) — the user may have been deleted since */
+    /**
+     * Who did it (null = the system). `name` and `email` are null once they are gone: their login deleted or, in a
+     * Church's log, removed from that Church ("Removed person")
+     */
     user: z.object({ id: z.string(), name: z.string().nullable(), email: z.string().nullable() }).nullable(),
     entity: z.string().nullable(),
     entityId: z.string().nullable(),
+    /**
+     * For a `person` entry, the Person's current name; null when they are gone (removed from the Church whose log this
+     * is, or their login deleted: shown as "Removed person") and for other entities
+     */
+    entityName: z.string().nullable(),
     metadata: z.unknown(),
     /** Correlates with the application logs of the same request */
     requestId: z.string().nullable(),

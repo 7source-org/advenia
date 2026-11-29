@@ -8,16 +8,21 @@ const MAX_BYTES = 10 * 1024 * 1024;
 
 export const storedFiles = new Map<string, { body: Uint8Array<ArrayBuffer>; contentType: string }>();
 
+/** When each file was stored (a test may move it back, to make it old). */
+export const storedAt = new Map<string, Date>();
+
 export const maxFileSizeBytes: typeof storage.maxFileSizeBytes = () => MAX_BYTES;
 
 export const uploadFile: typeof storage.uploadFile = async ({ key, body, contentType }) => {
     storedFiles.set(key, { body: new Uint8Array(body), contentType });
+    storedAt.set(key, new Date());
     return { key };
 };
 
 export const uploadStream: typeof storage.uploadStream = async ({ key, body, contentType }) => {
     const bytes = new Uint8Array(await new Response(body).arrayBuffer());
     storedFiles.set(key, { body: bytes, contentType });
+    storedAt.set(key, new Date());
     return { size: bytes.byteLength };
 };
 
@@ -29,6 +34,13 @@ export const getFile: typeof storage.getFile = async (key) => {
 
 export const deleteFile: typeof storage.deleteFile = async (key) => {
     storedFiles.delete(key);
+    storedAt.delete(key);
 };
+
+export const listFiles: typeof storage.listFiles = async (prefix, { before, limit }) =>
+    [...storedAt]
+        .filter(([key, at]) => key.startsWith(prefix) && at < before)
+        .slice(0, limit)
+        .map(([key, lastModified]) => ({ key, lastModified }));
 
 export const checkStorage: typeof storage.checkStorage = async () => {};

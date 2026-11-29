@@ -119,10 +119,10 @@ describe("Logical deletion (ADR 0004)", () => {
     const PHYSICALLY_DELETABLE: Record<string, string> = {
         user: "privacy: a deleted login, or an invited one discarded before it was used",
         person: "privacy: a Person removed, a login deleted (its Person goes with it), a Church's Person merged into a login",
-        link: "privacy: a Person or Link removed, a login deleted",
-        ministryPerson: "privacy: a login deleted (its serving marks go with its Links, until Privacy brings removal)",
-        ministryLeader: "privacy: a login deleted (its leader marks go with its Links, until Privacy brings removal)",
-        invitation: "an Invitation accepted or cancelled: its history is the audit log",
+        link: "privacy: a Link removed (the privacy service's removal), a login deleted",
+        ministryPerson: "privacy: a Link removed, its serving marks with it; a login deleted (until it goes through removal)",
+        ministryLeader: "privacy: a Link removed, its leader marks with it; a login deleted (until it goes through removal)",
+        invitation: "an Invitation accepted or cancelled: its history is the audit log; privacy: a Link removed, with its Invitation",
         session: "Better Auth",
         account: "Better Auth",
         verification: "Better Auth",
@@ -132,7 +132,7 @@ describe("Logical deletion (ADR 0004)", () => {
         upload: "platform: unclaimed uploads and replaced files",
         idempotencyKey: "platform: expired keys",
         auditLog: "platform: retention period",
-        webhookDelivery: "platform: delivery log retention period",
+        webhookDelivery: "platform: delivery log retention period; privacy: a removed Person's deliveries in that Church",
     };
     const sources = [...filesUnder("src/features", /\.tsx?$/), ...filesUnder("src/lib", /\.tsx?$/)].filter(
         (file) => !/\.test\.tsx?$/.test(file),
