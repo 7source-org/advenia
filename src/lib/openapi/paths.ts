@@ -21,3 +21,4 @@ import "@/app/api/v1/uploads/openapi";
 
 import "@/app/api/v1/consent/openapi";
 import "@/app/api/v1/consent-management/openapi";
+import "@/app/api/v1/me/churches/openapi";

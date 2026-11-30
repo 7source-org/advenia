@@ -7,6 +7,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { PrivacyNoticeView } from "@/components/privacy-notice-view";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -63,7 +64,11 @@ export function InvitationCard({ token, invitation, signedInAs, signedInAsInvite
     const [busy, setBusy] = useState(false);
 
     async function accept({ password }: Partial<NewPasswordInput> = {}) {
-        const result = await acceptInvitationAction(token, { password });
+        const result = await acceptInvitationAction(token, {
+            password,
+            ...(invitation.notice &&
+                !invitation.minor && { consent: { version: invitation.notice.version, language: invitation.notice.language } }),
+        });
         if (!result.ok) {
             if (result.code === "CHURCH_LOGIN_EXISTS") {
                 // The login already has the Church: the Invitation was cancelled, so the link now shows it dead
@@ -138,6 +143,12 @@ export function InvitationCard({ token, invitation, signedInAs, signedInAsInvite
                         <dt className="text-muted-foreground">{t("email")}</dt>
                         <dd className="font-medium">{invitation.email}</dd>
                     </dl>
+                    {invitation.notice && (
+                        <>
+                            <PrivacyNoticeView notice={invitation.notice} collapseLabel={t("readNotice")} />
+                            {!invitation.minor && <p className="text-sm text-muted-foreground">{t("acceptanceConsent")}</p>}
+                        </>
+                    )}
                     {invitation.hasLogin ? (
                         signedInAsInvitee ? (
                             <>

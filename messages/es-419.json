@@ -125,7 +125,8 @@
             "PRIVACY_NOTICE_REQUIRED": "Publica el aviso de privacidad antes de solicitar consentimiento.",
             "CONSENT_ALREADY_GIVEN": "Esta persona ya otorgó su consentimiento.",
             "GUARDIAN_CONTACT_REQUIRED": "El responsable necesita teléfono o correo.",
-            "GUARDIAN_CONFIRMATION_REQUIRED": "Confirma que eres responsable de este menor."
+            "GUARDIAN_CONFIRMATION_REQUIRED": "Confirma que eres responsable de este menor.",
+            "GUARDIAN_HOLDS_CONSENT": "Tu responsable decide sobre el consentimiento en esta iglesia."
         }
     },
     "SignIn": {
@@ -496,7 +497,9 @@
         "expiredTitle": "Esta invitación expiró",
         "expiredDescription": "Pide una nueva invitación a la iglesia.",
         "invalidTitle": "Este enlace de invitación no es válido",
-        "invalidDescription": "Ya se usó, se canceló o fue reemplazado por uno más reciente. Pide una nueva invitación a la iglesia si la necesitas."
+        "invalidDescription": "Ya se usó, se canceló o fue reemplazado por uno más reciente. Pide una nueva invitación a la iglesia si la necesitas.",
+        "readNotice": "Leer el aviso de privacidad de la iglesia",
+        "acceptanceConsent": "Al aceptar, das tu consentimiento al uso de tus datos por la iglesia según este aviso de privacidad."
     },
     "Webhooks": {
         "metaTitle": "Webhooks",

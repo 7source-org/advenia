@@ -9,7 +9,6 @@ import {
     publishNotice,
     removeManagedData,
     revokeConsent,
-    requestConsent,
     refuseConsent,
 } from "./service";
 
@@ -32,6 +31,7 @@ async function setup(guardian = false) {
         version: 1,
         guardianConfirmed: guardian,
     });
+    if (!manageToken) throw new Error("A Person without a login must receive a manage token");
     return { church, admin, context, person, manageToken };
 }
 
@@ -96,18 +96,6 @@ it("preserves the Guardian's token during renewal until the former minor answers
     const request = (await queuedJobs("email.send")).filter((job) => job.template === "consent-request").at(-1)!;
     await giveConsent(null, request.props.url.split("/").at(-1)!, { language: "en", version: 1 });
     await expect(getConsentManagement(null, manageToken)).rejects.toMatchObject({ status: 404 });
-});
-
-it("protects the last active Church administrator from revocation and removal", async () => {
-    const { context, admin, church } = await setup();
-    await requestConsent(context, admin.login.personId);
-    const request = (await queuedJobs("email.send")).filter((job) => job.template === "consent-request").at(-1)!;
-    const { manageToken } = await giveConsent(null, request.props.url.split("/").at(-1)!, { language: "en", version: 1 });
-    await expect(revokeConsent(null, manageToken)).rejects.toMatchObject({ code: "LAST_CHURCH_ADMINISTRATOR" });
-    await expect(removeManagedData(null, manageToken, { confirmation: church.name })).rejects.toMatchObject({
-        code: "LAST_CHURCH_ADMINISTRATOR",
-    });
-    expect((await getConsentManagement(null, manageToken)).consent.state).toBe("given");
 });
 
 it("a former minor's refusal invalidates the Guardian's existing token", async () => {

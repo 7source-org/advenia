@@ -133,8 +133,8 @@ it("a sender's 31st request is rate limited across session and API key calls", a
 it("the last active administrator cannot refuse, and the link remains usable", async () => {
     const { context, admin } = await setup();
     await requestConsent(context, admin.login.personId);
-    const email = (await queuedJobs("email.send")).find((e) => e.template === "consent-request")!;
-    const token = email.props.url.split("/").at(-1)!;
+    const copied = await copyConsentLink(context, admin.login.personId);
+    const token = copied.url.split("/").at(-1)!;
     await expect(refuseConsent(null, token, { language: "en", version: 1 })).rejects.toMatchObject({ code: "LAST_CHURCH_ADMINISTRATOR" });
     expect((await getConsentPage(null, token)).state).toBe("pending");
 });

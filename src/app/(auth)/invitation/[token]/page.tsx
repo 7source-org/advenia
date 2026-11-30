@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { getTranslations } from "next-intl/server";
+import { getTranslations, getLocale } from "next-intl/server";
 import { getInvitationByToken } from "@/features/persons/service";
 import { ApiError } from "@/lib/api/errors";
 import { getSession } from "@/lib/auth";
@@ -20,7 +20,7 @@ export default async function InvitationPage({ params }: InvitationPageProps) {
     const { token } = await params;
     let invitation;
     try {
-        invitation = await getInvitationByToken(token);
+        invitation = await getInvitationByToken(token, await getLocale());
     } catch (error) {
         if (error instanceof ApiError && error.code === "INVITATION_EXPIRED") return <InvitationGone reason="expired" />;
         if (error instanceof ApiError && error.status === 404) return <InvitationGone reason="invalid" />;

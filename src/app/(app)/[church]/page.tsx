@@ -1,6 +1,8 @@
+import { PrivacyNoticeView } from "@/components/privacy-notice-view";
+import { OwnConsentActions } from "@/components/privacy/own-consent-actions";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
-import { noticePublished } from "@/features/privacy/service";
+import { noticePublished, getOwnConsentPrompt } from "@/features/privacy/service";
 import { requireSession } from "@/lib/auth";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "./current-church";
@@ -22,6 +24,9 @@ export default async function ChurchHomePage({ params }: ChurchPageProps) {
     // Its administrators set up the Church's privacy until the notice's version 1 is out
     const showPrivacySetup = can(context, "church:administer") && !(await noticePublished(context));
 
+    const consentPrompt = await getOwnConsentPrompt(context);
+    const consent = await getTranslations("Consent");
+
     return (
         <div className="flex flex-col gap-6">
             <div className="flex flex-col gap-1">
@@ -29,6 +34,16 @@ export default async function ChurchHomePage({ params }: ChurchPageProps) {
                 <p className="text-muted-foreground">{t("greeting", { name: user.name })}</p>
                 <p className="text-muted-foreground">{t("placeholder")}</p>
             </div>
+            {consentPrompt && (
+                <section className="space-y-4 rounded-xl border bg-card p-6 text-card-foreground">
+                    <h2 className="type-heading">{consent("title")}</h2>
+                    <PrivacyNoticeView notice={consentPrompt.notice} />
+                    <OwnConsentActions
+                        churchId={church.id}
+                        answer={{ language: consentPrompt.notice.language, version: consentPrompt.notice.version }}
+                    />
+                </section>
+            )}
             {showPrivacySetup && (
                 <PrivacySetupCard
                     church={{ id: church.id, name: church.name, country: church.country, version: church.updatedAt.toISOString() }}

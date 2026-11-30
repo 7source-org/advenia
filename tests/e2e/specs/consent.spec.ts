@@ -330,3 +330,62 @@ test("Manage consent API revokes or removes using only the private token", async
     await visitor.close();
     await administrator.context.close();
 });
+
+test("A logged-in person reads and answers the Church Home prompt; API consent belongs to their session", async ({
+    request,
+    browser,
+    baseURL,
+    playwright,
+}) => {
+    const { church, administrator } = await readyChurch(request, browser, baseURL!);
+    const member = await newUserContext(browser, baseURL!);
+    const personId = await linkToChurch(administrator.context.request, church, member);
+    // The Invitation's acceptance is already consent.
+    const given = await (await administrator.context.request.get(`/api/v1/churches/${church.id}/persons/${personId}`)).json();
+    expect(given.consent).toMatchObject({ state: "given", channel: "invitation" });
+    const url = `/api/v1/me/churches/${church.id}/consent`;
+    expect((await member.context.request.post(`${url}/refuse`, { data: { version: 1, language: "en" } })).status()).toBe(409);
+    // Already given consent must be revoked, rather than overwritten by refusal.
+    const pending = await newUserContext(browser, baseURL!);
+    const beforeChurch = await churchRunByNewLogin(request, browser, baseURL!);
+    const pendingId = await linkToChurch(beforeChurch.administrator.context.request, beforeChurch.church, pending);
+    const refuser = await newUserContext(browser, baseURL!);
+    const refuserId = await linkToChurch(beforeChurch.administrator.context.request, beforeChurch.church, refuser);
+    const api = beforeChurch.administrator.context.request;
+    await api.patch(`/api/v1/churches/${beforeChurch.church.id}`, {
+        data: { dataProtectionContact: { name: "Privacy desk", email: "privacy@example.com" } },
+    });
+    await api.post(`/api/v1/churches/${beforeChurch.church.id}/privacy-notice/publish`, { data: {} });
+    const ownUrl = `/api/v1/me/churches/${beforeChurch.church.id}/consent`;
+    const page = await pending.context.newPage();
+    await page.goto(`/${beforeChurch.church.slug}`);
+    await expect(page.getByRole("heading", { name: "Your consent", exact: true })).toBeVisible();
+    expect((await pending.context.request.post(`${ownUrl}/give`, { data: {} })).status()).toBe(400);
+    expect((await pending.context.request.post(`${ownUrl}/give`, { data: { version: 99, language: "en" } })).status()).toBe(409);
+    await page.getByRole("button", { name: "Consent", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Your consent", exact: true })).toHaveCount(0);
+    const after = await (await api.get(`/api/v1/churches/${beforeChurch.church.id}/persons/${pendingId}`)).json();
+    expect(after.consent).toMatchObject({ state: "given", channel: "app" });
+    expect((await refuser.context.request.post(`${ownUrl}/refuse`, { data: { version: 1, language: "en" } })).status()).toBe(204);
+    expect(await (await api.get(`/api/v1/churches/${beforeChurch.church.id}/persons/${refuserId}`)).json()).toMatchObject({
+        active: false,
+        deactivationCause: "consentRefused",
+    });
+    await api.patch(`/api/v1/churches/${beforeChurch.church.id}/persons/${pendingId}`, {
+        data: { guardian: { name: "Guardian", email: "guardian@example.com" } },
+    });
+    expect((await pending.context.request.post(`${ownUrl}/give`, { data: { version: 1, language: "en" } })).status()).toBe(403);
+    const stranger = await newUserContext(browser, baseURL!);
+    expect((await stranger.context.request.post(`${ownUrl}/give`, { data: { version: 1, language: "en" } })).status()).toBe(404);
+    const signedOut = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    expect((await signedOut.post(`${ownUrl}/give`, { data: { version: 1, language: "en" } })).status()).toBe(401);
+    await signedOut.dispose();
+    await Promise.all([
+        member.context.close(),
+        administrator.context.close(),
+        pending.context.close(),
+        refuser.context.close(),
+        stranger.context.close(),
+        beforeChurch.administrator.context.close(),
+    ]);
+});

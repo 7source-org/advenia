@@ -15,8 +15,8 @@ export function ConsentCard({ token, data }: { token: string; data: ConsentPage 
     const [guardianConfirmed, setGuardianConfirmed] = useState(false);
     const [pending, start] = useTransition();
     const [confirming, setConfirming] = useState(false);
-    const [answer, setAnswer] = useState<{ manageToken: string } | null | undefined>();
-    const manageUrl = answer ? `/consent-management/${answer.manageToken}` : "";
+    const [answer, setAnswer] = useState<{ manageToken: string | null } | null | undefined>();
+    const manageUrl = answer?.manageToken ? `/consent-management/${answer.manageToken}` : "/settings/churches";
     const submit = async (give: boolean) => {
         const result = await answerConsentAction(
             token,
@@ -76,8 +76,8 @@ export function ConsentCard({ token, data }: { token: string; data: ConsentPage 
                         <p>{t(answer ? "given" : "refused")}</p>
                         {answer && (
                             <>
-                                <p>{t("keepLink")}</p>
-                                <a className={buttonVariants({ variant: "outline" })} href={`/consent-management/${answer.manageToken}`}>
+                                {answer.manageToken && <p>{t("keepLink")}</p>}
+                                <a className={buttonVariants({ variant: "outline" })} href={manageUrl}>
                                     {t("manage")}
                                 </a>
                                 <p className="break-all text-sm">{manageUrl}</p>

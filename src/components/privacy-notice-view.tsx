@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import type { PrivacyNotice } from "@/features/privacy/schemas";
 import { formatPhone } from "@/lib/phone";
@@ -9,10 +10,12 @@ type PrivacyNoticeViewProps = {
     /** The Church's country: a national phone reads as one of it */
     country?: string;
     className?: string;
+    collapseLabel?: string;
 };
 
 /** A published Privacy notice: its text, its version and date, and the Data protection contact beside it. */
-export function PrivacyNoticeView({ notice, country, className }: PrivacyNoticeViewProps) {
+export function PrivacyNoticeView({ notice, country, className, collapseLabel }: PrivacyNoticeViewProps) {
+    const contactId = useId();
     const { html, version, publishedAt, dataProtectionContact: contact } = notice;
     const t = useTranslations("PrivacyNotice");
     const format = useFormatter();
@@ -21,10 +24,17 @@ export function PrivacyNoticeView({ notice, country, className }: PrivacyNoticeV
             <p className="text-muted-foreground text-sm">
                 {t("versionPublished", { version, date: format.dateTime(publishedAt, { dateStyle: "long" }) })}
             </p>
-            <RichTextContent html={html} />
+            {collapseLabel ? (
+                <details>
+                    <summary className="cursor-pointer text-sm font-medium">{collapseLabel}</summary>
+                    <RichTextContent className="mt-4" html={html} />
+                </details>
+            ) : (
+                <RichTextContent html={html} />
+            )}
             {contact && (
-                <section aria-labelledby="privacy-notice-contact" className="flex flex-col gap-2 rounded-xl border bg-muted/40 p-4">
-                    <h2 id="privacy-notice-contact" className="font-medium">
+                <section aria-labelledby={contactId} className="flex flex-col gap-2 rounded-xl border bg-muted/40 p-4">
+                    <h2 id={contactId} className="font-medium">
                         {t("contactTitle")}
                     </h2>
                     <p className="text-muted-foreground text-sm">{t("contactWhy")}</p>

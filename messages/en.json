@@ -125,7 +125,8 @@
             "PRIVACY_NOTICE_REQUIRED": "Publish the privacy notice before requesting consent.",
             "CONSENT_ALREADY_GIVEN": "This person has already given consent.",
             "GUARDIAN_CONTACT_REQUIRED": "The Guardian needs a phone or an e-mail.",
-            "GUARDIAN_CONFIRMATION_REQUIRED": "Confirm you are this minor’s Guardian."
+            "GUARDIAN_CONFIRMATION_REQUIRED": "Confirm you are this minor’s Guardian.",
+            "GUARDIAN_HOLDS_CONSENT": "Your Guardian holds consent for this Church."
         }
     },
     "SignIn": {
@@ -496,7 +497,9 @@
         "expiredTitle": "This invitation has expired",
         "expiredDescription": "Ask the Church for a new invitation.",
         "invalidTitle": "This invitation link isn't valid",
-        "invalidDescription": "It was already used, cancelled or replaced by a newer one. Ask the Church for a new invitation if you need one."
+        "invalidDescription": "It was already used, cancelled or replaced by a newer one. Ask the Church for a new invitation if you need one.",
+        "readNotice": "Read the Church’s privacy notice",
+        "acceptanceConsent": "By accepting, you consent to the Church using your data under this privacy notice."
     },
     "Webhooks": {
         "metaTitle": "Webhooks",

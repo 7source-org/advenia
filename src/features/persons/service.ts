@@ -1,6 +1,8 @@
 import { consentOf, consentSelect } from "@/features/privacy/consent-state";
 import {
     automaticallyRequestConsent,
+    recordInvitationConsent,
+    getPrivacyPage,
     privacyEmailFooter,
     prepareConsentAfterEdit,
     renewConsentAfterEdit,
@@ -768,12 +770,21 @@ const churchLoginExists = () =>
  * What an Invitation's link shows whoever holds it (no credentials: the token is the proof): the Church, who invited,
  * the invitee as registered and whether their e-mail already has a login, which decides how accepting goes.
  */
-export async function getInvitationByToken(token: string): Promise<InvitationDetails> {
+export async function getInvitationByToken(token: string, language?: string): Promise<InvitationDetails> {
     const invitation = await heldInvitation(token);
     const email = invitation.person.email!;
-    const [inviter, login] = await Promise.all([invitation.inviterId ? effectiveIdentity(invitation.inviterId) : null, loginOf(email)]);
+    const [inviter, login, link] = await Promise.all([
+        invitation.inviterId ? effectiveIdentity(invitation.inviterId) : null,
+        loginOf(email),
+        db.link.findUnique({
+            where: { personId_churchId: { personId: invitation.personId, churchId: invitation.church.id } },
+            select: { guardianName: true },
+        }),
+    ]);
     return {
         churchName: invitation.church.name,
+        notice: (await getPrivacyPage({ id: invitation.church.id }, language ?? invitation.person.language ?? undefined)).notice,
+        minor: link?.guardianName != null,
         inviterName: inviter?.name ?? null,
         name: invitation.person.name ?? "",
         email,
@@ -844,7 +855,7 @@ export async function acceptInvitation(
     if (!held.church.active) throw churchInactive();
     const email = held.person.email!;
     const login = await loginOf(email);
-    if (login) return mergeIntoLogin(actor, token, held.church.id, login);
+    if (login) return mergeIntoLogin(actor, token, held.church.id, login, input.consent);
     const password = newPasswordOf(input.password);
     // Each attempt hashes a password and may create a login: a few per link, however it is called
     await consumeRateLimit(`invitation-accept:${held.id}`, { points: 10, duration: 15 * 60 });
@@ -901,6 +912,7 @@ export async function acceptInvitation(
                     select: { id: true },
                 });
             }
+            await recordInvitationConsent(tx, church.id, invitation.personId, userId, input.consent);
             await tx.invitation.delete({ where: { id: invitation.id } });
 
             const onPerson = { userId, entity: "person", entityId: invitation.personId, churchId: church.id };
@@ -943,7 +955,13 @@ export async function acceptInvitation(
  * linked to the Church is never merged: the Invitation is cancelled instead (`409 CHURCH_LOGIN_EXISTS`). The caller's
  * session stays, so no session token is returned.
  */
-async function mergeIntoLogin(actor: Actor | null, token: string, churchId: string, login: ExistingLogin): Promise<InvitationAcceptance> {
+async function mergeIntoLogin(
+    actor: Actor | null,
+    token: string,
+    churchId: string,
+    login: ExistingLogin,
+    consent?: AcceptInvitationInput["consent"],
+): Promise<InvitationAcceptance> {
     if (actor?.userId !== login.id) throw signInRequired();
 
     const outcome = await db.$transaction(async (tx) => {
@@ -966,6 +984,7 @@ async function mergeIntoLogin(actor: Actor | null, token: string, churchId: stri
             select: { id: true },
         });
         await tx.webhookDelivery.updateMany({ where: { personId: mergedPersonId }, data: { personId } });
+        await recordInvitationConsent(tx, church.id, personId, login.id, consent);
         await tx.invitation.delete({ where: { id: invitation.id } });
         await tx.person.delete({ where: { id: mergedPersonId }, select: { id: true } });
 

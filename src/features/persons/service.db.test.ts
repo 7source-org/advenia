@@ -1797,6 +1797,8 @@ describe("an Invitation's link", () => {
 
         expect(await getInvitationByToken(token)).toEqual({
             churchName: "IASD Central",
+            notice: null,
+            minor: false,
             inviterName: "Ana Admin",
             name: "Davi Lima",
             email: "davi@example.com",

@@ -153,6 +153,8 @@ test.describe("Invitations API", () => {
         expect(read.status()).toBe(200);
         expect(await read.json()).toEqual({
             churchName: church.name,
+            notice: null,
+            minor: false,
             inviterName: administrator.user.name,
             name,
             email,
@@ -249,4 +251,39 @@ test.describe("Invitations API", () => {
         expect((await app.post(`/api/v1/invitations/${token}/decline`)).status()).toBe(404);
         await app.dispose();
     });
+});
+
+test("An Invitation shows the privacy notice and contact and acceptance gives consent", async ({ request, browser, baseURL }) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const api = administrator.context.request;
+    await api.patch(`/api/v1/churches/${church.id}`, {
+        data: { dataProtectionContact: { name: "Privacy desk", email: "privacy@example.com" } },
+    });
+    await api.post(`/api/v1/churches/${church.id}/privacy-notice/publish`, { data: {} });
+    const invitee = await newUserContext(browser, baseURL!);
+    const created = await api.post(`/api/v1/churches/${church.id}/persons`, {
+        data: { name: invitee.user.name, email: invitee.user.email, invite: true },
+    });
+    expect(created.status()).toBe(201);
+    const person = await created.json();
+    const message = await waitForEmail(invitee.user.email, { subject: /invited you/ });
+    const token = new URL(message.link!).pathname.split("/").at(-1)!;
+    const details = await invitee.context.request.get(`/api/v1/invitations/${token}?language=en`);
+    expect(await details.json()).toMatchObject({ notice: { version: 1, dataProtectionContact: { name: "Privacy desk" } }, minor: false });
+    const page = await invitee.context.newPage();
+    await page.goto(`/invitation/${token}`);
+    await expect(page.getByText("Privacy desk", { exact: true })).toBeVisible();
+    await page.getByText("Read the Church’s privacy notice", { exact: true }).click();
+    await expect(page.getByText(/By accepting, you consent/)).toBeVisible();
+    await page
+        .getByRole("button", { name: /Accept/ })
+        .first()
+        .click();
+    await expect(page).toHaveURL(new RegExp(`/${church.slug}$`));
+    const me = await (await invitee.context.request.get("/api/v1/me")).json();
+    const joined = await (await api.get(`/api/v1/churches/${church.id}/persons/${me.personId}`)).json();
+    expect(joined.consent).toMatchObject({ state: "given", channel: "invitation", version: 1 });
+    expect((await api.get(`/api/v1/churches/${church.id}/persons/${person.id}`)).status()).toBe(404);
+    await invitee.context.close();
+    await administrator.context.close();
 });

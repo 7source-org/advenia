@@ -1,3 +1,4 @@
+import { privacyNoticeQuery } from "@/features/privacy/schemas";
 import { z } from "zod";
 import { acceptInvitationSchema, invitationAcceptanceSchema, invitationDetailsSchema } from "@/features/persons/schemas";
 import { ErrorResponseSchema, registry } from "@/lib/openapi";
@@ -31,9 +32,9 @@ registry.registerPath({
     description: `${DOCS}
 
 What the invitation page shows: the Church, who invited, the invitee as the Church registered them, whether their
-e-mail already has a login (which decides how accepting goes) and when the link expires.`,
+e-mail already has a login (which decides how accepting goes) and when the link expires. Includes the current Privacy notice (null before publication), Data protection contact and minor mark.`,
     security: [],
-    request: { params: tokenParam },
+    request: { params: tokenParam, query: privacyNoticeQuery },
     responses: { 200: json("The Invitation", invitationDetailsSchema), ...common },
 });
 
@@ -57,6 +58,8 @@ the Guest mark, Ministries) and "as Church administrator" is applied. \`person.c
 \`mergedFromPersonId\`, the replaced Person id, which is not found from then on. The caller's session stays: \`token\` is
 null. A login already linked to the Church is never merged: the Invitation is cancelled (\`409 CHURCH_LOGIN_EXISTS\`).
 
+Accepting records consent with channel invitation once a notice exists, except for minors and already-given consent. Send the notice version and language read in consent; a changed notice returns CONSENT_NOTICE_CHANGED.
+
 Refused while the Church is inactive (\`409 CHURCH_INACTIVE\`).`,
     security: [],
     request: { params: tokenParam, body: { content: { "application/json": { schema: AcceptInvitation } } } },
@@ -67,7 +70,7 @@ Refused while the Church is inactive (\`409 CHURCH_INACTIVE\`).`,
         403: error("SESSION_REQUIRED: called with an API key; INVITATION_SIGN_IN_REQUIRED: the e-mail has a login, not the caller's"),
         ...common,
         409: error(
-            "INVITATION_EXPIRED: past its expiry; CHURCH_INACTIVE: the Church is inactive; CHURCH_LOGIN_EXISTS: the login is already linked to the Church (the Invitation is cancelled)",
+            "CONSENT_NOTICE_CHANGED: read the current notice again; INVITATION_EXPIRED: past its expiry; CHURCH_INACTIVE: the Church is inactive; CHURCH_LOGIN_EXISTS: the login is already linked to the Church (the Invitation is cancelled)",
         ),
         429: error("Rate limit exceeded, or too many attempts on this link (10 per 15 minutes)"),
     },

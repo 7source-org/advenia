@@ -1,4 +1,4 @@
-import { consentSchema, guardianSchema } from "@/features/privacy/schemas";
+import { privacyNoticeSchema, consentAnswerSchema, consentSchema, guardianSchema } from "@/features/privacy/schemas";
 import type { useTranslations } from "next-intl";
 import { z } from "zod";
 import { type Locale, locales } from "@/i18n/config";
@@ -266,6 +266,8 @@ export type SendInvitationInput = z.input<typeof sendInvitationSchema>;
 export const invitationDetailsSchema = z
     .object({
         churchName: z.string(),
+        notice: privacyNoticeSchema.nullable(),
+        minor: z.boolean(),
         /** Who sent it last; null once that Person is gone */
         inviterName: z.string().nullable(),
         /** The invitee as the Church registered them */
@@ -283,6 +285,7 @@ export type InvitationDetails = z.infer<typeof invitationDetailsSchema>;
 export const acceptInvitationSchema = (t: ValidationT) =>
     z.object({
         password: newPassword(t).optional(),
+        consent: consentAnswerSchema.optional(),
     });
 
 export type AcceptInvitationInput = z.infer<ReturnType<typeof acceptInvitationSchema>>;

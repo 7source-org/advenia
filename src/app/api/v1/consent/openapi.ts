@@ -55,7 +55,12 @@ for (const action of ["give", "refuse"] as const)
         request: { params: z.object({ token: z.string() }), body: { content: { "application/json": { schema: consentAnswerSchema } } } },
         responses: {
             ...(action === "give"
-                ? { 200: json("Consent proof recorded; keep the returned manage token private", consentGivenSchema) }
+                ? {
+                      200: json(
+                          "Consent proof recorded; keep the returned manage token private. Null for an adult with a login: use My Churches.",
+                          consentGivenSchema,
+                      ),
+                  }
                 : { 204: { description: "Refused; Link deactivated" } }),
             ...errors,
         },
