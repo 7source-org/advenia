@@ -25,6 +25,7 @@ export const churchSchema = z.object({
     defaultLanguage: z.enum(locales),
     /** false = deactivated: hidden from its people, data intact */
     active: z.boolean(),
+    requireConsent: z.boolean(),
     /** Who answers its people about their data (null: not set yet; required to publish the Privacy notice) */
     dataProtectionContact: dataProtectionContactSchema.nullable(),
     createdAt: z.date(),
@@ -150,6 +151,7 @@ export const updateChurchSchema = (t: ValidationT) =>
             slug: slugSchema(t),
             /** false = deactivated (Instance administrator only): hidden from its people, data intact */
             active: z.boolean(),
+            requireConsent: z.boolean(),
             /** The Data protection contact, replaced whole (Church administrators); it can be changed, never cleared */
             dataProtectionContact: dataProtectionContactInputSchema(t),
         })

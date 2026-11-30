@@ -1,5 +1,6 @@
 import { useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
+import { ConsentBadge } from "./person-consent";
 import { INVITATION_TEXT, type PersonView } from "./person-view";
 
 /**
@@ -10,6 +11,7 @@ export function PersonBadges({ person }: { person: PersonView }) {
     const t = useTranslations("People");
     return (
         <span className="flex flex-wrap gap-1">
+            <ConsentBadge person={person} />
             {!person.active && <Badge variant="destructive">{t("badgeInactive")}</Badge>}
             {person.guest && <Badge variant="secondary">{t("badgeGuest")}</Badge>}
             {person.hasLogin && <Badge variant="outline">{t("badgeLogin")}</Badge>}

@@ -1,3 +1,4 @@
+import { consentSchema } from "@/features/privacy/schemas";
 import type { useTranslations } from "next-intl";
 import { z } from "zod";
 import { type Locale, locales } from "@/i18n/config";
@@ -64,6 +65,7 @@ export type PersonMinistry = z.infer<typeof personMinistrySchema>;
 
 /** A Person as one Church sees it: the effective identity plus its Link in that Church. */
 export const personSchema = z.object({
+    consent: consentSchema.optional(),
     /** The Person's id (`personId`): how every Church-scoped contract refers to people, with or without a login */
     id: z.string(),
     name: z.string(),

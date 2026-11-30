@@ -39,6 +39,7 @@ const churchSelect = {
     country: true,
     defaultLanguage: true,
     active: true,
+    requireConsent: true,
     dataProtectionContactName: true,
     dataProtectionContactEmail: true,
     dataProtectionContactPhone: true,
@@ -366,6 +367,17 @@ export async function updateChurch(actor: Actor, id: string, input: UpdateChurch
             const entry = { userId: actor.userId, entity: "church", entityId: id };
             // The settings are the Church's own business; its address is the Instance's, like its creation
             if (Object.keys(settings).length > 0) await audit({ ...entry, action: "church.update", churchId: id, metadata: settings }, tx);
+            if (settings.requireConsent !== undefined && settings.requireConsent !== context.church.requireConsent) {
+                await audit(
+                    {
+                        ...entry,
+                        action: "church.requireConsent.update",
+                        churchId: id,
+                        metadata: { requireConsent: settings.requireConsent },
+                    },
+                    tx,
+                );
+            }
             // Personal data: which fields changed, never their values (the entry outlives whoever the contact was)
             if (contactFields.length > 0) {
                 await audit(

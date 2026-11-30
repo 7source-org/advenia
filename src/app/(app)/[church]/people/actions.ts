@@ -14,7 +14,7 @@ import {
 } from "@/features/persons/schemas";
 import { cancelInvitation, getMyPerson, registerPerson, sendInvitation, updatePerson } from "@/features/persons/service";
 import { type RemovePersonInput, removePersonSchema } from "@/features/privacy/schemas";
-import { removePerson } from "@/features/privacy/service";
+import { removePerson, requestConsent } from "@/features/privacy/service";
 import { runAction } from "@/lib/action";
 import { requireActor } from "@/lib/auth";
 
@@ -94,5 +94,13 @@ export async function removePersonAction(churchId: string, personId: string, inp
         const context = await resolveChurchContext(await requireActor(), { id: churchId });
         await removePerson(context, personId, removePersonSchema(await getTranslations("Validation")).parse(input));
         revalidatePath(`/${context.church.slug}`, "layout");
+    });
+}
+
+export async function requestConsentAction(churchId: string, personId: string) {
+    return runAction(async () => {
+        const context = await resolveChurchContext(await requireActor(), { id: churchId });
+        await requestConsent(context, personId);
+        revalidatePath(`/${context.church.slug}/people`);
     });
 }

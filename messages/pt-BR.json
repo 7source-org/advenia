@@ -117,7 +117,12 @@
             "NOTICE_TEXT_REQUIRED": "Escreva o aviso no idioma padrão da igreja antes de publicar",
             "DATA_PROTECTION_CONTACT_REQUIRED": "Defina o contato de proteção de dados da igreja antes de publicar o primeiro aviso de privacidade",
             "PRIVACY_NOTICE_NOT_FOUND": "Esta igreja ainda não publicou o seu aviso de privacidade",
-            "PRIVACY_NOTICE_VERSION_NOT_FOUND": "Esta versão do aviso de privacidade não existe"
+            "PRIVACY_NOTICE_VERSION_NOT_FOUND": "Esta versão do aviso de privacidade não existe",
+            "CONSENT_LINK_NOT_FOUND": "Este link não é mais válido. Peça um novo à igreja.",
+            "CONSENT_LINK_EXPIRED": "Este link expirou. Peça um novo à igreja.",
+            "CONSENT_NOTICE_CHANGED": "O aviso de privacidade mudou. Leia novamente antes de responder.",
+            "PRIVACY_NOTICE_REQUIRED": "Publique o aviso de privacidade antes de pedir consentimento.",
+            "CONSENT_ALREADY_GIVEN": "Esta pessoa já concedeu consentimento."
         }
     },
     "SignIn": {
@@ -416,6 +421,21 @@
             "body": "Olá, {name}. Verifique este endereço para concluir a alteração do e-mail da sua conta no {app}.",
             "button": "Verificar e-mail",
             "note": "Este link expira em 1 hora. Se você não pediu, ignore este e-mail."
+        },
+        "privacyNotice": "Aviso de privacidade",
+        "consentRequest": {
+            "subject": "{church}: seu consentimento",
+            "heading": "Seu consentimento",
+            "body": "Olá, {name}. A {church} pede seu consentimento para guardar e usar seus dados. Leia o aviso de privacidade e escolha se deseja consentir.",
+            "button": "Ler e responder",
+            "note": "Este link vale por 30 dias. Um novo pedido substitui o anterior."
+        },
+        "consentConfirmation": {
+            "subject": "{church}: consentimento registrado",
+            "heading": "Consentimento registrado",
+            "body": "Olá, {name}. Seu consentimento para a {church} foi registrado. Guarde o link abaixo para gerenciar seu consentimento.",
+            "button": "Gerenciar consentimento",
+            "note": "Mantenha este link em sigilo."
         }
     },
     "ForgotPassword": {
@@ -1092,5 +1112,39 @@
         "linkAddress": "Endereço",
         "linkSave": "Salvar link",
         "linkRemove": "Tirar o link"
+    },
+    "Consent": {
+        "title": "Seu consentimento",
+        "forPerson": "{name}, a {church} pede seu consentimento.",
+        "give": "Consentir",
+        "refuse": "Recusar",
+        "refuseExplanation": "Recusar desativa seu vínculo com esta igreja. Seus dados ficam guardados até serem removidos.",
+        "refuseTitle": "Recusar consentimento?",
+        "given": "Seu consentimento foi registrado.",
+        "refused": "Sua recusa foi registrada. Seu vínculo com a igreja está inativo.",
+        "keepLink": "Guarde este link privado para gerenciar seu consentimento depois.",
+        "manage": "Gerenciar consentimento",
+        "invalid": "Este link não é mais válido. Peça um novo à igreja que o enviou.",
+        "expired": "Este link expirou. Peça um novo à igreja que o enviou.",
+        "request": "Pedir por e-mail",
+        "resend": "Reenviar",
+        "sent": "Pedido de consentimento enviado",
+        "states": {
+            "notRequested": "Não solicitado",
+            "pending": "Pendente",
+            "expired": "Expirado",
+            "given": "Concedido",
+            "refused": "Recusado",
+            "revoked": "Revogado"
+        },
+        "heading": "Consentimento",
+        "sentAt": "Enviado em {date}",
+        "expiresAt": "Expira em {date}",
+        "proof": "Registrado em {date} · versão {version} · {language} · {givenBy} · {channel}",
+        "person": "Pessoa",
+        "guardian": "Responsável",
+        "require": "Solicitar consentimento",
+        "requireDescription": "Peça consentimento automaticamente a novas pessoas depois de publicar o aviso de privacidade. Ativar não envia pedidos a quem já está cadastrado.",
+        "saved": "Configuração de consentimento salva"
     }
 }

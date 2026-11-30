@@ -373,7 +373,7 @@ async function leaderOf(personId: string): Promise<MinistryLeader | null> {
 /** The `ministry.leader-add` / `ministry.leader-remove` entry of a Ministry in its Church's audit log. */
 const auditLeadership = (
     tx: Prisma.TransactionClient,
-    entry: { action: "ministry.leader-add" | "ministry.leader-remove"; userId: string; churchId: string; ministryId: string },
+    entry: { action: "ministry.leader-add" | "ministry.leader-remove"; userId: string | null; churchId: string; ministryId: string },
     metadata: Prisma.InputJsonObject,
 ) =>
     audit(
@@ -527,7 +527,7 @@ export async function endLinkLeaderships(
     tx: Prisma.TransactionClient,
     link: { id: string; personId: string; churchId: string },
     /** Who deactivated the Link */
-    actorId: string,
+    actorId: string | null,
 ): Promise<string[]> {
     const marks = await tx.ministryLeader.findMany({
         where: { linkId: link.id, ...activeLeadership, ministry: notDeleted },

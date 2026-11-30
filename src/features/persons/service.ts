@@ -1,3 +1,10 @@
+import { consentOf, consentSelect } from "@/features/privacy/consent-state";
+import {
+    automaticallyRequestConsent,
+    privacyEmailFooter,
+    prepareConsentAfterEdit,
+    renewConsentAfterEdit,
+} from "@/features/privacy/service";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -311,6 +318,7 @@ function ministriesOf(link: Pick<LinkRow, "ministryPeople" | "ministryLeaders">)
 }
 
 const linkSelect = {
+    ...consentSelect,
     personId: true,
     churchId: true,
     active: true,
@@ -390,6 +398,7 @@ export const photoUrl = (churchId: string, { personId, photo, photoVersion }: Ef
     photoVersion ? `/api/v1/churches/${churchId}/persons/${personId}/photo?v=${photoVersion}` : photo;
 
 const toPerson = (link: LinkRow, identity: EffectiveIdentity, invitation: InvitationRow | undefined, visibility: Visibility): Person => ({
+    ...(visibility.details && { consent: consentOf(link) }),
     id: link.personId,
     name: identity.name,
     photo: photoUrl(link.churchId, identity),
@@ -634,6 +643,7 @@ export async function queueInvitationEmail(context: ChurchContext, personId: str
             church: church.name,
             inviter: inviter.get(actor.userId)?.name ?? "",
             url: `${env.NEXT_PUBLIC_APP_URL}/invitation/${token}`,
+            ...privacyEmailFooter(church),
         },
     });
 }
@@ -1234,6 +1244,7 @@ export async function registerPerson(context: ChurchContext, input: RegisterPers
     // Its file now lives under the photo's key
     if (photo) await discardUpload(photo.uploadId);
     if (sent) await queueInvitationEmail(context, personId, sent.token);
+    else await automaticallyRequestConsent(context, personId);
 
     const [data] = await readPersons(church.id, [personId], webhookVisibility);
     await emitEvent({ churchId: church.id, type: "person.created", data: data!, personId });
@@ -1297,7 +1308,7 @@ export async function updatePerson(
     const { church, actor } = context;
     const photo = input.photoUploadId ? await storePhoto(actor, input.photoUploadId) : null;
 
-    const { eventTypes, endedLeaderships, replacedPhotoKey } = await attachingPhoto(photo, () =>
+    const { eventTypes, endedLeaderships, replacedPhotoKey, consentRenewal } = await attachingPhoto(photo, () =>
         db.$transaction(async (tx) => {
             await lockChurch(tx, church.id);
             const current = await tx.link.findUnique({
@@ -1358,7 +1369,7 @@ export async function updatePerson(
             // A deactivation's dropped role is part of the deactivation, not an act of its own
             const roleChanged = nextActive && nextAdministrator !== current.churchAdministrator;
             if (fields.length === 0 && !activeChanged && !roleChanged) {
-                return { fields, eventTypes: [], endedLeaderships: [], replacedPhotoKey: null };
+                return { fields, eventTypes: [], endedLeaderships: [], replacedPhotoKey: null, consentRenewal: null };
             }
 
             if (person.email) await assertEmailFree(tx, context, person.email, personId);
@@ -1405,13 +1416,24 @@ export async function updatePerson(
                 activeChanged && !nextActive
                     ? await endLinkLeaderships(tx, { id: current.id, personId, churchId: church.id }, actor.userId)
                     : [];
-            return { fields, eventTypes, endedLeaderships, replacedPhotoKey: photoChanged ? current.person.photoKey : null };
+            const consentRenewal = await prepareConsentAfterEdit(tx, current.id, {
+                emailChanged: person.email !== undefined,
+                reactivated: activeChanged && nextActive,
+            });
+            return {
+                fields,
+                eventTypes,
+                endedLeaderships,
+                replacedPhotoKey: photoChanged ? current.person.photoKey : null,
+                consentRenewal,
+            };
         }),
     );
     // The new photo's file now lives under its key; the one it replaced (or cleared) goes
     if (photo) await discardUpload(photo.uploadId);
     if (replacedPhotoKey) await deleteQuietly(replacedPhotoKey);
 
+    if (consentRenewal) await renewConsentAfterEdit(context, personId, consentRenewal);
     if (eventTypes.length) {
         const [data] = await readPersons(church.id, [personId], webhookVisibility);
         for (const type of eventTypes) await emitEvent({ churchId: church.id, type, data: data!, personId });
@@ -1635,4 +1657,11 @@ export async function requestEmailChange(actor: Actor, input: EmailChangeInput, 
 export async function recordEmailChange(userId: string): Promise<void> {
     await audit({ action: "user.email-change", userId, entity: "user", entityId: userId });
     await announceOwnChange(userId);
+}
+
+/** Public Person payload for webhook events; private notes are never included. */
+export async function personForWebhook(churchId: string, personId: string): Promise<Person> {
+    const [person] = await readPersons(churchId, [personId], webhookVisibility);
+    if (!person) throw personNotFound();
+    return person;
 }

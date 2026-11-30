@@ -236,6 +236,16 @@ describe("registerPerson", () => {
             deactivatedAt: null,
             deactivationCause: null,
             invitation: null,
+            consent: {
+                state: "notRequested",
+                sentAt: null,
+                expiresAt: null,
+                date: null,
+                version: null,
+                language: null,
+                givenBy: null,
+                channel: null,
+            },
             notes: null,
             ministries: [],
             createdAt: expect.any(Date),
@@ -1572,6 +1582,8 @@ describe("Invitations", () => {
                     church: church.name,
                     inviter: "Ana Admin",
                     url: expect.stringMatching(/\/invitation\/[\w-]+$/),
+                    privacyUrl: expect.stringContaining(`/${church.slug}/privacy`),
+                    contact: null,
                 },
             },
             expect.objectContaining({ template: "church-invite", to: "grace@example.com", locale: "en" }),
@@ -1591,7 +1603,14 @@ describe("Invitations", () => {
             template: "church-invite",
             to: "davi@example.com",
             locale: "pt-BR",
-            props: { name: "Davi Lima", church: church.name, inviter: "Ana Admin", url: expect.any(String) },
+            props: {
+                name: "Davi Lima",
+                church: church.name,
+                inviter: "Ana Admin",
+                url: expect.any(String),
+                privacyUrl: expect.stringContaining(`/${church.slug}/privacy`),
+                contact: null,
+            },
         });
     });
 

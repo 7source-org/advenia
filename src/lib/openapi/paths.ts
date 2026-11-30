@@ -18,3 +18,5 @@ import "@/app/api/v1/audit-logs/openapi";
 import "@/app/api/v1/me/export/openapi";
 import "@/app/api/v1/me/sessions/openapi";
 import "@/app/api/v1/uploads/openapi";
+
+import "@/app/api/v1/consent/openapi";

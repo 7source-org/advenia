@@ -190,3 +190,30 @@ export const privacyNoticeQuery = z.object({ language: z.string().optional() });
 
 /** A version's number in a path (`…/versions/{number}`). */
 export const noticeVersionNumberSchema = z.coerce.number().int().min(1);
+
+// Consent proof contains no token or request nonce.
+export const CONSENT_STATES = ["notRequested", "pending", "expired", "given", "refused", "revoked"] as const;
+export const consentSchema = z
+    .object({
+        state: z.enum(CONSENT_STATES),
+        sentAt: z.date().nullable(),
+        expiresAt: z.date().nullable(),
+        date: z.date().nullable().optional(),
+        version: z.number().int().nullable().optional(),
+        language: z.enum(locales).nullable().optional(),
+        givenBy: z.enum(["person", "guardian"]).nullable().optional(),
+        channel: z.string().nullable().optional(),
+    })
+    .meta({ id: "Consent" });
+export type Consent = z.infer<typeof consentSchema>;
+export const consentPageSchema = z
+    .object({
+        person: z.object({ name: z.string() }),
+        notice: privacyNoticeSchema,
+        state: z.enum(CONSENT_STATES),
+    })
+    .meta({ id: "ConsentPage" });
+export type ConsentPage = z.infer<typeof consentPageSchema>;
+export const consentAnswerSchema = z.object({ language: z.enum(locales), version: z.number().int().positive() });
+export type ConsentAnswer = z.infer<typeof consentAnswerSchema>;
+export const consentGivenSchema = z.object({ manageToken: z.string() }).meta({ id: "ConsentGiven" });

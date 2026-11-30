@@ -11,6 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import type { PersonStandingInput } from "@/features/persons/schemas";
 import { cancelInvitationAction, removePersonAction, sendInvitationAction, setPersonStandingAction } from "./actions";
+import { PersonConsent } from "./person-consent";
 import { INVITATION_TEXT, type PersonView, peopleHref } from "./person-view";
 
 type StandingProps = { churchId: string; person: PersonView };
@@ -45,6 +46,7 @@ export function PrivacyTab(props: StandingProps) {
 
     return (
         <section className="flex max-w-prose flex-col items-start gap-3">
+            <PersonConsent {...props} />
             <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{t("standing")}</h3>
             {person.active ? (
                 <>

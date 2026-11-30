@@ -2,7 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
-import { type ChurchSettingsInput, type ChurchSlugInput, churchSettingsSchema, churchSlugSchema } from "@/features/churches/schemas";
+import {
+    type ChurchSettingsInput,
+    type ChurchSlugInput,
+    churchSettingsSchema,
+    churchSlugSchema,
+    updateChurchSchema,
+} from "@/features/churches/schemas";
 import { updateChurch } from "@/features/churches/service";
 import { type DataProtectionContactInput, dataProtectionContactInputSchema } from "@/features/privacy/schemas";
 import { runAction } from "@/lib/action";
@@ -40,5 +46,13 @@ export async function updateDataProtectionContactAction(churchId: string, input:
         // Shown on the Home's setup card and in the settings
         revalidatePath("/", "layout");
         return church;
+    });
+}
+
+export async function updateRequireConsentAction(churchId: string, requireConsent: boolean, version: string) {
+    return runAction(async () => {
+        const input = updateChurchSchema(await getTranslations("Validation")).parse({ requireConsent });
+        await updateChurch(await requireActor(), churchId, input, new Date(version));
+        revalidatePath("/", "layout");
     });
 }

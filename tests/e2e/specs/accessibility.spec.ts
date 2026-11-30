@@ -17,7 +17,15 @@ const summarize = (violations: Awaited<ReturnType<typeof scan>>["violations"]) =
     violations.map(({ id, impact, nodes }) => `${impact} ${id}: ${nodes.map((node) => node.html).join(" | ")}`);
 
 const signedInPages = ["/", "/churches", "/users", "/api-keys", "/audit-log", "/settings"];
-const signedOutPages = ["/sign-in", "/sign-up", "/forgot-password", "/reset-password?token=invalid", "/two-factor", "/invitation/invalid"];
+const signedOutPages = [
+    "/sign-in",
+    "/sign-up",
+    "/forgot-password",
+    "/reset-password?token=invalid",
+    "/two-factor",
+    "/invitation/invalid",
+    "/consent/invalid",
+];
 
 for (const colorScheme of ["light", "dark"] as const) {
     test.describe(`${colorScheme} theme`, () => {

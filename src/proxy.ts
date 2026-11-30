@@ -6,7 +6,16 @@ import { REQUEST_ID_HEADER, REQUEST_PATH_HEADER } from "@/lib/request-id";
 import { contentSecurityPolicy } from "@/lib/security/csp";
 
 // Pages reachable without signing in. APIs are not handled here: each route validates the session (apiHandler).
-const PUBLIC_PAGES = ["/sign-in", "/sign-up", "/forgot-password", "/reset-password", "/two-factor", "/invitation"];
+const PUBLIC_PAGES = [
+    "/sign-in",
+    "/sign-up",
+    "/forgot-password",
+    "/reset-password",
+    "/two-factor",
+    "/invitation",
+    "/consent",
+    "/consent-management",
+];
 const API_DOCS_PATHS = ["/api/docs", "/api-docs"];
 /** A Church's public Privacy notice (`/<slug>/privacy`): anyone reads it, signed in or not. */
 const PUBLIC_CHURCH_PAGE = /^\/[^/]+\/privacy\/?$/;

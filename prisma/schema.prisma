@@ -82,6 +82,8 @@ model Church {
   defaultLanguage String
   /// false = deactivated by the Instance administrator: hidden from its people, data intact
   active          Boolean           @default(true)
+  /// Automatically request consent on registration; turning it on sends nothing
+  requireConsent  Boolean           @default(true)
   /// The Data protection contact (GLOSSARY.md): who answers the Church's people about their data, a person or a
   /// role. All three null until set; name and e-mail are set together, and are required to publish the Privacy
   /// notice's version 1
@@ -227,6 +229,18 @@ model Link {
   deactivatedAt       DateTime?
   /// Why: administrator | consentRefused | consentRevoked (DEACTIVATION_CAUSES); null while active
   deactivationCause   String?
+  /// Stored states: notRequested | pending | given | refused | revoked; expiry is derived
+  consentState        String           @default("notRequested")
+  consentDate         DateTime?
+  consentVersion      Int?
+  consentLanguage     String?
+  consentGivenBy      String?
+  consentChannel      String?
+  consentRecipient    String?
+  consentSentAt       DateTime?
+  consentExpiresAt    DateTime?
+  consentNonce        String?
+  consentManageNonce  String?
   churchAdministrator Boolean          @default(false)
   /// Free text (elder, deaconess, treasurer...) that grants nothing; max 100
   churchOffice        String?

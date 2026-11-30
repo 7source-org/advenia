@@ -177,6 +177,41 @@ async function seedDemoPrivacy(church: { id: string; slug: string; name: string;
             dataProtectionContactPhone: "+5511987650010",
         },
     });
+    for (const state of ["notRequested", "pending", "expired", "given", "refused"] as const) {
+        const personId = `sample-consent-${church.id}-${state}`;
+        await db.person.upsert({
+            where: { id: personId },
+            create: { id: personId, name: `Consent ${state}`, email: `${state}.${church.slug}@example.com` },
+            update: {},
+            select: { id: true },
+        });
+        const sentAt = new Date(Date.now() - (state === "expired" ? 31 : 1) * 86400000);
+        await db.link.upsert({
+            where: { personId_churchId: { personId, churchId: church.id } },
+            create: {
+                personId,
+                churchId: church.id,
+                consentState: state === "expired" ? "pending" : state,
+                ...(["pending", "expired"].includes(state) && {
+                    consentNonce: randomBytes(24).toString("hex"),
+                    consentRecipient: `${state}.${church.slug}@example.com`,
+                    consentSentAt: sentAt,
+                    consentExpiresAt: new Date(sentAt.getTime() + 30 * 86400000),
+                }),
+                ...(state === "given" && {
+                    consentDate: new Date(),
+                    consentVersion: 1,
+                    consentLanguage: church.defaultLanguage,
+                    consentGivenBy: "person",
+                    consentChannel: "email",
+                    consentManageNonce: randomBytes(24).toString("hex"),
+                }),
+                ...(state === "refused" && { active: false, deactivatedAt: new Date(), deactivationCause: "consentRefused" }),
+            },
+            update: {},
+            select: { id: true },
+        });
+    }
     if (isLocale(church.defaultLanguage) && !(await db.privacyNoticeVersion.count({ where: { churchId: church.id } }))) {
         const readyText = readyTextFor({ ...church, defaultLanguage: church.defaultLanguage }, DEFAULT_RETENTION_MONTHS);
         const texts = { [readyText.locale]: sanitizeNoticeHtml(readyText.html) };

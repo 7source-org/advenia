@@ -16,14 +16,29 @@ export const INVITATION_TEXT = {
 export type InvitationView = Omit<NonNullable<Person["invitation"]>, "sentAt" | "expiresAt"> & { sentAt: string; expiresAt: string };
 
 /** A Person as client components receive it (dates as ISO strings). */
-export type PersonView = Omit<Person, "createdAt" | "updatedAt" | "invitation"> & {
+export type ConsentView = Omit<NonNullable<Person["consent"]>, "sentAt" | "expiresAt" | "date"> & {
+    sentAt: string | null;
+    expiresAt: string | null;
+    date?: string | null;
+};
+
+export type PersonView = Omit<Person, "createdAt" | "updatedAt" | "invitation" | "consent"> & {
     createdAt: string;
     updatedAt: string;
     invitation?: InvitationView | null;
+    consent?: ConsentView;
 };
 
-export const toPersonView = ({ invitation, ...person }: Person): PersonView => ({
+export const toPersonView = ({ invitation, consent, ...person }: Person): PersonView => ({
     ...person,
+    ...(consent && {
+        consent: {
+            ...consent,
+            sentAt: consent.sentAt?.toISOString() ?? null,
+            expiresAt: consent.expiresAt?.toISOString() ?? null,
+            date: consent.date?.toISOString() ?? null,
+        },
+    }),
     // Omitted, as in the contract, for a reader who may not read it
     ...(invitation !== undefined && {
         invitation: invitation && {

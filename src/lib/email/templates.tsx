@@ -1,3 +1,4 @@
+import type { DataProtectionContact } from "@/features/privacy/schemas";
 import { createTranslator } from "next-intl";
 import type { ReactElement } from "react";
 import { ActionEmail } from "@/emails/action-email";
@@ -5,7 +6,11 @@ import type { Locale } from "@/i18n/config";
 import { env } from "@/lib/env";
 
 /** Props of each template. Add a template here + its texts in the "Emails" namespace of every locale. */
+type PrivacyEmail = { name: string; church: string; url: string; privacyUrl: string; contact: DataProtectionContact | null };
+
 export type EmailTemplates = {
+    "consent-request": PrivacyEmail;
+    "consent-confirmation": PrivacyEmail;
     "reset-password": { name: string; url: string };
     "verify-email": { name: string; url: string };
     /** To the old address: confirm the change before anything reaches the new one */
@@ -14,7 +19,14 @@ export type EmailTemplates = {
     "change-email-verify": { name: string; url: string };
     invite: { name: string; url: string; inviter: string };
     /** A Church's Invitation to a login: the same whether or not the address already has one */
-    "church-invite": { name: string; church: string; inviter: string; url: string };
+    "church-invite": {
+        name: string;
+        church: string;
+        inviter: string;
+        url: string;
+        privacyUrl?: string;
+        contact?: DataProtectionContact | null;
+    };
 };
 
 export type EmailTemplate = keyof EmailTemplates;
@@ -33,6 +45,27 @@ export async function buildEmail<T extends EmailTemplate>(template: T, locale: L
     const footer = t("footer", { app });
 
     switch (template) {
+        case "consent-request":
+        case "consent-confirmation": {
+            const { name, church, url, privacyUrl, contact } = props as PrivacyEmail;
+            const key = template === "consent-request" ? "consentRequest" : "consentConfirmation";
+            return {
+                subject: t(`${key}.subject`, { church }),
+                element: (
+                    <ActionEmail
+                        lang={locale}
+                        preview={t(`${key}.heading`)}
+                        heading={t(`${key}.heading`)}
+                        paragraphs={[t(`${key}.body`, { name, church })]}
+                        buttonLabel={t(`${key}.button`)}
+                        url={url}
+                        note={t(`${key}.note`)}
+                        footer={footer}
+                        privacyFooter={{ label: t("privacyNotice"), url: privacyUrl, contact }}
+                    />
+                ),
+            };
+        }
         case "reset-password": {
             const { name, url } = props as EmailTemplates["reset-password"];
             return {
@@ -124,7 +157,7 @@ export async function buildEmail<T extends EmailTemplate>(template: T, locale: L
             };
         }
         case "church-invite": {
-            const { name, church, inviter, url } = props as EmailTemplates["church-invite"];
+            const { name, church, inviter, url, privacyUrl, contact } = props as EmailTemplates["church-invite"];
             return {
                 subject: t("churchInvite.subject", { church, app }),
                 element: (
@@ -137,6 +170,7 @@ export async function buildEmail<T extends EmailTemplate>(template: T, locale: L
                         url={url}
                         note={t("churchInvite.note")}
                         footer={t("churchInvite.footer", { church, app })}
+                        privacyFooter={privacyUrl ? { label: t("privacyNotice"), url: privacyUrl, contact: contact ?? null } : undefined}
                     />
                 ),
             };

@@ -1,5 +1,11 @@
 "use client";
 
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
+import { updateRequireConsentAction } from "./actions";
 import { useTranslations } from "next-intl";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { DataProtectionContact } from "@/features/privacy/schemas";
@@ -10,10 +16,11 @@ type ContactCardProps = Omit<ContactFormProps, "initial" | "idPrefix" | "onSaved
     contact: DataProtectionContact | null;
     /** false: shown read-only (an Instance administrator who isn't one of the Church's administrators) */
     canEdit: boolean;
+    requireConsent: boolean;
 };
 
 /** The Church settings' Privacy section: the Data protection contact. */
-export function ChurchPrivacySettings({ contact, canEdit, ...props }: ContactCardProps) {
+export function ChurchPrivacySettings({ contact, canEdit, requireConsent, ...props }: ContactCardProps) {
     const t = useTranslations("Privacy");
 
     return (
@@ -23,6 +30,7 @@ export function ChurchPrivacySettings({ contact, canEdit, ...props }: ContactCar
                 <CardDescription>{t("settingsDescription")}</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
+                <RequireConsentSetting churchId={props.churchId} version={props.version} initial={requireConsent} canEdit={canEdit} />
                 <div className="flex flex-col gap-1">
                     <p className="font-medium">{t("contactTitle")}</p>
                     <p className="text-muted-foreground text-sm">{t("contactDescription")}</p>
@@ -54,5 +62,49 @@ function ContactSummary({ contact, country }: { contact: DataProtectionContact |
                 </div>
             ))}
         </dl>
+    );
+}
+
+function RequireConsentSetting({
+    churchId,
+    version,
+    initial,
+    canEdit,
+}: {
+    churchId: string;
+    version: string;
+    initial: boolean;
+    canEdit: boolean;
+}) {
+    const t = useTranslations("Consent");
+    const router = useRouter();
+    const [value, setValue] = useState(initial);
+    const [pending, start] = useTransition();
+    return (
+        <div className="flex flex-col gap-2 border-b pb-4">
+            <div className="flex items-center gap-2">
+                <Checkbox
+                    id="require-consent"
+                    aria-labelledby="require-consent-label"
+                    checked={value}
+                    disabled={!canEdit || pending}
+                    onCheckedChange={(checked) =>
+                        start(async () => {
+                            const result = await updateRequireConsentAction(churchId, checked === true, version);
+                            if (!result.ok) toast.error(result.error);
+                            else {
+                                setValue(checked === true);
+                                toast.success(t("saved"));
+                                router.refresh();
+                            }
+                        })
+                    }
+                />
+                <Label id="require-consent-label" htmlFor="require-consent">
+                    {t("require")}
+                </Label>
+            </div>
+            <p className="text-sm text-muted-foreground">{t("requireDescription")}</p>
+        </div>
     );
 }

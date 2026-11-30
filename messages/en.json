@@ -117,7 +117,12 @@
             "NOTICE_TEXT_REQUIRED": "Write the notice in the church's default language before publishing",
             "DATA_PROTECTION_CONTACT_REQUIRED": "Set the church's data protection contact before publishing the first privacy notice",
             "PRIVACY_NOTICE_NOT_FOUND": "This church hasn't published its privacy notice yet",
-            "PRIVACY_NOTICE_VERSION_NOT_FOUND": "This version of the privacy notice doesn't exist"
+            "PRIVACY_NOTICE_VERSION_NOT_FOUND": "This version of the privacy notice doesn't exist",
+            "CONSENT_LINK_NOT_FOUND": "This consent link is no longer valid. Ask the church for a new one.",
+            "CONSENT_LINK_EXPIRED": "This consent link has expired. Ask the church for a new one.",
+            "CONSENT_NOTICE_CHANGED": "The privacy notice changed. Read it again before answering.",
+            "PRIVACY_NOTICE_REQUIRED": "Publish the privacy notice before requesting consent.",
+            "CONSENT_ALREADY_GIVEN": "This person has already given consent."
         }
     },
     "SignIn": {
@@ -416,6 +421,21 @@
             "body": "Hi {name}, verify this address to finish changing the e-mail of your {app} account.",
             "button": "Verify e-mail",
             "note": "This link expires in 1 hour. If you didn't ask for it, ignore this e-mail."
+        },
+        "privacyNotice": "Privacy notice",
+        "consentRequest": {
+            "subject": "{church}: your consent",
+            "heading": "Your consent",
+            "body": "Hello {name}, {church} asks for your consent to keep and use your data. Read the privacy notice and choose whether to consent.",
+            "button": "Read and answer",
+            "note": "This link lasts 30 days. A new request replaces it."
+        },
+        "consentConfirmation": {
+            "subject": "{church}: consent recorded",
+            "heading": "Consent recorded",
+            "body": "Hello {name}, your consent for {church} has been recorded. Keep the link below to manage your consent.",
+            "button": "Manage consent",
+            "note": "Keep this link private."
         }
     },
     "ForgotPassword": {
@@ -1092,5 +1112,39 @@
         "linkAddress": "Address",
         "linkSave": "Save link",
         "linkRemove": "Remove link"
+    },
+    "Consent": {
+        "title": "Your consent",
+        "forPerson": "{church} asks for your consent, {name}.",
+        "give": "Consent",
+        "refuse": "Refuse",
+        "refuseExplanation": "Refusing deactivates your link to this church. Your data stays until it is removed.",
+        "refuseTitle": "Refuse consent?",
+        "given": "Your consent was recorded.",
+        "refused": "Your refusal was recorded. Your link to the church is now inactive.",
+        "keepLink": "Keep this private link to manage your consent later.",
+        "manage": "Manage consent",
+        "invalid": "This link is no longer valid. Ask the church that sent it for a new one.",
+        "expired": "This link has expired. Ask the church that sent it for a new one.",
+        "request": "Request by e-mail",
+        "resend": "Resend",
+        "sent": "Consent request sent",
+        "states": {
+            "notRequested": "Not requested",
+            "pending": "Pending",
+            "expired": "Expired",
+            "given": "Given",
+            "refused": "Refused",
+            "revoked": "Revoked"
+        },
+        "heading": "Consent",
+        "sentAt": "Sent on {date}",
+        "expiresAt": "Expires on {date}",
+        "proof": "Recorded on {date} · version {version} · {language} · {givenBy} · {channel}",
+        "person": "Person",
+        "guardian": "Guardian",
+        "require": "Require consent",
+        "requireDescription": "Ask new people for consent automatically after the privacy notice is published. Turning this on sends no requests to existing people.",
+        "saved": "Consent setting saved"
     }
 }
