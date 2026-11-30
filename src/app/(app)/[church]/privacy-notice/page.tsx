@@ -70,13 +70,7 @@ export default async function PrivacyNoticePage({ params, searchParams }: Privac
                 </CardHeader>
                 {notice && (
                     <CardContent>
-                        <PrivacyNoticeView
-                            html={notice.html}
-                            version={notice.version}
-                            publishedAt={notice.publishedAt}
-                            contact={notice.dataProtectionContact}
-                            country={church.country}
-                        />
+                        <PrivacyNoticeView notice={notice} country={church.country} />
                     </CardContent>
                 )}
             </Card>

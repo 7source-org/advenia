@@ -194,7 +194,8 @@ async function seedDemoPrivacy(church: { id: string; slug: string; name: string;
                 readyTextVersion: readyText.version,
                 retentionMonths: DEFAULT_RETENTION_MONTHS,
             },
-            update: {},
+            // The draft stays as the published text, even if someone opened it before the seed ran
+            update: { texts, readyTextId: readyText.id, readyTextVersion: readyText.version, retentionMonths: DEFAULT_RETENTION_MONTHS },
         });
         await db.privacyNoticeVersion.create({
             data: {

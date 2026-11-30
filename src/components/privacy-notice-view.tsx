@@ -1,21 +1,19 @@
 import { useFormatter, useTranslations } from "next-intl";
-import type { DataProtectionContact } from "@/features/privacy/schemas";
+import type { PrivacyNotice } from "@/features/privacy/schemas";
 import { formatPhone } from "@/lib/phone";
 import { cn } from "@/lib/utils";
 
 type PrivacyNoticeViewProps = {
-    /** The version's sanitised HTML (the service's allowlist: never markup from anywhere else) */
-    html: string;
-    version: number;
-    publishedAt: Date;
-    contact: DataProtectionContact | null;
+    /** The current version, its sanitised HTML (the service's allowlist: never markup from anywhere else) and contact */
+    notice: Pick<PrivacyNotice, "html" | "version" | "publishedAt" | "dataProtectionContact">;
     /** The Church's country: a national phone reads as one of it */
     country?: string;
     className?: string;
 };
 
 /** A published Privacy notice: its text, its version and date, and the Data protection contact beside it. */
-export function PrivacyNoticeView({ html, version, publishedAt, contact, country, className }: PrivacyNoticeViewProps) {
+export function PrivacyNoticeView({ notice, country, className }: PrivacyNoticeViewProps) {
+    const { html, version, publishedAt, dataProtectionContact: contact } = notice;
     const t = useTranslations("PrivacyNotice");
     const format = useFormatter();
     return (

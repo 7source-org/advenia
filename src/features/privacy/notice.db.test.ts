@@ -223,6 +223,12 @@ describe("publishing the Privacy notice", () => {
         await expect(db.privacyNoticeVersion.deleteMany({ where: { churchId: context.church.id } })).rejects.toThrow();
     });
 
+    it("keeps no summary on version 1: there is nothing before it to have changed", async () => {
+        const { context } = await readyChurch();
+        expect((await publishNotice(context, { summary: "First" })).summary).toBeNull();
+        expect((await publishNotice(context, { summary: "Second" })).summary).toBe("Second");
+    });
+
     it("needs a text in the Church's default language", async () => {
         const { context } = await readyChurch({ defaultLanguage: "pt-BR" });
         await saveNoticeDraft(context, { texts: { "pt-BR": "", en: "<p>Only English</p>" } });

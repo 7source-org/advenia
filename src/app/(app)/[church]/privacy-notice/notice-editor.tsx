@@ -52,6 +52,8 @@ export function NoticeEditor({
     const [saved, setSaved] = useState<NoticeTexts>(initialTexts);
     const [version, setVersion] = useState(initialVersion);
     const [publishing, setPublishing] = useState(false);
+    // The number the dialog was opened for: the page refreshes to the next one while it fades out
+    const [publishingVersion, setPublishingVersion] = useState(nextVersion);
     const [summary, setSummary] = useState("");
     const [pending, startTransition] = useTransition();
     // The default language first, then the translations
@@ -145,17 +147,22 @@ export function NoticeEditor({
                 <Button variant="outline" onClick={onSave} disabled={pending || changed.length === 0}>
                     {t("saveDraft")}
                 </Button>
-                <Button onClick={() => setPublishing(true)} disabled={pending || blockedByContact || !texts[defaultLanguage]}>
+                <Button
+                    onClick={() => {
+                        setPublishingVersion(nextVersion);
+                        setPublishing(true);
+                    }}
+                    disabled={pending || blockedByContact || !texts[defaultLanguage]}>
                     {t("publish", { version: nextVersion })}
                 </Button>
             </CardFooter>
             <Dialog open={publishing} onOpenChange={(open) => !pending && setPublishing(open)}>
                 <DialogContent className="sm:max-w-lg">
                     <DialogHeader>
-                        <DialogTitle>{t("publishTitle", { version: nextVersion })}</DialogTitle>
+                        <DialogTitle>{t("publishTitle", { version: publishingVersion })}</DialogTitle>
                         <DialogDescription>{t("publishDescription")}</DialogDescription>
                     </DialogHeader>
-                    {nextVersion === 1 ? (
+                    {publishingVersion === 1 ? (
                         <p className="text-sm font-medium">{t("answersForText")}</p>
                     ) : (
                         <Field>
@@ -175,7 +182,7 @@ export function NoticeEditor({
                             {tCommon("cancel")}
                         </Button>
                         <Button onClick={onPublish} disabled={pending}>
-                            {pending ? t("publishing") : t("publish", { version: nextVersion })}
+                            {pending ? t("publishing") : t("publish", { version: publishingVersion })}
                         </Button>
                     </DialogFooter>
                 </DialogContent>

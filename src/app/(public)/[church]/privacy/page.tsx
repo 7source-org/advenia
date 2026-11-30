@@ -37,12 +37,7 @@ export default async function PublicPrivacyPage({ params }: PublicPrivacyPagePro
             </CardHeader>
             {notice && (
                 <CardContent>
-                    <PrivacyNoticeView
-                        html={notice.html}
-                        version={notice.version}
-                        publishedAt={notice.publishedAt}
-                        contact={notice.dataProtectionContact}
-                    />
+                    <PrivacyNoticeView notice={notice} />
                 </CardContent>
             )}
         </Card>

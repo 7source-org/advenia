@@ -91,11 +91,15 @@ export const NOTICE_SUMMARY_MAX_LENGTH = 300;
 export const DEFAULT_RETENTION_MONTHS = 24;
 
 /** The notice's text per language, as sanitised HTML: the Church's default language and optional translations. */
-export const noticeTextsSchema = z.object(
-    Object.fromEntries(locales.map((locale) => [locale, z.string().optional()])) as {
-        [L in (typeof locales)[number]]: z.ZodOptional<z.ZodString>;
-    },
-);
+/** An object with one optional text per shipped language, each checked by `text`. */
+const perLocale = (text: z.ZodString) =>
+    z.object(
+        Object.fromEntries(locales.map((locale) => [locale, text.optional()])) as {
+            [L in (typeof locales)[number]]: z.ZodOptional<z.ZodString>;
+        },
+    );
+
+export const noticeTextsSchema = perLocale(z.string());
 
 export type NoticeTexts = z.infer<typeof noticeTextsSchema>;
 
@@ -124,22 +128,12 @@ export type PrivacyNoticeDraft = z.infer<typeof privacyNoticeDraftSchema>;
  */
 export const saveNoticeDraftSchema = (t: ValidationT) =>
     z.object({
-        texts: z.object(
-            Object.fromEntries(
-                locales.map((locale) => [
-                    locale,
-                    z
-                        .string()
-                        .max(NOTICE_HTML_MAX_LENGTH, t("maxLength", { max: NOTICE_HTML_MAX_LENGTH }))
-                        .optional(),
-                ]),
-            ) as { [L in (typeof locales)[number]]: z.ZodOptional<z.ZodString> },
-        ),
+        texts: perLocale(z.string().max(NOTICE_HTML_MAX_LENGTH, t("maxLength", { max: NOTICE_HTML_MAX_LENGTH }))),
     });
 
 export type SaveNoticeDraftInput = z.infer<ReturnType<typeof saveNoticeDraftSchema>>;
 
-/** Publishing the draft as the next version: a "what changed" summary, optional. */
+/** Publishing the draft as the next version: a "what changed" summary, optional (ignored for version 1). */
 export const publishNoticeSchema = (t: ValidationT) =>
     z.object({
         summary: z

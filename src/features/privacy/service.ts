@@ -339,6 +339,8 @@ async function toVersions(rows: readonly VersionRow[]): Promise<PrivacyNoticeVer
 
 const churchNotFound = () => ApiError.notFound("Church not found", "CHURCH_NOT_FOUND");
 
+const toVersion = async (row: VersionRow): Promise<PrivacyNoticeVersion> => (await toVersions([row]))[0]!;
+
 const versionNotFound = () => ApiError.notFound("The Privacy notice has no such version", "PRIVACY_NOTICE_VERSION_NOT_FOUND");
 
 /**
@@ -381,7 +383,8 @@ export async function publishNotice(context: ChurchContext, input: PublishNotice
                 churchId: church.id,
                 number,
                 publishedById: actor.userId,
-                summary: input.summary?.trim() || null,
+                // "What changed" means nothing for the first version
+                summary: number === 1 ? null : input.summary?.trim() || null,
                 texts,
                 fromReadyText,
                 retentionMonths: fromReadyText ? draft.retentionMonths : null,
@@ -401,12 +404,12 @@ export async function publishNotice(context: ChurchContext, input: PublishNotice
         );
         return created;
     });
-    const [version] = await toVersions([row]);
-    return version!;
+    return toVersion(row);
 }
 
 /** Whether the Church has published its Privacy notice (version 1 or later): its privacy setup card goes away then. */
 export async function noticePublished(context: ChurchContext): Promise<boolean> {
+    authorize(context, "church:view");
     return (await db.privacyNoticeVersion.count({ where: { churchId: context.church.id }, take: 1 })) > 0;
 }
 
@@ -429,8 +432,7 @@ export async function getNoticeVersion(context: ChurchContext, number: number): 
         select: versionSelect,
     });
     if (!row) throw versionNotFound();
-    const [version] = await toVersions([row]);
-    return version!;
+    return toVersion(row);
 }
 
 /** What a Church's public privacy page shows: the Church and its current notice (null: no version 1 yet). */

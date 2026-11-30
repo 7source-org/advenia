@@ -193,6 +193,7 @@ test.describe("Privacy notice (UI)", () => {
         await expect(dialog.getByText("Your church answers for this text.")).toBeVisible();
         await dialog.getByRole("button", { name: "Publish version 1" }).click();
         await expect(page.getByText("Version 1 published")).toBeVisible();
+        await expect(dialog).toBeHidden();
         await expect(page.getByRole("button", { name: "Publish version 2" })).toBeVisible();
         await expect(page.getByRole("button", { name: "Read version 1" })).toBeVisible();
 
