@@ -69,7 +69,7 @@ test.describe("Church lifecycle API", () => {
         expect(deactivated.status()).toBe(200);
         expect(await deactivated.json()).toMatchObject({ active: false });
         expect((await own.get(`/api/v1/churches/${church.id}`)).status()).toBe(404);
-        expect(await (await own.get("/api/v1/me/churches")).json()).toMatchObject({ data: [], pagination: { total: 0 } });
+        expect(await (await own.get("/api/v1/me/church-contexts")).json()).toMatchObject({ data: [], pagination: { total: 0 } });
         expect(await (await request.get(`/api/v1/churches?search=${church.slug}`)).json()).toMatchObject({
             data: [{ id: church.id, active: false }],
         });

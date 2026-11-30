@@ -316,14 +316,12 @@ test.describe("account deletion", () => {
         expect((await api.post(`${base}/ministries/${music.id}/people`, { data: { personId } })).status()).toBe(201);
 
         const exported = await (await member.context.request.get("/api/v1/me/export")).json();
-        expect(exported.links).toEqual([
-            expect.objectContaining({
-                churchId: church.id,
-                churchOffice: "Deacon",
-                guest: true,
-                guestFrom: "Kisumu",
-                servedMinistries: [{ id: music.id, name: "Music" }],
-            }),
+        expect(exported.links).toMatchObject([
+            {
+                church: { id: church.id },
+                link: { churchOffice: "Deacon", guest: true, guestFrom: "Kisumu" },
+                ministries: [{ id: music.id, name: "Music", serving: true }],
+            },
         ]);
 
         expect((await member.context.request.delete("/api/v1/me", { data: { confirmEmail: member.user.email } })).status()).toBe(204);
@@ -337,4 +335,71 @@ test.describe("account deletion", () => {
         expect(deliveries.data.map(({ eventType }: { eventType: string }) => eventType)).toEqual(["person.removed"]);
         await Promise.all([receiver.close(), administrator.context.close(), member.context.close()]);
     });
+});
+
+test("My Churches keeps inactive Links visible, exports each block and lets the person revoke and leave", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const member = await newUserContext(browser, baseURL!);
+    const personId = await linkToChurch(administrator.context.request, church, member);
+    const api = administrator.context.request;
+    await api.patch(`/api/v1/churches/${church.id}`, {
+        data: { dataProtectionContact: { name: "Privacy desk", email: "privacy@example.com" } },
+    });
+    await api.post(`/api/v1/churches/${church.id}/privacy-notice/publish`, { data: {} });
+    await api.patch(`/api/v1/churches/${church.id}/persons/${personId}`, { data: { notes: "My Church notes" } });
+    const other = await churchRunByNewLogin(request, browser, baseURL!);
+    const otherId = await linkToChurch(other.administrator.context.request, other.church, member);
+    await other.administrator.context.request.patch(`/api/v1/churches/${other.church.id}/persons/${otherId}`, { data: { active: false } });
+    const own = member.context.request;
+    const list = await own.get("/api/v1/me/churches");
+    expect(list.status()).toBe(200);
+    expect((await list.json()).pagination.total).toBe(2);
+    const detail = await own.get(`/api/v1/me/churches/${church.id}`);
+    expect(detail.headers()["cache-control"]).toBe("no-store");
+    expect(await detail.json()).toMatchObject({
+        data: { notes: "My Church notes" },
+        actions: { answerConsent: true, revokeConsent: false, leave: true },
+    });
+    const exported = await own.get("/api/v1/me/export");
+    expect(exported.status()).toBe(200);
+    expect((await exported.json()).links).toHaveLength(2);
+    const page = await member.context.newPage();
+    await page.goto("/settings");
+    await page.getByRole("link", { name: "My Churches", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "My Churches", exact: true })).toBeVisible();
+    await expect(page.getByRole("cell", { name: "Inactive", exact: true })).toBeVisible();
+    await page.getByRole("link", { name: church.name, exact: true }).click();
+    await expect(page.getByText("My Church notes", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Consent", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Revoke consent", exact: true })).toBeVisible();
+    await page.goto("/settings/export");
+    await expect(page.getByRole("heading", { name: other.church.name, exact: true })).toBeVisible();
+    await expect(page.getByText("My Church notes", { exact: true })).toBeVisible();
+    await page.goto(`/settings/churches/${church.id}`);
+    await page.getByRole("button", { name: "Revoke consent", exact: true }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Confirm", exact: true }).click();
+    await expect(
+        page.getByText("Your consent was revoked. Your Link is inactive and your data stays until removal.", { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Revoke consent", exact: true })).toHaveCount(0);
+    expect((await (await own.get(`/api/v1/me/churches/${church.id}`)).json()).data.consent.state).toBe("revoked");
+    await page.getByRole("button", { name: "Leave this Church", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("button", { name: "Leave this Church", exact: true })).toBeDisabled();
+    await dialog.getByRole("textbox").fill(church.name);
+    await dialog.getByRole("button", { name: "Leave this Church", exact: true }).click();
+    await expect(page).toHaveURL(/\/settings\/churches$/);
+    expect((await own.get(`/api/v1/me/churches/${church.id}`)).status()).toBe(404);
+    await other.administrator.context.request.patch(`/api/v1/churches/${other.church.id}/persons/${otherId}`, {
+        data: { guardian: { name: "Guardian", email: "guardian@example.com" } },
+    });
+    await page.goto(`/settings/churches/${other.church.id}`);
+    await expect(page.getByText("Consent is with your Guardian. You can read your data here.", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Leave this Church", exact: true })).toHaveCount(0);
+    await Promise.all([administrator.context.close(), other.administrator.context.close(), member.context.close()]);
 });

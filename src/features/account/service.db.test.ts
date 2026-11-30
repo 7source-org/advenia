@@ -1,3 +1,4 @@
+import { leaveChurch } from "@/features/privacy/service";
 import { describe, expect, it } from "vitest";
 import { resolveChurchContext } from "@/features/churches/service";
 import { updatePerson } from "@/features/persons/service";
@@ -22,31 +23,13 @@ describe("exportAccountData", () => {
 
         const data = await exportAccountData(actor);
 
-        expect(data.links).toEqual([
+        expect(data.links).toMatchObject([
             {
-                churchId: central.id,
-                churchName: "IASD Central",
-                churchAdministrator: true,
-                active: true,
-                linkedAt: expect.any(Date),
-                churchOffice: null,
-                guest: false,
-                guestFrom: null,
-                ledMinistries: [],
-                servedMinistries: [],
+                church: { id: central.id, name: "IASD Central" },
+                link: { churchAdministrator: true, active: true },
+                consent: { state: "notRequested" },
             },
-            {
-                churchId: norte.id,
-                churchName: "IASD Norte",
-                churchAdministrator: false,
-                active: false,
-                linkedAt: expect.any(Date),
-                churchOffice: null,
-                guest: false,
-                guestFrom: null,
-                ledMinistries: [],
-                servedMinistries: [],
-            },
+            { church: { id: norte.id, name: "IASD Norte" }, link: { churchAdministrator: false, active: false } },
         ]);
     });
 
@@ -70,10 +53,8 @@ describe("exportAccountData", () => {
         const [exported] = (await exportAccountData(actor)).links;
 
         expect(exported).toMatchObject({
-            churchOffice: "Deacon",
-            guest: true,
-            guestFrom: "IASD Norte",
-            servedMinistries: [{ id: sound!.id, name: "Sound" }],
+            link: { churchOffice: "Deacon", guest: true, guestFrom: "IASD Norte" },
+            ministries: [{ id: sound!.id, name: "Sound", serving: true }],
         });
     });
 
@@ -204,4 +185,24 @@ describe("deleteAccount", () => {
         expect(await db.user.count({ where: { id: login.id } })).toBe(1);
         expect(await db.link.count({ where: { personId: login.personId } })).toBe(5);
     });
+});
+
+it("account export resolves an actor separately in each Church after their removal from only one", async () => {
+    const central = await createChurchRow({ name: "Central" });
+    const norte = await createChurchRow({ name: "Norte" });
+    const own = await regularLogin();
+    const author = await regularLogin({ name: "Church actor" });
+    const keeper = await regularLogin();
+    await linkLogin(keeper.login, central, { churchAdministrator: true });
+    for (const church of [central, norte]) {
+        await linkLogin(own.login, church);
+        await linkLogin(author.login, church, { churchAdministrator: true });
+        await updatePerson(await resolveChurchContext(author.actor, { id: church.id }), own.login.personId, { notes: "Personal notes" });
+    }
+    await leaveChurch(author.actor, central.id, { confirmation: central.name });
+    const exported = await exportAccountData(own.actor);
+    const first = exported.links.find((block) => block.church.id === central.id)!;
+    const second = exported.links.find((block) => block.church.id === norte.id)!;
+    expect(first.history.find((entry) => entry.action === "person.update")?.actor).toEqual({ kind: "removed", name: null });
+    expect(second.history.find((entry) => entry.action === "person.update")?.actor).toEqual({ kind: "person", name: "Church actor" });
 });

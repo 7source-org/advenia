@@ -82,7 +82,7 @@ test("an API key acts with its owner's standing, Church by Church", async ({ req
     const read = await asKey(readKey);
 
     // It sees the owner's Churches only
-    const mine = await (await write.get("/api/v1/me/churches")).json();
+    const mine = await (await write.get("/api/v1/me/church-contexts")).json();
     expect(mine.data.map((church: { id: string }) => church.id).sort()).toEqual([runs.id, linked.id].sort());
 
     // Where the owner is Church administrator, a write key runs the Church

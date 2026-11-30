@@ -16,7 +16,7 @@ async function scan(page: Page) {
 const summarize = (violations: Awaited<ReturnType<typeof scan>>["violations"]) =>
     violations.map(({ id, impact, nodes }) => `${impact} ${id}: ${nodes.map((node) => node.html).join(" | ")}`);
 
-const signedInPages = ["/", "/churches", "/users", "/api-keys", "/audit-log", "/settings"];
+const signedInPages = ["/", "/churches", "/users", "/api-keys", "/audit-log", "/settings", "/settings/churches", "/settings/export"];
 const signedOutPages = [
     "/sign-in",
     "/sign-up",
@@ -87,6 +87,7 @@ for (const colorScheme of ["light", "dark"] as const) {
                 `/${church.slug}/ministries/${ministry.id}`,
                 `/${church.slug}/people`,
                 `/${church.slug}/people/${me.personId}/export`,
+                `/settings/churches/${church.id}`,
                 // The Person dialog open over the list
                 `/${church.slug}/people?person=${me.personId}&tab=data`,
                 `/${church.slug}/people?person=${me.personId}&tab=privacy`,

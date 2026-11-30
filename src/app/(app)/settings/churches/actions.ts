@@ -1,7 +1,8 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { consentAnswerSchema, type ConsentAnswer } from "@/features/privacy/schemas";
-import { giveOwnConsent, refuseOwnConsent } from "@/features/privacy/service";
+import { getTranslations } from "next-intl/server";
+import { removePersonSchema, consentAnswerSchema, type ConsentAnswer } from "@/features/privacy/schemas";
+import { giveOwnConsent, refuseOwnConsent, revokeOwnConsent, leaveChurch } from "@/features/privacy/service";
 import { requireActor } from "@/lib/auth";
 import { runAction } from "@/lib/action";
 export async function answerOwnConsentAction(churchId: string, input: ConsentAnswer, give: boolean) {
@@ -10,6 +11,19 @@ export async function answerOwnConsentAction(churchId: string, input: ConsentAns
         const answer = consentAnswerSchema.parse(input);
         if (give) await giveOwnConsent(actor, churchId, answer);
         else await refuseOwnConsent(actor, churchId, answer);
+        revalidatePath("/", "layout");
+    });
+}
+
+export async function revokeOwnConsentAction(churchId: string) {
+    return runAction(async () => {
+        await revokeOwnConsent(await requireActor(), churchId);
+        revalidatePath("/", "layout");
+    });
+}
+export async function leaveChurchAction(churchId: string, input: { confirmation: string }) {
+    return runAction(async () => {
+        await leaveChurch(await requireActor(), churchId, removePersonSchema(await getTranslations("Validation")).parse(input));
         revalidatePath("/", "layout");
     });
 }

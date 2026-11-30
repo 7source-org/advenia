@@ -126,7 +126,8 @@
             "CONSENT_ALREADY_GIVEN": "This person has already given consent.",
             "GUARDIAN_CONTACT_REQUIRED": "The Guardian needs a phone or an e-mail.",
             "GUARDIAN_CONFIRMATION_REQUIRED": "Confirm you are this minor’s Guardian.",
-            "GUARDIAN_HOLDS_CONSENT": "Your Guardian holds consent for this Church."
+            "GUARDIAN_HOLDS_CONSENT": "Your Guardian holds consent for this Church.",
+            "CONSENT_NOT_GIVEN": "Consent is not given in this Church."
         }
     },
     "SignIn": {
@@ -379,7 +380,9 @@
         "emailChangeSent": "If the address can be used, we sent a link to {email} to confirm the change.",
         "emailTakenInChurch": "Another person of {church} uses this e-mail. Talk to its administrator.",
         "emailChangeTakenLater": "Your e-mail wasn't changed: another person of one of your Churches now uses that address. Talk to its administrator.",
-        "emailChangeLinkInvalid": "Your e-mail wasn't changed: the link is invalid or has expired. Ask for a new one."
+        "emailChangeLinkInvalid": "Your e-mail wasn't changed: the link is invalid or has expired. Ask for a new one.",
+        "myChurches": "My Churches",
+        "printExport": "Print my data"
     },
     "Emails": {
         "footer": "You received this e-mail because of your account at {app}.",
@@ -1264,5 +1267,20 @@
         "removed": "Your data was removed from this Church. This link is no longer valid.",
         "invalid": "This link is no longer valid. Ask the Church for help.",
         "expired": "This link is no longer valid. Ask the Church for help."
+    },
+    "MyChurches": {
+        "title": "My Churches",
+        "description": "Every Church holding your data, including inactive Links.",
+        "church": "Church",
+        "status": "Status",
+        "active": "Active",
+        "inactive": "Inactive",
+        "consent": "Consent",
+        "empty": "You have no Church Links.",
+        "guardian": "Consent is with your Guardian. You can read your data here.",
+        "leave": "Leave this Church",
+        "typeName": "Type {church} exactly as shown.",
+        "left": "You left this Church. Its data about you was removed.",
+        "revoked": "Your consent was revoked. Your Link is inactive and your data stays until removal."
     }
 }

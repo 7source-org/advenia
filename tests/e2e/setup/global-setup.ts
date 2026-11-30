@@ -20,7 +20,7 @@ export default async function globalSetup(config: FullConfig) {
     }
 
     // The tests land the admin on the seeded Church (SEED_CHURCH_*)
-    const churches = (await (await api.get("/api/v1/me/churches?pageSize=100")).json()) as {
+    const churches = (await (await api.get("/api/v1/me/church-contexts?pageSize=100")).json()) as {
         data: { slug: string; defaultLanguage: string }[];
     };
     const church = churches.data.find(({ slug }) => slug === CHURCH.slug);

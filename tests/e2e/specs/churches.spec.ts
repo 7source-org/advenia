@@ -73,7 +73,7 @@ test.describe("Church list (UI)", () => {
         const page = await context.newPage();
 
         await page.goto("/settings");
-        await expect(page.getByRole("link", { name: "Churches" })).toHaveCount(0);
+        await expect(page.getByRole("link", { name: "Churches", exact: true })).toHaveCount(0);
         const response = await page.goto("/churches");
         expect(response?.status()).toBe(404);
         await context.close();
@@ -125,7 +125,7 @@ test.describe("Church switcher and last-used Church", () => {
         const other = await elsewhere.newPage();
         await other.goto("/");
         await expect(other).toHaveURL(`/${second.slug}`);
-        const own = await (await elsewhere.request.get("/api/v1/me/churches")).json();
+        const own = await (await elsewhere.request.get("/api/v1/me/church-contexts")).json();
         expect(own.data.find((church: { slug: string }) => church.slug === second.slug).lastUsedAt).toEqual(expect.any(String));
 
         // Two tabs stay on two Churches (nothing is kept in the session)
@@ -217,7 +217,7 @@ test.describe("Churches API", () => {
         const anonymous = await playwright.request.newContext({ baseURL, ...signedOut });
         expect((await anonymous.get("/api/v1/churches")).status()).toBe(401);
         expect((await anonymous.post("/api/v1/churches", { data: kenyaChurch(unique()) })).status()).toBe(401);
-        expect((await anonymous.get("/api/v1/me/churches")).status()).toBe(401);
+        expect((await anonymous.get("/api/v1/me/church-contexts")).status()).toBe(401);
         await anonymous.dispose();
     });
 
@@ -233,7 +233,7 @@ test.describe("Churches API", () => {
         expect(created.status()).toBe(201);
         const church = await created.json();
 
-        expect(await (await api.get("/api/v1/me/churches")).json()).toMatchObject({
+        expect(await (await api.get("/api/v1/me/church-contexts")).json()).toMatchObject({
             data: [{ id: church.id, churchAdministrator: true }],
         });
         const people = await (await api.get(`/api/v1/churches/${church.id}/persons`)).json();
@@ -250,11 +250,11 @@ test.describe("Churches API", () => {
         await request.post("/api/v1/churches", { data: kenyaChurch(unique()) });
 
         const memberApi: APIRequestContext = memberContext.request;
-        expect(await (await memberApi.get("/api/v1/me/churches")).json()).toMatchObject({ data: [], pagination: { total: 0 } });
+        expect(await (await memberApi.get("/api/v1/me/church-contexts")).json()).toMatchObject({ data: [], pagination: { total: 0 } });
         expect((await memberApi.get(`/api/v1/churches/${church.id}`)).status()).toBe(404);
         await acceptInvitationFrom(church, login);
 
-        expect(await (await memberApi.get("/api/v1/me/churches")).json()).toMatchObject({
+        expect(await (await memberApi.get("/api/v1/me/church-contexts")).json()).toMatchObject({
             data: [{ id: church.id, slug: church.slug, churchAdministrator: true }],
             pagination: { total: 1 },
         });
@@ -270,7 +270,7 @@ test.describe("Churches API", () => {
         const strangerApi: APIRequestContext = strangerContext.request;
         expect((await strangerApi.post("/api/v1/churches", { data: kenyaChurch(unique()) })).status()).toBe(403);
         expect(await (await strangerApi.get("/api/v1/churches")).json()).toMatchObject({ data: [], pagination: { total: 0 } });
-        expect(await (await strangerApi.get("/api/v1/me/churches")).json()).toMatchObject({ data: [], pagination: { total: 0 } });
+        expect(await (await strangerApi.get("/api/v1/me/church-contexts")).json()).toMatchObject({ data: [], pagination: { total: 0 } });
         const hidden = await strangerApi.get(`/api/v1/churches/${church.id}`);
         expect(hidden.status()).toBe(404);
         expect((await hidden.json()).error.code).toBe("CHURCH_NOT_FOUND");

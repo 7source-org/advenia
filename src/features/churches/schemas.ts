@@ -42,7 +42,7 @@ export const churchListItemSchema = churchSchema.extend({
 
 export type ChurchListItem = z.infer<typeof churchListItemSchema>;
 
-/** One of the caller's own Churches (`GET /api/v1/me/churches`). */
+/** One of the caller's own Churches (`GET /api/v1/me/church-contexts`). */
 export const myChurchSchema = churchSchema.extend({
     /** Whether the caller is one of its Church administrators */
     churchAdministrator: z.boolean(),

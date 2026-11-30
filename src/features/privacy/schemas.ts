@@ -299,3 +299,22 @@ export const consentManagementSchema = z
     })
     .meta({ id: "ConsentManagement" });
 export type ConsentManagement = z.infer<typeof consentManagementSchema>;
+
+export const myChurchSchema = z
+    .object({
+        church: z.object({ id: z.string(), name: z.string(), slug: z.string() }),
+        active: z.boolean(),
+        minor: z.boolean(),
+        consent: consentSchema,
+    })
+    .meta({ id: "MyChurch" });
+export type MyChurch = z.infer<typeof myChurchSchema>;
+export const myChurchDetailsSchema = z
+    .object({
+        data: churchDataBlockSchema,
+        actions: z.object({ answerConsent: z.boolean(), revokeConsent: z.boolean(), leave: z.boolean() }),
+        notice: privacyNoticeSchema.nullable(),
+        consentedNotice: privacyNoticeSchema.nullable(),
+    })
+    .meta({ id: "MyChurchDetails" });
+export type MyChurchDetails = z.infer<typeof myChurchDetailsSchema>;

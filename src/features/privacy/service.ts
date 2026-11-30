@@ -1,4 +1,4 @@
-import { personPrivacyHistory } from "@/features/audit/service";
+import { personPrivacyHistories } from "@/features/audit/service";
 import { enqueue, enqueueMany, transactionJobOptions } from "@/lib/jobs";
 import type { JobPayloads } from "@/lib/jobs/definitions";
 import { can } from "@/lib/auth/permissions";
@@ -15,7 +15,7 @@ import { type ChurchContext, resolveChurchContext } from "@/features/churches/se
 import type { EffectiveIdentity, PersonRemoved } from "@/features/persons/schemas";
 import {
     getPerson,
-    personForPrivacy,
+    personAcrossChurchesForPrivacy,
     effectiveIdentities,
     personsForWebhook,
     effectiveIdentity,
@@ -1184,38 +1184,56 @@ export async function runConsentRecipientRequests(input: JobPayloads["privacy.co
 
 /** Internal builder shared by staff and self-service exports; entry points authorize their respective proof first. */
 async function buildChurchDataBlock(churchId: string, personId: string): Promise<ChurchDataBlock> {
-    const church = await db.church.findFirst({ where: { id: churchId, ...notDeleted }, select: { id: true, name: true, slug: true } });
-    if (!church) throw personNotFound();
-    const [person, history] = await Promise.all([personForPrivacy(churchId, personId), personPrivacyHistory(churchId, personId)]);
-    return churchDataBlockSchema.parse({
-        personId,
-        church,
-        identity: {
-            name: person.name,
-            email: person.email ?? null,
-            phone: person.phone ?? null,
-            birthDate: person.birthDate ?? null,
-            language: person.language ?? null,
-            photo: person.photo,
-        },
-        link: {
-            churchOffice: person.churchOffice,
-            guest: person.guest,
-            guestFrom: person.guestFrom,
-            active: person.active,
-            churchAdministrator: person.churchAdministrator,
-            minor: person.minor,
-            deactivatedAt: person.deactivatedAt,
-            deactivationCause: person.deactivationCause,
-            linkedAt: person.createdAt,
-            removalAt: null,
-        },
-        ministries: person.ministries,
-        consent: person.consent,
-        guardian: person.guardian,
-        invitation: person.invitation,
-        notes: person.notes,
-        history,
+    const [block] = await buildChurchDataBlocks([churchId], personId);
+    if (!block) throw personNotFound();
+    return block;
+}
+async function buildChurchDataBlocks(churchIds: readonly string[], personId: string): Promise<ChurchDataBlock[]> {
+    if (!churchIds.length) return [];
+    const [churches, persons, histories] = await Promise.all([
+        db.church.findMany({
+            where: { id: { in: [...churchIds] }, ...notDeleted },
+            select: { id: true, name: true, slug: true },
+            orderBy: [{ name: "asc" }, { id: "asc" }],
+        }),
+        personAcrossChurchesForPrivacy(churchIds, personId),
+        personPrivacyHistories(churchIds, personId),
+    ]);
+    return churches.flatMap((church) => {
+        const person = persons.get(church.id);
+        if (!person) return [];
+        return [
+            churchDataBlockSchema.parse({
+                personId,
+                church,
+                identity: {
+                    name: person.name,
+                    email: person.email ?? null,
+                    phone: person.phone ?? null,
+                    birthDate: person.birthDate ?? null,
+                    language: person.language ?? null,
+                    photo: person.photo,
+                },
+                link: {
+                    churchOffice: person.churchOffice,
+                    guest: person.guest,
+                    guestFrom: person.guestFrom,
+                    active: person.active,
+                    churchAdministrator: person.churchAdministrator,
+                    minor: person.minor,
+                    deactivatedAt: person.deactivatedAt,
+                    deactivationCause: person.deactivationCause,
+                    linkedAt: person.createdAt,
+                    removalAt: null,
+                },
+                ministries: person.ministries,
+                consent: person.consent,
+                guardian: person.guardian,
+                invitation: person.invitation,
+                notes: person.notes,
+                history: histories.get(church.id) ?? [],
+            }),
+        ];
     });
 }
 
@@ -1264,26 +1282,28 @@ export async function getConsentManagement(
     const preference = actor ? (await db.user.findUnique({ where: { id: actor.userId }, select: { locale: true } }))?.locale : null;
     const readerLanguage = language ?? (isLocale(preference) ? preference : (matchLocale(acceptLanguage) ?? undefined));
     const notice = await getPrivacyNotice(link.churchId, readerLanguage);
+    const consentedNotice = await consentedNoticeOf(link, notice);
+    if (!consentedNotice) throw invalidConsentLink();
+    return { person: { name: identity.name }, consent: consentOf(link), notice, consentedNotice };
+}
+
+async function consentedNoticeOf(link: ConsentLink, notice: PrivacyNotice): Promise<PrivacyNotice | null> {
+    if (!link.consentVersion) return null;
     const version = await db.privacyNoticeVersion.findUnique({
         where: { churchId_number: { churchId: link.churchId, number: link.consentVersion } },
         select: { number: true, publishedAt: true, texts: true },
     });
-    if (!version) throw invalidConsentLink();
+    if (!version) return null;
     const texts = noticeTextsSchema.parse(version.texts);
     const preferred = isLocale(link.consentLanguage) ? link.consentLanguage : notice.language;
     const originalLanguage = texts[preferred] ? preferred : notice.language;
     return {
-        person: { name: identity.name },
-        consent: consentOf(link),
-        notice,
-        consentedNotice: {
-            ...notice,
-            version: version.number,
-            publishedAt: version.publishedAt,
-            language: originalLanguage,
-            languages: locales.filter((locale) => Boolean(texts[locale])),
-            html: sanitizeNoticeHtml(texts[originalLanguage] ?? ""),
-        },
+        ...notice,
+        version: version.number,
+        publishedAt: version.publishedAt,
+        language: originalLanguage,
+        languages: locales.filter((locale) => Boolean(texts[locale])),
+        html: sanitizeNoticeHtml(texts[originalLanguage] ?? ""),
     };
 }
 
@@ -1301,38 +1321,42 @@ export async function revokeConsent(actor: Actor | null, token: string): Promise
     const result = await db.$transaction(async (tx) => {
         await lockChurch(tx, held.churchId);
         const link = await heldManagement(token, tx);
-        if (link.active && link.churchAdministrator) await assertAnotherAdministrator(tx, link.id, link.churchId);
-        const updated = await tx.link.update({
-            where: { id: link.id },
-            data: {
-                active: false,
-                churchAdministrator: false,
-                ...deactivatedBy("consentRevoked"),
-                consentState: "revoked",
-                consentDate: new Date(),
-                consentManageNonce: null,
-                consentNonce: null,
-                consentBatchId: null,
-            },
-            select: consentLinkSelect,
-        });
-        const ended = await endLinkLeaderships(tx, link, null);
-        await tx.invitation.deleteMany({ where: { churchId: link.churchId, personId: link.personId } });
-        await audit(
-            {
-                action: "consent.revoke",
-                userId: null,
-                entity: "person",
-                entityId: link.personId,
-                churchId: link.churchId,
-                metadata: { channel: link.consentChannel, version: link.consentVersion },
-            },
-            tx,
-        );
-        return { updated, ended };
+        return revokeLinkConsent(tx, link, null);
     });
     await announceConsentChange(result.updated, "person.deactivated");
     if (result.ended.length) await announceEndedLeaderships(result.updated.churchId, result.updated.personId, result.ended);
+}
+
+async function revokeLinkConsent(tx: Tx, link: ConsentLink, userId: string | null) {
+    if (link.active && link.churchAdministrator) await assertAnotherAdministrator(tx, link.id, link.churchId);
+    const updated = await tx.link.update({
+        where: { id: link.id },
+        data: {
+            active: false,
+            churchAdministrator: false,
+            ...deactivatedBy("consentRevoked"),
+            consentState: "revoked",
+            consentDate: new Date(),
+            consentManageNonce: null,
+            consentNonce: null,
+            consentBatchId: null,
+        },
+        select: consentLinkSelect,
+    });
+    const ended = await endLinkLeaderships(tx, link, userId);
+    await tx.invitation.deleteMany({ where: { churchId: link.churchId, personId: link.personId } });
+    await audit(
+        {
+            action: "consent.revoke",
+            userId,
+            entity: "person",
+            entityId: link.personId,
+            churchId: link.churchId,
+            metadata: { channel: userId ? "app" : link.consentChannel, version: link.consentVersion },
+        },
+        tx,
+    );
+    return { updated, ended };
 }
 
 export async function removeManagedData(actor: Actor | null, token: string, input: RemovePersonInput): Promise<void> {
@@ -1341,12 +1365,16 @@ export async function removeManagedData(actor: Actor | null, token: string, inpu
     const removals = await db.$transaction(async (tx) => {
         await lockChurch(tx, held.churchId);
         const link = await heldManagement(token, tx);
-        if (input.confirmation.trim() !== link.church.name.trim())
-            throw ApiError.badRequest("The name typed isn't the Church's: nothing was removed", "CONFIRMATION_MISMATCH");
-        if (link.active && link.churchAdministrator) await assertAnotherAdministrator(tx, link.id, link.churchId);
-        return removeLinks(tx, [{ churchId: link.churchId, personId: link.personId }], "left", null);
+        return removeConfirmedLink(tx, link, input, null);
     });
     await afterRemoval(removals);
+}
+
+async function removeConfirmedLink(tx: Tx, link: ConsentLink, input: RemovePersonInput, userId: string | null) {
+    if (input.confirmation.trim() !== link.church.name.trim())
+        throw ApiError.badRequest("The name typed isn't the Church's: nothing was removed", "CONFIRMATION_MISMATCH");
+    if (link.active && link.churchAdministrator) await assertAnotherAdministrator(tx, link.id, link.churchId);
+    return removeLinks(tx, [{ churchId: link.churchId, personId: link.personId }], "left", userId);
 }
 
 /** Invitation acceptance owns the Church lock; minor and already-given proof stay untouched. */
@@ -1415,13 +1443,18 @@ async function ownConsentLink(actor: Actor, churchId: string, tx: Tx = db) {
 function assertAdultConsent(link: ConsentLink) {
     if (link.guardianName) throw ApiError.forbidden("This Person's Guardian holds their consent", "GUARDIAN_HOLDS_CONSENT");
 }
+function needsOwnConsent(link: ConsentLink) {
+    return (
+        link.active && !link.guardianName && (["notRequested", "pending"].includes(link.consentState) || awaitingPersonAfterGuardian(link))
+    );
+}
 export async function getOwnConsentPrompt(context: ChurchContext): Promise<ConsentPage | null> {
     requireConsentSession(context.actor);
     const link = await db.link.findFirst({
         where: { churchId: context.church.id, church: notDeleted, person: { userId: context.actor.userId } },
         select: consentLinkSelect,
     });
-    if (!link || !link.active || link.guardianName || !["notRequested", "pending"].includes(link.consentState)) return null;
+    if (!link || !needsOwnConsent(link)) return null;
     const notice = (await getPrivacyPage({ id: link.churchId }, (await effectiveIdentity(link.personId))?.language ?? undefined)).notice;
     if (!notice) return null;
     const identity = await effectiveIdentity(link.personId);
@@ -1435,7 +1468,8 @@ async function answerOwnConsent(actor: Actor, churchId: string, input: ConsentAn
         const link = await ownConsentLink(actor, churchId, tx);
         assertAdultConsent(link);
         if (!link.active) throw ApiError.conflict("This Person is inactive", "PERSON_INACTIVE");
-        if (link.consentState === "given") throw ApiError.conflict("Consent is already given", "CONSENT_ALREADY_GIVEN");
+        if (link.consentState === "given" && !awaitingPersonAfterGuardian(link))
+            throw ApiError.conflict("Consent is already given", "CONSENT_ALREADY_GIVEN");
         const notice = (await getPrivacyPage({ id: churchId }, input.language)).notice;
         if (!notice) throw ApiError.conflict("Publish the Privacy notice first", "PRIVACY_NOTICE_REQUIRED");
         if (notice.version !== input.version || notice.language !== input.language)
@@ -1484,4 +1518,80 @@ export async function giveOwnConsent(actor: Actor, churchId: string, input: Cons
 }
 export async function refuseOwnConsent(actor: Actor, churchId: string, input: ConsentAnswer): Promise<void> {
     await answerOwnConsent(actor, churchId, input, false);
+}
+
+/** All of the person's Links, including inactive ones; no Church context or staff role is needed. */
+export async function listMyChurches(
+    actor: Actor,
+    query: import("@/lib/api/pagination").PaginationQuery,
+): Promise<Paginated<import("./schemas").MyChurch>> {
+    requireConsentSession(actor);
+    const where: Prisma.LinkWhereInput = { person: { userId: actor.userId }, church: notDeleted };
+    const [rows, total] = await Promise.all([
+        db.link.findMany({
+            where,
+            select: { church: { select: { id: true, name: true, slug: true } }, active: true, guardianName: true, ...consentSelect },
+            orderBy: [{ church: { name: "asc" } }, { id: "asc" }],
+            ...toPrismaPage(query),
+        }),
+        db.link.count({ where }),
+    ]);
+    return {
+        data: rows.map((row) => ({ church: row.church, active: row.active, minor: row.guardianName !== null, consent: consentOf(row) })),
+        pagination: { page: query.page, pageSize: query.pageSize, total },
+    };
+}
+
+export async function getMyChurch(actor: Actor, churchId: string): Promise<import("./schemas").MyChurchDetails> {
+    const link = await ownConsentLink(actor, churchId);
+    const identity = await effectiveIdentity(link.personId);
+    const data = await buildChurchDataBlock(churchId, link.personId);
+    const notice = (await getPrivacyPage({ id: churchId }, identity?.language ?? undefined)).notice;
+    return {
+        data,
+        notice,
+        consentedNotice: notice ? await consentedNoticeOf(link, notice) : null,
+        actions: {
+            answerConsent: notice !== null && needsOwnConsent(link),
+            revokeConsent: !link.guardianName && link.consentState === "given",
+            leave: !link.guardianName,
+        },
+    };
+}
+
+/** The account export reads all Church blocks in a bounded number of queries, rather than a query loop per Link. */
+export async function exportOwnChurchData(actor: Actor): Promise<ChurchDataBlock[]> {
+    requireConsentSession(actor);
+    await consumeRateLimit(`account-export:${actor.userId}`, { points: 5, duration: 60 });
+    const person = await db.person.findUnique({ where: { userId: actor.userId }, select: { id: true } });
+    if (!person) return [];
+    const links = await db.link.findMany({ where: { personId: person.id, church: notDeleted }, select: { churchId: true } });
+    return buildChurchDataBlocks(
+        links.map(({ churchId }) => churchId),
+        person.id,
+    );
+}
+
+export async function revokeOwnConsent(actor: Actor, churchId: string): Promise<void> {
+    requireConsentSession(actor);
+    const result = await db.$transaction(async (tx) => {
+        await lockChurch(tx, churchId);
+        const link = await ownConsentLink(actor, churchId, tx);
+        assertAdultConsent(link);
+        if (link.consentState !== "given") throw ApiError.conflict("Consent is not given", "CONSENT_NOT_GIVEN");
+        return revokeLinkConsent(tx, link, actor.userId);
+    });
+    await announceConsentChange(result.updated, "person.deactivated");
+    if (result.ended.length) await announceEndedLeaderships(churchId, result.updated.personId, result.ended);
+}
+
+export async function leaveChurch(actor: Actor, churchId: string, input: RemovePersonInput): Promise<void> {
+    requireConsentSession(actor);
+    const removals = await db.$transaction(async (tx) => {
+        await lockChurch(tx, churchId);
+        const link = await ownConsentLink(actor, churchId, tx);
+        assertAdultConsent(link);
+        return removeConfirmedLink(tx, link, input, actor.userId);
+    });
+    await afterRemoval(removals);
 }

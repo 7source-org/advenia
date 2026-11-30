@@ -126,7 +126,8 @@
             "CONSENT_ALREADY_GIVEN": "Esta persona ya otorgó su consentimiento.",
             "GUARDIAN_CONTACT_REQUIRED": "El responsable necesita teléfono o correo.",
             "GUARDIAN_CONFIRMATION_REQUIRED": "Confirma que eres responsable de este menor.",
-            "GUARDIAN_HOLDS_CONSENT": "Tu responsable decide sobre el consentimiento en esta iglesia."
+            "GUARDIAN_HOLDS_CONSENT": "Tu responsable decide sobre el consentimiento en esta iglesia.",
+            "CONSENT_NOT_GIVEN": "No hay consentimiento dado en esta iglesia."
         }
     },
     "SignIn": {
@@ -379,7 +380,9 @@
         "emailChangeSent": "Si la dirección se puede usar, enviamos un enlace a {email} para confirmar el cambio.",
         "emailTakenInChurch": "Otra persona de {church} usa este correo. Habla con su administrador.",
         "emailChangeTakenLater": "Tu correo no cambió: otra persona de una de tus iglesias ahora usa esa dirección. Habla con su administrador.",
-        "emailChangeLinkInvalid": "Tu correo no cambió: el enlace no es válido o expiró. Pide uno nuevo."
+        "emailChangeLinkInvalid": "Tu correo no cambió: el enlace no es válido o expiró. Pide uno nuevo.",
+        "myChurches": "Mis iglesias",
+        "printExport": "Imprimir mis datos"
     },
     "Emails": {
         "footer": "Recibiste este correo por tu cuenta en {app}.",
@@ -1264,5 +1267,20 @@
         "removed": "Tus datos se eliminaron de esta iglesia. Este enlace ya no es válido.",
         "invalid": "Este enlace ya no es válido. Pide ayuda a la iglesia.",
         "expired": "Este enlace ya no es válido. Pide ayuda a la iglesia."
+    },
+    "MyChurches": {
+        "title": "Mis iglesias",
+        "description": "Todas las iglesias que guardan tus datos, incluidos los vínculos inactivos.",
+        "church": "Iglesia",
+        "status": "Estado",
+        "active": "Activo",
+        "inactive": "Inactivo",
+        "consent": "Consentimiento",
+        "empty": "No tienes vínculos con iglesias.",
+        "guardian": "El consentimiento queda con tu responsable. Puedes leer tus datos aquí.",
+        "leave": "Salir de esta iglesia",
+        "typeName": "Escribe {church} exactamente como aparece.",
+        "left": "Saliste de esta iglesia. Sus datos sobre ti se eliminaron.",
+        "revoked": "Tu consentimiento fue revocado. Tu vínculo está inactivo y los datos quedan hasta su eliminación."
     }
 }

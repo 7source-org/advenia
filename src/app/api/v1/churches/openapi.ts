@@ -15,7 +15,7 @@ import { ErrorResponseSchema, authenticated, registry } from "@/lib/openapi";
 
 const Church = churchSchema.meta({ id: "Church" });
 const ChurchListItem = churchListItemSchema.meta({ id: "ChurchListItem" });
-const MyChurch = myChurchSchema.meta({ id: "MyChurch" });
+const MyChurch = myChurchSchema.meta({ id: "MyChurchContext" });
 // Documentation only: the English translator isn't needed to describe the shape
 const CreateChurch = createChurchSchema(((key: string) => key) as never).meta({ id: "CreateChurch" });
 const DeleteChurch = deleteChurchSchema(((key: string) => key) as never).meta({ id: "DeleteChurch" });
@@ -106,9 +106,9 @@ registry.registerPath({
 
 registry.registerPath({
     method: "get",
-    path: "/api/v1/me/churches",
+    path: "/api/v1/me/church-contexts",
     tags: ["Churches"],
-    summary: "The caller's own Churches",
+    summary: "The caller's active Church contexts",
     description:
         "Active Churches where the caller has an active Link, with whether they administer each and when they last opened it (`lastUsedAt`: the most recent is where they land after signing in). An Instance administrator gets only their own too.",
     security: authenticated,

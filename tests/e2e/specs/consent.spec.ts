@@ -366,7 +366,11 @@ test("A logged-in person reads and answers the Church Home prompt; API consent b
     await expect(page.getByRole("heading", { name: "Your consent", exact: true })).toHaveCount(0);
     const after = await (await api.get(`/api/v1/churches/${beforeChurch.church.id}/persons/${pendingId}`)).json();
     expect(after.consent).toMatchObject({ state: "given", channel: "app" });
-    expect((await refuser.context.request.post(`${ownUrl}/refuse`, { data: { version: 1, language: "en" } })).status()).toBe(204);
+    const refusalPage = await refuser.context.newPage();
+    await refusalPage.goto(`/${beforeChurch.church.slug}`);
+    await refusalPage.getByRole("button", { name: "Refuse", exact: true }).click();
+    await refusalPage.getByRole("alertdialog").getByRole("button", { name: "Refuse", exact: true }).click();
+    await expect(refusalPage).toHaveURL(/\/settings\/churches$/);
     expect(await (await api.get(`/api/v1/churches/${beforeChurch.church.id}/persons/${refuserId}`)).json()).toMatchObject({
         active: false,
         deactivationCause: "consentRefused",

@@ -204,3 +204,69 @@ test("Person export is Church-scoped, audited and restricted to Church administr
         anonymous.dispose(),
     ]);
 });
+
+test("My Churches API protects own data, all consent actions and leaving from other people and API keys", async ({
+    request,
+    browser,
+    baseURL,
+    playwright,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const member = await newUserContext(browser, baseURL!);
+    await linkToChurch(administrator.context.request, church, member);
+    const url = `/api/v1/me/churches/${church.id}`;
+    const outsider = await newUserContext(browser, baseURL!);
+    expect((await outsider.context.request.get(url)).status()).toBe(404);
+    expect((await outsider.context.request.post(`${url}/leave`, { data: { confirmation: church.name } })).status()).toBe(404);
+    const anonymous = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    expect((await anonymous.get("/api/v1/me/churches")).status()).toBe(401);
+    const page = await member.context.newPage();
+    await page.goto("/api-keys");
+    await page.getByRole("button", { name: "New API key" }).click();
+    await page.getByLabel("Name").fill("Privacy integration");
+    await page.getByRole("button", { name: "Create key" }).click();
+    const key = await page.getByLabel("Key", { exact: true }).inputValue();
+    const integration = await playwright.request.newContext({
+        baseURL,
+        storageState: { cookies: [], origins: [] },
+        extraHTTPHeaders: { "x-api-key": key },
+    });
+    for (const path of ["/api/v1/me/churches", url, "/api/v1/me/export"]) expect((await integration.get(path)).status()).toBe(403);
+    for (const action of ["consent/give", "consent/refuse", "consent/revoke", "leave"]) {
+        expect(
+            (
+                await integration.post(`${url}/${action}`, {
+                    data: action === "leave" ? { confirmation: church.name } : { language: "en", version: 1 },
+                })
+            ).status(),
+        ).toBe(403);
+    }
+    for (const path of ["/api/v1/consent-management/invalid", "/api/v1/consent-management/invalid/data"])
+        expect((await integration.get(path)).status()).toBe(403);
+    for (const action of ["revoke", "remove"])
+        expect(
+            (await integration.post(`/api/v1/consent-management/invalid/${action}`, { data: { confirmation: church.name } })).status(),
+        ).toBe(403);
+    const refuser = await newUserContext(browser, baseURL!);
+    await linkToChurch(administrator.context.request, church, refuser);
+    await administrator.context.request.patch(`/api/v1/churches/${church.id}`, {
+        data: { dataProtectionContact: { name: "Privacy desk", email: "privacy@example.com" } },
+    });
+    await administrator.context.request.post(`/api/v1/churches/${church.id}/privacy-notice/publish`, { data: {} });
+    expect((await member.context.request.post(`${url}/consent/give`, { data: { version: 1, language: "en" } })).status()).toBe(204);
+    expect((await member.context.request.post(`${url}/consent/revoke`)).status()).toBe(204);
+    expect((await (await member.context.request.get(url)).json()).data.consent.state).toBe("revoked");
+    expect((await refuser.context.request.post(`${url}/consent/refuse`, { data: { version: 1, language: "en" } })).status()).toBe(204);
+    await refuser.context.close();
+    expect((await member.context.request.post(`${url}/leave`, { data: {} })).status()).toBe(400);
+    expect((await member.context.request.post(`${url}/leave`, { data: { confirmation: "wrong" } })).status()).toBe(400);
+    expect((await member.context.request.post(`${url}/leave`, { data: { confirmation: church.name } })).status()).toBe(204);
+    expect((await member.context.request.get(url)).status()).toBe(404);
+    await Promise.all([
+        integration.dispose(),
+        anonymous.dispose(),
+        outsider.context.close(),
+        member.context.close(),
+        administrator.context.close(),
+    ]);
+});

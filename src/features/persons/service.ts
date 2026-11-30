@@ -1771,7 +1771,29 @@ export const personsForWebhook = (churchId: string, personIds: readonly string[]
 
 /** Internal privacy projection: callers authorize staff access or validate the subject's proof before using it. */
 export async function personForPrivacy(churchId: string, personId: string): Promise<Person> {
-    const [person] = await readPersons(churchId, [personId], { ...webhookVisibility, notes: true });
+    const person = (await personAcrossChurchesForPrivacy([churchId], personId)).get(churchId);
     if (!person) throw personNotFound();
     return person;
+}
+
+/** Internal batched projection of one subject's data; callers authorize every Church first. */
+export async function personAcrossChurchesForPrivacy(churchIds: readonly string[], personId: string): Promise<Map<string, Person>> {
+    if (!churchIds.length) return new Map();
+    const [links, identity, invitations] = await Promise.all([
+        db.link.findMany({ where: { personId, churchId: { in: [...churchIds] }, church: notDeleted }, select: linkSelect }),
+        effectiveIdentity(personId),
+        db.invitation.findMany({
+            where: { personId, churchId: { in: [...churchIds] }, church: notDeleted },
+            select: { ...invitationSelect, churchId: true },
+        }),
+    ]);
+    const invitationOf = new Map(invitations.map((row) => [row.churchId, row]));
+    return new Map(
+        identity
+            ? links.map((link) => [
+                  link.churchId,
+                  toPerson(link, identity, invitationOf.get(link.churchId), { ...webhookVisibility, notes: true }),
+              ])
+            : [],
+    );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { DownloadIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
@@ -48,6 +49,12 @@ export function AccountData({ email }: { email: string }) {
                     <CardDescription>{t("dataDescription")}</CardDescription>
                 </CardHeader>
                 <CardContent>
+                    <Link href="/settings/churches" className={buttonVariants({ variant: "outline" })}>
+                        {t("myChurches")}
+                    </Link>
+                    <Link href="/settings/export" className={buttonVariants({ variant: "outline" })}>
+                        {t("printExport")}
+                    </Link>
                     {/* Same endpoint integrations use (GET /api/v1/me/export): the session cookie authenticates it */}
                     <a href="/api/v1/me/export" download className={buttonVariants({ variant: "outline" })}>
                         <DownloadIcon /> {t("exportData")}

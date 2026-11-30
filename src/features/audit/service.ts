@@ -110,48 +110,72 @@ async function personsOf(churchId: string | null, personIds: string[]): Promise<
 
 /** Internal privacy reader; the caller must authorize access to the subject's Church data. */
 export async function personPrivacyHistory(churchId: string, personId: string): Promise<PersonPrivacyHistory[]> {
+    return (await personPrivacyHistories([churchId], personId)).get(churchId) ?? [];
+}
+
+/** Batched histories for an account export; actor names still obey each Church's removal boundary. */
+export async function personPrivacyHistories(churchIds: readonly string[], personId: string): Promise<Map<string, PersonPrivacyHistory[]>> {
+    if (!churchIds.length) return new Map();
     const [subject, merges] = await Promise.all([
         db.person.findUnique({ where: { id: personId }, select: { userId: true } }),
         db.auditLog.findMany({
-            where: { churchId, entity: "person", entityId: personId, action: "person.login-link" },
-            select: { metadata: true },
+            where: { churchId: { in: [...churchIds] }, entity: "person", entityId: personId, action: "person.login-link" },
+            select: { churchId: true, metadata: true },
         }),
     ]);
-    const mergedIds = merges.flatMap(({ metadata }) => {
-        const result = z.object({ mergedPersonId: z.string() }).safeParse(metadata);
-        return result.success ? [result.data.mergedPersonId] : [];
-    });
-    const ids = [personId, ...mergedIds];
+    const mergedIds = new Map<string, string[]>();
+    for (const row of merges) {
+        const result = z.object({ mergedPersonId: z.string() }).safeParse(row.metadata);
+        if (result.success && row.churchId)
+            mergedIds.set(row.churchId, [...(mergedIds.get(row.churchId) ?? []), result.data.mergedPersonId]);
+    }
     const rows = await db.auditLog.findMany({
         where: {
-            churchId,
             OR: [
-                { entity: "person", entityId: { in: ids } },
+                ...churchIds.map((churchId) => ({
+                    churchId,
+                    entity: "person",
+                    entityId: { in: [personId, ...(mergedIds.get(churchId) ?? [])] },
+                })),
                 {
+                    churchId: { in: [...churchIds] },
                     entity: "ministry",
                     action: { in: ["ministry.leader-add", "ministry.leader-remove"] },
                     metadata: { path: ["leaderId"], equals: personId },
                 },
             ],
         },
-        select: { id: true, action: true, userId: true, createdAt: true, metadata: true },
+        select: { id: true, churchId: true, action: true, userId: true, createdAt: true, metadata: true },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     });
-    const actors = await actorsOf(
-        churchId,
-        rows.flatMap(({ userId }) => (userId ? [userId] : [])),
-    );
-    return rows.map((row): PersonPrivacyHistory => {
+    const ids = [...new Set(rows.flatMap(({ userId }) => (userId ? [userId] : [])))];
+    const [identities, linked, logins] = await Promise.all([
+        loginIdentities(ids),
+        db.link.findMany({
+            where: { churchId: { in: [...churchIds] }, person: { userId: { in: ids } }, church: { deletedAt: null } },
+            select: { churchId: true, person: { select: { userId: true } } },
+        }),
+        db.user.findMany({ where: { id: { in: ids } }, select: { id: true, role: true } }),
+    ]);
+    const administrators = new Set(logins.filter(({ role }) => can({ role: toRole(role) }, "churches:manage")).map(({ id }) => id));
+    const kept = new Set(linked.map((row) => `${row.churchId}:${row.person.userId}`));
+    const result = new Map<string, PersonPrivacyHistory[]>(churchIds.map((id) => [id, []]));
+    for (const row of rows) {
+        if (!row.churchId) continue;
         const ownAct = row.userId
             ? row.userId === subject?.userId
             : ["consent.give", "consent.refuse", "consent.revoke"].includes(row.action);
-        const name = row.userId ? actors.get(row.userId)?.name : null;
-        const parsed = z.object({ fields: z.array(z.string()) }).safeParse(row.metadata);
-        return {
+        const name =
+            row.userId && (administrators.has(row.userId) || kept.has(`${row.churchId}:${row.userId}`))
+                ? identities.get(row.userId)?.name
+                : null;
+        const fields = z.object({ fields: z.array(z.string()) }).safeParse(row.metadata);
+        result.get(row.churchId)?.push({
             action: row.action,
             date: row.createdAt,
             actor: ownAct ? { kind: "you", name: null } : name ? { kind: "person", name } : { kind: "removed", name: null },
-            fields: parsed.success ? parsed.data.fields : [],
-        };
-    });
+            fields: fields.success ? fields.data.fields : [],
+        });
+    }
+    return result;
 }
