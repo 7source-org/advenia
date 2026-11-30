@@ -81,20 +81,27 @@ async function listEntries(churchId: string | null, query: ListAuditLogsQuery): 
  */
 async function actorsOf(churchId: string | null, userIds: string[]) {
     const identities = await loginIdentities(userIds);
-    let shown = (userId: string) => identities.has(userId);
-    if (churchId && identities.size > 0) {
-        const ids = [...identities.keys()];
-        const [linked, logins] = await Promise.all([
-            db.link.findMany({ where: { churchId, person: { userId: { in: ids } } }, select: { person: { select: { userId: true } } } }),
-            db.user.findMany({ where: { id: { in: ids } }, select: { id: true, role: true } }),
-        ]);
-        const kept = new Set([
-            ...linked.map(({ person }) => person.userId!),
-            ...logins.filter(({ role }) => can({ role: toRole(role) }, "churches:manage")).map(({ id }) => id),
-        ]);
-        shown = (userId) => kept.has(userId);
-    }
-    return new Map([...identities].filter(([id]) => shown(id)).map(([id, { name, email }]) => [id, { id, name, email } as const]));
+    const shown = churchId && identities.size > 0 ? await namedInChurches([churchId], [...identities.keys()]) : () => true;
+    return new Map(
+        [...identities].filter(([id]) => shown(churchId ?? "", id)).map(([id, { name, email }]) => [id, { id, name, email } as const]),
+    );
+}
+
+/**
+ * Whose name each Church's log shows among these logins: who is still one of its people (active or not) or an Instance
+ * administrator (who acts in any Church). Someone removed from a Church is a removed person there.
+ */
+async function namedInChurches(churchIds: readonly string[], userIds: string[]): Promise<(churchId: string, userId: string) => boolean> {
+    const [linked, logins] = await Promise.all([
+        db.link.findMany({
+            where: { churchId: { in: [...churchIds] }, person: { userId: { in: userIds } } },
+            select: { churchId: true, person: { select: { userId: true } } },
+        }),
+        db.user.findMany({ where: { id: { in: userIds } }, select: { id: true, role: true } }),
+    ]);
+    const administrators = new Set(logins.filter(({ role }) => can({ role: toRole(role) }, "churches:manage")).map(({ id }) => id));
+    const kept = new Set(linked.map((row) => `${row.churchId}:${row.person.userId}`));
+    return (churchId, userId) => administrators.has(userId) || kept.has(`${churchId}:${userId}`);
 }
 
 /** The names of the Persons entries are about: in a Church's log, only of who is still one of its people. */
@@ -149,26 +156,14 @@ export async function personPrivacyHistories(churchIds: readonly string[], perso
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     });
     const ids = [...new Set(rows.flatMap(({ userId }) => (userId ? [userId] : [])))];
-    const [identities, linked, logins] = await Promise.all([
-        loginIdentities(ids),
-        db.link.findMany({
-            where: { churchId: { in: [...churchIds] }, person: { userId: { in: ids } }, church: { deletedAt: null } },
-            select: { churchId: true, person: { select: { userId: true } } },
-        }),
-        db.user.findMany({ where: { id: { in: ids } }, select: { id: true, role: true } }),
-    ]);
-    const administrators = new Set(logins.filter(({ role }) => can({ role: toRole(role) }, "churches:manage")).map(({ id }) => id));
-    const kept = new Set(linked.map((row) => `${row.churchId}:${row.person.userId}`));
+    const [identities, named] = await Promise.all([loginIdentities(ids), namedInChurches(churchIds, ids)]);
     const result = new Map<string, PersonPrivacyHistory[]>(churchIds.map((id) => [id, []]));
     for (const row of rows) {
         if (!row.churchId) continue;
         const ownAct = row.userId
             ? row.userId === subject?.userId
             : ["consent.give", "consent.refuse", "consent.revoke"].includes(row.action);
-        const name =
-            row.userId && (administrators.has(row.userId) || kept.has(`${row.churchId}:${row.userId}`))
-                ? identities.get(row.userId)?.name
-                : null;
+        const name = row.userId && named(row.churchId, row.userId) ? identities.get(row.userId)?.name : null;
         const fields = z.object({ fields: z.array(z.string()) }).safeParse(row.metadata);
         result.get(row.churchId)?.push({
             action: row.action,

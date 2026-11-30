@@ -1,7 +1,7 @@
 import { ChurchLanguageSync } from "@/components/church-language-sync";
 import { AppShell } from "@/components/layout/app-shell";
-import { myChurchesQuery } from "@/features/churches/schemas";
-import { listMyChurches } from "@/features/churches/service";
+import { myChurchContextsQuery } from "@/features/churches/schemas";
+import { listMyChurchContexts } from "@/features/churches/service";
 import { isLocale } from "@/i18n/config";
 import { requireActor, requireSession } from "@/lib/auth";
 import { can, churchRolesOf, toRole } from "@/lib/auth/permissions";
@@ -13,7 +13,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     const shellUser = { name: user.name, email: user.email, image: user.image, role: toRole(user.role) };
     // The Church switcher and menu: the person's own Churches (active Link, active Church) with their roles in each, as
     // the Church context resolves them; the Instance administrator also reaches every other one, read-only
-    const churches = (await listMyChurches(actor, myChurchesQuery.parse({ pageSize: 100 }))).data.map(
+    const churches = (await listMyChurchContexts(actor, myChurchContextsQuery.parse({ pageSize: 100 }))).data.map(
         ({ slug, name, churchAdministrator, ministryLeader }) => ({
             slug,
             name,

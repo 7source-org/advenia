@@ -5,7 +5,7 @@ import { updatePerson } from "@/features/persons/service";
 import { listWebhookDeliveriesQuery } from "@/features/webhooks/schemas";
 import { createWebhookEndpoint, listWebhookDeliveries } from "@/features/webhooks/service";
 import { db } from "@/lib/db";
-import { createChurchRow, linkLogin, ministryRow, regularLogin } from "@/test/db/factories";
+import { apiKeyActorFor, createChurchRow, linkLogin, ministryRow, regularLogin } from "@/test/db/factories";
 import { deleteAccount, exportAccountData } from "./service";
 
 describe("exportAccountData", () => {
@@ -56,6 +56,13 @@ describe("exportAccountData", () => {
             link: { churchOffice: "Deacon", guest: true, guestFrom: "IASD Norte" },
             ministries: [{ id: sound!.id, name: "Sound", serving: true }],
         });
+    });
+
+    it("is the login's own data, so its API keys may export it too", async () => {
+        const church = await createChurchRow();
+        const { login } = await regularLogin();
+        await linkLogin(login, church);
+        expect((await exportAccountData(apiKeyActorFor(login))).links).toMatchObject([{ church: { id: church.id } }]);
     });
 
     it("has no Links for a person linked to no Church", async () => {

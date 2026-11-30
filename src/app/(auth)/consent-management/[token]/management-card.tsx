@@ -6,25 +6,17 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { PrivacyNoticeView } from "@/components/privacy-notice-view";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { TypedConfirmDialog } from "@/components/typed-confirm-dialog";
 import type { ConsentManagement } from "@/features/privacy/schemas";
 import { removeManagedDataAction, revokeManagedConsentAction } from "./actions";
 export function ManagementCard({ token, data }: { token: string; data: ConsentManagement }) {
     const t = useTranslations("ConsentManagement");
     const consent = useTranslations("Consent");
-    const [confirmation, setConfirmation] = useState("");
+    const myChurches = useTranslations("MyChurches");
+    const common = useTranslations("Common");
     const [dialog, setDialog] = useState<"revoke" | "remove" | null>(null);
     const [done, setDone] = useState<"revoked" | "removed" | null>(null);
-    const submit = async () => {
-        const result =
-            dialog === "remove" ? await removeManagedDataAction(token, { confirmation }) : await revokeManagedConsentAction(token);
-        if (!result.ok) {
-            toast.error(result.error);
-            return;
-        }
-        setDone(dialog === "remove" ? "removed" : "revoked");
-    };
+    const church = data.notice.church.name;
     return (
         <article className="privacy-management flex w-full flex-col gap-6 rounded-xl border bg-card p-6 text-card-foreground">
             <h1 className="type-title">{t("title")}</h1>
@@ -32,7 +24,7 @@ export function ManagementCard({ token, data }: { token: string; data: ConsentMa
                 <p role="status">{t(done)}</p>
             ) : (
                 <>
-                    <p>{t("description", { name: data.person.name, church: data.notice.church.name })}</p>
+                    <p>{t("description", { name: data.person.name, church })}</p>
                     <p>{consent(`states.${data.consent.state}`)}</p>
                     <section className="space-y-3">
                         <h2 className="text-lg font-semibold">{t("consentedNotice")}</h2>
@@ -54,23 +46,40 @@ export function ManagementCard({ token, data }: { token: string; data: ConsentMa
                         </Button>
                     </div>
                     <p className="text-sm text-muted-foreground">{t("revokeExplanation")}</p>
-                    <Field>
-                        <FieldLabel htmlFor="church-confirmation">{t("confirmation", { church: data.notice.church.name })}</FieldLabel>
-                        <Input id="church-confirmation" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} />
-                    </Field>
-                    <Button
-                        variant="destructive"
-                        disabled={confirmation.trim() !== data.notice.church.name.trim()}
-                        onClick={() => setDialog("remove")}>
+                    <Button variant="destructive" className="self-start" onClick={() => setDialog("remove")}>
                         {t("remove")}
                     </Button>
                     <ConfirmDialog
-                        open={dialog !== null}
+                        open={dialog === "revoke"}
                         onOpenChange={(open) => !open && setDialog(null)}
-                        title={t(dialog === "remove" ? "remove" : "revoke")}
-                        description={t(dialog === "remove" ? "removeExplanation" : "revokeExplanation")}
+                        title={t("revoke")}
+                        description={t("revokeExplanation")}
                         destructive
-                        onConfirm={submit}
+                        onConfirm={async () => {
+                            const result = await revokeManagedConsentAction(token);
+                            if (!result.ok) return void toast.error(result.error);
+                            setDone("revoked");
+                        }}
+                    />
+                    <TypedConfirmDialog
+                        open={dialog === "remove"}
+                        onOpenChange={(open) => !open && setDialog(null)}
+                        expected={church}
+                        title={t("remove")}
+                        description={t("removeExplanation")}
+                        label={t("confirmation", { church })}
+                        hint={myChurches("typeName", { church })}
+                        confirmLabel={t("remove")}
+                        pendingLabel={common("pleaseWait")}
+                        onConfirm={async (confirmation) => {
+                            const result = await removeManagedDataAction(token, { confirmation });
+                            if (!result.ok) {
+                                toast.error(result.error);
+                                return false;
+                            }
+                            setDone("removed");
+                            return true;
+                        }}
                     />
                 </>
             )}

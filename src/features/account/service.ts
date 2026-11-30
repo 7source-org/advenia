@@ -14,7 +14,6 @@ import type { AccountExport, DeleteAccountInput } from "./schemas";
 
 /** Everything the app stores about the user, in one JSON document. */
 export async function exportAccountData(actor: Actor): Promise<AccountExport> {
-    if (actor.via !== "session") throw ApiError.forbidden("Account export requires your session", "SESSION_REQUIRED");
     const [user, preferences, apiKeys, sessions, activity, links] = await Promise.all([
         getCurrentUser(actor),
         getPreferences(actor),

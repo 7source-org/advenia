@@ -20,8 +20,8 @@ import {
     type CreateChurchInput,
     type DeleteChurchInput,
     type ListChurchesQuery,
-    type MyChurch,
-    type MyChurchesQuery,
+    type MyChurchContext,
+    type MyChurchContextsQuery,
     type UpdateChurchInput,
     churchSchema,
 } from "./schemas";
@@ -155,7 +155,7 @@ export async function listChurches(actor: Actor, query: ListChurchesQuery): Prom
 }
 
 /** The actor's own Churches (active Link, active Church) — an Instance administrator's too, never every Church. */
-export async function listMyChurches(actor: Actor, query: MyChurchesQuery): Promise<Paginated<MyChurch>> {
+export async function listMyChurchContexts(actor: Actor, query: MyChurchContextsQuery): Promise<Paginated<MyChurchContext>> {
     const where: Prisma.ChurchWhereInput = { ...notDeleted, active: true, links: { some: activeLinkOf(actor) } };
     const [rows, total] = await Promise.all([
         db.church.findMany({

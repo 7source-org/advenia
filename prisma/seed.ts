@@ -198,7 +198,7 @@ async function seedDemoPrivacy(church: { id: string; slug: string; name: string;
                     consentSentAt: sentAt,
                     consentExpiresAt: new Date(sentAt.getTime() + 30 * 86400000),
                 }),
-                ...(state === "given" && {
+                ...(["given", "revoked"].includes(state) && {
                     consentDate: new Date(),
                     consentVersion: 1,
                     consentLanguage: church.defaultLanguage,

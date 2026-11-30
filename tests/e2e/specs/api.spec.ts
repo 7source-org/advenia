@@ -231,7 +231,9 @@ test("My Churches API protects own data, all consent actions and leaving from ot
         storageState: { cookies: [], origins: [] },
         extraHTTPHeaders: { "x-api-key": key },
     });
-    for (const path of ["/api/v1/me/churches", url, "/api/v1/me/export"]) expect((await integration.get(path)).status()).toBe(403);
+    for (const path of ["/api/v1/me/churches", url]) expect((await integration.get(path)).status()).toBe(403);
+    // The account export is the login's own data, and its keys may read it
+    expect((await integration.get("/api/v1/me/export")).status()).toBe(200);
     for (const action of ["consent/give", "consent/refuse", "consent/revoke", "leave"]) {
         expect(
             (

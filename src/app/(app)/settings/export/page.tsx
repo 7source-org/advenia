@@ -1,6 +1,6 @@
 import { getTranslations } from "next-intl/server";
 import { PrivacyDataBlock } from "@/components/privacy-data-block";
-import { PrintDataButton } from "@/app/(app)/[church]/people/person-export";
+import { PrintDataButton } from "@/components/print-data-button";
 import { exportAccountData } from "@/features/account/service";
 import { requireActor } from "@/lib/auth";
 export async function generateMetadata() {

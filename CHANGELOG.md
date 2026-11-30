@@ -27,7 +27,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   Church, and sends the new `person.removed` webhook event (`{ personId, churchId }`) to each of its Churches. The
   account export's Links gain church office, Guest mark and the Ministries served.
 
+- Privacy, managing consent: the e-mail confirming consent links to a private "manage consent" page where the person
+  (or their Guardian) reads the notice they agreed to and the current one, sees and downloads what the Church holds,
+  revokes consent, or removes their data by typing the Church's name. Also `/api/v1/consent-management/{token}`
+  (`GET`, `GET …/data`, `POST …/revoke`, `POST …/remove`), never with an API key.
+- Privacy, consent of people with a login: an Invitation shows the Church's Privacy notice and accepting it records
+  consent (channel `invitation`); someone already linked answers a prompt on the Church's Home (channel `app`). Consent
+  e-mails to logins point to "My Churches".
+- My Churches (Settings): every Church the person is linked to, active or not, with what it holds about them, its
+  notice and contact, and give, refuse, revoke or leave (typing the Church's name). Also `GET /api/v1/me/churches`,
+  `GET …/{churchId}`, `POST …/consent/give`, `/refuse`, `/revoke` and `POST …/leave`, session only.
+
 ### Changed
 
 - Ministry leaders are keyed by Person in `/api/v1` and webhooks: `POST …/leaders` takes `{ personId }`, removal is
   `DELETE …/leaders/{personId}`, and a leader is `{ personId, name, photo }` (was `{ id, name, image }`).
+- `GET /api/v1/me/churches` is now the privacy list of every Link (session only); the active-Church selection it
+  served moves to `GET /api/v1/me/church-contexts` (`MyChurchContext`), unchanged.
+- The account export (`GET /api/v1/me/export`) holds one complete "what a Church holds about me" block per Link,
+  active or not, instead of one summary row per Link; the export page gains a print-ready view.

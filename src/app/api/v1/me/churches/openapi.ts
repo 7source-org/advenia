@@ -1,6 +1,8 @@
 import { paginationQuery, paginatedSchema } from "@/lib/api/pagination";
 import { z } from "zod";
-import { myChurchSchema, myChurchDetailsSchema, consentAnswerSchema } from "@/features/privacy/schemas";
+import { myChurchSchema, myChurchDetailsSchema, consentAnswerSchema, removePersonSchema } from "@/features/privacy/schemas";
+/** The body's contract, without translated messages (the docs show the shape only). */
+const confirmationBody = removePersonSchema(((key: string) => key) as never);
 import { authenticated, ErrorResponseSchema, registry } from "@/lib/openapi";
 const error = (description: string) => ({ description, content: { "application/json": { schema: ErrorResponseSchema } } });
 for (const action of ["give", "refuse"] as const)
@@ -30,7 +32,7 @@ for (const action of ["list", "read", "revoke", "leave"] as const) {
     const read = action === "list" || action === "read";
     registry.registerPath({
         method: read ? "get" : "post",
-        path: `/api/v1/me/churches${action === "list" ? "" : `/{churchId}${action === "read" ? "" : action === "revoke" ? "/consent/revoke" : "/leave"}`}`,
+        path: `/api/v1/me/churches${{ list: "", read: "/{churchId}", revoke: "/{churchId}/consent/revoke", leave: "/{churchId}/leave" }[action]}`,
         tags: ["Privacy"],
         security: authenticated,
         summary: {
@@ -44,7 +46,7 @@ for (const action of ["list", "read", "revoke", "leave"] as const) {
         request: {
             ...(action === "list" ? { query: paginationQuery } : { params: z.object({ churchId: z.string() }) }),
             ...(action === "leave" && {
-                body: { content: { "application/json": { schema: z.object({ confirmation: z.string().trim().min(1) }) } } },
+                body: { content: { "application/json": { schema: confirmationBody } } },
             }),
         },
         responses: {

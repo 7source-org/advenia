@@ -1,5 +1,7 @@
 import { z } from "zod";
-import { churchDataBlockSchema, consentManagementSchema, privacyNoticeQuery } from "@/features/privacy/schemas";
+import { churchDataBlockSchema, consentManagementSchema, privacyNoticeQuery, removePersonSchema } from "@/features/privacy/schemas";
+/** The body's contract, without translated messages (the docs show the shape only). */
+const confirmationBody = removePersonSchema(((key: string) => key) as never);
 import { ErrorResponseSchema, registry } from "@/lib/openapi";
 const json = (description: string, schema: z.ZodType) => ({ description, content: { "application/json": { schema } } });
 for (const action of ["", "data", "revoke", "remove"] as const) {
@@ -21,7 +23,7 @@ for (const action of ["", "data", "revoke", "remove"] as const) {
             params: z.object({ token: z.string() }),
             ...(action === "" && { query: privacyNoticeQuery }),
             ...(action === "remove" && {
-                body: { content: { "application/json": { schema: z.object({ confirmation: z.string().trim().min(1) }) } } },
+                body: { content: { "application/json": { schema: confirmationBody } } },
             }),
         },
         responses: {

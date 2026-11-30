@@ -23,14 +23,14 @@ import {
     queuedJobs,
     regularLogin,
 } from "@/test/db/factories";
-import { type CreateChurchInput, createChurchSchema, listChurchesQuery, myChurchesQuery } from "./schemas";
+import { type CreateChurchInput, createChurchSchema, listChurchesQuery, myChurchContextsQuery } from "./schemas";
 import {
     createChurch,
     deleteChurch,
     getChurch,
     landingChurch,
     listChurches,
-    listMyChurches,
+    listMyChurchContexts,
     openChurch,
     resolveChurchContext,
     updateChurch,
@@ -435,7 +435,7 @@ describe("an API key's reach, Church by Church", () => {
         const context = await resolveChurchContext(key, { id: own.id });
         expect(can(context, "church:view")).toBe(true);
         await expect(resolveChurchContext(key, { id: other.id })).rejects.toMatchObject({ status: 404, code: "CHURCH_NOT_FOUND" });
-        expect((await listMyChurches(key, myChurchesQuery.parse({}))).data.map((church) => church.id)).toEqual([own.id]);
+        expect((await listMyChurchContexts(key, myChurchContextsQuery.parse({}))).data.map((church) => church.id)).toEqual([own.id]);
     });
 
     it("is forbidden what its owner's role in the Church doesn't allow", async () => {
@@ -497,7 +497,7 @@ describe("Churches of a login", () => {
         expect(list.data.map((church) => church.name)).toEqual(["Led", "Mine"]);
         expect(list.pagination.total).toBe(2);
 
-        const own = await listMyChurches(actor, myChurchesQuery.parse({}));
+        const own = await listMyChurchContexts(actor, myChurchContextsQuery.parse({}));
         expect(own.data.map(({ name, churchAdministrator }) => ({ name, churchAdministrator }))).toEqual([
             { name: "Led", churchAdministrator: true },
             { name: "Mine", churchAdministrator: false },
@@ -509,7 +509,7 @@ describe("Churches of a login", () => {
         await linkLogin(login, await createChurchRow({ name: "Mine" }));
         await createChurchRow({ name: "Elsewhere" });
 
-        expect((await listMyChurches(actor, myChurchesQuery.parse({}))).data.map((church) => church.name)).toEqual(["Mine"]);
+        expect((await listMyChurchContexts(actor, myChurchContextsQuery.parse({}))).data.map((church) => church.name)).toEqual(["Mine"]);
     });
 
     it("counts each Church's active administrators in the Church list", async () => {
@@ -556,7 +556,7 @@ describe("last-used Church", () => {
         await visit(actor, vilaNova);
         expect((await landingChurch(actor))?.name).toBe("Vila Nova");
 
-        const own = await listMyChurches(actor, myChurchesQuery.parse({}));
+        const own = await listMyChurchContexts(actor, myChurchContextsQuery.parse({}));
         const lastUsed = Object.fromEntries(own.data.map((church) => [church.name, church.lastUsedAt]));
         expect(lastUsed["Vila Nova"]).toBeInstanceOf(Date);
         expect(lastUsed["Vila Nova"]!.getTime()).toBeGreaterThan(lastUsed.Central!.getTime());
@@ -905,7 +905,7 @@ describe("deactivating, reactivating and deleting a Church", () => {
 
         for (const someone of [admin, member]) {
             await expect(resolveChurchContext(someone.actor, { id: church.id })).rejects.toMatchObject({ status: 404 });
-            expect((await listMyChurches(someone.actor, myChurchesQuery.parse({}))).data).toEqual([]);
+            expect((await listMyChurchContexts(someone.actor, myChurchContextsQuery.parse({}))).data).toEqual([]);
             await expect(landingChurch(someone.actor)).resolves.toBeNull();
         }
         expect((await listChurches(actor, listChurchesQuery.parse({}))).data).toEqual([
@@ -989,8 +989,8 @@ describe("deactivating, reactivating and deleting a Church", () => {
         await expect(resolveChurchContext(await apiKeyActorFor(admin.login), { id: church.id })).rejects.toMatchObject({ status: 404 });
         expect((await listChurches(actor, listChurchesQuery.parse({}))).data.map((c) => c.id)).toEqual([other.id]);
         await expect(deleteChurch(actor, church.id, { name: "Vila Nova" })).rejects.toMatchObject({ status: 404 });
-        expect((await listMyChurches(admin.actor, myChurchesQuery.parse({}))).pagination.total).toBe(0);
-        expect((await listMyChurches(member.actor, myChurchesQuery.parse({}))).data.map((c) => c.id)).toEqual([other.id]);
+        expect((await listMyChurchContexts(admin.actor, myChurchContextsQuery.parse({}))).pagination.total).toBe(0);
+        expect((await listMyChurchContexts(member.actor, myChurchContextsQuery.parse({}))).data.map((c) => c.id)).toEqual([other.id]);
         await expect(landingChurch(admin.actor)).resolves.toBeNull();
         await expect(landingChurch(member.actor)).resolves.toMatchObject({ id: other.id });
         const deleted = await listAuditLogs(actor, listAuditLogsQuery.parse({ entityId: church.id }));

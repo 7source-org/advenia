@@ -44,12 +44,3 @@ export function PersonExport({
         </div>
     );
 }
-
-export function PrintDataButton() {
-    const t = useTranslations("PrivacyExport");
-    return (
-        <Button className="print-hidden" onClick={() => window.print()}>
-            {t("print")}
-        </Button>
-    );
-}

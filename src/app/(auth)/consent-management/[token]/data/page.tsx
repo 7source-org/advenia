@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { PrivacyDataBlock } from "@/components/privacy-data-block";
-import { PrintDataButton } from "@/app/(app)/[church]/people/person-export";
+import { PrintDataButton } from "@/components/print-data-button";
 import { getManagedData } from "@/features/privacy/service";
 import { ApiError } from "@/lib/api/errors";
 export async function generateMetadata() {

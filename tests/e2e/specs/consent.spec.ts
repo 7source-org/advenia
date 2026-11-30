@@ -281,14 +281,16 @@ test("Manage consent: notices, private JSON and print view, removal confirmation
             (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations,
         ).toEqual([]);
         await page.goBack();
-        if (action === "remove") {
-            await expect(page.getByRole("button", { name: "Remove my data from this Church", exact: true })).toBeDisabled();
-            await page.getByRole("textbox", { name: `Type ${church.name} to confirm removal` }).fill(church.name);
-        }
         await page
             .getByRole("button", { name: action === "remove" ? "Remove my data from this Church" : "Revoke consent", exact: true })
             .click();
-        await page.getByRole("alertdialog").getByRole("button", { name: "Confirm", exact: true }).click();
+        if (action === "remove") {
+            const removal = page.getByRole("dialog");
+            const confirm = removal.getByRole("button", { name: "Remove my data from this Church", exact: true });
+            await expect(confirm).toBeDisabled();
+            await removal.getByRole("textbox", { name: `Type ${church.name} to confirm removal` }).fill(church.name);
+            await confirm.click();
+        } else await page.getByRole("alertdialog").getByRole("button", { name: "Confirm", exact: true }).click();
         await expect(
             page.getByRole("status").filter({ hasText: action === "remove" ? "Your data was removed" : "Your consent was revoked" }),
         ).toBeVisible();

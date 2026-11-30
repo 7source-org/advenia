@@ -43,7 +43,7 @@ export const churchListItemSchema = churchSchema.extend({
 export type ChurchListItem = z.infer<typeof churchListItemSchema>;
 
 /** One of the caller's own Churches (`GET /api/v1/me/church-contexts`). */
-export const myChurchSchema = churchSchema.extend({
+export const myChurchContextSchema = churchSchema.extend({
     /** Whether the caller is one of its Church administrators */
     churchAdministrator: z.boolean(),
     /** Whether the caller leads at least one of its Ministries (then sees and registers its people) */
@@ -52,13 +52,13 @@ export const myChurchSchema = churchSchema.extend({
     lastUsedAt: z.date().nullable(),
 });
 
-export type MyChurch = z.infer<typeof myChurchSchema>;
+export type MyChurchContext = z.infer<typeof myChurchContextSchema>;
 
-export const myChurchesQuery = paginationQuery.extend({
+export const myChurchContextsQuery = paginationQuery.extend({
     sort: sortQuery(["name", "createdAt"], "name:asc"),
 });
 
-export type MyChurchesQuery = z.infer<typeof myChurchesQuery>;
+export type MyChurchContextsQuery = z.infer<typeof myChurchContextsQuery>;
 
 export const listChurchesQuery = paginationQuery.extend({
     /** Case-insensitive match on name or slug */

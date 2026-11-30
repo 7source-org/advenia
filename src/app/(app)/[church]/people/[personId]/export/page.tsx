@@ -5,7 +5,8 @@ import { exportPersonData } from "@/features/privacy/service";
 import { can } from "@/lib/auth/permissions";
 import { ApiError } from "@/lib/api/errors";
 import { currentChurch } from "../../../current-church";
-import { PersonExport, PrintDataButton } from "../../person-export";
+import { PrintDataButton } from "@/components/print-data-button";
+import { PersonExport } from "../../person-export";
 
 export async function generateMetadata() {
     return { title: (await getTranslations("PrivacyExport"))("metaTitle") };

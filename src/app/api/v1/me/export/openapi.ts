@@ -12,12 +12,11 @@ registry.registerPath({
     tags: ["Users"],
     summary: "Export all data about the current user (data portability)",
     description:
-        "Session only. Profile, preferences, API keys (without secrets), sessions, activity and one complete ChurchDataBlock per Link, active or not, including identity, Ministries, consent, Guardian, Invitation, notes and field-only audit history. Five exports per minute, shared by the UI and API.",
+        "Profile, preferences, API keys (without secrets), sessions, activity and one complete ChurchDataBlock per Link, active or not, including identity, Ministries, consent, Guardian, Invitation, notes and field-only audit history. Five exports per minute, shared by the UI and API.",
     security: authenticated,
     responses: {
         200: { description: "The export", content: { "application/json": { schema: AccountExport } } },
         401: error("Missing or invalid credentials"),
-        403: error("SESSION_REQUIRED"),
         429: error("Rate limit exceeded"),
     },
 });

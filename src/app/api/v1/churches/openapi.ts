@@ -5,8 +5,8 @@ import {
     createChurchSchema,
     deleteChurchSchema,
     listChurchesQuery,
-    myChurchSchema,
-    myChurchesQuery,
+    myChurchContextSchema,
+    myChurchContextsQuery,
     updateChurchSchema,
 } from "@/features/churches/schemas";
 import { auditLogEntrySchema, listAuditLogsQuery } from "@/features/audit/schemas";
@@ -15,7 +15,7 @@ import { ErrorResponseSchema, authenticated, registry } from "@/lib/openapi";
 
 const Church = churchSchema.meta({ id: "Church" });
 const ChurchListItem = churchListItemSchema.meta({ id: "ChurchListItem" });
-const MyChurch = myChurchSchema.meta({ id: "MyChurchContext" });
+const MyChurchContext = myChurchContextSchema.meta({ id: "MyChurchContext" });
 // Documentation only: the English translator isn't needed to describe the shape
 const CreateChurch = createChurchSchema(((key: string) => key) as never).meta({ id: "CreateChurch" });
 const DeleteChurch = deleteChurchSchema(((key: string) => key) as never).meta({ id: "DeleteChurch" });
@@ -112,9 +112,9 @@ registry.registerPath({
     description:
         "Active Churches where the caller has an active Link, with whether they administer each and when they last opened it (`lastUsedAt`: the most recent is where they land after signing in). An Instance administrator gets only their own too.",
     security: authenticated,
-    request: { query: myChurchesQuery },
+    request: { query: myChurchContextsQuery },
     responses: {
-        200: json("Page of the caller's Churches", paginatedSchema(MyChurch)),
+        200: json("Page of the caller's Churches", paginatedSchema(MyChurchContext)),
         400: error("Invalid query"),
         401: error("Missing or invalid credentials"),
         429: error("Rate limit exceeded"),
