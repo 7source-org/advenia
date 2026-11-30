@@ -241,6 +241,8 @@ model Link {
   consentExpiresAt    DateTime?
   consentNonce        String?
   consentManageNonce  String?
+  /// Private snapshot marker for bounded background consent jobs; cleared after the batch is processed
+  consentBatchId      String?
   churchAdministrator Boolean          @default(false)
   /// Free text (elder, deaconess, treasurer...) that grants nothing; max 100
   churchOffice        String?
@@ -259,6 +261,8 @@ model Link {
 
   @@unique([personId, churchId])
   @@index([churchId])
+  @@index([churchId, consentBatchId])
+  @@index([consentBatchId])
   @@map("link")
 }
 

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { db, notDeleted } from "@/lib/db";
 import { env } from "@/lib/env";
-import { enqueue } from "@/lib/jobs";
+import { enqueue, enqueueMany } from "@/lib/jobs";
 import { getLogger } from "@/lib/logger";
 import { type WEBHOOK_TEST_EVENT, type WebhookEventType } from "./events";
 import { postWebhook } from "./http";
@@ -34,33 +34,56 @@ const deliveredWhileInactive = (type: string) => type === ("church.deactivated" 
  * Notifies the Church's endpoints subscribed to the event. Call it **after** the change is committed (never inside a
  * transaction that may roll back). Never throws: a webhook problem must not fail the user's operation.
  */
-export async function emitEvent(event: WebhookEvent, { endpointId }: { endpointId?: string } = {}) {
+export async function emitEvent(event: WebhookEvent, options: { endpointId?: string } = {}) {
+    await emitEvents([event], options);
+}
+
+/** Batch fan-out: one endpoint read, one delivery insert and one queue insert for the committed events. */
+export async function emitEvents(events: readonly WebhookEvent[], { endpointId }: { endpointId?: string } = {}) {
+    if (!events.length) return;
     try {
+        const pairs = [...new Map(events.map((event) => [`${event.churchId}:${event.type}`, event])).values()];
         const endpoints = await db.webhookEndpoint.findMany({
             where: {
-                churchId: event.churchId,
-                // Deleted endpoints and Churches (ADR 0004) receive nothing, not even a test event
                 ...notDeleted,
-                church: { ...notDeleted, ...(!deliveredWhileInactive(event.type) && { active: true }) },
-                ...(endpointId ? { id: endpointId } : { active: true, events: { has: event.type } }),
+                church: notDeleted,
+                OR: pairs.map((event) => ({
+                    churchId: event.churchId,
+                    ...(endpointId ? { id: endpointId } : { active: true, events: { has: event.type } }),
+                })),
             },
-            select: { id: true },
+            select: { id: true, churchId: true, events: true, church: { select: { active: true } } },
         });
-        if (endpoints.length === 0) return;
-
-        // Standard Webhooks payload: { type, timestamp, data } + the Church it belongs to; the event id is shared by
-        // every endpoint
-        const eventId = `evt_${randomUUID()}`;
-        const payload = JSON.parse(
-            JSON.stringify({ type: event.type, timestamp: new Date().toISOString(), churchId: event.churchId, data: event.data }),
-        ) as Prisma.InputJsonObject;
-        const deliveries = await db.webhookDelivery.createManyAndReturn({
-            data: endpoints.map(({ id }) => ({ endpointId: id, eventId, eventType: event.type, payload, personId: event.personId })),
-            select: { id: true },
+        const rows = events.flatMap((event) => {
+            const targets = endpoints.filter(
+                (endpoint) =>
+                    endpoint.churchId === event.churchId &&
+                    (endpointId || endpoint.events.includes(event.type)) &&
+                    (endpoint.church.active || deliveredWhileInactive(event.type)),
+            );
+            const eventId = `evt_${randomUUID()}`;
+            const payload = JSON.parse(
+                JSON.stringify({ type: event.type, timestamp: new Date().toISOString(), churchId: event.churchId, data: event.data }),
+            ) as Prisma.InputJsonObject;
+            return targets.map((endpoint) => ({
+                endpointId: endpoint.id,
+                eventId,
+                eventType: event.type,
+                payload,
+                personId: event.personId,
+            }));
         });
-        await Promise.all(deliveries.map(({ id }) => enqueue("webhook.deliver", { deliveryId: id })));
+        if (!rows.length) return;
+        const deliveries = await db.webhookDelivery.createManyAndReturn({ data: rows, select: { id: true } });
+        await enqueueMany(
+            "webhook.deliver",
+            deliveries.map(({ id }) => ({ deliveryId: id })),
+        );
     } catch (error) {
-        (await getLogger()).error({ err: error, event: event.type }, "failed to emit webhook event");
+        (await getLogger()).error(
+            { err: error, eventTypes: [...new Set(events.map((event) => event.type))] },
+            "failed to emit webhook events",
+        );
     }
 }
 

@@ -1,14 +1,26 @@
+import { createWebhookEndpoint, listWebhookDeliveries } from "@/features/webhooks/service";
+import { listWebhookDeliveriesQuery } from "@/features/webhooks/schemas";
 import { listPersonsQuery, personCountsQuery } from "@/features/persons/schemas";
 import { listAuditLogsQuery } from "@/features/audit/schemas";
 import { listChurchAuditLogs } from "@/features/audit/service";
 import { db } from "@/lib/db";
 import { describe, expect, it } from "vitest";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
-import { getPerson, registerPerson, updatePerson, listPersons, countPersons } from "@/features/persons/service";
-import { apiKeyActorFor, createChurchRow, linkLogin, ministryRow, queuedJobs, regularLogin } from "@/test/db/factories";
+import { getPerson, recordEmailChange, registerPerson, updatePerson, listPersons, countPersons } from "@/features/persons/service";
+import {
+    apiKeyActorFor,
+    createChurchRow,
+    linkLogin,
+    ministryRow,
+    queuedJobs,
+    regularLogin,
+    personsWithoutLogin,
+} from "@/test/db/factories";
 import {
     requestAllConsent,
     runConsentRequests,
+    runConsentRecipientRequests,
+    saveNoticeDraft,
     copyConsentLink,
     publishNotice,
     requestConsent,
@@ -215,7 +227,7 @@ it("bulk requests queue only eligible active people, are limited per Church and 
     const result = await requestAllConsent(context);
     expect(result.count).toBe(3); // The administrator, a and b; current has a working request already.
     const [job] = await queuedJobs("privacy.consent-requests");
-    expect(job?.personIds.sort()).toEqual([a.id, b.id, admin.login.personId].sort());
+    expect(job).toMatchObject({ churchId: church.id, userId: admin.login.id });
     if (!job) throw new Error("Bulk request job missing");
     await runConsentRequests(job);
     expect((await getPerson(context, a.id)).consent?.state).toBe("pending");
@@ -224,4 +236,97 @@ it("bulk requests queue only eligible active people, are limited per Church and 
     expect(await queuedJobs("email.send")).toEqual(after);
     const keyContext = await resolveChurchContext(apiKeyActorFor(admin.login), { id: church.id });
     await expect(requestAllConsent(keyContext)).rejects.toMatchObject({ status: 429 });
+});
+
+it("an automatic-send failure rolls registration back instead of leaving an unannounced Person", async () => {
+    const { context } = await setup();
+    const p = await registerPerson(context, { name: "Budget", email: "budget@example.com" });
+    for (let n = 1; n < 30; n++) await requestConsent(context, p.id);
+    await expect(registerPerson(context, { name: "Never registered", email: "rollback@example.com" })).rejects.toMatchObject({
+        status: 429,
+    });
+    expect((await listPersons(context, listPersonsQuery.parse({ search: "Never registered" }))).pagination.total).toBe(0);
+});
+it("a verified login e-mail change invalidates the former consent link and requests the new recipient", async () => {
+    const { context, church } = await setup();
+    const owner = await regularLogin({ email: "old-login@example.com" });
+    await linkLogin(owner.login, church);
+    await requestConsent(context, owner.login.personId);
+    const old = (await queuedJobs("email.send")).find((e) => e.template === "consent-request")!;
+    await db.user.update({ where: { id: owner.login.id }, data: { email: "new-login@example.com" } });
+    await recordEmailChange(owner.login.id);
+    await expect(getConsentPage(null, old.props.url.split("/").at(-1)!)).rejects.toMatchObject({ code: "CONSENT_LINK_NOT_FOUND" });
+    const [job] = await queuedJobs("privacy.consent-recipient");
+    if (!job) throw new Error("Recipient renewal job missing");
+    await runConsentRecipientRequests(job);
+    expect((await queuedJobs("email.send")).at(-1)).toMatchObject({ template: "consent-request", to: "new-login@example.com" });
+    const emails = await queuedJobs("email.send");
+    await runConsentRecipientRequests(job);
+    expect(await queuedJobs("email.send")).toEqual(emails);
+});
+it("consent readers use explicit language, login preference, browser language and then Church default", async () => {
+    const { context } = await setup();
+    await saveNoticeDraft(context, { texts: { "pt-BR": "<p>Aviso em português.</p>", "es-419": "<p>Aviso en español.</p>" } });
+    await publishNotice(context, {});
+    const p = await registerPerson(context, { name: "Language", email: "language@example.com" });
+    const email = (await queuedJobs("email.send")).find((e) => e.template === "consent-request")!;
+    const token = email.props.url.split("/").at(-1)!;
+    expect((await getConsentPage(null, token, undefined, "pt-BR,pt;q=0.9")).notice.language).toBe("pt-BR");
+    const reader = await regularLogin();
+    await db.user.update({ where: { id: reader.login.id }, data: { locale: "es-419" } });
+    expect((await getConsentPage(reader.actor, token, undefined, "pt-BR")).notice.language).toBe("es-419");
+    expect((await getConsentPage(reader.actor, token, "en", "pt-BR")).notice.language).toBe("en");
+    expect((await getConsentPage(null, token)).notice.language).toBe("en");
+    expect((await getPerson(context, p.id)).consent?.state).toBe("pending");
+});
+it("manual requests and copied first links announce the public Person contract and audit the notice version", async () => {
+    const { context, admin, church } = await setup();
+    await updateChurch(admin.actor, church.id, { requireConsent: false });
+    const endpoint = await createWebhookEndpoint(context, {
+        url: "https://hooks.example.com/consent",
+        description: null,
+        events: ["person.updated"],
+    });
+    const a = await registerPerson(context, { name: "Manual", email: "manual@example.com", notes: "Private note" });
+    const b = await registerPerson(context, { name: "Copied", phone: "+5511999995555" });
+    await requestConsent(context, a.id);
+    await copyConsentLink(context, b.id);
+    const deliveries = await listWebhookDeliveries(context, endpoint.id, listWebhookDeliveriesQuery.parse({}));
+    expect(deliveries.data).toHaveLength(2);
+    expect(JSON.stringify(deliveries.data)).not.toContain("Private note");
+    expect(JSON.stringify(deliveries.data)).toContain('"state":"pending"');
+    const audit = await listChurchAuditLogs(context, listAuditLogsQuery.parse({ action: "consent.request" }));
+    expect(audit.data[0]?.metadata).toMatchObject({ channel: "email", version: 1 });
+});
+it("large bulk sends use bounded resumable jobs and send once to each eligible recipient", async () => {
+    const { context, church } = await setup();
+    await personsWithoutLogin(
+        church,
+        Array.from({ length: 120 }, (_, n) => ({ name: `Bulk ${n}`, email: `large-${n}@example.com` })),
+    );
+    expect((await requestAllConsent(context)).count).toBe(121);
+    const [first] = await queuedJobs("privacy.consent-requests");
+    if (!first) throw new Error("Bulk job missing");
+    await runConsentRequests(first);
+    const initial = await queuedJobs("email.send");
+    expect(initial.length).toBeGreaterThan(0);
+    expect(initial.length).toBeLessThan(121);
+    let processed = 1;
+    for (;;) {
+        const jobs = await queuedJobs("privacy.consent-requests");
+        const next = jobs[processed++];
+        if (!next) break;
+        await runConsentRequests(next);
+    }
+    expect(await queuedJobs("email.send")).toHaveLength(121);
+    await runConsentRequests(first);
+    expect(await queuedJobs("email.send")).toHaveLength(121);
+});
+
+it("a stale bulk job without a snapshot cannot request unmarked people", async () => {
+    const { context, church, admin } = await setup();
+    await updateChurch(admin.actor, church.id, { requireConsent: false });
+    const person = await registerPerson(context, { name: "Unmarked", email: "unmarked@example.com" });
+    await runConsentRequests({ churchId: church.id, userId: admin.login.id, personIds: [person.id] });
+    expect(await queuedJobs("email.send")).toHaveLength(0);
 });

@@ -6,7 +6,8 @@ import type { EmailJob } from "@/lib/email";
 
 export type JobPayloads = {
     "email.send": EmailJob;
-    "privacy.consent-requests": { churchId: string; userId: string; personIds: string[] };
+    "privacy.consent-requests": { churchId: string; userId: string; batchId: string };
+    "privacy.consent-recipient": { userId: string };
     "maintenance.cleanup": Record<string, never>;
     "webhook.deliver": { deliveryId: string };
 };
@@ -24,6 +25,10 @@ type JobDefinition<N extends JobName> = {
 };
 
 export const jobDefinitions: { [N in JobName]: JobDefinition<N> } = {
+    "privacy.consent-recipient": {
+        queue: { retryLimit: 6, retryDelay: 30, retryBackoff: true, expireInSeconds: 600 },
+        handler: async () => (await import("@/features/privacy/service")).runConsentRecipientRequests,
+    },
     "privacy.consent-requests": {
         queue: { retryLimit: 6, retryDelay: 30, retryBackoff: true, expireInSeconds: 600 },
         handler: async () => (await import("@/features/privacy/service")).runConsentRequests,

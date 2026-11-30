@@ -189,3 +189,30 @@ test("A Ministry leader sees request dates and copy/resend actions only for peop
     await leader.context.close();
     await administrator.context.close();
 });
+
+test("Consent API reads the notice in Accept-Language without a query override", async ({ request, browser, baseURL }) => {
+    const { church, administrator } = await readyChurch(request, browser, baseURL!);
+    const api = administrator.context.request;
+    const draft = await api.get(`/api/v1/churches/${church.id}/privacy-notice/draft`);
+    expect(
+        (
+            await api.put(`/api/v1/churches/${church.id}/privacy-notice/draft`, {
+                data: { texts: { "pt-BR": "<p>Dados da nossa igreja.</p>" } },
+                headers: { "If-Match": draft.headers().etag },
+            })
+        ).status(),
+    ).toBe(200);
+    expect(
+        (await api.post(`/api/v1/churches/${church.id}/privacy-notice/publish`, { data: { summary: "Portuguese translation" } })).status(),
+    ).toBe(201);
+    const email = `reader-locale-${unique()}@example.com`;
+    await api.post(`/api/v1/churches/${church.id}/persons`, { data: { name: "Locale reader", email } });
+    const message = await waitForEmail(email, { subject: /your consent/ });
+    const token = new URL(message.link!).pathname.split("/").at(-1)!;
+    const visitor = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    const read = await visitor.request.get(`/api/v1/consent/${token}`, { headers: { "Accept-Language": "pt-BR,pt;q=0.9" } });
+    expect(read.status()).toBe(200);
+    expect((await read.json()).notice.language).toBe("pt-BR");
+    await visitor.close();
+    await administrator.context.close();
+});

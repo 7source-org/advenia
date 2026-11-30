@@ -1,4 +1,4 @@
-import { enqueue, transactionJobOptions } from "@/lib/jobs";
+import { enqueue, enqueueMany, transactionJobOptions } from "@/lib/jobs";
 import type { JobPayloads } from "@/lib/jobs/definitions";
 import { can } from "@/lib/auth/permissions";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
@@ -6,14 +6,16 @@ import { z } from "zod";
 import { type Actor, sessionActor } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { consumeRateLimit } from "@/lib/rate-limit";
-import { queueEmail } from "@/lib/email";
+import { type EmailJob, queueEmail } from "@/lib/email";
 import { endLinkLeaderships, announceEndedLeaderships } from "@/features/ministries/service";
-import { consentOf, consentSelect } from "./consent-state";
-import type { Prisma } from "@prisma/client";
+import { consentOf, consentSelect, consentRequestExpiresAt, consentRequestExpired } from "./consent-state";
+import { Prisma } from "@prisma/client";
 import { type ChurchContext, resolveChurchContext } from "@/features/churches/service";
-import type { PersonRemoved } from "@/features/persons/schemas";
+import type { EffectiveIdentity, PersonRemoved } from "@/features/persons/schemas";
 import {
     getPerson,
+    effectiveIdentities,
+    personsForWebhook,
     effectiveIdentity,
     deactivatedBy,
     personForWebhook,
@@ -24,7 +26,7 @@ import {
     personNotFound,
 } from "@/features/persons/service";
 import { contactFromColumns, contactSelect } from "./contact";
-import { type Locale, isLocale, locales } from "@/i18n/config";
+import { type Locale, isLocale, locales, matchLocale } from "@/i18n/config";
 import { ApiError } from "@/lib/api/errors";
 import { type Paginated, toPrismaPage } from "@/lib/api/pagination";
 import { audit, auditMany } from "@/lib/audit";
@@ -32,7 +34,7 @@ import { authorize } from "@/lib/auth/authorize";
 import { db, notDeleted } from "@/lib/db";
 import { getLogger } from "@/lib/logger";
 import { deleteFile } from "@/lib/storage";
-import { emitEvent } from "@/lib/webhooks";
+import { emitEvent, emitEvents } from "@/lib/webhooks";
 import { noticeTextLength, sanitizeNoticeHtml } from "./notice-html";
 import { readyTextFor } from "./ready-texts";
 import {
@@ -541,6 +543,7 @@ function parseConsentToken(token: string): ConsentToken {
 const consentLinkSelect = {
     id: true,
     personId: true,
+    person: { select: { userId: true, email: true } },
     churchId: true,
     active: true,
     churchAdministrator: true,
@@ -572,14 +575,19 @@ async function heldConsent(token: string, tx: Tx = db) {
     if (
         !link ||
         link.church.deletedAt ||
-        !link.church.active ||
         !link.active ||
         parsed.kind !== "request" ||
         link.consentState !== "pending" ||
         parsed.nonce !== link.consentNonce
     )
         throw invalidConsentLink();
-    if (!link.consentExpiresAt || link.consentExpiresAt.getTime() <= Date.now())
+    if (link.consentRecipient) {
+        const email = link.person.userId
+            ? (await tx.user.findUnique({ where: { id: link.person.userId }, select: { email: true } }))?.email
+            : link.person.email;
+        if (email !== link.consentRecipient) throw invalidConsentLink();
+    }
+    if (!link.consentExpiresAt || consentRequestExpired(link.consentExpiresAt))
         throw ApiError.conflict("This consent link has expired: ask the Church for a new one", "CONSENT_LINK_EXPIRED");
     return { link, parsed };
 }
@@ -588,107 +596,133 @@ async function heldConsent(token: string, tx: Tx = db) {
 export function privacyEmailFooter(church: { slug: string; dataProtectionContact: DataProtectionContact | null }) {
     return { privacyUrl: `${env.NEXT_PUBLIC_APP_URL}/${church.slug}/privacy`, contact: church.dataProtectionContact };
 }
+type ConsentEmailChurch = Pick<ChurchContext["church"], "name" | "slug" | "defaultLanguage" | "dataProtectionContact">;
+const emailChurchOf = (church: ConsentLink["church"]): ConsentEmailChurch => ({
+    name: church.name,
+    slug: church.slug,
+    defaultLanguage: isLocale(church.defaultLanguage) ? church.defaultLanguage : env.APP_DEFAULT_LOCALE,
+    dataProtectionContact: contactFromColumns(church),
+});
+function consentEmailJob({
+    template,
+    church,
+    identity,
+    recipient,
+    token,
+}: {
+    template: "consent-request" | "consent-confirmation";
+    church: ConsentEmailChurch;
+    identity: Pick<EffectiveIdentity, "name" | "language">;
+    recipient: string;
+    token: string;
+}): EmailJob {
+    return {
+        template,
+        to: recipient,
+        locale: identity.language ?? church.defaultLanguage,
+        props: {
+            name: identity.name,
+            church: church.name,
+            url: `${env.NEXT_PUBLIC_APP_URL}/${template === "consent-request" ? "consent" : "consent-management"}/${token}`,
+            ...privacyEmailFooter(church),
+        },
+    };
+}
 async function queueConsentEmail(link: ConsentLink, token: string, template: "consent-request" | "consent-confirmation", tx?: Tx) {
     if (!link.consentRecipient) return;
-    const identity = await effectiveIdentity(link.personId);
-    if (!identity) return;
-    await queueEmail(
-        {
-            template,
-            to: link.consentRecipient,
-            locale: identity.language ?? (isLocale(link.church.defaultLanguage) ? link.church.defaultLanguage : "en"),
-            props: {
-                name: identity.name,
-                church: link.church.name,
-                url: `${env.NEXT_PUBLIC_APP_URL}/${template === "consent-request" ? "consent" : "consent-management"}/${token}`,
-                ...privacyEmailFooter({ slug: link.church.slug, dataProtectionContact: contactFromColumns(link.church) }),
-            },
-        },
-        tx,
-    );
+    const identity = await effectiveIdentity(link.personId, tx);
+    if (identity)
+        await queueEmail(
+            consentEmailJob({ template, church: emailChurchOf(link.church), identity, recipient: link.consentRecipient, token }),
+            tx,
+        );
+}
+function newConsentRequest(consentSentAt = new Date()) {
+    return { consentNonce: randomBytes(24).toString("hex"), consentSentAt, consentExpiresAt: consentRequestExpiresAt(consentSentAt) };
 }
 async function consentTarget(tx: Tx, churchId: string, personId: string) {
     const link = await tx.link.findUnique({ where: { personId_churchId: { personId, churchId } }, select: consentLinkSelect });
     if (!link || link.church.deletedAt) throw personNotFound();
     if (!link.active) throw ApiError.conflict("Reactivate this Person before requesting consent", "PERSON_INACTIVE");
     if (link.consentState === "given") throw ApiError.conflict("This Person has already given consent", "CONSENT_ALREADY_GIVEN");
-    if (!(await tx.privacyNoticeVersion.count({ where: { churchId }, take: 1 })))
-        throw ApiError.conflict("Publish the Church's Privacy notice before requesting consent", "PRIVACY_NOTICE_REQUIRED");
-    return link;
+    const notice = await tx.privacyNoticeVersion.findFirst({ where: { churchId }, orderBy: { number: "desc" }, select: { number: true } });
+    if (!notice) throw ApiError.conflict("Publish the Church's Privacy notice before requesting consent", "PRIVACY_NOTICE_REQUIRED");
+    return { ...link, noticeVersion: notice.number };
 }
 
 /** Church administrators send or resend; all senders share their own budget between UI and API keys. */
 export async function requestConsent(context: ChurchContext, personId: string): Promise<Consent> {
     await authorizeConsentRequest(context, personId);
-    const consent = (await sendConsentRequest(context, personId))!;
+    const consent = await sendConsentRequest(context, personId);
     return can(context, "church:manage-people") ? consent : { state: consent.state, sentAt: consent.sentAt, expiresAt: consent.expiresAt };
 }
-async function sendConsentRequest(context: ChurchContext, personId: string, onlyPending = false): Promise<Consent | null> {
-    const { church, actor } = context;
-    return db.$transaction(async (tx) => {
-        await lockChurch(tx, church.id);
-        if (onlyPending) {
-            const candidate = await tx.link.findUnique({
-                where: { personId_churchId: { personId, churchId: church.id } },
-                select: { active: true, ...consentSelect },
-            });
-            if (!candidate?.active || !["notRequested", "expired"].includes(consentOf(candidate).state)) return null;
-        }
-        const link = await consentTarget(tx, church.id, personId);
-        const identity = await effectiveIdentity(personId);
-        if (!identity?.email) {
-            if (onlyPending) return null;
-            throw ApiError.badRequest("An e-mail address is required to send a Consent request", "EMAIL_REQUIRED");
-        }
-        if (!onlyPending) await consumeRateLimit(`consent:${actor.userId}`, { points: 30, duration: 3600 });
-        const nonce = randomBytes(24).toString("hex");
-        const sentAt = new Date();
-        const updated = await tx.link.update({
-            where: { id: link.id },
-            data: {
-                consentState: "pending",
-                consentRecipient: identity.email,
-                consentNonce: nonce,
-                consentSentAt: sentAt,
-                consentExpiresAt: new Date(sentAt.getTime() + 30 * 86400000),
-                consentManageNonce: null,
-            },
-            select: consentLinkSelect,
-        });
-        await audit(
-            {
-                action: "consent.request",
-                userId: actor.userId,
-                entity: "person",
-                entityId: personId,
-                churchId: church.id,
-                metadata: { channel: "email", bulk: onlyPending },
-            },
-            tx,
-        );
-        const token = signedConsentToken({ id: link.id, nonce, channel: "email", kind: "request" });
-        await queueConsentEmail(updated, token, "consent-request", tx);
-        return consentOf(updated);
+async function writeConsentRequest(tx: Tx, sender: { churchId: string; userId: string }, personId: string, { consumeBudget = true } = {}) {
+    const church = { id: sender.churchId };
+    const actor = { userId: sender.userId };
+    const link = await consentTarget(tx, church.id, personId);
+    const identity = await effectiveIdentity(personId, tx);
+    if (!identity?.email) {
+        throw ApiError.badRequest("An e-mail address is required to send a Consent request", "EMAIL_REQUIRED");
+    }
+    if (consumeBudget) await consumeRateLimit(`consent:${actor.userId}`, { points: 30, duration: 3600 });
+    const request = newConsentRequest();
+    const updated = await tx.link.update({
+        where: { id: link.id },
+        data: { consentState: "pending", consentRecipient: identity.email, ...request, consentManageNonce: null, consentBatchId: null },
+        select: consentLinkSelect,
     });
+    await audit(
+        {
+            action: "consent.request",
+            userId: actor.userId,
+            entity: "person",
+            entityId: personId,
+            churchId: church.id,
+            metadata: {
+                channel: "email",
+                version: link.noticeVersion,
+                recipient: "person",
+                resend: link.consentState === "pending",
+                bulk: false,
+            },
+        },
+        tx,
+    );
+    await queueConsentEmail(
+        updated,
+        signedConsentToken({ id: link.id, nonce: request.consentNonce, channel: "email", kind: "request" }),
+        "consent-request",
+        tx,
+    );
+    return updated;
 }
-
-/** Registration and reactivation use the same send rules. No request is sent before the first publication. */
-export async function automaticallyRequestConsent(context: ChurchContext, personId: string): Promise<void> {
-    const church = await db.church.findFirst({
+async function sendConsentRequest(context: ChurchContext, personId: string) {
+    const updated = await db.$transaction(async (tx) => {
+        await lockChurch(tx, context.church.id);
+        return writeConsentRequest(tx, { churchId: context.church.id, userId: context.actor.userId }, personId);
+    });
+    await announceConsentChange(updated, "person.updated");
+    return consentOf(updated);
+}
+/** Registration and reactivation prepare the request and its e-mail inside their own transaction. */
+export async function automaticallyRequestConsent(tx: Tx, context: ChurchContext, personId: string): Promise<void> {
+    const church = await tx.church.findFirst({
         where: { id: context.church.id, ...notDeleted },
         select: { requireConsent: true, privacyNoticeVersions: { take: 1, select: { number: true } } },
     });
-    if (!church?.requireConsent || !church.privacyNoticeVersions.length || !(await effectiveIdentity(personId))?.email) return;
-    await sendConsentRequest(context, personId);
+    if (!church?.requireConsent || !church.privacyNoticeVersions.length || !(await effectiveIdentity(personId, tx))?.email) return;
+    await writeConsentRequest(tx, { churchId: context.church.id, userId: context.actor.userId }, personId);
 }
 
 /** Public, the signed token is the proof; API keys cannot read or answer on someone's behalf. */
-export async function getConsentPage(actor: Actor | null, token: string, language?: string): Promise<ConsentPage> {
+export async function getConsentPage(actor: Actor | null, token: string, language?: string, acceptLanguage?: string): Promise<ConsentPage> {
     refuseConsentApiKey(actor);
     const { link } = await heldConsent(token);
     const identity = await effectiveIdentity(link.personId);
     if (!identity) throw invalidConsentLink();
-    return { person: { name: identity.name }, notice: await getPrivacyNotice(link.churchId, language), state: "pending" };
+    const preference = actor ? (await db.user.findUnique({ where: { id: actor.userId }, select: { locale: true } }))?.locale : null;
+    const readerLanguage = language ?? (isLocale(preference) ? preference : (matchLocale(acceptLanguage) ?? undefined));
+    return { person: { name: identity.name }, notice: await getPrivacyNotice(link.churchId, readerLanguage), state: "pending" };
 }
 async function answerConsent(actor: Actor | null, token: string, input: ConsentAnswer, give: boolean) {
     refuseConsentApiKey(actor);
@@ -711,6 +745,7 @@ async function answerConsent(actor: Actor | null, token: string, input: ConsentA
                 consentGivenBy: "person",
                 consentChannel: parsed.channel,
                 consentNonce: null,
+                consentBatchId: null,
                 consentManageNonce: manageNonce,
                 ...(!give && { active: false, churchAdministrator: false, ...deactivatedBy("consentRefused") }),
             },
@@ -729,21 +764,18 @@ async function answerConsent(actor: Actor | null, token: string, input: ConsentA
             },
             tx,
         );
-        return {
-            updated,
-            ended,
-            manageToken: manageNonce
-                ? signedConsentToken({ id: link.id, nonce: manageNonce, channel: parsed.channel, kind: "manage" })
-                : null,
-        };
+        const manageToken = manageNonce
+            ? signedConsentToken({ id: link.id, nonce: manageNonce, channel: parsed.channel, kind: "manage" })
+            : null;
+        if (manageToken) await queueConsentEmail(updated, manageToken, "consent-confirmation", tx);
+        return { updated, ended, manageToken };
     });
     await announceConsentChange(result.updated, give ? "person.updated" : "person.deactivated");
     if (result.ended.length) await announceEndedLeaderships(result.updated.churchId, result.updated.personId, result.ended);
-    if (result.manageToken) await queueConsentEmail(result.updated, result.manageToken, "consent-confirmation");
     return result.manageToken;
 }
 /** Emits the same public Person contract as ordinary person edits, without notes. */
-async function announceConsentChange(link: ConsentLink, type: "person.updated" | "person.deactivated") {
+async function announceConsentChange(link: Pick<ConsentLink, "churchId" | "personId">, type: "person.updated" | "person.deactivated") {
     const person = await personForWebhook(link.churchId, link.personId);
     await emitEvent({ churchId: link.churchId, type, data: person, personId: link.personId });
 }
@@ -761,9 +793,12 @@ export async function prepareConsentAfterEdit(
     change: { reactivated: boolean; emailChanged: boolean },
 ): Promise<"automatic" | "recipient" | null> {
     if (!change.reactivated && !change.emailChanged) return null;
-    const link = await tx.link.findUniqueOrThrow({ where: { id: linkId }, select: { consentState: true, active: true } });
+    const link = await tx.link.findUniqueOrThrow({
+        where: { id: linkId },
+        select: { consentState: true, consentNonce: true, active: true },
+    });
     const reset = change.reactivated && ["refused", "revoked"].includes(link.consentState);
-    const recipient = change.emailChanged && link.consentState === "pending";
+    const recipient = link.consentState === "pending" && (change.emailChanged || (change.reactivated && !link.consentNonce));
     if (!reset && !recipient) return null;
     await tx.link.update({
         where: { id: linkId },
@@ -784,9 +819,10 @@ export async function prepareConsentAfterEdit(
     });
     return link.active ? (reset ? "automatic" : "recipient") : null;
 }
-export async function renewConsentAfterEdit(context: ChurchContext, personId: string, reason: "automatic" | "recipient") {
-    if (reason === "automatic") await automaticallyRequestConsent(context, personId);
-    else if ((await effectiveIdentity(personId))?.email) await sendConsentRequest(context, personId);
+export async function renewConsentAfterEdit(tx: Tx, context: ChurchContext, personId: string, reason: "automatic" | "recipient") {
+    if (reason === "automatic") await automaticallyRequestConsent(tx, context, personId);
+    else if ((await effectiveIdentity(personId, tx))?.email)
+        await writeConsentRequest(tx, { churchId: context.church.id, userId: context.actor.userId }, personId);
 }
 
 /** A staff member reaches only the people whose contacts they may read. */
@@ -801,27 +837,22 @@ async function authorizeConsentRequest(context: ChurchContext, personId: string)
 export async function copyConsentLink(context: ChurchContext, personId: string) {
     await authorizeConsentRequest(context, personId);
     const { church, actor } = context;
-    const identity = await effectiveIdentity(personId);
-    return db.$transaction(async (tx) => {
+    const result = await db.$transaction(async (tx) => {
         await lockChurch(tx, church.id);
         const link = await consentTarget(tx, church.id, personId);
         const fresh =
-            link.consentState !== "pending" ||
-            !link.consentNonce ||
-            !link.consentExpiresAt ||
-            link.consentExpiresAt.getTime() <= Date.now();
-        const nonce = fresh ? randomBytes(24).toString("hex") : link.consentNonce!;
-        const sentAt = fresh ? new Date() : link.consentSentAt!;
-        const expiresAt = fresh ? new Date(sentAt.getTime() + 30 * 86400000) : link.consentExpiresAt!;
+            link.consentState !== "pending" || !link.consentNonce || !link.consentExpiresAt || consentRequestExpired(link.consentExpiresAt);
+        const request = fresh
+            ? newConsentRequest()
+            : { consentNonce: link.consentNonce!, consentSentAt: link.consentSentAt!, consentExpiresAt: link.consentExpiresAt! };
         if (fresh)
             await tx.link.update({
                 where: { id: link.id },
                 data: {
                     consentState: "pending",
-                    consentNonce: nonce,
-                    consentSentAt: sentAt,
-                    consentExpiresAt: expiresAt,
-                    consentRecipient: identity?.email ?? null,
+                    ...request,
+                    consentBatchId: null,
+                    consentRecipient: (await effectiveIdentity(personId, tx))?.email ?? null,
                 },
                 select: { id: true },
             });
@@ -833,42 +864,42 @@ export async function copyConsentLink(context: ChurchContext, personId: string) 
                 entity: "person",
                 entityId: personId,
                 churchId: church.id,
-                metadata: { channel, copierLinkId: context.link!.id },
+                metadata: { channel, version: link.noticeVersion, copierLinkId: context.link!.id },
             },
             tx,
         );
         return {
-            url: `${env.NEXT_PUBLIC_APP_URL}/consent/${signedConsentToken({ id: link.id, nonce, kind: "request", channel })}`,
-            expiresAt,
+            url: `${env.NEXT_PUBLIC_APP_URL}/consent/${signedConsentToken({ id: link.id, nonce: request.consentNonce, kind: "request", channel })}`,
+            expiresAt: request.consentExpiresAt,
+            fresh,
         };
     });
+    if (result.fresh) await announceConsentChange({ churchId: church.id, personId }, "person.updated");
+    return { url: result.url, expiresAt: result.expiresAt };
 }
 
 /** The Church's hourly bulk operation snapshots eligible recipients and queues their requests together. */
+const CONSENT_BATCH_SIZE = 100;
+const eligibleConsent = (churchId: string): Prisma.LinkWhereInput => ({
+    churchId,
+    active: true,
+    AND: [
+        { OR: [{ consentState: "notRequested" }, { consentState: "pending", consentExpiresAt: { lte: new Date() } }] },
+        { OR: [{ person: { userId: { not: null } } }, { person: { userId: null, email: { not: null } } }] },
+    ],
+});
 export async function requestAllConsent(context: ChurchContext) {
     authorize(context, "church:manage-people");
     const { church, actor } = context;
-    const count = await db.$transaction(async (tx) => {
+    return db.$transaction(async (tx) => {
         await lockChurch(tx, church.id);
         if (!(await tx.privacyNoticeVersion.count({ where: { churchId: church.id }, take: 1 })))
             throw ApiError.conflict("Publish the Privacy notice before requesting consent", "PRIVACY_NOTICE_REQUIRED");
         await consumeRateLimit(`consent-all:${church.id}`, { points: 1, duration: 3600 });
-        const links = await tx.link.findMany({
-            where: {
-                churchId: church.id,
-                active: true,
-                AND: [
-                    { OR: [{ consentState: "notRequested" }, { consentState: "pending", consentExpiresAt: { lte: new Date() } }] },
-                    { OR: [{ person: { userId: { not: null } } }, { person: { userId: null, email: { not: null } } }] },
-                ],
-            },
-            select: { personId: true },
-        });
-        await enqueue(
-            "privacy.consent-requests",
-            { churchId: church.id, userId: actor.userId, personIds: links.map((l) => l.personId) },
-            transactionJobOptions(tx),
-        );
+        const batchId = randomBytes(24).toString("hex");
+        const { count } = await tx.link.updateMany({ where: eligibleConsent(church.id), data: { consentBatchId: batchId } });
+        if (count)
+            await enqueue("privacy.consent-requests", { churchId: church.id, userId: actor.userId, batchId }, transactionJobOptions(tx));
         await audit(
             {
                 action: "consent.request-all",
@@ -876,17 +907,19 @@ export async function requestAllConsent(context: ChurchContext) {
                 entity: "church",
                 entityId: church.id,
                 churchId: church.id,
-                metadata: { count: links.length },
+                metadata: { count },
             },
             tx,
         );
-        return links.length;
+        return { count };
     });
-    return { count };
 }
 
-/** A retry skips requests already started. Each request and its e-mail job commit together. */
-export async function runConsentRequests(input: JobPayloads["privacy.consent-requests"]): Promise<void> {
+/** One bounded page per job: snapshot markers, identity reads, writes and queue inserts are all batched. */
+export async function runConsentRequests(raw: unknown): Promise<void> {
+    const parsed = z.object({ churchId: z.string().min(1), userId: z.string().min(1), batchId: z.string().min(1) }).safeParse(raw);
+    if (!parsed.success) return;
+    const input = parsed.data;
     const login = await db.user.findUnique({ where: { id: input.userId }, select: { id: true, role: true } });
     if (!login) return;
     let context;
@@ -897,5 +930,128 @@ export async function runConsentRequests(input: JobPayloads["privacy.consent-req
         throw error;
     }
     if (!can(context, "church:manage-people")) return;
-    for (const personId of input.personIds) await sendConsentRequest(context, personId, true);
+    const personIds = await db.$transaction(async (tx) => {
+        await lockChurch(tx, input.churchId);
+        const links = await tx.link.findMany({
+            where: { churchId: input.churchId, consentBatchId: input.batchId },
+            orderBy: { id: "asc" },
+            take: CONSENT_BATCH_SIZE,
+            select: { id: true, personId: true, active: true, ...consentSelect },
+        });
+        if (!links.length) return [];
+        const currentChurch = await tx.church.findFirstOrThrow({
+            where: { id: input.churchId, ...notDeleted },
+            select: consentLinkSelect.church.select,
+        });
+        const identities = await effectiveIdentities(
+            links.map((link) => link.personId),
+            tx,
+        );
+        const requestedAt = new Date();
+        const records = links.flatMap((link) => {
+            const identity = identities.get(link.personId);
+            return link.active && ["notRequested", "expired"].includes(consentOf(link).state) && identity?.email
+                ? [{ ...link, identity, email: identity.email, request: newConsentRequest(requestedAt) }]
+                : [];
+        });
+        const notice = await tx.privacyNoticeVersion.findFirstOrThrow({
+            where: { churchId: input.churchId },
+            orderBy: { number: "desc" },
+            select: { number: true },
+        });
+        if (records.length) {
+            const values = Prisma.join(records.map((row) => Prisma.sql`(${row.id}, ${row.request.consentNonce}, ${row.email})`));
+            const sentAt = records[0]!.request.consentSentAt;
+            const expiresAt = consentRequestExpiresAt(sentAt);
+            await tx.$executeRaw`UPDATE "link" AS l SET "consentState" = 'pending', "consentNonce" = r.nonce, "consentRecipient" = r.email, "consentSentAt" = ${sentAt}, "consentExpiresAt" = ${expiresAt}, "consentManageNonce" = NULL, "updatedAt" = ${sentAt} FROM (VALUES ${values}) AS r(id, nonce, email) WHERE l.id = r.id`;
+            await auditMany(
+                records.map((row) => ({
+                    action: "consent.request",
+                    userId: input.userId,
+                    entity: "person",
+                    entityId: row.personId,
+                    churchId: input.churchId,
+                    metadata: {
+                        channel: "email",
+                        version: notice.number,
+                        recipient: "person",
+                        resend: row.consentState === "pending",
+                        bulk: true,
+                    },
+                })),
+                tx,
+            );
+            await enqueueMany(
+                "email.send",
+                records.map((row) =>
+                    consentEmailJob({
+                        template: "consent-request",
+                        church: emailChurchOf(currentChurch),
+                        identity: row.identity,
+                        recipient: row.email,
+                        token: signedConsentToken({ id: row.id, nonce: row.request.consentNonce, kind: "request", channel: "email" }),
+                    }),
+                ),
+                transactionJobOptions(tx),
+            );
+        }
+        await tx.link.updateMany({
+            where: { id: { in: links.map((link) => link.id) }, consentBatchId: input.batchId },
+            data: { consentBatchId: null },
+        });
+        if (links.length === CONSENT_BATCH_SIZE) await enqueue("privacy.consent-requests", input, transactionJobOptions(tx));
+        return records.map((row) => row.personId);
+    });
+    if (personIds.length)
+        await emitEvents(
+            (await personsForWebhook(input.churchId, personIds)).map((data) => ({
+                churchId: input.churchId,
+                type: "person.updated",
+                data,
+                personId: data.id,
+            })),
+        );
+}
+
+/** Auth's verified e-mail-change hook invalidates all old requests and durably queues their replacement. */
+export async function renewLoginConsentRecipient(userId: string): Promise<void> {
+    const login = await db.user.findUnique({ where: { id: userId }, select: { email: true } });
+    if (!login) return;
+    await db.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT 1 FROM "church" WHERE "id" IN (SELECT l."churchId" FROM "link" l JOIN "person" p ON p.id = l."personId" WHERE p."userId" = ${userId}) ORDER BY "id" FOR UPDATE`;
+        const { count } = await tx.link.updateMany({
+            where: {
+                person: { userId },
+                church: notDeleted,
+                consentState: "pending",
+                OR: [{ consentRecipient: null }, { consentRecipient: { not: login.email } }],
+            },
+            data: { consentNonce: null, consentRecipient: null, consentBatchId: `recipient:${userId}` },
+        });
+        if (count) await enqueue("privacy.consent-recipient", { userId }, transactionJobOptions(tx));
+    });
+}
+/** Renew one of the owner's Links per job, including in an inactive Church; a retry never replaces a newer request. */
+export async function runConsentRecipientRequests(input: JobPayloads["privacy.consent-recipient"]): Promise<void> {
+    const updated = await db.$transaction(async (tx) => {
+        const marker = `recipient:${input.userId}`;
+        const link = await tx.link.findFirst({
+            where: { person: { userId: input.userId }, consentBatchId: marker, church: notDeleted },
+            select: { id: true, churchId: true, personId: true },
+        });
+        if (!link) return null;
+        await lockChurch(tx, link.churchId);
+        const current = await tx.link.findFirst({
+            where: { id: link.id, consentBatchId: marker },
+            select: { active: true, consentState: true },
+        });
+        const changed =
+            current?.active && current.consentState === "pending"
+                ? await writeConsentRequest(tx, { userId: input.userId, churchId: link.churchId }, link.personId, { consumeBudget: false })
+                : null;
+        await tx.link.updateMany({ where: { id: link.id, consentBatchId: marker }, data: { consentBatchId: null } });
+        await enqueue("privacy.consent-recipient", input, transactionJobOptions(tx));
+        return changed;
+    });
+    if (updated) await announceConsentChange(updated, "person.updated");
 }

@@ -4,6 +4,7 @@ import {
     privacyEmailFooter,
     prepareConsentAfterEdit,
     renewConsentAfterEdit,
+    renewLoginConsentRecipient,
 } from "@/features/privacy/service";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
@@ -182,13 +183,13 @@ const toIdentity = (person: PersonRow, login: LoginRow | undefined): EffectiveId
  * The effective identity of each Person, keyed by Person id, in two queries. Every read of people (lists, Ministry
  * leaders, webhooks) goes through it. Unknown ids are left out.
  */
-export async function effectiveIdentities(personIds: readonly string[]): Promise<Map<string, EffectiveIdentity>> {
+export async function effectiveIdentities(personIds: readonly string[], tx: Tx = db): Promise<Map<string, EffectiveIdentity>> {
     if (personIds.length === 0) return new Map();
-    const persons = await db.person.findMany({ where: { id: { in: [...new Set(personIds)] } }, select: personSelect });
+    const persons = await tx.person.findMany({ where: { id: { in: [...new Set(personIds)] } }, select: personSelect });
     const userIds = persons.flatMap(({ userId }) => (userId ? [userId] : []));
     const logins = new Map(
         userIds.length
-            ? (await db.user.findMany({ where: { id: { in: userIds } }, select: loginSelect })).map((login) => [login.id, login])
+            ? (await tx.user.findMany({ where: { id: { in: userIds } }, select: loginSelect })).map((login) => [login.id, login])
             : [],
     );
     return new Map(persons.map((person) => [person.id, toIdentity(person, person.userId ? logins.get(person.userId) : undefined)]));
@@ -228,8 +229,8 @@ export async function effectiveNames(personIds: readonly string[], tx: Tx = db):
 }
 
 /** One Person's effective identity (null: no such Person). */
-export async function effectiveIdentity(personId: string): Promise<EffectiveIdentity | null> {
-    return (await effectiveIdentities([personId])).get(personId) ?? null;
+export async function effectiveIdentity(personId: string, tx: Tx = db): Promise<EffectiveIdentity | null> {
+    return (await effectiveIdentities([personId], tx)).get(personId) ?? null;
 }
 
 /**
@@ -1254,13 +1255,13 @@ export async function registerPerson(context: ChurchContext, input: RegisterPers
             const id = await createChurchPerson(tx, context, person, link, photo?.key ?? null);
             const servingIn = await addServingMarks(tx, context, id, ministryIds);
             const sent = input.invite ? await writeInvitation(tx, context, id, input.inviteAsChurchAdministrator ?? false) : null;
+            if (!sent) await automaticallyRequestConsent(tx, context, id);
             return { personId: id, sent, servingIn };
         }),
     );
     // Its file now lives under the photo's key
     if (photo) await discardUpload(photo.uploadId);
     if (sent) await queueInvitationEmail(context, personId, sent.token);
-    else await automaticallyRequestConsent(context, personId);
 
     const [data] = await readPersons(church.id, [personId], webhookVisibility);
     await emitEvent({ churchId: church.id, type: "person.created", data: data!, personId });
@@ -1324,7 +1325,7 @@ export async function updatePerson(
     const { church, actor } = context;
     const photo = input.photoUploadId ? await storePhoto(actor, input.photoUploadId) : null;
 
-    const { eventTypes, endedLeaderships, replacedPhotoKey, consentRenewal } = await attachingPhoto(photo, () =>
+    const { eventTypes, endedLeaderships, replacedPhotoKey } = await attachingPhoto(photo, () =>
         db.$transaction(async (tx) => {
             await lockChurch(tx, church.id);
             const current = await tx.link.findUnique({
@@ -1385,7 +1386,7 @@ export async function updatePerson(
             // A deactivation's dropped role is part of the deactivation, not an act of its own
             const roleChanged = nextActive && nextAdministrator !== current.churchAdministrator;
             if (fields.length === 0 && !activeChanged && !roleChanged) {
-                return { fields, eventTypes: [], endedLeaderships: [], replacedPhotoKey: null, consentRenewal: null };
+                return { fields, eventTypes: [], endedLeaderships: [], replacedPhotoKey: null };
             }
 
             if (person.email) await assertEmailFree(tx, context, person.email, personId);
@@ -1436,12 +1437,12 @@ export async function updatePerson(
                 emailChanged: person.email !== undefined,
                 reactivated: activeChanged && nextActive,
             });
+            if (consentRenewal) await renewConsentAfterEdit(tx, context, personId, consentRenewal);
             return {
                 fields,
                 eventTypes,
                 endedLeaderships,
                 replacedPhotoKey: photoChanged ? current.person.photoKey : null,
-                consentRenewal,
             };
         }),
     );
@@ -1449,7 +1450,6 @@ export async function updatePerson(
     if (photo) await discardUpload(photo.uploadId);
     if (replacedPhotoKey) await deleteQuietly(replacedPhotoKey);
 
-    if (consentRenewal) await renewConsentAfterEdit(context, personId, consentRenewal);
     if (eventTypes.length) {
         const [data] = await readPersons(church.id, [personId], webhookVisibility);
         for (const type of eventTypes) await emitEvent({ churchId: church.id, type, data: data!, personId });
@@ -1672,6 +1672,7 @@ export async function requestEmailChange(actor: Actor, input: EmailChangeInput, 
 /** After Better Auth changed a login's e-mail (the new address verified): the audit, and every Church is told. */
 export async function recordEmailChange(userId: string): Promise<void> {
     await audit({ action: "user.email-change", userId, entity: "user", entityId: userId });
+    await renewLoginConsentRecipient(userId);
     await announceOwnChange(userId);
 }
 
@@ -1681,3 +1682,6 @@ export async function personForWebhook(churchId: string, personId: string): Prom
     if (!person) throw personNotFound();
     return person;
 }
+
+/** Batch webhook payloads use the same redaction and identity resolution as a single Person. */
+export const personsForWebhook = (churchId: string, personIds: readonly string[]) => readPersons(churchId, personIds, webhookVisibility);

@@ -15,10 +15,7 @@ export const consentSelect = {
 type ConsentRow = Prisma.LinkGetPayload<{ select: typeof consentSelect }>;
 export function consentOf(row: ConsentRow): Consent {
     return consentSchema.parse({
-        state:
-            row.consentState === "pending" && row.consentExpiresAt && row.consentExpiresAt.getTime() <= Date.now()
-                ? "expired"
-                : row.consentState,
+        state: row.consentState === "pending" && consentRequestExpired(row.consentExpiresAt) ? "expired" : row.consentState,
         sentAt: row.consentSentAt,
         expiresAt: row.consentExpiresAt,
         date: row.consentDate,
@@ -28,3 +25,7 @@ export function consentOf(row: ConsentRow): Consent {
         channel: row.consentChannel,
     });
 }
+
+/** All request readers and writers share the same thirty-day lifetime. */
+export const consentRequestExpiresAt = (sentAt: Date) => new Date(sentAt.getTime() + 30 * 86400000);
+export const consentRequestExpired = (expiresAt: Date | null) => expiresAt !== null && expiresAt.getTime() <= Date.now();

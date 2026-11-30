@@ -1,5 +1,5 @@
 import type { Prisma } from "@prisma/client";
-import { PgBoss, type SendOptions } from "pg-boss";
+import { PgBoss, type InsertOptions, type SendOptions } from "pg-boss";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { type JobName, type JobPayloads, jobDefinitions } from "./definitions";
@@ -43,4 +43,16 @@ export async function enqueue<N extends JobName>(name: N, data: JobPayloads[N], 
 /** Queue a job in the same database transaction as the state it reports, using pg-boss's database adapter. */
 export function transactionJobOptions(tx: Prisma.TransactionClient): SendOptions {
     return { db: { executeSql: async (sql, values = []) => ({ rows: await tx.$queryRawUnsafe<unknown[]>(sql, ...values) }) } };
+}
+
+/** Inserts a bounded group of jobs with one statement, optionally in the caller's transaction. */
+export async function enqueueMany<N extends JobName>(name: N, data: readonly JobPayloads[N][], options?: InsertOptions) {
+    if (data.length)
+        await (
+            await getBoss()
+        ).insert(
+            name,
+            data.map((payload) => ({ data: payload })),
+            options,
+        );
 }

@@ -37,7 +37,8 @@ registry.registerPath({
     path: "/api/v1/consent/{token}",
     tags: ["Privacy"],
     summary: "Read a Consent request by its signed token",
-    description: "Public; never an API key. Current notice in the requested language or the Church's language. Link expires after 30 days.",
+    description:
+        "Public; never an API key. Language preference: query override, signed-in user's preference, Accept-Language, then the Church's language. Falls back to the Church's text when the translation is unavailable. Link expires after 30 days.",
     security: [],
     request: { params: z.object({ token: z.string() }), query: privacyNoticeQuery },
     responses: { 200: json("The Person and current notice", consentPageSchema), ...errors },

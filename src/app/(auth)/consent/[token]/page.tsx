@@ -1,5 +1,8 @@
+import { cookies, headers } from "next/headers";
+import { getSession, sessionActor } from "@/lib/auth";
+import { LOCALE_COOKIE, isLocale } from "@/i18n/config";
 import type { Metadata } from "next";
-import { getLocale, getTranslations } from "next-intl/server";
+import { getTranslations } from "next-intl/server";
 import { getConsentPage } from "@/features/privacy/service";
 import { ApiError } from "@/lib/api/errors";
 import { ConsentCard } from "./consent-card";
@@ -12,7 +15,14 @@ export default async function ConsentPage({ params }: { params: Promise<{ token:
     let data;
     let reason: "invalid" | "expired" = "invalid";
     try {
-        data = await getConsentPage(null, token, await getLocale());
+        const [session, cookieStore, headerStore] = await Promise.all([getSession(), cookies(), headers()]);
+        const cookieLanguage = cookieStore.get(LOCALE_COOKIE)?.value;
+        data = await getConsentPage(
+            session ? sessionActor(session.user, session.session.id) : null,
+            token,
+            !isLocale(session?.user.locale) && isLocale(cookieLanguage) ? cookieLanguage : undefined,
+            headerStore.get("accept-language") ?? undefined,
+        );
     } catch (error) {
         if (!(error instanceof ApiError) || ![404, 409].includes(error.status)) throw error;
         reason = error.code === "CONSENT_LINK_EXPIRED" ? "expired" : "invalid";

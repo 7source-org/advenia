@@ -155,3 +155,10 @@ export async function signedInLogin({ name = "Signed In", email, verified = true
     const person = await db.person.findUniqueOrThrow({ where: { userId: user.id }, select: { id: true } });
     return { login: { ...user, personId: person.id }, actor: sessionActor(user, session!.session.id), headers };
 }
+
+/** Many unrequested people for tests of bounded background work; built with two statements. */
+export async function personsWithoutLogin(church: { id: string }, identities: { name: string; email: string }[]) {
+    const people = await db.person.createManyAndReturn({ data: identities, select: { id: true } });
+    await db.link.createMany({ data: people.map((person) => ({ personId: person.id, churchId: church.id })) });
+    return people;
+}
