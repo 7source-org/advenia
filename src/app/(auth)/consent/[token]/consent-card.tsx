@@ -33,7 +33,7 @@ export function ConsentCard({ token, data }: { token: string; data: ConsentPage 
         <Card className="w-full">
             <CardHeader>
                 <h1 className="type-title">{t("title")}</h1>
-                <p>{t("forPerson", { church: data.notice.church.name, name: data.person.name })}</p>
+                <p>{t(data.minor ? "forMinor" : "forPerson", { church: data.notice.church.name, name: data.person.name })}</p>
             </CardHeader>
             <CardContent className="flex flex-col gap-6">
                 {answer === undefined ? (

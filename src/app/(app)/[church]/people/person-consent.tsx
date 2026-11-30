@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { consentChannelKind } from "@/features/privacy/schemas";
 import type { PersonView } from "./person-view";
 import { requestConsentAction, copyConsentLinkAction } from "./actions";
 export function ConsentBadge({ person }: { person: PersonView }) {
@@ -18,6 +19,7 @@ export function PersonConsent({ churchId, person, canRequest = true }: { churchI
     const [pending, start] = useTransition();
     const consent = person.consent;
     if (!consent) return null;
+    const channelKind = consentChannelKind(consent.channel);
     const send = () =>
         start(async () => {
             const result = await requestConsentAction(churchId, person.id);
@@ -66,7 +68,7 @@ export function PersonConsent({ churchId, person, canRequest = true }: { churchI
                         version: consent.version ?? 0,
                         language: consent.language ?? "",
                         givenBy: t(consent.givenBy ?? "person"),
-                        channel: consent.channel ?? "",
+                        channel: channelKind ? t(`channels.${channelKind}`) : "",
                     })}
                 </p>
             )}

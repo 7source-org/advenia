@@ -178,7 +178,7 @@ export const registerPersonSchema = (t: ValidationT) =>
             .max(PERSON_NAME_MAX_LENGTH, t("maxLength", { max: PERSON_NAME_MAX_LENGTH })),
         guardian: z
             .object({
-                name: text(t, PERSON_NAME_MAX_LENGTH).min(1, t("personNameRequired")),
+                name: text(t, PERSON_NAME_MAX_LENGTH).min(1, t("guardianNameRequired")),
                 phone: optionalText(t, PERSON_PHONE_MAX_LENGTH).nullable(),
                 email: email(t).nullable().optional(),
             })
@@ -420,30 +420,61 @@ export type LastChurchAdministratorDetails = { churches: string[] };
 /** `details` of the `409 EMAIL_TAKEN` of an e-mail change: the Church where another Person has it (never who). */
 export type EmailChangeTakenDetails = { church: string };
 
+type GuardianFormValues = { minor: boolean; guardianName: string; guardianPhone: string; guardianEmail: string };
+
+/** Turning the mark off clears every Guardian field in both registration and editing. */
+const guardianFromForm = (values: GuardianFormValues) =>
+    values.minor
+        ? { name: values.guardianName.trim(), phone: values.guardianPhone.trim() || null, email: values.guardianEmail.trim() || null }
+        : null;
+
+/** The API's field paths mapped to the shared form's controls. */
+export const guardianFormField = (field: unknown) =>
+    field === "guardian.name"
+        ? "guardianName"
+        : field === "guardian.phone"
+          ? "guardianPhone"
+          : field === "guardian.email"
+            ? "guardianEmail"
+            : undefined;
+
 /** The register form: every text field a string (empty = not given), turned into the contract by `toRegisterPersonInput`. */
 export const registerPersonFormSchema = (t: ValidationT) => {
     const shape = registerPersonSchema(t).shape;
-    return z.object({
-        minor: z.boolean(),
-        guardianName: z.string().trim().max(PERSON_NAME_MAX_LENGTH),
-        guardianPhone: z.string(),
-        guardianEmail: z.union([z.literal(""), email(t)]),
-        name: shape.name,
-        phone: z.string(),
-        email: z.union([z.literal(""), email(t)]),
-        birthDate: z.union([z.literal(""), z.iso.date(t("dateInvalid"))]),
-        /** "" = the Church's */
-        language: z.union([z.literal(""), z.enum(locales)]),
-        guest: z.boolean(),
-        guestFrom: text(t, GUEST_FROM_MAX_LENGTH),
-        churchOffice: text(t, CHURCH_OFFICE_MAX_LENGTH),
-        notes: text(t, PERSON_NOTES_MAX_LENGTH),
-        /** Registering only: the Ministries they serve in */
-        ministryIds: z.array(z.string()),
-        /** Registering only: invite them to a login too */
-        invite: z.boolean(),
-        inviteAsChurchAdministrator: z.boolean(),
-    });
+    return z
+        .object({
+            minor: z.boolean(),
+            guardianName: z.string(),
+            guardianPhone: z.string(),
+            guardianEmail: z.string(),
+            name: shape.name,
+            phone: z.string(),
+            email: z.union([z.literal(""), email(t)]),
+            birthDate: z.union([z.literal(""), z.iso.date(t("dateInvalid"))]),
+            /** "" = the Church's */
+            language: z.union([z.literal(""), z.enum(locales)]),
+            guest: z.boolean(),
+            guestFrom: text(t, GUEST_FROM_MAX_LENGTH),
+            churchOffice: text(t, CHURCH_OFFICE_MAX_LENGTH),
+            notes: text(t, PERSON_NOTES_MAX_LENGTH),
+            /** Registering only: the Ministries they serve in */
+            ministryIds: z.array(z.string()),
+            /** Registering only: invite them to a login too */
+            invite: z.boolean(),
+            inviteAsChurchAdministrator: z.boolean(),
+        })
+        .superRefine((values, ctx) => {
+            if (!values.minor) return;
+            const parsed = shape.guardian.unwrap().unwrap().safeParse(guardianFromForm(values));
+            if (!parsed.success)
+                for (const issue of parsed.error.issues) {
+                    ctx.addIssue({
+                        code: "custom",
+                        message: issue.message,
+                        path: [guardianFormField(`guardian.${String(issue.path[0])}`) ?? "guardianName"],
+                    });
+                }
+        });
 };
 
 export type RegisterPersonFormValues = z.infer<ReturnType<typeof registerPersonFormSchema>>;
@@ -456,9 +487,7 @@ export const toRegisterPersonInput = (values: RegisterPersonFormValues, confirmD
     email: given(values.email),
     birthDate: given(values.birthDate),
     language: values.language || null,
-    guardian: values.minor
-        ? { name: values.guardianName, phone: values.guardianPhone.trim() || null, email: values.guardianEmail.trim() || null }
-        : null,
+    guardian: guardianFromForm(values),
     guest: values.guest,
     guestFrom: values.guest ? given(values.guestFrom) : undefined,
     churchOffice: given(values.churchOffice),
@@ -486,9 +515,7 @@ export const toUpdatePersonInput = (
         birthDate: orNull(values.birthDate),
         language: values.language || null,
     }),
-    guardian: values.minor
-        ? { name: values.guardianName, phone: values.guardianPhone.trim() || null, email: values.guardianEmail.trim() || null }
-        : null,
+    guardian: guardianFromForm(values),
     guest: values.guest,
     guestFrom: values.guest ? orNull(values.guestFrom) : null,
     churchOffice: orNull(values.churchOffice),

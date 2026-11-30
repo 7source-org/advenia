@@ -1071,11 +1071,20 @@ export function guardianOf(row: {
 }): Guardian | null {
     return row.guardianName === null ? null : { name: row.guardianName, phone: row.guardianPhone, email: row.guardianEmail };
 }
+/** Keep validation failures attached to their field in the Guardian input. */
+function guardianField<T>(field: "name" | "phone" | "email", parse: () => T): T {
+    try {
+        return parse();
+    } catch (error) {
+        if (error instanceof ApiError) throw new ApiError(error.status, error.code, error.message, { field: `guardian.${field}` });
+        throw error;
+    }
+}
 function guardianColumns(input: RegisterPersonInput["guardian"], country: string) {
     if (!input) return { guardianName: null, guardianPhone: null, guardianEmail: null };
-    const guardianName = nameOf(input.name);
-    const guardianPhone = phoneOf(input.phone, country);
-    const guardianEmail = emailOf(input.email);
+    const guardianName = guardianField("name", () => nameOf(input.name));
+    const guardianPhone = guardianField("phone", () => phoneOf(input.phone, country));
+    const guardianEmail = guardianField("email", () => emailOf(input.email));
     if (!guardianPhone && !guardianEmail) throw ApiError.badRequest("The Guardian needs a phone or an e-mail", "GUARDIAN_CONTACT_REQUIRED");
     return { guardianName, guardianPhone, guardianEmail };
 }

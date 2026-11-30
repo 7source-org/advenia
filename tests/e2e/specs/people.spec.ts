@@ -1012,7 +1012,15 @@ test("registers and edits a minor with a Guardian and no personal contact", asyn
     const form = page.getByRole("dialog", { name: "Register person" });
     await form.getByLabel("Full name").fill("Young Person");
     await form.getByRole("checkbox", { name: "Minor", exact: true }).check();
+    await form.getByRole("button", { name: "Register", exact: true }).click();
+    await expect(form.getByLabel("Guardian’s name")).toHaveAttribute("aria-invalid", "true");
+    await expect(form.getByText("Enter the Guardian’s name", { exact: true })).toBeVisible();
     await form.getByLabel("Guardian’s name").fill("Parent Person");
+    await form.getByLabel("Guardian’s phone").fill("invalid");
+    await form.getByRole("button", { name: "Register", exact: true }).click();
+    await expect(form.getByLabel("Guardian’s phone")).toHaveAttribute("aria-invalid", "true");
+    await expect(form.getByLabel("Phone (WhatsApp)")).not.toHaveAttribute("aria-invalid", "true");
+    await form.getByLabel("Guardian’s phone").fill("");
     await form.getByLabel("Guardian’s e-mail").fill(`parent-${unique()}@example.com`);
     await form.getByRole("button", { name: "Register", exact: true }).click();
     const person = page.getByRole("dialog", { name: "Young Person", exact: true });
@@ -1022,6 +1030,7 @@ test("registers and edits a minor with a Guardian and no personal contact", asyn
     await person.getByRole("button", { name: "Edit", exact: true }).click();
     const edit = page.getByRole("dialog", { name: "Edit Young Person" });
     await expect(edit.getByLabel("Guardian’s name")).toHaveValue("Parent Person");
+    await edit.getByLabel("Guardian’s e-mail").fill("invalid");
     await edit.getByRole("checkbox", { name: "Minor", exact: true }).uncheck();
     await edit.getByLabel("E-mail", { exact: true }).fill(`young-${unique()}@example.com`);
     await edit.getByRole("button", { name: "Save", exact: true }).click();
@@ -1032,11 +1041,23 @@ test("registers and edits a minor with a Guardian and no personal contact", asyn
 
 test("a Church administrator downloads and prints a Person's data from Privacy", async ({ request, browser, baseURL }) => {
     const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const api = administrator.context.request;
+    expect(
+        (
+            await api.patch(`/api/v1/churches/${church.id}`, {
+                data: { dataProtectionContact: { name: "Privacy contact", email: "privacy@example.com" } },
+            })
+        ).ok(),
+    ).toBe(true);
+    expect((await api.post(`/api/v1/churches/${church.id}/privacy-notice/publish`, { data: {} })).ok()).toBe(true);
     const person = await (
         await administrator.context.request.post(`/api/v1/churches/${church.id}/persons`, {
             data: { name: "Export Reader", email: `export-${unique()}@example.com`, notes: "Private Church notes" },
         })
     ).json();
+    const copied = await (await api.post(`/api/v1/churches/${church.id}/persons/${person.id}/consent-link`)).json();
+    const token = new URL(copied.url).pathname.split("/").at(-1)!;
+    expect((await api.post(`/api/v1/consent/${token}/give`, { data: { language: "en", version: 1 } })).status()).toBe(200);
     const page = await administrator.context.newPage();
     await page.goto(`/${church.slug}/people?person=${person.id}&tab=privacy`);
     const dialog = page.getByRole("dialog");
@@ -1045,10 +1066,16 @@ test("a Church administrator downloads and prints a Person's data from Privacy",
     const stream = await download.createReadStream();
     const chunks = [];
     for await (const chunk of stream!) chunks.push(chunk);
-    expect(JSON.parse(Buffer.concat(chunks).toString())).toMatchObject({ church: { id: church.id }, notes: "Private Church notes" });
+    expect(JSON.parse(Buffer.concat(chunks).toString())).toMatchObject({
+        church: { id: church.id },
+        notes: "Private Church notes",
+        consent: { channel: expect.stringMatching(/^link:/) },
+    });
     await dialog.getByRole("link", { name: "Print-ready view" }).click();
     await expect(page.getByRole("heading", { name: "Export Reader’s data", exact: true })).toBeVisible();
     await expect(page.getByText("Private Church notes", { exact: true })).toBeVisible();
+    await expect(page.getByText("Copied link", { exact: true })).toBeVisible();
+    await expect(page.locator(".privacy-export")).not.toContainText("link:");
     await page.evaluate(() => {
         window.print = () => {
             document.documentElement.dataset.printRequested = "true";

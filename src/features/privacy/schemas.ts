@@ -281,3 +281,10 @@ export const churchDataBlockSchema = z
     })
     .meta({ id: "ChurchDataBlock" });
 export type ChurchDataBlock = z.infer<typeof churchDataBlockSchema>;
+
+/** Human-facing channel kinds; JSON proof retains the copier's Link id in the original channel. */
+export function consentChannelKind(channel: string | null | undefined) {
+    if (!channel) return null;
+    if (channel.startsWith("link:")) return "link";
+    return channel === "email" || channel === "link" || channel === "invitation" || channel === "app" ? channel : "other";
+}

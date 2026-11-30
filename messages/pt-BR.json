@@ -32,7 +32,8 @@
         "ministryLeaderRequired": "Escolha a pessoa que vai liderar",
         "personNameRequired": "Informe o nome da pessoa",
         "dateInvalid": "Informe uma data válida",
-        "ministryPersonRequired": "Escolha a pessoa que vai servir"
+        "ministryPersonRequired": "Escolha a pessoa que vai servir",
+        "guardianNameRequired": "Informe o nome do responsável"
     },
     "Errors": {
         "title": "Algo deu errado",
@@ -1161,7 +1162,15 @@
         "copyFailed": "A cópia foi registrada, mas o navegador não conseguiu copiar o link. Tente novamente.",
         "sendAll": "Enviar a todos os pendentes",
         "allQueued": "{count, plural, one {# pedido de consentimento na fila} other {# pedidos de consentimento na fila}}",
-        "guardianConfirmation": "Confirmo que sou seu responsável"
+        "guardianConfirmation": "Confirmo que sou seu responsável",
+        "channels": {
+            "email": "E-mail",
+            "link": "Link copiado",
+            "invitation": "Convite",
+            "app": "No aplicativo",
+            "other": "Outro canal"
+        },
+        "forMinor": "{church} pede seu consentimento como responsável por {name}."
     },
     "PrivacyExport": {
         "metaTitle": "Dados da pessoa",

@@ -693,14 +693,16 @@ async function writeConsentRequest(
         throw ApiError.badRequest("An e-mail address is required to send a Consent request", "EMAIL_REQUIRED");
     }
     if (consumeBudget) await consumeRateLimit(`consent:${actor.userId}`, { points: 30, duration: 3600 });
+    const keepingProof = (preserveGiven && link.consentState === "given") || awaitingPersonAfterGuardian(link);
     const request = newConsentRequest();
     const updated = await tx.link.update({
         where: { id: link.id },
         data: {
-            consentState: (preserveGiven && link.consentState === "given") || awaitingPersonAfterGuardian(link) ? "given" : "pending",
+            consentState: keepingProof ? "given" : "pending",
             consentRecipient: recipient,
             ...request,
-            consentManageNonce: null,
+            // The old giver keeps their manage link until this proof is replaced or refused.
+            consentManageNonce: keepingProof ? link.consentManageNonce : null,
             consentBatchId: null,
         },
         select: consentLinkSelect,
@@ -832,6 +834,8 @@ export async function refuseConsent(actor: Actor | null, token: string, input: C
     await answerConsent(actor, token, input, false);
 }
 
+const clearedConsentProof = { consentDate: null, consentVersion: null, consentLanguage: null, consentGivenBy: null, consentChannel: null };
+
 /** In the Person edit's transaction, invalidate proof when a refused/revoked Link returns or its pending recipient changes. */
 export async function prepareConsentAfterEdit(
     tx: Tx,
@@ -847,12 +851,30 @@ export async function prepareConsentAfterEdit(
     if (!change.reactivated && !change.emailChanged && !change.guardianChanged && !change.guardianContactChanged) return null;
     const link = await tx.link.findUniqueOrThrow({
         where: { id: linkId },
-        select: { consentState: true, consentNonce: true, active: true },
+        select: {
+            consentState: true,
+            consentNonce: true,
+            consentManageNonce: true,
+            consentGivenBy: true,
+            guardianName: true,
+            active: true,
+        },
     });
-    if (change.guardianRemoved) {
+    const renewingOwnRequest = awaitingPersonAfterGuardian(link) && (change.emailChanged || (change.reactivated && !link.consentNonce));
+    if (change.guardianRemoved || renewingOwnRequest) {
         await tx.link.update({
             where: { id: linkId },
-            data: { consentNonce: null, consentManageNonce: null, consentRecipient: null },
+            data: {
+                consentNonce: null,
+                consentManageNonce: link.consentState === "given" ? link.consentManageNonce : null,
+                consentRecipient: null,
+                consentSentAt: null,
+                consentExpiresAt: null,
+                ...(link.consentState !== "given" && {
+                    consentState: link.active ? link.consentState : "pending",
+                    ...clearedConsentProof,
+                }),
+            },
             select: { id: true },
         });
         return link.active ? "unmarked" : null;
@@ -865,17 +887,14 @@ export async function prepareConsentAfterEdit(
     await tx.link.update({
         where: { id: linkId },
         data: {
-            consentState: "notRequested",
+            // A pending request without a nonce is deferred until reactivation.
+            consentState: link.active ? "notRequested" : "pending",
             consentNonce: null,
             consentManageNonce: null,
             consentRecipient: null,
             consentSentAt: null,
             consentExpiresAt: null,
-            consentDate: null,
-            consentVersion: null,
-            consentLanguage: null,
-            consentGivenBy: null,
-            consentChannel: null,
+            ...clearedConsentProof,
         },
         select: { id: true },
     });
@@ -890,7 +909,7 @@ export async function renewConsentAfterEdit(
     if (reason === "automatic") return automaticallyRequestConsent(tx, context, personId);
     const link = await tx.link.findUniqueOrThrow({
         where: { personId_churchId: { personId, churchId: context.church.id } },
-        select: guardianSelect,
+        select: { ...guardianSelect, consentState: true },
     });
     const recipient = link.guardianName ? link.guardianEmail : (await effectiveIdentity(personId, tx))?.email;
     const published = await tx.privacyNoticeVersion.count({ where: { churchId: context.church.id }, take: 1 });
@@ -902,7 +921,11 @@ export async function renewConsentAfterEdit(
     } else {
         await tx.link.update({
             where: { personId_churchId: { personId, churchId: context.church.id } },
-            data: { ...(reason !== "unmarked" && { consentState: "pending" }), ...newConsentRequest(), consentRecipient: null },
+            data: {
+                ...(!(reason === "unmarked" && link.consentState === "given") && { consentState: "pending" }),
+                ...newConsentRequest(),
+                consentRecipient: null,
+            },
             select: { id: true },
         });
     }
@@ -1117,8 +1140,10 @@ export async function renewLoginConsentRecipient(userId: string): Promise<void> 
                 person: { userId },
                 guardianName: null,
                 church: notDeleted,
-                consentState: "pending",
-                OR: [{ consentRecipient: null }, { consentRecipient: { not: login.email } }],
+                AND: [
+                    { OR: [{ consentState: "pending" }, { consentState: "given", consentGivenBy: "guardian" }] },
+                    { OR: [{ consentRecipient: null }, { consentRecipient: { not: login.email } }] },
+                ],
             },
             data: { consentNonce: null, consentRecipient: null, consentBatchId: `recipient:${userId}` },
         });
@@ -1137,10 +1162,10 @@ export async function runConsentRecipientRequests(input: JobPayloads["privacy.co
         await lockChurch(tx, link.churchId);
         const current = await tx.link.findFirst({
             where: { id: link.id, consentBatchId: marker },
-            select: { active: true, consentState: true },
+            select: { active: true, consentState: true, consentGivenBy: true, guardianName: true },
         });
         const changed =
-            current?.active && current.consentState === "pending"
+            current?.active && current.guardianName === null && (current.consentState === "pending" || awaitingPersonAfterGuardian(current))
                 ? await writeConsentRequest(tx, { userId: input.userId, churchId: link.churchId }, link.personId, { consumeBudget: false })
                 : null;
         await tx.link.updateMany({ where: { id: link.id, consentBatchId: marker }, data: { consentBatchId: null } });

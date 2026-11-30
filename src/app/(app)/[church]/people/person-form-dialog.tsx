@@ -22,6 +22,7 @@ import {
     type PossibleDuplicateDetails,
     type RegisterPersonFormValues,
     registerPersonFormSchema,
+    guardianFormField,
     toRegisterPersonInput,
     toUpdatePersonInput,
 } from "@/features/persons/schemas";
@@ -220,7 +221,9 @@ function PersonFormDialog({
         if (result.code === "EMAIL_TAKEN") return setEmailTaken(result.details as EmailTakenDetails);
         if (result.code === "POSSIBLE_DUPLICATE") return setDuplicate(result.details as PossibleDuplicateDetails);
         if (result.code && PHOTO_CODES.has(result.code)) return setPhotoError(result.error);
-        const field = result.code && fieldOfCode[result.code];
+        const details = result.details;
+        const sourceField = details && typeof details === "object" && "field" in details ? guardianFormField(details.field) : undefined;
+        const field = sourceField ?? (result.code && fieldOfCode[result.code]);
         if (field) return form.setError(field, { message: result.error });
         for (const [name, messages] of Object.entries(result.fieldErrors ?? {})) {
             form.setError(name as keyof RegisterPersonFormValues, { message: messages?.[0] });

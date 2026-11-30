@@ -32,7 +32,8 @@
         "ministryLeaderRequired": "Choose the person to name leader",
         "personNameRequired": "Enter the person's name",
         "dateInvalid": "Enter a valid date",
-        "ministryPersonRequired": "Choose the person to add"
+        "ministryPersonRequired": "Choose the person to add",
+        "guardianNameRequired": "Enter the Guardian’s name"
     },
     "Errors": {
         "title": "Something went wrong",
@@ -1161,7 +1162,15 @@
         "copyFailed": "The copy was recorded, but your browser could not copy the link. Try again.",
         "sendAll": "Send to all pending",
         "allQueued": "{count, plural, one {# consent request queued} other {# consent requests queued}}",
-        "guardianConfirmation": "I confirm I am their Guardian"
+        "guardianConfirmation": "I confirm I am their Guardian",
+        "channels": {
+            "email": "E-mail",
+            "link": "Copied link",
+            "invitation": "Invitation",
+            "app": "In the app",
+            "other": "Other channel"
+        },
+        "forMinor": "{church} asks for your consent as {name}’s Guardian."
     },
     "PrivacyExport": {
         "metaTitle": "Person data",

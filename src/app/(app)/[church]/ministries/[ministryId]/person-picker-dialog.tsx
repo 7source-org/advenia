@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -64,6 +65,7 @@ const SEARCH_DELAY_MS = 250;
  */
 export function PersonPickerDialog({ kind, churchId, ministryId, ministryName }: PersonPickerDialogProps) {
     const t = useTranslations("Ministries");
+    const tPeople = useTranslations("People");
     const tValidation = useTranslations("Validation");
     const { search, submit, text } = KINDS[kind];
     const inputId = useId();
@@ -156,7 +158,8 @@ export function PersonPickerDialog({ kind, churchId, ministryId, ministryName }:
                                             {(person: MinistryLeader) => (
                                                 <ComboboxItem key={person.personId} value={person}>
                                                     <UserAvatar user={{ name: person.name, image: person.photo }} className="size-6" />
-                                                    {person.name}
+                                                    <span className="min-w-0 flex-1 break-words">{person.name}</span>
+                                                    {person.minor && <Badge variant="secondary">{tPeople("minor")}</Badge>}
                                                 </ComboboxItem>
                                             )}
                                         </ComboboxList>

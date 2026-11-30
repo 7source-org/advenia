@@ -79,7 +79,7 @@ export async function listMinistries(context: ChurchContext, query: ListMinistri
             where,
             select: {
                 ...ministrySelect,
-                leaders: { where: activeLeadership, select: { link: { select: { id: true, personId: true } } } },
+                leaders: { where: activeLeadership, select: { link: { select: { id: true, personId: true, guardianName: true } } } },
                 // Only whether the actor serves in it: without a Link, nowhere
                 people: { where: context.link ? { ...activeServing, linkId: context.link.id } : { id: { in: [] } }, select: { id: true } },
             },
@@ -94,7 +94,12 @@ export async function listMinistries(context: ChurchContext, query: ListMinistri
         const ministryRoles = { ministryRoles: ministryRolesOf(context.churchRoles, leading) };
         return {
             ...toMinistry(row),
-            leaders: sortByName(marks.flatMap(({ link }) => leaders.get(link.personId) ?? [])),
+            leaders: sortByName(
+                marks.flatMap(({ link }) => {
+                    const leader = leaders.get(link.personId);
+                    return leader ? [{ ...leader, ...minorMark(context, link.guardianName) }] : [];
+                }),
+            ),
             leading,
             canManageLeaders: can(ministryRoles, "ministry:manage-leaders"),
             canManagePeople: can(ministryRoles, "ministry:manage-people"),
@@ -343,6 +348,10 @@ export async function addFromMinistryCatalog(context: ChurchContext, input: AddF
 /** Leader marks still in force (the leadership did not end). */
 const activeLeadership = { ...notDeleted } satisfies Prisma.MinistryLeaderWhereInput;
 
+/** A minor mark is visible to administrators and Ministry leaders, including outside their own Ministries. */
+const minorMark = (context: ChurchContext, guardianName: string | null): Pick<MinistryLeader, "minor"> =>
+    can(context, "church:people") && guardianName !== null ? { minor: true } : {};
+
 /** A Ministry leader as the contract shows them: name and photo only, never contact details. */
 const toLeader = ({ personId, name, photo }: EffectiveIdentity): MinistryLeader => ({ personId, name, photo });
 
@@ -355,13 +364,24 @@ async function leadersByPersonId(personIds: string[]): Promise<Map<string, Minis
     return new Map([...identities].map(([personId, identity]) => [personId, toLeader(identity)]));
 }
 
-/** A page of the given Persons, by name, as leaders are shown (name and photo only). Leaders always have a login. */
+/** A page of leaders by name, photo and the minor mark where visible. Leaders always have a login. */
 async function pageOfPeople(
-    personIds: string[],
+    context: ChurchContext,
+    links: readonly { personId: string; guardianName: string | null }[],
     query: ListMinistryLeadersQuery & { search?: string },
 ): Promise<Paginated<MinistryLeader>> {
-    const page = await pageOfPersonsWithLogin(personIds, query);
-    return { ...page, data: page.data.map(toLeader) };
+    const page = await pageOfPersonsWithLogin(
+        links.map(({ personId }) => personId),
+        query,
+    );
+    const guardianNameOf = new Map(links.map((link) => [link.personId, link.guardianName]));
+    return {
+        ...page,
+        data: page.data.map((identity) => ({
+            ...toLeader(identity),
+            ...minorMark(context, guardianNameOf.get(identity.personId) ?? null),
+        })),
+    };
 }
 
 /** One leader as the contract shows them (null: no such Person). */
@@ -414,17 +434,18 @@ export async function listMinistryLeaders(
     const { ministry } = await resolveMinistryContext(context, ministryId);
     const marks = await db.ministryLeader.findMany({
         where: { ministryId: ministry.id, ...activeLeadership },
-        select: { link: { select: { personId: true } } },
+        select: { link: { select: { personId: true, guardianName: true } } },
     });
     return pageOfPeople(
-        marks.map(({ link }) => link.personId),
+        context,
+        marks.map(({ link }) => link),
         query,
     );
 }
 
 /**
  * Who may be named leader of the Ministry: the Church's active Persons with a login (its administrators included) not
- * leading it yet, by name. Only name and photo, so a leader can search without seeing anyone's contact details.
+ * leading it yet, by name. The minor mark is visible too; contacts stay private.
  */
 export async function listLeaderCandidates(
     context: ChurchContext,
@@ -439,12 +460,9 @@ export async function listLeaderCandidates(
             active: true,
             ministryLeaders: { none: { ministryId, ...activeLeadership } },
         },
-        select: { personId: true },
+        select: { personId: true, guardianName: true },
     });
-    return pageOfPeople(
-        links.map(({ personId }) => personId),
-        query,
-    );
+    return pageOfPeople(context, links, query);
 }
 
 const candidateNotFound = () => ApiError.notFound("This Person has no active Link in the Church", "LEADER_CANDIDATE_NOT_FOUND");
@@ -601,7 +619,7 @@ export async function listMinistryPeople(
 
 /**
  * Who may be added to the Ministry: the Church's active Persons, with or without a login, not serving in it yet, by name.
- * Only id, name and photo, so a leader can search the whole Church without seeing anyone's contacts.
+ * Names, photos and minor marks let a leader search the whole Church while contacts stay private.
  */
 export async function listPeopleCandidates(
     context: ChurchContext,
@@ -612,13 +630,20 @@ export async function listPeopleCandidates(
     authorize(ministryContext, "ministry:manage-people");
     const links = await db.link.findMany({
         where: { churchId: context.church.id, active: true, ministryPeople: { none: { ministryId, ...activeServing } } },
-        select: { personId: true },
+        select: { personId: true, guardianName: true },
     });
     const page = await pageOfPersons(
         links.map(({ personId }) => personId),
         query,
     );
-    return { ...page, data: page.data.map((identity) => toPersonRef(context.church.id, identity)) };
+    const guardianNameOf = new Map(links.map((link) => [link.personId, link.guardianName]));
+    return {
+        ...page,
+        data: page.data.map((identity) => ({
+            ...toPersonRef(context.church.id, identity),
+            ...minorMark(context, guardianNameOf.get(identity.personId) ?? null),
+        })),
+    };
 }
 
 const personCandidateNotFound = () =>

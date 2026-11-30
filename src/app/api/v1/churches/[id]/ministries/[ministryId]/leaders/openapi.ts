@@ -32,7 +32,7 @@ const forbidden = error(
 );
 
 const DOCS = `A Ministry may have several Ministry leaders, chosen among the Persons with a login and an active Link in the Church (its
-administrators included). Everyone linked to the Church sees them by name and photo only, never their e-mail. A Church
+administrators included). Everyone linked to the Church sees their name and photo, never their e-mail. Administrators and Ministry leaders also receive the minor mark on minors; other readers do not. A Church
 administrator, or a leader of that Ministry, names and removes them; leading one Ministry gives nothing on the others.
 An Instance administrator reads them, and manages them only once named the Church's administrator. Deactivating a
 Person's Link ends its leaderships (reactivating restores none); deleting the Ministry ends them all.`;
@@ -99,7 +99,7 @@ registry.registerPath({
     tags: ["Ministries"],
     summary: "Search who may be named leader of a Ministry",
     description: `The Church's active Persons with a login (its administrators included) not leading the Ministry yet, in alphabetical order:
-Person id, name and photo only, searched by name.`,
+Person id, name, photo and the visible minor mark, searched by name.`,
     security: authenticated,
     request: { params: ministryParams, query: listLeaderCandidatesQuery },
     responses: {

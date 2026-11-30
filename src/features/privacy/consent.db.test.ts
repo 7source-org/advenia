@@ -389,3 +389,141 @@ it("resets proof when marking or changing a Guardian, resends pending contact ch
     expect((await getPerson(context, minor.id)).consent?.state).toBe("pending");
     expect((await requests()).find((job) => job.to === "bulk.guardian@example.com")).toMatchObject({ props: { minor: true } });
 });
+
+it("defers a changed Guardian's request while inactive and sends it when reactivated", async () => {
+    const { context } = await setup();
+    const person = await registerPerson(context, { name: "Child", guardian: { name: "First Guardian", email: "first@example.com" } });
+    const first = (await queuedJobs("email.send")).find((job) => job.template === "consent-request")!;
+    await giveConsent(null, first.props.url.split("/").at(-1)!, { language: "en", version: 1, guardianConfirmed: true });
+    await updatePerson(context, person.id, { active: false });
+    await updatePerson(context, person.id, { guardian: { name: "New Guardian", email: "new@example.com" } });
+    expect((await queuedJobs("email.send")).filter((job) => job.template === "consent-request")).toHaveLength(1);
+    await updatePerson(context, person.id, { active: true });
+    expect((await queuedJobs("email.send")).filter((job) => job.template === "consent-request")).toHaveLength(2);
+    expect((await queuedJobs("email.send")).filter((job) => job.template === "consent-request").at(-1)).toMatchObject({
+        to: "new@example.com",
+    });
+    expect((await getPerson(context, person.id)).consent?.state).toBe("pending");
+});
+
+it("defers an unmarked inactive minor's own request and preserves the Guardian's proof until they answer", async () => {
+    const { context } = await setup();
+    const person = await registerPerson(context, {
+        name: "Former minor",
+        email: "own@example.com",
+        guardian: { name: "Guardian", email: "guardian@example.com" },
+    });
+    const first = (await queuedJobs("email.send")).find((job) => job.template === "consent-request")!;
+    await giveConsent(null, first.props.url.split("/").at(-1)!, { language: "en", version: 1, guardianConfirmed: true });
+    await updatePerson(context, person.id, { active: false });
+    await updatePerson(context, person.id, { guardian: null });
+    expect((await queuedJobs("email.send")).filter((job) => job.template === "consent-request")).toHaveLength(1);
+    await updatePerson(context, person.id, { active: true });
+    const requests = (await queuedJobs("email.send")).filter((job) => job.template === "consent-request");
+    expect(requests).toHaveLength(2);
+    expect(requests.at(-1)).toMatchObject({ to: "own@example.com" });
+    expect((await getPerson(context, person.id)).consent).toMatchObject({ state: "given", givenBy: "guardian" });
+    await giveConsent(null, requests.at(-1)!.props.url.split("/").at(-1)!, { language: "en", version: 1 });
+    expect((await getPerson(context, person.id)).consent).toMatchObject({ state: "given", givenBy: "person" });
+});
+
+it("requests the person's own consent after inactive unmarking even when no Guardian proof existed and automatic requests are off", async () => {
+    const { context, admin, church } = await setup();
+    await updateChurch(admin.actor, church.id, { requireConsent: false });
+    const person = await registerPerson(context, {
+        name: "Former minor",
+        email: "own@example.com",
+        guardian: { name: "Guardian", email: "guardian@example.com" },
+    });
+    await updatePerson(context, person.id, { active: false });
+    await updatePerson(context, person.id, { guardian: null });
+    expect((await queuedJobs("email.send")).filter((job) => job.template === "consent-request")).toHaveLength(0);
+    await updatePerson(context, person.id, { active: true });
+    expect((await queuedJobs("email.send")).filter((job) => job.template === "consent-request")).toEqual([
+        expect.objectContaining({ to: "own@example.com" }),
+    ]);
+    expect((await getPerson(context, person.id)).consent).toMatchObject({ state: "pending", givenBy: null });
+});
+
+it("starts a usable request when unmarking a phone-only person without earlier consent", async () => {
+    const { context, admin, church } = await setup();
+    await updateChurch(admin.actor, church.id, { requireConsent: false });
+    const person = await registerPerson(context, {
+        name: "Phone-only",
+        phone: "+5511999988888",
+        guardian: { name: "Guardian", email: "guardian@example.com" },
+    });
+    expect((await updatePerson(context, person.id, { guardian: null })).consent?.state).toBe("pending");
+    const copied = await copyConsentLink(context, person.id);
+    expect(await getConsentPage(null, copied.url.split("/").at(-1)!)).toMatchObject({ minor: false, state: "pending" });
+});
+
+it("renews the former minor's own request after a contact change without dropping the Guardian's proof", async () => {
+    const { context } = await setup();
+    const person = await registerPerson(context, {
+        name: "Former minor",
+        email: "old@example.com",
+        guardian: { name: "Guardian", email: "guardian@example.com" },
+    });
+    const first = (await queuedJobs("email.send")).find((job) => job.template === "consent-request")!;
+    await giveConsent(null, first.props.url.split("/").at(-1)!, { language: "en", version: 1, guardianConfirmed: true });
+    await updatePerson(context, person.id, { guardian: null });
+    const previous = (await queuedJobs("email.send")).filter((job) => job.template === "consent-request").at(-1)!;
+    await updatePerson(context, person.id, { email: "new@example.com" });
+    expect((await queuedJobs("email.send")).filter((job) => job.template === "consent-request").at(-1)).toMatchObject({
+        to: "new@example.com",
+    });
+    await expect(getConsentPage(null, previous.props.url.split("/").at(-1)!)).rejects.toMatchObject({ code: "CONSENT_LINK_NOT_FOUND" });
+    expect((await getPerson(context, person.id)).consent).toMatchObject({ state: "given", givenBy: "guardian" });
+});
+
+it("renews a former minor's own request after a verified login e-mail change while the Guardian's proof stands", async () => {
+    const { context, church } = await setup();
+    const owner = await regularLogin({ email: "old-login@example.com" });
+    await linkLogin(owner.login, church);
+    await updatePerson(context, owner.login.personId, { guardian: { name: "Guardian", email: "guardian@example.com" } });
+    const first = (await queuedJobs("email.send")).find((job) => job.template === "consent-request")!;
+    await giveConsent(null, first.props.url.split("/").at(-1)!, { language: "en", version: 1, guardianConfirmed: true });
+    await updatePerson(context, owner.login.personId, { guardian: null });
+    const previous = (await queuedJobs("email.send")).filter((job) => job.template === "consent-request").at(-1)!;
+    // The verified address is written by Better Auth before it calls the hook.
+    await db.user.update({ where: { id: owner.login.id }, data: { email: "new-login@example.com" } });
+    await recordEmailChange(owner.login.id);
+    await expect(getConsentPage(null, previous.props.url.split("/").at(-1)!)).rejects.toMatchObject({ code: "CONSENT_LINK_NOT_FOUND" });
+    const [job] = await queuedJobs("privacy.consent-recipient");
+    expect(job).toBeDefined();
+    await runConsentRecipientRequests(job!);
+    expect((await queuedJobs("email.send")).filter((job) => job.template === "consent-request").at(-1)).toMatchObject({
+        to: "new-login@example.com",
+    });
+    expect((await getPerson(context, owner.login.personId)).consent).toMatchObject({ state: "given", givenBy: "guardian" });
+});
+
+it("a queued login-recipient renewal leaves a newly recorded Guardian's request intact", async () => {
+    const { context, church } = await setup();
+    const owner = await regularLogin({ email: "old-login@example.com" });
+    await linkLogin(owner.login, church);
+    await requestConsent(context, owner.login.personId);
+    await db.user.update({ where: { id: owner.login.id }, data: { email: "new-login@example.com" } });
+    await recordEmailChange(owner.login.id);
+    const [job] = await queuedJobs("privacy.consent-recipient");
+    if (!job) throw new Error("Recipient renewal job missing");
+    await updatePerson(context, owner.login.personId, { guardian: { name: "Guardian", phone: "+5511999990000" } });
+    const copied = await copyConsentLink(context, owner.login.personId);
+    await expect(runConsentRecipientRequests(job)).resolves.toBeUndefined();
+    expect(await getConsentPage(null, copied.url.split("/").at(-1)!)).toMatchObject({ minor: true, state: "pending" });
+    expect((await queuedJobs("email.send")).filter((job) => job.template === "consent-request")).toHaveLength(1);
+});
+
+it("defers a pending Guardian contact change until reactivation without sending to the old contact again", async () => {
+    const { context } = await setup();
+    const person = await registerPerson(context, { name: "Child", guardian: { name: "Guardian", email: "old-guardian@example.com" } });
+    await updatePerson(context, person.id, { active: false });
+    await updatePerson(context, person.id, { guardian: { name: "Guardian", email: "new-guardian@example.com" } });
+    expect((await queuedJobs("email.send")).filter((job) => job.template === "consent-request")).toHaveLength(1);
+    await updatePerson(context, person.id, { active: true });
+    expect((await queuedJobs("email.send")).filter((job) => job.template === "consent-request")).toEqual([
+        expect.objectContaining({ to: "old-guardian@example.com" }),
+        expect.objectContaining({ to: "new-guardian@example.com" }),
+    ]);
+});

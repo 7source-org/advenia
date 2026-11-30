@@ -119,6 +119,11 @@ export default async function MinistryPage(props: MinistryPageProps) {
                                 <UserAvatar user={{ name: leader.name, image: leader.photo }} />
                                 <span className="min-w-0 flex-1 break-words">
                                     {leader.name}
+                                    {leader.minor && (
+                                        <Badge variant="secondary" className="ml-2">
+                                            {tPeople("minor")}
+                                        </Badge>
+                                    )}
                                     {leader.personId === myPersonId && <span className="ml-1 text-muted-foreground">{t("you")}</span>}
                                 </span>
                                 {canManageLeaders && (

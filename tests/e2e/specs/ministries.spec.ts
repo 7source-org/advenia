@@ -804,3 +804,42 @@ test.describe("Who serves in a Ministry", () => {
         await Promise.all([api.dispose(), anonymous.dispose(), administrator.context.close(), member.context.close()]);
     });
 });
+
+test("minor Ministry leaders are marked in cards and leader lists only for administrators and leaders", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const api = administrator.context.request;
+    const young = await newUserContext(browser, baseURL!, {}, "Young Leader");
+    const personId = await linkToChurch(api, church, young);
+    expect(
+        (
+            await api.patch(`/api/v1/churches/${church.id}/persons/${personId}`, {
+                data: { guardian: { name: "Guardian", email: `guardian-${unique()}@example.com` } },
+            })
+        ).ok(),
+    ).toBe(true);
+    const ministry = await (await api.post(`/api/v1/churches/${church.id}/ministries`, { data: { name: "Young musicians" } })).json();
+    expect((await api.post(`/api/v1/churches/${church.id}/ministries/${ministry.id}/leaders`, { data: { personId } })).status()).toBe(201);
+    const page = await administrator.context.newPage();
+    await page.goto(`/${church.slug}/ministries`);
+    await expect(page.getByText("Young Leader", { exact: true })).toBeVisible();
+    await expect(page.getByText("Minor", { exact: true })).toBeVisible();
+    await page.goto(`/${church.slug}/ministries/${ministry.id}`);
+    await expect(page.getByRole("list", { name: "Leaders", exact: true }).getByText("Minor", { exact: true })).toBeVisible();
+    const leaderPage = await young.context.newPage();
+    await leaderPage.goto(`/${church.slug}/ministries/${ministry.id}`);
+    await expect(leaderPage.getByRole("list", { name: "Leaders", exact: true }).getByText("Minor", { exact: true })).toBeVisible();
+    const reader = await newUserContext(browser, baseURL!, {}, "Ordinary reader");
+    await linkToChurch(api, church, reader);
+    const readerPage = await reader.context.newPage();
+    await readerPage.goto(`/${church.slug}/ministries/${ministry.id}`);
+    await expect(readerPage.getByText("Young Leader", { exact: true })).toBeVisible();
+    await expect(readerPage.getByText("Minor", { exact: true })).toHaveCount(0);
+    expect(
+        (await (await reader.context.request.get(`/api/v1/churches/${church.id}/ministries/${ministry.id}/leaders`)).json()).data[0],
+    ).not.toHaveProperty("minor");
+    await Promise.all([administrator.context.close(), young.context.close(), reader.context.close()]);
+});

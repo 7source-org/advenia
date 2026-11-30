@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 import { useFormatter, useTranslations } from "next-intl";
-import type { ChurchDataBlock } from "@/features/privacy/schemas";
+import { consentChannelKind, type ChurchDataBlock } from "@/features/privacy/schemas";
 import { localeNames } from "@/i18n/config";
 
 const HISTORY_ACTIONS = {
@@ -82,6 +82,7 @@ export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
         const key = FIELD_LABELS[field as keyof typeof FIELD_LABELS];
         return key ? people(key) : field === "photo" ? t("photo") : field;
     };
+    const channelKind = consentChannelKind(data.consent.channel);
     const invitationState = { pending: "invitationPending", expired: "invitationExpired", declined: "invitationDeclined" } as const;
     return (
         <div className="flex flex-col gap-6">
@@ -142,7 +143,7 @@ export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
                         [t("version"), data.consent.version ?? t("notProvided")],
                         [people("language"), data.consent.language ? localeNames[data.consent.language] : t("notProvided")],
                         [t("givenBy"), data.consent.givenBy ? consent(data.consent.givenBy) : t("notProvided")],
-                        [t("channel"), value(data.consent.channel)],
+                        [t("channel"), channelKind ? consent(`channels.${channelKind}`) : t("notProvided")],
                         [t("sentAt"), date(data.consent.sentAt)],
                         [t("expiresAt"), date(data.consent.expiresAt)],
                     ]}

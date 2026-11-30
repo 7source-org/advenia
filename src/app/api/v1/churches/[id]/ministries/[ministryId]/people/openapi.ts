@@ -12,7 +12,7 @@ import { ErrorResponseSchema, authenticated, registry } from "@/lib/openapi";
 // Who serves in a Ministry: /people (GET, POST), /people/{personId} (DELETE) and /people-candidates (GET)
 
 export const MinistryPerson = ministryPersonSchema.meta({ id: "MinistryPerson" });
-/** A Person as candidates and `ministry.person_*` events name them: id, name and photo only */
+/** Candidate references may carry a visible minor mark; webhook references remain id, name and photo. */
 const MinistryPersonRef = ministryPersonRefSchema.meta({ id: "MinistryPersonRef" });
 // Documentation only: the English translator isn't needed to describe the shape
 const noTranslation = ((key: string) => key) as never;
@@ -37,7 +37,7 @@ const forbidden = (scope: "read" | "write") =>
 
 const DOCS = `Who serves in a Ministry: any active Person of the Church, with or without a login, Guests included; serving gates
 nothing (anyone may be scheduled) and leading does not imply serving. Everyone linked to the Church sees who serves by
-name and photo; the Ministry's leaders, the Church's administrators and the Instance administrator also see phone,
+name and photo. Administrators and Ministry leaders also receive the minor mark, including outside their own Ministries. The Ministry's leaders, the Church's administrators and the Instance administrator also see phone,
 e-mail and whether each is active. A Church administrator, or a leader of that Ministry, adds and removes people; a
 person serving may leave by removing themselves, never join. Deactivating a Person's Link keeps their marks (out of the
 default list, \`filter=inactive\` shows them to who sees contacts); deleting the Ministry ends them all, with no
@@ -107,7 +107,7 @@ registry.registerPath({
     tags: ["Ministries"],
     summary: "Search who may be added to a Ministry",
     description: `The Church's active Persons, with or without a login, not serving in the Ministry yet, in alphabetical order:
-Person id, name and photo only, searched by name (never the e-mail).`,
+Person id, name, photo and the visible minor mark, searched by name (never the e-mail).`,
     security: authenticated,
     request: { params: ministryParams, query: listPeopleCandidatesQuery },
     responses: {

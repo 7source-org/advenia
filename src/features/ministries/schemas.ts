@@ -196,6 +196,11 @@ export type AddFromMinistryCatalogFormValues = z.input<ReturnType<typeof addFrom
 
 /** A Ministry leader as everyone linked to the Church sees them: name and photo only, never contact details. */
 export const ministryLeaderSchema = z.object({
+    /** A visible minor mark; omitted for adults and readers without access to it. */
+    minor: z.boolean().optional().meta({
+        description:
+            "Read projections include true for minors when the caller is an administrator or Ministry leader; omitted for adults and other readers.",
+    }),
     /** The leader's Person */
     personId: z.string(),
     name: z.string(),
@@ -267,7 +272,7 @@ export const ministryPersonSchema = z.object({
 
 export type MinistryPerson = z.infer<typeof ministryPersonSchema>;
 
-/** A Person as a candidate to serve, or as webhooks name them: name and photo only. */
+/** Candidates carry a visible minor mark too; webhook references remain names and photos. */
 export const ministryPersonRefSchema = ministryLeaderSchema;
 
 export type MinistryPersonRef = MinistryLeader;

@@ -48,6 +48,7 @@ export function MinistryCard({ ministry, href, actions }: MinistryCardProps) {
 /** The leaders' faces and names, or that the Ministry has none yet. */
 function MinistryLeadersSummary({ leaders }: { leaders: MinistryListItem["leaders"] }) {
     const t = useTranslations("Ministries");
+    const tPeople = useTranslations("People");
     if (leaders.length === 0) return <p className="text-sm text-muted-foreground">{t("noLeader")}</p>;
     return (
         <div className="flex items-center gap-2">
@@ -60,10 +61,16 @@ function MinistryLeadersSummary({ leaders }: { leaders: MinistryListItem["leader
                     />
                 ))}
             </div>
-            <p className="min-w-0 text-sm break-words">
-                <span className="sr-only">{t("leadersLabel")}</span>
-                {leaders.map((leader) => leader.name).join(", ")}
-            </p>
+            <div className="min-w-0 text-sm break-words">
+                <ul aria-label={t("leadersTitle")} className="flex flex-wrap gap-x-2 gap-y-1">
+                    {leaders.map((leader) => (
+                        <li key={leader.personId} className="inline-flex max-w-full flex-wrap items-center gap-1">
+                            <span className="min-w-0 break-words">{leader.name}</span>
+                            {leader.minor && <Badge variant="secondary">{tPeople("minor")}</Badge>}
+                        </li>
+                    ))}
+                </ul>
+            </div>
         </div>
     );
 }

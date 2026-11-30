@@ -1,8 +1,21 @@
 import { expect, it } from "vitest";
 import { resolveChurchContext } from "@/features/churches/service";
 import { createChurchRow, linkLogin, regularLogin, ministryRow } from "@/test/db/factories";
-import { listMinistryPeopleQuery } from "@/features/ministries/schemas";
-import { listMinistryPeople, nameMinistryLeader } from "@/features/ministries/service";
+import {
+    listLeaderCandidatesQuery,
+    listPeopleCandidatesQuery,
+    listMinistryLeadersQuery,
+    listMinistriesQuery,
+    listMinistryPeopleQuery,
+} from "@/features/ministries/schemas";
+import {
+    listLeaderCandidates,
+    listPeopleCandidates,
+    listMinistryLeaders,
+    listMinistries,
+    listMinistryPeople,
+    nameMinistryLeader,
+} from "@/features/ministries/service";
 import { registerPerson, getPerson, updatePerson } from "./service";
 
 it("registers a minor without their own contact and requires it when removing the Guardian", async () => {
@@ -63,4 +76,49 @@ it("lets leaders register minors but never read or edit the Guardian, including 
     await expect(updatePerson(leaderContext, child.id, { guardian: null })).rejects.toMatchObject({ status: 403 });
     await updatePerson(context, leader.login.personId, { guardian: { name: "Their parent", email: "parent@example.com" } });
     expect(await getPerson(leaderContext, leader.login.personId)).not.toHaveProperty("guardian");
+});
+
+it("identifies the Guardian's phone when its validation fails", async () => {
+    const admin = await regularLogin();
+    const church = await createChurchRow();
+    await linkLogin(admin.login, church, { churchAdministrator: true });
+    const context = await resolveChurchContext(admin.actor, { id: church.id });
+    await expect(registerPerson(context, { name: "Child", guardian: { name: "Guardian", phone: "invalid" } })).rejects.toMatchObject({
+        code: "PHONE_INVALID",
+        details: { field: "guardian.phone" },
+    });
+});
+
+it("shows the minor mark on leaders and candidates to administrators and leaders, never to ordinary readers", async () => {
+    const admin = await regularLogin();
+    const leader = await regularLogin();
+    const reader = await regularLogin();
+    const church = await createChurchRow();
+    await linkLogin(admin.login, church, { churchAdministrator: true });
+    await linkLogin(leader.login, church);
+    await linkLogin(reader.login, church);
+    const context = await resolveChurchContext(admin.actor, { id: church.id });
+    const ministry = await ministryRow(church, "Music");
+    await nameMinistryLeader(context, ministry.id, { personId: leader.login.personId });
+    await updatePerson(context, leader.login.personId, { guardian: { name: "Guardian", phone: "+5511999990000" } });
+    const leaderContext = await resolveChurchContext(leader.actor, { id: church.id });
+    expect((await listMinistryLeaders(leaderContext, ministry.id, listMinistryLeadersQuery.parse({}))).data).toEqual([
+        expect.objectContaining({ personId: leader.login.personId, minor: true }),
+    ]);
+    expect((await listMinistries(context, listMinistriesQuery.parse({}))).data[0]?.leaders).toEqual([
+        expect.objectContaining({ personId: leader.login.personId, minor: true }),
+    ]);
+    const readerContext = await resolveChurchContext(reader.actor, { id: church.id });
+    expect((await listMinistryLeaders(readerContext, ministry.id, listMinistryLeadersQuery.parse({}))).data[0]).not.toHaveProperty("minor");
+    expect((await listMinistries(readerContext, listMinistriesQuery.parse({}))).data[0]?.leaders[0]).not.toHaveProperty("minor");
+    const candidate = await regularLogin({ name: "Minor Candidate" });
+    await linkLogin(candidate.login, church);
+    await updatePerson(context, candidate.login.personId, { guardian: { name: "Guardian", phone: "+5511999990000" } });
+    const query = { search: "Minor Candidate" };
+    expect((await listLeaderCandidates(leaderContext, ministry.id, listLeaderCandidatesQuery.parse(query))).data[0]).toMatchObject({
+        minor: true,
+    });
+    expect((await listPeopleCandidates(leaderContext, ministry.id, listPeopleCandidatesQuery.parse(query))).data[0]).toMatchObject({
+        minor: true,
+    });
 });
