@@ -216,3 +216,30 @@ test("Consent API reads the notice in Accept-Language without a query override",
     await visitor.close();
     await administrator.context.close();
 });
+
+test("A Guardian receives and confirms a minor's consent request", async ({ request, browser, baseURL }) => {
+    const { church, administrator } = await readyChurch(request, browser, baseURL!);
+    const email = `guardian-${unique()}@example.com`;
+    const created = await administrator.context.request.post(`/api/v1/churches/${church.id}/persons`, {
+        data: { name: "Young Reader", guardian: { name: "Reader's Parent", email } },
+    });
+    expect(created.status()).toBe(201);
+    const person = await created.json();
+    expect(person).toMatchObject({ minor: true, email: null, guardian: { email } });
+    const message = await waitForEmail(email, { subject: /your consent/ });
+    const visitor = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    const page = await visitor.newPage();
+    await page.goto(message.link!);
+    await expect(page.getByText(/Young Reader/)).toBeVisible();
+    const consent = page.getByRole("button", { name: "Consent", exact: true });
+    await expect(consent).toBeDisabled();
+    await page.getByRole("checkbox", { name: "I confirm I am their Guardian" }).check();
+    expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations).toEqual([]);
+    await consent.click();
+    await expect(page.getByText("Your consent was recorded.", { exact: true })).toBeVisible();
+    expect(
+        (await (await administrator.context.request.get(`/api/v1/churches/${church.id}/persons/${person.id}`)).json()).consent,
+    ).toMatchObject({ givenBy: "guardian", state: "given" });
+    await visitor.close();
+    await administrator.context.close();
+});

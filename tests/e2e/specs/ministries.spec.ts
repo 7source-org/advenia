@@ -764,7 +764,17 @@ test.describe("Who serves in a Ministry", () => {
         expect(await added.json()).toEqual({ personId: carla.id, name: `Carla ${suffix}`, photo: null });
         expect((await api.post(people, { data: { personId: carla.id } })).status()).toBe(200);
         expect(await (await api.get(people)).json()).toEqual({
-            data: [{ personId: carla.id, name: `Carla ${suffix}`, photo: null, phone: "+5511987650013", email: null, active: true }],
+            data: [
+                {
+                    personId: carla.id,
+                    name: `Carla ${suffix}`,
+                    photo: null,
+                    minor: false,
+                    phone: "+5511987650013",
+                    email: null,
+                    active: true,
+                },
+            ],
             pagination: { page: 1, pageSize: 20, total: 1 },
         });
         expect((await api.post(people, { data: {} })).status()).toBe(400);

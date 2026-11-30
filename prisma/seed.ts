@@ -212,6 +212,26 @@ async function seedDemoPrivacy(church: { id: string; slug: string; name: string;
             select: { id: true },
         });
     }
+    const minorId = `sample-minor-${church.id}`;
+    await db.person.upsert({ where: { id: minorId }, create: { id: minorId, name: "Marina (menor)" }, update: {}, select: { id: true } });
+    await db.link.upsert({
+        where: { personId_churchId: { personId: minorId, churchId: church.id } },
+        create: {
+            personId: minorId,
+            churchId: church.id,
+            guardianName: "Renata",
+            guardianEmail: `responsavel.${church.slug}@example.com`,
+            consentState: "given",
+            consentDate: new Date(),
+            consentVersion: 1,
+            consentLanguage: church.defaultLanguage,
+            consentGivenBy: "guardian",
+            consentChannel: "email",
+            consentManageNonce: randomBytes(24).toString("hex"),
+        },
+        update: {},
+        select: { id: true },
+    });
     if (isLocale(church.defaultLanguage) && !(await db.privacyNoticeVersion.count({ where: { churchId: church.id } }))) {
         const readyText = readyTextFor({ ...church, defaultLanguage: church.defaultLanguage }, DEFAULT_RETENTION_MONTHS);
         const texts = { [readyText.locale]: sanitizeNoticeHtml(readyText.html) };

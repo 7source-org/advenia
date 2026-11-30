@@ -252,6 +252,8 @@ export type NameMinistryLeaderFormValues = z.input<ReturnType<typeof nameMinistr
  * null, for anyone else).
  */
 export const ministryPersonSchema = z.object({
+    /** Only Church/Instance administrators and Ministry leaders see the minor mark. */
+    minor: z.boolean().optional(),
     personId: z.string(),
     name: z.string(),
     /** Photo URL (null: none) */

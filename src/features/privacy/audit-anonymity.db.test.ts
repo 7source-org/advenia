@@ -49,6 +49,7 @@ describe("audit metadata", () => {
             email: PERSONAL.email,
             phone: PERSONAL.phone,
             birthDate: PERSONAL.birthDate,
+            guardian: { name: PERSONAL.contactName, email: PERSONAL.contactEmail, phone: PERSONAL.contactPhone },
             notes: PERSONAL.notes,
             churchOffice: PERSONAL.churchOffice,
             guest: true,
@@ -56,7 +57,12 @@ describe("audit metadata", () => {
             ministryIds: [sound.id],
             invite: true,
         });
-        await updatePerson(context, zelia.id, { name: PERSONAL.newName, phone: PERSONAL.newPhone, notes: `${PERSONAL.notes}!` });
+        await updatePerson(context, zelia.id, {
+            name: PERSONAL.newName,
+            phone: PERSONAL.newPhone,
+            notes: `${PERSONAL.notes}!`,
+            guardian: { name: PERSONAL.loginName, email: PERSONAL.newEmail },
+        });
         await sendInvitation(context, zelia.id, {});
         await updatePerson(context, zelia.id, { email: PERSONAL.newEmail });
         await sendInvitation(context, zelia.id, {});

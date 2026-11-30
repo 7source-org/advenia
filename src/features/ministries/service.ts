@@ -583,15 +583,17 @@ export async function listMinistryPeople(
     if (query.filter === "inactive") authorize(ministryContext, "ministry:people-details");
     const marks = await db.ministryPerson.findMany({
         where: { ministryId, ...activeServing, link: { active: query.filter === "active" } },
-        select: { link: { select: { personId: true, active: true } } },
+        select: { link: { select: { personId: true, active: true, guardianName: true } } },
     });
     const activeOf = new Map(marks.map(({ link }) => [link.personId, link.active]));
+    const minorOf = new Map(marks.map(({ link }) => [link.personId, link.guardianName !== null]));
     const page = await pageOfPersons([...activeOf.keys()], query);
     const churchId = context.church.id;
     return {
         ...page,
         data: page.data.map((identity): MinistryPerson => ({
             ...toPersonRef(churchId, identity),
+            ...(can(context, "church:people") && { minor: minorOf.get(identity.personId)! }),
             ...(details && { phone: identity.phone, email: identity.email, active: activeOf.get(identity.personId)! }),
         })),
     };

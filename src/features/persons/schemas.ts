@@ -64,7 +64,14 @@ export const personMinistrySchema = z.object({
 export type PersonMinistry = z.infer<typeof personMinistrySchema>;
 
 /** A Person as one Church sees it: the effective identity plus its Link in that Church. */
+export const guardianSchema = z
+    .object({ name: z.string(), phone: z.string().nullable(), email: z.email().nullable() })
+    .meta({ id: "Guardian" });
+export type Guardian = z.infer<typeof guardianSchema>;
+
 export const personSchema = z.object({
+    minor: z.boolean(),
+    guardian: guardianSchema.nullable().optional(),
     consent: consentSchema.optional(),
     /** The Person's id (`personId`): how every Church-scoped contract refers to people, with or without a login */
     id: z.string(),
@@ -172,6 +179,14 @@ export const registerPersonSchema = (t: ValidationT) =>
             .trim()
             .min(1, t("personNameRequired"))
             .max(PERSON_NAME_MAX_LENGTH, t("maxLength", { max: PERSON_NAME_MAX_LENGTH })),
+        guardian: z
+            .object({
+                name: text(t, PERSON_NAME_MAX_LENGTH).min(1, t("personNameRequired")),
+                phone: optionalText(t, PERSON_PHONE_MAX_LENGTH).nullable(),
+                email: email(t).nullable().optional(),
+            })
+            .nullable()
+            .optional(),
         phone: optionalText(t, PERSON_PHONE_MAX_LENGTH),
         email: email(t).optional(),
         /** Calendar date (YYYY-MM-DD): not in the future nor more than 120 years ago */
@@ -209,6 +224,7 @@ export type RegisterPersonInput = z.infer<ReturnType<typeof registerPersonSchema
 export const updatePersonSchema = (t: ValidationT) => {
     const shape = registerPersonSchema(t).shape;
     return z.object({
+        guardian: shape.guardian,
         name: shape.name.optional(),
         phone: shape.phone.nullable(),
         email: shape.email.nullable(),
@@ -411,6 +427,10 @@ export type EmailChangeTakenDetails = { church: string };
 export const registerPersonFormSchema = (t: ValidationT) => {
     const shape = registerPersonSchema(t).shape;
     return z.object({
+        minor: z.boolean(),
+        guardianName: z.string().trim().max(PERSON_NAME_MAX_LENGTH),
+        guardianPhone: z.string(),
+        guardianEmail: z.union([z.literal(""), email(t)]),
         name: shape.name,
         phone: z.string(),
         email: z.union([z.literal(""), email(t)]),
@@ -439,6 +459,9 @@ export const toRegisterPersonInput = (values: RegisterPersonFormValues, confirmD
     email: given(values.email),
     birthDate: given(values.birthDate),
     language: values.language || null,
+    guardian: values.minor
+        ? { name: values.guardianName, phone: values.guardianPhone.trim() || null, email: values.guardianEmail.trim() || null }
+        : null,
     guest: values.guest,
     guestFrom: values.guest ? given(values.guestFrom) : undefined,
     churchOffice: given(values.churchOffice),
@@ -466,6 +489,9 @@ export const toUpdatePersonInput = (
         birthDate: orNull(values.birthDate),
         language: values.language || null,
     }),
+    guardian: values.minor
+        ? { name: values.guardianName, phone: values.guardianPhone.trim() || null, email: values.guardianEmail.trim() || null }
+        : null,
     guest: values.guest,
     guestFrom: values.guest ? orNull(values.guestFrom) : null,
     churchOffice: orNull(values.churchOffice),

@@ -855,9 +855,33 @@ describe("Who serves in a Ministry", () => {
         // Leaders and administrators see contacts and whether each is active
         const { data } = await listMinistryPeople(context, sound.id, listMinistryPeopleQuery.parse({}));
         expect(data).toEqual([
-            { personId: ana.login.personId, name: "Ana Souza", photo: null, phone: null, email: ana.login.email, active: true },
-            { personId: carla.person.id, name: "Carla Dias", photo: null, phone: "+5511987654321", email: null, active: true },
-            { personId: davi.person.id, name: "Davi Rocha", photo: null, phone: null, email: "davi@example.com", active: true },
+            {
+                personId: ana.login.personId,
+                name: "Ana Souza",
+                photo: null,
+                minor: false,
+                phone: null,
+                email: ana.login.email,
+                active: true,
+            },
+            {
+                personId: carla.person.id,
+                name: "Carla Dias",
+                photo: null,
+                minor: false,
+                phone: "+5511987654321",
+                email: null,
+                active: true,
+            },
+            {
+                personId: davi.person.id,
+                name: "Davi Rocha",
+                photo: null,
+                minor: false,
+                phone: null,
+                email: "davi@example.com",
+                active: true,
+            },
         ]);
         // Anyone else linked to the Church: name and photo only
         const member = await linkedLogin(church, "Eva Member");

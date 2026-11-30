@@ -56,6 +56,7 @@ export default async function MinistryPage(props: MinistryPageProps) {
     const seesDetails = can(context, "ministry:people-details");
     const filter = seesDetails && (await props.searchParams).people === "inactive" ? "inactive" : "active";
     const t = await getTranslations("Ministries");
+    const tPeople = await getTranslations("People");
     const [leaders, people] = await Promise.all([
         listMinistryLeaders(context, ministry.id, listMinistryLeadersQuery.parse({ pageSize: MAX_PAGE_SIZE })),
         listMinistryPeople(context, ministry.id, listMinistryPeopleQuery.parse({ pageSize: MAX_PAGE_SIZE, filter })),
@@ -194,6 +195,11 @@ export default async function MinistryPage(props: MinistryPageProps) {
                                     <span className="break-words">
                                         {person.name}
                                         {person.personId === myPersonId && <span className="ml-1 text-muted-foreground">{t("you")}</span>}
+                                        {person.minor && (
+                                            <Badge variant="secondary" className="ml-2">
+                                                {tPeople("minor")}
+                                            </Badge>
+                                        )}
                                         {person.active === false && (
                                             <Badge variant="destructive" className="ml-2">
                                                 {t("inactive")}

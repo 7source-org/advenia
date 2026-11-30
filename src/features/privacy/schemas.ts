@@ -208,13 +208,18 @@ export const consentSchema = z
 export type Consent = z.infer<typeof consentSchema>;
 export const consentPageSchema = z
     .object({
+        minor: z.boolean(),
         person: z.object({ name: z.string() }),
         notice: privacyNoticeSchema,
         state: z.enum(CONSENT_STATES),
     })
     .meta({ id: "ConsentPage" });
 export type ConsentPage = z.infer<typeof consentPageSchema>;
-export const consentAnswerSchema = z.object({ language: z.enum(locales), version: z.number().int().positive() });
+export const consentAnswerSchema = z.object({
+    guardianConfirmed: z.boolean().optional(),
+    language: z.enum(locales),
+    version: z.number().int().positive(),
+});
 export type ConsentAnswer = z.infer<typeof consentAnswerSchema>;
 export const consentGivenSchema = z.object({ manageToken: z.string() }).meta({ id: "ConsentGiven" });
 

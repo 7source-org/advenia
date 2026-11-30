@@ -230,6 +230,9 @@ model Link {
   /// Why: administrator | consentRefused | consentRevoked (DEACTIVATION_CAUSES); null while active
   deactivationCause   String?
   /// Stored states: notRequested | pending | given | refused | revoked; expiry is derived
+  guardianName        String?
+  guardianPhone       String?
+  guardianEmail       String?
   consentState        String           @default("notRequested")
   consentDate         DateTime?
   consentVersion      Int?

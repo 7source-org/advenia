@@ -32,6 +32,10 @@ import { registerPersonAction, updatePersonAction } from "./actions";
 import { type PersonView, peopleHref } from "./person-view";
 
 const empty: RegisterPersonFormValues = {
+    minor: false,
+    guardianName: "",
+    guardianPhone: "",
+    guardianEmail: "",
     name: "",
     phone: "",
     email: "",
@@ -56,6 +60,7 @@ const PHOTO_CODES = new Set(["FILE_TOO_LARGE", "UNSUPPORTED_FILE_TYPE", "UPLOAD_
 const fieldOfCode: Record<string, keyof RegisterPersonFormValues> = {
     PERSON_NAME_REQUIRED: "name",
     CONTACT_REQUIRED: "phone",
+    GUARDIAN_CONTACT_REQUIRED: "guardianPhone",
     PHONE_INVALID: "phone",
     EMAIL_INVALID: "email",
     EMAIL_REQUIRED: "email",
@@ -65,6 +70,10 @@ const fieldOfCode: Record<string, keyof RegisterPersonFormValues> = {
 
 /** The form filled with a Person as the Church keeps them, for editing. */
 const valuesOf = (person: PersonView, country: string): RegisterPersonFormValues => ({
+    minor: person.minor,
+    guardianName: person.guardian?.name ?? "",
+    guardianPhone: person.guardian?.phone ?? "",
+    guardianEmail: person.guardian?.email ?? "",
     name: person.name,
     phone: person.phone ? formatPhone(person.phone, country) : "",
     email: person.email ?? "",
@@ -148,6 +157,7 @@ function PersonFormDialog({
     const linkOnly = person?.hasLogin === true;
     const schema = useMemo(() => registerPersonFormSchema(tValidation), [tValidation]);
     const form = useForm<RegisterPersonFormValues>({ resolver: zodResolver(schema), defaultValues: empty });
+    const minor = useWatch({ control: form.control, name: "minor" });
     const guest = useWatch({ control: form.control, name: "guest" });
     const name = useWatch({ control: form.control, name: "name" });
     const email = useWatch({ control: form.control, name: "email" });
@@ -368,6 +378,56 @@ function PersonFormDialog({
                                         )}
                                     />
                                 </div>
+                            </>
+                        )}
+                        <Controller
+                            name="minor"
+                            control={form.control}
+                            render={({ field }) => (
+                                <Field orientation="horizontal">
+                                    <Checkbox
+                                        id="person-minor"
+                                        aria-labelledby="person-minor-label"
+                                        checked={field.value}
+                                        onCheckedChange={(checked) => field.onChange(checked === true)}
+                                    />
+                                    <FieldLabel id="person-minor-label" htmlFor="person-minor">
+                                        {t("minor")}
+                                    </FieldLabel>
+                                </Field>
+                            )}
+                        />
+                        {minor && (
+                            <>
+                                <p className="text-sm text-muted-foreground">{t("guardianHint")}</p>
+                                {(["guardianName", "guardianPhone", "guardianEmail"] as const).map((name) => (
+                                    <Controller
+                                        key={name}
+                                        name={name}
+                                        control={form.control}
+                                        render={({ field, fieldState }) => (
+                                            <Field data-invalid={fieldState.invalid}>
+                                                <FieldLabel htmlFor={`person-${name}`}>{t(name)}</FieldLabel>
+                                                {name === "guardianPhone" ? (
+                                                    <PhoneInput
+                                                        {...field}
+                                                        id={`person-${name}`}
+                                                        country={country}
+                                                        aria-invalid={fieldState.invalid}
+                                                    />
+                                                ) : (
+                                                    <Input
+                                                        {...field}
+                                                        id={`person-${name}`}
+                                                        type={name === "guardianEmail" ? "email" : "text"}
+                                                        aria-invalid={fieldState.invalid}
+                                                    />
+                                                )}
+                                                {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+                                            </Field>
+                                        )}
+                                    />
+                                ))}
                             </>
                         )}
                         <Controller

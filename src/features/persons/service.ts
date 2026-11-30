@@ -45,6 +45,7 @@ import { deleteFile, getFile, listFiles, uploadFile } from "@/lib/storage";
 import { emitEvent } from "@/lib/webhooks";
 import type { WebhookEventType } from "@/lib/webhooks/events";
 import {
+    type Guardian,
     type AcceptInvitationInput,
     DEACTIVATION_CAUSES,
     type DeactivationCause,
@@ -327,6 +328,9 @@ const linkSelect = {
     deactivationCause: true,
     churchAdministrator: true,
     lastUsedAt: true,
+    guardianName: true,
+    guardianPhone: true,
+    guardianEmail: true,
     churchOffice: true,
     notes: true,
     guest: true,
@@ -404,6 +408,8 @@ const toPerson = (link: LinkRow, identity: EffectiveIdentity, invitation: Invita
             ? consentOf(link)
             : { state: consentOf(link).state, sentAt: link.consentSentAt, expiresAt: link.consentExpiresAt },
     }),
+    minor: link.guardianName !== null,
+    ...(visibility.details ? { guardian: guardianOf(link) } : {}),
     id: link.personId,
     name: identity.name,
     photo: photoUrl(link.churchId, identity),
@@ -1057,6 +1063,23 @@ export function emailOf(value: string | null | undefined): string | null {
     return email;
 }
 
+/** The Guardian belongs to the Link, never the Instance-wide identity. */
+export function guardianOf(row: {
+    guardianName: string | null;
+    guardianPhone: string | null;
+    guardianEmail: string | null;
+}): Guardian | null {
+    return row.guardianName === null ? null : { name: row.guardianName, phone: row.guardianPhone, email: row.guardianEmail };
+}
+function guardianColumns(input: RegisterPersonInput["guardian"], country: string) {
+    if (!input) return { guardianName: null, guardianPhone: null, guardianEmail: null };
+    const guardianName = nameOf(input.name);
+    const guardianPhone = phoneOf(input.phone, country);
+    const guardianEmail = emailOf(input.email);
+    if (!guardianPhone && !guardianEmail) throw ApiError.badRequest("The Guardian needs a phone or an e-mail", "GUARDIAN_CONTACT_REQUIRED");
+    return { guardianName, guardianPhone, guardianEmail };
+}
+
 function assertContact({ phone, email }: { phone: string | null; email: string | null }) {
     if (!phone && !email) throw ApiError.badRequest("A phone or an e-mail is required", "CONTACT_REQUIRED");
 }
@@ -1070,11 +1093,13 @@ function registrationOf(context: ChurchContext, input: RegisterPersonInput) {
         birthDate: birthDateOf(input.birthDate, context.church.timeZone),
         language: input.language ?? null,
     };
-    assertContact(person);
+    const guardian = guardianColumns(input.guardian, context.church.country);
+    if (!guardian.guardianName) assertContact(person);
     const guest = input.guest ?? false;
     return {
         person,
         link: {
+            ...guardian,
             guest,
             // "Where from" belongs to the Guest mark
             guestFrom: guest ? blank(input.guestFrom) : null,
@@ -1201,7 +1226,15 @@ async function createChurchPerson(
     tx: Tx,
     context: ChurchContext,
     person: { name: string; email: string | null } & Partial<{ phone: string | null; birthDate: Date | null; language: Locale | null }>,
-    link: Partial<{ guest: boolean; guestFrom: string | null; churchOffice: string | null; notes: string | null }>,
+    link: Partial<{
+        guardianName: string | null;
+        guardianPhone: string | null;
+        guardianEmail: string | null;
+        guest: boolean;
+        guestFrom: string | null;
+        churchOffice: string | null;
+        notes: string | null;
+    }>,
     photoKey: string | null,
 ): Promise<string> {
     const { actor, church } = context;
@@ -1255,7 +1288,7 @@ export async function registerPerson(context: ChurchContext, input: RegisterPers
             const id = await createChurchPerson(tx, context, person, link, photo?.key ?? null);
             const servingIn = await addServingMarks(tx, context, id, ministryIds);
             const sent = input.invite ? await writeInvitation(tx, context, id, input.inviteAsChurchAdministrator ?? false) : null;
-            if (!sent) await automaticallyRequestConsent(tx, context, id);
+            if (!sent || link.guardianName) await automaticallyRequestConsent(tx, context, id);
             return { personId: id, sent, servingIn };
         }),
     );
@@ -1280,6 +1313,9 @@ const editSelect = {
     churchAdministrator: true,
     guest: true,
     guestFrom: true,
+    guardianName: true,
+    guardianPhone: true,
+    guardianEmail: true,
     churchOffice: true,
     notes: true,
     updatedAt: true,
@@ -1355,7 +1391,11 @@ export async function updatePerson(
                 ...(input.birthDate !== undefined && { birthDate: birthDateOf(input.birthDate ?? undefined, church.timeZone) }),
                 ...(input.language !== undefined && { language: input.language }),
             });
-            if (!current.person.userId) {
+            const guardian =
+                input.guardian !== undefined
+                    ? guardianColumns(input.guardian, church.country)
+                    : { guardianName: current.guardianName, guardianPhone: current.guardianPhone, guardianEmail: current.guardianEmail };
+            if (!current.person.userId && !guardian.guardianName) {
                 assertContact({
                     phone: person.phone !== undefined ? person.phone : current.person.phone,
                     email: person.email !== undefined ? person.email : current.person.email,
@@ -1375,6 +1415,7 @@ export async function updatePerson(
 
             const guest = input.guest ?? current.guest;
             const link = changesOf(current, {
+                ...guardian,
                 guest,
                 // "Where from" belongs to the Guest mark: turning it off clears it
                 guestFrom: guest ? (input.guestFrom !== undefined ? blank(input.guestFrom) : current.guestFrom) : null,
@@ -1417,6 +1458,16 @@ export async function updatePerson(
                 await audit({ ...entry, action: "person.update", metadata: { fields } }, tx);
                 eventTypes.push("person.updated");
             }
+            if (Object.keys(link).some((field) => field.startsWith("guardian"))) {
+                await audit(
+                    {
+                        ...entry,
+                        action: "person.guardian-update",
+                        metadata: { fields: Object.keys(link).filter((field) => field.startsWith("guardian")) },
+                    },
+                    tx,
+                );
+            }
             if (activeChanged) {
                 await audit({ ...entry, action: nextActive ? "person.reactivate" : "person.deactivate" }, tx);
                 eventTypes.push(nextActive ? "person.reactivated" : "person.deactivated");
@@ -1434,7 +1485,11 @@ export async function updatePerson(
                     ? await endLinkLeaderships(tx, { id: current.id, personId, churchId: church.id }, actor.userId)
                     : [];
             const consentRenewal = await prepareConsentAfterEdit(tx, current.id, {
-                emailChanged: person.email !== undefined,
+                emailChanged: !guardian.guardianName && person.email !== undefined,
+                guardianChanged: current.guardianName !== guardian.guardianName,
+                guardianRemoved: current.guardianName !== null && guardian.guardianName === null,
+                guardianContactChanged:
+                    current.guardianEmail !== guardian.guardianEmail || current.guardianPhone !== guardian.guardianPhone,
                 reactivated: activeChanged && nextActive,
             });
             if (consentRenewal) await renewConsentAfterEdit(tx, context, personId, consentRenewal);

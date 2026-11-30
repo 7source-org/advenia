@@ -122,7 +122,9 @@
             "CONSENT_LINK_EXPIRED": "Este link expirou. Peça um novo à igreja.",
             "CONSENT_NOTICE_CHANGED": "O aviso de privacidade mudou. Leia novamente antes de responder.",
             "PRIVACY_NOTICE_REQUIRED": "Publique o aviso de privacidade antes de pedir consentimento.",
-            "CONSENT_ALREADY_GIVEN": "Esta pessoa já concedeu consentimento."
+            "CONSENT_ALREADY_GIVEN": "Esta pessoa já concedeu consentimento.",
+            "GUARDIAN_CONTACT_REQUIRED": "O responsável precisa de telefone ou e-mail.",
+            "GUARDIAN_CONFIRMATION_REQUIRED": "Confirme que você é responsável por este menor."
         }
     },
     "SignIn": {
@@ -428,14 +430,16 @@
             "heading": "Seu consentimento",
             "body": "Olá, {name}. A {church} pede seu consentimento para guardar e usar seus dados. Leia o aviso de privacidade e escolha se deseja consentir.",
             "button": "Ler e responder",
-            "note": "Este link vale por 30 dias. Um novo pedido substitui o anterior."
+            "note": "Este link vale por 30 dias. Um novo pedido substitui o anterior.",
+            "guardianBody": "Você está recebendo este pedido como responsável por {name}. Leia como {church} usa os dados e confirme que você é seu responsável."
         },
         "consentConfirmation": {
             "subject": "{church}: consentimento registrado",
             "heading": "Consentimento registrado",
             "body": "Olá, {name}. Seu consentimento para a {church} foi registrado. Guarde o link abaixo para gerenciar seu consentimento.",
             "button": "Gerenciar consentimento",
-            "note": "Mantenha este link em sigilo."
+            "note": "Mantenha este link em sigilo.",
+            "guardianBody": "Como responsável por {name}, você deu consentimento a {church}. Guarde o link abaixo para gerenciá-lo."
         }
     },
     "ForgotPassword": {
@@ -865,7 +869,12 @@
         "descriptionLeader": "Todos de {name} pelo nome, com os contatos das pessoas dos ministérios que você lidera.",
         "contactsHidden": "Você vê só os contatos das pessoas dos ministérios que lidera.",
         "ministriesFieldRequired": "Serve em",
-        "ministriesFieldHint": "Ao menos um dos ministérios que você lidera, para continuar vendo os contatos dela."
+        "ministriesFieldHint": "Ao menos um dos ministérios que você lidera, para continuar vendo os contatos dela.",
+        "minor": "Menor de idade",
+        "guardianName": "Nome do responsável",
+        "guardianPhone": "Telefone do responsável",
+        "guardianEmail": "E-mail do responsável",
+        "guardianHint": "O contato da pessoa é opcional. O responsável precisa de telefone ou e-mail."
     },
     "ChurchBanner": {
         "label": "Visualização somente leitura",
@@ -1151,6 +1160,7 @@
         "copied": "Link copiado. Esta cópia foi registrada.",
         "copyFailed": "A cópia foi registrada, mas o navegador não conseguiu copiar o link. Tente novamente.",
         "sendAll": "Enviar a todos os pendentes",
-        "allQueued": "{count, plural, one {# pedido de consentimento na fila} other {# pedidos de consentimento na fila}}"
+        "allQueued": "{count, plural, one {# pedido de consentimento na fila} other {# pedidos de consentimento na fila}}",
+        "guardianConfirmation": "Confirmo que sou seu responsável"
     }
 }

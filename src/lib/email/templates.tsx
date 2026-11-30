@@ -6,7 +6,14 @@ import type { Locale } from "@/i18n/config";
 import { env } from "@/lib/env";
 
 /** Props of each template. Add a template here + its texts in the "Emails" namespace of every locale. */
-type PrivacyEmail = { name: string; church: string; url: string; privacyUrl: string; contact: DataProtectionContact | null };
+type PrivacyEmail = {
+    minor?: boolean;
+    name: string;
+    church: string;
+    url: string;
+    privacyUrl: string;
+    contact: DataProtectionContact | null;
+};
 
 export type EmailTemplates = {
     "consent-request": PrivacyEmail;
@@ -47,7 +54,7 @@ export async function buildEmail<T extends EmailTemplate>(template: T, locale: L
     switch (template) {
         case "consent-request":
         case "consent-confirmation": {
-            const { name, church, url, privacyUrl, contact } = props as PrivacyEmail;
+            const { name, church, url, privacyUrl, contact, minor } = props as PrivacyEmail;
             const key = template === "consent-request" ? "consentRequest" : "consentConfirmation";
             return {
                 subject: t(`${key}.subject`, { church }),
@@ -56,7 +63,7 @@ export async function buildEmail<T extends EmailTemplate>(template: T, locale: L
                         lang={locale}
                         preview={t(`${key}.heading`)}
                         heading={t(`${key}.heading`)}
-                        paragraphs={[t(`${key}.body`, { name, church })]}
+                        paragraphs={[t(minor ? `${key}.guardianBody` : `${key}.body`, { name, church })]}
                         buttonLabel={t(`${key}.button`)}
                         url={url}
                         note={t(`${key}.note`)}

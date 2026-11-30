@@ -219,6 +219,8 @@ describe("registerPerson", () => {
         const davi = await registerPerson(context, { name: "  Davi Lima ", phone: "(11) 98888-7777" });
 
         expect(davi).toEqual({
+            minor: false,
+            guardian: null,
             id: expect.any(String),
             name: "Davi Lima",
             photo: null,
@@ -741,6 +743,7 @@ describe("a Ministry leader's People", () => {
         expect(byName.get("Lia Leader")).toMatchObject({ email: "lia@example.com" });
         // The rest: name, photo, church office, Guest and Ministries, no contacts
         expect(byName.get("Davi Music")).toEqual({
+            minor: false,
             id: davi.person.id,
             name: "Davi Music",
             photo: null,

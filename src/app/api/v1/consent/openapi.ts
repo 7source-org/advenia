@@ -11,7 +11,7 @@ import {
 import { ErrorResponseSchema, authenticated, registry } from "@/lib/openapi";
 const json = (description: string, schema: z.ZodType) => ({ description, content: { "application/json": { schema } } });
 const errors = {
-    400: json("Invalid input; EMAIL_REQUIRED", ErrorResponseSchema),
+    400: json("Invalid input; EMAIL_REQUIRED or GUARDIAN_CONFIRMATION_REQUIRED", ErrorResponseSchema),
     401: json("Invalid authentication", ErrorResponseSchema),
     403: json("Forbidden; SESSION_REQUIRED for API keys on token routes", ErrorResponseSchema),
     404: json("CHURCH_NOT_FOUND, PERSON_NOT_FOUND or CONSENT_LINK_NOT_FOUND (unknown, replaced or used link)", ErrorResponseSchema),
@@ -50,7 +50,7 @@ for (const action of ["give", "refuse"] as const)
         tags: ["Privacy"],
         summary: action === "give" ? "Give consent with the link's token" : "Refuse consent and deactivate the Link",
         description:
-            "Public; never an API key. Send the notice version and language actually read. A changed notice requires reading it again. Refusal drops roles and Invitations and keeps data; the last active Church administrator cannot refuse.",
+            "Public; never an API key. For a minor, the token belongs to their Guardian: giving requires guardianConfirmed: true and records the Guardian as giver. Send the notice version and language actually read. A changed notice requires reading it again. Refusal drops roles and Invitations and keeps data; the last active Church administrator cannot refuse.",
         security: [],
         request: { params: z.object({ token: z.string() }), body: { content: { "application/json": { schema: consentAnswerSchema } } } },
         responses: {

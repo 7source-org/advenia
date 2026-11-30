@@ -46,6 +46,15 @@ export function PersonConsent({ churchId, person, canRequest = true }: { churchI
         <section className="flex flex-col items-start gap-3 border-b pb-4">
             <h3 className="font-medium">{t("heading")}</h3>
             <ConsentBadge person={person} />
+            {person.guardian && (
+                <div className="text-sm">
+                    <p>
+                        {t("guardian")}: {person.guardian.name}
+                    </p>
+                    <p>{person.guardian.email}</p>
+                    <p>{person.guardian.phone}</p>
+                </div>
+            )}
             {consent.sentAt && <p>{t("sentAt", { date: format.dateTime(new Date(consent.sentAt), { dateStyle: "long" }) })}</p>}
             {consent.expiresAt && consent.state === "pending" && (
                 <p>{t("expiresAt", { date: format.dateTime(new Date(consent.expiresAt), { dateStyle: "long" }) })}</p>
@@ -61,12 +70,22 @@ export function PersonConsent({ churchId, person, canRequest = true }: { churchI
                     })}
                 </p>
             )}
-            {canRequest && person.active && consent.state !== "given" && (
+            {canRequest && person.active && (consent.state !== "given" || (!person.minor && consent.givenBy === "guardian")) && (
                 <div className="flex flex-wrap gap-2">
                     <Button disabled={pending} variant="outline" onClick={copy}>
                         {t("copy")}
                     </Button>
-                    <Button disabled={pending || !person.email} variant="outline" onClick={send}>
+                    <Button
+                        disabled={
+                            pending ||
+                            !(person.minor
+                                ? person.guardian === undefined
+                                    ? person.email !== undefined
+                                    : person.guardian?.email
+                                : person.email)
+                        }
+                        variant="outline"
+                        onClick={send}>
                         {t(consent.state === "pending" || consent.state === "expired" ? "resend" : "request")}
                     </Button>
                 </div>

@@ -11,6 +11,7 @@ export function PersonBadges({ person }: { person: PersonView }) {
     const t = useTranslations("People");
     return (
         <span className="flex flex-wrap gap-1">
+            {person.minor && <Badge variant="secondary">{t("minor")}</Badge>}
             <ConsentBadge person={person} />
             {!person.active && <Badge variant="destructive">{t("badgeInactive")}</Badge>}
             {person.guest && <Badge variant="secondary">{t("badgeGuest")}</Badge>}

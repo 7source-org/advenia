@@ -330,3 +330,62 @@ it("a stale bulk job without a snapshot cannot request unmarked people", async (
     await runConsentRequests({ churchId: church.id, userId: admin.login.id, personIds: [person.id] });
     expect(await queuedJobs("email.send")).toHaveLength(0);
 });
+
+it("asks the Guardian in the Church's language, records their answer and keeps it until the unmarked person answers", async () => {
+    const { context } = await setup();
+    const person = await registerPerson(context, {
+        name: "Child",
+        email: "child@example.com",
+        language: "pt-BR",
+        invite: true,
+        guardian: { name: "Parent", email: "parent@example.com" },
+    });
+    const request = (await queuedJobs("email.send")).find((job) => job.template === "consent-request")!;
+    expect(request).toMatchObject({ to: "parent@example.com", locale: "en", props: { name: "Child", minor: true } });
+    const token = request.props.url.split("/").at(-1)!;
+    expect(await getConsentPage(null, token)).toMatchObject({ minor: true, person: { name: "Child" } });
+    await expect(giveConsent(null, token, { version: 1, language: "en" })).rejects.toMatchObject({
+        code: "GUARDIAN_CONFIRMATION_REQUIRED",
+    });
+    await giveConsent(null, token, { version: 1, language: "en", guardianConfirmed: true });
+    expect((await getPerson(context, person.id)).consent).toMatchObject({ state: "given", givenBy: "guardian" });
+    await updatePerson(context, person.id, { guardian: null });
+    expect((await getPerson(context, person.id)).consent).toMatchObject({ state: "given", givenBy: "guardian" });
+    const requests = (await queuedJobs("email.send")).filter((job) => job.template === "consent-request");
+    expect(requests.at(-1)?.to).toBe("child@example.com");
+    const renewalCopy = await copyConsentLink(context, person.id);
+    expect(await getConsentPage(null, renewalCopy.url.split("/").at(-1)!)).toMatchObject({ minor: false });
+    await giveConsent(null, requests.at(-1)!.props.url.split("/").at(-1)!, { version: 1, language: "en" });
+    expect((await getPerson(context, person.id)).consent).toMatchObject({ state: "given", givenBy: "person" });
+});
+
+it("resets proof when marking or changing a Guardian, resends pending contact changes and preserves given contact changes", async () => {
+    const { context, church } = await setup();
+    const person = await registerPerson(context, { name: "Initially adult", email: "adult@example.com" });
+    const first = (await queuedJobs("email.send")).find((job) => job.template === "consent-request")!;
+    const tokenOf = (url: string) => url.split("/").at(-1)!;
+    await giveConsent(null, tokenOf(first.props.url), { language: "en", version: 1 });
+    await updatePerson(context, person.id, { guardian: { name: "First Guardian", email: "first@example.com" } });
+    expect((await getPerson(context, person.id)).consent).toMatchObject({ state: "pending", date: null, givenBy: null });
+    const requests = async () => (await queuedJobs("email.send")).filter((job) => job.template === "consent-request");
+    const oldRequest = (await requests()).at(-1)!;
+    await updatePerson(context, person.id, { guardian: { name: "First Guardian", email: "updated@example.com" } });
+    await expect(getConsentPage(null, tokenOf(oldRequest.props.url))).rejects.toMatchObject({ code: "CONSENT_LINK_NOT_FOUND" });
+    const latest = (await requests()).at(-1)!;
+    expect(latest.to).toBe("updated@example.com");
+    await giveConsent(null, tokenOf(latest.props.url), { language: "en", version: 1, guardianConfirmed: true });
+    await updatePerson(context, person.id, { guardian: { name: "First Guardian", email: "again@example.com" } });
+    expect((await getPerson(context, person.id)).consent?.state).toBe("given");
+    await updatePerson(context, person.id, { guardian: { name: "Second Guardian", email: "second@example.com" } });
+    expect((await getPerson(context, person.id)).consent?.state).toBe("pending");
+    await updateChurch(context.actor, church.id, { requireConsent: false });
+    const minor = await registerPerson(context, {
+        name: "Bulk minor",
+        guardian: { name: "Bulk Guardian", email: "bulk.guardian@example.com" },
+    });
+    await requestAllConsent(context);
+    const [job] = await queuedJobs("privacy.consent-requests");
+    await runConsentRequests(job);
+    expect((await getPerson(context, minor.id)).consent?.state).toBe("pending");
+    expect((await requests()).find((job) => job.to === "bulk.guardian@example.com")).toMatchObject({ props: { minor: true } });
+});

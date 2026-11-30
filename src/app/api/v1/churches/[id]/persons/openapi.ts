@@ -47,6 +47,7 @@ const DOCS = `A Person is someone the Church knows, with or without a login; the
   and their own; inactive people only from those Ministries; never \`birthDate\`, \`hasLogin\`,
   \`churchAdministrator\`, \`lastUsedAt\`, \`invitation\`, \`deactivatedAt\`, \`deactivationCause\` or \`notes\`. Fields a reader may not read are **omitted**,
   never sent as null. An API key sees exactly what its owner sees.
+- \`minor\` is derived from the Guardian on this Church’s Link. \`guardian\` (name, E.164 phone, lowercased e-mail) is returned to administrators and webhooks, never Ministry leaders. Registration accepts a Guardian with a name and at least one contact (\`GUARDIAN_CONTACT_REQUIRED\`); a minor’s own contact is optional. Leaders may supply it only at registration. PATCH accepts \`guardian\` or null; clearing it requires the person’s own contact (\`CONTACT_REQUIRED\`).
 - A login's Person shows the login's own name, e-mail, photo and language; phone and birth date are always the Person's.
 - \`phone\` is E.164; \`language\` null means the Church's default language (and follows it).
 - \`photo\` is the URL of \`GET /persons/{personId}/photo\` (the login's avatar or the Person's own photo), carrying a

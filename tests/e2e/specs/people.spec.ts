@@ -1003,3 +1003,29 @@ test.describe("A Person's photo (API)", () => {
         await Promise.all([administrator.context.close(), member.context.close(), stranger.context.close(), anonymous.dispose()]);
     });
 });
+
+test("registers and edits a minor with a Guardian and no personal contact", async ({ request, browser, baseURL }) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const page = await administrator.context.newPage();
+    await page.goto(`/${church.slug}/people`);
+    await page.getByRole("button", { name: "Register person" }).click();
+    const form = page.getByRole("dialog", { name: "Register person" });
+    await form.getByLabel("Full name").fill("Young Person");
+    await form.getByRole("checkbox", { name: "Minor", exact: true }).check();
+    await form.getByLabel("Guardian’s name").fill("Parent Person");
+    await form.getByLabel("Guardian’s e-mail").fill(`parent-${unique()}@example.com`);
+    await form.getByRole("button", { name: "Register", exact: true }).click();
+    const person = page.getByRole("dialog", { name: "Young Person", exact: true });
+    await expect(person.getByText("Minor", { exact: true })).toBeVisible();
+    await person.getByRole("tab", { name: "Privacy" }).click();
+    await expect(person.getByText(/Parent Person/)).toBeVisible();
+    await person.getByRole("button", { name: "Edit", exact: true }).click();
+    const edit = page.getByRole("dialog", { name: "Edit Young Person" });
+    await expect(edit.getByLabel("Guardian’s name")).toHaveValue("Parent Person");
+    await edit.getByRole("checkbox", { name: "Minor", exact: true }).uncheck();
+    await edit.getByLabel("E-mail", { exact: true }).fill(`young-${unique()}@example.com`);
+    await edit.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(edit).toBeHidden();
+    await expect(person.getByText("Minor", { exact: true })).toHaveCount(0);
+    await administrator.context.close();
+});
