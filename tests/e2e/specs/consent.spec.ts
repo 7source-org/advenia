@@ -243,3 +243,90 @@ test("A Guardian receives and confirms a minor's consent request", async ({ requ
     await visitor.close();
     await administrator.context.close();
 });
+
+test("Manage consent: notices, private JSON and print view, removal confirmation and revocation", async ({ request, browser, baseURL }) => {
+    const { church, administrator } = await readyChurch(request, browser, baseURL!);
+    const visitor = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    for (const action of ["revoke", "remove"] as const) {
+        const email = `manage-${action}-${unique()}@example.com`;
+        const person = await (
+            await administrator.context.request.post(`/api/v1/churches/${church.id}/persons`, {
+                data: { name: "Manage Reader", email, notes: "My private notes" },
+            })
+        ).json();
+        const message = await waitForEmail(email, { subject: /your consent/ });
+        const requestToken = new URL(message.link!).pathname.split("/").at(-1)!;
+        const given = await visitor.request.post(`/api/v1/consent/${requestToken}/give`, { data: { version: 1, language: "en" } });
+        expect(given.status()).toBe(200);
+        const { manageToken } = await given.json();
+        const url = `/api/v1/consent-management/${manageToken}`;
+        const read = await visitor.request.get(url);
+        expect(read.status()).toBe(200);
+        expect(read.headers()["cache-control"]).toBe("no-store");
+        expect(await read.json()).toMatchObject({ consent: { state: "given" }, consentedNotice: { version: 1 } });
+        const download = await visitor.request.get(`${url}/data`);
+        expect(download.headers()["content-disposition"]).toContain("attachment");
+        expect(await download.json()).toMatchObject({ notes: "My private notes" });
+        expect((await visitor.request.post(`${url}/remove`, { data: {} })).status()).toBe(400);
+        expect((await visitor.request.post(`${url}/remove`, { data: { confirmation: "wrong" } })).status()).toBe(400);
+        const page = await visitor.newPage();
+        await page.goto(`/consent-management/${manageToken}`);
+        await expect(page.getByRole("heading", { name: "Manage consent", exact: true })).toBeVisible();
+        expect(
+            (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations,
+        ).toEqual([]);
+        await page.getByRole("link", { name: "See my data", exact: true }).click();
+        await expect(page.getByText("My private notes", { exact: true })).toBeVisible();
+        expect(
+            (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations,
+        ).toEqual([]);
+        await page.goBack();
+        if (action === "remove") {
+            await expect(page.getByRole("button", { name: "Remove my data from this Church", exact: true })).toBeDisabled();
+            await page.getByRole("textbox", { name: `Type ${church.name} to confirm removal` }).fill(church.name);
+        }
+        await page
+            .getByRole("button", { name: action === "remove" ? "Remove my data from this Church" : "Revoke consent", exact: true })
+            .click();
+        await page.getByRole("alertdialog").getByRole("button", { name: "Confirm", exact: true }).click();
+        await expect(
+            page.getByRole("status").filter({ hasText: action === "remove" ? "Your data was removed" : "Your consent was revoked" }),
+        ).toBeVisible();
+        expect((await visitor.request.get(url)).status()).toBe(404);
+        expect((await visitor.request.get(`${url}/data`)).status()).toBe(404);
+        const current = await administrator.context.request.get(`/api/v1/churches/${church.id}/persons/${person.id}`);
+        if (action === "remove") expect(current.status()).toBe(404);
+        else expect(await current.json()).toMatchObject({ active: false, deactivationCause: "consentRevoked" });
+        await page.close();
+    }
+    expect((await visitor.request.get("/api/v1/consent-management/unknown")).status()).toBe(404);
+    await visitor.close();
+    await administrator.context.close();
+});
+
+test("Manage consent API revokes or removes using only the private token", async ({ request, browser, baseURL }) => {
+    const { church, administrator } = await readyChurch(request, browser, baseURL!);
+    const visitor = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    for (const action of ["revoke", "remove"] as const) {
+        const person = await (
+            await administrator.context.request.post(`/api/v1/churches/${church.id}/persons`, {
+                data: { name: "API Manage Reader", phone: action === "revoke" ? "+5511999995555" : "+5511999995556" },
+            })
+        ).json();
+        const copied = await (
+            await administrator.context.request.post(`/api/v1/churches/${church.id}/persons/${person.id}/consent-link`)
+        ).json();
+        const token = new URL(copied.url).pathname.split("/").at(-1)!;
+        const { manageToken } = await (
+            await visitor.request.post(`/api/v1/consent/${token}/give`, { data: { version: 1, language: "en" } })
+        ).json();
+        const url = `/api/v1/consent-management/${manageToken}`;
+        expect(
+            (await visitor.request.post(`${url}/${action}`, { data: action === "remove" ? { confirmation: church.name } : {} })).status(),
+        ).toBe(204);
+        expect((await visitor.request.get(url)).status()).toBe(404);
+        expect((await visitor.request.post(`${url}/${action}`, { data: { confirmation: church.name } })).status()).toBe(404);
+    }
+    await visitor.close();
+    await administrator.context.close();
+});

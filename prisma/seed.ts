@@ -177,7 +177,7 @@ async function seedDemoPrivacy(church: { id: string; slug: string; name: string;
             dataProtectionContactPhone: "+5511987650010",
         },
     });
-    for (const state of ["notRequested", "pending", "expired", "given", "refused"] as const) {
+    for (const state of ["notRequested", "pending", "expired", "given", "refused", "revoked"] as const) {
         const personId = `sample-consent-${church.id}-${state}`;
         await db.person.upsert({
             where: { id: personId },
@@ -206,7 +206,11 @@ async function seedDemoPrivacy(church: { id: string; slug: string; name: string;
                     consentChannel: "email",
                     consentManageNonce: randomBytes(24).toString("hex"),
                 }),
-                ...(state === "refused" && { active: false, deactivatedAt: new Date(), deactivationCause: "consentRefused" }),
+                ...(["refused", "revoked"].includes(state) && {
+                    active: false,
+                    deactivatedAt: new Date(),
+                    deactivationCause: state === "revoked" ? "consentRevoked" : "consentRefused",
+                }),
             },
             update: {},
             select: { id: true },

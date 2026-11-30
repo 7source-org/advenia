@@ -1226,3 +1226,117 @@ export async function exportPersonData(context: ChurchContext, personId: string)
     });
     return data;
 }
+
+/** A manage link has no expiry and survives administrative deactivation while its proof stands. */
+async function heldManagement(token: string, tx: Tx = db) {
+    const parsed = parseConsentToken(token);
+    const link = await tx.link.findUnique({ where: { id: parsed.id }, select: consentLinkSelect });
+    if (
+        !link ||
+        link.church.deletedAt ||
+        parsed.kind !== "manage" ||
+        link.consentState !== "given" ||
+        !link.consentManageNonce ||
+        parsed.nonce !== link.consentManageNonce
+    )
+        throw invalidConsentLink();
+    return link;
+}
+
+export async function getConsentManagement(
+    actor: Actor | null,
+    token: string,
+    language?: string,
+    acceptLanguage?: string,
+): Promise<import("./schemas").ConsentManagement> {
+    refuseConsentApiKey(actor);
+    const link = await heldManagement(token);
+    const identity = await effectiveIdentity(link.personId);
+    if (!identity || !link.consentVersion) throw invalidConsentLink();
+    const preference = actor ? (await db.user.findUnique({ where: { id: actor.userId }, select: { locale: true } }))?.locale : null;
+    const readerLanguage = language ?? (isLocale(preference) ? preference : (matchLocale(acceptLanguage) ?? undefined));
+    const notice = await getPrivacyNotice(link.churchId, readerLanguage);
+    const version = await db.privacyNoticeVersion.findUnique({
+        where: { churchId_number: { churchId: link.churchId, number: link.consentVersion } },
+        select: { number: true, publishedAt: true, texts: true },
+    });
+    if (!version) throw invalidConsentLink();
+    const texts = noticeTextsSchema.parse(version.texts);
+    const preferred = isLocale(link.consentLanguage) ? link.consentLanguage : notice.language;
+    const originalLanguage = texts[preferred] ? preferred : notice.language;
+    return {
+        person: { name: identity.name },
+        consent: consentOf(link),
+        notice,
+        consentedNotice: {
+            ...notice,
+            version: version.number,
+            publishedAt: version.publishedAt,
+            language: originalLanguage,
+            languages: locales.filter((locale) => Boolean(texts[locale])),
+            html: sanitizeNoticeHtml(texts[originalLanguage] ?? ""),
+        },
+    };
+}
+
+export async function getManagedData(actor: Actor | null, token: string): Promise<ChurchDataBlock> {
+    refuseConsentApiKey(actor);
+    const link = await heldManagement(token);
+    await consumeRateLimit(`managed-export:${link.id}`, { points: 10, duration: 3600 });
+    return buildChurchDataBlock(link.churchId, link.personId);
+}
+
+/** The holder acts for the Person (or as their Guardian), never as an authenticated administrator. */
+export async function revokeConsent(actor: Actor | null, token: string): Promise<void> {
+    refuseConsentApiKey(actor);
+    const held = await heldManagement(token);
+    const result = await db.$transaction(async (tx) => {
+        await lockChurch(tx, held.churchId);
+        const link = await heldManagement(token, tx);
+        if (link.active && link.churchAdministrator) await assertAnotherAdministrator(tx, link.id, link.churchId);
+        const updated = await tx.link.update({
+            where: { id: link.id },
+            data: {
+                active: false,
+                churchAdministrator: false,
+                ...deactivatedBy("consentRevoked"),
+                consentState: "revoked",
+                consentDate: new Date(),
+                consentManageNonce: null,
+                consentNonce: null,
+                consentBatchId: null,
+            },
+            select: consentLinkSelect,
+        });
+        const ended = await endLinkLeaderships(tx, link, null);
+        await tx.invitation.deleteMany({ where: { churchId: link.churchId, personId: link.personId } });
+        await audit(
+            {
+                action: "consent.revoke",
+                userId: null,
+                entity: "person",
+                entityId: link.personId,
+                churchId: link.churchId,
+                metadata: { channel: link.consentChannel, version: link.consentVersion },
+            },
+            tx,
+        );
+        return { updated, ended };
+    });
+    await announceConsentChange(result.updated, "person.deactivated");
+    if (result.ended.length) await announceEndedLeaderships(result.updated.churchId, result.updated.personId, result.ended);
+}
+
+export async function removeManagedData(actor: Actor | null, token: string, input: RemovePersonInput): Promise<void> {
+    refuseConsentApiKey(actor);
+    const held = await heldManagement(token);
+    const removals = await db.$transaction(async (tx) => {
+        await lockChurch(tx, held.churchId);
+        const link = await heldManagement(token, tx);
+        if (input.confirmation.trim() !== link.church.name.trim())
+            throw ApiError.badRequest("The name typed isn't the Church's: nothing was removed", "CONFIRMATION_MISMATCH");
+        if (link.active && link.churchAdministrator) await assertAnotherAdministrator(tx, link.id, link.churchId);
+        return removeLinks(tx, [{ churchId: link.churchId, personId: link.personId }], "left", null);
+    });
+    await afterRemoval(removals);
+}

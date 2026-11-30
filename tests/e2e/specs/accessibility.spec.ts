@@ -25,6 +25,7 @@ const signedOutPages = [
     "/two-factor",
     "/invitation/invalid",
     "/consent/invalid",
+    "/consent-management/invalid",
 ];
 
 for (const colorScheme of ["light", "dark"] as const) {

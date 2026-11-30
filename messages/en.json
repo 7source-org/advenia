@@ -1244,5 +1244,22 @@
             "consentRefused": "Consent refused",
             "consentRevoked": "Consent revoked"
         }
+    },
+    "ConsentManagement": {
+        "title": "Manage consent",
+        "description": "{name} · {church}",
+        "consentedNotice": "The notice you consented to",
+        "currentNotice": "Current privacy notice",
+        "seeData": "See my data",
+        "download": "Download (JSON)",
+        "revoke": "Revoke consent",
+        "revokeExplanation": "Revoking stops the Church from using your data and deactivates your Link. Your data stays until removal.",
+        "remove": "Remove my data from this Church",
+        "removeExplanation": "Your Link and everything this Church holds about you will be erased permanently.",
+        "confirmation": "Type {church} to confirm removal",
+        "revoked": "Your consent was revoked. This link is no longer valid.",
+        "removed": "Your data was removed from this Church. This link is no longer valid.",
+        "invalid": "This link is no longer valid. Ask the Church for help.",
+        "expired": "This link is no longer valid. Ask the Church for help."
     }
 }

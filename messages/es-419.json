@@ -1244,5 +1244,22 @@
             "consentRefused": "Consentimiento rechazado",
             "consentRevoked": "Consentimiento revocado"
         }
+    },
+    "ConsentManagement": {
+        "title": "Administrar consentimiento",
+        "description": "{name} · {church}",
+        "consentedNotice": "El aviso al que diste consentimiento",
+        "currentNotice": "Aviso de privacidad actual",
+        "seeData": "Ver mis datos",
+        "download": "Descargar (JSON)",
+        "revoke": "Revocar consentimiento",
+        "revokeExplanation": "Revocar detiene el uso de tus datos por la iglesia y desactiva tu vínculo. Los datos quedan hasta su eliminación.",
+        "remove": "Eliminar mis datos de esta iglesia",
+        "removeExplanation": "Tu vínculo y todo lo que esta iglesia guarda sobre ti se eliminarán permanentemente.",
+        "confirmation": "Escribe {church} para confirmar la eliminación",
+        "revoked": "Tu consentimiento fue revocado. Este enlace ya no es válido.",
+        "removed": "Tus datos se eliminaron de esta iglesia. Este enlace ya no es válido.",
+        "invalid": "Este enlace ya no es válido. Pide ayuda a la iglesia.",
+        "expired": "Este enlace ya no es válido. Pide ayuda a la iglesia."
     }
 }

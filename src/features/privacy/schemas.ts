@@ -288,3 +288,14 @@ export function consentChannelKind(channel: string | null | undefined) {
     if (channel.startsWith("link:")) return "link";
     return channel === "email" || channel === "link" || channel === "invitation" || channel === "app" ? channel : "other";
 }
+
+/** The proof and both notices available to the holder of a private manage token. */
+export const consentManagementSchema = z
+    .object({
+        person: z.object({ name: z.string() }),
+        consent: consentSchema,
+        notice: privacyNoticeSchema,
+        consentedNotice: privacyNoticeSchema,
+    })
+    .meta({ id: "ConsentManagement" });
+export type ConsentManagement = z.infer<typeof consentManagementSchema>;

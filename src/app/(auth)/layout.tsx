@@ -9,7 +9,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
                 <LocaleSwitcher />
                 <ThemeToggle />
             </div>
-            <div className="flex w-full max-w-sm flex-col gap-6">
+            <div className="flex w-full max-w-sm has-[.privacy-management]:max-w-3xl has-[.privacy-export]:max-w-3xl flex-col gap-6">
                 <Logo className="justify-center" />
                 {children}
             </div>
