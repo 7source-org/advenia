@@ -29,8 +29,14 @@ test("users download their data and can delete their account", async ({ browser,
     expect(exported.activity.map((entry: { action: string }) => entry.action)).toContain("user.create");
     expect(exported.links).toEqual(
         expect.arrayContaining([
-            expect.objectContaining({ churchId: runs.id, churchName: runs.name, churchAdministrator: true, active: true }),
-            expect.objectContaining({ churchId: left.id, churchName: left.name, churchAdministrator: false, active: false }),
+            expect.objectContaining({
+                church: expect.objectContaining({ id: runs.id, name: runs.name }),
+                link: expect.objectContaining({ churchAdministrator: true, active: true }),
+            }),
+            expect.objectContaining({
+                church: expect.objectContaining({ id: left.id, name: left.name }),
+                link: expect.objectContaining({ churchAdministrator: false, active: false }),
+            }),
         ]),
     );
     expect(exported.links).toHaveLength(2);

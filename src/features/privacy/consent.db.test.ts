@@ -252,10 +252,11 @@ it("a verified login e-mail change invalidates the former consent link and reque
     const owner = await regularLogin({ email: "old-login@example.com" });
     await linkLogin(owner.login, church);
     await requestConsent(context, owner.login.personId);
-    const old = (await queuedJobs("email.send")).find((e) => e.template === "consent-request")!;
+    const old = await copyConsentLink(context, owner.login.personId);
+    expect((await getConsentPage(null, old.url.split("/").at(-1)!)).state).toBe("pending");
     await db.user.update({ where: { id: owner.login.id }, data: { email: "new-login@example.com" } });
     await recordEmailChange(owner.login.id);
-    await expect(getConsentPage(null, old.props.url.split("/").at(-1)!)).rejects.toMatchObject({ code: "CONSENT_LINK_NOT_FOUND" });
+    await expect(getConsentPage(null, old.url.split("/").at(-1)!)).rejects.toMatchObject({ code: "CONSENT_LINK_NOT_FOUND" });
     const [job] = await queuedJobs("privacy.consent-recipient");
     if (!job) throw new Error("Recipient renewal job missing");
     await runConsentRecipientRequests(job);
@@ -485,11 +486,12 @@ it("renews a former minor's own request after a verified login e-mail change whi
     const first = (await queuedJobs("email.send")).find((job) => job.template === "consent-request")!;
     await giveConsent(null, first.props.url.split("/").at(-1)!, { language: "en", version: 1, guardianConfirmed: true });
     await updatePerson(context, owner.login.personId, { guardian: null });
-    const previous = (await queuedJobs("email.send")).filter((job) => job.template === "consent-request").at(-1)!;
+    const previous = await copyConsentLink(context, owner.login.personId);
+    expect((await getConsentPage(null, previous.url.split("/").at(-1)!)).state).toBe("pending");
     // The verified address is written by Better Auth before it calls the hook.
     await db.user.update({ where: { id: owner.login.id }, data: { email: "new-login@example.com" } });
     await recordEmailChange(owner.login.id);
-    await expect(getConsentPage(null, previous.props.url.split("/").at(-1)!)).rejects.toMatchObject({ code: "CONSENT_LINK_NOT_FOUND" });
+    await expect(getConsentPage(null, previous.url.split("/").at(-1)!)).rejects.toMatchObject({ code: "CONSENT_LINK_NOT_FOUND" });
     const [job] = await queuedJobs("privacy.consent-recipient");
     expect(job).toBeDefined();
     await runConsentRecipientRequests(job!);

@@ -805,7 +805,7 @@ describe("Ministry leaders", () => {
         // A new Ministry with the same name starts with no leader, and the person leads nothing
         const again = await createMinistry(context, input({ name: "Sound" }));
         expect(await leaderNames(context, again.id)).toEqual([]);
-        expect((await exportAccountData(ana.actor)).links).toEqual([expect.objectContaining({ ledMinistries: [] })]);
+        expect((await exportAccountData(ana.actor)).links).toMatchObject([{ ministries: [] }]);
     });
 
     it("appear in the leader's account export, per Link", async () => {
@@ -815,14 +815,14 @@ describe("Ministry leaders", () => {
 
         const { links } = await exportAccountData(ana.actor);
 
-        expect(links).toEqual([
-            expect.objectContaining({
-                churchId: church.id,
-                ledMinistries: [
-                    { id: music.id, name: "Music" },
-                    { id: sound.id, name: "Sound" },
+        expect(links).toMatchObject([
+            {
+                church: { id: church.id },
+                ministries: [
+                    { id: music.id, name: "Music", leader: true },
+                    { id: sound.id, name: "Sound", leader: true },
                 ],
-            }),
+            },
         ]);
     });
 });

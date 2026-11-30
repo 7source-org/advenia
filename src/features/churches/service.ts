@@ -21,7 +21,6 @@ import {
     type DeleteChurchInput,
     type ListChurchesQuery,
     type MyChurch,
-    type MyLink,
     type MyChurchesQuery,
     type UpdateChurchInput,
     churchSchema,
@@ -175,44 +174,6 @@ export async function listMyChurches(actor: Actor, query: MyChurchesQuery): Prom
         })),
         pagination: { page: query.page, pageSize: query.pageSize, total },
     };
-}
-
-/** The Ministries (not deleted) of a Link's leader or serving marks (not ended), by name. */
-const ministriesOfMarks = {
-    where: { ...notDeleted, ministry: notDeleted },
-    select: { ministry: { select: { id: true, name: true } } },
-    orderBy: [{ ministry: { nameKey: "asc" } }, { ministryId: "asc" }],
-} satisfies Prisma.Link$ministryLeadersArgs & Prisma.Link$ministryPeopleArgs;
-
-/**
- * Every Link of the actor, inactive ones and those of deactivated or deleted Churches too (the account export: data
- * still kept about the person, ADR 0004), with what the Church keeps on it and the Ministries it leads and serves in.
- * Unpaginated: a person has one Link per Church they ever joined.
- */
-export async function listMyLinks(actor: Actor): Promise<MyLink[]> {
-    const links = await db.link.findMany({
-        where: { person: { userId: actor.userId } },
-        select: {
-            churchId: true,
-            churchAdministrator: true,
-            active: true,
-            createdAt: true,
-            churchOffice: true,
-            guest: true,
-            guestFrom: true,
-            church: { select: { name: true } },
-            ministryLeaders: ministriesOfMarks,
-            ministryPeople: ministriesOfMarks,
-        },
-        orderBy: [{ church: { name: "asc" } }, { churchId: "asc" }],
-    });
-    return links.map(({ church, createdAt, ministryLeaders, ministryPeople, ...link }) => ({
-        ...link,
-        churchName: church.name,
-        linkedAt: createdAt,
-        ledMinistries: ministryLeaders.map(({ ministry }) => ministry),
-        servedMinistries: ministryPeople.map(({ ministry }) => ministry),
-    }));
 }
 
 // ── Last-used Church ─────────────────────────────────────────────────────────
