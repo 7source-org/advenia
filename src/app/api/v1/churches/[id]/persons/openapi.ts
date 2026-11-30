@@ -9,7 +9,7 @@ import {
     sendInvitationSchema,
     updatePersonSchema,
 } from "@/features/persons/schemas";
-import { removePersonSchema } from "@/features/privacy/schemas";
+import { churchDataBlockSchema, removePersonSchema } from "@/features/privacy/schemas";
 import { paginatedSchema } from "@/lib/api/pagination";
 import { ErrorResponseSchema, authenticated, registry } from "@/lib/openapi";
 
@@ -304,5 +304,23 @@ deactivating them cancels it too.`,
         ...common,
         403: error("Not one of the Church's administrators (`church:manage-people`), or an API key without the write scope"),
         404: notFound("or INVITATION_NOT_FOUND: the Person has no Invitation in this Church"),
+    },
+});
+
+registry.registerPath({
+    method: "get",
+    path: `${base}/{personId}/export`,
+    tags: ["Privacy"],
+    summary: "Export everything the Church holds about a Person",
+    description:
+        "Church administrators only, including their API keys. Neither Ministry leaders nor the Instance administrator may export. Identity, this Church’s Link and Ministries, consent, Guardian, Invitation, private notes and audit history (names and changed field names, never values). Inactive people included. Every export is audited; ten exports per actor per hour shared across UI, sessions and API keys.",
+    security: authenticated,
+    request: { params: personParams },
+    responses: {
+        200: json("Private JSON download", churchDataBlockSchema),
+        401: common[401],
+        403: error("Not one of the Church’s administrators, or an API key without read scope"),
+        404: notFound("PERSON_NOT_FOUND"),
+        429: common[429],
     },
 });

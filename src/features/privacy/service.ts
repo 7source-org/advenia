@@ -1,3 +1,4 @@
+import { personPrivacyHistory } from "@/features/audit/service";
 import { enqueue, enqueueMany, transactionJobOptions } from "@/lib/jobs";
 import type { JobPayloads } from "@/lib/jobs/definitions";
 import { can } from "@/lib/auth/permissions";
@@ -14,6 +15,7 @@ import { type ChurchContext, resolveChurchContext } from "@/features/churches/se
 import type { EffectiveIdentity, PersonRemoved } from "@/features/persons/schemas";
 import {
     getPerson,
+    personForPrivacy,
     effectiveIdentities,
     personsForWebhook,
     effectiveIdentity,
@@ -38,6 +40,8 @@ import { emitEvent, emitEvents } from "@/lib/webhooks";
 import { noticeTextLength, sanitizeNoticeHtml } from "./notice-html";
 import { readyTextFor } from "./ready-texts";
 import {
+    churchDataBlockSchema,
+    type ChurchDataBlock,
     type Consent,
     type ConsentPage,
     type ConsentAnswer,
@@ -1144,4 +1148,56 @@ export async function runConsentRecipientRequests(input: JobPayloads["privacy.co
         return changed;
     });
     if (updated) await announceConsentChange(updated, "person.updated");
+}
+
+/** Internal builder shared by staff and self-service exports; entry points authorize their respective proof first. */
+async function buildChurchDataBlock(churchId: string, personId: string): Promise<ChurchDataBlock> {
+    const church = await db.church.findFirst({ where: { id: churchId, ...notDeleted }, select: { id: true, name: true, slug: true } });
+    if (!church) throw personNotFound();
+    const [person, history] = await Promise.all([personForPrivacy(churchId, personId), personPrivacyHistory(churchId, personId)]);
+    return churchDataBlockSchema.parse({
+        personId,
+        church,
+        identity: {
+            name: person.name,
+            email: person.email ?? null,
+            phone: person.phone ?? null,
+            birthDate: person.birthDate ?? null,
+            language: person.language ?? null,
+            photo: person.photo,
+        },
+        link: {
+            churchOffice: person.churchOffice,
+            guest: person.guest,
+            guestFrom: person.guestFrom,
+            active: person.active,
+            churchAdministrator: person.churchAdministrator,
+            minor: person.minor,
+            deactivatedAt: person.deactivatedAt,
+            deactivationCause: person.deactivationCause,
+            linkedAt: person.createdAt,
+            removalAt: null,
+        },
+        ministries: person.ministries,
+        consent: person.consent,
+        guardian: person.guardian,
+        invitation: person.invitation,
+        notes: person.notes,
+        history,
+    });
+}
+
+/** Church administrators only, including their keys. Every format calls this entry point and records an export. */
+export async function exportPersonData(context: ChurchContext, personId: string): Promise<ChurchDataBlock> {
+    authorize(context, "church:people-notes");
+    await consumeRateLimit(`person-export:${context.actor.userId}`, { points: 10, duration: 3600 });
+    const data = await buildChurchDataBlock(context.church.id, personId);
+    await audit({
+        action: "person.export",
+        userId: context.actor.userId,
+        entity: "person",
+        entityId: personId,
+        churchId: context.church.id,
+    });
+    return data;
 }

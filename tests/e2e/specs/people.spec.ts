@@ -1029,3 +1029,39 @@ test("registers and edits a minor with a Guardian and no personal contact", asyn
     await expect(person.getByText("Minor", { exact: true })).toHaveCount(0);
     await administrator.context.close();
 });
+
+test("a Church administrator downloads and prints a Person's data from Privacy", async ({ request, browser, baseURL }) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const person = await (
+        await administrator.context.request.post(`/api/v1/churches/${church.id}/persons`, {
+            data: { name: "Export Reader", email: `export-${unique()}@example.com`, notes: "Private Church notes" },
+        })
+    ).json();
+    const page = await administrator.context.newPage();
+    await page.goto(`/${church.slug}/people?person=${person.id}&tab=privacy`);
+    const dialog = page.getByRole("dialog");
+    const [download] = await Promise.all([page.waitForEvent("download"), dialog.getByRole("button", { name: "Download JSON" }).click()]);
+    expect(download.suggestedFilename()).toBe("person-data.json");
+    const stream = await download.createReadStream();
+    const chunks = [];
+    for await (const chunk of stream!) chunks.push(chunk);
+    expect(JSON.parse(Buffer.concat(chunks).toString())).toMatchObject({ church: { id: church.id }, notes: "Private Church notes" });
+    await dialog.getByRole("link", { name: "Print-ready view" }).click();
+    await expect(page.getByRole("heading", { name: "Export Reader’s data", exact: true })).toBeVisible();
+    await expect(page.getByText("Private Church notes", { exact: true })).toBeVisible();
+    await page.evaluate(() => {
+        window.print = () => {
+            document.documentElement.dataset.printRequested = "true";
+        };
+    });
+    await page.getByRole("button", { name: "Print / save PDF" }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-print-requested", "true");
+    await page.emulateMedia({ media: "print", colorScheme: "dark" });
+    await expect(page.getByRole("button", { name: "Print / save PDF" })).toBeHidden();
+    await expect(page.getByRole("heading", { name: "Export Reader’s data", exact: true })).toBeVisible();
+    const paper = await page
+        .locator(".privacy-export")
+        .evaluate((node) => ({ color: getComputedStyle(node).color, background: getComputedStyle(node).backgroundColor }));
+    expect(paper).toEqual({ color: "rgb(20, 37, 77)", background: "rgb(255, 255, 255)" });
+    await administrator.context.close();
+});

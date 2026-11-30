@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { churchRunByNewLogin, linkToChurch, unique } from "../setup/churches";
 import { newUserContext } from "../setup/users";
 
 test("liveness responds ok", async ({ request }) => {
@@ -142,4 +143,64 @@ test("API reference loads the spec without browser errors or third-party request
     await expect(page.getByText("/api/health/ready").first()).toBeVisible();
     expect(errors).toEqual([]);
     expect(external).toEqual([]);
+});
+
+test("Person export is Church-scoped, audited and restricted to Church administrators, including their keys", async ({
+    request,
+    browser,
+    baseURL,
+    playwright,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const api = administrator.context.request;
+    const person = await (
+        await api.post(`/api/v1/churches/${church.id}/persons`, {
+            data: { name: "Data Subject", email: `subject-${unique()}@example.com`, notes: "Only this Church" },
+        })
+    ).json();
+    const url = `/api/v1/churches/${church.id}/persons/${person.id}/export`;
+    const exported = await api.get(url);
+    expect(exported.status()).toBe(200);
+    expect(exported.headers()["cache-control"]).toBe("no-store");
+    expect(exported.headers()["content-disposition"]).toContain("attachment");
+    expect(await exported.json()).toMatchObject({
+        church: { id: church.id },
+        identity: { name: "Data Subject" },
+        notes: "Only this Church",
+    });
+    const page = await administrator.context.newPage();
+    await page.goto("/api-keys");
+    await page.getByRole("button", { name: "New API key" }).click();
+    await page.getByLabel("Name").fill("Export integration");
+    await page.getByRole("button", { name: "Create key" }).click();
+    const key = await page.getByLabel("Key", { exact: true }).inputValue();
+    const integration = await playwright.request.newContext({
+        baseURL,
+        storageState: { cookies: [], origins: [] },
+        extraHTTPHeaders: { "x-api-key": key },
+    });
+    expect((await integration.get(url)).status()).toBe(200);
+    const member = await newUserContext(browser, baseURL!);
+    const memberId = await linkToChurch(api, church, member);
+    expect((await member.context.request.get(url)).status()).toBe(403);
+    const ministry = await (await api.post(`/api/v1/churches/${church.id}/ministries`, { data: { name: "Music" } })).json();
+    expect((await api.post(`/api/v1/churches/${church.id}/ministries/${ministry.id}/leaders`, { data: { personId: memberId } })).ok()).toBe(
+        true,
+    );
+    expect((await member.context.request.get(url)).status()).toBe(403);
+    expect((await request.get(url)).status()).toBe(403);
+    const outsider = await newUserContext(browser, baseURL!);
+    expect((await outsider.context.request.get(url)).status()).toBe(404);
+    const anonymous = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    expect((await anonymous.get(url)).status()).toBe(401);
+    expect((await api.get(`/api/v1/churches/${church.id}/persons/unknown/export`)).status()).toBe(404);
+    const history = await (await api.get(`/api/v1/churches/${church.id}/audit-logs?action=person.export&entityId=${person.id}`)).json();
+    expect(history.pagination.total).toBe(2);
+    await Promise.all([
+        administrator.context.close(),
+        member.context.close(),
+        outsider.context.close(),
+        integration.dispose(),
+        anonymous.dispose(),
+    ]);
 });

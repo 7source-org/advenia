@@ -142,3 +142,41 @@
         @apply font-sans;
     }
 }
+
+/* A Church data export uses its own paper layout in either screen theme. */
+@media print {
+    body:has(.privacy-export) {
+        background: var(--print-paper);
+    }
+    body:has(.privacy-export) [data-slot="sidebar"],
+    body:has(.privacy-export) [data-slot="sidebar-inset"] > header,
+    .privacy-export .print-hidden {
+        display: none !important;
+    }
+    body:has(.privacy-export) [data-slot="sidebar-wrapper"] {
+        display: block;
+        min-height: auto;
+    }
+    body:has(.privacy-export) [data-slot="sidebar-inset"] {
+        margin: 0;
+        min-height: auto;
+    }
+    body:has(.privacy-export) main {
+        padding: 0;
+    }
+    .privacy-export {
+        max-width: none;
+        padding: 0;
+        border: 0;
+        box-shadow: none;
+        background: var(--print-paper);
+        color: var(--print-ink);
+    }
+    .privacy-export .text-muted-foreground {
+        color: var(--print-ink);
+    }
+    .privacy-export section,
+    .privacy-export li {
+        break-inside: avoid;
+    }
+}

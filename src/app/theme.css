@@ -7,6 +7,8 @@
  */
 
 :root {
+    --print-paper: #ffffff; /* print-paper */
+    --print-ink: #14254d; /* print-ink */
     --background: #f3f6fd; /* surface-base */
     --foreground: #14254d; /* ink */
     --card: #ffffff; /* surface-raised */

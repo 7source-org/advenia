@@ -85,6 +85,7 @@ for (const colorScheme of ["light", "dark"] as const) {
                 `/${church.slug}/ministries`,
                 `/${church.slug}/ministries/${ministry.id}`,
                 `/${church.slug}/people`,
+                `/${church.slug}/people/${me.personId}/export`,
                 // The Person dialog open over the list
                 `/${church.slug}/people?person=${me.personId}&tab=data`,
                 `/${church.slug}/people?person=${me.personId}&tab=privacy`,

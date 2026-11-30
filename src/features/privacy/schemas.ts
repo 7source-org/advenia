@@ -225,3 +225,59 @@ export const consentGivenSchema = z.object({ manageToken: z.string() }).meta({ i
 
 export const consentLinkSchema = z.object({ url: z.url(), expiresAt: z.date() }).meta({ id: "ConsentLink" });
 export const consentRequestsQueuedSchema = z.object({ count: z.number().int().nonnegative() }).meta({ id: "ConsentRequestsQueued" });
+
+export const guardianSchema = z
+    .object({ name: z.string(), phone: z.string().nullable(), email: z.email().nullable() })
+    .meta({ id: "Guardian" });
+export type Guardian = z.infer<typeof guardianSchema>;
+
+/** The history names actors and changed fields, never the values they wrote. */
+export const personPrivacyHistorySchema = z.object({
+    action: z.string(),
+    date: z.date(),
+    actor: z.object({ kind: z.enum(["you", "person", "removed"]), name: z.string().nullable() }),
+    fields: z.array(z.string()),
+});
+export type PersonPrivacyHistory = z.infer<typeof personPrivacyHistorySchema>;
+
+/** One Church's complete data about a Person, shared by every export format. */
+export const churchDataBlockSchema = z
+    .object({
+        personId: z.string(),
+        church: z.object({ id: z.string(), name: z.string(), slug: z.string() }),
+        identity: z.object({
+            name: z.string(),
+            email: z.email().nullable(),
+            phone: z.string().nullable(),
+            birthDate: z.iso.date().nullable(),
+            language: z.enum(locales).nullable(),
+            photo: z.string().nullable(),
+        }),
+        link: z.object({
+            churchOffice: z.string().nullable(),
+            guest: z.boolean(),
+            guestFrom: z.string().nullable(),
+            active: z.boolean(),
+            churchAdministrator: z.boolean(),
+            minor: z.boolean(),
+            deactivatedAt: z.date().nullable(),
+            deactivationCause: z.enum(["administrator", "consentRefused", "consentRevoked"]).nullable(),
+            linkedAt: z.date(),
+            removalAt: z.date().nullable(),
+        }),
+        ministries: z.array(z.object({ id: z.string(), name: z.string(), color: z.string(), serving: z.boolean(), leader: z.boolean() })),
+        consent: consentSchema,
+        guardian: guardianSchema.nullable(),
+        invitation: z
+            .object({
+                state: z.enum(["pending", "expired", "declined"]),
+                sentAt: z.date(),
+                expiresAt: z.date(),
+                asChurchAdministrator: z.boolean(),
+            })
+            .nullable(),
+        notes: z.string().nullable(),
+        history: z.array(personPrivacyHistorySchema),
+    })
+    .meta({ id: "ChurchDataBlock" });
+export type ChurchDataBlock = z.infer<typeof churchDataBlockSchema>;

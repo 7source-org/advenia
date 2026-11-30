@@ -1,3 +1,5 @@
+import { z } from "zod";
+import type { PersonPrivacyHistory } from "@/features/privacy/schemas";
 import type { Prisma } from "@prisma/client";
 import type { ChurchContext } from "@/features/churches/service";
 import { type Paginated, toPrismaOrderBy, toPrismaPage } from "@/lib/api/pagination";
@@ -104,4 +106,52 @@ async function personsOf(churchId: string | null, personIds: string[]): Promise<
           )
         : personIds;
     return effectiveNames(ids);
+}
+
+/** Internal privacy reader; the caller must authorize access to the subject's Church data. */
+export async function personPrivacyHistory(churchId: string, personId: string): Promise<PersonPrivacyHistory[]> {
+    const [subject, merges] = await Promise.all([
+        db.person.findUnique({ where: { id: personId }, select: { userId: true } }),
+        db.auditLog.findMany({
+            where: { churchId, entity: "person", entityId: personId, action: "person.login-link" },
+            select: { metadata: true },
+        }),
+    ]);
+    const mergedIds = merges.flatMap(({ metadata }) => {
+        const result = z.object({ mergedPersonId: z.string() }).safeParse(metadata);
+        return result.success ? [result.data.mergedPersonId] : [];
+    });
+    const ids = [personId, ...mergedIds];
+    const rows = await db.auditLog.findMany({
+        where: {
+            churchId,
+            OR: [
+                { entity: "person", entityId: { in: ids } },
+                {
+                    entity: "ministry",
+                    action: { in: ["ministry.leader-add", "ministry.leader-remove"] },
+                    metadata: { path: ["leaderId"], equals: personId },
+                },
+            ],
+        },
+        select: { id: true, action: true, userId: true, createdAt: true, metadata: true },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    });
+    const actors = await actorsOf(
+        churchId,
+        rows.flatMap(({ userId }) => (userId ? [userId] : [])),
+    );
+    return rows.map((row): PersonPrivacyHistory => {
+        const ownAct = row.userId
+            ? row.userId === subject?.userId
+            : ["consent.give", "consent.refuse", "consent.revoke"].includes(row.action);
+        const name = row.userId ? actors.get(row.userId)?.name : null;
+        const parsed = z.object({ fields: z.array(z.string()) }).safeParse(row.metadata);
+        return {
+            action: row.action,
+            date: row.createdAt,
+            actor: ownAct ? { kind: "you", name: null } : name ? { kind: "person", name } : { kind: "removed", name: null },
+            fields: parsed.success ? parsed.data.fields : [],
+        };
+    });
 }

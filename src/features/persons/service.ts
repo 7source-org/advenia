@@ -1740,3 +1740,10 @@ export async function personForWebhook(churchId: string, personId: string): Prom
 
 /** Batch webhook payloads use the same redaction and identity resolution as a single Person. */
 export const personsForWebhook = (churchId: string, personIds: readonly string[]) => readPersons(churchId, personIds, webhookVisibility);
+
+/** Internal privacy projection: callers authorize staff access or validate the subject's proof before using it. */
+export async function personForPrivacy(churchId: string, personId: string): Promise<Person> {
+    const [person] = await readPersons(churchId, [personId], { ...webhookVisibility, notes: true });
+    if (!person) throw personNotFound();
+    return person;
+}

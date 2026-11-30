@@ -1,4 +1,4 @@
-import { consentSchema } from "@/features/privacy/schemas";
+import { consentSchema, guardianSchema } from "@/features/privacy/schemas";
 import type { useTranslations } from "next-intl";
 import { z } from "zod";
 import { type Locale, locales } from "@/i18n/config";
@@ -64,10 +64,7 @@ export const personMinistrySchema = z.object({
 export type PersonMinistry = z.infer<typeof personMinistrySchema>;
 
 /** A Person as one Church sees it: the effective identity plus its Link in that Church. */
-export const guardianSchema = z
-    .object({ name: z.string(), phone: z.string().nullable(), email: z.email().nullable() })
-    .meta({ id: "Guardian" });
-export type Guardian = z.infer<typeof guardianSchema>;
+export { guardianSchema, type Guardian } from "@/features/privacy/schemas";
 
 export const personSchema = z.object({
     minor: z.boolean(),

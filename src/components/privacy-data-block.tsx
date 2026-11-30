@@ -1,0 +1,209 @@
+import { Fragment, type ReactNode } from "react";
+import { useFormatter, useTranslations } from "next-intl";
+import type { ChurchDataBlock } from "@/features/privacy/schemas";
+import { localeNames } from "@/i18n/config";
+
+const HISTORY_ACTIONS = {
+    "person.create": "personCreate",
+    "person.update": "personUpdate",
+    "person.guardian-update": "guardianUpdate",
+    "person.deactivate": "personDeactivate",
+    "person.reactivate": "personReactivate",
+    "person.invite": "personInvite",
+    "person.invite-cancel": "invitationCancel",
+    "person.invite-decline": "invitationDecline",
+    "person.login-link": "loginLink",
+    "church.administrator-add": "administratorAdd",
+    "church.administrator-remove": "administratorRemove",
+    "church.administrator-self-name": "administratorSelfName",
+    "ministry.person-add": "ministryPersonAdd",
+    "ministry.person-remove": "ministryPersonRemove",
+    "ministry.leader-add": "ministryLeaderAdd",
+    "ministry.leader-remove": "ministryLeaderRemove",
+    "consent.request": "consentRequest",
+    "consent.link-copy": "consentCopy",
+    "consent.give": "consentGive",
+    "consent.refuse": "consentRefuse",
+    "consent.revoke": "consentRevoke",
+    "person.export": "personExport",
+    "link.remove": "linkRemove",
+} as const;
+const FIELD_LABELS = {
+    name: "name",
+    email: "email",
+    phone: "phone",
+    birthDate: "birthDate",
+    language: "language",
+    churchOffice: "churchOffice",
+    guest: "badgeGuest",
+    guestFrom: "guestFrom",
+    notes: "notes",
+    guardianName: "guardianName",
+    guardianPhone: "guardianPhone",
+    guardianEmail: "guardianEmail",
+} as const;
+
+function Facts({ rows }: { rows: [string, ReactNode][] }) {
+    return (
+        <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[minmax(8rem,auto)_1fr]">
+            {rows.map(([label, value]) => (
+                <Fragment key={label}>
+                    <dt className="text-muted-foreground">{label}</dt>
+                    <dd className="min-w-0 break-words whitespace-pre-line">{value}</dd>
+                </Fragment>
+            ))}
+        </dl>
+    );
+}
+function Section({ title, children }: { title: string; children: ReactNode }) {
+    return (
+        <section className="space-y-3 border-t pt-5">
+            <h2 className="text-lg font-semibold">{title}</h2>
+            {children}
+        </section>
+    );
+}
+
+/** The same readable block is used on screen and on paper; no private metadata or request tokens enter the view. */
+export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
+    const t = useTranslations("PrivacyExport");
+    const people = useTranslations("People");
+    const consent = useTranslations("Consent");
+    const format = useFormatter();
+    const value = (text: string | null | undefined) => text ?? t("notProvided");
+    const date = (date: Date | null | undefined) =>
+        date ? format.dateTime(date, { dateStyle: "long", timeStyle: "short" }) : t("notProvided");
+    const yes = (flag: boolean) => t(flag ? "yes" : "no");
+    const actionLabel = (action: string) => {
+        const key = HISTORY_ACTIONS[action as keyof typeof HISTORY_ACTIONS];
+        return key ? t(`actions.${key}`) : action;
+    };
+    const fieldLabel = (field: string) => {
+        const key = FIELD_LABELS[field as keyof typeof FIELD_LABELS];
+        return key ? people(key) : field === "photo" ? t("photo") : field;
+    };
+    const invitationState = { pending: "invitationPending", expired: "invitationExpired", declined: "invitationDeclined" } as const;
+    return (
+        <div className="flex flex-col gap-6">
+            <Section title={t("identity")}>
+                <Facts
+                    rows={[
+                        [people("name"), data.identity.name],
+                        [people("email"), value(data.identity.email)],
+                        [people("phone"), value(data.identity.phone)],
+                        [
+                            people("birthDate"),
+                            data.identity.birthDate
+                                ? format.dateTime(new Date(`${data.identity.birthDate}T00:00:00Z`), { dateStyle: "long", timeZone: "UTC" })
+                                : t("notProvided"),
+                        ],
+                        [people("language"), data.identity.language ? localeNames[data.identity.language] : t("notProvided")],
+                        [t("photo"), value(data.identity.photo)],
+                    ]}
+                />
+            </Section>
+            <Section title={t("link")}>
+                <Facts
+                    rows={[
+                        [t("state"), t(data.link.active ? "active" : "inactive")],
+                        [people("churchOffice"), value(data.link.churchOffice)],
+                        [people("badgeGuest"), yes(data.link.guest)],
+                        [people("guestFrom"), value(data.link.guestFrom)],
+                        [people("minor"), yes(data.link.minor)],
+                        [t("churchAdministrator"), yes(data.link.churchAdministrator)],
+                        [t("linkedAt"), date(data.link.linkedAt)],
+                        [t("deactivatedAt"), date(data.link.deactivatedAt)],
+                        [t("cause"), data.link.deactivationCause ? t(`causes.${data.link.deactivationCause}`) : t("notProvided")],
+                        [t("removalAt"), date(data.link.removalAt)],
+                    ]}
+                />
+            </Section>
+            <Section title={t("ministries")}>
+                {data.ministries.length ? (
+                    <ul className="space-y-2">
+                        {data.ministries.map((ministry) => (
+                            <li key={ministry.id}>
+                                {ministry.name}
+                                <span className="ml-2 text-muted-foreground">
+                                    {[ministry.serving && t("serving"), ministry.leader && t("leader")].filter(Boolean).join(", ")}
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                ) : (
+                    <p>{t("notProvided")}</p>
+                )}
+            </Section>
+            <Section title={t("consent")}>
+                <Facts
+                    rows={[
+                        [t("state"), consent(`states.${data.consent.state}`)],
+                        [t("date"), date(data.consent.date)],
+                        [t("version"), data.consent.version ?? t("notProvided")],
+                        [people("language"), data.consent.language ? localeNames[data.consent.language] : t("notProvided")],
+                        [t("givenBy"), data.consent.givenBy ? consent(data.consent.givenBy) : t("notProvided")],
+                        [t("channel"), value(data.consent.channel)],
+                        [t("sentAt"), date(data.consent.sentAt)],
+                        [t("expiresAt"), date(data.consent.expiresAt)],
+                    ]}
+                />
+            </Section>
+            <Section title={t("guardian")}>
+                {data.guardian ? (
+                    <Facts
+                        rows={[
+                            [people("name"), data.guardian.name],
+                            [people("phone"), value(data.guardian.phone)],
+                            [people("email"), value(data.guardian.email)],
+                        ]}
+                    />
+                ) : (
+                    <p>{t("notProvided")}</p>
+                )}
+            </Section>
+            <Section title={t("invitation")}>
+                {data.invitation ? (
+                    <Facts
+                        rows={[
+                            [t("state"), people(invitationState[data.invitation.state])],
+                            [t("sentAt"), date(data.invitation.sentAt)],
+                            [t("expiresAt"), date(data.invitation.expiresAt)],
+                            [t("churchAdministrator"), yes(data.invitation.asChurchAdministrator)],
+                        ]}
+                    />
+                ) : (
+                    <p>{t("notProvided")}</p>
+                )}
+            </Section>
+            <Section title={t("notes")}>
+                <p className="whitespace-pre-line">{value(data.notes)}</p>
+            </Section>
+            <Section title={t("history")}>
+                {data.history.length ? (
+                    <ol className="space-y-4">
+                        {data.history.map((entry, index) => (
+                            <li key={index} className="space-y-1 text-sm">
+                                <p>{date(entry.date)}</p>
+                                <p className="font-medium">{actionLabel(entry.action)}</p>
+                                <p>
+                                    {entry.actor.kind === "you"
+                                        ? t("actorYou")
+                                        : entry.actor.kind === "removed"
+                                          ? t("actorRemoved")
+                                          : entry.actor.name}
+                                </p>
+                                {entry.fields.length > 0 && (
+                                    <p className="text-muted-foreground">
+                                        {t("fields", { fields: entry.fields.map(fieldLabel).join(", ") })}
+                                    </p>
+                                )}
+                            </li>
+                        ))}
+                    </ol>
+                ) : (
+                    <p>{t("emptyHistory")}</p>
+                )}
+            </Section>
+        </div>
+    );
+}

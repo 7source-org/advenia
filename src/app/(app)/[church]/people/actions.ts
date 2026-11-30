@@ -14,7 +14,7 @@ import {
 } from "@/features/persons/schemas";
 import { cancelInvitation, getMyPerson, registerPerson, sendInvitation, updatePerson } from "@/features/persons/service";
 import { type RemovePersonInput, removePersonSchema } from "@/features/privacy/schemas";
-import { removePerson, requestConsent, copyConsentLink } from "@/features/privacy/service";
+import { exportPersonData, removePerson, requestConsent, copyConsentLink } from "@/features/privacy/service";
 import { runAction } from "@/lib/action";
 import { requireActor } from "@/lib/auth";
 
@@ -115,4 +115,12 @@ export async function copyConsentLinkAction(churchId: string, personId: string) 
         },
         { rateLimit: false },
     );
+}
+
+/** Both download formats use the same service budget and audit entry. */
+export async function exportPersonAction(churchId: string, personId: string) {
+    return runAction(async () => {
+        const context = await resolveChurchContext(await requireActor(), { id: churchId });
+        return { json: JSON.stringify(await exportPersonData(context, personId)) };
+    });
 }
