@@ -170,6 +170,7 @@ test.describe("Churches API", () => {
         expect(church).toEqual({
             ...settings,
             active: true,
+            requireConsent: true,
             // Set by its administrators (the Privacy setup card)
             dataProtectionContact: null,
             id: expect.any(String),
