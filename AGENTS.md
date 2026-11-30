@@ -111,7 +111,7 @@ below, which take precedence over a skill's own steps.
   `docs/adr/` and every file in `.claude/rules/`; each sub-agent brief ends with "Perform this review directly: do not
   invoke code-review or spawn additional agents" (guards against the sub-agent recursion bug, upstream issues #530 and
   #573).
-- Before finishing any task: `npm run check`; when services changed, also `npm run test:db`; for features, also
+- Before finishing a task that changed files: `npm run check`; when services changed, also `npm run test:db`; for features, also
   `npm run test:e2e` (or `npm run test:e2e:prod`, the same suite against a production build: faster, and what the CI
   runs). The reviewer checks [`CODING_STANDARDS.md`](CODING_STANDARDS.md).
   GitHub Actions (`.github/workflows/ci.yml`) runs the same gates on every PR — keep them runnable in a clean clone.
