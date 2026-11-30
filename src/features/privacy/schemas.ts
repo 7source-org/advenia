@@ -217,3 +217,6 @@ export type ConsentPage = z.infer<typeof consentPageSchema>;
 export const consentAnswerSchema = z.object({ language: z.enum(locales), version: z.number().int().positive() });
 export type ConsentAnswer = z.infer<typeof consentAnswerSchema>;
 export const consentGivenSchema = z.object({ manageToken: z.string() }).meta({ id: "ConsentGiven" });
+
+export const consentLinkSchema = z.object({ url: z.url(), expiresAt: z.date() }).meta({ id: "ConsentLink" });
+export const consentRequestsQueuedSchema = z.object({ count: z.number().int().nonnegative() }).meta({ id: "ConsentRequestsQueued" });

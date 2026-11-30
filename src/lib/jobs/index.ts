@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { PgBoss, type SendOptions } from "pg-boss";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
@@ -37,4 +38,9 @@ export async function stopJobs(timeoutSeconds: number) {
 /** Schedules a background job. Retries/timeouts come from its definition (./definitions.ts). */
 export async function enqueue<N extends JobName>(name: N, data: JobPayloads[N], options?: SendOptions) {
     return (await getBoss()).send(name, data, options);
+}
+
+/** Queue a job in the same database transaction as the state it reports, using pg-boss's database adapter. */
+export function transactionJobOptions(tx: Prisma.TransactionClient): SendOptions {
+    return { db: { executeSql: async (sql, values = []) => ({ rows: await tx.$queryRawUnsafe<unknown[]>(sql, ...values) }) } };
 }

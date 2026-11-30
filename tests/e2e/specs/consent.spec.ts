@@ -1,6 +1,7 @@
+import { newUserContext } from "../setup/users";
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { churchRunByNewLogin, unique } from "../setup/churches";
+import { churchRunByNewLogin, linkToChurch, unique } from "../setup/churches";
 import { waitForEmail } from "../setup/mailpit";
 
 async function readyChurch(...args: Parameters<typeof churchRunByNewLogin>) {
@@ -88,5 +89,103 @@ test("Consent API: replaced links, refuse, reactivate, bad input and authenticat
     await expect(page.getByText("Consent setting saved", { exact: true })).toBeVisible();
     expect((await (await api.get(`/api/v1/churches/${church.id}`)).json()).requireConsent).toBe(false);
     await visitor.close();
+    await administrator.context.close();
+});
+
+test("Copying a phone-only Person's consent link is recorded, and pending people can be filtered", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const { church, administrator } = await readyChurch(request, browser, baseURL!);
+    const api = administrator.context.request;
+    const person = await (
+        await api.post(`/api/v1/churches/${church.id}/persons`, { data: { name: "Phone consent", phone: "+254712334455" } })
+    ).json();
+    await administrator.context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const page = await administrator.context.newPage();
+    await page.goto(`/${church.slug}/people?person=${person.id}&tab=privacy`);
+    await page.getByRole("button", { name: "Copy link", exact: true }).click();
+    await expect(page.getByText("Link copied. This copy was recorded.", { exact: true })).toBeVisible();
+    const url = await page.evaluate(() => navigator.clipboard.readText());
+    const token = new URL(url).pathname.split("/").at(-1)!;
+    await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+    await page
+        .getByRole("navigation", { name: "Filter people" })
+        .getByRole("link", { name: /^Consent pending/ })
+        .click();
+    await expect(page.getByRole("row", { name: /Phone consent/ })).toBeVisible();
+    const visitor = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    expect((await visitor.request.get(`/api/v1/consent/${token}`)).status()).toBe(200);
+    expect((await visitor.request.post(`/api/v1/consent/${token}/give`, { data: { language: "en", version: 1 } })).status()).toBe(200);
+    const proof = await (await api.get(`/api/v1/churches/${church.id}/persons/${person.id}`)).json();
+    expect(proof.consent.channel).toMatch(/^link:/);
+    await page.reload();
+    await expect(page.getByRole("row", { name: /Phone consent/ })).toHaveCount(0);
+    await visitor.close();
+    await administrator.context.close();
+});
+
+test("Copies keep the e-mailed token working; sending to all pending queues e-mails without replacing current requests", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const { church, administrator } = await readyChurch(request, browser, baseURL!);
+    const api = administrator.context.request;
+    const email = `copy-email-${unique()}@example.com`;
+    const person = await (await api.post(`/api/v1/churches/${church.id}/persons`, { data: { name: "Current request", email } })).json();
+    const message = await waitForEmail(email, { subject: /your consent/ });
+    expect((await api.post(`/api/v1/churches/${church.id}/persons/${person.id}/consent-link`)).status()).toBe(200);
+    const visitor = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    const token = new URL(message.link!).pathname.split("/").at(-1)!;
+    expect((await visitor.request.get(`/api/v1/consent/${token}`)).status()).toBe(200);
+    expect((await api.patch(`/api/v1/churches/${church.id}`, { data: { requireConsent: false } })).status()).toBe(200);
+    const bulkEmail = `bulk-${unique()}@example.com`;
+    await api.post(`/api/v1/churches/${church.id}/persons`, { data: { name: "Bulk request", email: bulkEmail } });
+    await api.patch(`/api/v1/churches/${church.id}`, { data: { requireConsent: true } });
+    const queued = await api.post(`/api/v1/churches/${church.id}/consent-requests`);
+    expect(queued.status()).toBe(202);
+    expect(await queued.json()).toEqual({ count: 2 }); // Administrator and Bulk request.
+    await waitForEmail(bulkEmail, { subject: /your consent/ });
+    expect((await visitor.request.get(`/api/v1/consent/${token}`)).status()).toBe(200);
+    const page = await administrator.context.newPage();
+    await page.goto(`/${church.slug}/settings`);
+    await page.getByRole("button", { name: "Send to all pending", exact: true }).click();
+    await expect(page.getByText("0 consent requests queued", { exact: true })).toBeVisible();
+    await visitor.close();
+    await administrator.context.close();
+});
+
+test("A Ministry leader sees request dates and copy/resend actions only for people they reach", async ({ request, browser, baseURL }) => {
+    const { church, administrator } = await readyChurch(request, browser, baseURL!);
+    const api = administrator.context.request;
+    const leader = await newUserContext(browser, baseURL!);
+    const leaderId = await linkToChurch(api, church, leader);
+    const ministry = await (await api.post(`/api/v1/churches/${church.id}/ministries`, { data: { name: "Consent Music" } })).json();
+    await api.post(`/api/v1/churches/${church.id}/ministries/${ministry.id}/leaders`, { data: { personId: leaderId } });
+    const inside = await (
+        await api.post(`/api/v1/churches/${church.id}/persons`, {
+            data: { name: "Inside consent", email: `inside-${unique()}@example.com`, ministryIds: [ministry.id] },
+        })
+    ).json();
+    const outside = await (
+        await api.post(`/api/v1/churches/${church.id}/persons`, {
+            data: { name: "Outside consent", email: `outside-${unique()}@example.com` },
+        })
+    ).json();
+    const read = await (await leader.context.request.get(`/api/v1/churches/${church.id}/persons/${inside.id}`)).json();
+    expect(Object.keys(read.consent).sort()).toEqual(["expiresAt", "sentAt", "state"]);
+    expect((await leader.context.request.post(`/api/v1/churches/${church.id}/persons/${outside.id}/consent-link`)).status()).toBe(403);
+    expect((await leader.context.request.post(`/api/v1/churches/${church.id}/consent-requests`)).status()).toBe(403);
+    const page = await leader.context.newPage();
+    await page.goto(`/${church.slug}/people?person=${inside.id}&tab=privacy`);
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("button", { name: "Copy link", exact: true })).toBeVisible();
+    await dialog.getByRole("button", { name: "Resend", exact: true }).click();
+    await expect(page.getByText("Consent request sent", { exact: true })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Deactivate", exact: true })).toHaveCount(0);
+    await expect(dialog.getByRole("button", { name: "Remove data", exact: true })).toHaveCount(0);
+    await leader.context.close();
     await administrator.context.close();
 });

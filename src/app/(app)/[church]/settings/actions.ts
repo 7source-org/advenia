@@ -1,4 +1,5 @@
 "use server";
+import { requestAllConsent } from "@/features/privacy/service";
 
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
@@ -9,7 +10,7 @@ import {
     churchSlugSchema,
     updateChurchSchema,
 } from "@/features/churches/schemas";
-import { updateChurch } from "@/features/churches/service";
+import { updateChurch, resolveChurchContext } from "@/features/churches/service";
 import { type DataProtectionContactInput, dataProtectionContactInputSchema } from "@/features/privacy/schemas";
 import { runAction } from "@/lib/action";
 import { requireActor } from "@/lib/auth";
@@ -55,4 +56,8 @@ export async function updateRequireConsentAction(churchId: string, requireConsen
         await updateChurch(await requireActor(), churchId, input, new Date(version));
         revalidatePath("/", "layout");
     });
+}
+
+export async function requestAllConsentAction(churchId: string) {
+    return runAction(async () => requestAllConsent(await resolveChurchContext(await requireActor(), { id: churchId })));
 }

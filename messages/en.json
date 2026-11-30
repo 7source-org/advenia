@@ -722,7 +722,8 @@
             "guests": "Guests",
             "inactive": "Inactive",
             "invitation": "Login invitation",
-            "no-ministry": "No Ministry"
+            "no-ministry": "No Ministry",
+            "consent-pending": "Consent pending"
         },
         "noResults": "No one in this filter.",
         "noResultsSearch": "No one matches this search.",
@@ -1145,6 +1146,11 @@
         "guardian": "Guardian",
         "require": "Require consent",
         "requireDescription": "Ask new people for consent automatically after the privacy notice is published. Turning this on sends no requests to existing people.",
-        "saved": "Consent setting saved"
+        "saved": "Consent setting saved",
+        "copy": "Copy link",
+        "copied": "Link copied. This copy was recorded.",
+        "copyFailed": "The copy was recorded, but your browser could not copy the link. Try again.",
+        "sendAll": "Send to all pending",
+        "allQueued": "{count, plural, one {# consent request queued} other {# consent requests queued}}"
     }
 }

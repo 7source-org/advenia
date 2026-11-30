@@ -1,8 +1,9 @@
+import type { Prisma } from "@prisma/client";
 import { render } from "@react-email/render";
 import nodemailer, { type Transporter } from "nodemailer";
 import { type Locale, isLocale } from "@/i18n/config";
 import { env } from "@/lib/env";
-import { enqueue } from "@/lib/jobs";
+import { enqueue, transactionJobOptions } from "@/lib/jobs";
 import { logger } from "@/lib/logger";
 import { type EmailTemplate, type EmailTemplates, buildEmail } from "./templates";
 
@@ -16,8 +17,8 @@ export type EmailJob = {
 /** Recipient's language: their preference, or the default. */
 export const recipientLocale = (user: { locale?: string | null }): Locale => (isLocale(user.locale) ? user.locale : env.APP_DEFAULT_LOCALE);
 
-export async function queueEmail(job: EmailJob) {
-    await enqueue("email.send", job);
+export async function queueEmail(job: EmailJob, tx?: Prisma.TransactionClient) {
+    await enqueue("email.send", job, tx ? transactionJobOptions(tx) : undefined);
 }
 
 const globalForEmail = globalThis as unknown as { transport?: Transporter };

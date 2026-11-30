@@ -11,6 +11,7 @@ import { formatPhone } from "@/lib/phone";
 import { PersonBadges } from "./person-badges";
 import { EditPersonDialog, type MinistryOption } from "./person-form-dialog";
 import { MinistriesTab } from "./person-ministries";
+import { PersonConsent } from "./person-consent";
 import { AccessTab, PrivacyTab } from "./person-standing";
 import { type PersonTab, type PersonView, peopleHref } from "./person-view";
 
@@ -90,6 +91,7 @@ type PersonDialogProps = {
     country: string;
     /** Whether the viewer edits the Person (the Church's administrators) */
     canManage: boolean;
+    canRequestConsent: boolean;
     /** Whether the viewer writes notes */
     canWriteNotes: boolean;
     /** Whether the viewer names and removes the Church's administrators */
@@ -108,6 +110,7 @@ export function PersonDialog({
     churchId,
     country,
     canManage,
+    canRequestConsent,
     canWriteNotes,
     canNameAdministrators,
     manageableMinistries,
@@ -120,7 +123,7 @@ export function PersonDialog({
     const tabs = {
         data: true,
         ministries: true,
-        privacy: canManage,
+        privacy: person?.consent !== undefined,
         access: person?.hasLogin !== undefined,
     } satisfies Record<PersonTab, boolean>;
     // A tab the viewer may not see is absent: its link opens the Data tab
@@ -166,7 +169,11 @@ export function PersonDialog({
                             </TabsContent>
                             {tabs.privacy && (
                                 <TabsContent value="privacy" className="pt-4">
-                                    <PrivacyTab churchId={churchId} person={person} />
+                                    {canManage ? (
+                                        <PrivacyTab churchId={churchId} person={person} />
+                                    ) : (
+                                        <PersonConsent churchId={churchId} person={person} canRequest={canRequestConsent} />
+                                    )}
                                 </TabsContent>
                             )}
                             {tabs.access && (

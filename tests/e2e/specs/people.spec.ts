@@ -175,6 +175,9 @@ test.describe("People (UI)", () => {
         await expect(dialog).toContainText("Deaconess");
         await expect(dialog).not.toContainText("Private note");
         await expect(dialog).not.toContainText("Notes");
+        await dialog.getByRole("tab", { name: "Privacy", exact: true }).click();
+        await expect(dialog.getByRole("button", { name: "Copy link", exact: true })).toHaveCount(0);
+        await expect(dialog.getByRole("button", { name: "Request by e-mail", exact: true })).toHaveCount(0);
         await dialog.getByRole("button", { name: "Close" }).click();
         await expect(page.getByRole("button", { name: "Register person" })).toHaveCount(0);
         await administrator.context.close();
@@ -490,6 +493,7 @@ test.describe("People API", () => {
             guests: 1,
             invitation: 0,
             "no-ministry": 3,
+            "consent-pending": 3,
             inactive: 0,
         });
         expect((await api.get(`${base}?filter=everyone`)).status()).toBe(400);

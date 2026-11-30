@@ -6,6 +6,7 @@ import type { EmailJob } from "@/lib/email";
 
 export type JobPayloads = {
     "email.send": EmailJob;
+    "privacy.consent-requests": { churchId: string; userId: string; personIds: string[] };
     "maintenance.cleanup": Record<string, never>;
     "webhook.deliver": { deliveryId: string };
 };
@@ -23,6 +24,10 @@ type JobDefinition<N extends JobName> = {
 };
 
 export const jobDefinitions: { [N in JobName]: JobDefinition<N> } = {
+    "privacy.consent-requests": {
+        queue: { retryLimit: 6, retryDelay: 30, retryBackoff: true, expireInSeconds: 600 },
+        handler: async () => (await import("@/features/privacy/service")).runConsentRequests,
+    },
     "email.send": {
         // Provider hiccups are common: retry with exponential backoff (30s, 60s, 2min...)
         queue: { retryLimit: 6, retryDelay: 30, retryBackoff: true, expireInSeconds: 60 },

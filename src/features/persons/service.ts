@@ -398,7 +398,11 @@ export const photoUrl = (churchId: string, { personId, photo, photoVersion }: Ef
     photoVersion ? `/api/v1/churches/${churchId}/persons/${personId}/photo?v=${photoVersion}` : photo;
 
 const toPerson = (link: LinkRow, identity: EffectiveIdentity, invitation: InvitationRow | undefined, visibility: Visibility): Person => ({
-    ...(visibility.details && { consent: consentOf(link) }),
+    ...(seesContacts(link, visibility) && {
+        consent: visibility.details
+            ? consentOf(link)
+            : { state: consentOf(link).state, sentAt: link.consentSentAt, expiresAt: link.consentExpiresAt },
+    }),
     id: link.personId,
     name: identity.name,
     photo: photoUrl(link.churchId, identity),
@@ -464,7 +468,17 @@ const filterCondition: Record<PersonFilter, Prisma.Sql> = {
         SELECT 1 FROM "invitation" i WHERE i."personId" = l."personId" AND i."churchId" = l."churchId")`,
     "no-ministry": Prisma.sql`l."active" AND NOT ${inMinistry(Prisma.empty)}`,
     inactive: Prisma.sql`NOT l."active"`,
+    "consent-pending": Prisma.sql`l."active" AND l."consentState" IN ('notRequested', 'pending')`,
 };
+
+/** Consent filters count only people whose consent is visible to this reader. */
+function personFilterCondition(filter: PersonFilter, visibility: Visibility): Prisma.Sql {
+    if (filter !== "consent-pending" || visibility.details) return filterCondition[filter];
+    const led = visibility.ledMinistryIds.length
+        ? inMinistry(Prisma.sql`AND m."id" IN (${Prisma.join(visibility.ledMinistryIds)})`)
+        : Prisma.sql`FALSE`;
+    return Prisma.sql`${filterCondition[filter]} AND (l."personId" = ${visibility.ownPersonId} OR ${led})`;
+}
 
 /** The Link serves in or leads a Ministry not deleted (this one, when `ministry` narrows it). */
 function inMinistry(ministry: Prisma.Sql) {
@@ -513,7 +527,7 @@ export async function listPersons(context: ChurchContext, query: ListPersonsQuer
     if (!filtersOf(context).includes(query.filter)) authorize(context, "church:people-details");
     const visibility = await visibilityOf(context);
     const from = peopleOf(context.church.id, visibility, query);
-    const where = Prisma.sql`AND ${filterCondition[query.filter]}`;
+    const where = Prisma.sql`AND ${personFilterCondition(query.filter, visibility)}`;
     const { skip, take } = toPrismaPage(query);
     const [rows, [count]] = await Promise.all([
         db.$queryRaw<{ id: string }[]>`
@@ -535,12 +549,14 @@ const filtersOf = (context: ChurchContext): PersonFilter[] =>
 /** How many people each filter of the list the reader may use shows, for a search (and a Ministry). */
 export async function countPersons(context: ChurchContext, query: PersonCountsQuery): Promise<PersonCounts> {
     authorize(context, "church:people");
+    const visibility = await visibilityOf(context);
     const columns = Prisma.join(
         filtersOf(context).map(
-            (filter) => Prisma.sql`(COUNT(*) FILTER (WHERE ${filterCondition[filter]}))::int AS ${Prisma.raw(`"${filter}"`)}`,
+            (filter) =>
+                Prisma.sql`(COUNT(*) FILTER (WHERE ${personFilterCondition(filter, visibility)}))::int AS ${Prisma.raw(`"${filter}"`)}`,
         ),
     );
-    const from = peopleOf(context.church.id, await visibilityOf(context), query);
+    const from = peopleOf(context.church.id, visibility, query);
     const [counts] = await db.$queryRaw<PersonCounts[]>`SELECT ${columns} ${from}`;
     return counts!;
 }

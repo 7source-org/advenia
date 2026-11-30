@@ -722,7 +722,8 @@
             "guests": "Convidados",
             "inactive": "Inativos",
             "invitation": "Convite de login",
-            "no-ministry": "Sem ministério"
+            "no-ministry": "Sem ministério",
+            "consent-pending": "Consentimento pendente"
         },
         "noResults": "Ninguém neste filtro.",
         "noResultsSearch": "Ninguém com este nome.",
@@ -1145,6 +1146,11 @@
         "guardian": "Responsável",
         "require": "Solicitar consentimento",
         "requireDescription": "Peça consentimento automaticamente a novas pessoas depois de publicar o aviso de privacidade. Ativar não envia pedidos a quem já está cadastrado.",
-        "saved": "Configuração de consentimento salva"
+        "saved": "Configuração de consentimento salva",
+        "copy": "Copiar link",
+        "copied": "Link copiado. Esta cópia foi registrada.",
+        "copyFailed": "A cópia foi registrada, mas o navegador não conseguiu copiar o link. Tente novamente.",
+        "sendAll": "Enviar a todos os pendentes",
+        "allQueued": "{count, plural, one {# pedido de consentimento na fila} other {# pedidos de consentimento na fila}}"
     }
 }

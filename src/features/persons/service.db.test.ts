@@ -506,6 +506,7 @@ describe("listPersons", () => {
             guests: 1,
             invitation: 0,
             "no-ministry": 2,
+            "consent-pending": 2,
             inactive: 2,
         });
         expect(await countPersons(context, personCountsQuery.parse({ search: "gone" }))).toEqual({
@@ -513,6 +514,7 @@ describe("listPersons", () => {
             guests: 0,
             invitation: 0,
             "no-ministry": 0,
+            "consent-pending": 0,
             inactive: 2,
         });
     });
@@ -772,6 +774,7 @@ describe("a Ministry leader's People", () => {
         // No "Login invitation" filter: they don't read Invitations
         expect(await countPersons(leaderContext, personCountsQuery.parse({}))).toEqual({
             active: 4,
+            "consent-pending": 2,
             guests: 1,
             "no-ministry": 2,
             inactive: 1,

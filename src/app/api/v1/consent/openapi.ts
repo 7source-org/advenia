@@ -1,5 +1,13 @@
 import { z } from "zod";
-import { consentSchema, consentPageSchema, consentAnswerSchema, consentGivenSchema, privacyNoticeQuery } from "@/features/privacy/schemas";
+import {
+    consentLinkSchema,
+    consentRequestsQueuedSchema,
+    consentSchema,
+    consentPageSchema,
+    consentAnswerSchema,
+    consentGivenSchema,
+    privacyNoticeQuery,
+} from "@/features/privacy/schemas";
 import { ErrorResponseSchema, authenticated, registry } from "@/lib/openapi";
 const json = (description: string, schema: z.ZodType) => ({ description, content: { "application/json": { schema } } });
 const errors = {
@@ -19,7 +27,7 @@ registry.registerPath({
     tags: ["Privacy"],
     summary: "Send or resend a Consent request",
     description:
-        "Church administrators, including API keys. Requires a published notice, an active Person without given consent, and an e-mail. Resending invalidates all previous request links. 30 sends per sender per hour across UI and API.",
+        "Church administrators, or Ministry leaders for their Ministries’ people and themselves, including their API keys. Leaders receive state and request dates only. Requires a published notice, an active Person without given consent, and an e-mail. Resending invalidates all previous request links. 30 sends per sender per hour across UI and API.",
     security: authenticated,
     request: { params: z.object({ id: z.string(), personId: z.string() }) },
     responses: { 200: json("Consent request sent", consentSchema), ...errors },
@@ -51,3 +59,26 @@ for (const action of ["give", "refuse"] as const)
             ...errors,
         },
     });
+
+registry.registerPath({
+    method: "post",
+    path: "/api/v1/churches/{id}/persons/{personId}/consent-link",
+    tags: ["Privacy"],
+    summary: "Copy a Consent link",
+    description:
+        "Church administrators or a Ministry leader for people whose contacts they see. Starts a 30-day request if none is pending; no e-mail is needed. Keeps any current e-mailed link working, signs the copier's Link id into its channel, and audits every copy. Not rate limited. API keys allowed.",
+    security: authenticated,
+    request: { params: z.object({ id: z.string(), personId: z.string() }) },
+    responses: { 200: json("Private link for the current request", consentLinkSchema), ...errors },
+});
+registry.registerPath({
+    method: "post",
+    path: "/api/v1/churches/{id}/consent-requests",
+    tags: ["Privacy"],
+    summary: "Send Consent requests to all pending people",
+    description:
+        "Church administrators, including API keys. Queues active Links whose state is not requested or expired and whose recipient has an e-mail. One bulk operation per Church per hour; current pending and given consents are untouched. Requires a published notice. Each request and its e-mail job commit together, so retries skip requests already started.",
+    security: authenticated,
+    request: { params: z.object({ id: z.string() }) },
+    responses: { 202: json("Number of eligible requests queued", consentRequestsQueuedSchema), ...errors },
+});

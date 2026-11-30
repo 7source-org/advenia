@@ -1,9 +1,21 @@
+import { listPersonsQuery, personCountsQuery } from "@/features/persons/schemas";
+import { listAuditLogsQuery } from "@/features/audit/schemas";
+import { listChurchAuditLogs } from "@/features/audit/service";
 import { db } from "@/lib/db";
 import { describe, expect, it } from "vitest";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
-import { getPerson, registerPerson, updatePerson } from "@/features/persons/service";
-import { apiKeyActorFor, createChurchRow, linkLogin, queuedJobs, regularLogin } from "@/test/db/factories";
-import { publishNotice, requestConsent, getConsentPage, giveConsent, refuseConsent } from "./service";
+import { getPerson, registerPerson, updatePerson, listPersons, countPersons } from "@/features/persons/service";
+import { apiKeyActorFor, createChurchRow, linkLogin, ministryRow, queuedJobs, regularLogin } from "@/test/db/factories";
+import {
+    requestAllConsent,
+    runConsentRequests,
+    copyConsentLink,
+    publishNotice,
+    requestConsent,
+    getConsentPage,
+    giveConsent,
+    refuseConsent,
+} from "./service";
 
 async function setup() {
     const church = await createChurchRow({ defaultLanguage: "en" });
@@ -137,4 +149,79 @@ it("an administrator's deactivation keeps consent proof and a missing recipient 
     expect((await getPerson(context, p.id)).consent).toEqual(proof);
     const phoneOnly = await registerPerson(context, { name: "Phone", phone: "+5511988884444" });
     await expect(requestConsent(context, phoneOnly.id)).rejects.toMatchObject({ code: "EMAIL_REQUIRED" });
+});
+
+it("copying records the copier's channel without killing the e-mailed request", async () => {
+    const { context } = await setup();
+    const p = await registerPerson(context, { name: "Copied", email: "copied@example.com" });
+    const email = (await queuedJobs("email.send")).find((e) => e.template === "consent-request")!;
+    const copied = await copyConsentLink(context, p.id);
+    expect((await getConsentPage(null, email.props.url.split("/").at(-1)!)).state).toBe("pending");
+    const token = copied.url.split("/").at(-1)!;
+    await giveConsent(null, token, { language: "en", version: 1 });
+    expect((await getPerson(context, p.id)).consent?.channel).toBe(`link:${context.link!.id}`);
+    const audit = await listChurchAuditLogs(context, listAuditLogsQuery.parse({ action: "consent.link-copy" }));
+    expect(audit.data[0]).toMatchObject({
+        entityId: p.id,
+        metadata: { channel: `link:${context.link!.id}`, copierLinkId: context.link!.id },
+    });
+});
+it("copying starts a request for someone with only a phone, even with automatic requests off", async () => {
+    const { context, admin, church } = await setup();
+    await updateChurch(admin.actor, church.id, { requireConsent: false });
+    const p = await registerPerson(context, { name: "Phone only", phone: "+5511977775555" });
+    const copied = await copyConsentLink(context, p.id);
+    expect((await getConsentPage(null, copied.url.split("/").at(-1)!)).state).toBe("pending");
+    expect((await queuedJobs("email.send")).filter((e) => e.template === "consent-request")).toHaveLength(0);
+});
+
+it("leaders see and request consent only for their Ministries' people and themselves, without proof details", async () => {
+    const { context, church } = await setup();
+    const leader = await regularLogin();
+    const link = await linkLogin(leader.login, church);
+    const ministry = await ministryRow(church, "Music");
+    await db.ministryLeader.create({ data: { ministryId: ministry.id, linkId: link.id } });
+    const inside = await registerPerson(context, { name: "Inside", email: "inside@example.com", ministryIds: [ministry.id] });
+    const outside = await registerPerson(context, { name: "Outside", email: "outside@example.com" });
+    const reader = await resolveChurchContext(leader.actor, { id: church.id });
+    expect((await getPerson(reader, inside.id)).consent).toEqual({
+        state: "pending",
+        sentAt: expect.any(Date),
+        expiresAt: expect.any(Date),
+    });
+    expect((await getPerson(reader, outside.id)).consent).toBeUndefined();
+    const sent = await requestConsent(reader, inside.id);
+    expect(sent).not.toHaveProperty("version");
+    await expect(requestConsent(reader, outside.id)).rejects.toMatchObject({ status: 403 });
+    await expect(copyConsentLink(reader, outside.id)).rejects.toMatchObject({ status: 403 });
+    expect((await copyConsentLink(reader, leader.login.personId)).url).toContain("/consent/");
+    const query = listPersonsQuery.parse({ filter: "consent-pending" });
+    expect((await listPersons(reader, query)).data.map((p) => p.id).sort()).toEqual([inside.id, leader.login.personId].sort());
+    expect((await countPersons(reader, personCountsQuery.parse({})))["consent-pending"]).toBe(2);
+});
+
+it("bulk requests queue only eligible active people, are limited per Church and remain idempotent on job retries", async () => {
+    const { context, admin, church } = await setup();
+    await updateChurch(admin.actor, church.id, { requireConsent: false });
+    const a = await registerPerson(context, { name: "Unrequested", email: "bulk-a@example.com" });
+    const b = await registerPerson(context, { name: "Expired", email: "bulk-b@example.com" });
+    const current = await registerPerson(context, { name: "Pending", email: "bulk-c@example.com" });
+    await requestConsent(context, b.id);
+    await requestConsent(context, current.id);
+    await db.link.updateMany({ where: { personId: b.id }, data: { consentExpiresAt: new Date(Date.now() - 1000) } });
+    await registerPerson(context, { name: "Phone", phone: "+5511988899999" });
+    const inactive = await registerPerson(context, { name: "Inactive", email: "bulk-inactive@example.com" });
+    await updatePerson(context, inactive.id, { active: false });
+    const result = await requestAllConsent(context);
+    expect(result.count).toBe(3); // The administrator, a and b; current has a working request already.
+    const [job] = await queuedJobs("privacy.consent-requests");
+    expect(job?.personIds.sort()).toEqual([a.id, b.id, admin.login.personId].sort());
+    if (!job) throw new Error("Bulk request job missing");
+    await runConsentRequests(job);
+    expect((await getPerson(context, a.id)).consent?.state).toBe("pending");
+    const after = await queuedJobs("email.send");
+    await runConsentRequests(job);
+    expect(await queuedJobs("email.send")).toEqual(after);
+    const keyContext = await resolveChurchContext(apiKeyActorFor(admin.login), { id: church.id });
+    await expect(requestAllConsent(keyContext)).rejects.toMatchObject({ status: 429 });
 });

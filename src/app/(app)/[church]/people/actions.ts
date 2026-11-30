@@ -14,7 +14,7 @@ import {
 } from "@/features/persons/schemas";
 import { cancelInvitation, getMyPerson, registerPerson, sendInvitation, updatePerson } from "@/features/persons/service";
 import { type RemovePersonInput, removePersonSchema } from "@/features/privacy/schemas";
-import { removePerson, requestConsent } from "@/features/privacy/service";
+import { removePerson, requestConsent, copyConsentLink } from "@/features/privacy/service";
 import { runAction } from "@/lib/action";
 import { requireActor } from "@/lib/auth";
 
@@ -103,4 +103,16 @@ export async function requestConsentAction(churchId: string, personId: string) {
         await requestConsent(context, personId);
         revalidatePath(`/${context.church.slug}/people`);
     });
+}
+
+export async function copyConsentLinkAction(churchId: string, personId: string) {
+    return runAction(
+        async () => {
+            const context = await resolveChurchContext(await requireActor(), { id: churchId });
+            const result = await copyConsentLink(context, personId);
+            revalidatePath(`/${context.church.slug}/people`);
+            return result;
+        },
+        { rateLimit: false },
+    );
 }

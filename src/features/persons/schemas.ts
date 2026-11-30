@@ -115,7 +115,7 @@ export type Person = z.infer<typeof personSchema>;
  * The filter chips of the People list (`?filter=`): who is active (default), active Guests, active people with an
  * Invitation to a login (in any state), active people who neither serve in nor lead any Ministry, who is inactive.
  */
-export const PERSON_FILTERS = ["active", "guests", "invitation", "no-ministry", "inactive"] as const;
+export const PERSON_FILTERS = ["active", "guests", "invitation", "no-ministry", "inactive", "consent-pending"] as const;
 
 export type PersonFilter = (typeof PERSON_FILTERS)[number];
 

@@ -142,6 +142,7 @@ export default async function PeoplePage({ params, searchParams }: PeoplePagePro
                 churchId={church.id}
                 country={church.country}
                 canManage={can(context, "church:manage-people")}
+                canRequestConsent={can(context, "church:register-people")}
                 canWriteNotes={can(context, "church:people-notes")}
                 // The Instance administrator's view stays read-only: they act on a Church by naming themselves first
                 canNameAdministrators={can(context, "church:manage-people") && can(context, "church:administrators")}

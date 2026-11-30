@@ -29,16 +29,16 @@ export type PersonView = Omit<Person, "createdAt" | "updatedAt" | "invitation" |
     consent?: ConsentView;
 };
 
+const toConsentView = ({ date, ...consent }: NonNullable<Person["consent"]>): ConsentView => ({
+    ...consent,
+    sentAt: consent.sentAt?.toISOString() ?? null,
+    expiresAt: consent.expiresAt?.toISOString() ?? null,
+    ...(date !== undefined && { date: date?.toISOString() ?? null }),
+});
+
 export const toPersonView = ({ invitation, consent, ...person }: Person): PersonView => ({
     ...person,
-    ...(consent && {
-        consent: {
-            ...consent,
-            sentAt: consent.sentAt?.toISOString() ?? null,
-            expiresAt: consent.expiresAt?.toISOString() ?? null,
-            date: consent.date?.toISOString() ?? null,
-        },
-    }),
+    ...(consent && { consent: toConsentView(consent) }),
     // Omitted, as in the contract, for a reader who may not read it
     ...(invitation !== undefined && {
         invitation: invitation && {

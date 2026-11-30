@@ -6,12 +6,12 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { PersonView } from "./person-view";
-import { requestConsentAction } from "./actions";
+import { requestConsentAction, copyConsentLinkAction } from "./actions";
 export function ConsentBadge({ person }: { person: PersonView }) {
     const t = useTranslations("Consent");
     return person.consent && <Badge variant="outline">{t(`states.${person.consent.state}`)}</Badge>;
 }
-export function PersonConsent({ churchId, person }: { churchId: string; person: PersonView }) {
+export function PersonConsent({ churchId, person, canRequest = true }: { churchId: string; person: PersonView; canRequest?: boolean }) {
     const t = useTranslations("Consent");
     const format = useFormatter();
     const router = useRouter();
@@ -25,6 +25,21 @@ export function PersonConsent({ churchId, person }: { churchId: string; person: 
             else {
                 toast.success(t("sent"));
                 router.refresh();
+            }
+        });
+    const copy = () =>
+        start(async () => {
+            const result = await copyConsentLinkAction(churchId, person.id);
+            if (!result.ok) {
+                toast.error(result.error);
+                return;
+            }
+            try {
+                await navigator.clipboard.writeText(result.data.url);
+                toast.success(t("copied"));
+                router.refresh();
+            } catch {
+                toast.error(t("copyFailed"));
             }
         });
     return (
@@ -46,10 +61,15 @@ export function PersonConsent({ churchId, person }: { churchId: string; person: 
                     })}
                 </p>
             )}
-            {person.active && consent.state !== "given" && (
-                <Button disabled={pending || !person.email} variant="outline" onClick={send}>
-                    {t(consent.state === "pending" || consent.state === "expired" ? "resend" : "request")}
-                </Button>
+            {canRequest && person.active && consent.state !== "given" && (
+                <div className="flex flex-wrap gap-2">
+                    <Button disabled={pending} variant="outline" onClick={copy}>
+                        {t("copy")}
+                    </Button>
+                    <Button disabled={pending || !person.email} variant="outline" onClick={send}>
+                        {t(consent.state === "pending" || consent.state === "expired" ? "resend" : "request")}
+                    </Button>
+                </div>
             )}
         </section>
     );

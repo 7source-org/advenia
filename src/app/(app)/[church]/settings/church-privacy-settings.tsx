@@ -4,8 +4,9 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { updateRequireConsentAction } from "./actions";
+import { updateRequireConsentAction, requestAllConsentAction } from "./actions";
 import { useTranslations } from "next-intl";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { DataProtectionContact } from "@/features/privacy/schemas";
@@ -30,6 +31,7 @@ export function ChurchPrivacySettings({ contact, canEdit, requireConsent, ...pro
                 <CardDescription>{t("settingsDescription")}</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
+                {canEdit && requireConsent && <AllConsentRequests churchId={props.churchId} />}
                 <RequireConsentSetting churchId={props.churchId} version={props.version} initial={requireConsent} canEdit={canEdit} />
                 <div className="flex flex-col gap-1">
                     <p className="font-medium">{t("contactTitle")}</p>
@@ -106,5 +108,24 @@ function RequireConsentSetting({
             </div>
             <p className="text-sm text-muted-foreground">{t("requireDescription")}</p>
         </div>
+    );
+}
+
+function AllConsentRequests({ churchId }: { churchId: string }) {
+    const t = useTranslations("Consent");
+    const [pending, start] = useTransition();
+    return (
+        <Button
+            variant="outline"
+            disabled={pending}
+            onClick={() =>
+                start(async () => {
+                    const result = await requestAllConsentAction(churchId);
+                    if (!result.ok) toast.error(result.error);
+                    else toast.success(t("allQueued", { count: result.data.count }));
+                })
+            }>
+            {t("sendAll")}
+        </Button>
     );
 }
