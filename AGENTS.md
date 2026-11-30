@@ -69,6 +69,7 @@ src/features/<feature>/     schemas.ts (contract) + service.ts (rules) — the c
 src/app/(app)/<feature>/    UI: page.tsx, actions.ts, client components
 src/app/api/v1/<feature>/   API: route.ts + openapi.ts
 src/app/(auth)/             sign-in, sign-up, forgot/reset password
+src/app/(public)/           a Church's public pages, outside the shell, signed in or not (its privacy notice)
 src/emails/                 e-mail templates (React Email)
 src/lib/                    env, auth (+ permissions), api (apiHandler, errors, pagination, idempotency, concurrency),
                             action (runAction), db, logger, audit, storage, jobs, email, webhooks, metrics,

@@ -112,7 +112,12 @@
             "MINISTRY_PERSON_NOT_FOUND": "Essa pessoa não serve neste ministério",
             "MINISTRY_REQUIRED": "Escolha ao menos um dos ministérios que você lidera",
             "EMAIL_UNCHANGED": "Este já é o seu e-mail",
-            "EMAIL_NOT_VERIFIED": "Confirme primeiro seu e-mail atual: enviamos um link para ele. Depois peça a alteração de novo."
+            "EMAIL_NOT_VERIFIED": "Confirme primeiro seu e-mail atual: enviamos um link para ele. Depois peça a alteração de novo.",
+            "NOTICE_TOO_LONG": "O aviso ficou longo demais em um idioma: mantenha-o com até cerca de 20.000 caracteres",
+            "NOTICE_TEXT_REQUIRED": "Escreva o aviso no idioma padrão da igreja antes de publicar",
+            "DATA_PROTECTION_CONTACT_REQUIRED": "Defina o contato de proteção de dados da igreja antes de publicar o primeiro aviso de privacidade",
+            "PRIVACY_NOTICE_NOT_FOUND": "Esta igreja ainda não publicou o seu aviso de privacidade",
+            "PRIVACY_NOTICE_VERSION_NOT_FOUND": "Esta versão do aviso de privacidade não existe"
         }
     },
     "SignIn": {
@@ -167,7 +172,8 @@
         "instance": "Instalação",
         "personal": "Sua conta",
         "churchMinistries": "Ministérios",
-        "churchPeople": "Pessoas"
+        "churchPeople": "Pessoas",
+        "churchPrivacyNotice": "Aviso de privacidade"
     },
     "UserMenu": {
         "label": "Menu do usuário",
@@ -1024,6 +1030,67 @@
         "contactStepAction": "Definir contato",
         "contactStepChange": "Alterar contato",
         "noticeStepTitle": "Revise e publique o aviso de privacidade",
-        "noticeStepWhy": "O aviso conta às pessoas o que a igreja guarda sobre elas e por quê. O Advenia já tem um texto pronto para você revisar."
+        "noticeStepWhy": "O aviso conta às pessoas o que a igreja guarda sobre elas e por quê. O Advenia já tem um texto pronto para você revisar.",
+        "noticeStepAction": "Revisar o aviso"
+    },
+    "PrivacyNotice": {
+        "metaTitle": "Aviso de privacidade",
+        "publicMetaTitle": "Aviso de privacidade da {name}",
+        "title": "Aviso de privacidade",
+        "description": "O que a {name} conta às pessoas sobre os dados delas: o que guarda, para quê e por quanto tempo.",
+        "openPublicPage": "Abrir a página pública",
+        "currentTitle": "Versão atual",
+        "notPublished": "Nada publicado ainda.",
+        "notPublishedPublic": "A {name} ainda não publicou o seu aviso de privacidade.",
+        "versionPublished": "Versão {version}, publicada em {date}",
+        "contactTitle": "Contato de proteção de dados",
+        "contactWhy": "Pergunte a ele o que quiser sobre os seus dados nesta igreja.",
+        "contactName": "Nome ou função",
+        "contactEmail": "E-mail",
+        "contactPhone": "Telefone",
+        "draftTitle": "Rascunho",
+        "draftDescription": "O Advenia preencheu um texto pronto para a sua igreja. Revise, mude o que quiser e publique. Nada é publicado até você publicar.",
+        "languages": "Idioma do texto",
+        "defaultLanguageTab": "{language} (padrão)",
+        "emptyLanguageTab": "{language} (sem texto)",
+        "defaultLanguageHint": "Obrigatório: quem não tem tradução no seu idioma lê este.",
+        "translationHint": "Opcional: quem lê neste idioma vê este texto; os demais leem o texto em {language}.",
+        "contactRequired": "Defina o contato de proteção de dados antes de publicar a primeira versão.",
+        "contactRequiredLink": "Definir nas configurações da igreja",
+        "saveDraft": "Salvar rascunho",
+        "draftSaved": "Rascunho salvo",
+        "publish": "Publicar a versão {version}",
+        "publishing": "Publicando...",
+        "published": "Versão {version} publicada",
+        "publishTitle": "Publicar a versão {version}?",
+        "publishDescription": "Depois de publicada, uma versão nunca muda: qualquer mudança depois, até um erro de digitação, vira uma nova versão.",
+        "answersForText": "A sua igreja responde por este texto.",
+        "summary": "O que mudou (opcional)",
+        "summaryHint": "Uma ou duas linhas, até 300 caracteres.",
+        "versionsTitle": "Versões publicadas",
+        "versionsDescription": "Todas as versões ficam aqui, para você saber sempre com o que cada pessoa concordou.",
+        "versionColumn": "Versão",
+        "publishedAtColumn": "Publicada em",
+        "publishedByColumn": "Por",
+        "summaryColumn": "O que mudou",
+        "actionsColumn": "Texto",
+        "publisherGone": "Login removido",
+        "readVersion": "Ler a versão {version}",
+        "versionTitle": "Versão {version}"
+    },
+    "RichTextEditor": {
+        "toolbar": "Formatação",
+        "heading2": "Título",
+        "heading3": "Subtítulo",
+        "bold": "Negrito",
+        "italic": "Itálico",
+        "bulletList": "Lista com marcadores",
+        "orderedList": "Lista numerada",
+        "link": "Link",
+        "linkTitle": "Link",
+        "linkDescription": "Uma página da web (https://...) ou um endereço de e-mail. Deixe em branco para tirar o link.",
+        "linkAddress": "Endereço",
+        "linkSave": "Salvar link",
+        "linkRemove": "Tirar o link"
     }
 }

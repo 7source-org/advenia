@@ -112,7 +112,12 @@
             "MINISTRY_PERSON_NOT_FOUND": "Esta persona no sirve en este ministerio",
             "MINISTRY_REQUIRED": "Elige al menos uno de los ministerios que lideras",
             "EMAIL_UNCHANGED": "Este ya es tu correo",
-            "EMAIL_NOT_VERIFIED": "Confirma primero tu correo actual: te enviamos un enlace. Luego pide el cambio de nuevo."
+            "EMAIL_NOT_VERIFIED": "Confirma primero tu correo actual: te enviamos un enlace. Luego pide el cambio de nuevo.",
+            "NOTICE_TOO_LONG": "El aviso quedó demasiado largo en un idioma: mantenlo en unos 20.000 caracteres como máximo",
+            "NOTICE_TEXT_REQUIRED": "Escribe el aviso en el idioma predeterminado de la iglesia antes de publicarlo",
+            "DATA_PROTECTION_CONTACT_REQUIRED": "Define el contacto de protección de datos de la iglesia antes de publicar el primer aviso de privacidad",
+            "PRIVACY_NOTICE_NOT_FOUND": "Esta iglesia todavía no publicó su aviso de privacidad",
+            "PRIVACY_NOTICE_VERSION_NOT_FOUND": "Esta versión del aviso de privacidad no existe"
         }
     },
     "SignIn": {
@@ -167,7 +172,8 @@
         "instance": "Instalación",
         "personal": "Tu cuenta",
         "churchMinistries": "Ministerios",
-        "churchPeople": "Personas"
+        "churchPeople": "Personas",
+        "churchPrivacyNotice": "Aviso de privacidad"
     },
     "UserMenu": {
         "label": "Menú del usuario",
@@ -1024,6 +1030,67 @@
         "contactStepAction": "Definir contacto",
         "contactStepChange": "Cambiar contacto",
         "noticeStepTitle": "Revisa y publica el aviso de privacidad",
-        "noticeStepWhy": "El aviso les cuenta a las personas qué guarda la iglesia sobre ellas y por qué. Advenia ya tiene un texto listo para que lo revises."
+        "noticeStepWhy": "El aviso les cuenta a las personas qué guarda la iglesia sobre ellas y por qué. Advenia ya tiene un texto listo para que lo revises.",
+        "noticeStepAction": "Revisar el aviso"
+    },
+    "PrivacyNotice": {
+        "metaTitle": "Aviso de privacidad",
+        "publicMetaTitle": "Aviso de privacidad de {name}",
+        "title": "Aviso de privacidad",
+        "description": "Lo que {name} les cuenta a las personas sobre sus datos: qué guarda, para qué y por cuánto tiempo.",
+        "openPublicPage": "Abrir la página pública",
+        "currentTitle": "Versión actual",
+        "notPublished": "Todavía no hay nada publicado.",
+        "notPublishedPublic": "{name} todavía no publicó su aviso de privacidad.",
+        "versionPublished": "Versión {version}, publicada el {date}",
+        "contactTitle": "Contacto de protección de datos",
+        "contactWhy": "Pregúntale lo que quieras sobre tus datos en esta iglesia.",
+        "contactName": "Nombre o función",
+        "contactEmail": "Correo electrónico",
+        "contactPhone": "Teléfono",
+        "draftTitle": "Borrador",
+        "draftDescription": "Advenia completó un texto listo para tu iglesia. Revísalo, cambia lo que quieras y publícalo. No se publica nada hasta que lo hagas.",
+        "languages": "Idioma del texto",
+        "defaultLanguageTab": "{language} (predeterminado)",
+        "emptyLanguageTab": "{language} (sin texto)",
+        "defaultLanguageHint": "Obligatorio: quien no tiene una traducción en su idioma lee este.",
+        "translationHint": "Opcional: quien lee en este idioma ve este texto; los demás leen el texto en {language}.",
+        "contactRequired": "Define el contacto de protección de datos antes de publicar la primera versión.",
+        "contactRequiredLink": "Definirlo en la configuración de la iglesia",
+        "saveDraft": "Guardar borrador",
+        "draftSaved": "Borrador guardado",
+        "publish": "Publicar la versión {version}",
+        "publishing": "Publicando...",
+        "published": "Versión {version} publicada",
+        "publishTitle": "¿Publicar la versión {version}?",
+        "publishDescription": "Una vez publicada, una versión nunca cambia: cualquier cambio posterior, incluso un error de tipeo, se vuelve una nueva versión.",
+        "answersForText": "Tu iglesia responde por este texto.",
+        "summary": "Qué cambió (opcional)",
+        "summaryHint": "Una o dos líneas, hasta 300 caracteres.",
+        "versionsTitle": "Versiones publicadas",
+        "versionsDescription": "Todas las versiones quedan aquí, para que siempre sepas con qué estuvo de acuerdo cada persona.",
+        "versionColumn": "Versión",
+        "publishedAtColumn": "Publicada",
+        "publishedByColumn": "Por",
+        "summaryColumn": "Qué cambió",
+        "actionsColumn": "Texto",
+        "publisherGone": "Acceso eliminado",
+        "readVersion": "Leer la versión {version}",
+        "versionTitle": "Versión {version}"
+    },
+    "RichTextEditor": {
+        "toolbar": "Formato",
+        "heading2": "Título",
+        "heading3": "Subtítulo",
+        "bold": "Negrita",
+        "italic": "Cursiva",
+        "bulletList": "Lista con viñetas",
+        "orderedList": "Lista numerada",
+        "link": "Enlace",
+        "linkTitle": "Enlace",
+        "linkDescription": "Una página web (https://...) o una dirección de correo electrónico. Déjalo en blanco para quitar el enlace.",
+        "linkAddress": "Dirección",
+        "linkSave": "Guardar enlace",
+        "linkRemove": "Quitar el enlace"
     }
 }

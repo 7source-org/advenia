@@ -7,6 +7,7 @@ import { MINISTRY_CATALOG_KEYS } from "@/features/ministries/schemas";
 import { addCatalogMinistries } from "@/features/ministries/service";
 import { type FirstAdministrator, emailOf, phoneOf, queueInvitationEmail, registerFirstAdministrator } from "@/features/persons/service";
 import type { DataProtectionContact, DataProtectionContactInput } from "@/features/privacy/schemas";
+import { contactColumns, contactFromColumns } from "@/features/privacy/contact";
 import { afterRemoval, removeChurchLinks } from "@/features/privacy/service";
 import type { Actor } from "@/lib/auth";
 import { authorize } from "@/lib/auth/authorize";
@@ -51,21 +52,6 @@ type ChurchRow = Prisma.ChurchGetPayload<{ select: typeof churchSelect }>;
 const isSlugTaken = (error: unknown) => error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
 
 const slugTaken = () => ApiError.conflict("Another Church already has this slug", "CHURCH_SLUG_TAKEN");
-
-/** The Data protection contact from its three columns: a database check keeps it whole (name and e-mail together). */
-const contactFromColumns = (
-    row: Pick<ChurchRow, "dataProtectionContactName" | "dataProtectionContactEmail" | "dataProtectionContactPhone">,
-) =>
-    row.dataProtectionContactName !== null && row.dataProtectionContactEmail !== null
-        ? { name: row.dataProtectionContactName, email: row.dataProtectionContactEmail, phone: row.dataProtectionContactPhone }
-        : null;
-
-/** The Data protection contact into its three columns. */
-const contactColumns = ({ name, email, phone }: DataProtectionContact) => ({
-    dataProtectionContactName: name,
-    dataProtectionContactEmail: email,
-    dataProtectionContactPhone: phone,
-});
 
 // The database stores the language as text: anything outside the shipped locales is a bug, not data to pass on
 const toChurch = ({ dataProtectionContactName, dataProtectionContactEmail, dataProtectionContactPhone, ...row }: ChurchRow): Church => ({

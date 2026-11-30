@@ -2,17 +2,36 @@ import type { Prisma } from "@prisma/client";
 import type { ChurchContext } from "@/features/churches/service";
 import type { PersonRemoved } from "@/features/persons/schemas";
 import { assertAnotherAdministrator, effectiveNames, lockChurch, lockLoginForDeletion, personNotFound } from "@/features/persons/service";
+import { contactFromColumns, contactSelect } from "./contact";
+import { type Locale, isLocale, locales } from "@/i18n/config";
 import { ApiError } from "@/lib/api/errors";
-import { auditMany } from "@/lib/audit";
+import { type Paginated, toPrismaPage } from "@/lib/api/pagination";
+import { audit, auditMany } from "@/lib/audit";
 import { authorize } from "@/lib/auth/authorize";
-import { db } from "@/lib/db";
+import { db, notDeleted } from "@/lib/db";
 import { getLogger } from "@/lib/logger";
 import { deleteFile } from "@/lib/storage";
 import { emitEvent } from "@/lib/webhooks";
-import type { RemovalReason, RemovePersonInput } from "./schemas";
+import { noticeTextLength, sanitizeNoticeHtml } from "./notice-html";
+import { readyTextFor } from "./ready-texts";
+import {
+    DEFAULT_RETENTION_MONTHS,
+    type ListNoticeVersionsQuery,
+    NOTICE_TEXT_MAX_LENGTH,
+    type NoticeTexts,
+    type PrivacyNotice,
+    type PrivacyNoticeDraft,
+    type PrivacyNoticeVersion,
+    type PublishNoticeInput,
+    type RemovalReason,
+    type RemovePersonInput,
+    type SaveNoticeDraftInput,
+    noticeTextsSchema,
+} from "./schemas";
 
-// The privacy feature: what a Church does with the personal data it keeps. In this slice, removal: one operation that
-// erases a Link for good, whoever triggers it (a Church administrator, leaving, retention, a login or a Church deleted).
+// The privacy feature: what a Church does with the personal data it keeps. Removal: one operation that erases a Link
+// for good, whoever triggers it (a Church administrator, leaving, retention, a login or a Church deleted). The Privacy
+// notice: its draft, its immutable published versions and the public current one.
 
 type Tx = Prisma.TransactionClient;
 
@@ -164,4 +183,306 @@ export async function removePerson(context: ChurchContext, personId: string, inp
         return removeLinks(tx, [{ personId, churchId: church.id }], "administrator", actor.userId);
     });
     await afterRemoval(removals);
+}
+
+// ── Privacy notice ───────────────────────────────────────────────────────────
+
+const draftSelect = {
+    texts: true,
+    readyTextId: true,
+    readyTextVersion: true,
+    retentionMonths: true,
+    updatedAt: true,
+} satisfies Prisma.PrivacyNoticeDraftSelect;
+
+type DraftRow = Prisma.PrivacyNoticeDraftGetPayload<{ select: typeof draftSelect }>;
+
+/** The stored texts, only the shipped languages with a text (a JSON column: never trusted blindly). */
+const textsOf = (value: Prisma.JsonValue): NoticeTexts => {
+    const parsed = noticeTextsSchema.safeParse(value);
+    if (!parsed.success) return {};
+    return Object.fromEntries(Object.entries(parsed.data).filter(([, html]) => html)) as NoticeTexts;
+};
+
+const nextVersionOf = async (churchId: string, tx: Tx | typeof db = db) =>
+    ((await tx.privacyNoticeVersion.aggregate({ where: { churchId }, _max: { number: true } }))._max.number ?? 0) + 1;
+
+const toDraft = (row: DraftRow, church: ChurchContext["church"], nextVersion: number): PrivacyNoticeDraft => ({
+    texts: textsOf(row.texts),
+    defaultLanguage: church.defaultLanguage,
+    readyText: row.readyTextId !== null && row.readyTextVersion !== null ? { id: row.readyTextId, version: row.readyTextVersion } : null,
+    retentionMonths: row.retentionMonths,
+    nextVersion,
+    updatedAt: row.updatedAt,
+});
+
+/**
+ * The Church's draft row, created from the ready text on first read (its country and default language, its name and
+ * retention period filled in). Two first reads at once create one row.
+ */
+async function draftRowOf(church: ChurchContext["church"]): Promise<DraftRow> {
+    const existing = await db.privacyNoticeDraft.findUnique({ where: { churchId: church.id }, select: draftSelect });
+    if (existing) return existing;
+    const retentionMonths = DEFAULT_RETENTION_MONTHS;
+    const readyText = readyTextFor(church, retentionMonths);
+    await db.privacyNoticeDraft.createMany({
+        data: [
+            {
+                churchId: church.id,
+                texts: { [readyText.locale]: sanitizeNoticeHtml(readyText.html) },
+                readyTextId: readyText.id,
+                readyTextVersion: readyText.version,
+                retentionMonths,
+            },
+        ],
+        skipDuplicates: true,
+    });
+    return db.privacyNoticeDraft.findUniqueOrThrow({ where: { churchId: church.id }, select: draftSelect });
+}
+
+/**
+ * The one editable draft of the Church's Privacy notice: on first read, the ready text for its country and default
+ * language (Brazil in pt-BR: the LGPD text; else the generic one), filled with its name and retention period. Its
+ * administrators and the Instance administrator read it.
+ */
+export async function getNoticeDraft(context: ChurchContext): Promise<PrivacyNoticeDraft> {
+    authorize(context, "church:privacy-notice");
+    const row = await draftRowOf(context.church);
+    return toDraft(row, context.church, await nextVersionOf(context.church.id));
+}
+
+const noticeTooLong = (language: string) =>
+    ApiError.badRequest(
+        `The ${language} text is longer than ${NOTICE_TEXT_MAX_LENGTH} characters: shorten it before saving`,
+        "NOTICE_TOO_LONG",
+    );
+
+/**
+ * Saves the draft: each language sent replaces its text, sanitised against the notice's allowlist (a blank text drops
+ * that translation); the others stay. At most about 20,000 characters of text per language (`400 NOTICE_TOO_LONG`).
+ * The Church's administrators only (their API keys included); audited as `privacyNotice.draft-update` with the
+ * languages changed. `expectedUpdatedAt` (If-Match) fails with 412 when someone saved meanwhile.
+ */
+export async function saveNoticeDraft(
+    context: ChurchContext,
+    input: SaveNoticeDraftInput,
+    expectedUpdatedAt?: Date,
+): Promise<PrivacyNoticeDraft> {
+    authorize(context, "church:administer");
+    const { church, actor } = context;
+    const current = await draftRowOf(church);
+    const texts = textsOf(current.texts);
+    const changed: Locale[] = [];
+    for (const language of locales) {
+        const sent = input.texts[language];
+        if (sent === undefined) continue;
+        const html = sanitizeNoticeHtml(sent);
+        if (noticeTextLength(html) > NOTICE_TEXT_MAX_LENGTH) throw noticeTooLong(language);
+        if (html === (texts[language] ?? "")) continue;
+        changed.push(language);
+        if (html) texts[language] = html;
+        else delete texts[language];
+    }
+    if (expectedUpdatedAt && expectedUpdatedAt.getTime() !== current.updatedAt.getTime()) throw ApiError.preconditionFailed();
+    if (changed.length === 0) return toDraft(current, church, await nextVersionOf(church.id));
+
+    await db.$transaction(async (tx) => {
+        const { count } = await tx.privacyNoticeDraft.updateMany({
+            where: { churchId: church.id, updatedAt: current.updatedAt },
+            data: { texts },
+        });
+        if (!count) throw ApiError.preconditionFailed();
+        await audit(
+            {
+                action: "privacyNotice.draft-update",
+                userId: actor.userId,
+                entity: "church",
+                entityId: church.id,
+                churchId: church.id,
+                metadata: { languages: changed },
+            },
+            tx,
+        );
+    });
+    return getNoticeDraft(context);
+}
+
+const versionSelect = {
+    number: true,
+    publishedAt: true,
+    publishedById: true,
+    summary: true,
+    texts: true,
+    retentionMonths: true,
+    fromReadyText: true,
+} satisfies Prisma.PrivacyNoticeVersionSelect;
+
+type VersionRow = Prisma.PrivacyNoticeVersionGetPayload<{ select: typeof versionSelect }>;
+
+/** The versions as the contract shows them, their publishers' names read in one query. */
+async function toVersions(rows: readonly VersionRow[]): Promise<PrivacyNoticeVersion[]> {
+    const publisherIds = [...new Set(rows.flatMap(({ publishedById }) => (publishedById ? [publishedById] : [])))];
+    const names = new Map(
+        publisherIds.length
+            ? (await db.user.findMany({ where: { id: { in: publisherIds } }, select: { id: true, name: true } })).map(({ id, name }) => [
+                  id,
+                  name,
+              ])
+            : [],
+    );
+    return rows.map(({ publishedById, texts, ...row }) => ({
+        ...row,
+        texts: textsOf(texts),
+        publishedBy: publishedById ? { id: publishedById, name: names.get(publishedById) ?? null } : null,
+    }));
+}
+
+const churchNotFound = () => ApiError.notFound("Church not found", "CHURCH_NOT_FOUND");
+
+const versionNotFound = () => ApiError.notFound("The Privacy notice has no such version", "PRIVACY_NOTICE_VERSION_NOT_FOUND");
+
+/**
+ * Publishes the draft as the Church's next version: immutable, numbered 1, 2, 3… per Church, with its date, publisher
+ * and the retention period it states (when the text came from the ready text). Needs a text in the Church's default
+ * language (`400 NOTICE_TEXT_REQUIRED`) and, for version 1, the Data protection contact
+ * (`409 DATA_PROTECTION_CONTACT_REQUIRED`). The draft stays as the published text. The Church's administrators only,
+ * their API keys included; audited as `privacyNotice.publish` with the number. Nothing is ever published for them.
+ */
+export async function publishNotice(context: ChurchContext, input: PublishNoticeInput): Promise<PrivacyNoticeVersion> {
+    authorize(context, "church:administer");
+    const { church, actor } = context;
+    // The draft as it stands now (created from the ready text if nobody opened it yet)
+    await draftRowOf(church);
+
+    const row = await db.$transaction(async (tx) => {
+        // One publication at a time per Church: two at once get consecutive numbers
+        await lockChurch(tx, church.id);
+        const draft = await tx.privacyNoticeDraft.findUniqueOrThrow({ where: { churchId: church.id }, select: draftSelect });
+        const current = await tx.church.findFirst({
+            where: { id: church.id, ...notDeleted },
+            select: { defaultLanguage: true, ...contactSelect },
+        });
+        if (!current) throw churchNotFound();
+        const texts = textsOf(draft.texts);
+        // Its default language as it stands now (a Church may change it after the context was read)
+        if (!isLocale(current.defaultLanguage) || !texts[current.defaultLanguage]) {
+            throw ApiError.badRequest("The notice needs a text in the Church's default language before publishing", "NOTICE_TEXT_REQUIRED");
+        }
+        const number = await nextVersionOf(church.id, tx);
+        if (number === 1 && !contactFromColumns(current)) {
+            throw ApiError.conflict(
+                "Set the Church's Data protection contact before publishing its first Privacy notice",
+                "DATA_PROTECTION_CONTACT_REQUIRED",
+            );
+        }
+        const fromReadyText = draft.readyTextId !== null;
+        const created = await tx.privacyNoticeVersion.create({
+            data: {
+                churchId: church.id,
+                number,
+                publishedById: actor.userId,
+                summary: input.summary?.trim() || null,
+                texts,
+                fromReadyText,
+                retentionMonths: fromReadyText ? draft.retentionMonths : null,
+            },
+            select: versionSelect,
+        });
+        await audit(
+            {
+                action: "privacyNotice.publish",
+                userId: actor.userId,
+                entity: "church",
+                entityId: church.id,
+                churchId: church.id,
+                metadata: { version: number },
+            },
+            tx,
+        );
+        return created;
+    });
+    const [version] = await toVersions([row]);
+    return version!;
+}
+
+/** Whether the Church has published its Privacy notice (version 1 or later): its privacy setup card goes away then. */
+export async function noticePublished(context: ChurchContext): Promise<boolean> {
+    return (await db.privacyNoticeVersion.count({ where: { churchId: context.church.id }, take: 1 })) > 0;
+}
+
+/** Every published version, newest first: the Church's administrators and the Instance administrator. */
+export async function listNoticeVersions(context: ChurchContext, query: ListNoticeVersionsQuery): Promise<Paginated<PrivacyNoticeVersion>> {
+    authorize(context, "church:privacy-notice");
+    const where = { churchId: context.church.id };
+    const [rows, total] = await Promise.all([
+        db.privacyNoticeVersion.findMany({ where, select: versionSelect, orderBy: { number: "desc" }, ...toPrismaPage(query) }),
+        db.privacyNoticeVersion.count({ where }),
+    ]);
+    return { data: await toVersions(rows), pagination: { page: query.page, pageSize: query.pageSize, total } };
+}
+
+/** One published version by its number (`404 PRIVACY_NOTICE_VERSION_NOT_FOUND`), for the same readers as the list. */
+export async function getNoticeVersion(context: ChurchContext, number: number): Promise<PrivacyNoticeVersion> {
+    authorize(context, "church:privacy-notice");
+    const row = await db.privacyNoticeVersion.findUnique({
+        where: { churchId_number: { churchId: context.church.id, number } },
+        select: versionSelect,
+    });
+    if (!row) throw versionNotFound();
+    const [version] = await toVersions([row]);
+    return version!;
+}
+
+/** What a Church's public privacy page shows: the Church and its current notice (null: no version 1 yet). */
+export type PrivacyPage = { church: PrivacyNotice["church"]; notice: PrivacyNotice | null };
+
+/**
+ * Public, no Actor: a Church's current Privacy notice in the reader's language (`language`: one the version has, else
+ * the Church's default), with its Data protection contact as it stands now. A deleted Church is not found
+ * (`404 CHURCH_NOT_FOUND`); before version 1, `notice` is null.
+ */
+export async function getPrivacyPage(where: { slug: string } | { id: string }, language?: string): Promise<PrivacyPage> {
+    const row = await db.church.findFirst({
+        where: { ...where, ...notDeleted },
+        select: {
+            id: true,
+            name: true,
+            slug: true,
+            defaultLanguage: true,
+            ...contactSelect,
+            privacyNoticeVersions: { orderBy: { number: "desc" }, take: 1, select: { number: true, publishedAt: true, texts: true } },
+        },
+    });
+    if (!row) throw churchNotFound();
+    const church = { id: row.id, name: row.name, slug: row.slug };
+    const [current] = row.privacyNoticeVersions;
+    if (!current) return { church, notice: null };
+
+    const texts = textsOf(current.texts);
+    const languages = locales.filter((locale) => texts[locale]);
+    // The reader's language, else the default; a default changed after publishing falls back to a language it has
+    const shown =
+        languages.find((locale) => locale === language) ??
+        languages.find((locale) => locale === row.defaultLanguage) ??
+        languages[0] ??
+        "en";
+    return {
+        church,
+        notice: {
+            church,
+            version: current.number,
+            publishedAt: current.publishedAt,
+            language: shown,
+            languages,
+            html: texts[shown] ?? "",
+            dataProtectionContact: contactFromColumns(row),
+        },
+    };
+}
+
+/** Public: `getPrivacyPage` for the API, where a Church without version 1 has no notice (`404 PRIVACY_NOTICE_NOT_FOUND`). */
+export async function getPrivacyNotice(churchId: string, language?: string): Promise<PrivacyNotice> {
+    const { notice } = await getPrivacyPage({ id: churchId }, language);
+    if (!notice) throw ApiError.notFound("The Church hasn't published its Privacy notice yet", "PRIVACY_NOTICE_NOT_FOUND");
+    return notice;
 }

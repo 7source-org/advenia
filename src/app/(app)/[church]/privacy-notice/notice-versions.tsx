@@ -1,0 +1,113 @@
+"use client";
+
+import { useFormatter, useTranslations } from "next-intl";
+import { useState } from "react";
+import { DataTable, type DataTableColumn } from "@/components/data-table";
+import { RichTextContent } from "@/components/privacy-notice-view";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import type { PrivacyNoticeVersion } from "@/features/privacy/schemas";
+import { type Locale, localeNames, locales } from "@/i18n/config";
+import type { Paginated } from "@/lib/api/pagination";
+
+/** Serializable row: the date travels as an ISO string */
+type VersionRow = Omit<PrivacyNoticeVersion, "publishedAt"> & { publishedAt: string };
+
+type NoticeVersionsProps = {
+    data: VersionRow[];
+    pagination: Paginated<VersionRow>["pagination"];
+    defaultLanguage: Locale;
+};
+
+function Header({ column }: { column: "number" | "publishedAt" | "publishedBy" | "summary" | "actions" }) {
+    const t = useTranslations("PrivacyNotice");
+    const keys = {
+        number: "versionColumn",
+        publishedAt: "publishedAtColumn",
+        publishedBy: "publishedByColumn",
+        summary: "summaryColumn",
+        actions: "actionsColumn",
+    } as const;
+    return t(keys[column]);
+}
+
+function PublishedAt({ value }: { value: string }) {
+    const format = useFormatter();
+    return format.dateTime(new Date(value), { dateStyle: "medium", timeStyle: "short" });
+}
+
+function Publisher({ version }: { version: VersionRow }) {
+    const t = useTranslations("PrivacyNotice");
+    return version.publishedBy?.name ?? t("publisherGone");
+}
+
+/** Every published version, newest first: what each person consented to stays provable. */
+export function NoticeVersions({ data, pagination, defaultLanguage }: NoticeVersionsProps) {
+    const t = useTranslations("PrivacyNotice");
+    const [open, setOpen] = useState<VersionRow | null>(null);
+
+    const columns: DataTableColumn<VersionRow>[] = [
+        { accessorKey: "number", header: () => <Header column="number" /> },
+        {
+            accessorKey: "publishedAt",
+            header: () => <Header column="publishedAt" />,
+            cell: ({ row }) => <PublishedAt value={row.original.publishedAt} />,
+        },
+        { id: "publishedBy", header: () => <Header column="publishedBy" />, cell: ({ row }) => <Publisher version={row.original} /> },
+        { accessorKey: "summary", header: () => <Header column="summary" />, cell: ({ row }) => row.original.summary ?? "—" },
+        {
+            id: "actions",
+            header: () => <Header column="actions" />,
+            cell: ({ row }) => (
+                <Button variant="outline" size="sm" onClick={() => setOpen(row.original)}>
+                    {t("readVersion", { version: row.original.number })}
+                </Button>
+            ),
+        },
+    ];
+
+    return (
+        <Card className="max-w-3xl">
+            <CardHeader>
+                <CardTitle>{t("versionsTitle")}</CardTitle>
+                <CardDescription>{t("versionsDescription")}</CardDescription>
+            </CardHeader>
+            <CardContent>
+                <DataTable columns={columns} data={data} emptyMessage={t("notPublished")} serverPagination={pagination} />
+            </CardContent>
+            <Dialog open={open !== null} onOpenChange={(value) => !value && setOpen(null)}>
+                {open && <VersionDialog version={open} defaultLanguage={defaultLanguage} />}
+            </Dialog>
+        </Card>
+    );
+}
+
+function VersionDialog({ version, defaultLanguage }: { version: VersionRow; defaultLanguage: Locale }) {
+    const t = useTranslations("PrivacyNotice");
+    const languages = locales.filter((locale) => version.texts[locale]);
+    const [language, setLanguage] = useState<Locale>(version.texts[defaultLanguage] ? defaultLanguage : (languages[0] ?? defaultLanguage));
+    return (
+        <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-2xl">
+            <DialogHeader>
+                <DialogTitle>{t("versionTitle", { version: version.number })}</DialogTitle>
+                <DialogDescription>
+                    <PublishedAt value={version.publishedAt} />
+                </DialogDescription>
+            </DialogHeader>
+            {languages.length > 1 && (
+                <Tabs value={language} onValueChange={(value) => setLanguage(value as Locale)}>
+                    <TabsList aria-label={t("languages")}>
+                        {languages.map((locale) => (
+                            <TabsTrigger key={locale} value={locale}>
+                                {localeNames[locale]}
+                            </TabsTrigger>
+                        ))}
+                    </TabsList>
+                </Tabs>
+            )}
+            <RichTextContent html={version.texts[language] ?? ""} />
+        </DialogContent>
+    );
+}

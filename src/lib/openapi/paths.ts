@@ -12,6 +12,7 @@ import "@/app/api/v1/churches/[id]/ministries/[ministryId]/leaders/openapi";
 import "@/app/api/v1/churches/[id]/ministries/[ministryId]/people/openapi";
 import "@/app/api/v1/churches/[id]/ministry-catalog/openapi";
 import "@/app/api/v1/churches/[id]/persons/openapi";
+import "@/app/api/v1/churches/[id]/privacy-notice/openapi";
 import "@/app/api/v1/invitations/openapi";
 import "@/app/api/v1/audit-logs/openapi";
 import "@/app/api/v1/me/export/openapi";

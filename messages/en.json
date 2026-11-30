@@ -112,7 +112,12 @@
             "MINISTRY_PERSON_NOT_FOUND": "This person doesn't serve in this Ministry",
             "MINISTRY_REQUIRED": "Choose at least one of the Ministries you lead",
             "EMAIL_UNCHANGED": "This is already your e-mail",
-            "EMAIL_NOT_VERIFIED": "Confirm your current e-mail first: we sent a link to it. Then ask for the change again."
+            "EMAIL_NOT_VERIFIED": "Confirm your current e-mail first: we sent a link to it. Then ask for the change again.",
+            "NOTICE_TOO_LONG": "The notice is too long in one language: keep it under about 20,000 characters",
+            "NOTICE_TEXT_REQUIRED": "Write the notice in the church's default language before publishing",
+            "DATA_PROTECTION_CONTACT_REQUIRED": "Set the church's data protection contact before publishing the first privacy notice",
+            "PRIVACY_NOTICE_NOT_FOUND": "This church hasn't published its privacy notice yet",
+            "PRIVACY_NOTICE_VERSION_NOT_FOUND": "This version of the privacy notice doesn't exist"
         }
     },
     "SignIn": {
@@ -167,7 +172,8 @@
         "instance": "Instance",
         "personal": "Your account",
         "churchMinistries": "Ministries",
-        "churchPeople": "People"
+        "churchPeople": "People",
+        "churchPrivacyNotice": "Privacy notice"
     },
     "UserMenu": {
         "label": "User menu",
@@ -1024,6 +1030,67 @@
         "contactStepAction": "Set the contact",
         "contactStepChange": "Change contact",
         "noticeStepTitle": "Review and publish the privacy notice",
-        "noticeStepWhy": "The notice tells people what the church keeps about them and why. Advenia has a ready text for you to review."
+        "noticeStepWhy": "The notice tells people what the church keeps about them and why. Advenia has a ready text for you to review.",
+        "noticeStepAction": "Review the notice"
+    },
+    "PrivacyNotice": {
+        "metaTitle": "Privacy notice",
+        "publicMetaTitle": "{name} privacy notice",
+        "title": "Privacy notice",
+        "description": "What {name} tells its people about their data: what it keeps, why and for how long.",
+        "openPublicPage": "Open the public page",
+        "currentTitle": "Current version",
+        "notPublished": "Nothing published yet.",
+        "notPublishedPublic": "{name} hasn't published its privacy notice yet.",
+        "versionPublished": "Version {version}, published on {date}",
+        "contactTitle": "Data protection contact",
+        "contactWhy": "Ask them anything about your data in this church.",
+        "contactName": "Name or role",
+        "contactEmail": "E-mail",
+        "contactPhone": "Phone",
+        "draftTitle": "Draft",
+        "draftDescription": "Advenia filled in a ready text for your church. Review it, change what you want and publish it. Nothing is published until you do.",
+        "languages": "Language of the text",
+        "defaultLanguageTab": "{language} (default)",
+        "emptyLanguageTab": "{language} (none)",
+        "defaultLanguageHint": "Required: everyone without a translation in their language reads this one.",
+        "translationHint": "Optional: whoever reads in this language sees it; everyone else reads the {language} text.",
+        "contactRequired": "Set the data protection contact before publishing the first version.",
+        "contactRequiredLink": "Set it in the church settings",
+        "saveDraft": "Save draft",
+        "draftSaved": "Draft saved",
+        "publish": "Publish version {version}",
+        "publishing": "Publishing...",
+        "published": "Version {version} published",
+        "publishTitle": "Publish version {version}?",
+        "publishDescription": "Once published, a version never changes: any later change, even a typo, becomes a new version.",
+        "answersForText": "Your church answers for this text.",
+        "summary": "What changed (optional)",
+        "summaryHint": "One or two lines, up to 300 characters.",
+        "versionsTitle": "Published versions",
+        "versionsDescription": "Every version stays here, so you always know what each person agreed to.",
+        "versionColumn": "Version",
+        "publishedAtColumn": "Published",
+        "publishedByColumn": "By",
+        "summaryColumn": "What changed",
+        "actionsColumn": "Text",
+        "publisherGone": "Removed login",
+        "readVersion": "Read version {version}",
+        "versionTitle": "Version {version}"
+    },
+    "RichTextEditor": {
+        "toolbar": "Formatting",
+        "heading2": "Heading",
+        "heading3": "Subheading",
+        "bold": "Bold",
+        "italic": "Italic",
+        "bulletList": "Bulleted list",
+        "orderedList": "Numbered list",
+        "link": "Link",
+        "linkTitle": "Link",
+        "linkDescription": "A web page (https://...) or an e-mail address. Leave it blank to remove the link.",
+        "linkAddress": "Address",
+        "linkSave": "Save link",
+        "linkRemove": "Remove link"
     }
 }

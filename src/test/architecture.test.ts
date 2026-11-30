@@ -97,8 +97,13 @@ describe("Church-scoped URLs (ADR 0001)", () => {
             .flatMap((entry) => (/^\(.*\)$/.test(entry.name) ? topLevelSegments(path.join(dir, entry.name)) : [entry.name]));
 
     it("every API route inside a Church resolves it through the churches feature's context resolver", () => {
+        // A public route (`auth: false`, such as the Privacy notice anyone reads) has no actor to resolve it for: its
+        // public service returns only what anyone may see
         const nested = apiRoutes.filter(
-            (route) => route.file.startsWith("src/app/api/v1/churches/[id]/") && !route.file.endsWith("[id]/route.ts"),
+            (route) =>
+                route.file.startsWith("src/app/api/v1/churches/[id]/") &&
+                !route.file.endsWith("[id]/route.ts") &&
+                !route.source.includes("auth: false"),
         );
         expect(nested.length).toBeGreaterThan(0);
         expect(nested.filter((route) => !route.source.includes("resolveChurchContext(")).map((route) => route.file)).toEqual([]);

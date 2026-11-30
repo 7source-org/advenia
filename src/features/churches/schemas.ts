@@ -26,7 +26,7 @@ export const churchSchema = z.object({
     /** false = deactivated: hidden from its people, data intact */
     active: z.boolean(),
     /** Who answers its people about their data (null: not set yet; required to publish the Privacy notice) */
-    dataProtectionContact: dataProtectionContactSchema.meta({ id: "DataProtectionContact" }).nullable(),
+    dataProtectionContact: dataProtectionContactSchema.nullable(),
     createdAt: z.date(),
     updatedAt: z.date(),
 });

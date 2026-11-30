@@ -1,7 +1,10 @@
 import type { useTranslations } from "next-intl";
 import { z } from "zod";
+import { locales } from "@/i18n/config";
+import { paginationQuery } from "@/lib/api/pagination";
 
-// Contract of the privacy feature: what a Church does with the personal data it keeps (removal, in this slice). Used by
+// Contract of the privacy feature: what a Church does with the personal data it keeps (removal, the Data protection
+// contact and the Privacy notice, in this slice). Used by
 // the service, the API routes, the UI and the OpenAPI documentation (safe to import in client components).
 
 type ValidationT = ReturnType<typeof useTranslations<"Validation">>;
@@ -33,14 +36,16 @@ const CONTACT_PHONE_MAX_LENGTH = 40;
  * Who answers the Church's people about their data (a person or a role), shown beside its Privacy notice. Public: the
  * Church shows it to anyone who reads the notice.
  */
-export const dataProtectionContactSchema = z.object({
-    /** A person or a role ("Secretaria da igreja") */
-    name: z.string(),
-    /** Lowercased */
-    email: z.string(),
-    /** E.164; null: none */
-    phone: z.string().nullable(),
-});
+export const dataProtectionContactSchema = z
+    .object({
+        /** A person or a role ("Secretaria da igreja") */
+        name: z.string(),
+        /** Lowercased */
+        email: z.string(),
+        /** E.164; null: none */
+        phone: z.string().nullable(),
+    })
+    .meta({ id: "DataProtectionContact" });
 
 export type DataProtectionContact = z.infer<typeof dataProtectionContactSchema>;
 
@@ -70,3 +75,124 @@ export const dataProtectionContactInputSchema = (t: ValidationT) =>
     });
 
 export type DataProtectionContactInput = z.infer<ReturnType<typeof dataProtectionContactInputSchema>>;
+
+// ── Privacy notice ───────────────────────────────────────────────────────────
+
+/** At most about this many characters of text (markup aside) per language: `NOTICE_TOO_LONG` beyond it. */
+export const NOTICE_TEXT_MAX_LENGTH = 20_000;
+/** What a save may send per language before sanitising (markup included): a bound on the request, not the rule. */
+const NOTICE_HTML_MAX_LENGTH = 200_000;
+/** "What changed", from version 2. */
+export const NOTICE_SUMMARY_MAX_LENGTH = 300;
+/**
+ * The retention period the ready text is filled in with, in months (null: never), until the Church's own setting
+ * replaces it: its default.
+ */
+export const DEFAULT_RETENTION_MONTHS = 24;
+
+/** The notice's text per language, as sanitised HTML: the Church's default language and optional translations. */
+export const noticeTextsSchema = z.object(
+    Object.fromEntries(locales.map((locale) => [locale, z.string().optional()])) as {
+        [L in (typeof locales)[number]]: z.ZodOptional<z.ZodString>;
+    },
+);
+
+export type NoticeTexts = z.infer<typeof noticeTextsSchema>;
+
+/** The one editable draft of a Church's Privacy notice: created from the ready text on first read. */
+export const privacyNoticeDraftSchema = z.object({
+    /** Sanitised HTML per language (`en`, `pt-BR`, `es-419`); the default language's is required to publish */
+    texts: noticeTextsSchema,
+    /** The Church's default language: every reader without a translation of their own sees it */
+    defaultLanguage: z.enum(locales),
+    /** The ready text last pulled into the default-language text (null: none) */
+    readyText: z.object({ id: z.string(), version: z.number().int() }).nullable(),
+    /** The retention period (months; null: never) the ready text was filled in with */
+    retentionMonths: z.number().int().nullable(),
+    /** The number the next publication gets (1: nothing published yet) */
+    nextVersion: z.number().int(),
+    /** Its version, for `If-Match` (also the `ETag` header) */
+    updatedAt: z.date(),
+});
+
+export type PrivacyNoticeDraft = z.infer<typeof privacyNoticeDraftSchema>;
+
+/**
+ * Saving the draft: the text of each language sent replaces it, a blank one drops that translation (the default
+ * language's may be blank only until publishing: `NOTICE_TEXT_REQUIRED`); languages left out stay. Sanitised on the
+ * server against the notice's allowlist.
+ */
+export const saveNoticeDraftSchema = (t: ValidationT) =>
+    z.object({
+        texts: z.object(
+            Object.fromEntries(
+                locales.map((locale) => [
+                    locale,
+                    z
+                        .string()
+                        .max(NOTICE_HTML_MAX_LENGTH, t("maxLength", { max: NOTICE_HTML_MAX_LENGTH }))
+                        .optional(),
+                ]),
+            ) as { [L in (typeof locales)[number]]: z.ZodOptional<z.ZodString> },
+        ),
+    });
+
+export type SaveNoticeDraftInput = z.infer<ReturnType<typeof saveNoticeDraftSchema>>;
+
+/** Publishing the draft as the next version: a "what changed" summary, optional. */
+export const publishNoticeSchema = (t: ValidationT) =>
+    z.object({
+        summary: z
+            .string()
+            .trim()
+            .max(NOTICE_SUMMARY_MAX_LENGTH, t("maxLength", { max: NOTICE_SUMMARY_MAX_LENGTH }))
+            .nullable()
+            .optional(),
+    });
+
+export type PublishNoticeInput = z.infer<ReturnType<typeof publishNoticeSchema>>;
+
+/** A published version of the notice: immutable, numbered 1, 2, 3… per Church. */
+export const privacyNoticeVersionSchema = z.object({
+    number: z.number().int(),
+    publishedAt: z.date(),
+    /** The login that published it (`name` null once that login is deleted) */
+    publishedBy: z.object({ id: z.string(), name: z.string().nullable() }).nullable(),
+    /** "What changed" (null: none, as for version 1) */
+    summary: z.string().nullable(),
+    /** Sanitised HTML per language */
+    texts: noticeTextsSchema,
+    /** The retention period (months; null: never) the text states, when `fromReadyText` */
+    retentionMonths: z.number().int().nullable(),
+    /** Whether the text came from the ready text */
+    fromReadyText: z.boolean(),
+});
+
+export type PrivacyNoticeVersion = z.infer<typeof privacyNoticeVersionSchema>;
+
+export const listNoticeVersionsQuery = paginationQuery;
+
+export type ListNoticeVersionsQuery = z.infer<typeof listNoticeVersionsQuery>;
+
+/** Public: the Church's current notice in the reader's language, with its Data protection contact. */
+export const privacyNoticeSchema = z.object({
+    church: z.object({ id: z.string(), name: z.string(), slug: z.string() }),
+    /** The current version's number */
+    version: z.number().int(),
+    publishedAt: z.date(),
+    /** The language of `html`: the one asked for when the version has it, else the Church's default */
+    language: z.enum(locales),
+    /** Every language the version has */
+    languages: z.array(z.enum(locales)),
+    /** Sanitised HTML (`h2`, `h3`, `p`, `br`, `strong`, `em`, `ul`, `ol`, `li` and `a` with http, https or mailto) */
+    html: z.string(),
+    dataProtectionContact: dataProtectionContactSchema.nullable(),
+});
+
+export type PrivacyNotice = z.infer<typeof privacyNoticeSchema>;
+
+/** `?language=`: the reader's language (absent or unknown: the Church's default). */
+export const privacyNoticeQuery = z.object({ language: z.string().optional() });
+
+/** A version's number in a path (`…/versions/{number}`). */
+export const noticeVersionNumberSchema = z.coerce.number().int().min(1);

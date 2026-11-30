@@ -8,6 +8,8 @@ import { contentSecurityPolicy } from "@/lib/security/csp";
 // Pages reachable without signing in. APIs are not handled here: each route validates the session (apiHandler).
 const PUBLIC_PAGES = ["/sign-in", "/sign-up", "/forgot-password", "/reset-password", "/two-factor", "/invitation"];
 const API_DOCS_PATHS = ["/api/docs", "/api-docs"];
+/** A Church's public Privacy notice (`/<slug>/privacy`): anyone reads it, signed in or not. */
+const PUBLIC_CHURCH_PAGE = /^\/[^/]+\/privacy\/?$/;
 
 const matches = (pathname: string, paths: string[]) => paths.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
@@ -29,7 +31,7 @@ export function proxy(request: NextRequest) {
     // Optimistic redirect (only checks the cookie, no database hit). The real session
     // validation happens in the authenticated area layout (requireSession).
     const isPage = !pathname.startsWith("/api/") && !matches(pathname, API_DOCS_PATHS);
-    if (isPage && !matches(pathname, PUBLIC_PAGES) && !getSessionCookie(request)) {
+    if (isPage && !matches(pathname, PUBLIC_PAGES) && !PUBLIC_CHURCH_PAGE.test(pathname) && !getSessionCookie(request)) {
         const url = new URL("/sign-in", request.url);
         url.searchParams.set("callbackUrl", pathname + search);
         return NextResponse.redirect(url);

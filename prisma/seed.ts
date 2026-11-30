@@ -9,6 +9,9 @@ import { MINISTRY_CATALOG_KEYS } from "@/features/ministries/schemas";
 import { addCatalogMinistries } from "@/features/ministries/service";
 import { INVITATION_DAYS } from "@/features/persons/schemas";
 import { createLoginPerson, hashInvitationToken } from "@/features/persons/service";
+import { sanitizeNoticeHtml } from "@/features/privacy/notice-html";
+import { readyTextFor } from "@/features/privacy/ready-texts";
+import { DEFAULT_RETENTION_MONTHS } from "@/features/privacy/schemas";
 import { isLocale } from "@/i18n/config";
 import { auth } from "@/lib/auth";
 import { db, notDeleted } from "@/lib/db";
@@ -123,7 +126,7 @@ async function seedDemoChurches() {
                 where: { slug },
                 create: { slug, ...settings },
                 update: {},
-                select: { id: true, slug: true, country: true, defaultLanguage: true },
+                select: { id: true, slug: true, name: true, country: true, defaultLanguage: true },
             }),
         ),
     );
@@ -161,10 +164,11 @@ async function seedDemoChurches() {
 }
 
 /**
- * Demo privacy (the first demo Church only): its Data protection contact set, as `updateChurch` stores it. The other
- * demo Churches keep none, so their administrators see the privacy setup card.
+ * Demo privacy (the first demo Church only): its Data protection contact set, as `updateChurch` stores it, and the
+ * ready text published as the Privacy notice's version 1 by its first administrator, as `publishNotice` leaves it. The
+ * other demo Churches keep neither, so their administrators see the privacy setup card.
  */
-async function seedDemoPrivacy(church: { id: string; slug: string }) {
+async function seedDemoPrivacy(church: { id: string; slug: string; name: string; country: string; defaultLanguage: string }) {
     await db.church.updateMany({
         where: { id: church.id, dataProtectionContactName: null },
         data: {
@@ -173,6 +177,36 @@ async function seedDemoPrivacy(church: { id: string; slug: string }) {
             dataProtectionContactPhone: "+5511987650010",
         },
     });
+    if (isLocale(church.defaultLanguage) && !(await db.privacyNoticeVersion.count({ where: { churchId: church.id } }))) {
+        const readyText = readyTextFor({ ...church, defaultLanguage: church.defaultLanguage }, DEFAULT_RETENTION_MONTHS);
+        const texts = { [readyText.locale]: sanitizeNoticeHtml(readyText.html) };
+        const publisher = await db.link.findFirst({
+            where: { churchId: church.id, churchAdministrator: true, active: true, person: { userId: { not: null } } },
+            orderBy: { createdAt: "asc" },
+            select: { person: { select: { userId: true } } },
+        });
+        await db.privacyNoticeDraft.upsert({
+            where: { churchId: church.id },
+            create: {
+                churchId: church.id,
+                texts,
+                readyTextId: readyText.id,
+                readyTextVersion: readyText.version,
+                retentionMonths: DEFAULT_RETENTION_MONTHS,
+            },
+            update: {},
+        });
+        await db.privacyNoticeVersion.create({
+            data: {
+                churchId: church.id,
+                number: 1,
+                publishedById: publisher?.person.userId ?? null,
+                texts,
+                fromReadyText: true,
+                retentionMonths: DEFAULT_RETENTION_MONTHS,
+            },
+        });
+    }
     logger.info({ churchId: church.id }, "demo privacy");
 }
 

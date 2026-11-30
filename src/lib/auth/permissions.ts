@@ -62,6 +62,8 @@ const churchPermissions = {
     "church:register-people": ["churchAdministrator", "ministryLeader"],
     /** Edit, deactivate, reactivate and invite the Church's people, set their church office, register them anywhere */
     "church:manage-people": ["churchAdministrator"],
+    /** Read the Privacy notice's draft and every published version (anyone reads the current one; writing is `church:administer`) */
+    "church:privacy-notice": ["churchAdministrator", "instanceAdministrator"],
     /** Read and write the private notes the Church keeps on its people (the person can see them; the Instance can't) */
     "church:people-notes": ["churchAdministrator"],
 } satisfies Record<string, ChurchRole[]>;

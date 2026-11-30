@@ -1,5 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
-import { churchRunByNewLogin, kenyaChurch, unique } from "../setup/churches";
+import { churchRunByNewLogin, kenyaChurch, linkToChurch, unique } from "../setup/churches";
+import { newUserContext } from "../setup/users";
 
 const signedOut = { storageState: { cookies: [], origins: [] } };
 
@@ -156,5 +157,221 @@ test.describe("Data protection contact (API)", () => {
         const unauthenticated = await anonymous.patch(`/api/v1/churches/${church.id}`, { data: { dataProtectionContact: contact } });
         expect(unauthenticated.status()).toBe(401);
         await anonymous.dispose();
+    });
+});
+
+const secretary = { name: "Church secretary", email: "secretary@example.com", phone: null };
+
+test.describe("Privacy notice (UI)", () => {
+    test("a Church administrator reviews the ready text, edits it and publishes version 1 from the setup card", async ({
+        request,
+        browser,
+        baseURL,
+    }) => {
+        const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+        await administrator.context.request.patch(`/api/v1/churches/${church.id}`, { data: { dataProtectionContact: secretary } });
+        const page = await administrator.context.newPage();
+
+        await page.goto(`/${church.slug}`);
+        await setupCard(page).getByRole("link", { name: "Review the notice" }).click();
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText("Privacy notice");
+        // The generic English ready text, filled with the Church's name
+        const editor = page.getByRole("textbox", { name: "Draft" });
+        await expect(editor).toContainText(`${church.name} privacy notice`);
+        await expect(editor).toContainText("for 24 months");
+        await expect(page.getByText("Nothing published yet.")).toBeVisible();
+
+        await editor.click();
+        await page.keyboard.press("Control+End");
+        await page.keyboard.press("Enter");
+        await page.keyboard.type("We meet every Sabbath.");
+        await page.getByRole("button", { name: "Save draft" }).click();
+        await expect(page.getByText("Draft saved")).toBeVisible();
+
+        await page.getByRole("button", { name: "Publish version 1" }).click();
+        const dialog = page.getByRole("dialog", { name: "Publish version 1?" });
+        await expect(dialog.getByText("Your church answers for this text.")).toBeVisible();
+        await dialog.getByRole("button", { name: "Publish version 1" }).click();
+        await expect(page.getByText("Version 1 published")).toBeVisible();
+        await expect(page.getByRole("button", { name: "Publish version 2" })).toBeVisible();
+        await expect(page.getByRole("button", { name: "Read version 1" })).toBeVisible();
+
+        // The setup card goes away
+        await page.goto(`/${church.slug}`);
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText(church.name);
+        await expect(page.getByText("Set up your church's privacy")).toHaveCount(0);
+
+        // Anyone reads it on the public page, without signing in
+        const anonymous = await browser.newContext(signedOut);
+        const reader = await anonymous.newPage();
+        await reader.goto(`/${church.slug}/privacy`);
+        await expect(reader.getByRole("heading", { level: 1 })).toHaveText("Privacy notice");
+        await expect(reader.getByText("We meet every Sabbath.")).toBeVisible();
+        await expect(reader.getByText(/^Version 1, published on/)).toBeVisible();
+        await expect(reader.getByRole("link", { name: secretary.email })).toBeVisible();
+        await anonymous.close();
+        await administrator.context.close();
+    });
+
+    test("the public page says nothing is published before version 1, and is not found for a deleted Church", async ({
+        request,
+        browser,
+    }) => {
+        const church = await (await request.post("/api/v1/churches", { data: kenyaChurch(unique()) })).json();
+        const anonymous = await browser.newContext(signedOut);
+        const reader = await anonymous.newPage();
+
+        await reader.goto(`/${church.slug}/privacy`);
+        await expect(reader.getByText(`${church.name} hasn't published its privacy notice yet.`)).toBeVisible();
+
+        await request.delete(`/api/v1/churches/${church.id}`, { data: { name: church.name } });
+        const gone = await reader.goto(`/${church.slug}/privacy`);
+        expect(gone?.status()).toBe(404);
+        await anonymous.close();
+    });
+
+    test("someone linked to the Church reads the current notice from the menu, without the draft or the versions", async ({
+        request,
+        browser,
+        baseURL,
+    }) => {
+        const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+        const api = administrator.context.request;
+        await api.patch(`/api/v1/churches/${church.id}`, { data: { dataProtectionContact: secretary } });
+        await api.put(`/api/v1/churches/${church.id}/privacy-notice/draft`, { data: { texts: { en: "<p>Our notice.</p>" } } });
+        expect((await api.post(`/api/v1/churches/${church.id}/privacy-notice/publish`, { data: {} })).status()).toBe(201);
+        const member = await newUserContext(browser, baseURL!);
+        await linkToChurch(api, church, member);
+        const page = await member.context.newPage();
+
+        await page.goto(`/${church.slug}`);
+        await page.getByRole("link", { name: "Privacy notice" }).click();
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText("Privacy notice");
+        await expect(page.getByText("Our notice.")).toBeVisible();
+        await expect(page.getByText(secretary.email)).toBeVisible();
+        await expect(page.getByRole("textbox", { name: "Draft" })).toHaveCount(0);
+        await expect(page.getByText("Published versions")).toHaveCount(0);
+        await member.context.close();
+        await administrator.context.close();
+    });
+});
+
+test.describe("Privacy notice (API)", () => {
+    test("the draft starts from the ready text, saves sanitised with If-Match, and refuses a text too long", async ({
+        request,
+        browser,
+        baseURL,
+    }) => {
+        const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+        const api = administrator.context.request;
+        const base = `/api/v1/churches/${church.id}/privacy-notice`;
+
+        const read = await api.get(`${base}/draft`);
+        expect(read.status()).toBe(200);
+        const draft = await read.json();
+        expect(draft).toMatchObject({
+            defaultLanguage: "en",
+            readyText: { id: "generic", version: 1 },
+            retentionMonths: 24,
+            nextVersion: 1,
+        });
+        expect(draft.texts.en).toContain(`${church.name} privacy notice`);
+        const etag = read.headers().etag!;
+
+        const saved = await api.put(`${base}/draft`, {
+            data: {
+                texts: { "pt-BR": '<p onclick="x()">Olá <img src="x"><a href="javascript:alert(1)">aqui</a></p><script>bad()</script>' },
+            },
+            headers: { "If-Match": etag },
+        });
+        expect(saved.status()).toBe(200);
+        expect((await saved.json()).texts).toEqual({ en: draft.texts.en, "pt-BR": "<p>Olá <a>aqui</a></p>" });
+
+        const stale = await api.put(`${base}/draft`, { data: { texts: { "pt-BR": "<p>Outro</p>" } }, headers: { "If-Match": etag } });
+        expect(stale.status()).toBe(412);
+        const tooLong = await api.put(`${base}/draft`, { data: { texts: { en: `<p>${"a".repeat(20_001)}</p>` } } });
+        expect(tooLong.status()).toBe(400);
+        expect((await tooLong.json()).error.code).toBe("NOTICE_TOO_LONG");
+        await administrator.context.close();
+    });
+
+    test("publishing needs the contact for version 1, numbers each version and serves the current one publicly", async ({
+        request,
+        browser,
+        baseURL,
+        playwright,
+    }) => {
+        const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+        const api = administrator.context.request;
+        const base = `/api/v1/churches/${church.id}/privacy-notice`;
+        const anonymous = await playwright.request.newContext({ baseURL, ...signedOut });
+
+        expect((await anonymous.get(base)).status()).toBe(404);
+        const withoutContact = await api.post(`${base}/publish`);
+        expect(withoutContact.status()).toBe(409);
+        expect((await withoutContact.json()).error.code).toBe("DATA_PROTECTION_CONTACT_REQUIRED");
+
+        await api.patch(`/api/v1/churches/${church.id}`, { data: { dataProtectionContact: secretary } });
+        await api.put(`${base}/draft`, { data: { texts: { en: "<p>Version one</p>", "es-419": "<p>Versión uno</p>" } } });
+        const first = await api.post(`${base}/publish`, { data: {} });
+        expect(first.status()).toBe(201);
+        expect(await first.json()).toMatchObject({ number: 1, summary: null, fromReadyText: true, retentionMonths: 24 });
+        await api.put(`${base}/draft`, { data: { texts: { en: "<p>Version two</p>" } } });
+        const second = await api.post(`${base}/publish`, { data: { summary: "Shorter" } });
+        expect((await second.json()).number).toBe(2);
+
+        const versions = await (await api.get(`${base}/versions?pageSize=1`)).json();
+        expect(versions.pagination.total).toBe(2);
+        expect(versions.data.map(({ number }: { number: number }) => number)).toEqual([2]);
+        expect((await (await api.get(`${base}/versions/1`)).json()).texts.en).toBe("<p>Version one</p>");
+        expect((await api.get(`${base}/versions/3`)).status()).toBe(404);
+
+        const current = await (await anonymous.get(base)).json();
+        expect(current).toMatchObject({ version: 2, language: "en", html: "<p>Version two</p>", dataProtectionContact: secretary });
+        expect((await (await anonymous.get(`${base}?language=es-419`)).json()).html).toBe("<p>Versión uno</p>");
+        await anonymous.dispose();
+        await administrator.context.close();
+    });
+
+    test("only the Church's administrators write it and read its draft and versions; an API key may publish", async ({
+        request,
+        browser,
+        baseURL,
+        playwright,
+    }) => {
+        const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+        const api = administrator.context.request;
+        const base = `/api/v1/churches/${church.id}/privacy-notice`;
+        await api.patch(`/api/v1/churches/${church.id}`, { data: { dataProtectionContact: secretary } });
+
+        // The Instance administrator reads, never writes
+        expect((await request.get(`${base}/draft`)).status()).toBe(200);
+        expect((await request.put(`${base}/draft`, { data: { texts: { en: "<p>x</p>" } } })).status()).toBe(403);
+        expect((await request.post(`${base}/publish`)).status()).toBe(403);
+        // Someone linked without the role reads neither the draft nor the versions
+        const member = await newUserContext(browser, baseURL!);
+        await linkToChurch(api, church, member);
+        expect((await member.context.request.get(`${base}/draft`)).status()).toBe(403);
+        expect((await member.context.request.get(`${base}/versions`)).status()).toBe(403);
+        // Without credentials
+        const anonymous = await playwright.request.newContext({ baseURL, ...signedOut });
+        expect((await anonymous.get(`${base}/draft`)).status()).toBe(401);
+        expect((await anonymous.post(`${base}/publish`)).status()).toBe(401);
+        await anonymous.dispose();
+
+        // The administrator's API key publishes
+        const page = await administrator.context.newPage();
+        await page.goto("/api-keys");
+        await page.getByRole("button", { name: "New API key" }).click();
+        await page.getByLabel("Name").fill(`Notice ${unique()}`);
+        await page.getByRole("button", { name: "Create key" }).click();
+        const key = await page.getByLabel("Key", { exact: true }).inputValue();
+        const integration = await playwright.request.newContext({ baseURL, ...signedOut, extraHTTPHeaders: { "x-api-key": key } });
+        const published = await integration.post(`${base}/publish`, { data: {} });
+        expect(published.status()).toBe(201);
+        expect((await published.json()).number).toBe(1);
+        await integration.dispose();
+        await member.context.close();
+        await administrator.context.close();
     });
 });

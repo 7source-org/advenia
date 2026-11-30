@@ -38,7 +38,7 @@ for (const colorScheme of ["light", "dark"] as const) {
                 ...{ administratorEmail: `${slug}@example.com`, administratorName: "A11y Admin" },
             };
             expect((await request.post("/api/v1/churches", { data })).status()).toBe(201);
-            for (const path of [`/${slug}`, `/${slug}/settings`, `/${slug}/audit-log`, `/${slug}/people`]) {
+            for (const path of [`/${slug}`, `/${slug}/settings`, `/${slug}/audit-log`, `/${slug}/people`, `/${slug}/privacy-notice`]) {
                 await page.goto(path);
                 await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
                 expect(summarize((await scan(page)).violations), path).toEqual([]);
@@ -81,6 +81,8 @@ for (const colorScheme of ["light", "dark"] as const) {
                 `/${church.slug}/people?person=${me.personId}&tab=data`,
                 `/${church.slug}/people?person=${me.personId}&tab=privacy`,
                 `/${church.slug}/people?person=${me.personId}&tab=access`,
+                // The Privacy notice's draft in its editor
+                `/${church.slug}/privacy-notice`,
             ];
             for (const path of paths) {
                 await page.goto(path);
@@ -90,6 +92,23 @@ for (const colorScheme of ["light", "dark"] as const) {
                 else await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
                 expect(summarize((await scan(page)).violations), path).toEqual([]);
             }
+            // Published: the notice with its versions, and the public page anyone reads
+            await context.request.patch(`/api/v1/churches/${church.id}`, {
+                data: { dataProtectionContact: { name: "Church secretary", email: "secretary@example.com", phone: "+254712345678" } },
+            });
+            expect((await context.request.post(`/api/v1/churches/${church.id}/privacy-notice/publish`, { data: {} })).status()).toBe(201);
+            await page.goto(`/${church.slug}/privacy-notice`);
+            await expect(page.getByText("Published versions")).toBeVisible();
+            expect(summarize((await scan(page)).violations), "privacy-notice published").toEqual([]);
+            await page.getByRole("button", { name: "Read version 1" }).click();
+            await expect(page.getByRole("dialog", { name: "Version 1" })).toBeVisible();
+            expect(summarize((await scan(page)).violations), "privacy-notice version").toEqual([]);
+            const anonymous = await browser.newContext({ storageState: { cookies: [], origins: [] }, colorScheme });
+            const reader = await anonymous.newPage();
+            await reader.goto(`/${church.slug}/privacy`);
+            await expect(reader.getByRole("heading", { level: 1 })).toBeVisible();
+            expect(summarize((await scan(reader)).violations), "public privacy").toEqual([]);
+            await anonymous.close();
             // Deleting the Church deletes its endpoint
             await request.delete(`/api/v1/churches/${church.id}`, { data: { name: church.name } });
             await context.close();

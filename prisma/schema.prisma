@@ -99,10 +99,56 @@ model Church {
   webhooks        WebhookEndpoint[]
   ministries      Ministry[]
   invitations     Invitation[]
+  privacyNoticeDraft    PrivacyNoticeDraft?
+  privacyNoticeVersions PrivacyNoticeVersion[]
 
   @@unique([slug], where: raw("\"deletedAt\" IS NULL"))
   @@index([name])
   @@map("church")
+}
+
+// ── Privacy notice (src/features/privacy) ───────────────────────────────────
+
+/// The one editable draft of a Church's Privacy notice (GLOSSARY.md), created from the ready text on first read. It
+/// stays as the last published text for the next edit.
+model PrivacyNoticeDraft {
+  id               String   @id @default(uuid(7))
+  churchId         String   @unique
+  church           Church   @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  /// Sanitised HTML per locale (`{ "pt-BR": "<h2>…</h2>" }`): the Church's default language and optional translations
+  texts            Json
+  /// The ready text last pulled into the default-language text (src/features/privacy/ready-texts) and its version
+  readyTextId      String?
+  readyTextVersion Int?
+  /// The retention period (months; null: never) the ready text was filled in with then
+  retentionMonths  Int?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@map("privacyNoticeDraft")
+}
+
+/// A published version of a Church's Privacy notice: immutable (a database trigger refuses updates and deletes),
+/// numbered 1, 2, 3… per Church, never deleted, not even logically (ADR 0004: a Church is never erased).
+model PrivacyNoticeVersion {
+  id              String   @id @default(uuid(7))
+  churchId        String
+  church          Church   @relation(fields: [churchId], references: [id], onDelete: Restrict)
+  number          Int
+  /// The login that published it (no foreign key, like the audit log: it outlives a deleted login)
+  publishedById   String?
+  /// "What changed", from version 2 (at most 300 characters)
+  summary         String?
+  /// Sanitised HTML per locale, as the draft had it
+  texts           Json
+  /// The retention period (months; null: never) the text states, when it came from the ready text
+  retentionMonths Int?
+  /// Whether the text came from the ready text (then `retentionMonths` is what it states)
+  fromReadyText   Boolean
+  publishedAt     DateTime @default(now())
+
+  @@unique([churchId, number])
+  @@map("privacyNoticeVersion")
 }
 
 // ── Persons (src/features/persons) ───────────────────────────────────────────

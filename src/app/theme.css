@@ -15,6 +15,7 @@
     --popover-foreground: #14254d; /* ink */
     --primary: #2457d6; /* primary */
     --primary-foreground: #ffffff; /* on-primary */
+    --link: #2457d6; /* link */
     --secondary: #dce6fb; /* primary-soft */
     --secondary-foreground: #1a3f9e; /* primary-ink */
     --muted: #e9effb; /* surface-subtle */
@@ -89,6 +90,7 @@
     --popover-foreground: #eef3ff; /* ink */
     --primary: #6f95f5; /* primary */
     --primary-foreground: #0e1a36; /* on-primary */
+    --link: #93b3ff; /* link */
     --secondary: #22397a; /* primary-soft */
     --secondary-foreground: #d3dfff; /* primary-ink */
     --muted: #132247; /* surface-subtle */
