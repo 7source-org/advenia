@@ -79,7 +79,7 @@ registry.registerPath({
     tags: ["Services"],
     summary: "Resolve a pending Service time",
     description:
-        "A Church administrator selects one of the offered offsets for a repeated hour or supplies a valid replacement time for a skipped hour. Provide start, end or both. The saved instants must leave a valid interval.",
+        "A Church administrator selects one of the offered offsets for a repeated hour or supplies a valid replacement time for a skipped hour. Provide start, end or both. The saved instants must leave a valid interval. For series occurrences, the chosen endpoints become exceptions for that date.",
     security: authenticated,
     request: {
         params: serviceParams,
@@ -107,6 +107,8 @@ registry.registerPath({
     path: servicePath,
     tags: ["Services"],
     summary: "Edit a future Service",
+    description:
+        "Editing an occurrence records the changed fields as exceptions. Moving the date keeps the occurrence's original week in its series.",
     security: authenticated,
     request: { params: serviceParams, headers: versionHeader, body: { content: { "application/json": { schema: UpdateService } } } },
     responses: {
@@ -121,6 +123,7 @@ registry.registerPath({
     path: servicePath,
     tags: ["Services"],
     summary: "Delete a future Service",
+    description: "Deleting a series occurrence prevents it from being generated again when the month is opened.",
     security: authenticated,
     request: { params: serviceParams, headers: versionHeader },
     responses: { 204: { description: "Service deleted" }, 400: error("Invalid If-Match"), ...lifecycleErrors },

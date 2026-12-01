@@ -12,12 +12,14 @@ export function ServiceLifecycleButtons({
     id,
     name,
     cancelled,
+    isSeriesOccurrence,
     version,
 }: {
     churchId: string;
     id: string;
     name: string;
     cancelled: boolean;
+    isSeriesOccurrence: boolean;
     version: string;
 }) {
     const t = useTranslations("Services");
@@ -39,7 +41,7 @@ export function ServiceLifecycleButtons({
                         if (!open) setAction(null);
                     }}
                     title={t(`${action}Title`, { name })}
-                    description={t(`${action}Description`)}
+                    description={t(action === "delete" && isSeriesOccurrence ? "deleteOccurrenceDescription" : `${action}Description`)}
                     confirmLabel={t(action)}
                     destructive={action !== "reopen"}
                     onConfirm={async () => {

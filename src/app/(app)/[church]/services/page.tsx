@@ -166,6 +166,11 @@ export default async function ServicesPage({ params, searchParams }: Props) {
                                     <div className="min-w-0 space-y-1">
                                         <div className="flex flex-wrap items-center gap-2">
                                             <h3 className="break-words font-semibold">{service.name}</h3>
+                                            {service.seriesId && (
+                                                <Badge variant="outline">
+                                                    {t(service.exceptionFields.length ? "seriesException" : "seriesOccurrence")}
+                                                </Badge>
+                                            )}
                                             {cancelled && <Badge variant="outline">{t("cancelled")}</Badge>}
                                             {pending && <Badge variant="secondary">{t("timePending")}</Badge>}
                                         </div>
@@ -209,6 +214,7 @@ export default async function ServicesPage({ params, searchParams }: Props) {
                                                 timeZone={service.timeZone}
                                                 service={{
                                                     id: service.id,
+                                                    seriesId: service.seriesId,
                                                     name: service.name,
                                                     localDate: service.localDate,
                                                     startTime: service.startTime,
@@ -222,6 +228,7 @@ export default async function ServicesPage({ params, searchParams }: Props) {
                                                 id={service.id}
                                                 name={service.name}
                                                 cancelled={cancelled}
+                                                isSeriesOccurrence={Boolean(service.seriesId)}
                                                 version={version}
                                             />
                                         </div>

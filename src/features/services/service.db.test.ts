@@ -375,3 +375,87 @@ describe("Weekly Service series", () => {
         expect((await listServices(other.context, month("2027-04"))).data).toEqual([]);
     });
 });
+
+describe("Exceptions to a weekly Service series", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("retains the original week across months and lets a moved occurrence share its destination week", async () => {
+        vi.setSystemTime(new Date("2027-03-01T12:00Z"));
+        const { context } = await administeredChurch();
+        const series = await createServiceSeries(context, {
+            name: "Weekly worship",
+            weekday: 6,
+            effectiveStartDate: "2027-03-27",
+            startTime: "10:00",
+            endTime: "11:00",
+            endsNextDay: false,
+        });
+        const [original] = (await listServices(context, month("2027-03"))).data;
+        const moved = await updateService(context, original.id, { localDate: "2027-04-03", name: "Special worship" }, original.updatedAt);
+        expect(moved).toMatchObject({
+            originalWeek: "2027-03-22",
+            localDate: "2027-04-03",
+            seriesId: series.id,
+            exceptionFields: ["name", "localDate"],
+        });
+        expect((await listServices(context, month("2027-03"))).data).toEqual([]);
+        const april = await listServices(context, month("2027-04"));
+        expect(april.data.filter(({ localDate }) => localDate === moved.localDate)).toEqual(
+            expect.arrayContaining([
+                moved,
+                expect.objectContaining({ name: "Weekly worship", originalWeek: "2027-03-29", seriesId: series.id, exceptionFields: [] }),
+            ]),
+        );
+        expect(april.days[0]).toMatchObject({ localDate: "2027-04-03", count: 2 });
+    });
+
+    it("keeps cancellation visible, reopens the same occurrence and durably suppresses a deletion", async () => {
+        vi.setSystemTime(new Date("2027-03-01T12:00Z"));
+        const { context } = await administeredChurch();
+        await createServiceSeries(context, {
+            name: "Weekly worship",
+            weekday: 6,
+            effectiveStartDate: "2027-04-01",
+            startTime: "10:00",
+            endTime: "11:00",
+            endsNextDay: false,
+        });
+        const query = month("2027-04");
+        const [first, second] = (await listServices(context, query)).data;
+        const cancelled = await setServiceStatus(context, first.id, "cancelled");
+        expect((await listServices(context, query)).data[0]).toEqual(cancelled);
+        const reopened = await setServiceStatus(context, first.id, "scheduled");
+        expect(reopened).toMatchObject({ id: first.id, status: "scheduled", seriesId: first.seriesId });
+        await deleteService(context, first.id);
+        const fromAnotherClient = await resolveChurchContext(context.actor, { id: context.church.id });
+        expect((await listServices(fromAnotherClient, query)).data[0]).toEqual(second);
+        expect((await listServices(context, query)).data).toHaveLength(3);
+        vi.setSystemTime(second.startsAt!);
+        await expect(deleteService(context, second.id)).rejects.toMatchObject({ code: "SERVICE_STARTED" });
+    });
+
+    it("records only individually edited fields and selected endpoints for a pending Service", async () => {
+        vi.setSystemTime(new Date("2027-10-01T12:00Z"));
+        const { context } = await administeredChurch({ timeZone: "America/New_York" });
+        await createServiceSeries(context, {
+            name: "Dawn",
+            weekday: 7,
+            startTime: "01:15",
+            endTime: "02:30",
+            endsNextDay: false,
+        });
+        const query = month("2027-11");
+        const [first, second] = (await listServices(context, query)).data;
+        const resolved = await resolveServiceTime(context, first.id, { start: { kind: "offset", offset: "-05:00" } });
+        expect(resolved).toMatchObject({ exceptionFields: ["startTime"], startsAt: new Date("2027-11-07T06:15Z") });
+        const edited = await updateService(context, first.id, {
+            name: "Special dawn",
+            localDate: "2027-11-07",
+            startTime: "01:15",
+            endTime: "02:30",
+            endsNextDay: false,
+        });
+        expect(edited).toMatchObject({ exceptionFields: ["name", "startTime"], startsAt: resolved.startsAt });
+        expect((await listServices(context, query)).data.slice(0, 2)).toEqual([edited, second]);
+    });
+});

@@ -27,7 +27,9 @@ they are mapped.
 
 Open **Services** in a Church to browse its monthly calendar and agenda. Church administrators can create a dated
 Service, mark that it ends the next day, and review any skipped or repeated local hour. The calendar places an
-overnight Service on its local start date.
+overnight Service on its local start date. Weekly series are optional and create future occurrences when you open
+a month. Church administrators can edit, cancel, reopen or delete a future Service. An edit to a single occurrence
+applies to that date, and deleting the occurrence prevents the calendar from recreating it.
 
 Open a Ministry to manage its **Positions** and the usual number of people needed for each. Church administrators and
 the Ministry's own leaders can add, edit and archive them. The Ministry offers **General** whenever it has no active

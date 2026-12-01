@@ -366,6 +366,14 @@ model ServiceSeries {
   @@map("service_series")
 }
 
+enum ServiceExceptionField {
+  name
+  localDate
+  startTime
+  endTime
+  endsNextDay
+}
+
 model Service {
   id          String   @id @default(uuid(7))
   churchId    String
@@ -374,6 +382,8 @@ model Service {
   series      ServiceSeries? @relation(fields: [churchId, seriesId], references: [churchId, id], onDelete: Cascade)
   /// Monday of the series week, retained even when the occurrence moves or is deleted.
   originalWeek String?
+  /// Values changed on this dated occurrence independently of its weekly pattern.
+  exceptionFields ServiceExceptionField[] @default([])
   name        String
   localDate   String
   startTime   String

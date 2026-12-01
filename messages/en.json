@@ -994,6 +994,10 @@
             "wednesday": "Wednesday worship",
             "sunday": "Sunday worship"
         },
+        "seriesOccurrence": "Weekly series",
+        "seriesException": "Series exception",
+        "editOccurrenceDescription": "Changes apply to this occurrence. Its local hours use {timeZone}.",
+        "deleteOccurrenceDescription": "This occurrence will be removed and will not return when you reopen the calendar.",
         "createDescription": "The local hours use {timeZone}.",
         "name": "Name",
         "localDate": "Date",

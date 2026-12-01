@@ -24,7 +24,7 @@ export function ServiceDialog({
     href: string;
     month: string;
     timeZone: string;
-    service?: CreateServiceInput & { id: string; version: string };
+    service?: CreateServiceInput & { id: string; version: string; seriesId: string | null };
 }) {
     const t = useTranslations("Services");
     const validation = useTranslations("Validation");
@@ -71,7 +71,9 @@ export function ServiceDialog({
                 <form onSubmit={form.handleSubmit(submit)} noValidate className="grid gap-4">
                     <DialogHeader>
                         <DialogTitle>{service ? t("editTitle", { name: service.name }) : t("new")}</DialogTitle>
-                        <DialogDescription>{t("createDescription", { timeZone })}</DialogDescription>
+                        <DialogDescription>
+                            {t(service?.seriesId ? "editOccurrenceDescription" : "createDescription", { timeZone })}
+                        </DialogDescription>
                     </DialogHeader>
                     {(
                         [

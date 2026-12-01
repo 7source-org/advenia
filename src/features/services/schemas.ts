@@ -55,7 +55,7 @@ export type ServiceSeriesList = z.infer<typeof serviceSeriesListSchema>;
 export const updateServiceSchema = (t: Validation) =>
     createServiceSchema(t)
         .partial()
-        .refine((input) => Object.keys(input).length > 0, t("serviceEditRequired"));
+        .refine((input) => Object.values(input).some((value) => value !== undefined), t("serviceEditRequired"));
 
 export type UpdateServiceInput = z.infer<ReturnType<typeof updateServiceSchema>>;
 export type CreateServiceInput = z.infer<ReturnType<typeof createServiceSchema>>;
@@ -77,10 +77,14 @@ export const resolveServiceTimeSchema = (t: Validation) => {
 export type ResolveServiceTimeInput = z.infer<ReturnType<typeof resolveServiceTimeSchema>>;
 export type ServiceTimeChoice = NonNullable<ResolveServiceTimeInput["start"]>;
 
+export const serviceExceptionFields = ["name", "localDate", "startTime", "endTime", "endsNextDay"] as const;
+export type ServiceExceptionField = (typeof serviceExceptionFields)[number];
+
 export const serviceSchema = z.object({
     id: z.string(),
     seriesId: z.string().nullable(),
     originalWeek: localDateSchema.nullable(),
+    exceptionFields: z.array(z.enum(serviceExceptionFields)),
     name: z.string(),
     localDate: localDateSchema,
     startTime: localTimeSchema,

@@ -994,6 +994,10 @@
             "wednesday": "Culto de quarta-feira",
             "sunday": "Culto de domingo"
         },
+        "seriesOccurrence": "Série semanal",
+        "seriesException": "Exceção da série",
+        "editOccurrenceDescription": "As alterações valem só para esta ocorrência. Os horários locais usam o fuso {timeZone}.",
+        "deleteOccurrenceDescription": "Esta ocorrência será removida e não será recriada ao reabrir o calendário.",
         "createDescription": "Os horários locais usam o fuso {timeZone}.",
         "name": "Nome",
         "localDate": "Data",

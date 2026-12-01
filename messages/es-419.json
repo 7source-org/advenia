@@ -994,6 +994,10 @@
             "wednesday": "Culto del miércoles",
             "sunday": "Culto del domingo"
         },
+        "seriesOccurrence": "Serie semanal",
+        "seriesException": "Excepción de la serie",
+        "editOccurrenceDescription": "Los cambios se aplican a esta fecha. Los horarios locales usan la zona {timeZone}.",
+        "deleteOccurrenceDescription": "Esta fecha se quitará y no volverá a aparecer al abrir el calendario.",
         "createDescription": "Los horarios locales usan la zona {timeZone}.",
         "name": "Nombre",
         "localDate": "Fecha",

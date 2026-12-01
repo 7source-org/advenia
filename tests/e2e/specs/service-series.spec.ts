@@ -90,3 +90,62 @@ test("weekly series start with optional suggestions and generate the month we op
         await Promise.all([administrator.context.close(), member.context.close()]);
     }
 });
+
+test("moving and deleting one occurrence preserves the original series week across month opens", async ({ request, browser, baseURL }) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const api = administrator.context.request;
+    const base = `/api/v1/churches/${church.id}`;
+    const path = `/${church.slug}/services`;
+    const page = await administrator.context.newPage();
+    try {
+        const response = await api.post(`${base}/service-series`, { data: { ...pattern, name: "Weekly worship", weekday: 6 } });
+        expect(response.status()).toBe(201);
+        const series = await response.json();
+        const january = await (await api.get(`${base}/services?month=2028-01`)).json();
+        const [first, second] = january.data;
+        await page.goto(`${path}?month=2028-01`);
+        const agenda = page.getByRole("region", { name: "Services this month" });
+        const source = agenda.getByRole("listitem").filter({ hasText: "January 1, 2028" });
+        await source.getByRole("button", { name: "Edit", exact: true }).click();
+        const dialog = page.getByRole("dialog", { name: "Edit Weekly worship" });
+        await dialog.getByLabel("Name").fill("Special worship");
+        await dialog.getByLabel("Date", { exact: true }).fill("2028-02-05");
+        await dialog.getByRole("button", { name: "Save changes" }).click();
+        await expect(page.getByRole("heading", { name: "February 2028" })).toBeVisible();
+        const moved = agenda.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Special worship" }) });
+        await expect(moved.getByText("Series exception")).toBeVisible();
+        await expect(agenda.getByRole("listitem").filter({ hasText: "February 5, 2028" })).toHaveCount(2);
+        const february = await (await api.get(`${base}/services?month=2028-02`)).json();
+        expect(february.data).toContainEqual(
+            expect.objectContaining({
+                id: first.id,
+                seriesId: series.id,
+                originalWeek: "2027-12-27",
+                exceptionFields: ["name", "localDate"],
+            }),
+        );
+        const reopenedJanuary = await (await api.get(`${base}/services?month=2028-01`)).json();
+        expect(reopenedJanuary.data).toEqual(january.data.slice(1));
+
+        await moved.getByRole("button", { name: "Delete Service" }).click();
+        const confirm = page.getByRole("alertdialog");
+        await expect(confirm.getByText(/will not return/)).toBeVisible();
+        await confirm.getByRole("button", { name: "Delete Service" }).click();
+        await expect(page.getByText("Service deleted", { exact: true })).toBeVisible();
+        await page.reload();
+        await expect(moved).toHaveCount(0);
+        await expect(agenda.getByRole("listitem").filter({ hasText: "February 5, 2028" })).toHaveCount(1);
+
+        const movedByApi = await api.patch(`${base}/services/${second.id}`, { data: { localDate: "2028-02-12" } });
+        expect(movedByApi.status()).toBe(200);
+        expect(await movedByApi.json()).toMatchObject({ originalWeek: "2028-01-03", exceptionFields: ["localDate"] });
+        expect((await api.delete(`${base}/services/${second.id}`)).status()).toBe(204);
+        await page.goto(`${path}?month=2028-01`);
+        await expect(agenda.getByRole("heading", { name: "Weekly worship", exact: true })).toHaveCount(3);
+        expect((await api.get(`${base}/services/${first.id}`)).status()).toBe(404);
+        expect((await api.get(`${base}/services/${second.id}`)).status()).toBe(404);
+    } finally {
+        await request.delete(base, { data: { name: church.name } });
+        await administrator.context.close();
+    }
+});

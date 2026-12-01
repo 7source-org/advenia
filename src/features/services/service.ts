@@ -9,22 +9,25 @@ import { authorize } from "@/lib/auth/authorize";
 import { db, notDeleted } from "@/lib/db";
 import { emitEvent } from "@/lib/webhooks";
 import { chosenLocalHour, localHour, requireServiceInterval, serviceDates, serviceStart } from "./local-time";
-import type {
-    CreateServiceInput,
-    CreateServiceSeriesInput,
-    ListServicesQuery,
-    ResolveServiceTimeInput,
-    Service,
-    ServiceMonth,
-    ServiceSeries,
-    ServiceSeriesList,
-    UpdateServiceInput,
+import {
+    type CreateServiceInput,
+    type CreateServiceSeriesInput,
+    type ListServicesQuery,
+    type ResolveServiceTimeInput,
+    type Service,
+    type ServiceMonth,
+    type ServiceSeries,
+    type ServiceSeriesList,
+    type UpdateServiceInput,
+    type ServiceExceptionField,
+    serviceExceptionFields,
 } from "./schemas";
 
 const serviceSelect = {
     id: true,
     seriesId: true,
     originalWeek: true,
+    exceptionFields: true,
     name: true,
     localDate: true,
     startTime: true,
@@ -125,10 +128,23 @@ export async function resolveServiceTime(
 
     const times = serviceTimes(start, end);
     requireFutureStart({ ...current, ...times });
-    return saveServiceChange(context, current, "resolve-time", "service.time_resolved", times, {
-        start: Boolean(choices.start),
-        end: Boolean(choices.end),
-    });
+    const fields: ServiceExceptionField[] = [];
+    if (choices.start) fields.push("startTime");
+    if (choices.end) fields.push("endTime");
+    return saveServiceChange(
+        context,
+        current,
+        "resolve-time",
+        "service.time_resolved",
+        {
+            ...times,
+            exceptionFields: updatedExceptions(current, fields),
+        },
+        {
+            start: Boolean(choices.start),
+            end: Boolean(choices.end),
+        },
+    );
 }
 
 function hasStarted(service: Parameters<typeof serviceStart>[0]): boolean {
@@ -185,6 +201,11 @@ async function saveServiceChange(
     return service;
 }
 
+function updatedExceptions(current: ServiceRow, fields: ServiceExceptionField[]): ServiceExceptionField[] {
+    if (!current.seriesId) return [];
+    return serviceExceptionFields.filter((field) => current.exceptionFields.includes(field) || fields.includes(field));
+}
+
 export async function updateService(
     context: ChurchContext,
     id: string,
@@ -193,27 +214,40 @@ export async function updateService(
 ): Promise<Service> {
     authorize(context, "church:manage-services");
     const current = await editableService(context, id, expectedUpdatedAt);
-    const plan = { ...current, ...input };
+    const { timeZone } = current;
+    const plan = {
+        name: input.name ?? current.name,
+        localDate: input.localDate ?? current.localDate,
+        startTime: input.startTime ?? current.startTime,
+        endTime: input.endTime ?? current.endTime,
+        endsNextDay: input.endsNextDay ?? current.endsNextDay,
+    };
     const previousDates = serviceDates(current);
     const dates = serviceDates(plan);
     const startChanged = plan.localDate !== current.localDate || plan.startTime !== current.startTime;
     const endChanged = !dates.end.equals(previousDates.end) || plan.endTime !== current.endTime;
     const start = startChanged
-        ? localHour(dates.start, plan.startTime, plan.timeZone)
+        ? localHour(dates.start, plan.startTime, timeZone)
         : { date: dates.start, time: current.startTime, instant: current.startsAt, offsets: current.startOffsets };
     const end = endChanged
-        ? localHour(dates.end, plan.endTime, plan.timeZone)
+        ? localHour(dates.end, plan.endTime, timeZone)
         : { date: dates.end, time: current.endTime, instant: current.endsAt, offsets: current.endOffsets };
-    requireServiceInterval(start, end, plan.timeZone);
+    requireServiceInterval(start, end, timeZone);
     const times = serviceTimes(start, end);
-    requireFutureStart({ ...plan, ...times });
+    requireFutureStart({ ...plan, ...times, timeZone });
+    const changedFields = serviceExceptionFields.filter((field) => current[field] !== plan[field]);
     return saveServiceChange(
         context,
         current,
         "update",
         "service.updated",
-        { ...input, ...times },
         {
+            ...plan,
+            ...times,
+            exceptionFields: updatedExceptions(current, changedFields),
+        },
+        {
+            fields: changedFields,
             rescheduled: startChanged || endChanged,
         },
     );
