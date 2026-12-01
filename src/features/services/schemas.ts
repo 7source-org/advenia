@@ -8,14 +8,49 @@ const monthSchema = z.string().regex(/^(?!0000)\d{4}-(?:0[1-9]|1[0-2])$/);
 const localDateSchema = z.iso.date().refine((value) => !value.startsWith("0000"));
 const localTimeSchema = z.iso.time({ precision: -1 });
 
-export const createServiceSchema = (t: Validation) =>
+const servicePatternSchema = (t: Validation) =>
     z.object({
         name: z.string().trim().min(1, t("serviceNameRequired")).max(120, t("serviceNameTooLong")),
-        localDate: z.iso.date(t("serviceDateInvalid")).refine((value) => !value.startsWith("0000"), t("serviceDateInvalid")),
         startTime: z.iso.time({ precision: -1, error: t("serviceTimeInvalid") }),
         endTime: z.iso.time({ precision: -1, error: t("serviceTimeInvalid") }),
         endsNextDay: z.boolean(),
     });
+
+const serviceDateInputSchema = (t: Validation) =>
+    z.iso.date(t("serviceDateInvalid")).refine((value) => !value.startsWith("0000"), t("serviceDateInvalid"));
+
+export const createServiceSchema = (t: Validation) => servicePatternSchema(t).extend({ localDate: serviceDateInputSchema(t) });
+
+const weekdaySchema = z.number().int().min(1).max(7);
+const seriesSuggestionSchema = z.object({ key: z.enum(["sabbath", "wednesday", "sunday"]), weekday: weekdaySchema });
+export type ServiceSeriesSuggestion = z.infer<typeof seriesSuggestionSchema>;
+
+export const createServiceSeriesSchema = (t: Validation) =>
+    servicePatternSchema(t).extend({
+        weekday: weekdaySchema,
+        effectiveStartDate: serviceDateInputSchema(t).optional(),
+    });
+
+export type CreateServiceSeriesInput = z.infer<ReturnType<typeof createServiceSeriesSchema>>;
+
+export const serviceSeriesSchema = z.object({
+    id: z.string(),
+    name: z.string(),
+    weekday: weekdaySchema,
+    startTime: localTimeSchema,
+    endTime: localTimeSchema,
+    endsNextDay: z.boolean(),
+    effectiveStartDate: localDateSchema,
+    createdAt: z.date(),
+    updatedAt: z.date(),
+});
+
+export const serviceSeriesListSchema = paginatedSchema(serviceSeriesSchema).extend({
+    today: localDateSchema,
+    suggestions: z.array(seriesSuggestionSchema),
+});
+export type ServiceSeries = z.infer<typeof serviceSeriesSchema>;
+export type ServiceSeriesList = z.infer<typeof serviceSeriesListSchema>;
 
 export const updateServiceSchema = (t: Validation) =>
     createServiceSchema(t)
@@ -44,6 +79,8 @@ export type ServiceTimeChoice = NonNullable<ResolveServiceTimeInput["start"]>;
 
 export const serviceSchema = z.object({
     id: z.string(),
+    seriesId: z.string().nullable(),
+    originalWeek: localDateSchema.nullable(),
     name: z.string(),
     localDate: localDateSchema,
     startTime: localTimeSchema,

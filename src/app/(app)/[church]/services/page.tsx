@@ -3,15 +3,18 @@ import { ChevronLeftIcon, ChevronRightIcon, CircleAlertIcon } from "lucide-react
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getFormatter, getTranslations } from "next-intl/server";
+import { z } from "zod";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { listServicesQuery } from "@/features/services/schemas";
-import { listServices } from "@/features/services/service";
+import { listServiceSeries, listServices } from "@/features/services/service";
+import { paginationQuery } from "@/lib/api/pagination";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../current-church";
 import { ResolveTimeDialog } from "./resolve-time-dialog";
 import { ServiceDialog } from "./service-dialog";
 import { ServiceLifecycleButtons } from "./service-lifecycle-buttons";
+import { ServiceSeriesSection } from "./service-series-section";
 
 export async function generateMetadata() {
     const t = await getTranslations("Services");
@@ -28,15 +31,18 @@ const civilDate = (value: Temporal.PlainDate) => new Date(`${value}T00:00:00Z`);
 export default async function ServicesPage({ params, searchParams }: Props) {
     const context = await currentChurch((await params).church);
     if (!can(context, "church:services")) notFound();
-    const query = listServicesQuery.catch(listServicesQuery.parse({})).parse(await searchParams);
-    const [{ month, data, days, pagination }, t, format] = await Promise.all([
+    const search = await searchParams;
+    const query = listServicesQuery.catch(listServicesQuery.parse({})).parse(search);
+    const seriesPage = z.coerce.number().int().min(1).catch(1).parse(search.seriesPage);
+    const [{ month, data, days, pagination }, series, t, format] = await Promise.all([
         listServices(context, query),
+        listServiceSeries(context, paginationQuery.parse({ page: seriesPage })),
         getTranslations("Services"),
         getFormatter(),
     ]);
     const canManage = can(context, "church:manage-services");
     const href = `/${context.church.slug}/services`;
-    const pageHref = (page: number) => `${href}?month=${month}&page=${page}`;
+    const pageHref = (page: number) => `${href}?month=${month}&page=${page}&seriesPage=${seriesPage}`;
     const firstDay = Temporal.PlainDate.from(`${month}-01`);
     const calendarStart = firstDay.subtract({ days: firstDay.dayOfWeek - 1 });
     const weekCount = Math.ceil((firstDay.dayOfWeek - 1 + firstDay.daysInMonth) / 7);
@@ -238,6 +244,13 @@ export default async function ServicesPage({ params, searchParams }: Props) {
                     )}
                 </div>
             </section>
+            <ServiceSeriesSection
+                churchId={context.church.id}
+                timeZone={context.church.timeZone}
+                series={series}
+                href={`${href}?month=${month}&page=${pagination.page}`}
+                canManage={canManage}
+            />
         </>
     );
 }

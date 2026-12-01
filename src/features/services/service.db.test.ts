@@ -4,8 +4,19 @@ import { listChurchAuditLogs } from "@/features/audit/service";
 import { resolveChurchContext } from "@/features/churches/service";
 import { createMinistry, nameMinistryLeader } from "@/features/ministries/service";
 import { apiKeyActorFor, administeredChurch, instanceAdministrator, linkLogin, regularLogin } from "@/test/db/factories";
+import { paginationQuery } from "@/lib/api/pagination";
 import { listServicesQuery } from "./schemas";
-import { createService, deleteService, getService, listServices, resolveServiceTime, setServiceStatus, updateService } from "./service";
+import {
+    createService,
+    createServiceSeries,
+    listServiceSeries,
+    deleteService,
+    getService,
+    listServices,
+    resolveServiceTime,
+    setServiceStatus,
+    updateService,
+} from "./service";
 
 const overnight = { name: "Watch night", localDate: "2027-12-31", startTime: "23:00", endTime: "01:00", endsNextDay: true };
 const month = (value: string) => listServicesQuery.parse({ month: value });
@@ -254,5 +265,113 @@ describe("Service lifecycle", () => {
             startsAt: resolved.startsAt,
             timeStatus: "resolved",
         });
+    });
+});
+
+describe("Weekly Service series", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("defaults to the Church's local date and creates only occurrences that have yet to start", async () => {
+        vi.setSystemTime(new Date("2027-04-01T01:00Z"));
+        const { context } = await administeredChurch();
+        const series = await createServiceSeries(context, {
+            name: "Midweek worship",
+            weekday: 3,
+            startTime: "22:00",
+            endTime: "23:30",
+            endsNextDay: false,
+        });
+        expect(series.effectiveStartDate).toBe("2027-03-31");
+        expect((await listServiceSeries(context, paginationQuery.parse({}))).data).toEqual([series]);
+        expect((await listServices(context, month("2027-03"))).data).toEqual([]);
+        const april = await listServices(context, month("2027-04"));
+        expect(april.data.map(({ localDate, seriesId, originalWeek }) => ({ localDate, seriesId, originalWeek }))).toEqual([
+            { localDate: "2027-04-07", seriesId: series.id, originalWeek: "2027-04-05" },
+            { localDate: "2027-04-14", seriesId: series.id, originalWeek: "2027-04-12" },
+            { localDate: "2027-04-21", seriesId: series.id, originalWeek: "2027-04-19" },
+            { localDate: "2027-04-28", seriesId: series.id, originalWeek: "2027-04-26" },
+        ]);
+    });
+
+    it("materialises an overnight occurrence once across concurrent reads and a week crossing two months", async () => {
+        vi.setSystemTime(new Date("2027-03-30T12:00Z"));
+        const { context } = await administeredChurch();
+        const series = await createServiceSeries(context, {
+            name: "Weekly vigil",
+            weekday: 6,
+            effectiveStartDate: "2027-04-01",
+            startTime: "23:00",
+            endTime: "01:00",
+            endsNextDay: true,
+        });
+        const [march, april, concurrent] = await Promise.all([
+            listServices(context, month("2027-03")),
+            listServices(context, month("2027-04")),
+            listServices(context, month("2027-04")),
+        ]);
+        expect(march.data).toEqual([]);
+        expect(april.data).toEqual(concurrent.data);
+        expect(april.data).toHaveLength(4);
+        expect(april.data[0]).toMatchObject({
+            seriesId: series.id,
+            originalWeek: "2027-03-29",
+            localDate: "2027-04-03",
+            startsAt: new Date("2027-04-04T02:00Z"),
+            endsAt: new Date("2027-04-04T04:00Z"),
+        });
+        expect((await listChurchAuditLogs(context, listAuditLogsQuery.parse({}))).data).toEqual(
+            expect.arrayContaining([expect.objectContaining({ action: "service-series.create", entityId: series.id })]),
+        );
+    });
+
+    it("materialises pending repeated starts and skipped overnight ends", async () => {
+        vi.setSystemTime(new Date("2027-01-01T12:00Z"));
+        const { context } = await administeredChurch({ timeZone: "America/New_York" });
+        const overnightSeries = await createServiceSeries(context, {
+            name: "Overnight",
+            weekday: 6,
+            startTime: "23:00",
+            endTime: "02:30",
+            endsNextDay: true,
+        });
+        const dawn = await createServiceSeries(context, {
+            name: "Dawn",
+            weekday: 7,
+            startTime: "01:15",
+            endTime: "02:30",
+            endsNextDay: false,
+        });
+        expect((await listServices(context, month("2027-03"))).data).toContainEqual(
+            expect.objectContaining({
+                seriesId: overnightSeries.id,
+                localDate: "2027-03-13",
+                timeStatus: "pending",
+                pendingTimes: { start: null, end: { reason: "skipped", offsets: [] } },
+            }),
+        );
+        expect((await listServices(context, month("2027-11"))).data).toContainEqual(
+            expect.objectContaining({
+                seriesId: dawn.id,
+                localDate: "2027-11-07",
+                timeStatus: "pending",
+                pendingTimes: { start: { reason: "repeated", offsets: ["-04:00", "-05:00"] }, end: null },
+            }),
+        );
+    });
+
+    it("lets a Ministry leader materialise the Church calendar without managing its series", async () => {
+        vi.setSystemTime(new Date("2027-03-30T12:00Z"));
+        const { context, church } = await administeredChurch();
+        const other = await administeredChurch();
+        const member = await regularLogin();
+        await linkLogin(member.login, church);
+        const ministry = await createMinistry(context, { name: "Music", icon: "users", description: null });
+        await nameMinistryLeader(context, ministry.id, { personId: member.login.personId });
+        const leader = await resolveChurchContext(member.actor, { id: church.id });
+        const pattern = { name: "Weekly worship", weekday: 6, startTime: "10:00", endTime: "11:00", endsNextDay: false };
+        await createServiceSeries(context, pattern);
+        await expect(createServiceSeries(leader, pattern)).rejects.toMatchObject({ status: 403 });
+        expect((await listServices(leader, month("2027-04"))).data).toHaveLength(4);
+        expect((await listServices(other.context, month("2027-04"))).data).toEqual([]);
     });
 });

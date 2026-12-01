@@ -8,12 +8,10 @@ import { useId, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Field, FieldError, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { type CreateServiceInput, createServiceSchema } from "@/features/services/schemas";
 import { createServiceAction, updateServiceAction } from "./actions";
+import { ServiceInput, ServiceNextDay } from "./service-fields";
 
 export function ServiceDialog({
     churchId,
@@ -90,19 +88,7 @@ export function ServiceDialog({
                                 name={name}
                                 control={form.control}
                                 render={({ field, fieldState: { error } }) => (
-                                    <Field data-invalid={!!error}>
-                                        <FieldLabel htmlFor={fieldId}>{t(name)}</FieldLabel>
-                                        <Input
-                                            id={fieldId}
-                                            type={type}
-                                            {...field}
-                                            value={field.value}
-                                            onChange={(event) => field.onChange(event.target.value)}
-                                            aria-invalid={!!error}
-                                            aria-describedby={error ? `${fieldId}-error` : undefined}
-                                        />
-                                        <FieldError id={`${fieldId}-error`} errors={[error]} />
-                                    </Field>
+                                    <ServiceInput {...field} id={fieldId} label={t(name)} error={error} type={type} />
                                 )}
                             />
                         );
@@ -111,17 +97,7 @@ export function ServiceDialog({
                         name="endsNextDay"
                         control={form.control}
                         render={({ field }) => (
-                            <Field orientation="horizontal">
-                                <Checkbox
-                                    id={`${id}-next-day`}
-                                    aria-labelledby={`${id}-next-day-label`}
-                                    checked={field.value}
-                                    onCheckedChange={field.onChange}
-                                />
-                                <FieldLabel id={`${id}-next-day-label`} htmlFor={`${id}-next-day`}>
-                                    {t("endsNextDay")}
-                                </FieldLabel>
-                            </Field>
+                            <ServiceNextDay id={`${id}-next-day`} checked={field.value} onCheckedChange={field.onChange} />
                         )}
                     />
                     <DialogFooter>

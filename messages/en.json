@@ -603,6 +603,9 @@
                 "updated": "a Position’s name or default coverage changed",
                 "archived": "a Position was archived"
             },
+            "service-series": {
+                "created": "a weekly Service series was created"
+            },
             "service": {
                 "updated": "Service details changed",
                 "cancelled": "Service cancelled",
@@ -973,6 +976,24 @@
         "deleteTitle": "Delete {name}?",
         "deleteDescription": "The Service will be removed from the calendar.",
         "deleteSuccess": "Service deleted",
+        "series": "Weekly Service series",
+        "newSeries": "New weekly series",
+        "createSeries": "Create series",
+        "seriesCreated": "Service series created",
+        "seriesPattern": "Start from",
+        "customSeries": "Custom pattern",
+        "weekday": "Weekday",
+        "effectiveStartDate": "Effective start date",
+        "seriesStarts": "Starts {date}",
+        "emptySeries": "No weekly series yet.",
+        "emptySeriesPage": "No weekly series on this page.",
+        "previousSeriesPage": "Previous series page",
+        "nextSeriesPage": "Next series page",
+        "suggestions": {
+            "sabbath": "Sabbath worship",
+            "wednesday": "Wednesday worship",
+            "sunday": "Sunday worship"
+        },
         "createDescription": "The local hours use {timeZone}.",
         "name": "Name",
         "localDate": "Date",

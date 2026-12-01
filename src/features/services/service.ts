@@ -3,16 +3,28 @@ import type { Prisma } from "@prisma/client";
 import type { ChurchContext } from "@/features/churches/service";
 import { nextUpdatedAt } from "@/lib/api/concurrency";
 import { ApiError } from "@/lib/api/errors";
-import { toPrismaPage } from "@/lib/api/pagination";
+import { type PaginationQuery, toPrismaPage } from "@/lib/api/pagination";
 import { audit } from "@/lib/audit";
 import { authorize } from "@/lib/auth/authorize";
 import { db, notDeleted } from "@/lib/db";
 import { emitEvent } from "@/lib/webhooks";
 import { chosenLocalHour, localHour, requireServiceInterval, serviceDates, serviceStart } from "./local-time";
-import type { CreateServiceInput, ListServicesQuery, ResolveServiceTimeInput, Service, ServiceMonth, UpdateServiceInput } from "./schemas";
+import type {
+    CreateServiceInput,
+    CreateServiceSeriesInput,
+    ListServicesQuery,
+    ResolveServiceTimeInput,
+    Service,
+    ServiceMonth,
+    ServiceSeries,
+    ServiceSeriesList,
+    UpdateServiceInput,
+} from "./schemas";
 
 const serviceSelect = {
     id: true,
+    seriesId: true,
+    originalWeek: true,
     name: true,
     localDate: true,
     startTime: true,
@@ -230,7 +242,9 @@ export async function deleteService(context: ChurchContext, id: string, expected
 
 export async function listServices(context: ChurchContext, query: ListServicesQuery): Promise<ServiceMonth> {
     authorize(context, "church:services");
-    const month = query.month ?? Temporal.Now.plainDateISO(context.church.timeZone).toPlainYearMonth().toString();
+    const today = churchToday(context);
+    const month = query.month ?? today.toPlainYearMonth().toString();
+    await materializeServiceMonth(context, Temporal.PlainYearMonth.from(month), today);
     const where = { churchId: context.church.id, ...notDeleted, localDate: { gte: `${month}-01`, lte: `${month}-31` } };
     const [data, grouped] = await db.$transaction(
         [
@@ -261,4 +275,108 @@ export async function listServices(context: ChurchContext, query: ListServicesQu
         data: data.map(toService),
         pagination: { page: query.page, pageSize: query.pageSize, total: days.reduce((total, day) => total + day.count, 0) },
     };
+}
+
+const seriesSelect = {
+    id: true,
+    name: true,
+    weekday: true,
+    effectiveStartDate: true,
+    startTime: true,
+    endTime: true,
+    endsNextDay: true,
+    createdAt: true,
+    updatedAt: true,
+} satisfies Prisma.ServiceSeriesSelect;
+
+const churchToday = (context: ChurchContext) => Temporal.Now.plainDateISO(context.church.timeZone);
+
+export async function createServiceSeries(context: ChurchContext, input: CreateServiceSeriesInput): Promise<ServiceSeries> {
+    authorize(context, "church:manage-services");
+    if (!input.endsNextDay && input.endTime <= input.startTime) {
+        throw ApiError.badRequest("The Service must end after it starts", "INVALID_SERVICE_INTERVAL");
+    }
+    const { church, actor } = context;
+    const effectiveStartDate = input.effectiveStartDate ?? churchToday(context).toString();
+    const series = await db.$transaction(async (tx) => {
+        const row = await tx.serviceSeries.create({
+            data: { ...input, churchId: church.id, effectiveStartDate },
+            select: seriesSelect,
+        });
+        await audit(
+            { action: "service-series.create", entity: "service-series", entityId: row.id, userId: actor.userId, churchId: church.id },
+            tx,
+        );
+        return row;
+    });
+    await emitEvent({ churchId: church.id, type: "service-series.created", data: series });
+    return series;
+}
+
+export async function listServiceSeries(context: ChurchContext, query: PaginationQuery): Promise<ServiceSeriesList> {
+    authorize(context, "church:services");
+    const where = { churchId: context.church.id };
+    const [data, total] = await db.$transaction(
+        [
+            db.serviceSeries.findMany({
+                where,
+                select: seriesSelect,
+                orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+                ...toPrismaPage(query),
+            }),
+            db.serviceSeries.count({ where }),
+        ],
+        { isolationLevel: "RepeatableRead" },
+    );
+    return {
+        data,
+        pagination: { page: query.page, pageSize: query.pageSize, total },
+        today: churchToday(context).toString(),
+        suggestions: [
+            { key: "sabbath", weekday: 6 },
+            { key: "wednesday", weekday: 3 },
+            { key: "sunday", weekday: 7 },
+        ],
+    };
+}
+
+async function materializeServiceMonth(context: ChurchContext, month: Temporal.PlainYearMonth, today: Temporal.PlainDate) {
+    const monthStart = month.toPlainDate({ day: 1 });
+    const monthEnd = month.toPlainDate({ day: month.daysInMonth });
+    if (Temporal.PlainDate.compare(monthEnd, today) < 0) return;
+
+    const { id: churchId, timeZone } = context.church;
+    const series = await db.serviceSeries.findMany({
+        where: { churchId, effectiveStartDate: { lte: monthEnd.toString() } },
+        select: seriesSelect,
+        orderBy: { id: "asc" },
+    });
+
+    const from = Temporal.PlainDate.compare(monthStart, today) < 0 ? today : monthStart;
+    const occurrences: Prisma.ServiceCreateManyInput[] = [];
+    const now = Date.now();
+
+    for (const pattern of series) {
+        const { id: seriesId, name, effectiveStartDate, weekday, startTime, endTime, endsNextDay } = pattern;
+        const first = Temporal.PlainDate.compare(effectiveStartDate, from) > 0 ? Temporal.PlainDate.from(effectiveStartDate) : from;
+        const firstOccurrence = first.add({ days: (weekday - first.dayOfWeek + 7) % 7 });
+        for (let date = firstOccurrence; Temporal.PlainDate.compare(date, monthEnd) <= 0; date = date.add({ weeks: 1 })) {
+            const start = localHour(date, startTime, timeZone);
+            const end = localHour(endsNextDay ? date.add({ days: 1 }) : date, endTime, timeZone);
+            const occurrence = {
+                churchId,
+                timeZone,
+                seriesId,
+                name,
+                endsNextDay,
+                localDate: date.toString(),
+                originalWeek: date.subtract({ days: date.dayOfWeek - 1 }).toString(),
+                ...serviceTimes(start, end),
+            };
+            if (serviceStart(occurrence).getTime() > now) occurrences.push(occurrence);
+        }
+    }
+
+    // The unique key covers every occurrence, including ones removed from the agenda.
+    if (occurrences.length) await db.service.createMany({ data: occurrences, skipDuplicates: true });
 }

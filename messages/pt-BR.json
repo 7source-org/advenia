@@ -603,6 +603,9 @@
                 "updated": "o nome ou a cobertura padrão de uma função mudou",
                 "archived": "uma função foi arquivada"
             },
+            "service-series": {
+                "created": "uma série semanal de cultos foi criada"
+            },
             "service": {
                 "updated": "Dados do culto alterados",
                 "cancelled": "Culto cancelado",
@@ -973,6 +976,24 @@
         "deleteTitle": "Excluir {name}?",
         "deleteDescription": "O culto será removido do calendário.",
         "deleteSuccess": "Culto excluído",
+        "series": "Séries semanais",
+        "newSeries": "Nova série semanal",
+        "createSeries": "Criar série",
+        "seriesCreated": "Série de cultos criada",
+        "seriesPattern": "Começar com",
+        "customSeries": "Série personalizada",
+        "weekday": "Dia da semana",
+        "effectiveStartDate": "Data de início da série",
+        "seriesStarts": "A partir de {date}",
+        "emptySeries": "Ainda não há séries semanais.",
+        "emptySeriesPage": "Nenhuma série semanal nesta página.",
+        "previousSeriesPage": "Página anterior de séries",
+        "nextSeriesPage": "Próxima página de séries",
+        "suggestions": {
+            "sabbath": "Culto de sábado",
+            "wednesday": "Culto de quarta-feira",
+            "sunday": "Culto de domingo"
+        },
         "createDescription": "Os horários locais usam o fuso {timeZone}.",
         "name": "Nome",
         "localDate": "Data",

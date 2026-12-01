@@ -103,6 +103,7 @@ model Church {
   webhooks        WebhookEndpoint[]
   ministries      Ministry[]
   services        Service[]
+  serviceSeries   ServiceSeries[]
   invitations     Invitation[]
   privacyNoticeDraft    PrivacyNoticeDraft?
   privacyNoticeVersions PrivacyNoticeVersion[]
@@ -345,10 +346,34 @@ model Position {
 }
 
 /// A dated Church gathering. Its local hours are authoritative and each instant is resolved in its saved IANA zone.
+/// A Church's weekly Service pattern, using ISO weekdays (Monday = 1).
+model ServiceSeries {
+  id                 String   @id @default(uuid(7))
+  churchId           String
+  church             Church   @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  name               String
+  weekday            Int
+  effectiveStartDate String
+  startTime          String
+  endTime            String
+  endsNextDay        Boolean
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  services           Service[]
+
+  @@unique([churchId, id])
+  @@index([churchId, effectiveStartDate])
+  @@map("service_series")
+}
+
 model Service {
   id          String   @id @default(uuid(7))
   churchId    String
   church      Church   @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  seriesId    String?
+  series      ServiceSeries? @relation(fields: [churchId, seriesId], references: [churchId, id], onDelete: Cascade)
+  /// Monday of the series week, retained even when the occurrence moves or is deleted.
+  originalWeek String?
   name        String
   localDate   String
   startTime   String
@@ -365,6 +390,7 @@ model Service {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  @@unique([seriesId, originalWeek])
   @@index([churchId, localDate, startTime, id], where: raw("\"deletedAt\" IS NULL"))
   @@map("service")
 }

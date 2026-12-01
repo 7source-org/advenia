@@ -6,13 +6,22 @@ import { z } from "zod";
 import { resolveChurchContext } from "@/features/churches/service";
 import {
     type CreateServiceInput,
+    type CreateServiceSeriesInput,
     type ResolveServiceTimeInput,
     type UpdateServiceInput,
     createServiceSchema,
+    createServiceSeriesSchema,
     resolveServiceTimeSchema,
     updateServiceSchema,
 } from "@/features/services/schemas";
-import { createService, deleteService, resolveServiceTime, setServiceStatus, updateService } from "@/features/services/service";
+import {
+    createService,
+    createServiceSeries,
+    deleteService,
+    resolveServiceTime,
+    setServiceStatus,
+    updateService,
+} from "@/features/services/service";
 import { recordVersionSchema } from "@/lib/api/concurrency";
 import { runAction } from "@/lib/action";
 import { requireActor } from "@/lib/auth";
@@ -62,6 +71,14 @@ export async function changeServiceLifecycleAction(churchId: string, id: string,
                 await deleteService(context, serviceId, expected);
                 break;
         }
+        revalidatePath(`/${context.church.slug}/services`);
+    });
+}
+
+export async function createServiceSeriesAction(churchId: string, input: CreateServiceSeriesInput) {
+    return runAction(async () => {
+        const context = await resolveChurchContext(await requireActor(), { id: z.uuid().parse(churchId) });
+        await createServiceSeries(context, createServiceSeriesSchema(await getTranslations("Validation")).parse(input));
         revalidatePath(`/${context.church.slug}/services`);
     });
 }
