@@ -1079,7 +1079,11 @@
         "coverageSourceSeries": "Meta da série: {count}",
         "coverageSourceService": "Meta personalizada",
         "resetCoverage": "Restaurar",
-        "planPositionItem": "{position} ({coverage})"
+        "planPositionItem": "{position} ({coverage})",
+        "planNeedsReview": "Plano precisa de revisão",
+        "positionNeedsReview": "{position} ({coverage} — revisar)",
+        "positionArchived": "Arquivada",
+        "positionSuperseded": "Substituída"
     },
     "Ministries": {
         "metaTitle": "Ministérios",

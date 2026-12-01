@@ -15,7 +15,7 @@ export async function ServicePlanSummary({ ministries }: { ministries: readonly 
                     <span>
                         {ministry.positions
                             .map((position) =>
-                                t("planPositionItem", {
+                                t(position.needsReview ? "positionNeedsReview" : "planPositionItem", {
                                     position: position.implicit ? tPositions("implicit") : (position.name ?? ""),
                                     coverage: format.number(position.coverage),
                                 }),

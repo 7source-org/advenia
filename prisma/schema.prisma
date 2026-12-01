@@ -427,6 +427,8 @@ model ServiceSeriesPosition {
   positionKey      String
   /// Explicit coverage target set on the series; null inherits the Position's default.
   coverageOverride Int?
+  /// True when the selected Position was archived or the implicit Position was superseded by an explicit one.
+  needsReview      Boolean                @default(false)
   deletedAt        DateTime?
   createdAt        DateTime               @default(now())
   updatedAt        DateTime               @updatedAt
@@ -505,6 +507,8 @@ model ServicePosition {
   coverageOverride Int?
   /// Where the effective coverage target comes from: Position default, Service series override, or Service override.
   coverageSource   ServiceCoverageSource
+  /// True when the selected Position was archived or the implicit Position was superseded by an explicit one.
+  needsReview      Boolean               @default(false)
   deletedAt        DateTime?
   createdAt        DateTime              @default(now())
   updatedAt        DateTime              @updatedAt

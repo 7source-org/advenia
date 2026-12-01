@@ -69,7 +69,7 @@ registry.registerPath({
     tags: ["Services"],
     summary: "Read a dated Service",
     description:
-        "A pending Service has a null instant for each affected endpoint. pendingTimes explains the issue and provides offsets for repeated hours.",
+        "A pending Service has a null instant for each affected endpoint. pendingTimes explains the issue and provides offsets for repeated hours. planStatus is needsReview when any planned Position was archived or superseded and must be replaced or removed before publishing that Ministry's Schedule.",
     security: authenticated,
     request: { params: serviceParams },
     responses: { 200: { ...json("Service", Service), headers: withVersion }, 400: error("Invalid Church or Service id"), ...serviceErrors },

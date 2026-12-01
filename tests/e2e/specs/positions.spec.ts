@@ -94,3 +94,91 @@ test("the versioned Positions API preserves archived identity and protects updat
         await Promise.all([administrator.context.close(), leader.context.close(), signedOut.dispose()]);
     }
 });
+
+test("Position changes flag unavailable future selections for review, update inherited targets and can be resolved", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const api = administrator.context.request;
+    const base = `/api/v1/churches/${church.id}`;
+    const page = await administrator.context.newPage();
+    try {
+        const sound = await (await api.post(`${base}/ministries`, { data: { name: "Sound" } })).json();
+        const created = await api.post(`${base}/services`, {
+            data: {
+                name: "Youth worship",
+                localDate: "2028-02-12",
+                startTime: "17:00",
+                endTime: "18:30",
+                endsNextDay: false,
+                ministries: [{ ministryId: sound.id, positions: [{ positionId: `implicit:${sound.id}` }] }],
+            },
+        });
+        expect(created.status()).toBe(201);
+        const service = await created.json();
+        expect(service.planStatus).toBe("ready");
+
+        // Creating the first explicit Position supersedes the implicit Position and marks the future Service for review.
+        const posResponse = await api.post(`${base}/ministries/${sound.id}/positions`, {
+            data: { name: "Projection", defaultCoverage: 2 },
+        });
+        expect(posResponse.status()).toBe(201);
+        const projection = await posResponse.json();
+
+        const flaggedApi = await (await api.get(`${base}/services/${service.id}`)).json();
+        expect(flaggedApi.planStatus).toBe("needsReview");
+        expect(flaggedApi.ministries[0].needsReview).toBe(true);
+        expect(flaggedApi.ministries[0].positions[0]).toMatchObject({ implicit: true, needsReview: true });
+
+        await page.goto(`/${church.slug}/services?month=2028-02`);
+        const item = page.getByRole("region", { name: "Services this month" }).getByRole("listitem").filter({ hasText: "Youth worship" });
+        await expect(item.getByText("Plan needs review")).toBeVisible();
+        await expect(item).toContainText("General (1 — review)");
+
+        // Replace the superseded implicit Position with Projection.
+        await item.getByRole("button", { name: "Edit", exact: true }).click();
+        const dialog = page.getByRole("dialog", { name: "Edit Youth worship" });
+        await expect(dialog.getByText("Replaced")).toBeVisible();
+        await dialog.getByRole("checkbox", { name: "Projection" }).check();
+        await dialog.getByRole("checkbox", { name: "General" }).uncheck();
+        await dialog.getByRole("button", { name: "Save changes" }).click();
+        await expect(dialog).toBeHidden();
+
+        await expect(item.getByText("Plan needs review")).toHaveCount(0);
+        await expect(item).toContainText("Projection (2)");
+
+        // Updating Projection's default target propagates to the Service inheriting it.
+        const updatedPos = await api.patch(`${base}/ministries/${sound.id}/positions/${projection.id}`, {
+            data: { defaultCoverage: 4 },
+            headers: { "If-Match": posResponse.headers().etag },
+        });
+        expect(updatedPos.status()).toBe(200);
+        await page.reload();
+        await expect(item).toContainText("Projection (4)");
+
+        // Archiving Projection (the last explicit Position) flags the Service for review and makes General selectable again.
+        const archived = await api.post(`${base}/ministries/${sound.id}/positions/${projection.id}/archive`, {
+            headers: { "If-Match": updatedPos.headers().etag },
+        });
+        expect(archived.status()).toBe(200);
+        await page.reload();
+        await expect(item.getByText("Plan needs review")).toBeVisible();
+        await expect(item).toContainText("Projection (4 — review)");
+
+        await item.getByRole("button", { name: "Edit", exact: true }).click();
+        await expect(dialog.getByText("Archived")).toBeVisible();
+        await dialog.getByRole("checkbox", { name: "General" }).check();
+        await dialog.getByRole("checkbox", { name: "Projection" }).uncheck();
+        await dialog.getByRole("button", { name: "Save changes" }).click();
+        await expect(dialog).toBeHidden();
+
+        await expect(item.getByText("Plan needs review")).toHaveCount(0);
+        await expect(item).toContainText("General (1)");
+        expect((await (await api.get(`${base}/services/${service.id}`)).json()).planStatus).toBe("ready");
+    } finally {
+        await request.delete(base, { data: { name: church.name } });
+        await administrator.context.close();
+    }
+});

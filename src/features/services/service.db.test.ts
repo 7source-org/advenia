@@ -3,7 +3,7 @@ import { listAuditLogsQuery } from "@/features/audit/schemas";
 import { listChurchAuditLogs } from "@/features/audit/service";
 import { resolveChurchContext } from "@/features/churches/service";
 import { createMinistry, deleteMinistry, nameMinistryLeader } from "@/features/ministries/service";
-import { archivePosition, createPosition } from "@/features/positions/service";
+import { archivePosition, createPosition, updatePosition } from "@/features/positions/service";
 import { apiKeyActorFor, administeredChurch, instanceAdministrator, linkLogin, regularLogin } from "@/test/db/factories";
 import { listWebhookDeliveriesQuery } from "@/features/webhooks/schemas";
 import { createWebhookEndpoint, listWebhookDeliveries } from "@/features/webhooks/service";
@@ -912,6 +912,7 @@ describe("Planning Ministries, Positions and coverage", () => {
                         name: "Projection",
                         implicit: false,
                         archived: false,
+                        needsReview: false,
                         defaultCoverage: 2,
                         coverageOverride: 4,
                         coverage: 4,
@@ -928,6 +929,7 @@ describe("Planning Ministries, Positions and coverage", () => {
                         name: null,
                         implicit: true,
                         archived: false,
+                        needsReview: false,
                         defaultCoverage: 1,
                         coverageOverride: null,
                         coverage: 1,
@@ -1153,5 +1155,252 @@ describe("Planning Ministries, Positions and coverage", () => {
         await resumeServiceSeries(context, paused.id, { resumeDate: "2027-05-29" }, paused.updatedAt);
         const restored = await getService(context, may29.id);
         expect(restored.ministries.map((m) => m.ministryId)).toEqual([sound.id, welcome.id]);
+    });
+});
+
+describe("Reviewing plans after Position changes", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("marks superseded implicit and archived explicit selections for review, preserves history and supports resolution", async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date("2027-06-01T12:00:00Z"));
+        const { context } = await administeredChurch({ timeZone: "UTC" });
+
+        const welcome = await createMinistry(context, { name: "Welcome", icon: "door-open", description: null });
+        const music = await createMinistry(context, { name: "Music", icon: "music", description: null });
+        const implicitWelcome = `implicit:${welcome.id}`;
+
+        // A future Service, a soon-to-be-past Service, and a weekly series all select Welcome's implicit Position.
+        const soonPast = await createService(context, {
+            name: "Early June service",
+            localDate: "2027-06-02",
+            startTime: "09:00",
+            endTime: "10:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: welcome.id, positions: [{ positionId: implicitWelcome }] }],
+        });
+        const futureService = await createService(context, {
+            name: "Mid June service",
+            localDate: "2027-06-15",
+            startTime: "09:00",
+            endTime: "10:00",
+            endsNextDay: false,
+            ministries: [
+                { ministryId: welcome.id, positions: [{ positionId: implicitWelcome }] },
+                { ministryId: music.id, positions: [{ positionId: `implicit:${music.id}` }] },
+            ],
+        });
+        const series = await createServiceSeries(context, {
+            name: "Sabbath worship",
+            weekday: 6,
+            effectiveStartDate: "2027-06-01",
+            startTime: "09:00",
+            endTime: "11:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: welcome.id, positions: [{ positionId: implicitWelcome }] }],
+        });
+        const june = await listServices(context, month("2027-06"));
+        const june12 = june.data.find((s) => s.localDate === "2027-06-12")!;
+        expect(june12.planStatus).toBe("ready");
+
+        // Advance time so soonPast has started, while futureService and june12 remain future.
+        vi.setSystemTime(new Date("2027-06-03T12:00:00Z"));
+
+        // Creating the first explicit Position supersedes Welcome's implicit Position.
+        const greeter = await createPosition(context, welcome.id, { name: "Greeter", defaultCoverage: 2 });
+        // Creating a second explicit Position does NOT auto-add it to existing Services or series.
+        const usher = await createPosition(context, welcome.id, { name: "Usher", defaultCoverage: 1 });
+
+        // Started Service preserves historical implicit Position with no review flag.
+        const pastAfter = await getService(context, soonPast.id);
+        expect(pastAfter.planStatus).toBe("ready");
+        expect(pastAfter.ministries[0].needsReview).toBe(false);
+        expect(pastAfter.ministries[0].positions).toEqual([
+            expect.objectContaining({ positionId: implicitWelcome, implicit: true, needsReview: false }),
+        ]);
+
+        // Future Service, series and materialized occurrence are marked for review; new Positions are NOT auto-added.
+        const futureAfter = await getService(context, futureService.id);
+        expect(futureAfter.planStatus).toBe("needsReview");
+        const welcomePlan = futureAfter.ministries.find((m) => m.ministryId === welcome.id)!;
+        expect(welcomePlan.needsReview).toBe(true);
+        expect(welcomePlan.positions).toEqual([
+            expect.objectContaining({ positionId: implicitWelcome, implicit: true, needsReview: true }),
+        ]);
+
+        const seriesAfter = await getServiceSeries(context, series.id);
+        expect(seriesAfter.planStatus).toBe("needsReview");
+        expect(seriesAfter.ministries[0].positions).toEqual([
+            expect.objectContaining({ positionId: implicitWelcome, implicit: true, needsReview: true }),
+        ]);
+
+        const june12After = await getService(context, june12.id);
+        expect(june12After.planStatus).toBe("needsReview");
+        expect(june12After.ministries[0].positions[0].needsReview).toBe(true);
+
+        // Editing another Ministry on futureService while keeping Welcome's flagged Position preserves needsReview on Welcome.
+        const keptFlagged = await updateService(
+            context,
+            futureAfter.id,
+            {
+                ministries: [{ ministryId: welcome.id, positions: [{ positionId: implicitWelcome }] }],
+            },
+            futureAfter.updatedAt,
+        );
+        expect(keptFlagged.planStatus).toBe("needsReview");
+        expect(keptFlagged.ministries[0].positions[0].needsReview).toBe(true);
+
+        // Replacing Welcome's superseded implicit Position with Greeter & Usher resolves the review on futureService.
+        const resolvedFuture = await updateService(
+            context,
+            keptFlagged.id,
+            {
+                ministries: [
+                    {
+                        ministryId: welcome.id,
+                        positions: [{ positionId: greeter.id }, { positionId: usher.id }],
+                    },
+                ],
+            },
+            keptFlagged.updatedAt,
+        );
+        expect(resolvedFuture.planStatus).toBe("ready");
+        expect(resolvedFuture.ministries[0].needsReview).toBe(false);
+
+        // Archiving Greeter marks futureService's Greeter selection for review while keeping Usher ready.
+        const archivedGreeter = await archivePosition(context, welcome.id, greeter.id, greeter.updatedAt);
+        expect(archivedGreeter.archivedAt).toBeInstanceOf(Date);
+        const afterArchive = await getService(context, resolvedFuture.id);
+        expect(afterArchive.planStatus).toBe("needsReview");
+        expect(afterArchive.ministries[0].positions).toEqual([
+            expect.objectContaining({ positionId: greeter.id, name: "Greeter", archived: true, needsReview: true }),
+            expect.objectContaining({ positionId: usher.id, name: "Usher", archived: false, needsReview: false }),
+        ]);
+
+        // Removing the archived Position while keeping Usher resolves the review.
+        const removedArchived = await updateService(
+            context,
+            afterArchive.id,
+            {
+                ministries: [{ ministryId: welcome.id, positions: [{ positionId: usher.id }] }],
+            },
+            afterArchive.updatedAt,
+        );
+        expect(removedArchived.planStatus).toBe("ready");
+
+        // Archiving the LAST explicit Position (Usher) makes Welcome's implicit Position available again:
+        // - removedArchived (which selected Usher) is now flagged for review
+        // - series & june12 (which still held Welcome's implicit Position) are cleared back to ready!
+        await archivePosition(context, welcome.id, usher.id, usher.updatedAt);
+        expect((await getService(context, removedArchived.id)).planStatus).toBe("needsReview");
+        expect((await getServiceSeries(context, series.id)).planStatus).toBe("ready");
+        expect((await getService(context, june12.id)).planStatus).toBe("ready");
+    });
+
+    it("updates inherited default targets on eligible future plans while keeping explicit overrides and history", async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date("2027-07-01T12:00:00Z"));
+        const { context } = await administeredChurch({ timeZone: "UTC" });
+
+        const sound = await createMinistry(context, { name: "Sound", icon: "audio-lines", description: null });
+        const projection = await createPosition(context, sound.id, { name: "Projection", defaultCoverage: 2 });
+
+        // Past-to-be Service inheriting Position default (2).
+        const soonPast = await createService(context, {
+            name: "Early July",
+            localDate: "2027-07-02",
+            startTime: "09:00",
+            endTime: "10:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: sound.id, positions: [{ positionId: projection.id }] }],
+        });
+        // Future one-off Service inheriting Position default (2).
+        const inheritedOneOff = await createService(context, {
+            name: "Mid July inherited",
+            localDate: "2027-07-15",
+            startTime: "09:00",
+            endTime: "10:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: sound.id, positions: [{ positionId: projection.id }] }],
+        });
+        // Future one-off Service with explicit Service override (5).
+        const overriddenOneOff = await createService(context, {
+            name: "Mid July custom",
+            localDate: "2027-07-16",
+            startTime: "09:00",
+            endTime: "10:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: sound.id, positions: [{ positionId: projection.id, coverageOverride: 5 }] }],
+        });
+        // Series inheriting Position default (2) and series with explicit series override (4).
+        const inheritedSeries = await createServiceSeries(context, {
+            name: "Sabbath inherited",
+            weekday: 6,
+            effectiveStartDate: "2027-07-01",
+            startTime: "09:00",
+            endTime: "11:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: sound.id, positions: [{ positionId: projection.id }] }],
+        });
+        const overriddenSeries = await createServiceSeries(context, {
+            name: "Wednesday custom",
+            weekday: 3,
+            effectiveStartDate: "2027-07-01",
+            startTime: "19:00",
+            endTime: "20:30",
+            endsNextDay: false,
+            ministries: [{ ministryId: sound.id, positions: [{ positionId: projection.id, coverageOverride: 4 }] }],
+        });
+
+        const july = await listServices(context, month("2027-07"));
+        const inheritedOcc = july.data.find((s) => s.seriesId === inheritedSeries.id && s.localDate === "2027-07-17")!;
+        const overriddenOcc = july.data.find((s) => s.seriesId === overriddenSeries.id && s.localDate === "2027-07-14")!;
+
+        // Advance time so soonPast has started.
+        vi.setSystemTime(new Date("2027-07-03T12:00:00Z"));
+
+        // Change Projection's defaultCoverage from 2 -> 3.
+        await updatePosition(context, sound.id, projection.id, { defaultCoverage: 3 }, projection.updatedAt);
+
+        // Started Service retains historical coverage (2).
+        expect((await getService(context, soonPast.id)).ministries[0].positions[0]).toMatchObject({
+            coverage: 2,
+            coverageSource: "position",
+        });
+        // Future inherited one-off, inherited series and inherited occurrence follow the new default (3).
+        expect((await getService(context, inheritedOneOff.id)).ministries[0].positions[0]).toMatchObject({
+            defaultCoverage: 3,
+            coverage: 3,
+            coverageSource: "position",
+        });
+        expect((await getServiceSeries(context, inheritedSeries.id)).ministries[0].positions[0]).toMatchObject({
+            defaultCoverage: 3,
+            coverage: 3,
+            coverageSource: "position",
+        });
+        expect((await getService(context, inheritedOcc.id)).ministries[0].positions[0]).toMatchObject({
+            defaultCoverage: 3,
+            coverage: 3,
+            coverageSource: "position",
+        });
+        // Explicit Service override (5) and explicit series override (4) are kept intact.
+        expect((await getService(context, overriddenOneOff.id)).ministries[0].positions[0]).toMatchObject({
+            defaultCoverage: 3,
+            coverageOverride: 5,
+            coverage: 5,
+            coverageSource: "service",
+        });
+        expect((await getServiceSeries(context, overriddenSeries.id)).ministries[0].positions[0]).toMatchObject({
+            defaultCoverage: 3,
+            coverageOverride: 4,
+            coverage: 4,
+            coverageSource: "series",
+        });
+        expect((await getService(context, overriddenOcc.id)).ministries[0].positions[0]).toMatchObject({
+            defaultCoverage: 3,
+            coverageOverride: null,
+            coverage: 4,
+            coverageSource: "series",
+        });
     });
 });

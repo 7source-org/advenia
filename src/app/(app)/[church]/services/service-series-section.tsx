@@ -58,6 +58,7 @@ export async function ServiceSeriesSection({
                                     <div className="flex flex-wrap items-center gap-2">
                                         <h3 className="break-words font-semibold">{pattern.name}</h3>
                                         {pattern.pausedFrom && <Badge variant="outline">{t("paused")}</Badge>}
+                                        {pattern.planStatus === "needsReview" && <Badge variant="secondary">{t("planNeedsReview")}</Badge>}
                                     </div>
                                     <p className="text-sm text-muted-foreground">
                                         {weekdays[pattern.weekday - 1].label} · {formatServiceHours(format, t, pattern)} ·{" "}

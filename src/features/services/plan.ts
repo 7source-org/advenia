@@ -2,6 +2,7 @@ import { Prisma, type ServiceCoverageSource } from "@prisma/client";
 import { MINISTRY_COLORS, MINISTRY_ICONS } from "@/features/ministries/schemas";
 import { ApiError } from "@/lib/api/errors";
 import { notDeleted } from "@/lib/db";
+import { serviceStart } from "./local-time";
 import type { SelectableServiceMinistry, ServicePlanInput, ServicePlanMinistry, ServiceSeriesPlanMinistry } from "./schemas";
 
 export const BASE_REVISION_KEY = "base";
@@ -35,6 +36,7 @@ export const servicePositionSelect = {
     coverage: true,
     coverageOverride: true,
     coverageSource: true,
+    needsReview: true,
     ministry: { select: ministryRefSelect },
     position: { select: positionRefSelect },
 } satisfies Prisma.ServicePositionSelect;
@@ -47,6 +49,7 @@ export const seriesPositionSelect = {
     positionId: true,
     positionKey: true,
     coverageOverride: true,
+    needsReview: true,
     ministry: { select: ministryRefSelect },
     position: { select: positionRefSelect },
 } satisfies Prisma.ServiceSeriesPositionSelect;
@@ -60,6 +63,7 @@ export type ResolvedSeriesPosition = {
     positionKey: string;
     defaultCoverage: number;
     coverageOverride: number | null;
+    needsReview: boolean;
 };
 
 export type ResolvedServicePosition = {
@@ -69,6 +73,7 @@ export type ResolvedServicePosition = {
     coverage: number;
     coverageOverride: number | null;
     coverageSource: ServiceCoverageSource;
+    needsReview: boolean;
 };
 
 type MinistryIcon = (typeof MINISTRY_ICONS)[number];
@@ -98,12 +103,8 @@ export function toSeriesPlan(rows: readonly SeriesPositionRow[]): ServiceSeriesP
     }
     return [...byMinistry.values()]
         .toSorted((a, b) => compareNames(a.ministry.nameKey, a.ministry.id, b.ministry.nameKey, b.ministry.id))
-        .map(({ ministry, rows: items }) => ({
-            ministryId: ministry.id,
-            name: ministry.name,
-            icon: parseIcon(ministry.icon),
-            color: parseColor(ministry.color),
-            positions: items.toSorted(comparePositionRows).map((item) => {
+        .map(({ ministry, rows: items }) => {
+            const positions = items.toSorted(comparePositionRows).map((item) => {
                 const defaultCoverage = item.position?.defaultCoverage ?? 1;
                 const coverageOverride = item.coverageOverride;
                 return {
@@ -111,13 +112,22 @@ export function toSeriesPlan(rows: readonly SeriesPositionRow[]): ServiceSeriesP
                     name: item.position?.name ?? null,
                     implicit: item.positionId === null,
                     archived: Boolean(item.position?.archivedAt),
+                    needsReview: item.needsReview,
                     defaultCoverage,
                     coverageOverride,
                     coverage: coverageOverride ?? defaultCoverage,
-                    coverageSource: coverageOverride !== null ? "series" : "position",
+                    coverageSource: (coverageOverride !== null ? "series" : "position") as "position" | "series",
                 };
-            }),
-        }));
+            });
+            return {
+                ministryId: ministry.id,
+                name: ministry.name,
+                icon: parseIcon(ministry.icon),
+                color: parseColor(ministry.color),
+                needsReview: positions.some((p) => p.needsReview),
+                positions,
+            };
+        });
 }
 
 export function toServicePlan(rows: readonly ServicePositionRow[]): ServicePlanMinistry[] {
@@ -129,29 +139,37 @@ export function toServicePlan(rows: readonly ServicePositionRow[]): ServicePlanM
     }
     return [...byMinistry.values()]
         .toSorted((a, b) => compareNames(a.ministry.nameKey, a.ministry.id, b.ministry.nameKey, b.ministry.id))
-        .map(({ ministry, rows: items }) => ({
-            ministryId: ministry.id,
-            name: ministry.name,
-            icon: parseIcon(ministry.icon),
-            color: parseColor(ministry.color),
-            positions: items.toSorted(comparePositionRows).map((item) => ({
+        .map(({ ministry, rows: items }) => {
+            const positions = items.toSorted(comparePositionRows).map((item) => ({
                 positionId: item.positionId ?? implicitPositionId(item.ministryId),
                 name: item.position?.name ?? null,
                 implicit: item.positionId === null,
                 archived: Boolean(item.position?.archivedAt),
+                needsReview: item.needsReview,
                 defaultCoverage: item.position?.defaultCoverage ?? 1,
                 coverageOverride: item.coverageOverride,
                 coverage: item.coverage,
                 coverageSource: item.coverageSource,
-            })),
-        }));
+            }));
+            return {
+                ministryId: ministry.id,
+                name: ministry.name,
+                icon: parseIcon(ministry.icon),
+                color: parseColor(ministry.color),
+                needsReview: positions.some((p) => p.needsReview),
+                positions,
+            };
+        });
 }
 
-type SeriesPlanComparable = { ministryId: string; positionKey: string; coverageOverride: number | null };
+type SeriesPlanComparable = { ministryId: string; positionKey: string; coverageOverride: number | null; needsReview: boolean };
 
 const seriesPlanSignature = (rows: readonly SeriesPlanComparable[]) =>
     rows
-        .map(({ ministryId, positionKey, coverageOverride }) => `${ministryId}:${positionKey}:${coverageOverride ?? ""}`)
+        .map(
+            ({ ministryId, positionKey, coverageOverride, needsReview }) =>
+                `${ministryId}:${positionKey}:${coverageOverride ?? ""}:${needsReview}`,
+        )
         .toSorted()
         .join("|");
 
@@ -161,8 +179,8 @@ export const sameSeriesPlan = (a: readonly SeriesPlanComparable[], b: readonly S
 const servicePlanSignature = (rows: readonly ResolvedServicePosition[]) =>
     rows
         .map(
-            ({ ministryId, positionKey, coverage, coverageOverride, coverageSource }) =>
-                `${ministryId}:${positionKey}:${coverage}:${coverageOverride ?? ""}:${coverageSource}`,
+            ({ ministryId, positionKey, coverage, coverageOverride, coverageSource, needsReview }) =>
+                `${ministryId}:${positionKey}:${coverage}:${coverageOverride ?? ""}:${coverageSource}:${needsReview}`,
         )
         .toSorted()
         .join("|");
@@ -180,6 +198,7 @@ export function seriesRowToServicePosition(row: SeriesPositionRow): ResolvedServ
         coverage: coverageOverride ?? defaultCoverage,
         coverageOverride: null,
         coverageSource: coverageOverride !== null ? "series" : "position",
+        needsReview: row.needsReview,
     };
 }
 
@@ -196,6 +215,7 @@ export function resolvedSeriesToServicePositions(
                 coverage: entry.coverageOverride,
                 coverageOverride: entry.coverageOverride,
                 coverageSource: "service",
+                needsReview: entry.needsReview,
             };
         }
         const seriesTarget = seriesOverrides?.get(`${entry.ministryId}:${entry.positionKey}`) ?? null;
@@ -207,6 +227,7 @@ export function resolvedSeriesToServicePositions(
                 coverage: seriesTarget,
                 coverageOverride: null,
                 coverageSource: "series",
+                needsReview: entry.needsReview,
             };
         }
         return {
@@ -216,6 +237,7 @@ export function resolvedSeriesToServicePositions(
             coverage: entry.defaultCoverage,
             coverageOverride: null,
             coverageSource: "position",
+            needsReview: entry.needsReview,
         };
     });
 }
@@ -231,6 +253,7 @@ export function seriesRowsToResolved(rows: readonly SeriesPositionRow[]): Resolv
         positionKey: row.positionKey,
         defaultCoverage: row.position?.defaultCoverage ?? 1,
         coverageOverride: row.coverageOverride,
+        needsReview: row.needsReview,
     }));
 }
 
@@ -270,15 +293,25 @@ export async function loadSelectableMinistries(client: Prisma.TransactionClient,
     }));
 }
 
+type ExistingPlanSelection = {
+    ministryId: string;
+    positionId: string | null;
+    positionKey: string;
+    position: { defaultCoverage: number } | null;
+};
+
 /**
  * Validates that every Ministry belongs to the Church (not deleted) and every Position is currently selectable
- * for its Ministry (active explicit Positions when any exist, otherwise the implicit Position). Locks the
- * referenced Ministry rows in deterministic order so concurrent Ministry deletion or Position changes serialize.
+ * for its Ministry (active explicit Positions when any exist, otherwise the implicit Position). An unavailable
+ * Position that is already selected on the plan being edited may remain unchanged with `needsReview: true`,
+ * while newly selecting an unavailable Position is always rejected. Locks the referenced Ministry rows in
+ * deterministic order so concurrent Ministry deletion or Position changes serialize.
  */
 export async function validatePlanInput(
     tx: Prisma.TransactionClient,
     churchId: string,
     input: ServicePlanInput,
+    existing: readonly ExistingPlanSelection[] = [],
 ): Promise<ResolvedSeriesPosition[]> {
     if (!input.length) return [];
     const ministryIds = input.map(({ ministryId }) => ministryId).toSorted();
@@ -303,6 +336,9 @@ export async function validatePlanInput(
         },
     });
     const byMinistry = new Map(ministries.map((m) => [m.id, m]));
+    const existingBySelection = new Map(
+        existing.map((row) => [`${row.ministryId}:${row.positionId ?? implicitPositionId(row.ministryId)}`, row]),
+    );
     const resolved: ResolvedSeriesPosition[] = [];
     for (const item of input) {
         const ministry = byMinistry.get(item.ministryId);
@@ -312,29 +348,50 @@ export async function validatePlanInput(
         const activeExplicit = new Map(ministry.positions.map((pos) => [pos.id, pos]));
         const implicitId = implicitPositionId(ministry.id);
         for (const selection of item.positions) {
+            const existingRow = existingBySelection.get(`${ministry.id}:${selection.positionId}`);
             if (activeExplicit.size > 0) {
                 const pos = activeExplicit.get(selection.positionId);
-                if (!pos) {
+                if (pos) {
+                    resolved.push({
+                        ministryId: ministry.id,
+                        positionId: pos.id,
+                        positionKey: pos.id,
+                        defaultCoverage: pos.defaultCoverage,
+                        coverageOverride: selection.coverageOverride ?? null,
+                        needsReview: false,
+                    });
+                } else if (existingRow) {
+                    resolved.push({
+                        ministryId: ministry.id,
+                        positionId: existingRow.positionId,
+                        positionKey: existingRow.positionKey,
+                        defaultCoverage: existingRow.position?.defaultCoverage ?? 1,
+                        coverageOverride: selection.coverageOverride ?? null,
+                        needsReview: true,
+                    });
+                } else {
                     throw ApiError.badRequest("Choose only selectable Positions of this Ministry", "SERVICE_PLAN_POSITION_INVALID");
                 }
-                resolved.push({
-                    ministryId: ministry.id,
-                    positionId: pos.id,
-                    positionKey: pos.id,
-                    defaultCoverage: pos.defaultCoverage,
-                    coverageOverride: selection.coverageOverride ?? null,
-                });
-            } else {
-                if (selection.positionId !== implicitId) {
-                    throw ApiError.badRequest("Choose only selectable Positions of this Ministry", "SERVICE_PLAN_POSITION_INVALID");
-                }
+            } else if (selection.positionId === implicitId) {
                 resolved.push({
                     ministryId: ministry.id,
                     positionId: null,
                     positionKey: IMPLICIT_POSITION_KEY,
                     defaultCoverage: 1,
                     coverageOverride: selection.coverageOverride ?? null,
+                    needsReview: false,
                 });
+            } else if (existingRow) {
+                resolved.push({
+                    ministryId: ministry.id,
+                    positionId: existingRow.positionId,
+                    positionKey: existingRow.positionKey,
+                    defaultCoverage: existingRow.position?.defaultCoverage ?? 1,
+                    coverageOverride: selection.coverageOverride ?? null,
+                    needsReview: true,
+                });
+            } else {
+                throw ApiError.badRequest("Choose only selectable Positions of this Ministry", "SERVICE_PLAN_POSITION_INVALID");
             }
         }
     }
@@ -365,7 +422,7 @@ export async function replaceSeriesPositions(
     }
 
     const toCreate: Prisma.ServiceSeriesPositionCreateManyInput[] = [];
-    const toUpdate: { id: string; coverageOverride: number | null }[] = [];
+    const toUpdate: { id: string; coverageOverride: number | null; needsReview: boolean }[] = [];
     for (const [key, entry] of nextByKey) {
         const existing = currentByKey.get(key);
         if (!existing) {
@@ -377,17 +434,22 @@ export async function replaceSeriesPositions(
                 positionId: entry.positionId,
                 positionKey: entry.positionKey,
                 coverageOverride: entry.coverageOverride,
+                needsReview: entry.needsReview,
             });
-        } else if (existing.coverageOverride !== entry.coverageOverride) {
-            toUpdate.push({ id: existing.id, coverageOverride: entry.coverageOverride });
+        } else if (existing.coverageOverride !== entry.coverageOverride || existing.needsReview !== entry.needsReview) {
+            toUpdate.push({ id: existing.id, coverageOverride: entry.coverageOverride, needsReview: entry.needsReview });
         }
     }
     if (toUpdate.length) {
-        const values = Prisma.join(toUpdate.map(({ id, coverageOverride }) => Prisma.sql`(${id}::text, ${coverageOverride}::integer)`));
+        const values = Prisma.join(
+            toUpdate.map(
+                ({ id, coverageOverride, needsReview }) => Prisma.sql`(${id}::text, ${coverageOverride}::integer, ${needsReview}::boolean)`,
+            ),
+        );
         await tx.$executeRaw`
             UPDATE "serviceSeriesPosition" AS sp
-            SET "coverageOverride" = v."coverageOverride", "updatedAt" = ${now}::timestamp(3)
-            FROM (VALUES ${values}) AS v("id", "coverageOverride")
+            SET "coverageOverride" = v."coverageOverride", "needsReview" = v."needsReview", "updatedAt" = ${now}::timestamp(3)
+            FROM (VALUES ${values}) AS v("id", "coverageOverride", "needsReview")
             WHERE sp."id" = v."id" AND sp."deletedAt" IS NULL
         `;
     }
@@ -404,7 +466,13 @@ export async function bulkSyncServicePositions(
     if (!changes.length) return;
     const removedIds: string[] = [];
     const toCreate: Prisma.ServicePositionCreateManyInput[] = [];
-    const toUpdate: { id: string; coverage: number; coverageOverride: number | null; coverageSource: ServiceCoverageSource }[] = [];
+    const toUpdate: {
+        id: string;
+        coverage: number;
+        coverageOverride: number | null;
+        coverageSource: ServiceCoverageSource;
+        needsReview: boolean;
+    }[] = [];
 
     for (const { serviceId, current, next } of changes) {
         const currentByKey = new Map(current.map((row) => [`${row.ministryId}:${row.positionKey}`, row]));
@@ -423,17 +491,20 @@ export async function bulkSyncServicePositions(
                     coverage: entry.coverage,
                     coverageOverride: entry.coverageOverride,
                     coverageSource: entry.coverageSource,
+                    needsReview: entry.needsReview,
                 });
             } else if (
                 existing.coverage !== entry.coverage ||
                 existing.coverageOverride !== entry.coverageOverride ||
-                existing.coverageSource !== entry.coverageSource
+                existing.coverageSource !== entry.coverageSource ||
+                existing.needsReview !== entry.needsReview
             ) {
                 toUpdate.push({
                     id: existing.id,
                     coverage: entry.coverage,
                     coverageOverride: entry.coverageOverride,
                     coverageSource: entry.coverageSource,
+                    needsReview: entry.needsReview,
                 });
             }
         }
@@ -448,8 +519,8 @@ export async function bulkSyncServicePositions(
     if (toUpdate.length) {
         const values = Prisma.join(
             toUpdate.map(
-                ({ id, coverage, coverageOverride, coverageSource }) =>
-                    Prisma.sql`(${id}::text, ${coverage}::integer, ${coverageOverride}::integer, ${coverageSource}::"ServiceCoverageSource")`,
+                ({ id, coverage, coverageOverride, coverageSource, needsReview }) =>
+                    Prisma.sql`(${id}::text, ${coverage}::integer, ${coverageOverride}::integer, ${coverageSource}::"ServiceCoverageSource", ${needsReview}::boolean)`,
             ),
         );
         await tx.$executeRaw`
@@ -458,12 +529,93 @@ export async function bulkSyncServicePositions(
                 "coverage" = v."coverage",
                 "coverageOverride" = v."coverageOverride",
                 "coverageSource" = v."coverageSource",
+                "needsReview" = v."needsReview",
                 "updatedAt" = ${now}::timestamp(3)
-            FROM (VALUES ${values}) AS v("id", "coverage", "coverageOverride", "coverageSource")
+            FROM (VALUES ${values}) AS v("id", "coverage", "coverageOverride", "coverageSource", "needsReview")
             WHERE sp."id" = v."id" AND sp."deletedAt" IS NULL
         `;
     }
     if (toCreate.length) {
         await tx.servicePosition.createMany({ data: toCreate });
+    }
+}
+
+async function futureServicePositionIds(tx: Prisma.TransactionClient, where: Prisma.ServicePositionWhereInput): Promise<string[]> {
+    const now = new Date();
+    const nowMs = now.getTime();
+    const candidates = await tx.servicePosition.findMany({
+        where: {
+            ...where,
+            ...notDeleted,
+            service: { ...notDeleted, OR: [{ startsAt: { gt: now } }, { startsAt: null }] },
+        },
+        select: {
+            id: true,
+            service: { select: { localDate: true, startTime: true, timeZone: true, startsAt: true, startOffsets: true } },
+        },
+    });
+    return candidates.filter((row) => serviceStart(row.service).getTime() > nowMs).map((row) => row.id);
+}
+
+/**
+ * Marks or clears review status on active Service series selections and future dated Service selections
+ * for a Position (or a Ministry's implicit Position when `positionId` is null). Started Services are preserved
+ * as read-only history.
+ *
+ * Scheduling slice integration: publishing a Ministry's Schedule requires every selection for that Ministry
+ * to have `needsReview: false`, published Schedules retain their historical Position, and Draft Assignment
+ * decisions stay with Ministry leaders.
+ */
+export async function markFuturePlansForReview(
+    tx: Prisma.TransactionClient,
+    ministryId: string,
+    positionId: string | null,
+    needsReview: boolean,
+): Promise<void> {
+    const key = positionKeyOf(positionId);
+    await tx.serviceSeriesPosition.updateMany({
+        where: {
+            ministryId,
+            positionKey: key,
+            needsReview: !needsReview,
+            ...notDeleted,
+            series: notDeleted,
+            OR: [{ revisionId: null }, { revision: notDeleted }],
+        },
+        data: { needsReview },
+    });
+    const ids = await futureServicePositionIds(tx, { ministryId, positionKey: key, needsReview: !needsReview });
+    if (ids.length) {
+        await tx.servicePosition.updateMany({
+            where: { id: { in: ids }, ...notDeleted },
+            data: { needsReview },
+        });
+    }
+}
+
+/**
+ * Propagates a Position's updated default coverage target to future dated Services still inheriting it
+ * (`coverageSource: "position"`). Explicit series, Service and later Schedule overrides, as well as started
+ * Services, retain their existing targets.
+ *
+ * Scheduling slice integration: apply this per Ministry only where the Ministry's Schedule on that Service
+ * is absent or Draft, preserving existing Assignments and Schedule-level overrides.
+ */
+export async function updateFutureInheritedCoverage(
+    tx: Prisma.TransactionClient,
+    ministryId: string,
+    positionId: string,
+    defaultCoverage: number,
+): Promise<void> {
+    const ids = await futureServicePositionIds(tx, {
+        ministryId,
+        positionId,
+        coverageSource: "position",
+    });
+    if (ids.length) {
+        await tx.servicePosition.updateMany({
+            where: { id: { in: ids }, ...notDeleted },
+            data: { coverage: defaultCoverage },
+        });
     }
 }

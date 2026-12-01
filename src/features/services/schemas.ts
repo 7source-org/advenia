@@ -50,6 +50,7 @@ export const serviceSeriesPlanPositionSchema = z.object({
     name: z.string().nullable(),
     implicit: z.boolean(),
     archived: z.boolean(),
+    needsReview: z.boolean(),
     defaultCoverage: z.number().int().positive(),
     coverageOverride: z.number().int().positive().nullable(),
     coverage: z.number().int().positive(),
@@ -61,6 +62,7 @@ export const serviceSeriesPlanMinistrySchema = z.object({
     name: z.string(),
     icon: z.enum(MINISTRY_ICONS),
     color: z.enum(MINISTRY_COLORS),
+    needsReview: z.boolean(),
     positions: z.array(serviceSeriesPlanPositionSchema),
 });
 
@@ -69,6 +71,7 @@ export const servicePlanPositionSchema = z.object({
     name: z.string().nullable(),
     implicit: z.boolean(),
     archived: z.boolean(),
+    needsReview: z.boolean(),
     defaultCoverage: z.number().int().positive(),
     coverageOverride: z.number().int().positive().nullable(),
     coverage: z.number().int().positive(),
@@ -80,6 +83,7 @@ export const servicePlanMinistrySchema = z.object({
     name: z.string(),
     icon: z.enum(MINISTRY_ICONS),
     color: z.enum(MINISTRY_COLORS),
+    needsReview: z.boolean(),
     positions: z.array(servicePlanPositionSchema),
 });
 
@@ -195,6 +199,7 @@ export const serviceSeriesSchema = z.object({
     patternEffectiveDate: localDateSchema,
     pausedFrom: localDateSchema.nullable(),
     resumesOn: localDateSchema.nullable(),
+    planStatus: z.enum(["ready", "needsReview"]),
     ministries: z.array(serviceSeriesPlanMinistrySchema),
     createdAt: z.date(),
     updatedAt: z.date(),
@@ -255,6 +260,7 @@ export const serviceSchema = z.object({
     hasStarted: z.boolean(),
     timeStatus: z.enum(["pending", "resolved"]),
     pendingTimes: z.object({ start: pendingTimeSchema.nullable(), end: pendingTimeSchema.nullable() }),
+    planStatus: z.enum(["ready", "needsReview"]),
     ministries: z.array(servicePlanMinistrySchema),
     createdAt: z.date(),
     updatedAt: z.date(),

@@ -3,6 +3,7 @@
 import { XIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
@@ -224,6 +225,11 @@ export function ServicePlanEditor({
                                                     <span id={labelId} className="text-sm">
                                                         {positionLabel}
                                                     </span>
+                                                    {initialPos?.needsReview && (
+                                                        <Badge variant="secondary">
+                                                            {t(initialPos.archived ? "positionArchived" : "positionSuperseded")}
+                                                        </Badge>
+                                                    )}
                                                 </div>
                                                 {selected && (
                                                     <div className="flex items-center gap-2">

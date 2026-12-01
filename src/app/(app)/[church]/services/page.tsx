@@ -181,6 +181,9 @@ export default async function ServicesPage({ params, searchParams }: Props) {
                                             )}
                                             {cancelled && <Badge variant="outline">{t("cancelled")}</Badge>}
                                             {pending && <Badge variant="secondary">{t("timePending")}</Badge>}
+                                            {service.planStatus === "needsReview" && (
+                                                <Badge variant="secondary">{t("planNeedsReview")}</Badge>
+                                            )}
                                         </div>
                                         <p className="text-sm text-muted-foreground">
                                             {date} · {formatServiceHours(format, t, service)} · {service.timeZone}

@@ -85,13 +85,15 @@ function pendingTime(instant: Date | null, offsets: string[]): Service["pendingT
 
 function toService(record: ServiceRow): Service {
     const { startOffsets, endOffsets, cancelledAt, pausedAt: _pausedAt, positions, ...row } = record;
+    const ministries = toServicePlan(positions);
     return {
         ...row,
         status: cancelledAt ? "cancelled" : "scheduled",
         hasStarted: hasStarted(record),
         timeStatus: row.startsAt && row.endsAt ? "resolved" : "pending",
         pendingTimes: { start: pendingTime(row.startsAt, startOffsets), end: pendingTime(row.endsAt, endOffsets) },
-        ministries: toServicePlan(positions),
+        planStatus: ministries.some((m) => m.needsReview) ? "needsReview" : "ready",
+        ministries,
     };
 }
 
@@ -305,7 +307,7 @@ export async function updateService(
         let nextPositions: ResolvedServicePosition[] | null = null;
         let planChanged = false;
         if (ministries !== undefined) {
-            const validated = await validatePlanInput(tx, church.id, ministries);
+            const validated = await validatePlanInput(tx, church.id, ministries, current.positions);
             let overrides: Map<string, number | null> | undefined;
             if (current.seriesId && current.originalWeek) {
                 const series = await findSeries(tx, context, current.seriesId);
@@ -443,7 +445,7 @@ type SeriesRow = Prisma.ServiceSeriesGetPayload<{ select: typeof seriesSelect }>
 type SeriesPause = SeriesRow["pauses"][number];
 type WeeklyPattern = Pick<SeriesRow, keyof typeof patternFields>;
 type WeeklyPlanPattern = WeeklyPattern & {
-    positions: readonly { ministryId: string; positionKey: string; coverageOverride: number | null }[];
+    positions: readonly { ministryId: string; positionKey: string; coverageOverride: number | null; needsReview: boolean }[];
 };
 type Tx = Prisma.TransactionClient;
 
@@ -483,13 +485,15 @@ function toServiceSeries(row: SeriesRow, today: string): ServiceSeries {
     const last = revisions.at(-1);
     const activePattern = last ?? row;
     const pause = activePause(pauses, today);
+    const ministries = toSeriesPlan(activePattern.positions);
     return {
         id,
         effectiveStartDate,
         patternEffectiveDate: last?.effectiveDate ?? effectiveStartDate,
         pausedFrom: pause?.startDate ?? null,
         resumesOn: pause?.endDate ?? null,
-        ministries: toSeriesPlan(activePattern.positions),
+        planStatus: ministries.some((m) => m.needsReview) ? "needsReview" : "ready",
+        ministries,
         createdAt,
         updatedAt,
         ...basePattern(activePattern),
@@ -708,9 +712,9 @@ export async function updateServiceSeries(
                 "INVALID_SERIES_EFFECTIVE_DATE",
             );
         }
-        const validatedPlan: ResolvedSeriesPosition[] | undefined =
-            ministries !== undefined ? await validatePlanInput(tx, church.id, ministries) : undefined;
         const effectivePattern = current.revisions.findLast((revision) => revision.effectiveDate <= effectiveDate) ?? current;
+        const validatedPlan: ResolvedSeriesPosition[] | undefined =
+            ministries !== undefined ? await validatePlanInput(tx, church.id, ministries, effectivePattern.positions) : undefined;
         const pattern = basePattern({ ...effectivePattern, ...scalarChanges });
         const patternPositions = validatedPlan ?? seriesRowsToResolved(effectivePattern.positions);
         requirePatternInterval(pattern);
@@ -750,6 +754,7 @@ export async function updateServiceSeries(
                         positionId: entry.positionId,
                         positionKey: entry.positionKey,
                         coverageOverride: entry.coverageOverride,
+                        needsReview: entry.needsReview,
                     })),
                 });
             }
@@ -799,6 +804,7 @@ export async function updateServiceSeries(
                                 positionId: entry.positionId,
                                 positionKey: entry.positionKey,
                                 coverageOverride: entry.coverageOverride,
+                                needsReview: entry.needsReview,
                             })),
                         ),
                     });

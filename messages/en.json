@@ -1079,7 +1079,11 @@
         "coverageSourceSeries": "Series target: {count}",
         "coverageSourceService": "Custom target",
         "resetCoverage": "Reset",
-        "planPositionItem": "{position} ({coverage})"
+        "planPositionItem": "{position} ({coverage})",
+        "planNeedsReview": "Plan needs review",
+        "positionNeedsReview": "{position} ({coverage} — review)",
+        "positionArchived": "Archived",
+        "positionSuperseded": "Replaced"
     },
     "Ministries": {
         "metaTitle": "Ministries",

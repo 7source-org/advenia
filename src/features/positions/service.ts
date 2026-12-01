@@ -3,6 +3,7 @@ import { caseFold } from "unicode-case-folding";
 import type { ChurchContext } from "@/features/churches/service";
 import type { Ministry } from "@/features/ministries/schemas";
 import { getMinistry, resolveMinistryContext } from "@/features/ministries/service";
+import { markFuturePlansForReview, updateFutureInheritedCoverage } from "@/features/services/plan";
 import { nextUpdatedAt } from "@/lib/api/concurrency";
 import { ApiError } from "@/lib/api/errors";
 import { type Paginated, toPrismaOrderBy, toPrismaPage } from "@/lib/api/pagination";
@@ -121,7 +122,9 @@ async function changePosition(
 
 export async function createPosition(context: ChurchContext, ministryId: string, input: CreatePositionInput): Promise<Position> {
     return changePosition(context, ministryId, async (tx) => {
+        const hadExplicit = Boolean(await tx.position.findFirst({ where: { ministryId, archivedAt: null }, select: { id: true } }));
         const row = await tx.position.create({ data: { ...input, nameKey: caseFold(input.name), ministryId }, select: positionSelect });
+        if (!hadExplicit) await markFuturePlansForReview(tx, ministryId, null, true);
         return { action: "create", row, changedFields: ["name", "defaultCoverage"] };
     });
 }
@@ -153,6 +156,7 @@ export async function updatePosition(
             data: { ...fields, ...(fields.name && { nameKey: caseFold(fields.name) }), updatedAt: nextUpdatedAt(current.updatedAt) },
             select: positionSelect,
         });
+        if (fields.defaultCoverage !== undefined) await updateFutureInheritedCoverage(tx, ministryId, id, fields.defaultCoverage);
         return { action: "update", row, changedFields };
     });
 }
@@ -167,6 +171,11 @@ export async function archivePosition(context: ChurchContext, ministryId: string
             data: { archivedAt: new Date(), updatedAt: nextUpdatedAt(current.updatedAt) },
             select: positionSelect,
         });
+        await markFuturePlansForReview(tx, ministryId, id, true);
+        const hasRemainingExplicit = Boolean(
+            await tx.position.findFirst({ where: { ministryId, archivedAt: null }, select: { id: true } }),
+        );
+        if (!hasRemainingExplicit) await markFuturePlansForReview(tx, ministryId, null, false);
         return { action: "archive", row, changedFields: ["archivedAt"] };
     });
 }
