@@ -71,7 +71,10 @@ test("the versioned API creates and lists Services with a Church-scoped API key"
         extraHTTPHeaders: { "x-api-key": key },
     });
     const base = `/api/v1/churches/${church.id}/services`;
+    const signedOut = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
     try {
+        expect((await signedOut.get(base)).status()).toBe(401);
+        expect((await api.post(base, { data: "{", headers: { "Content-Type": "application/json" } })).status()).toBe(400);
         const created = await api.post(base, { data: input });
         expect(created.status()).toBe(201);
         const service = await created.json();
@@ -89,6 +92,6 @@ test("the versioned API creates and lists Services with a Church-scoped API key"
     } finally {
         await request.delete(`/api/v1/churches/${church.id}`, { data: { name: church.name } });
         await request.delete(`/api/v1/churches/${other.church.id}`, { data: { name: other.church.name } });
-        await Promise.all([api.dispose(), administrator.context.close(), other.administrator.context.close()]);
+        await Promise.all([api.dispose(), signedOut.dispose(), administrator.context.close(), other.administrator.context.close()]);
     }
 });

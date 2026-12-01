@@ -1,14 +1,16 @@
 import { Prisma } from "@prisma/client";
+import { caseFold } from "unicode-case-folding";
 import type { ChurchContext } from "@/features/churches/service";
 import type { Ministry } from "@/features/ministries/schemas";
-import { resolveMinistryContext } from "@/features/ministries/service";
+import { getMinistry, resolveMinistryContext } from "@/features/ministries/service";
+import { nextUpdatedAt } from "@/lib/api/concurrency";
 import { ApiError } from "@/lib/api/errors";
-import { type Paginated, type PaginationQuery, toPrismaPage } from "@/lib/api/pagination";
+import { type Paginated, toPrismaOrderBy, toPrismaPage } from "@/lib/api/pagination";
 import { audit } from "@/lib/audit";
 import { authorize } from "@/lib/auth/authorize";
 import { db } from "@/lib/db";
 import { emitEvent } from "@/lib/webhooks";
-import type { CreatePositionInput, Position, UpdatePositionInput } from "./schemas";
+import type { CreatePositionInput, ListPositionsQuery, Position, UpdatePositionInput } from "./schemas";
 
 const positionSelect = {
     id: true,
@@ -38,12 +40,14 @@ function implicitPosition(ministry: Ministry): Position {
     };
 }
 
-export async function listPositions(context: ChurchContext, ministryId: string, query: PaginationQuery): Promise<Paginated<Position>> {
-    const { ministry } = await resolveMinistryContext(context, ministryId);
+export async function listPositions(context: ChurchContext, ministryId: string, query: ListPositionsQuery): Promise<Paginated<Position>> {
+    const ministry = await getMinistry(context, ministryId);
     const where = { ministryId, archivedAt: null };
+    const [{ name, defaultCoverage }] = toPrismaOrderBy(query.sort);
+    const orderBy = name ? { nameKey: name } : { defaultCoverage };
     const [rows, explicitTotal] = await db.$transaction(
         [
-            db.position.findMany({ where, select: positionSelect, orderBy: [{ nameKey: "asc" }, { id: "asc" }], ...toPrismaPage(query) }),
+            db.position.findMany({ where, select: positionSelect, orderBy: [orderBy, { id: "asc" }], ...toPrismaPage(query) }),
             db.position.count({ where }),
         ],
         { isolationLevel: "RepeatableRead" },
@@ -54,7 +58,7 @@ export async function listPositions(context: ChurchContext, ministryId: string, 
 
 /** Identifies a Position for historical references, even when it no longer appears among the active choices. */
 export async function getPosition(context: ChurchContext, ministryId: string, id: string): Promise<Position> {
-    const { ministry } = await resolveMinistryContext(context, ministryId);
+    const ministry = await getMinistry(context, ministryId);
     const implicit = implicitPosition(ministry);
     if (id === implicit.id) return implicit;
     return explicitPosition(await findExplicitPosition(db, ministryId, id));
@@ -117,7 +121,7 @@ async function changePosition(
 
 export async function createPosition(context: ChurchContext, ministryId: string, input: CreatePositionInput): Promise<Position> {
     return changePosition(context, ministryId, async (tx) => {
-        const row = await tx.position.create({ data: { ...input, nameKey: input.name.toLowerCase(), ministryId }, select: positionSelect });
+        const row = await tx.position.create({ data: { ...input, nameKey: caseFold(input.name), ministryId }, select: positionSelect });
         return { action: "create", row, changedFields: ["name", "defaultCoverage"] };
     });
 }
@@ -125,8 +129,6 @@ export async function createPosition(context: ChurchContext, ministryId: string,
 function requireVersion(row: PositionRow, expectedUpdatedAt?: Date) {
     if (expectedUpdatedAt && expectedUpdatedAt.getTime() !== row.updatedAt.getTime()) throw ApiError.preconditionFailed();
 }
-
-const nextVersion = (row: PositionRow) => new Date(Math.max(Date.now(), row.updatedAt.getTime() + 1));
 
 export async function updatePosition(
     context: ChurchContext,
@@ -148,7 +150,7 @@ export async function updatePosition(
         if (!changedFields.length) return { row: current };
         const row = await tx.position.update({
             where: { id },
-            data: { ...fields, ...(fields.name && { nameKey: fields.name.toLowerCase() }), updatedAt: nextVersion(current) },
+            data: { ...fields, ...(fields.name && { nameKey: caseFold(fields.name) }), updatedAt: nextUpdatedAt(current.updatedAt) },
             select: positionSelect,
         });
         return { action: "update", row, changedFields };
@@ -162,7 +164,7 @@ export async function archivePosition(context: ChurchContext, ministryId: string
         if (current.archivedAt) return { row: current };
         const row = await tx.position.update({
             where: { id },
-            data: { archivedAt: new Date(), updatedAt: nextVersion(current) },
+            data: { archivedAt: new Date(), updatedAt: nextUpdatedAt(current.updatedAt) },
             select: positionSelect,
         });
         return { action: "archive", row, changedFields: ["archivedAt"] };

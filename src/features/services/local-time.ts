@@ -49,11 +49,32 @@ export function chosenLocalHour(hour: LocalHour, choice: ServiceTimeChoice | nul
     throw ApiError.badRequest("Choose an offset or local hour offered for this endpoint", "INVALID_SERVICE_TIME_CHOICE");
 }
 
-export function requireServiceInterval(start: LocalHour, end: LocalHour) {
-    // If one or both hours repeat, refuse choices that would leave no possible chronological interval.
-    const earliestStart = start.instant ?? (start.offsets.length ? instantAtOffset(start, start.offsets[0]) : null);
-    const latestEnd = end.instant ?? (end.offsets.length ? instantAtOffset(end, end.offsets[end.offsets.length - 1]) : null);
-    if (earliestStart && latestEnd && earliestStart >= latestEnd) {
+/** Find the first or last uniquely resolvable minute a replacement can use on this civil date. */
+function replacementBound(date: Temporal.PlainDate, zone: string, edge: "start" | "end"): Date | null {
+    if (!date.toZonedDateTime(zone).toPlainDate().equals(date)) return null;
+    const step = edge === "start" ? 1 : -1;
+    let candidate = date.toPlainDateTime(edge === "start" ? "00:00" : "23:59");
+    while (candidate.toPlainDate().equals(date)) {
+        try {
+            return new Date(candidate.toZonedDateTime(zone, { disambiguation: "reject" }).epochMilliseconds);
+        } catch (error) {
+            if (!(error instanceof RangeError)) throw error;
+        }
+        candidate = candidate.add({ minutes: step });
+    }
+    return null;
+}
+
+function intervalBound(hour: LocalHour, zone: string, edge: "start" | "end"): Date | null {
+    if (hour.instant) return hour.instant;
+    const offset = edge === "start" ? hour.offsets[0] : hour.offsets.at(-1);
+    return offset ? instantAtOffset(hour, offset) : replacementBound(hour.date, zone, edge);
+}
+
+export function requireServiceInterval(start: LocalHour, end: LocalHour, zone: string) {
+    const earliestStart = intervalBound(start, zone, "start");
+    const latestEnd = intervalBound(end, zone, "end");
+    if (!earliestStart || !latestEnd || earliestStart >= latestEnd) {
         throw ApiError.badRequest("The Service must end after it starts", "INVALID_SERVICE_INTERVAL");
     }
 }

@@ -23,6 +23,7 @@ test("a Church administrator reviews a repeated local hour with both offsets in 
         await page.goto(path);
         await expect(page.getByText("Time pending", { exact: true })).toBeVisible();
         await expect(page.getByText("The start time occurs twice.")).toBeVisible();
+        await expect(page.getByRole("table").getByText("1 pending start time", { exact: true })).toBeAttached();
         await expect(page.getByRole("button", { name: "Resolve time" })).toHaveCount(0);
 
         const adminPage = await administrator.context.newPage();
@@ -45,11 +46,17 @@ test("a Church administrator reviews a repeated local hour with both offsets in 
     }
 });
 
-test("the Services API exposes a skipped endpoint and accepts a valid replacement with If-Match", async ({ request, browser, baseURL }) => {
+test("the Services API exposes a skipped endpoint and accepts a valid replacement with If-Match", async ({
+    request,
+    browser,
+    baseURL,
+    playwright,
+}) => {
     const administrator = await newUserContext(browser, baseURL!);
     const church = await createChurchRunBy(request, administrator, { country: "US", timeZone: "America/New_York" });
     const api = administrator.context.request;
     const base = `/api/v1/churches/${church.id}/services`;
+    const signedOut = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
     try {
         const created = await api.post(base, {
             data: { name: "Watch night", localDate: "2027-03-13", startTime: "23:00", endTime: "02:15", endsNextDay: true },
@@ -66,6 +73,7 @@ test("the Services API exposes a skipped endpoint and accepts a valid replacemen
         const item = `${base}/${service.id}`;
         const time = `${item}/time`;
         const choice = { end: { kind: "time", time: "03:15" } };
+        expect((await signedOut.patch(time, { data: choice })).status()).toBe(401);
         expect((await request.patch(time, { data: choice })).status()).toBe(403);
         expect((await api.patch(time, { data: { end: { kind: "time", time: "02:45" } } })).status()).toBe(400);
         const before = await api.get(item);
@@ -81,6 +89,6 @@ test("the Services API exposes a skipped endpoint and accepts a valid replacemen
         expect((await api.patch(time, { data: choice, headers })).status()).toBe(412);
     } finally {
         await request.delete(`/api/v1/churches/${church.id}`, { data: { name: church.name } });
-        await administrator.context.close();
+        await Promise.all([administrator.context.close(), signedOut.dispose()]);
     }
 });

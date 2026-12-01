@@ -931,7 +931,6 @@
     "Positions": {
         "title": "Funções",
         "implicit": "Geral",
-        "coverage": "Cobertura padrão de {count}",
         "new": "Nova função",
         "edit": "Editar função",
         "name": "Nome",
@@ -945,9 +944,8 @@
         "archiveTitle": "Arquivar {name}?",
         "archiveDescription": "A função sai dos novos planejamentos e o nome fica disponível para uso.",
         "archived": "Função arquivada",
-        "emptyPage": "Nenhuma função nesta página.",
-        "previousPage": "Página anterior",
-        "nextPage": "Próxima página"
+        "actions": "Ações",
+        "emptyPage": "Nenhuma função nesta página."
     },
     "Services": {
         "title": "Cultos",
@@ -981,6 +979,8 @@
         "saveTime": "Salvar horário",
         "timeResolved": "Horário do culto resolvido",
         "timeSaved": "Horário salvo",
+        "dayPendingStart": "{count, plural, one {# horário de início pendente} other {# horários de início pendentes}}",
+        "dayPendingEnd": "{count, plural, one {# horário de término pendente} other {# horários de término pendentes}}",
         "dayCount": "{count, plural, one {# culto} other {# cultos}}"
     },
     "Ministries": {

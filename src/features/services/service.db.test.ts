@@ -3,16 +3,9 @@ import { listAuditLogsQuery } from "@/features/audit/schemas";
 import { listChurchAuditLogs } from "@/features/audit/service";
 import { resolveChurchContext } from "@/features/churches/service";
 import { createMinistry, nameMinistryLeader } from "@/features/ministries/service";
-import { apiKeyActorFor, createChurchRow, instanceAdministrator, linkLogin, regularLogin } from "@/test/db/factories";
+import { apiKeyActorFor, administeredChurch, instanceAdministrator, linkLogin, regularLogin } from "@/test/db/factories";
 import { listServicesQuery } from "./schemas";
 import { createService, listServices, resolveServiceTime } from "./service";
-
-async function administeredChurch(timeZone = "America/Sao_Paulo") {
-    const church = await createChurchRow({ timeZone });
-    const admin = await regularLogin();
-    await linkLogin(admin.login, church, { churchAdministrator: true });
-    return { church, context: await resolveChurchContext(admin.actor, { id: church.id }) };
-}
 
 const overnight = { name: "Watch night", localDate: "2027-12-31", startTime: "23:00", endTime: "01:00", endsNextDay: true };
 const month = (value: string) => listServicesQuery.parse({ month: value });
@@ -69,7 +62,7 @@ describe("Resolving unusual Service times", () => {
     const repeated = { name: "Early worship", localDate: "2027-11-07", startTime: "01:15", endTime: "02:30", endsNextDay: false };
 
     it("stores skipped hours as pending and accepts only a valid replacement from a Church administrator", async () => {
-        const { church, context } = await administeredChurch("America/New_York");
+        const { church, context } = await administeredChurch({ timeZone: "America/New_York" });
         const service = await createService(context, { ...repeated, localDate: "2027-03-14", startTime: "02:15", endTime: "04:00" });
         expect(service).toMatchObject({
             timeStatus: "pending",
@@ -96,11 +89,31 @@ describe("Resolving unusual Service times", () => {
         await expect(resolveServiceTime(context, service.id, { start }, service.updatedAt)).rejects.toMatchObject({ status: 412 });
     });
 
+    it("keeps a feasible interval when skipped endpoints need replacement times", async () => {
+        const { context } = await administeredChurch({ timeZone: "America/New_York" });
+        const spring = { ...repeated, localDate: "2027-03-14", startTime: "02:15", endTime: "02:30" };
+        await expect(createService(context, { ...spring, startTime: "23:59" })).rejects.toMatchObject({
+            code: "INVALID_SERVICE_INTERVAL",
+        });
+
+        const pending = await createService(context, spring);
+        expect((await listServices(context, month("2027-03"))).days).toEqual([
+            { localDate: spring.localDate, count: 1, pendingStartCount: 1, pendingEndCount: 1 },
+        ]);
+        await expect(resolveServiceTime(context, pending.id, { start: { kind: "time", time: "23:59" } })).rejects.toMatchObject({
+            code: "INVALID_SERVICE_INTERVAL",
+        });
+        const partial = await resolveServiceTime(context, pending.id, { start: { kind: "time", time: "03:15" } });
+        expect(partial.timeStatus).toBe("pending");
+        const resolved = await resolveServiceTime(context, pending.id, { end: { kind: "time", time: "03:45" } });
+        expect(resolved.timeStatus).toBe("resolved");
+    });
+
     it.each([
         ["-04:00", "2027-11-07T05:15Z"],
         ["-05:00", "2027-11-07T06:15Z"],
     ])("uses the selected offset %s for a repeated local hour", async (offset, instant) => {
-        const { context } = await administeredChurch("America/New_York");
+        const { context } = await administeredChurch({ timeZone: "America/New_York" });
         const service = await createService(context, repeated);
         expect(service.pendingTimes.start).toEqual({ reason: "repeated", offsets: ["-04:00", "-05:00"] });
         await expect(resolveServiceTime(context, service.id, { start: { kind: "offset", offset: "+01:00" } })).rejects.toMatchObject({
@@ -116,7 +129,7 @@ describe("Resolving unusual Service times", () => {
     });
 
     it("resolves both endpoints independently and validates the interval on the actual timeline", async () => {
-        const { context } = await administeredChurch("America/New_York");
+        const { context } = await administeredChurch({ timeZone: "America/New_York" });
         const service = await createService(context, { ...repeated, startTime: "01:50", endTime: "01:10" });
         const earlier = { kind: "offset", offset: "-04:00" } as const;
         const later = { kind: "offset", offset: "-05:00" } as const;
@@ -144,7 +157,7 @@ describe("Resolving unusual Service times", () => {
     });
 
     it("resolves an overnight end on the following date and accounts for changing offsets even at unique hours", async () => {
-        const { context } = await administeredChurch("America/New_York");
+        const { context } = await administeredChurch({ timeZone: "America/New_York" });
         const service = await createService(context, {
             ...repeated,
             localDate: "2027-11-06",

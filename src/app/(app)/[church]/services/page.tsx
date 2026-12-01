@@ -1,5 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon, CircleAlertIcon } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getFormatter, getTranslations } from "next-intl/server";
@@ -40,7 +40,7 @@ export default async function ServicesPage({ params, searchParams }: Props) {
     const calendarStart = firstDay.subtract({ days: firstDay.dayOfWeek - 1 });
     const weekCount = Math.ceil((firstDay.dayOfWeek - 1 + firstDay.daysInMonth) / 7);
     const monthTitle = format.dateTime(civilDate(firstDay), { month: "long", year: "numeric", timeZone: "UTC" });
-    const counts = new Map(days.map(({ localDate, count }) => [localDate, count]));
+    const daysByDate = new Map(days.map((day) => [day.localDate, day]));
     const previousMonth = firstDay.subtract({ months: 1 }).toPlainYearMonth();
     const nextMonth = firstDay.add({ months: 1 }).toPlainYearMonth();
 
@@ -97,16 +97,32 @@ export default async function ServicesPage({ params, searchParams }: Props) {
                                 <tr key={week} className="border-t">
                                     {Array.from({ length: 7 }, (_, day) => {
                                         const date = calendarStart.add({ days: week * 7 + day });
-                                        const count = counts.get(date.toString());
+                                        const summary = daysByDate.get(date.toString());
+                                        const pendingSummary =
+                                            summary &&
+                                            [
+                                                summary.pendingStartCount
+                                                    ? t("dayPendingStart", { count: summary.pendingStartCount })
+                                                    : null,
+                                                summary.pendingEndCount ? t("dayPendingEnd", { count: summary.pendingEndCount }) : null,
+                                            ]
+                                                .filter(Boolean)
+                                                .join(" · ");
                                         return (
                                             <td key={day} className="h-14 align-top p-1">
                                                 {date.month === firstDay.month && (
                                                     <>
                                                         <time dateTime={date.toString()}>{format.number(date.day)}</time>
-                                                        {count && (
-                                                            <span className="mx-auto block w-fit rounded-full bg-secondary px-2 font-medium text-secondary-foreground">
-                                                                <span aria-hidden>{format.number(count)}</span>
-                                                                <span className="sr-only">{t("dayCount", { count })}</span>
+                                                        {summary && (
+                                                            <span className="mx-auto flex w-fit items-center gap-1 rounded-full bg-secondary px-2 font-medium text-secondary-foreground">
+                                                                <span aria-hidden>{format.number(summary.count)}</span>
+                                                                <span className="sr-only">{t("dayCount", { count: summary.count })}</span>
+                                                                {pendingSummary && (
+                                                                    <span title={pendingSummary} className="inline-flex">
+                                                                        <CircleAlertIcon className="size-3" aria-hidden />
+                                                                        <span className="sr-only">{pendingSummary}</span>
+                                                                    </span>
+                                                                )}
                                                             </span>
                                                         )}
                                                     </>

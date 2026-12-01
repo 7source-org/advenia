@@ -1,6 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import type { Prisma } from "@prisma/client";
 import type { ChurchContext } from "@/features/churches/service";
+import { nextUpdatedAt } from "@/lib/api/concurrency";
 import { ApiError } from "@/lib/api/errors";
 import { toPrismaPage } from "@/lib/api/pagination";
 import { audit } from "@/lib/audit";
@@ -60,7 +61,7 @@ export async function createService(context: ChurchContext, input: CreateService
     const dates = serviceDates(input);
     const start = localHour(dates.start, input.startTime, church.timeZone);
     const end = localHour(dates.end, input.endTime, church.timeZone);
-    requireServiceInterval(start, end);
+    requireServiceInterval(start, end, church.timeZone);
 
     const created = await db.$transaction(async (tx) => {
         const row = await tx.service.create({
@@ -106,7 +107,7 @@ export async function resolveServiceTime(
         choices.end,
         current.timeZone,
     );
-    requireServiceInterval(start, end);
+    requireServiceInterval(start, end, current.timeZone);
 
     const resolved = await db.$transaction(async (tx) => {
         const [row] = await tx.service.updateManyAndReturn({
@@ -118,7 +119,7 @@ export async function resolveServiceTime(
                 endsAt: end.instant,
                 startOffsets: start.offsets,
                 endOffsets: end.offsets,
-                updatedAt: new Date(Math.max(Date.now(), current.updatedAt.getTime() + 1)),
+                updatedAt: nextUpdatedAt(current.updatedAt),
             },
             select: serviceSelect,
         });
@@ -153,11 +154,21 @@ export async function listServices(context: ChurchContext, query: ListServicesQu
                 orderBy: [{ localDate: "asc" }, { startTime: "asc" }, { id: "asc" }],
                 ...toPrismaPage(query),
             }),
-            db.service.groupBy({ by: ["localDate"], where, _count: { _all: true }, orderBy: { localDate: "asc" } }),
+            db.service.groupBy({
+                by: ["localDate"],
+                where,
+                _count: { _all: true, startsAt: true, endsAt: true },
+                orderBy: { localDate: "asc" },
+            }),
         ],
         { isolationLevel: "RepeatableRead" },
     );
-    const days = grouped.map(({ localDate, _count }) => ({ localDate, count: _count._all }));
+    const days = grouped.map(({ localDate, _count }) => ({
+        localDate,
+        count: _count._all,
+        pendingStartCount: _count._all - _count.startsAt,
+        pendingEndCount: _count._all - _count.endsAt,
+    }));
     return {
         month,
         days,

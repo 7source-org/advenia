@@ -58,6 +58,13 @@ export type Service = z.infer<typeof serviceSchema>;
 
 export const serviceMonthSchema = paginatedSchema(serviceSchema).extend({
     month: monthSchema,
-    days: z.array(z.object({ localDate: localDateSchema, count: z.number().int() })),
+    days: z.array(
+        z.object({
+            localDate: localDateSchema,
+            count: z.number().int(),
+            pendingStartCount: z.number().int(),
+            pendingEndCount: z.number().int(),
+        }),
+    ),
 });
 export type ServiceMonth = z.infer<typeof serviceMonthSchema>;

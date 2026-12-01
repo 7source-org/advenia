@@ -23,6 +23,16 @@ Church logo or theme.
 **Later:** visitors, Bible studies and other capabilities not mapped yet. They stay out of specs and tickets until
 they are mapped.
 
+## Planning Services
+
+Open **Services** in a Church to browse its monthly calendar and agenda. Church administrators can create a dated
+Service, mark that it ends the next day, and review any skipped or repeated local hour. The calendar places an
+overnight Service on its local start date.
+
+Open a Ministry to manage its **Positions** and the usual number of people needed for each. Church administrators and
+the Ministry's own leaders can add, edit and archive them. The Ministry offers **General** whenever it has no active
+explicit Position.
+
 ## Visual identity
 
 Advenia has one visual language, kept in this repository:

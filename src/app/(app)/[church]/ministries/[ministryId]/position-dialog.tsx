@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -56,22 +56,30 @@ export function PositionDialog({ churchId, ministryId, current }: Props) {
                         <DialogDescription>{t("formDescription")}</DialogDescription>
                     </DialogHeader>
                     {(["name", "defaultCoverage"] as const).map((name) => {
-                        const error = form.formState.errors[name];
-                        const fieldId = `${id}-${name}`;
                         const numeric = name === "defaultCoverage";
+                        const fieldId = `${id}-${name}`;
                         return (
-                            <Field key={name} data-invalid={!!error}>
-                                <FieldLabel htmlFor={fieldId}>{t(name)}</FieldLabel>
-                                <Input
-                                    id={fieldId}
-                                    type={numeric ? "number" : "text"}
-                                    min={numeric ? 1 : undefined}
-                                    aria-invalid={!!error}
-                                    aria-describedby={error ? `${fieldId}-error` : undefined}
-                                    {...form.register(name, { valueAsNumber: numeric })}
-                                />
-                                <FieldError id={`${fieldId}-error`} errors={[error]} />
-                            </Field>
+                            <Controller
+                                key={name}
+                                name={name}
+                                control={form.control}
+                                render={({ field, fieldState: { error } }) => (
+                                    <Field data-invalid={!!error}>
+                                        <FieldLabel htmlFor={fieldId}>{t(name)}</FieldLabel>
+                                        <Input
+                                            id={fieldId}
+                                            type={numeric ? "number" : "text"}
+                                            {...field}
+                                            min={numeric ? 1 : undefined}
+                                            value={Number.isNaN(field.value) ? "" : field.value}
+                                            onChange={(event) => field.onChange(numeric ? event.target.valueAsNumber : event.target.value)}
+                                            aria-invalid={!!error}
+                                            aria-describedby={error ? `${fieldId}-error` : undefined}
+                                        />
+                                        <FieldError id={`${fieldId}-error`} errors={[error]} />
+                                    </Field>
+                                )}
+                            />
                         );
                     })}
                     <DialogFooter>

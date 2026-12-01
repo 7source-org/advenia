@@ -3,16 +3,9 @@ import { listAuditLogsQuery } from "@/features/audit/schemas";
 import { listChurchAuditLogs } from "@/features/audit/service";
 import { resolveChurchContext } from "@/features/churches/service";
 import { addFromMinistryCatalog, createMinistry, nameMinistryLeader } from "@/features/ministries/service";
-import { createChurchRow, instanceAdministrator, linkLogin, ministryRow, regularLogin } from "@/test/db/factories";
+import { administeredChurch, instanceAdministrator, linkLogin, ministryRow, regularLogin } from "@/test/db/factories";
 import { createPositionSchema, listPositionsQuery } from "./schemas";
 import { archivePosition, createPosition, getPosition, listPositions, updatePosition } from "./service";
-
-async function administeredChurch() {
-    const church = await createChurchRow();
-    const admin = await regularLogin();
-    await linkLogin(admin.login, church, { churchAdministrator: true });
-    return { church, context: await resolveChurchContext(admin.actor, { id: church.id }) };
-}
 
 const query = listPositionsQuery.parse({});
 const keyboard = { name: "Keyboard", defaultCoverage: 2 };
@@ -67,6 +60,18 @@ describe("Ministry Positions", () => {
                 .map(({ action }) => action)
                 .sort(),
         ).toEqual(["position.archive", "position.create", "position.update"]);
+    });
+
+    it("compares names with Unicode case folding and sorts choices by coverage", async () => {
+        const { context } = await administeredChurch();
+        const ministry = await createMinistry(context, { name: "Music", icon: "users", description: null });
+        await createPosition(context, ministry.id, { name: "ΟΣ", defaultCoverage: 2 });
+        await expect(createPosition(context, ministry.id, { name: "οσ", defaultCoverage: 3 })).rejects.toMatchObject({
+            code: "POSITION_NAME_TAKEN",
+        });
+        await createPosition(context, ministry.id, { name: "Keys", defaultCoverage: 4 });
+        const result = await listPositions(context, ministry.id, listPositionsQuery.parse({ sort: "defaultCoverage:desc" }));
+        expect(result.data.map(({ defaultCoverage }) => defaultCoverage)).toEqual([4, 2]);
     });
 
     it("allows a Ministry's own leaders and its Church administrators to manage Positions", async () => {

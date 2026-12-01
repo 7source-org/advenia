@@ -70,20 +70,28 @@ export function CreateServiceDialog({
                             ["endTime", "time"],
                         ] as const
                     ).map(([name, type]) => {
-                        const error = form.formState.errors[name];
                         const fieldId = `${id}-${name}`;
                         return (
-                            <Field key={name} data-invalid={!!error}>
-                                <FieldLabel htmlFor={fieldId}>{t(name)}</FieldLabel>
-                                <Input
-                                    id={fieldId}
-                                    type={type}
-                                    aria-invalid={!!error}
-                                    aria-describedby={error ? `${fieldId}-error` : undefined}
-                                    {...form.register(name)}
-                                />
-                                <FieldError id={`${fieldId}-error`} errors={[error]} />
-                            </Field>
+                            <Controller
+                                key={name}
+                                name={name}
+                                control={form.control}
+                                render={({ field, fieldState: { error } }) => (
+                                    <Field data-invalid={!!error}>
+                                        <FieldLabel htmlFor={fieldId}>{t(name)}</FieldLabel>
+                                        <Input
+                                            id={fieldId}
+                                            type={type}
+                                            {...field}
+                                            value={field.value}
+                                            onChange={(event) => field.onChange(event.target.value)}
+                                            aria-invalid={!!error}
+                                            aria-describedby={error ? `${fieldId}-error` : undefined}
+                                        />
+                                        <FieldError id={`${fieldId}-error`} errors={[error]} />
+                                    </Field>
+                                )}
+                            />
                         );
                     })}
                     <Controller

@@ -32,7 +32,7 @@ registry.registerPath({
     tags: ["Services"],
     summary: "Read a month of the Church's Services",
     description:
-        "Defaults to the current month in the Church's zone. Day counts cover the full month; the paginated list is ordered by local start date and hour.",
+        "Defaults to the current month in the Church's zone. Daily counts cover the full month and include pending start and end times. The paginated agenda is ordered by local start date and hour.",
     security: authenticated,
     request: { params, query: listServicesQuery },
     responses: { 200: json("Calendar and Service list", ServiceMonth), 400: error("Invalid query"), ...common },

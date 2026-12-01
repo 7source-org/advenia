@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { resolveChurchContext } from "@/features/churches/service";
 import { resolveServiceTimeSchema } from "@/features/services/schemas";
 import { resolveServiceTime } from "@/features/services/service";
+import { optionalJson } from "@/lib/api/body";
 import { etagOf, expectedVersion } from "@/lib/api/concurrency";
 import { apiHandler } from "@/lib/api/handler";
 
@@ -13,7 +14,7 @@ export const PATCH = apiHandler<Params>(
     async (request, { actor, params }) => {
         const context = await resolveChurchContext(actor, { id: params.id });
         const t = await getTranslations({ locale: "en", namespace: "Validation" });
-        const input = resolveServiceTimeSchema(t).parse(await request.json());
+        const input = resolveServiceTimeSchema(t).parse(await optionalJson(request));
         const service = await resolveServiceTime(context, params.serviceId, input, expectedVersion(request));
         return NextResponse.json(service, { headers: { ETag: etagOf(service.updatedAt) } });
     },

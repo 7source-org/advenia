@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { resolveChurchContext } from "@/features/churches/service";
 import { createServiceSchema, listServicesQuery } from "@/features/services/schemas";
 import { createService, listServices } from "@/features/services/service";
+import { optionalJson } from "@/lib/api/body";
 import { etagOf } from "@/lib/api/concurrency";
 import { apiHandler, searchParams } from "@/lib/api/handler";
 
@@ -18,6 +19,6 @@ export const GET = apiHandler<Params>({ route }, async (request, { actor, params
 export const POST = apiHandler<Params>({ route }, async (request, { actor, params }) => {
     const context = await resolveChurchContext(actor, { id: params.id });
     const t = await getTranslations({ locale: "en", namespace: "Validation" });
-    const service = await createService(context, createServiceSchema(t).parse(await request.json()));
+    const service = await createService(context, createServiceSchema(t).parse(await optionalJson(request)));
     return NextResponse.json(service, { status: 201, headers: { ETag: etagOf(service.updatedAt) } });
 });

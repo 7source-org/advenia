@@ -1,6 +1,6 @@
 import type { useTranslations } from "next-intl";
 import { z } from "zod";
-import { paginationQuery } from "@/lib/api/pagination";
+import { paginationQuery, sortQuery } from "@/lib/api/pagination";
 
 type Validation = ReturnType<typeof useTranslations<"Validation">>;
 
@@ -31,7 +31,9 @@ export const createPositionSchema = (t: Validation) =>
 
 export const updatePositionSchema = (t: Validation) => createPositionSchema(t).partial();
 
-export const listPositionsQuery = paginationQuery;
+export const POSITION_SORT_FIELDS = ["name", "defaultCoverage"] as const;
+export const listPositionsQuery = paginationQuery.extend({ sort: sortQuery(POSITION_SORT_FIELDS, "name:asc") });
+export type ListPositionsQuery = z.infer<typeof listPositionsQuery>;
 export type Position = z.infer<typeof positionSchema>;
 export type CreatePositionInput = z.infer<ReturnType<typeof createPositionSchema>>;
 export type UpdatePositionInput = z.infer<ReturnType<typeof updatePositionSchema>>;

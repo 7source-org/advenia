@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { ApiError } from "@/lib/api/errors";
 
 // Optimistic concurrency with ETag / If-Match, derived from `updatedAt`:
@@ -14,3 +15,8 @@ export function expectedVersion(request: Request): Date | undefined {
     if (!Number.isFinite(ms)) throw ApiError.badRequest("If-Match must be an ETag returned by this API", "INVALID_IF_MATCH");
     return new Date(ms);
 }
+
+/** Keep consecutive versions distinct, even when the writes fall in the same millisecond. */
+export const nextUpdatedAt = (previous: Date) => new Date(Math.max(Date.now(), previous.getTime() + 1));
+
+export const recordVersionSchema = z.iso.datetime().transform((value) => new Date(value));

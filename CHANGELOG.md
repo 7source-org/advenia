@@ -9,6 +9,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Church administrators can create one-off Services, including overnight Services. Ministry leaders can read the monthly
+  calendar and agenda, and Church administrators can resolve skipped or repeated local times. The Church-scoped Services
+  API exposes the same plan and identifies pending start and end times.
+- Church administrators and a Ministry's own leaders can manage its Positions and default coverage. The implicit
+  Position is available whenever the Ministry has no active explicit Position.
+
 - Ministries: every person linked to a Church sees its Ministries (name, description, icon and color); its Church
   administrators create, edit and delete them, in the app and through `/api/v1`, with audit entries and webhook events.
 - Persons: every login now has a Person, and a Church's Links belong to Persons (the ground for people without a login).

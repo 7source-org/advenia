@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { resolveChurchContext } from "@/features/churches/service";
 import { type Actor, auth, sessionActor } from "@/lib/auth";
 import type { Role } from "@/lib/auth/permissions";
 import { db } from "@/lib/db";
@@ -87,6 +88,14 @@ export async function createChurchRow(overrides: ChurchOverrides = {}) {
             ...overrides,
         },
     });
+}
+
+/** A Church with its own administrator and the context that administrator uses for service calls. */
+export async function administeredChurch(overrides: ChurchOverrides = {}) {
+    const church = await createChurchRow(overrides);
+    const admin = await regularLogin();
+    await linkLogin(admin.login, church, { churchAdministrator: true });
+    return { church, context: await resolveChurchContext(admin.actor, { id: church.id }) };
 }
 
 /** An inactive Link records when and why, as an administrator's deactivation leaves it. */

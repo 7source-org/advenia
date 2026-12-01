@@ -931,7 +931,6 @@
     "Positions": {
         "title": "Positions",
         "implicit": "General",
-        "coverage": "Default coverage: {count}",
         "new": "New Position",
         "edit": "Edit Position",
         "name": "Name",
@@ -945,9 +944,8 @@
         "archiveTitle": "Archive {name}?",
         "archiveDescription": "This Position will be removed from new plans and its name can be used again.",
         "archived": "Position archived",
-        "emptyPage": "No Positions on this page.",
-        "previousPage": "Previous page",
-        "nextPage": "Next page"
+        "actions": "Actions",
+        "emptyPage": "No Positions on this page."
     },
     "Services": {
         "title": "Services",
@@ -981,6 +979,8 @@
         "saveTime": "Save time",
         "timeResolved": "Service time resolved",
         "timeSaved": "Time saved",
+        "dayPendingStart": "{count, plural, one {# pending start time} other {# pending start times}}",
+        "dayPendingEnd": "{count, plural, one {# pending end time} other {# pending end times}}",
         "dayCount": "{count, plural, one {# Service} other {# Services}}"
     },
     "Ministries": {
