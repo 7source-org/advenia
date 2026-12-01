@@ -8,8 +8,8 @@ import { audit } from "@/lib/audit";
 import { authorize } from "@/lib/auth/authorize";
 import { db, notDeleted } from "@/lib/db";
 import { emitEvent } from "@/lib/webhooks";
-import { chosenLocalHour, localHour, requireServiceInterval, serviceDates } from "./local-time";
-import type { CreateServiceInput, ListServicesQuery, ResolveServiceTimeInput, Service, ServiceMonth } from "./schemas";
+import { chosenLocalHour, localHour, requireServiceInterval, serviceDates, serviceStart } from "./local-time";
+import type { CreateServiceInput, ListServicesQuery, ResolveServiceTimeInput, Service, ServiceMonth, UpdateServiceInput } from "./schemas";
 
 const serviceSelect = {
     id: true,
@@ -23,6 +23,7 @@ const serviceSelect = {
     endsAt: true,
     startOffsets: true,
     endOffsets: true,
+    cancelledAt: true,
     createdAt: true,
     updatedAt: true,
 } satisfies Prisma.ServiceSelect;
@@ -34,9 +35,12 @@ function pendingTime(instant: Date | null, offsets: string[]): Service["pendingT
     return { reason: offsets.length ? "repeated" : "skipped", offsets };
 }
 
-function toService({ startOffsets, endOffsets, ...row }: ServiceRow): Service {
+function toService(record: ServiceRow): Service {
+    const { startOffsets, endOffsets, cancelledAt, ...row } = record;
     return {
         ...row,
+        status: cancelledAt ? "cancelled" : "scheduled",
+        hasStarted: hasStarted(record),
         timeStatus: row.startsAt && row.endsAt ? "resolved" : "pending",
         pendingTimes: { start: pendingTime(row.startsAt, startOffsets), end: pendingTime(row.endsAt, endOffsets) },
     };
@@ -92,9 +96,7 @@ export async function resolveServiceTime(
     expectedUpdatedAt?: Date,
 ): Promise<Service> {
     authorize(context, "church:manage-services");
-    const { church, actor } = context;
-    const current = await findService(context, id);
-    if (expectedUpdatedAt && expectedUpdatedAt.getTime() !== current.updatedAt.getTime()) throw ApiError.preconditionFailed();
+    const current = await editableService(context, id, expectedUpdatedAt);
 
     const dates = serviceDates(current);
     const start = chosenLocalHour(
@@ -109,37 +111,121 @@ export async function resolveServiceTime(
     );
     requireServiceInterval(start, end, current.timeZone);
 
-    const resolved = await db.$transaction(async (tx) => {
+    const times = serviceTimes(start, end);
+    requireFutureStart({ ...current, ...times });
+    return saveServiceChange(context, current, "resolve-time", "service.time_resolved", times, {
+        start: Boolean(choices.start),
+        end: Boolean(choices.end),
+    });
+}
+
+function hasStarted(service: Parameters<typeof serviceStart>[0]): boolean {
+    return serviceStart(service).getTime() <= Date.now();
+}
+
+function requireFutureStart(service: Parameters<typeof serviceStart>[0]) {
+    if (hasStarted(service)) throw ApiError.conflict("The Service has already started", "SERVICE_STARTED");
+}
+
+async function editableService(context: ChurchContext, id: string, expectedUpdatedAt?: Date) {
+    const service = await findService(context, id);
+    if (expectedUpdatedAt && expectedUpdatedAt.getTime() !== service.updatedAt.getTime()) throw ApiError.preconditionFailed();
+    requireFutureStart(service);
+    return service;
+}
+
+function serviceTimes(start: ReturnType<typeof localHour>, end: ReturnType<typeof localHour>) {
+    return {
+        startTime: start.time,
+        endTime: end.time,
+        startsAt: start.instant,
+        endsAt: end.instant,
+        startOffsets: start.offsets,
+        endOffsets: end.offsets,
+    };
+}
+
+async function saveServiceChange(
+    context: ChurchContext,
+    current: ServiceRow,
+    action: "update" | "cancel" | "reopen" | "delete" | "resolve-time",
+    event: "service.updated" | "service.cancelled" | "service.reopened" | "service.deleted" | "service.time_resolved",
+    changes: Prisma.ServiceUpdateManyMutationInput,
+    metadata?: Prisma.InputJsonObject,
+): Promise<Service> {
+    const { church, actor } = context;
+    const saved = await db.$transaction(async (tx) => {
+        requireFutureStart(current);
         const [row] = await tx.service.updateManyAndReturn({
-            where: { ...serviceWhere(context, id), updatedAt: current.updatedAt },
-            data: {
-                startTime: start.time,
-                endTime: end.time,
-                startsAt: start.instant,
-                endsAt: end.instant,
-                startOffsets: start.offsets,
-                endOffsets: end.offsets,
-                updatedAt: nextUpdatedAt(current.updatedAt),
-            },
+            where: { ...serviceWhere(context, current.id), updatedAt: current.updatedAt },
+            data: { ...changes, updatedAt: nextUpdatedAt(current.updatedAt) },
             select: serviceSelect,
         });
         if (!row) throw ApiError.preconditionFailed();
         await audit(
-            {
-                action: "service.resolve-time",
-                entity: "service",
-                entityId: row.id,
-                userId: actor.userId,
-                churchId: church.id,
-                metadata: { start: Boolean(choices.start), end: Boolean(choices.end) },
-            },
+            { action: `service.${action}`, entity: "service", entityId: row.id, userId: actor.userId, churchId: church.id, metadata },
             tx,
         );
         return row;
     });
-    const service = toService(resolved);
-    await emitEvent({ churchId: church.id, type: "service.time_resolved", data: service });
+    const service = toService(saved);
+    await emitEvent({ churchId: church.id, type: event, data: service });
     return service;
+}
+
+export async function updateService(
+    context: ChurchContext,
+    id: string,
+    input: UpdateServiceInput,
+    expectedUpdatedAt?: Date,
+): Promise<Service> {
+    authorize(context, "church:manage-services");
+    const current = await editableService(context, id, expectedUpdatedAt);
+    const plan = { ...current, ...input };
+    const previousDates = serviceDates(current);
+    const dates = serviceDates(plan);
+    const startChanged = plan.localDate !== current.localDate || plan.startTime !== current.startTime;
+    const endChanged = !dates.end.equals(previousDates.end) || plan.endTime !== current.endTime;
+    const start = startChanged
+        ? localHour(dates.start, plan.startTime, plan.timeZone)
+        : { date: dates.start, time: current.startTime, instant: current.startsAt, offsets: current.startOffsets };
+    const end = endChanged
+        ? localHour(dates.end, plan.endTime, plan.timeZone)
+        : { date: dates.end, time: current.endTime, instant: current.endsAt, offsets: current.endOffsets };
+    requireServiceInterval(start, end, plan.timeZone);
+    const times = serviceTimes(start, end);
+    requireFutureStart({ ...plan, ...times });
+    return saveServiceChange(
+        context,
+        current,
+        "update",
+        "service.updated",
+        { ...input, ...times },
+        {
+            rescheduled: startChanged || endChanged,
+        },
+    );
+}
+
+export async function setServiceStatus(
+    context: ChurchContext,
+    id: string,
+    status: Service["status"],
+    expectedUpdatedAt?: Date,
+): Promise<Service> {
+    authorize(context, "church:manage-services");
+    const current = await editableService(context, id, expectedUpdatedAt);
+    const cancelled = status === "cancelled";
+    if (cancelled === Boolean(current.cancelledAt)) return toService(current);
+    return cancelled
+        ? saveServiceChange(context, current, "cancel", "service.cancelled", { cancelledAt: new Date() })
+        : saveServiceChange(context, current, "reopen", "service.reopened", { cancelledAt: null });
+}
+
+export async function deleteService(context: ChurchContext, id: string, expectedUpdatedAt?: Date): Promise<void> {
+    authorize(context, "church:manage-services");
+    const current = await editableService(context, id, expectedUpdatedAt);
+    await saveServiceChange(context, current, "delete", "service.deleted", { deletedAt: new Date() });
 }
 
 export async function listServices(context: ChurchContext, query: ListServicesQuery): Promise<ServiceMonth> {

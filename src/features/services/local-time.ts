@@ -78,3 +78,28 @@ export function requireServiceInterval(start: LocalHour, end: LocalHour, zone: s
         throw ApiError.badRequest("The Service must end after it starts", "INVALID_SERVICE_INTERVAL");
     }
 }
+
+/** Pending starts use the first possible occurrence, or the instant the clock skips the announced hour. */
+export function serviceStart({
+    localDate,
+    startTime,
+    timeZone,
+    startsAt,
+    startOffsets,
+}: {
+    localDate: string;
+    startTime: string;
+    timeZone: string;
+    startsAt: Date | null;
+    startOffsets: string[];
+}): Date {
+    if (startsAt) return startsAt;
+    if (startOffsets[0]) return new Date(Temporal.Instant.from(`${localDate}T${startTime}${startOffsets[0]}`).epochMilliseconds);
+    const civil = Temporal.PlainDateTime.from(`${localDate}T${startTime}`);
+    const earlier = civil.toZonedDateTime(timeZone, { disambiguation: "earlier" });
+    const later = civil.toZonedDateTime(timeZone, { disambiguation: "later" });
+    const transition = earlier.getTimeZoneTransition("next");
+    return new Date(
+        transition && transition.epochMilliseconds <= later.epochMilliseconds ? transition.epochMilliseconds : later.epochMilliseconds,
+    );
+}

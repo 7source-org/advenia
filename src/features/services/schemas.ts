@@ -17,6 +17,12 @@ export const createServiceSchema = (t: Validation) =>
         endsNextDay: z.boolean(),
     });
 
+export const updateServiceSchema = (t: Validation) =>
+    createServiceSchema(t)
+        .partial()
+        .refine((input) => Object.keys(input).length > 0, t("serviceEditRequired"));
+
+export type UpdateServiceInput = z.infer<ReturnType<typeof updateServiceSchema>>;
 export type CreateServiceInput = z.infer<ReturnType<typeof createServiceSchema>>;
 
 const offsetSchema = z.string().regex(/^[+-](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/);
@@ -46,6 +52,8 @@ export const serviceSchema = z.object({
     timeZone: z.string(),
     startsAt: z.date().nullable(),
     endsAt: z.date().nullable(),
+    status: z.enum(["scheduled", "cancelled"]),
+    hasStarted: z.boolean(),
     timeStatus: z.enum(["pending", "resolved"]),
     pendingTimes: z.object({ start: pendingTimeSchema.nullable(), end: pendingTimeSchema.nullable() }),
     createdAt: z.date(),

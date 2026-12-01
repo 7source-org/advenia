@@ -7,10 +7,12 @@ import { resolveChurchContext } from "@/features/churches/service";
 import {
     type CreateServiceInput,
     type ResolveServiceTimeInput,
+    type UpdateServiceInput,
     createServiceSchema,
     resolveServiceTimeSchema,
+    updateServiceSchema,
 } from "@/features/services/schemas";
-import { createService, resolveServiceTime } from "@/features/services/service";
+import { createService, deleteService, resolveServiceTime, setServiceStatus, updateService } from "@/features/services/service";
 import { recordVersionSchema } from "@/lib/api/concurrency";
 import { runAction } from "@/lib/action";
 import { requireActor } from "@/lib/auth";
@@ -31,5 +33,35 @@ export async function resolveServiceTimeAction(churchId: string, id: string, inp
         const service = await resolveServiceTime(context, z.uuid().parse(id), choices, recordVersionSchema.parse(version));
         revalidatePath(`/${context.church.slug}/services`);
         return service.timeStatus;
+    });
+}
+
+export async function updateServiceAction(churchId: string, id: string, input: UpdateServiceInput, version: string) {
+    return runAction(async () => {
+        const context = await resolveChurchContext(await requireActor(), { id: z.uuid().parse(churchId) });
+        const changes = updateServiceSchema(await getTranslations("Validation")).parse(input);
+        const service = await updateService(context, z.uuid().parse(id), changes, recordVersionSchema.parse(version));
+        revalidatePath(`/${context.church.slug}/services`);
+        return service.localDate;
+    });
+}
+
+export async function changeServiceLifecycleAction(churchId: string, id: string, action: "cancel" | "reopen" | "delete", version: string) {
+    return runAction(async () => {
+        const context = await resolveChurchContext(await requireActor(), { id: z.uuid().parse(churchId) });
+        const serviceId = z.uuid().parse(id);
+        const expected = recordVersionSchema.parse(version);
+        switch (z.enum(["cancel", "reopen", "delete"]).parse(action)) {
+            case "cancel":
+                await setServiceStatus(context, serviceId, "cancelled", expected);
+                break;
+            case "reopen":
+                await setServiceStatus(context, serviceId, "scheduled", expected);
+                break;
+            case "delete":
+                await deleteService(context, serviceId, expected);
+                break;
+        }
+        revalidatePath(`/${context.church.slug}/services`);
     });
 }

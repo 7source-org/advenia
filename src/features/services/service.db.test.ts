@@ -1,11 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { listAuditLogsQuery } from "@/features/audit/schemas";
 import { listChurchAuditLogs } from "@/features/audit/service";
 import { resolveChurchContext } from "@/features/churches/service";
 import { createMinistry, nameMinistryLeader } from "@/features/ministries/service";
 import { apiKeyActorFor, administeredChurch, instanceAdministrator, linkLogin, regularLogin } from "@/test/db/factories";
 import { listServicesQuery } from "./schemas";
-import { createService, listServices, resolveServiceTime } from "./service";
+import { createService, deleteService, getService, listServices, resolveServiceTime, setServiceStatus, updateService } from "./service";
 
 const overnight = { name: "Watch night", localDate: "2027-12-31", startTime: "23:00", endTime: "01:00", endsNextDay: true };
 const month = (value: string) => listServicesQuery.parse({ month: value });
@@ -173,6 +173,85 @@ describe("Resolving unusual Service times", () => {
         expect(spring).toMatchObject({
             startsAt: new Date("2027-03-14T06:15Z"),
             endsAt: new Date("2027-03-14T07:15Z"),
+            timeStatus: "resolved",
+        });
+    });
+});
+
+describe("Service lifecycle", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("replans future hours, rejects stale or cross-Church writes, and keeps a cancelled Service until deletion", async () => {
+        vi.setSystemTime(new Date("2027-12-01T12:00Z"));
+        const { context } = await administeredChurch();
+        const other = await administeredChurch();
+        const created = await createService(context, overnight);
+        await expect(updateService(other.context, created.id, { name: "Other" })).rejects.toMatchObject({ status: 404 });
+
+        const moved = await updateService(
+            context,
+            created.id,
+            {
+                name: "Evening worship",
+                localDate: "2028-01-01",
+                startTime: "19:00",
+                endTime: "20:00",
+                endsNextDay: false,
+            },
+            created.updatedAt,
+        );
+        expect(moved).toMatchObject({
+            name: "Evening worship",
+            localDate: "2028-01-01",
+            startsAt: new Date("2028-01-01T22:00Z"),
+            endsAt: new Date("2028-01-01T23:00Z"),
+        });
+        await expect(updateService(context, moved.id, { name: "Stale" }, created.updatedAt)).rejects.toMatchObject({ status: 412 });
+        await expect(updateService(context, moved.id, { localDate: "2027-11-30" })).rejects.toMatchObject({ code: "SERVICE_STARTED" });
+        const cancelled = await setServiceStatus(context, moved.id, "cancelled", moved.updatedAt);
+        expect((await listServices(context, month("2028-01"))).data).toEqual([cancelled]);
+        expect(cancelled.status).toBe("cancelled");
+        await expect(deleteService(context, moved.id, moved.updatedAt)).rejects.toMatchObject({ status: 412 });
+        const reopened = await setServiceStatus(context, moved.id, "scheduled", cancelled.updatedAt);
+        expect(reopened).toMatchObject({ id: moved.id, status: "scheduled" });
+        await deleteService(context, moved.id, reopened.updatedAt);
+        expect((await listServices(context, month("2028-01"))).data).toEqual([]);
+        await expect(getService(context, moved.id)).rejects.toMatchObject({ status: 404 });
+        const { data } = await listChurchAuditLogs(context, listAuditLogsQuery.parse({}));
+        expect(data.filter(({ entityId }) => entityId === moved.id).map(({ action }) => action)).toEqual(
+            expect.arrayContaining(["service.update", "service.cancel", "service.reopen", "service.delete"]),
+        );
+    });
+
+    it("makes every lifecycle operation read-only at the start instant", async () => {
+        vi.setSystemTime(new Date("2028-01-01T01:59:59Z"));
+        const { context } = await administeredChurch();
+        const created = await createService(context, overnight);
+        const cancelled = await setServiceStatus(context, created.id, "cancelled");
+        vi.setSystemTime(new Date("2028-01-01T02:00Z"));
+        expect(await getService(context, created.id)).toMatchObject({ status: "cancelled", hasStarted: true });
+        await expect(updateService(context, created.id, { name: "History" })).rejects.toMatchObject({ code: "SERVICE_STARTED" });
+        await expect(setServiceStatus(context, created.id, "scheduled")).rejects.toMatchObject({ code: "SERVICE_STARTED" });
+        await expect(setServiceStatus(context, created.id, "cancelled")).rejects.toMatchObject({ code: "SERVICE_STARTED" });
+        await expect(deleteService(context, cancelled.id)).rejects.toMatchObject({ code: "SERVICE_STARTED" });
+        await expect(resolveServiceTime(context, cancelled.id, { end: { kind: "time", time: "01:30" } })).rejects.toMatchObject({
+            code: "SERVICE_STARTED",
+        });
+    });
+
+    it("preserves an explicit repeated offset when editing only the name or the end", async () => {
+        vi.setSystemTime(new Date("2027-10-01T12:00Z"));
+        const { context } = await administeredChurch({ timeZone: "America/New_York" });
+        const created = await createService(context, {
+            ...overnight,
+            localDate: "2027-11-07",
+            startTime: "01:15",
+            endTime: "02:30",
+            endsNextDay: false,
+        });
+        const resolved = await resolveServiceTime(context, created.id, { start: { kind: "offset", offset: "-05:00" } });
+        expect(await updateService(context, created.id, { name: "Worship", endTime: "03:00" })).toMatchObject({
+            startsAt: resolved.startsAt,
             timeStatus: "resolved",
         });
     });

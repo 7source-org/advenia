@@ -95,3 +95,66 @@ test("the versioned API creates and lists Services with a Church-scoped API key"
         await Promise.all([api.dispose(), signedOut.dispose(), administrator.context.close(), other.administrator.context.close()]);
     }
 });
+
+test("future Services can be edited, cancelled, reopened and removed while history stays read-only", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const api = administrator.context.request;
+    const base = `/api/v1/churches/${church.id}/services`;
+    const page = await administrator.context.newPage();
+    try {
+        const created = await api.post(base, { data: input });
+        const service = await created.json();
+        const endpoint = `${base}/${service.id}`;
+        await page.goto(`/${church.slug}/services?month=2027-12`);
+        const row = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: input.name }) });
+        await row.getByRole("button", { name: "Edit", exact: true }).click();
+        const dialog = page.getByRole("dialog", { name: "Edit Watch night" });
+        await dialog.getByLabel("Name").fill("Year-end worship");
+        await dialog.getByRole("button", { name: "Save changes" }).click();
+        const edited = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Year-end worship" }) });
+        await expect(edited).toBeVisible();
+        expect((await api.patch(endpoint, { data: { name: "Stale" }, headers: { "If-Match": created.headers().etag } })).status()).toBe(
+            412,
+        );
+        const changed = await api.patch(endpoint, { data: { endTime: "02:30" } });
+        expect(changed.status()).toBe(200);
+        expect(await changed.json()).toMatchObject({ name: "Year-end worship", endTime: "02:30", endsNextDay: true });
+        await page.reload();
+
+        await edited.getByRole("button", { name: "Cancel Service" }).click();
+        await page.getByRole("alertdialog").getByRole("button", { name: "Cancel Service" }).click();
+        await expect(edited.getByText("Cancelled", { exact: true })).toBeVisible();
+        expect(await (await api.get(endpoint)).json()).toMatchObject({ status: "cancelled" });
+        expect((await api.post(`${endpoint}/reopen`)).status()).toBe(200);
+        expect((await api.post(`${endpoint}/cancel`)).status()).toBe(200);
+        await page.reload();
+        await edited.getByRole("button", { name: "Reopen Service" }).click();
+        await page.getByRole("alertdialog").getByRole("button", { name: "Reopen Service" }).click();
+        await expect(edited.getByRole("button", { name: "Cancel Service" })).toBeVisible();
+        await edited.getByRole("button", { name: "Delete Service" }).click();
+        await page.getByRole("alertdialog").getByRole("button", { name: "Delete Service" }).click();
+        await expect(page.getByText("Service deleted", { exact: true })).toBeVisible();
+        await expect(edited).toHaveCount(0);
+        expect((await api.get(endpoint)).status()).toBe(404);
+        const another = await (await api.post(base, { data: input })).json();
+        expect((await api.delete(`${base}/${another.id}`)).status()).toBe(204);
+
+        const history = await (await api.post(base, { data: { ...input, localDate: "2020-01-01" } })).json();
+        const historyPath = `${base}/${history.id}`;
+        await page.goto(`/${church.slug}/services?month=2020-01`);
+        const past = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: input.name }) });
+        await expect(past).toBeVisible();
+        await expect(past.getByRole("button")).toHaveCount(0);
+        expect((await api.patch(historyPath, { data: { name: "History" } })).status()).toBe(409);
+        expect((await api.post(`${historyPath}/cancel`)).status()).toBe(409);
+        expect((await api.post(`${historyPath}/reopen`)).status()).toBe(409);
+        expect((await api.delete(historyPath)).status()).toBe(409);
+    } finally {
+        await request.delete(`/api/v1/churches/${church.id}`, { data: { name: church.name } });
+        await administrator.context.close();
+    }
+});

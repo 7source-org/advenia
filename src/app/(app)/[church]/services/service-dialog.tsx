@@ -13,18 +13,20 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { type CreateServiceInput, createServiceSchema } from "@/features/services/schemas";
-import { createServiceAction } from "./actions";
+import { createServiceAction, updateServiceAction } from "./actions";
 
-export function CreateServiceDialog({
+export function ServiceDialog({
     churchId,
     href,
     month,
     timeZone,
+    service,
 }: {
     churchId: string;
     href: string;
     month: string;
     timeZone: string;
+    service?: CreateServiceInput & { id: string; version: string };
 }) {
     const t = useTranslations("Services");
     const validation = useTranslations("Validation");
@@ -37,9 +39,11 @@ export function CreateServiceDialog({
     });
 
     async function submit(values: CreateServiceInput) {
-        const result = await createServiceAction(churchId, values);
+        const result = service
+            ? await updateServiceAction(churchId, service.id, values, service.version)
+            : await createServiceAction(churchId, values);
         if (!result.ok) return void toast.error(result.error);
-        toast.success(t("created"));
+        toast.success(t(service ? "updated" : "created"));
         setOpen(false);
         const createdMonth = result.data.slice(0, 7);
         if (createdMonth !== month) router.push(`${href}?month=${createdMonth}`);
@@ -50,16 +54,25 @@ export function CreateServiceDialog({
             open={open}
             onOpenChange={(next) => {
                 setOpen(next);
-                if (next) form.reset();
+                if (next)
+                    form.reset(
+                        service && {
+                            name: service.name,
+                            localDate: service.localDate,
+                            startTime: service.startTime,
+                            endTime: service.endTime,
+                            endsNextDay: service.endsNextDay,
+                        },
+                    );
             }}>
-            <DialogTrigger render={<Button />}>
-                <PlusIcon />
-                {t("new")}
+            <DialogTrigger render={<Button variant={service ? "outline" : "default"} />}>
+                {!service && <PlusIcon />}
+                {t(service ? "edit" : "new")}
             </DialogTrigger>
             <DialogContent>
                 <form onSubmit={form.handleSubmit(submit)} noValidate className="grid gap-4">
                     <DialogHeader>
-                        <DialogTitle>{t("new")}</DialogTitle>
+                        <DialogTitle>{service ? t("editTitle", { name: service.name }) : t("new")}</DialogTitle>
                         <DialogDescription>{t("createDescription", { timeZone })}</DialogDescription>
                     </DialogHeader>
                     {(
@@ -113,7 +126,7 @@ export function CreateServiceDialog({
                     />
                     <DialogFooter>
                         <Button type="submit" disabled={form.formState.isSubmitting}>
-                            {t("create")}
+                            {t(service ? "save" : "create")}
                         </Button>
                     </DialogFooter>
                 </form>

@@ -9,8 +9,9 @@ import { listServicesQuery } from "@/features/services/schemas";
 import { listServices } from "@/features/services/service";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../current-church";
-import { CreateServiceDialog } from "./create-service-dialog";
 import { ResolveTimeDialog } from "./resolve-time-dialog";
+import { ServiceDialog } from "./service-dialog";
+import { ServiceLifecycleButtons } from "./service-lifecycle-buttons";
 
 export async function generateMetadata() {
     const t = await getTranslations("Services");
@@ -48,9 +49,7 @@ export default async function ServicesPage({ params, searchParams }: Props) {
         <>
             <div className="flex flex-wrap items-start justify-between gap-4">
                 <h1 className="type-title">{t("title")}</h1>
-                {canManage && (
-                    <CreateServiceDialog churchId={context.church.id} href={href} month={month} timeZone={context.church.timeZone} />
-                )}
+                {canManage && <ServiceDialog churchId={context.church.id} href={href} month={month} timeZone={context.church.timeZone} />}
             </div>
             <section aria-labelledby="service-month" className="space-y-4">
                 <div className="flex items-center justify-between gap-2">
@@ -154,11 +153,14 @@ export default async function ServicesPage({ params, searchParams }: Props) {
                                 format.dateTime(new Date(`2000-01-01T${time}:00Z`), { timeStyle: "short", timeZone: "UTC" });
                             const { start, end } = service.pendingTimes;
                             const pending = service.timeStatus === "pending";
+                            const cancelled = service.status === "cancelled";
+                            const version = service.updatedAt.toISOString();
                             return (
                                 <li key={service.id} className="flex flex-wrap items-start justify-between gap-3 p-4">
                                     <div className="min-w-0 space-y-1">
                                         <div className="flex flex-wrap items-center gap-2">
                                             <h3 className="break-words font-semibold">{service.name}</h3>
+                                            {cancelled && <Badge variant="outline">{t("cancelled")}</Badge>}
                                             {pending && <Badge variant="secondary">{t("timePending")}</Badge>}
                                         </div>
                                         <p className="text-sm text-muted-foreground">
@@ -180,17 +182,43 @@ export default async function ServicesPage({ params, searchParams }: Props) {
                                             </p>
                                         )}
                                     </div>
-                                    {pending && canManage && (
-                                        <ResolveTimeDialog
-                                            churchId={context.church.id}
-                                            service={{
-                                                id: service.id,
-                                                name: service.name,
-                                                timeZone: service.timeZone,
-                                                pendingTimes: service.pendingTimes,
-                                                version: service.updatedAt.toISOString(),
-                                            }}
-                                        />
+                                    {canManage && !service.hasStarted && (
+                                        <div className="flex flex-wrap gap-2">
+                                            {pending && (
+                                                <ResolveTimeDialog
+                                                    churchId={context.church.id}
+                                                    service={{
+                                                        id: service.id,
+                                                        name: service.name,
+                                                        timeZone: service.timeZone,
+                                                        pendingTimes: service.pendingTimes,
+                                                        version,
+                                                    }}
+                                                />
+                                            )}
+                                            <ServiceDialog
+                                                churchId={context.church.id}
+                                                href={href}
+                                                month={month}
+                                                timeZone={service.timeZone}
+                                                service={{
+                                                    id: service.id,
+                                                    name: service.name,
+                                                    localDate: service.localDate,
+                                                    startTime: service.startTime,
+                                                    endTime: service.endTime,
+                                                    endsNextDay: service.endsNextDay,
+                                                    version,
+                                                }}
+                                            />
+                                            <ServiceLifecycleButtons
+                                                churchId={context.church.id}
+                                                id={service.id}
+                                                name={service.name}
+                                                cancelled={cancelled}
+                                                version={version}
+                                            />
+                                        </div>
                                     )}
                                 </li>
                             );

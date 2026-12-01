@@ -5,12 +5,14 @@ import {
     resolveServiceTimeSchema,
     serviceMonthSchema,
     serviceSchema,
+    updateServiceSchema,
 } from "@/features/services/schemas";
 import { ErrorResponseSchema, authenticated, registry } from "@/lib/openapi";
 
 export const Service = serviceSchema.meta({ id: "Service" });
 const noTranslation = ((key: string) => key) as never;
 const CreateService = createServiceSchema(noTranslation).meta({ id: "CreateService" });
+const UpdateService = updateServiceSchema(noTranslation).meta({ id: "UpdateService" });
 const ResolveServiceTime = resolveServiceTimeSchema(noTranslation).meta({ id: "ResolveServiceTime" });
 const ServiceMonth = serviceMonthSchema.extend({ data: z.array(Service) }).meta({ id: "ServiceMonth" });
 
@@ -57,7 +59,7 @@ registry.registerPath({
 
 const servicePath = `${path}/{serviceId}`;
 const serviceParams = params.extend({ serviceId: z.string().meta({ description: "The dated Service's id" }) });
-const withVersion = { ETag: { description: "Send back in If-Match to resolve time safely", schema: { type: "string" as const } } };
+const withVersion = { ETag: { description: "Send back in If-Match to update the Service safely", schema: { type: "string" as const } } };
 
 registry.registerPath({
     method: "get",
@@ -88,7 +90,54 @@ registry.registerPath({
         200: { ...json("Service with the selected endpoints resolved", Service), headers: withVersion },
         400: error("Invalid If-Match, time choice or Service interval"),
         ...common,
-        409: error("An endpoint is already resolved, or the Idempotency-Key is already in use"),
+        409: error("The Service started, an endpoint is already resolved, or the Idempotency-Key is already in use"),
         412: error("The Service changed since the ETag sent in If-Match"),
     },
 });
+
+const versionHeader = z.object({ "If-Match": z.string().optional() });
+const lifecycleErrors = {
+    ...common,
+    409: error("The Service has already started, or the Idempotency-Key is already in use"),
+    412: error("The Service changed since the ETag sent in If-Match"),
+};
+
+registry.registerPath({
+    method: "patch",
+    path: servicePath,
+    tags: ["Services"],
+    summary: "Edit a future Service",
+    security: authenticated,
+    request: { params: serviceParams, headers: versionHeader, body: { content: { "application/json": { schema: UpdateService } } } },
+    responses: {
+        200: { ...json("Updated Service", Service), headers: withVersion },
+        400: error("Invalid Service plan or If-Match"),
+        ...lifecycleErrors,
+    },
+});
+
+registry.registerPath({
+    method: "delete",
+    path: servicePath,
+    tags: ["Services"],
+    summary: "Delete a future Service",
+    security: authenticated,
+    request: { params: serviceParams, headers: versionHeader },
+    responses: { 204: { description: "Service deleted" }, 400: error("Invalid If-Match"), ...lifecycleErrors },
+});
+
+for (const action of ["cancel", "reopen"] as const) {
+    registry.registerPath({
+        method: "post",
+        path: `${servicePath}/${action}`,
+        tags: ["Services"],
+        summary: action === "cancel" ? "Cancel a future Service" : "Reopen a cancelled future Service",
+        security: authenticated,
+        request: { params: serviceParams, headers: versionHeader },
+        responses: {
+            200: { ...json("Service with updated status", Service), headers: withVersion },
+            400: error("Invalid If-Match"),
+            ...lifecycleErrors,
+        },
+    });
+}
