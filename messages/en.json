@@ -24,6 +24,10 @@
         "countryRequired": "Choose the country",
         "timeZoneRequired": "Choose the time zone",
         "languageRequired": "Choose the language",
+        "serviceNameRequired": "Enter the Service’s name",
+        "serviceNameTooLong": "Use 120 characters or fewer",
+        "serviceDateInvalid": "Enter a valid date",
+        "serviceTimeInvalid": "Enter a valid time",
         "ministryNameRequired": "Enter the Ministry's name",
         "ministryIconInvalid": "Choose one of the icons",
         "ministryColorInvalid": "Choose one of the colors",
@@ -84,6 +88,8 @@
             "LAST_CHURCH_ADMINISTRATOR": "The Church needs at least one active administrator: name another one first",
             "CHURCH_NAME_MISMATCH": "The name typed isn't the Church's: type it exactly to delete",
             "CONFIRMATION_MISMATCH": "What you typed doesn't match: type it exactly as shown to confirm",
+            "INVALID_SERVICE_INTERVAL": "The Service must end after it starts.",
+            "SERVICE_TIME_NOT_UNIQUE": "This local time is skipped or repeated in the Church’s time zone.",
             "MINISTRY_NAME_TAKEN": "Another Ministry of this Church already has this name, choose another",
             "MINISTRY_NOT_FOUND": "Ministry not found",
             "MINISTRY_CATALOG_ENTRY_UNAVAILABLE": "This default Ministry is already in the Church: someone added it meanwhile",
@@ -182,6 +188,7 @@
         "church": "Church",
         "instance": "Instance",
         "personal": "Your account",
+        "churchServices": "Services",
         "churchMinistries": "Ministries",
         "churchPeople": "People",
         "churchPrivacyNotice": "Privacy notice"
@@ -580,6 +587,9 @@
                 "reactivated": "a person was reactivated in the Church",
                 "removed": "a person was removed from the Church, with everything the Church kept about them: erase what you hold about them (only personId and churchId are sent)"
             },
+            "service": {
+                "created": "a Service was created"
+            },
             "ministry": {
                 "created": "a Ministry was created",
                 "updated": "a Ministry's name, description, icon or color changed",
@@ -902,6 +912,28 @@
         "readOnly": "You're viewing {name} as the Instance administrator: you can see it, but not run it.",
         "nameMyself": "Name myself administrator",
         "named": "You're now one of this Church's administrators"
+    },
+    "Services": {
+        "title": "Services",
+        "new": "New Service",
+        "createDescription": "The local hours use {timeZone}.",
+        "name": "Name",
+        "localDate": "Date",
+        "startTime": "Start time",
+        "endTime": "End time",
+        "endsNextDay": "Ends the next day",
+        "create": "Create Service",
+        "created": "Service created",
+        "previousMonth": "Previous month",
+        "nextMonth": "Next month",
+        "list": "Services this month",
+        "empty": "No Services this month.",
+        "emptyPage": "No Services on this page.",
+        "previousPage": "Previous page",
+        "nextPage": "Next page",
+        "hours": "{start} – {end}",
+        "overnightHours": "{start} – {end} (next day)",
+        "dayCount": "{count, plural, one {# Service} other {# Services}}"
     },
     "Ministries": {
         "metaTitle": "Ministries",

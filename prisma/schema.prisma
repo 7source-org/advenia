@@ -102,6 +102,7 @@ model Church {
   auditLogs       AuditLog[]
   webhooks        WebhookEndpoint[]
   ministries      Ministry[]
+  services        Service[]
   invitations     Invitation[]
   privacyNoticeDraft    PrivacyNoticeDraft?
   privacyNoticeVersions PrivacyNoticeVersion[]
@@ -323,6 +324,27 @@ model Ministry {
   @@unique([churchId, nameKey], where: raw("\"deletedAt\" IS NULL"))
   @@index([churchId])
   @@map("ministry")
+}
+
+/// A dated Church gathering. Its local hours are authoritative and each instant is resolved in its saved IANA zone.
+model Service {
+  id          String   @id @default(uuid(7))
+  churchId    String
+  church      Church   @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  name        String
+  localDate   String
+  startTime   String
+  endTime     String
+  endsNextDay Boolean
+  timeZone    String
+  startsAt    DateTime
+  endsAt      DateTime
+  deletedAt   DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([churchId, localDate, startTime, id], where: raw("\"deletedAt\" IS NULL"))
+  @@map("service")
 }
 
 /// A Ministry leader mark (GLOSSARY.md): this Link leads this Ministry. Ended logically (deleted-at) when removed, when

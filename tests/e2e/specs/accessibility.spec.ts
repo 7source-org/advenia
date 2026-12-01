@@ -83,6 +83,7 @@ for (const colorScheme of ["light", "dark"] as const) {
                 `/${church.slug}/settings`,
                 `/${church.slug}/webhooks`,
                 `/${church.slug}/webhooks/${endpoint.id}`,
+                `/${church.slug}/services`,
                 `/${church.slug}/ministries`,
                 `/${church.slug}/ministries/${ministry.id}`,
                 `/${church.slug}/people`,
@@ -103,6 +104,10 @@ for (const colorScheme of ["light", "dark"] as const) {
                 else await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
                 expect(summarize((await scan(page)).violations), path).toEqual([]);
             }
+            await page.goto(`/${church.slug}/services`);
+            await page.getByRole("button", { name: "New Service" }).click();
+            await expect(page.getByRole("dialog", { name: "New Service" })).toBeVisible();
+            expect(summarize((await scan(page)).violations), "new Service").toEqual([]);
             // Published: the notice with its versions, and the public page anyone reads
             await context.request.patch(`/api/v1/churches/${church.id}`, {
                 data: { dataProtectionContact: { name: "Church secretary", email: "secretary@example.com", phone: "+254712345678" } },

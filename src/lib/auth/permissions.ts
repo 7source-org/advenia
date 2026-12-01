@@ -47,6 +47,10 @@ const churchPermissions = {
     "church:audit": ["churchAdministrator", "instanceAdministrator"],
     /** Open the Church's settings: its administrators keep them; the Instance administrator reads them and changes the slug */
     "church:settings": ["churchAdministrator", "instanceAdministrator"],
+    /** Read a Church's calendar and dated Services */
+    "church:services": ["churchAdministrator", "ministryLeader", "instanceAdministrator"],
+    /** Plan the Church's Services */
+    "church:manage-services": ["churchAdministrator"],
     /** See the Church's Ministries */
     "church:ministries": ["churchAdministrator", "linked", "instanceAdministrator"],
     /** Create, edit and delete the Church's Ministries (the Instance administrator only once named its administrator) */

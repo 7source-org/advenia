@@ -24,6 +24,10 @@
         "countryRequired": "Escolha o país",
         "timeZoneRequired": "Escolha o fuso horário",
         "languageRequired": "Escolha o idioma",
+        "serviceNameRequired": "Informe o nome do culto",
+        "serviceNameTooLong": "Use até 120 caracteres",
+        "serviceDateInvalid": "Informe uma data válida",
+        "serviceTimeInvalid": "Informe um horário válido",
         "ministryNameRequired": "Informe o nome do ministério",
         "ministryIconInvalid": "Escolha um dos ícones",
         "ministryColorInvalid": "Escolha uma das cores",
@@ -84,6 +88,8 @@
             "LAST_CHURCH_ADMINISTRATOR": "A igreja precisa de pelo menos um administrador ativo: nomeie outro antes",
             "CHURCH_NAME_MISMATCH": "O nome digitado não é o da igreja: digite-o exatamente para excluir",
             "CONFIRMATION_MISMATCH": "O que você digitou não confere: digite exatamente como aparece para confirmar",
+            "INVALID_SERVICE_INTERVAL": "O culto deve terminar após o início.",
+            "SERVICE_TIME_NOT_UNIQUE": "Este horário local é pulado ou se repete no fuso da igreja.",
             "MINISTRY_NAME_TAKEN": "Outro ministério desta igreja já tem este nome, escolha outro",
             "MINISTRY_NOT_FOUND": "Ministério não encontrado",
             "MINISTRY_CATALOG_ENTRY_UNAVAILABLE": "Este ministério padrão já está na igreja: alguém o adicionou enquanto isso",
@@ -182,6 +188,7 @@
         "church": "Igreja",
         "instance": "Instalação",
         "personal": "Sua conta",
+        "churchServices": "Cultos",
         "churchMinistries": "Ministérios",
         "churchPeople": "Pessoas",
         "churchPrivacyNotice": "Aviso de privacidade"
@@ -580,6 +587,9 @@
                 "reactivated": "uma pessoa foi reativada na Igreja",
                 "removed": "uma pessoa foi removida da Igreja, com tudo o que a Igreja guardava sobre ela: apague o que você guarda sobre ela (só personId e churchId são enviados)"
             },
+            "service": {
+                "created": "um culto foi criado"
+            },
             "ministry": {
                 "created": "um ministério foi criado",
                 "updated": "um ministério teve o nome, a descrição, o ícone ou a cor alterados",
@@ -902,6 +912,28 @@
         "readOnly": "Você está vendo {name} como administrador da instalação: pode ver, mas não administrar.",
         "nameMyself": "Me nomear administrador",
         "named": "Agora você é um dos administradores desta igreja"
+    },
+    "Services": {
+        "title": "Cultos",
+        "new": "Novo culto",
+        "createDescription": "Os horários locais usam o fuso {timeZone}.",
+        "name": "Nome",
+        "localDate": "Data",
+        "startTime": "Horário de início",
+        "endTime": "Horário de término",
+        "endsNextDay": "Termina no dia seguinte",
+        "create": "Criar culto",
+        "created": "Culto criado",
+        "previousMonth": "Mês anterior",
+        "nextMonth": "Próximo mês",
+        "list": "Cultos do mês",
+        "empty": "Nenhum culto neste mês.",
+        "emptyPage": "Nenhum culto nesta página.",
+        "previousPage": "Página anterior",
+        "nextPage": "Próxima página",
+        "hours": "{start} – {end}",
+        "overnightHours": "{start} – {end} (dia seguinte)",
+        "dayCount": "{count, plural, one {# culto} other {# cultos}}"
     },
     "Ministries": {
         "metaTitle": "Ministérios",

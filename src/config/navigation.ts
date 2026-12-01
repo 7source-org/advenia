@@ -1,4 +1,5 @@
 import {
+    CalendarDaysIcon,
     ChurchIcon,
     HeartHandshakeIcon,
     HouseIcon,
@@ -42,6 +43,7 @@ export type ChurchNavItem = {
 export const churchNavigation: ChurchNavItem[] = [
     { titleKey: "home", path: "", icon: HouseIcon, permission: "church:view" },
     { titleKey: "churchPeople", path: "/people", icon: UsersRoundIcon, permission: "church:people" },
+    { titleKey: "churchServices", path: "/services", icon: CalendarDaysIcon, permission: "church:services" },
     { titleKey: "churchMinistries", path: "/ministries", icon: HeartHandshakeIcon, permission: "church:ministries" },
     { titleKey: "churchPrivacyNotice", path: "/privacy-notice", icon: ShieldCheckIcon, permission: "church:view" },
     { titleKey: "churchSettings", path: "/settings", icon: SettingsIcon, permission: "church:settings" },
