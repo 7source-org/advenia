@@ -188,6 +188,16 @@ export const resumeServiceSeriesSchema = (t: Validation) =>
 
 export type ResumeServiceSeriesInput = z.infer<ReturnType<typeof resumeServiceSeriesSchema>>;
 
+const serviceSeriesPatternSchema = z.object({
+    effectiveDate: localDateSchema,
+    name: z.string(),
+    weekday: weekdaySchema,
+    startTime: localTimeSchema,
+    endTime: localTimeSchema,
+    endsNextDay: z.boolean(),
+    ministries: z.array(serviceSeriesPlanMinistrySchema),
+});
+
 export const serviceSeriesSchema = z.object({
     id: z.string(),
     name: z.string(),
@@ -201,6 +211,7 @@ export const serviceSeriesSchema = z.object({
     resumesOn: localDateSchema.nullable(),
     planStatus: z.enum(["ready", "needsReview"]),
     ministries: z.array(serviceSeriesPlanMinistrySchema),
+    patterns: z.array(serviceSeriesPatternSchema),
     createdAt: z.date(),
     updatedAt: z.date(),
 });

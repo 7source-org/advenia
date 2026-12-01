@@ -95,12 +95,8 @@ export async function ServiceSeriesSection({
                                             series={{
                                                 id: pattern.id,
                                                 name: pattern.name,
-                                                weekday: pattern.weekday,
-                                                startTime: pattern.startTime,
-                                                endTime: pattern.endTime,
-                                                endsNextDay: pattern.endsNextDay,
                                                 effectiveStartDate: pattern.effectiveStartDate,
-                                                ministries: pattern.ministries,
+                                                patterns: pattern.patterns,
                                                 version,
                                             }}
                                         />

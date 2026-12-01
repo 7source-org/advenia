@@ -527,6 +527,43 @@ test("administrators plan Ministries, Positions and coverage targets on a series
             }),
         ]);
 
+        await jan1.getByRole("button", { name: "Edit", exact: true }).click();
+        await editDialog.getByRole("button", { name: "Reset", exact: true }).click();
+        await expect(editDialog.getByLabel("Coverage target for Projection")).toHaveValue("3");
+        await editDialog.getByRole("button", { name: "Save changes" }).click();
+        await expect(editDialog).toBeHidden();
+        await expect(jan1).toContainText("Projection (3)");
+
+        const updated = await api.patch(`${base}/services/${jan1Api.id}`, {
+            data: { ministries: [{ ministryId: sound.id, positions: [{ positionId: projection.id, coverageOverride: 7 }] }] },
+        });
+        expect(updated.status()).toBe(200);
+        expect((await updated.json()).ministries[0].positions[0]).toMatchObject({ coverage: 7, coverageSource: "service" });
+
+        const seriesList = await (await api.get(`${base}/service-series`)).json();
+        const series = seriesList.data.find((entry: { name: string }) => entry.name === "Sabbath worship");
+        const revised = await api.patch(`${base}/service-series/${series.id}`, {
+            data: {
+                effectiveDate: "2028-01-15",
+                ministries: [{ ministryId: sound.id, positions: [{ positionId: projection.id, coverageOverride: 4 }] }],
+            },
+        });
+        expect(revised.status()).toBe(200);
+        expect((await revised.json()).patterns).toMatchObject([
+            { effectiveDate: "2028-01-01", ministries: [{ ministryId: sound.id }, { ministryId: welcome.id }] },
+            { effectiveDate: "2028-01-15", ministries: [{ ministryId: sound.id, positions: [{ coverage: 4 }] }] },
+        ]);
+
+        await page.reload();
+        await seriesItem.getByRole("button", { name: "Edit", exact: true }).click();
+        const seriesEditor = page.getByRole("dialog", { name: "Edit Sabbath worship" });
+        await expect(seriesEditor.getByRole("button", { name: "Remove Welcome" })).toBeVisible();
+        await seriesEditor.getByLabel("Effective date").fill("2028-01-15");
+        await expect(seriesEditor.getByRole("button", { name: "Remove Welcome" })).toHaveCount(0);
+        await expect(seriesEditor.getByLabel("Coverage target for Projection")).toHaveValue("4");
+        await seriesEditor.press("Escape");
+        await expect(seriesEditor).toBeHidden();
+
         expect(
             (
                 await api.post(`${base}/services`, {

@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { PlusIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
-import { type Control, Controller, useForm } from "react-hook-form";
+import { type Control, Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -14,7 +14,7 @@ import {
     type CreateServiceSeriesInput,
     type SelectableServiceMinistry,
     type ServiceSeriesEditFormInput,
-    type ServiceSeriesPlanMinistry,
+    type ServiceSeries,
     type ServiceSeriesSuggestion,
     type UpdateServiceSeriesInput,
     createServiceSeriesSchema,
@@ -33,11 +33,13 @@ function ServiceSeriesPatternFields<T extends { name: string; weekday: number; s
     id,
     dateField,
     weekdays,
+    onDateChange,
 }: {
     control: Control<T>;
     id: string;
     dateField: PatternDateField;
     weekdays: WeekdayOption[];
+    onDateChange?: (previous: string, next: string) => void;
 }) {
     const t = useTranslations("Services");
     // Shared fields across create and edit forms; both schemas include the same pattern fields plus their date field.
@@ -83,7 +85,19 @@ function ServiceSeriesPatternFields<T extends { name: string; weekday: number; s
                     name={name}
                     control={typedControl}
                     render={({ field, fieldState: { error } }) => (
-                        <ServiceInput {...field} id={`${id}-${name}`} label={t(name)} type={type} error={error} value={field.value ?? ""} />
+                        <ServiceInput
+                            {...field}
+                            id={`${id}-${name}`}
+                            label={t(name)}
+                            type={type}
+                            error={error}
+                            value={field.value ?? ""}
+                            onChange={(event) => {
+                                const next = event.target.value;
+                                field.onChange(next);
+                                if (name === dateField) onDateChange?.(field.value ?? "", next);
+                            }}
+                        />
                     )}
                 />
             ))}
@@ -223,47 +237,43 @@ export function EditServiceSeriesDialog({
     today: string;
     weekdays: WeekdayOption[];
     availableMinistries: readonly SelectableServiceMinistry[];
-    series: {
-        id: string;
-        name: string;
-        weekday: number;
-        startTime: string;
-        endTime: string;
-        endsNextDay: boolean;
-        effectiveStartDate: string;
-        ministries: readonly ServiceSeriesPlanMinistry[];
-        version: string;
-    };
+    series: Pick<ServiceSeries, "id" | "name" | "effectiveStartDate" | "patterns"> & { version: string };
 }) {
     const t = useTranslations("Services");
     const validation = useTranslations("Validation");
     const [open, setOpen] = useState(false);
     const id = useId();
     const defaultEffectiveDate = series.effectiveStartDate > today ? series.effectiveStartDate : today;
-    const initialPlan = planToInput(series.ministries);
-    const defaultValues: ServiceSeriesEditFormInput = {
-        name: series.name,
-        weekday: series.weekday,
-        effectiveDate: defaultEffectiveDate,
-        startTime: series.startTime,
-        endTime: series.endTime,
-        endsNextDay: series.endsNextDay,
-        ministries: initialPlan,
+    const patternAt = (date: string) => series.patterns.findLast(({ effectiveDate }) => effectiveDate <= date) ?? series.patterns[0];
+    const scalarFields = ["name", "weekday", "startTime", "endTime", "endsNextDay"] as const;
+    const formValuesAt = (date: string): ServiceSeriesEditFormInput => {
+        const pattern = patternAt(date);
+        return { ...pattern, effectiveDate: date, ministries: planToInput(pattern.ministries) };
     };
+    const defaultValues = formValuesAt(defaultEffectiveDate);
     const form = useForm<ServiceSeriesEditFormInput>({
         resolver: zodResolver(serviceSeriesEditFormSchema(validation)),
         defaultValues,
     });
+    const effectiveDate = useWatch({ control: form.control, name: "effectiveDate" });
+    const editingPattern = patternAt(effectiveDate);
+
+    function handleDateChange(previous: string, next: string) {
+        const oldValues = formValuesAt(previous);
+        const newValues = formValuesAt(next);
+        for (const field of scalarFields) {
+            if (form.getValues(field) === oldValues[field]) form.setValue(field, newValues[field]);
+        }
+        if (samePlanInput(form.getValues("ministries"), oldValues.ministries)) form.setValue("ministries", newValues.ministries);
+    }
 
     async function submit(values: ServiceSeriesEditFormInput) {
-        // Send only fields that changed so an earlier effective date does not pull future scheduled changes backward.
+        const baseline = formValuesAt(values.effectiveDate);
         const payload: UpdateServiceSeriesInput = { effectiveDate: values.effectiveDate };
-        if (values.name !== series.name) payload.name = values.name;
-        if (values.weekday !== series.weekday) payload.weekday = values.weekday;
-        if (values.startTime !== series.startTime) payload.startTime = values.startTime;
-        if (values.endTime !== series.endTime) payload.endTime = values.endTime;
-        if (values.endsNextDay !== series.endsNextDay) payload.endsNextDay = values.endsNextDay;
-        if (!samePlanInput(values.ministries, initialPlan)) payload.ministries = values.ministries;
+        for (const field of scalarFields) {
+            if (values[field] !== baseline[field]) Object.assign(payload, { [field]: values[field] });
+        }
+        if (!samePlanInput(values.ministries, baseline.ministries)) payload.ministries = values.ministries;
         if (Object.keys(payload).length === 1) return void toast.error(validation("serviceEditRequired"));
         const result = await updateServiceSeriesAction(churchId, series.id, payload, series.version);
         if (!result.ok) return void toast.error(result.error);
@@ -285,7 +295,13 @@ export function EditServiceSeriesDialog({
                         <DialogTitle>{t("editSeriesTitle", { name: series.name })}</DialogTitle>
                         <DialogDescription>{t("editSeriesDescription", { timeZone })}</DialogDescription>
                     </DialogHeader>
-                    <ServiceSeriesPatternFields control={form.control} id={id} dateField="effectiveDate" weekdays={weekdays} />
+                    <ServiceSeriesPatternFields
+                        control={form.control}
+                        id={id}
+                        dateField="effectiveDate"
+                        weekdays={weekdays}
+                        onDateChange={handleDateChange}
+                    />
                     <Controller
                         name="ministries"
                         control={form.control}
@@ -295,7 +311,8 @@ export function EditServiceSeriesDialog({
                                 availableMinistries={availableMinistries}
                                 value={field.value}
                                 onChange={field.onChange}
-                                initialPlan={series.ministries}
+                                key={editingPattern.effectiveDate}
+                                initialPlan={editingPattern.ministries}
                                 mode="series"
                                 error={error?.message}
                             />

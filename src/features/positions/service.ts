@@ -3,7 +3,7 @@ import { caseFold } from "unicode-case-folding";
 import type { ChurchContext } from "@/features/churches/service";
 import type { Ministry } from "@/features/ministries/schemas";
 import { getMinistry, resolveMinistryContext } from "@/features/ministries/service";
-import { markFuturePlansForReview, updateFutureInheritedCoverage } from "@/features/services/plan";
+import { lockServicePlanning, markFuturePlansForReview, updateFutureInheritedCoverage } from "@/features/services/plan";
 import { nextUpdatedAt } from "@/lib/api/concurrency";
 import { ApiError } from "@/lib/api/errors";
 import { type Paginated, toPrismaOrderBy, toPrismaPage } from "@/lib/api/pagination";
@@ -83,6 +83,7 @@ async function changePosition(
     const { church, actor } = context;
     const result = await db
         .$transaction(async (tx) => {
+            await lockServicePlanning(tx, church.id);
             // Serialize the Ministry's Position changes and make them atomic with logical Ministry deletion.
             const locked = await tx.$queryRaw<{ id: string }[]>`
             SELECT "id" FROM "ministry"

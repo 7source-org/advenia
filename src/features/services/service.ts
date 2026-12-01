@@ -15,7 +15,9 @@ import {
     type ResolvedServicePosition,
     type SeriesPositionRow,
     bulkSyncServicePositions,
+    implicitPositionId,
     loadSelectableMinistries,
+    lockServicePlanning,
     replaceSeriesPositions,
     resolvedSeriesToServicePositions,
     sameSeriesPlan,
@@ -29,6 +31,7 @@ import {
     toServicePlan,
     validatePlanInput,
 } from "./plan";
+import { isDatePaused, occurrencePattern as resolveOccurrencePattern, weekOf } from "./series-pattern";
 import {
     type CreateServiceInput,
     type CreateServiceSeriesInput,
@@ -92,7 +95,7 @@ function toService(record: ServiceRow): Service {
         hasStarted: hasStarted(record),
         timeStatus: row.startsAt && row.endsAt ? "resolved" : "pending",
         pendingTimes: { start: pendingTime(row.startsAt, startOffsets), end: pendingTime(row.endsAt, endOffsets) },
-        planStatus: ministries.some((m) => m.needsReview) ? "needsReview" : "ready",
+        planStatus: ministries.some((ministry) => ministry.needsReview) ? "needsReview" : "ready",
         ministries,
     };
 }
@@ -125,6 +128,7 @@ export async function createService(context: ChurchContext, input: CreateService
     requireServiceInterval(start, end, church.timeZone);
 
     const created = await db.$transaction(async (tx) => {
+        await lockServicePlanning(tx, church.id);
         const validated = ministries?.length ? await validatePlanInput(tx, church.id, ministries) : [];
         const positions = resolvedSeriesToServicePositions(validated);
         const row = await tx.service.create({
@@ -241,6 +245,7 @@ async function saveServiceChange(
 ): Promise<Service> {
     const { church, actor } = context;
     const saved = await db.$transaction(async (tx) => {
+        await lockServicePlanning(tx, church.id);
         requireFutureStart(current);
         const [updated] = await tx.service.updateManyAndReturn({
             where: { ...serviceWhere(context, current.id), updatedAt: current.updatedAt },
@@ -303,6 +308,7 @@ export async function updateService(
     requireFutureStart({ ...plan, ...times, timeZone: current.timeZone });
 
     const saved = await db.$transaction(async (tx) => {
+        await lockServicePlanning(tx, church.id);
         requireFutureStart(current);
         let nextPositions: ResolvedServicePosition[] | null = null;
         let planChanged = false;
@@ -471,10 +477,6 @@ function activePause(pauses: SeriesPause[], today: string): SeriesPause | null {
     return pauses.find((pause) => pause.endDate === null || pause.endDate > today) ?? null;
 }
 
-function isDatePaused(pauses: SeriesPause[], localDate: string): boolean {
-    return pauses.some(({ startDate, endDate }) => localDate >= startDate && (endDate === null || localDate < endDate));
-}
-
 // When Schedules exist, a Service with any published Schedule also stays visible for individual handling during a pause.
 function isSeriesOwnedOccurrence(row: ServiceRow): boolean {
     return row.exceptionFields.length === 0 && row.cancelledAt === null;
@@ -485,15 +487,30 @@ function toServiceSeries(row: SeriesRow, today: string): ServiceSeries {
     const last = revisions.at(-1);
     const activePattern = last ?? row;
     const pause = activePause(pauses, today);
-    const ministries = toSeriesPlan(activePattern.positions);
+    const patterns = [
+        { ...basePattern(row), effectiveDate: effectiveStartDate, ministries: toSeriesPlan(row.positions) },
+        ...revisions.map((revision) => ({
+            ...basePattern(revision),
+            effectiveDate: revision.effectiveDate,
+            ministries: toSeriesPlan(revision.positions),
+        })),
+    ];
+    const week = weekOf(Temporal.PlainDate.from(today));
+    const editingPattern = patterns.findLast((pattern) => pattern.effectiveDate <= today);
+    const visiblePattern = occurrencePattern(row, week);
+    const needsReview =
+        visiblePattern?.positions.some((position) => position.needsReview) ||
+        editingPattern?.ministries.some((ministry) => ministry.needsReview) ||
+        patterns.some((pattern) => pattern.effectiveDate > today && pattern.ministries.some((ministry) => ministry.needsReview));
     return {
         id,
         effectiveStartDate,
         patternEffectiveDate: last?.effectiveDate ?? effectiveStartDate,
         pausedFrom: pause?.startDate ?? null,
         resumesOn: pause?.endDate ?? null,
-        planStatus: ministries.some((m) => m.needsReview) ? "needsReview" : "ready",
-        ministries,
+        planStatus: needsReview ? "needsReview" : "ready",
+        ministries: patterns.at(-1)!.ministries,
+        patterns,
         createdAt,
         updatedAt,
         ...basePattern(activePattern),
@@ -525,6 +542,7 @@ export async function createServiceSeries(context: ChurchContext, input: CreateS
     const today = churchToday(context).toString();
     const effectiveStartDate = seriesInput.effectiveStartDate ?? today;
     const row = await db.$transaction(async (tx) => {
+        await lockServicePlanning(tx, church.id);
         const validated = ministries?.length ? await validatePlanInput(tx, church.id, ministries) : [];
         const created = await tx.serviceSeries.create({
             data: {
@@ -593,25 +611,37 @@ export async function listServiceSeries(context: ChurchContext, query: Paginatio
     };
 }
 
-const weekOf = (date: Temporal.PlainDate) => date.subtract({ days: date.dayOfWeek - 1 });
-const dayOf = (week: Temporal.PlainDate, weekday: number) => week.add({ days: weekday - 1 }).toString();
-
 function occurrencePattern(series: SeriesRow, week: Temporal.PlainDate) {
-    let pattern: WeeklyPattern & { positions: SeriesPositionRow[] } = series;
-    let localDate = dayOf(week, pattern.weekday);
-    let active = localDate >= series.effectiveStartDate;
-    for (const revision of series.revisions) {
-        if (active && localDate < revision.effectiveDate) break;
-        const revisedDate = dayOf(week, revision.weekday);
-        // Both weekdays must be in effect before moving the occurrence in this week.
-        if (revisedDate < revision.effectiveDate) continue;
-        pattern = revision;
-        localDate = revisedDate;
-        active = localDate >= series.effectiveStartDate;
-    }
-    if (!active) return null;
-    const { name, startTime, endTime, endsNextDay, positions } = pattern;
+    const pattern = resolveOccurrencePattern<WeeklyPattern & { positions: SeriesPositionRow[] }>(series, week);
+    if (!pattern) return null;
+    const { name, localDate, startTime, endTime, endsNextDay, positions } = pattern;
     return { name, localDate, startTime, endTime, endsNextDay, positions };
+}
+
+export async function listOccurrenceCoverageOverrides(
+    context: ChurchContext,
+    services: readonly Pick<Service, "id" | "seriesId" | "originalWeek">[],
+): Promise<Map<string, Record<string, number>>> {
+    authorize(context, "church:manage-services");
+    const ids = [...new Set(services.flatMap(({ seriesId }) => (seriesId ? [seriesId] : [])))];
+    if (!ids.length) return new Map();
+    const rows = await db.serviceSeries.findMany({
+        where: { churchId: context.church.id, id: { in: ids }, ...notDeleted },
+        select: seriesSelect,
+    });
+    const series = new Map(rows.map((row) => [row.id, row]));
+    const overrides = new Map<string, Record<string, number>>();
+    for (const { id, seriesId, originalWeek } of services) {
+        const source = seriesId && series.get(seriesId);
+        if (!source || !originalWeek) continue;
+        const occurrence = occurrencePattern(source, Temporal.PlainDate.from(originalWeek));
+        if (!occurrence) continue;
+        const targets = occurrence.positions.flatMap(({ ministryId, positionId, coverageOverride }) =>
+            coverageOverride === null ? [] : [[positionId ?? implicitPositionId(ministryId), coverageOverride] as const],
+        );
+        if (targets.length) overrides.set(id, Object.fromEntries(targets));
+    }
+    return overrides;
 }
 
 async function loadLockedSeries(tx: Tx, context: ChurchContext, id: string, expectedUpdatedAt?: Date): Promise<SeriesRow> {
@@ -705,6 +735,7 @@ export async function updateServiceSeries(
     const { church, actor } = context;
     const today = churchToday(context).toString();
     const { series, occurrences } = await db.$transaction(async (tx) => {
+        await lockServicePlanning(tx, church.id);
         const current = await loadLockedSeries(tx, context, id, expectedUpdatedAt);
         if (effectiveDate < today || effectiveDate < current.effectiveStartDate) {
             throw ApiError.badRequest(
@@ -845,6 +876,7 @@ export async function pauseServiceSeries(
     const todayDate = churchToday(context);
     const today = todayDate.toString();
     const series = await db.$transaction(async (tx) => {
+        await lockServicePlanning(tx, church.id);
         const current = await loadLockedSeries(tx, context, id, expectedUpdatedAt);
         if (pauseDate < today || pauseDate < current.effectiveStartDate) {
             throw ApiError.badRequest("Choose a pause date from today and on or after the series starts", "INVALID_SERIES_PAUSE_DATE");
@@ -886,19 +918,8 @@ export async function resumeServiceSeries(
     const todayDate = churchToday(context);
     const today = todayDate.toString();
     const series = await db.$transaction(async (tx) => {
+        await lockServicePlanning(tx, church.id);
         const current = await loadLockedSeries(tx, context, id, expectedUpdatedAt);
-        const ministryIds = [
-            ...new Set([...current.positions, ...current.revisions.flatMap((rev) => rev.positions)].map((pos) => pos.ministryId)),
-        ].toSorted();
-        if (ministryIds.length) {
-            // Share-lock referenced Ministries so concurrent deletion on an indefinitely paused series serializes cleanly.
-            await tx.$queryRaw<{ id: string }[]>`
-                SELECT "id" FROM "ministry"
-                WHERE "churchId" = ${church.id} AND "id" = ANY(${ministryIds}::text[]) AND "deletedAt" IS NULL
-                ORDER BY "id"
-                FOR SHARE
-            `;
-        }
         const target = activePause(current.pauses, today);
         if (!target) throw ApiError.conflict("This Service series is not paused", "SERVICE_SERIES_NOT_PAUSED");
         if (resumeDate < today || resumeDate < target.startDate) {
@@ -1028,11 +1049,11 @@ async function reviseOccurrences(tx: Tx, context: ChurchContext, effectiveDate: 
         const fields = scalarServiceExceptionFields.filter(
             (field) => !row.exceptionFields.includes(field) && previous[field] !== next[field] && row[field] !== next[field],
         );
-        const nextPositions = next.positions.map(seriesRowToServicePosition);
-        const planChanged =
-            !row.exceptionFields.includes("ministries") &&
-            !sameSeriesPlan(previous.positions, next.positions) &&
-            !sameServicePlan(row.positions, nextPositions);
+        const seriesPlanChanged = !sameSeriesPlan(previous.positions, next.positions);
+        const nextPositions = row.exceptionFields.includes("ministries")
+            ? resolvedSeriesToServicePositions(seriesRowsToResolved(row.positions), seriesOverridesMap(next.positions))
+            : next.positions.map(seriesRowToServicePosition);
+        const planChanged = seriesPlanChanged && !sameServicePlan(row.positions, nextPositions);
         if (!fields.length && !planChanged) continue;
         const { plan, times } = applyInheritedPattern(row, fields, next);
         const scalarChanged = scalarServiceExceptionFields.some((field) => plan[field] !== row[field]);
@@ -1123,6 +1144,7 @@ async function materializeServiceMonth(context: ChurchContext, month: Temporal.P
     let afterId = "";
     while (true) {
         const { ids, created } = await db.$transaction(async (tx) => {
+            await lockServicePlanning(tx, church.id);
             // Lock the same series rows as edits so a calendar read cannot materialise an obsolete pattern.
             const ids = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "serviceSeries"
                 WHERE "churchId" = ${church.id} AND "deletedAt" IS NULL AND "effectiveStartDate" <= ${throughDate}

@@ -72,7 +72,7 @@ registry.registerPath({
     tags: ["Services"],
     summary: "Read a weekly Service series",
     description:
-        "Returns the latest effective-dated pattern, including ministries and planStatus (needsReview when any selected Position was archived or superseded).",
+        "Returns the latest pattern, the effective-dated patterns with their Ministry plans, and whether an active or upcoming plan has a Position to review.",
     security: authenticated,
     request: { params: serviceSeriesParams },
     responses: {

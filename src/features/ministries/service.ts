@@ -12,7 +12,7 @@ import { db, notDeleted } from "@/lib/db";
 import { emitEvent } from "@/lib/webhooks";
 import type { EffectiveIdentity } from "@/features/persons/schemas";
 import { effectiveIdentities, effectiveIdentity, pageOfPersons, pageOfPersonsWithLogin, photoUrl } from "@/features/persons/service";
-import { clearDeletedMinistryFromInactivePlans, findMinistryBlockingReferences } from "@/features/services/plan";
+import { clearDeletedMinistryFromInactivePlans, findMinistryBlockingReferences, lockServicePlanning } from "@/features/services/plan";
 import {
     type AddFromMinistryCatalogInput,
     type AddMinistryPersonInput,
@@ -247,7 +247,7 @@ export async function deleteMinistry(context: ChurchContext, id: string): Promis
     const { actor, church } = context;
     const ministry = await getMinistry(context, id);
     await db.$transaction(async (tx) => {
-        // Exclusive lock serializes logical deletion with concurrent Service/series planning and Position changes.
+        await lockServicePlanning(tx, church.id);
         const locked = await tx.$queryRaw<{ id: string }[]>`
             SELECT "id" FROM "ministry"
             WHERE "id" = ${id} AND "churchId" = ${church.id} AND "deletedAt" IS NULL

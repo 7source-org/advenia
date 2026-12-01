@@ -7,7 +7,12 @@ import { z } from "zod";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { listServicesQuery } from "@/features/services/schemas";
-import { listSelectableServiceMinistries, listServiceSeries, listServices } from "@/features/services/service";
+import {
+    listOccurrenceCoverageOverrides,
+    listSelectableServiceMinistries,
+    listServiceSeries,
+    listServices,
+} from "@/features/services/service";
 import { paginationQuery } from "@/lib/api/pagination";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../current-church";
@@ -44,6 +49,7 @@ export default async function ServicesPage({ params, searchParams }: Props) {
         getTranslations("Services"),
         getFormatter(),
     ]);
+    const seriesOverrides = canManage ? await listOccurrenceCoverageOverrides(context, data) : new Map();
     const href = `/${context.church.slug}/services`;
     const pageHref = (page: number) => `${href}?month=${month}&page=${page}&seriesPage=${seriesPage}`;
     const firstDay = Temporal.PlainDate.from(`${month}-01`);
@@ -229,6 +235,7 @@ export default async function ServicesPage({ params, searchParams }: Props) {
                                                     endTime: service.endTime,
                                                     endsNextDay: service.endsNextDay,
                                                     ministries: service.ministries,
+                                                    seriesOverrides: seriesOverrides.get(service.id),
                                                     version,
                                                 }}
                                             />

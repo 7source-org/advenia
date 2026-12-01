@@ -51,6 +51,7 @@ export function ServicePlanEditor({
     value,
     onChange,
     initialPlan,
+    seriesOverrides,
     mode,
     error,
 }: {
@@ -59,6 +60,7 @@ export function ServicePlanEditor({
     value: ServicePlanInput;
     onChange: (next: ServicePlanInput) => void;
     initialPlan?: readonly ExistingPlanMinistry[];
+    seriesOverrides?: Readonly<Record<string, number>>;
     mode: "service" | "series";
     error?: string;
 }) {
@@ -88,10 +90,20 @@ export function ServicePlanEditor({
     }
 
     function removeMinistry(ministryId: string) {
+        setDraftTargets((prev) => Object.fromEntries(Object.entries(prev).filter(([key]) => !key.startsWith(`${ministryId}:`))));
         onChange(value.filter((item) => item.ministryId !== ministryId));
     }
 
+    function clearDraftTarget(key: string) {
+        setDraftTargets((prev) => {
+            const next = { ...prev };
+            delete next[key];
+            return next;
+        });
+    }
+
     function togglePosition(ministryId: string, positionId: string, checked: boolean) {
+        if (!checked) clearDraftTarget(`${ministryId}:${positionId}`);
         onChange(
             value.map((item) => {
                 if (item.ministryId !== ministryId) return item;
@@ -121,12 +133,7 @@ export function ServicePlanEditor({
     }
 
     function resetCoverage(ministryId: string, positionId: string) {
-        const key = `${ministryId}:${positionId}`;
-        setDraftTargets((prev) => {
-            const next = { ...prev };
-            delete next[key];
-            return next;
-        });
+        clearDraftTarget(`${ministryId}:${positionId}`);
         onChange(
             value.map((item) => {
                 if (item.ministryId !== ministryId) return item;
@@ -204,8 +211,8 @@ export function ServicePlanEditor({
                                         const positionLabel = pos.implicit ? tPositions("implicit") : (pos.name ?? "");
                                         const labelId = `${id}-${entry.ministryId}-${pos.positionId}-label`;
                                         const key = `${entry.ministryId}:${pos.positionId}`;
-                                        const inheritedFromSeries = mode === "service" && initialPos?.coverageSource === "series";
-                                        const inheritedCoverage = inheritedFromSeries ? initialPos.coverage : pos.defaultCoverage;
+                                        const seriesCoverage = seriesOverrides?.[pos.positionId];
+                                        const inheritedCoverage = seriesCoverage ?? pos.defaultCoverage;
                                         const hasOverride = selected?.coverageOverride !== null && selected?.coverageOverride !== undefined;
                                         const inputValue =
                                             key in draftTargets
@@ -244,7 +251,7 @@ export function ServicePlanEditor({
                                                                           ),
                                                                       })
                                                                     : t("coverageSourceService")
-                                                                : inheritedFromSeries
+                                                                : seriesCoverage !== undefined
                                                                   ? t("coverageSourceSeries", {
                                                                         count: format.number(inheritedCoverage),
                                                                     })

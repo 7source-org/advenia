@@ -127,6 +127,11 @@ test("Position changes flag unavailable future selections for review, update inh
         expect(posResponse.status()).toBe(201);
         const projection = await posResponse.json();
 
+        const stale = await api.patch(`${base}/services/${service.id}`, {
+            data: { name: "Youth worship updated" },
+            headers: { "If-Match": created.headers().etag },
+        });
+        expect(stale.status()).toBe(412);
         const flaggedApi = await (await api.get(`${base}/services/${service.id}`)).json();
         expect(flaggedApi.planStatus).toBe("needsReview");
         expect(flaggedApi.ministries[0].needsReview).toBe(true);
@@ -169,10 +174,15 @@ test("Position changes flag unavailable future selections for review, update inh
 
         await item.getByRole("button", { name: "Edit", exact: true }).click();
         await expect(dialog.getByText("Archived")).toBeVisible();
-        await dialog.getByRole("checkbox", { name: "General" }).check();
-        await dialog.getByRole("checkbox", { name: "Projection" }).uncheck();
-        await dialog.getByRole("button", { name: "Save changes" }).click();
+        await dialog.press("Escape");
         await expect(dialog).toBeHidden();
+
+        const resolved = await api.patch(`${base}/services/${service.id}`, {
+            data: { ministries: [{ ministryId: sound.id, positions: [{ positionId: `implicit:${sound.id}` }] }] },
+        });
+        expect(resolved.status()).toBe(200);
+        expect((await resolved.json()).planStatus).toBe("ready");
+        await page.reload();
 
         await expect(item.getByText("Plan needs review")).toHaveCount(0);
         await expect(item).toContainText("General (1)");

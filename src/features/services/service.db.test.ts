@@ -1108,11 +1108,11 @@ describe("Planning Ministries, Positions and coverage", () => {
             [projection.id, 2, "position"],
         ]);
 
-        // May 15 (has ministries exception) keeps its individual plan.
+        // May 15 keeps its individual selection, while Mixer still inherits the series target.
         const may15After = await getService(context, may15.id);
         expect(may15After.ministries.map((m) => m.ministryId)).toEqual([sound.id]);
         expect(may15After.ministries[0].positions).toEqual([
-            expect.objectContaining({ positionId: mixer.id, coverage: 3, coverageSource: "series" }),
+            expect.objectContaining({ positionId: mixer.id, coverage: 4, coverageSource: "series" }),
         ]);
 
         // May 22 (name exception only) and May 29 inherit the updated series plan!
@@ -1295,6 +1295,39 @@ describe("Reviewing plans after Position changes", () => {
         expect((await getService(context, removedArchived.id)).planStatus).toBe("needsReview");
         expect((await getServiceSeries(context, series.id)).planStatus).toBe("ready");
         expect((await getService(context, june12.id)).planStatus).toBe("ready");
+    });
+
+    it("shows an earlier future pattern that still needs review when a later revision removes its Position", async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date("2027-07-01T12:00:00Z"));
+        const { context } = await administeredChurch({ timeZone: "UTC" });
+        const ministry = await createMinistry(context, { name: "Sound", icon: "audio-lines", description: null });
+        const projection = await createPosition(context, ministry.id, { name: "Projection", defaultCoverage: 2 });
+        const series = await createServiceSeries(context, {
+            name: "Sabbath worship",
+            weekday: 6,
+            effectiveStartDate: "2027-07-01",
+            startTime: "09:00",
+            endTime: "11:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: ministry.id, positions: [{ positionId: projection.id }] }],
+        });
+        await updateServiceSeries(context, series.id, { effectiveDate: "2027-08-01", ministries: [] });
+        await archivePosition(context, ministry.id, projection.id, projection.updatedAt);
+
+        const pending = await getServiceSeries(context, series.id);
+        expect(pending.planStatus).toBe("needsReview");
+        expect(pending.ministries).toEqual([]);
+        expect(pending.patterns).toMatchObject([
+            {
+                effectiveDate: "2027-07-01",
+                ministries: [{ positions: [{ positionId: projection.id, needsReview: true }] }],
+            },
+            { effectiveDate: "2027-08-01", ministries: [] },
+        ]);
+
+        const resolved = await updateServiceSeries(context, pending.id, { effectiveDate: "2027-07-01", ministries: [] }, pending.updatedAt);
+        expect(resolved.planStatus).toBe("ready");
     });
 
     it("updates inherited default targets on eligible future plans while keeping explicit overrides and history", async () => {
@@ -1500,6 +1533,36 @@ describe("Protecting Ministry deletion when Services still need it", () => {
         expect(audits).toEqual(expect.arrayContaining([expect.objectContaining({ action: "ministry.delete", entityId: sound.id })]));
     });
 
+    it("blocks deletion when moving the weekday leaves the previous pattern in effect for one more week", async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date("2027-09-01T12:00:00Z"));
+        const { context } = await administeredChurch({ timeZone: "UTC" });
+        const ministry = await createMinistry(context, { name: "Music", icon: "music", description: null });
+        const series = await createServiceSeries(context, {
+            name: "Sunday worship",
+            weekday: 7,
+            effectiveStartDate: "2027-09-01",
+            startTime: "09:00",
+            endTime: "10:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: ministry.id, positions: [{ positionId: `implicit:${ministry.id}` }] }],
+        });
+        await updateServiceSeries(context, series.id, {
+            effectiveDate: "2027-09-02",
+            weekday: 2,
+            ministries: [],
+        });
+
+        await expect(deleteMinistry(context, ministry.id)).rejects.toMatchObject({
+            code: "MINISTRY_IN_USE",
+            details: { series: [expect.objectContaining({ id: series.id, weekday: 7 })] },
+        });
+        const { data } = await listServices(context, month("2027-09"));
+        const sunday = data.find(({ localDate }) => localDate === "2027-09-05")!;
+        await deleteService(context, sunday.id);
+        await deleteMinistry(context, ministry.id);
+    });
+
     it("does not block on an indefinitely paused series and prevents concurrent planning from referencing a deleted Ministry", async () => {
         vi.useFakeTimers();
         vi.setSystemTime(new Date("2027-09-01T12:00:00Z"));
@@ -1533,7 +1596,13 @@ describe("Protecting Ministry deletion when Services still need it", () => {
         await deleteMinistry(context, music.id);
 
         // Resuming the series later leaves no active plan expecting the deleted Ministry.
-        const restarted = await resumeServiceSeries(context, indefinite.id, { resumeDate: "2027-09-08" }, indefinite.updatedAt);
+        await expect(resumeServiceSeries(context, indefinite.id, { resumeDate: "2027-09-08" }, indefinite.updatedAt)).rejects.toMatchObject(
+            {
+                status: 412,
+            },
+        );
+        const current = await getServiceSeries(context, indefinite.id);
+        const restarted = await resumeServiceSeries(context, current.id, { resumeDate: "2027-09-08" }, current.updatedAt);
         expect(restarted.ministries).toEqual([]);
 
         // Concurrent planning and deletion serialize so at most one succeeds.

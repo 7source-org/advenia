@@ -7,9 +7,16 @@ import {
     type MinistryDeletionBlockedDetails,
 } from "@/features/ministries/schemas";
 import { ApiError } from "@/lib/api/errors";
+import { MAX_PAGE_SIZE } from "@/lib/api/pagination";
 import { notDeleted } from "@/lib/db";
 import { localHour, serviceStart } from "./local-time";
 import type { SelectableServiceMinistry, ServicePlanInput, ServicePlanMinistry, ServiceSeriesPlanMinistry } from "./schemas";
+import { isDatePaused, occurrencePattern, weekOf } from "./series-pattern";
+
+export async function lockServicePlanning(tx: Prisma.TransactionClient, churchId: string): Promise<void> {
+    // Calendar generation, plan edits and changes to their Ministry or Position inputs use the same lock.
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"services:" + churchId}, 0))::text`;
+}
 
 export const BASE_REVISION_KEY = "base";
 export const IMPLICIT_POSITION_KEY = "implicit";
@@ -252,7 +259,9 @@ export function seriesOverridesMap(rows: readonly SeriesPositionRow[]): Map<stri
     return new Map(rows.map((row) => [`${row.ministryId}:${row.positionKey}`, row.coverageOverride]));
 }
 
-export function seriesRowsToResolved(rows: readonly SeriesPositionRow[]): ResolvedSeriesPosition[] {
+export function seriesRowsToResolved(
+    rows: readonly Pick<SeriesPositionRow, "ministryId" | "positionId" | "positionKey" | "position" | "coverageOverride" | "needsReview">[],
+): ResolvedSeriesPosition[] {
     return rows.map((row) => ({
         ministryId: row.ministryId,
         positionId: row.positionId,
@@ -321,16 +330,6 @@ export async function validatePlanInput(
 ): Promise<ResolvedSeriesPosition[]> {
     if (!input.length) return [];
     const ministryIds = input.map(({ ministryId }) => ministryId).toSorted();
-    // Share-lock referenced Ministries in id order so concurrent Ministry deletion or Position changes serialize safely.
-    const locked = await tx.$queryRaw<{ id: string }[]>`
-        SELECT "id" FROM "ministry"
-        WHERE "churchId" = ${churchId} AND "deletedAt" IS NULL AND "id" = ANY(${ministryIds}::text[])
-        ORDER BY "id"
-        FOR SHARE
-    `;
-    if (locked.length !== ministryIds.length) {
-        throw ApiError.badRequest("Choose only Ministries of this Church", "SERVICE_PLAN_MINISTRY_INVALID");
-    }
     const ministries = await tx.ministry.findMany({
         where: { churchId, id: { in: ministryIds }, ...notDeleted },
         select: {
@@ -546,12 +545,20 @@ export async function bulkSyncServicePositions(
     }
 }
 
+async function touchPlans(tx: Prisma.TransactionClient, table: "service" | "serviceSeries", ids: string[]) {
+    if (!ids.length) return;
+    const model = table === "service" ? Prisma.sql`"service"` : Prisma.sql`"serviceSeries"`;
+    await tx.$executeRaw`UPDATE ${model}
+        SET "updatedAt" = GREATEST("updatedAt" + INTERVAL '1 millisecond', ${new Date()}::timestamp)
+        WHERE "deletedAt" IS NULL AND "id" = ANY(${ids}::text[])`;
+}
+
 async function futureServicePositionIds(tx: Prisma.TransactionClient, where: Prisma.ServicePositionWhereInput): Promise<string[]> {
     const now = new Date();
     const nowMs = now.getTime();
     const candidates = await tx.servicePosition.findMany({
         where: {
-            ...where,
+            AND: [where],
             ...notDeleted,
             service: { ...notDeleted, OR: [{ startsAt: { gt: now } }, { startsAt: null }] },
         },
@@ -579,7 +586,7 @@ export async function markFuturePlansForReview(
     needsReview: boolean,
 ): Promise<void> {
     const key = positionKeyOf(positionId);
-    await tx.serviceSeriesPosition.updateMany({
+    const series = await tx.serviceSeriesPosition.updateManyAndReturn({
         where: {
             ministryId,
             positionKey: key,
@@ -589,13 +596,25 @@ export async function markFuturePlansForReview(
             OR: [{ revisionId: null }, { revision: notDeleted }],
         },
         data: { needsReview },
+        select: { seriesId: true },
     });
+    await touchPlans(
+        tx,
+        "serviceSeries",
+        series.map(({ seriesId }) => seriesId),
+    );
     const ids = await futureServicePositionIds(tx, { ministryId, positionKey: key, needsReview: !needsReview });
     if (ids.length) {
-        await tx.servicePosition.updateMany({
+        const services = await tx.servicePosition.updateManyAndReturn({
             where: { id: { in: ids }, ...notDeleted },
             data: { needsReview },
+            select: { serviceId: true },
         });
+        await touchPlans(
+            tx,
+            "service",
+            services.map(({ serviceId }) => serviceId),
+        );
     }
 }
 
@@ -613,109 +632,107 @@ export async function updateFutureInheritedCoverage(
     positionId: string,
     defaultCoverage: number,
 ): Promise<void> {
-    const ids = await futureServicePositionIds(tx, {
-        ministryId,
-        positionId,
-        coverageSource: "position",
+    const series = await tx.serviceSeriesPosition.findMany({
+        where: { positionId, ...notDeleted, series: notDeleted, OR: [{ revisionId: null }, { revision: notDeleted }] },
+        select: { seriesId: true },
     });
+    await touchPlans(
+        tx,
+        "serviceSeries",
+        series.map(({ seriesId }) => seriesId),
+    );
+    const ids = await futureServicePositionIds(tx, { ministryId, positionId });
     if (ids.length) {
-        await tx.servicePosition.updateMany({
+        const services = await tx.servicePosition.findMany({
             where: { id: { in: ids }, ...notDeleted },
+            select: { serviceId: true },
+        });
+        await tx.servicePosition.updateMany({
+            where: { id: { in: ids }, ...notDeleted, coverageSource: "position" },
             data: { coverage: defaultCoverage },
         });
+        await touchPlans(
+            tx,
+            "service",
+            services.map(({ serviceId }) => serviceId),
+        );
     }
 }
 
 const MAX_BLOCKING_REFERENCES = 100;
 
-function firstWeekdayOnOrAfter(from: Temporal.PlainDate, weekday: number): Temporal.PlainDate {
-    const delta = (weekday - from.dayOfWeek + 7) % 7;
-    return delta === 0 ? from : from.add({ days: delta });
+async function collectBlockingReferences<Row extends { id: string }, Reference>(
+    fetchPage: (page: { take: number; skip?: number; cursor?: { id: string } }) => Promise<Row[]>,
+    referenceOf: (row: Row) => Reference | undefined,
+) {
+    const references: Reference[] = [];
+    let total = 0;
+    let cursor: { id: string } | undefined;
+    do {
+        const rows = await fetchPage({ take: MAX_PAGE_SIZE, ...(cursor && { cursor, skip: 1 }) });
+        for (const row of rows) {
+            const reference = referenceOf(row);
+            if (!reference) continue;
+            total++;
+            if (references.length < MAX_BLOCKING_REFERENCES) references.push(reference);
+        }
+        cursor = rows.length === MAX_PAGE_SIZE ? { id: rows.at(-1)!.id } : undefined;
+    } while (cursor);
+    return { references, total };
 }
 
-function hasFutureOccurrenceInRange(
-    rangeStart: string,
-    rangeEnd: string | null,
-    weekday: number,
-    startTime: string,
+type BlockingPattern = Omit<MinistryBlockingSeries, "id"> & { positions: { id: string }[] };
+type SeriesBlockingCandidate = BlockingPattern & {
+    effectiveStartDate: string;
+    revisions: (BlockingPattern & { effectiveDate: string })[];
+    pauses: { startDate: string; endDate: string | null }[];
+    services: { originalWeek: string | null }[];
+};
+
+function firstBlockingPattern(
+    series: SeriesBlockingCandidate,
     today: string,
     timeZone: string,
     nowMs: number,
-): boolean {
-    if (rangeEnd !== null && rangeStart >= rangeEnd) return false;
-    let candidate = firstWeekdayOnOrAfter(Temporal.PlainDate.from(rangeStart), weekday);
-    if (candidate.toString() === today) {
-        const start = localHour(candidate, startTime, timeZone);
-        const instant = serviceStart({
-            localDate: today,
-            startTime,
-            timeZone,
-            startsAt: start.instant,
-            startOffsets: start.offsets,
-        });
-        if (instant.getTime() <= nowMs) candidate = candidate.add({ weeks: 1 });
-    }
-    return rangeEnd === null || candidate.toString() < rangeEnd;
-}
-
-type SeriesBlockingCandidate = {
-    effectiveStartDate: string;
-    weekday: number;
-    startTime: string;
-    positions: { id: string }[];
-    revisions: {
-        effectiveDate: string;
-        weekday: number;
-        startTime: string;
-        positions: { id: string }[];
-    }[];
-    pauses: { startDate: string; endDate: string | null }[];
-};
-
-function seriesCanGenerateForMinistry(series: SeriesBlockingCandidate, today: string, timeZone: string, nowMs: number): boolean {
-    const segments: { from: string; until: string | null; weekday: number; startTime: string; hasMinistry: boolean }[] = [
-        {
-            from: series.effectiveStartDate,
-            until: series.revisions[0]?.effectiveDate ?? null,
-            weekday: series.weekday,
-            startTime: series.startTime,
-            hasMinistry: series.positions.length > 0,
-        },
-        ...series.revisions.map((rev, index) => ({
-            from: rev.effectiveDate,
-            until: series.revisions[index + 1]?.effectiveDate ?? null,
-            weekday: rev.weekday,
-            startTime: rev.startTime,
-            hasMinistry: rev.positions.length > 0,
-        })),
+): BlockingPattern | undefined {
+    const occupiedWeeks = new Set(series.services.map(({ originalWeek }) => originalWeek));
+    const weeks = new Map<string, Temporal.PlainDate>();
+    const currentWeek = weekOf(Temporal.PlainDate.from(today));
+    const boundaries = [
+        today,
+        series.effectiveStartDate,
+        ...series.revisions.map(({ effectiveDate }) => effectiveDate),
+        ...series.pauses.flatMap(({ startDate, endDate }) => (endDate ? [startDate, endDate] : [startDate])),
     ];
-
-    for (const segment of segments) {
-        if (!segment.hasMinistry) continue;
-        if (segment.until !== null && segment.until <= today) continue;
-        let cursor = segment.from > today ? segment.from : today;
-        let pausedIndefinitely = false;
-        for (const pause of series.pauses) {
-            if (pause.endDate !== null && pause.endDate <= cursor) continue;
-            if (pause.startDate > cursor) {
-                const gapEnd = segment.until !== null && segment.until < pause.startDate ? segment.until : pause.startDate;
-                if (hasFutureOccurrenceInRange(cursor, gapEnd, segment.weekday, segment.startTime, today, timeZone, nowMs)) return true;
-            }
-            if (pause.endDate === null) {
-                pausedIndefinitely = true;
-                break;
-            }
-            cursor = pause.endDate;
-            if (segment.until !== null && cursor >= segment.until) break;
-        }
-        if (
-            !pausedIndefinitely &&
-            hasFutureOccurrenceInRange(cursor, segment.until, segment.weekday, segment.startTime, today, timeZone, nowMs)
-        ) {
-            return true;
-        }
+    // Patterns and pauses remain constant between boundary weeks. Test each transition week and the first
+    // unoccupied week after it, when the whole week follows the new rules.
+    for (const date of boundaries) {
+        const boundary = weekOf(Temporal.PlainDate.from(date));
+        if (Temporal.PlainDate.compare(boundary, currentWeek) < 0) continue;
+        weeks.set(boundary.toString(), boundary);
+        let next = boundary.add({ weeks: 1 });
+        while (occupiedWeeks.has(next.toString())) next = next.add({ weeks: 1 });
+        weeks.set(next.toString(), next);
     }
-    return false;
+    for (const key of [...weeks.keys()].sort()) {
+        if (occupiedWeeks.has(key)) continue;
+        const plan = occurrencePattern<BlockingPattern>(series, weeks.get(key)!);
+        if (!plan?.positions.length || plan.localDate < today || isDatePaused(series.pauses, plan.localDate)) continue;
+        if (plan.localDate === today) {
+            const start = localHour(Temporal.PlainDate.from(today), plan.startTime, timeZone);
+            if (
+                serviceStart({
+                    localDate: today,
+                    startTime: plan.startTime,
+                    timeZone,
+                    startsAt: start.instant,
+                    startOffsets: start.offsets,
+                }).getTime() <= nowMs
+            )
+                continue;
+        }
+        return plan;
+    }
 }
 
 /**
@@ -732,97 +749,92 @@ export async function findMinistryBlockingReferences(
     const nowMs = now.getTime();
     const today = Temporal.Now.plainDateISO(timeZone).toString();
 
-    const [candidateServices, candidateSeries] = await Promise.all([
-        tx.service.findMany({
-            where: {
-                churchId,
-                ...notDeleted,
-                pausedAt: null,
-                OR: [{ startsAt: { gt: now } }, { startsAt: null }],
-                positions: { some: { ministryId, ...notDeleted } },
-            },
-            select: {
-                id: true,
-                name: true,
-                localDate: true,
-                startTime: true,
-                endTime: true,
-                endsNextDay: true,
-                timeZone: true,
-                startsAt: true,
-                startOffsets: true,
-            },
-            orderBy: [{ localDate: "asc" }, { startTime: "asc" }, { id: "asc" }],
-        }),
-        tx.serviceSeries.findMany({
-            where: {
-                churchId,
-                ...notDeleted,
-                positions: { some: { ministryId, ...notDeleted } },
-            },
-            select: {
-                id: true,
-                name: true,
-                weekday: true,
-                effectiveStartDate: true,
-                startTime: true,
-                endTime: true,
-                endsNextDay: true,
-                positions: { where: { ...notDeleted, revisionId: null, ministryId }, select: { id: true } },
-                revisions: {
-                    where: notDeleted,
-                    orderBy: { effectiveDate: "asc" },
-                    select: {
-                        effectiveDate: true,
-                        name: true,
-                        weekday: true,
-                        startTime: true,
-                        endTime: true,
-                        endsNextDay: true,
-                        positions: { where: { ...notDeleted, ministryId }, select: { id: true } },
+    const services = await collectBlockingReferences(
+        (page) =>
+            tx.service.findMany({
+                ...page,
+                where: {
+                    churchId,
+                    ...notDeleted,
+                    pausedAt: null,
+                    OR: [{ startsAt: { gt: now } }, { startsAt: null }],
+                    positions: { some: { ministryId, ...notDeleted } },
+                },
+                select: {
+                    id: true,
+                    name: true,
+                    localDate: true,
+                    startTime: true,
+                    endTime: true,
+                    endsNextDay: true,
+                    timeZone: true,
+                    startsAt: true,
+                    startOffsets: true,
+                },
+                orderBy: [{ localDate: "asc" }, { startTime: "asc" }, { id: "asc" }],
+            }),
+        (row) => {
+            if (serviceStart(row).getTime() <= nowMs) return;
+            const { id, name, localDate, startTime, endTime, endsNextDay, timeZone } = row;
+            return { id, name, localDate, startTime, endTime, endsNextDay, timeZone };
+        },
+    );
+    const series = await collectBlockingReferences(
+        (page) =>
+            tx.serviceSeries.findMany({
+                ...page,
+                where: {
+                    churchId,
+                    ...notDeleted,
+                    positions: { some: { ministryId, ...notDeleted } },
+                },
+                select: {
+                    id: true,
+                    name: true,
+                    weekday: true,
+                    effectiveStartDate: true,
+                    startTime: true,
+                    endTime: true,
+                    endsNextDay: true,
+                    positions: { where: { ...notDeleted, revisionId: null, ministryId }, select: { id: true } },
+                    revisions: {
+                        where: notDeleted,
+                        orderBy: { effectiveDate: "asc" },
+                        select: {
+                            effectiveDate: true,
+                            name: true,
+                            weekday: true,
+                            startTime: true,
+                            endTime: true,
+                            endsNextDay: true,
+                            positions: { where: { ...notDeleted, ministryId }, select: { id: true } },
+                        },
+                    },
+                    services: {
+                        // Deleted and moved occurrences also occupy their original week.
+                        where: { originalWeek: { gte: weekOf(Temporal.PlainDate.from(today)).toString() } },
+                        select: { originalWeek: true },
+                    },
+                    pauses: {
+                        where: notDeleted,
+                        orderBy: { startDate: "asc" },
+                        select: { startDate: true, endDate: true },
                     },
                 },
-                pauses: {
-                    where: notDeleted,
-                    orderBy: { startDate: "asc" },
-                    select: { startDate: true, endDate: true },
-                },
-            },
-            orderBy: [{ name: "asc" }, { id: "asc" }],
-        }),
-    ]);
-
-    const futureServices = candidateServices
-        .filter((row) => serviceStart(row).getTime() > nowMs)
-        .map(({ id, name, localDate, startTime, endTime, endsNextDay, timeZone: tz }) => ({
-            id,
-            name,
-            localDate,
-            startTime,
-            endTime,
-            endsNextDay,
-            timeZone: tz,
-        }));
-
-    const blockingSeries: MinistryBlockingSeries[] = [];
-    for (const row of candidateSeries) {
-        if (!seriesCanGenerateForMinistry(row, today, timeZone, nowMs)) continue;
-        const latest = row.revisions.at(-1) ?? row;
-        blockingSeries.push({
-            id: row.id,
-            name: latest.name,
-            weekday: latest.weekday,
-            startTime: latest.startTime,
-            endTime: latest.endTime,
-            endsNextDay: latest.endsNextDay,
-        });
-    }
-
+                orderBy: [{ name: "asc" }, { id: "asc" }],
+            }),
+        (row) => {
+            const pattern = firstBlockingPattern(row, today, timeZone, nowMs);
+            if (!pattern) return;
+            const { name, weekday, startTime, endTime, endsNextDay } = pattern;
+            return { id: row.id, name, weekday, startTime, endTime, endsNextDay };
+        },
+    );
     return {
-        services: futureServices.slice(0, MAX_BLOCKING_REFERENCES),
-        series: blockingSeries.slice(0, MAX_BLOCKING_REFERENCES),
-        totalServices: futureServices.length,
-        totalSeries: blockingSeries.length,
+        services: services.references,
+        series: series.references,
+        totalServices: services.total,
+        totalSeries: series.total,
     };
 }
 
@@ -836,22 +848,34 @@ export async function clearDeletedMinistryFromInactivePlans(
     ministryId: string,
     now: Date,
 ): Promise<void> {
-    await tx.serviceSeriesPosition.updateMany({
+    const series = await tx.serviceSeriesPosition.updateManyAndReturn({
         where: {
             ministryId,
             ...notDeleted,
             series: { churchId, ...notDeleted },
         },
         data: { deletedAt: now },
+        select: { seriesId: true },
     });
+    await touchPlans(
+        tx,
+        "serviceSeries",
+        series.map(({ seriesId }) => seriesId),
+    );
     const hiddenFutureIds = await futureServicePositionIds(tx, {
         ministryId,
         service: { churchId, pausedAt: { not: null }, ...notDeleted },
     });
     if (hiddenFutureIds.length) {
-        await tx.servicePosition.updateMany({
+        const services = await tx.servicePosition.updateManyAndReturn({
             where: { id: { in: hiddenFutureIds }, ...notDeleted },
             data: { deletedAt: now },
+            select: { serviceId: true },
         });
+        await touchPlans(
+            tx,
+            "service",
+            services.map(({ serviceId }) => serviceId),
+        );
     }
 }

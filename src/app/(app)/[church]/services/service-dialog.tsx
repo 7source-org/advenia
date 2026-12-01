@@ -38,6 +38,7 @@ export function ServiceDialog({
         version: string;
         seriesId: string | null;
         ministries: readonly ServicePlanMinistry[];
+        seriesOverrides?: Readonly<Record<string, number>>;
     };
 }) {
     const t = useTranslations("Services");
@@ -141,6 +142,7 @@ export function ServiceDialog({
                                 value={field.value ?? []}
                                 onChange={field.onChange}
                                 initialPlan={service?.ministries}
+                                seriesOverrides={service?.seriesOverrides}
                                 mode="service"
                                 error={error?.message}
                             />
