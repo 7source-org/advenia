@@ -41,4 +41,5 @@ export const clearedRetentionWarning = {
     retentionWarningId: null,
     retentionWarningQueuedAt: null,
     retentionWarningPending: [],
+    retentionWarningRecipients: [],
 };

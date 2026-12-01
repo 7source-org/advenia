@@ -8,7 +8,7 @@ import { createChurchRow, regularLogin, linkLogin, personWithoutLogin, queuedJob
 import { listPersonsQuery, personCountsQuery } from "@/features/persons/schemas";
 import { getPerson, updatePerson, listPersons, countPersons } from "@/features/persons/service";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
-import { confirmRetentionWarning, shouldDeliverRetentionWarning, previewRetention, runRetention } from "./service";
+import { removeLoginPerson, confirmRetentionWarning, shouldDeliverRetentionWarning, previewRetention, runRetention } from "./service";
 
 async function churchWithAdministrator() {
     const church = await createChurchRow();
@@ -295,4 +295,38 @@ it("starts retention only when the SMTP boundary accepts its warning", async () 
         factory.mockRestore();
         transport.close();
     }
+});
+
+it("replaces a deleted pending administrator with the current administrator before starting retention", async () => {
+    const { church, context, admin } = await churchWithAdministrator();
+    const leaving = await regularLogin();
+    await linkLogin(leaving.login, church, { churchAdministrator: true });
+    const { person, link } = await personWithoutLogin(church, { active: false });
+    await db.link.update({ where: { id: link.id }, data: { deactivatedAt: new Date("2020-01-01T00:00:00Z") } });
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2032-01-01T12:00:00Z"));
+    await runRetention();
+    const original = (await queuedJobs("email.send")).filter((job) => job.template === "retention-warning");
+    await confirmRetentionWarning(original.find((job) => job.to === admin.login.email)!.props.warning);
+    await db.$transaction(async (tx) => {
+        await removeLoginPerson(tx, leaving.login.id);
+        await tx.user.delete({ where: { id: leaving.login.id } });
+    });
+    const replacement = await regularLogin();
+    await linkLogin(replacement.login, church, { churchAdministrator: true });
+    const obsolete = original.find((job) => job.to === leaving.login.email)!;
+    expect(await shouldDeliverRetentionWarning(obsolete.props.warning)).toBe(false);
+    await confirmRetentionWarning(obsolete.props.warning);
+    expect((await getPerson(context, person.id)).removalDate).toBeNull();
+    await runRetention();
+    const warnings = (await queuedJobs("email.send")).filter((job) => job.template === "retention-warning");
+    expect(warnings).toHaveLength(3);
+    const renewed = warnings.find((job) => job.to === replacement.login.email)!;
+    expect(renewed).toBeDefined();
+    expect((await getPerson(context, person.id)).removalDate).toBeNull();
+    expect(await shouldDeliverRetentionWarning(obsolete.props.warning)).toBe(false);
+    await confirmRetentionWarning(obsolete.props.warning);
+    expect((await getPerson(context, person.id)).removalDate).toBeNull();
+    await confirmRetentionWarning(renewed.props.warning);
+    expect((await getPerson(context, person.id)).removalDate).toEqual(new Date("2032-01-31T12:00:00Z"));
 });

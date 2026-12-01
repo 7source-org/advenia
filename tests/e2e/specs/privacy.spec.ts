@@ -456,6 +456,7 @@ test.describe("Privacy notice updates", () => {
         await page.getByRole("button", { name: "Pull the ready text", exact: true }).click();
         const replacement = page.getByRole("alertdialog", { name: "Replace the saved draft text?" });
         await replacement.getByRole("button", { name: "Cancel", exact: true }).click();
+        await expect(replacement).toBeHidden();
         await expect(page.getByRole("textbox", { name: "Draft", exact: true })).toContainText("for 24 months");
         await page.getByRole("button", { name: "Pull the ready text", exact: true }).click();
         await replacement.getByRole("button", { name: "Pull the ready text", exact: true }).click();

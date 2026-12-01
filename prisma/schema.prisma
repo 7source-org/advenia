@@ -251,6 +251,9 @@ model Link {
   retentionWarnedAt DateTime?
   retentionWarningId String?
   retentionWarningQueuedAt DateTime?
+  /// Current administrator Login ids required by this warning batch, including acknowledged recipients
+  retentionWarningRecipients String[] @default([])
+  /// Required administrator Login ids whose delivery has not succeeded yet
   retentionWarningPending String[] @default([])
   /// Stored states: notRequested | pending | given | refused | revoked; expiry is derived
   guardianName        String?

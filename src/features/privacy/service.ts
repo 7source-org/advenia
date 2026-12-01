@@ -1668,6 +1668,35 @@ function retentionWarningJobs(
     }));
 }
 
+async function retentionAdministrators(tx: Tx, churchId: string): Promise<RetentionRecipient[]> {
+    const administrators = await tx.link.findMany({
+        where: { churchId, active: true, churchAdministrator: true },
+        select: { person: { select: { userId: true } } },
+    });
+    return tx.user.findMany({
+        where: { id: { in: administrators.flatMap(({ person }) => (person.userId ? [person.userId] : [])) } },
+        select: { id: true, email: true, locale: true },
+        orderBy: { id: "asc" },
+    });
+}
+
+/** Pending batches follow current administrators: departed recipients cannot stall them, and newcomers must be warned. */
+async function reconcileRetentionRecipients(tx: Tx, churchId: string, recipients: readonly string[], now: Date): Promise<void> {
+    if (!recipients.length) return;
+    await tx.$executeRaw`WITH changes AS (
+        SELECT l."id", ARRAY(
+            SELECT required.id FROM unnest(${[...recipients]}::text[]) AS required(id)
+            WHERE required.id = ANY(l."retentionWarningPending") OR NOT (required.id = ANY(l."retentionWarningRecipients"))
+        ) AS pending,
+        EXISTS (SELECT 1 FROM unnest(${[...recipients]}::text[]) AS required(id) WHERE NOT (required.id = ANY(l."retentionWarningRecipients"))) AS "hasNew"
+        FROM "link" l WHERE l."churchId" = ${churchId} AND NOT l."active" AND l."retentionWarningId" IS NOT NULL
+        AND cardinality(l."retentionWarningPending") > 0 AND l."retentionWarningRecipients" IS DISTINCT FROM ${[...recipients]}::text[]
+    ) UPDATE "link" l SET "retentionWarningRecipients" = ${[...recipients]}::text[], "retentionWarningPending" = changes.pending,
+        "retentionWarnedAt" = CASE WHEN cardinality(changes.pending) = 0 THEN ${now}::timestamp ELSE NULL END,
+        "retentionWarningQueuedAt" = CASE WHEN changes."hasNew" THEN ${new Date(now.getTime() - 86400000)}::timestamp ELSE l."retentionWarningQueuedAt" END,
+        "updatedAt" = ${now} FROM changes WHERE l."id" = changes."id"`;
+}
+
 /** Queue a warning atomically; the safety clock remains stopped until every delivery is acknowledged. */
 async function warnRetention(tx: Tx, churchId: string, months: number, now: Date): Promise<void> {
     const current = await tx.church.findFirstOrThrow({
@@ -1680,19 +1709,13 @@ async function warnRetention(tx: Tx, churchId: string, months: number, now: Date
         defaultLanguage: isLocale(current.defaultLanguage) ? current.defaultLanguage : env.APP_DEFAULT_LOCALE,
         dataProtectionContact: contactFromColumns(current),
     };
-    const administrators = await tx.link.findMany({
-        where: { churchId, active: true, churchAdministrator: true },
-        select: { person: { select: { userId: true } } },
-    });
-    const users = await tx.user.findMany({
-        where: { id: { in: administrators.flatMap(({ person }) => (person.userId ? [person.userId] : [])) } },
-        select: { id: true, email: true, locale: true },
-    });
+    const users = await retentionAdministrators(tx, churchId);
     if (!users.length) return;
     const warningId = randomUUID();
     const recipients = users.map((user) => user.id);
+    await reconcileRetentionRecipients(tx, churchId, recipients, now);
     const [warned] = await tx.$queryRaw<{ count: number }[]>`WITH warned AS (
-        UPDATE "link" SET "retentionWarnedAt" = NULL, "retentionWarningId" = ${warningId}, "retentionWarningQueuedAt" = ${now}, "retentionWarningPending" = ${recipients}::text[], "updatedAt" = ${now}
+        UPDATE "link" SET "retentionWarnedAt" = NULL, "retentionWarningId" = ${warningId}, "retentionWarningQueuedAt" = ${now}, "retentionWarningRecipients" = ${recipients}::text[], "retentionWarningPending" = ${recipients}::text[], "updatedAt" = ${now}
         WHERE "churchId" = ${churchId} AND NOT "active" AND "retentionWarningId" IS NULL
         AND "deactivatedAt" + make_interval(months => ${months}) <= ${new Date(now.getTime() + RETENTION_WARNING_MS)} RETURNING 1
     ) SELECT COUNT(*)::int AS count FROM warned`;
@@ -1705,7 +1728,7 @@ async function warnRetention(tx: Tx, churchId: string, months: number, now: Date
         SELECT "retentionWarningId" AS "warningId", "retentionWarningPending" AS recipients, COUNT(*)::int AS count
         FROM "link" WHERE "churchId" = ${churchId} AND NOT "active" AND cardinality("retentionWarningPending") > 0
         AND "retentionWarningId" IS NOT NULL AND "retentionWarningQueuedAt" <= ${new Date(now.getTime() - 86400000)}
-        GROUP BY "retentionWarningId", "retentionWarningPending" LIMIT 100`;
+        GROUP BY "retentionWarningId", "retentionWarningPending" ORDER BY MIN("retentionWarningQueuedAt"), "retentionWarningId" LIMIT 100`;
     if (!pending.length) return;
     const outstanding = await tx.user.findMany({
         where: { id: { in: [...new Set(pending.flatMap((batch) => batch.recipients))] } },
@@ -1735,6 +1758,15 @@ export async function confirmRetentionWarning(raw: RetentionWarningReceipt): Pro
         if (!church) return;
         await lockChurch(tx, churchId);
         const now = new Date();
+        const users = await retentionAdministrators(tx, churchId);
+        if (!users.length) return;
+        await reconcileRetentionRecipients(
+            tx,
+            churchId,
+            users.map((user) => user.id),
+            now,
+        );
+
         await tx.$executeRaw`UPDATE "link" SET
             "retentionWarningPending" = array_remove("retentionWarningPending", ${recipientId}),
             "retentionWarnedAt" = CASE WHEN cardinality(array_remove("retentionWarningPending", ${recipientId})) = 0 THEN ${now}::timestamp ELSE NULL END,
@@ -1751,12 +1783,12 @@ export async function applyRetentionPeriod(tx: Tx, churchId: string, months: num
         await tx.link.updateMany({ where: { churchId }, data: clearedRetentionWarning });
         return;
     }
-    await tx.$executeRaw`UPDATE "link" SET "retentionWarnedAt" = NULL, "retentionWarningId" = NULL, "retentionWarningQueuedAt" = NULL, "retentionWarningPending" = ARRAY[]::text[], "updatedAt" = ${now}
+    await tx.$executeRaw`UPDATE "link" SET "retentionWarnedAt" = NULL, "retentionWarningId" = NULL, "retentionWarningQueuedAt" = NULL, "retentionWarningRecipients" = ARRAY[]::text[], "retentionWarningPending" = ARRAY[]::text[], "updatedAt" = ${now}
         WHERE "churchId" = ${churchId} AND ("retentionWarnedAt" IS NOT NULL OR "retentionWarningId" IS NOT NULL)
         AND "deactivatedAt" + make_interval(months => ${months}) > ${new Date(now.getTime() + RETENTION_WARNING_MS)}`;
     if (previousMonths === null || months < previousMonths) {
         // A shorter period starts a fresh thirty-day warning for people already past it, as previewed.
-        await tx.$executeRaw`UPDATE "link" SET "retentionWarnedAt" = NULL, "retentionWarningId" = NULL, "retentionWarningQueuedAt" = NULL, "retentionWarningPending" = ARRAY[]::text[], "updatedAt" = ${now}
+        await tx.$executeRaw`UPDATE "link" SET "retentionWarnedAt" = NULL, "retentionWarningId" = NULL, "retentionWarningQueuedAt" = NULL, "retentionWarningRecipients" = ARRAY[]::text[], "retentionWarningPending" = ARRAY[]::text[], "updatedAt" = ${now}
             WHERE "churchId" = ${churchId} AND NOT "active"
             AND "deactivatedAt" + make_interval(months => ${months}) <= ${now}`;
     }
@@ -1990,7 +2022,7 @@ export async function shouldDeliverRetentionWarning(raw: RetentionWarningReceipt
             where: {
                 churchId,
                 active: false,
-                church: notDeleted,
+                church: { ...notDeleted, links: { some: { active: true, churchAdministrator: true, person: { userId: recipientId } } } },
                 retentionWarningId: warningId,
                 retentionWarningPending: { has: recipientId },
             },
