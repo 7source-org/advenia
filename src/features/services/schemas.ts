@@ -38,6 +38,32 @@ export const createServiceSeriesSchema = (t: Validation) =>
 
 export type CreateServiceSeriesInput = z.infer<ReturnType<typeof createServiceSeriesSchema>>;
 
+export const serviceSeriesParams = serviceChurchParams.extend({
+    seriesId: z.uuid().meta({ description: "The weekly Service series' id" }),
+});
+
+export const serviceSeriesEditFormSchema = (t: Validation) =>
+    servicePatternSchema(t).extend({
+        weekday: weekdaySchema,
+        effectiveDate: serviceDateInputSchema(t),
+    });
+
+export type ServiceSeriesEditFormInput = z.infer<ReturnType<typeof serviceSeriesEditFormSchema>>;
+
+export const updateServiceSeriesSchema = (t: Validation) =>
+    servicePatternSchema(t)
+        .extend({ weekday: weekdaySchema })
+        .partial()
+        .extend({
+            effectiveDate: serviceDateInputSchema(t),
+        })
+        .refine(
+            ({ effectiveDate: _effectiveDate, ...changes }) => Object.values(changes).some((value) => value !== undefined),
+            t("serviceEditRequired"),
+        );
+
+export type UpdateServiceSeriesInput = z.infer<ReturnType<typeof updateServiceSeriesSchema>>;
+
 export const serviceSeriesSchema = z.object({
     id: z.string(),
     name: z.string(),
@@ -46,6 +72,7 @@ export const serviceSeriesSchema = z.object({
     endTime: localTimeSchema,
     endsNextDay: z.boolean(),
     effectiveStartDate: localDateSchema,
+    patternEffectiveDate: localDateSchema,
     createdAt: z.date(),
     updatedAt: z.date(),
 });

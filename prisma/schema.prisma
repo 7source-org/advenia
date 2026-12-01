@@ -361,10 +361,30 @@ model ServiceSeries {
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
   services           Service[]
+  revisions          ServiceSeriesRevision[]
 
   @@unique([churchId, id])
   @@index([churchId, effectiveStartDate])
   @@map("serviceSeries")
+}
+
+/// The weekly pattern selected on an effective date. The series row holds the original pattern.
+model ServiceSeriesRevision {
+  id            String        @id @default(uuid(7))
+  seriesId      String
+  series        ServiceSeries @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  effectiveDate String
+  name          String
+  weekday       Int
+  startTime     String
+  endTime       String
+  endsNextDay   Boolean
+  deletedAt     DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@unique([seriesId, effectiveDate], where: raw("\"deletedAt\" IS NULL"))
+  @@map("serviceSeriesRevision")
 }
 
 enum ServiceExceptionField {

@@ -96,6 +96,8 @@
             "POSITION_ARCHIVED": "Esta función se archivó.",
             "POSITION_NOT_FOUND": "No se encontró la función.",
             "SERVICE_NOT_FOUND": "No se encontró el culto.",
+            "SERVICE_SERIES_NOT_FOUND": "No se encontró la serie de cultos.",
+            "INVALID_SERIES_EFFECTIVE_DATE": "Elige una fecha de vigencia desde hoy y en la fecha de inicio de la serie o después.",
             "SERVICE_STARTED": "Este culto ya comenzó.",
             "SERVICE_TIME_ALREADY_RESOLVED": "Esta hora ya se resolvió.",
             "INVALID_SERVICE_TIME_CHOICE": "Elige una hora local válida o una de las diferencias respecto de UTC que se ofrecen para esta hora.",
@@ -604,7 +606,8 @@
                 "archived": "se archivó una función"
             },
             "service-series": {
-                "created": "se creó una serie semanal de cultos"
+                "created": "se creó una serie semanal de cultos",
+                "updated": "una serie semanal de cultos cambió a partir de una fecha de vigencia"
             },
             "service": {
                 "updated": "Datos del culto modificados",
@@ -980,6 +983,11 @@
         "newSeries": "Nueva serie semanal",
         "createSeries": "Crear serie",
         "seriesCreated": "Serie de cultos creada",
+        "editSeriesTitle": "Editar {name}",
+        "editSeriesDescription": "Los cambios se aplican desde la fecha de vigencia y conservan las excepciones individuales. Los horarios locales usan la zona {timeZone}.",
+        "effectiveDate": "Fecha de vigencia",
+        "seriesEffective": "Actualizada desde {date}",
+        "seriesUpdated": "Serie de cultos actualizada",
         "seriesPattern": "Empezar con",
         "customSeries": "Serie personalizada",
         "weekday": "Día de la semana",

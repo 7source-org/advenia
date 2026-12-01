@@ -10,8 +10,14 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { type CreateServiceSeriesInput, type ServiceSeriesSuggestion, createServiceSeriesSchema } from "@/features/services/schemas";
-import { createServiceSeriesAction } from "./actions";
+import {
+    type CreateServiceSeriesInput,
+    type ServiceSeriesEditFormInput,
+    type ServiceSeriesSuggestion,
+    createServiceSeriesSchema,
+    serviceSeriesEditFormSchema,
+} from "@/features/services/schemas";
+import { createServiceSeriesAction, updateServiceSeriesAction } from "./actions";
 import { ServiceInput, ServiceNextDay } from "./service-fields";
 
 type Choice = ServiceSeriesSuggestion["key"] | "custom";
@@ -155,6 +161,129 @@ export function ServiceSeriesDialog({
                     <DialogFooter>
                         <Button type="submit" disabled={form.formState.isSubmitting}>
                             {t("createSeries")}
+                        </Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+export function EditServiceSeriesDialog({
+    churchId,
+    timeZone,
+    today,
+    weekdays,
+    series,
+}: {
+    churchId: string;
+    timeZone: string;
+    today: string;
+    weekdays: { value: number; label: string }[];
+    series: {
+        id: string;
+        name: string;
+        weekday: number;
+        startTime: string;
+        endTime: string;
+        endsNextDay: boolean;
+        effectiveStartDate: string;
+        version: string;
+    };
+}) {
+    const t = useTranslations("Services");
+    const validation = useTranslations("Validation");
+    const [open, setOpen] = useState(false);
+    const id = useId();
+    const defaultEffectiveDate = series.effectiveStartDate > today ? series.effectiveStartDate : today;
+    const defaultValues = {
+        name: series.name,
+        weekday: series.weekday,
+        effectiveDate: defaultEffectiveDate,
+        startTime: series.startTime,
+        endTime: series.endTime,
+        endsNextDay: series.endsNextDay,
+    };
+    const form = useForm<ServiceSeriesEditFormInput>({
+        resolver: zodResolver(serviceSeriesEditFormSchema(validation)),
+        defaultValues,
+    });
+
+    async function submit(values: ServiceSeriesEditFormInput) {
+        const result = await updateServiceSeriesAction(churchId, series.id, values, series.version);
+        if (!result.ok) return void toast.error(result.error);
+        toast.success(t("seriesUpdated"));
+        setOpen(false);
+    }
+
+    return (
+        <Dialog
+            open={open}
+            onOpenChange={(next) => {
+                setOpen(next);
+                if (next) form.reset(defaultValues);
+            }}>
+            <DialogTrigger render={<Button variant="outline" />}>{t("edit")}</DialogTrigger>
+            <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+                <form onSubmit={form.handleSubmit(submit)} noValidate className="grid gap-4">
+                    <DialogHeader>
+                        <DialogTitle>{t("editSeriesTitle", { name: series.name })}</DialogTitle>
+                        <DialogDescription>{t("editSeriesDescription", { timeZone })}</DialogDescription>
+                    </DialogHeader>
+                    <Controller
+                        name="name"
+                        control={form.control}
+                        render={({ field, fieldState: { error } }) => (
+                            <ServiceInput {...field} id={`${id}-name`} label={t("name")} error={error} />
+                        )}
+                    />
+                    <Controller
+                        name="weekday"
+                        control={form.control}
+                        render={({ field }) => (
+                            <Field>
+                                <FieldLabel htmlFor={`${id}-weekday`}>{t("weekday")}</FieldLabel>
+                                <Select items={weekdays} value={field.value} onValueChange={field.onChange}>
+                                    <SelectTrigger id={`${id}-weekday`} className="w-full">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {weekdays.map(({ value, label }) => (
+                                            <SelectItem key={value} value={value}>
+                                                {label}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </Field>
+                        )}
+                    />
+                    {(
+                        [
+                            ["effectiveDate", "date"],
+                            ["startTime", "time"],
+                            ["endTime", "time"],
+                        ] as const
+                    ).map(([name, type]) => (
+                        <Controller
+                            key={name}
+                            name={name}
+                            control={form.control}
+                            render={({ field, fieldState: { error } }) => (
+                                <ServiceInput {...field} id={`${id}-${name}`} label={t(name)} type={type} error={error} />
+                            )}
+                        />
+                    ))}
+                    <Controller
+                        name="endsNextDay"
+                        control={form.control}
+                        render={({ field }) => (
+                            <ServiceNextDay id={`${id}-next-day`} checked={field.value} onCheckedChange={field.onChange} />
+                        )}
+                    />
+                    <DialogFooter>
+                        <Button type="submit" disabled={form.formState.isSubmitting}>
+                            {t("save")}
                         </Button>
                     </DialogFooter>
                 </form>

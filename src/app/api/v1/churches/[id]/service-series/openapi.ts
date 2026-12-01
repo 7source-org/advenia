@@ -3,17 +3,24 @@ import {
     createServiceSeriesSchema,
     serviceChurchParams,
     serviceSeriesApiListSchema,
+    serviceSeriesParams,
     serviceSeriesSchema,
+    updateServiceSeriesSchema,
 } from "@/features/services/schemas";
 import { paginationQuery } from "@/lib/api/pagination";
 import { ErrorResponseSchema, authenticated, registry } from "@/lib/openapi";
 
 const ServiceSeries = serviceSeriesSchema.meta({ id: "ServiceSeries" });
 const ServiceSeriesList = serviceSeriesApiListSchema.extend({ data: z.array(ServiceSeries) }).meta({ id: "ServiceSeriesList" });
-const CreateServiceSeries = createServiceSeriesSchema(((key: string) => key) as never).meta({ id: "CreateServiceSeries" });
+const noTranslation = ((key: string) => key) as never;
+const CreateServiceSeries = createServiceSeriesSchema(noTranslation).meta({ id: "CreateServiceSeries" });
+const UpdateServiceSeries = updateServiceSeriesSchema(noTranslation).meta({ id: "UpdateServiceSeries" });
 const path = "/api/v1/churches/{id}/service-series";
+const seriesPath = `${path}/{seriesId}`;
 const params = serviceChurchParams;
 const json = (description: string, schema: z.ZodType) => ({ description, content: { "application/json": { schema } } });
+const withVersion = { ETag: { description: "Send back in If-Match to update the series safely", schema: { type: "string" as const } } };
+const versionHeader = z.object({ "If-Match": z.string().optional() });
 const common = {
     400: json("Invalid Church id, pagination or series input", ErrorResponseSchema),
     401: json("Missing or invalid credentials", ErrorResponseSchema),
@@ -44,8 +51,47 @@ registry.registerPath({
     security: authenticated,
     request: { params, body: { content: { "application/json": { schema: CreateServiceSeries } } } },
     responses: {
-        201: json("Service series created", ServiceSeries),
+        201: { ...json("Service series created", ServiceSeries), headers: withVersion },
         ...common,
         409: json("The Idempotency-Key is already in use", ErrorResponseSchema),
+    },
+});
+
+const seriesErrors = {
+    ...common,
+    404: json("The Church or Service series could not be found within the caller's scope", ErrorResponseSchema),
+};
+
+registry.registerPath({
+    method: "get",
+    path: seriesPath,
+    tags: ["Services"],
+    summary: "Read a weekly Service series",
+    security: authenticated,
+    request: { params: serviceSeriesParams },
+    responses: {
+        200: { ...json("Weekly Service series", ServiceSeries), headers: withVersion },
+        ...seriesErrors,
+    },
+});
+
+registry.registerPath({
+    method: "patch",
+    path: seriesPath,
+    tags: ["Services"],
+    summary: "Edit a weekly Service series from an effective date",
+    description:
+        "Applies changed fields from the chosen effective date onward to future unmaterialised occurrences and eligible future Services while keeping individually set exceptions, started Services, cancelled states and deletion suppression.",
+    security: authenticated,
+    request: {
+        params: serviceSeriesParams,
+        headers: versionHeader,
+        body: { content: { "application/json": { schema: UpdateServiceSeries } } },
+    },
+    responses: {
+        200: { ...json("Updated weekly Service series", ServiceSeries), headers: withVersion },
+        ...seriesErrors,
+        409: json("The Idempotency-Key is already in use", ErrorResponseSchema),
+        412: json("The Service series changed since the ETag sent in If-Match", ErrorResponseSchema),
     },
 });

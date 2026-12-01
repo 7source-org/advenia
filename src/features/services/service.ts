@@ -19,6 +19,7 @@ import {
     type ServiceSeries,
     type ServiceSeriesList,
     type UpdateServiceInput,
+    type UpdateServiceSeriesInput,
     type ServiceExceptionField,
     serviceExceptionFields,
 } from "./schemas";
@@ -209,22 +210,8 @@ function updatedExceptions(current: ServiceRow, fields: ServiceExceptionField[])
     return serviceExceptionFields.filter((field) => current.exceptionFields.includes(field) || fields.includes(field));
 }
 
-export async function updateService(
-    context: ChurchContext,
-    id: string,
-    input: UpdateServiceInput,
-    expectedUpdatedAt?: Date,
-): Promise<Service> {
-    authorize(context, "church:manage-services");
-    const current = await editableService(context, id, expectedUpdatedAt);
+function resolveChangedHours(current: ServiceRow, plan: Pick<ServiceRow, ServiceExceptionField>) {
     const { timeZone } = current;
-    const plan = {
-        name: input.name ?? current.name,
-        localDate: input.localDate ?? current.localDate,
-        startTime: input.startTime ?? current.startTime,
-        endTime: input.endTime ?? current.endTime,
-        endsNextDay: input.endsNextDay ?? current.endsNextDay,
-    };
     const previousDates = serviceDates(current);
     const dates = serviceDates(plan);
     const startChanged = plan.localDate !== current.localDate || plan.startTime !== current.startTime;
@@ -237,7 +224,26 @@ export async function updateService(
         : { date: dates.end, time: current.endTime, instant: current.endsAt, offsets: current.endOffsets };
     requireServiceInterval(start, end, timeZone);
     const times = serviceTimes(start, end);
-    requireFutureStart({ ...plan, ...times, timeZone });
+    return { startChanged, endChanged, times };
+}
+
+export async function updateService(
+    context: ChurchContext,
+    id: string,
+    input: UpdateServiceInput,
+    expectedUpdatedAt?: Date,
+): Promise<Service> {
+    authorize(context, "church:manage-services");
+    const current = await editableService(context, id, expectedUpdatedAt);
+    const plan = {
+        name: input.name ?? current.name,
+        localDate: input.localDate ?? current.localDate,
+        startTime: input.startTime ?? current.startTime,
+        endTime: input.endTime ?? current.endTime,
+        endsNextDay: input.endsNextDay ?? current.endsNextDay,
+    };
+    const { startChanged, endChanged, times } = resolveChangedHours(current, plan);
+    requireFutureStart({ ...plan, ...times, timeZone: current.timeZone });
     const changedFields = serviceExceptionFields.filter((field) => current[field] !== plan[field]);
     return saveServiceChange(
         context,
@@ -311,39 +317,91 @@ export async function listServices(context: ChurchContext, query: ListServicesQu
     };
 }
 
-const weeklyPatternSelect = {
-    id: true,
+const patternFields = {
     name: true,
     weekday: true,
-    effectiveStartDate: true,
     startTime: true,
     endTime: true,
     endsNextDay: true,
+} as const;
+
+const seriesSelect = {
+    id: true,
+    effectiveStartDate: true,
+    createdAt: true,
+    updatedAt: true,
+    ...patternFields,
+    revisions: { where: notDeleted, orderBy: { effectiveDate: "asc" }, select: { id: true, effectiveDate: true, ...patternFields } },
 } satisfies Prisma.ServiceSeriesSelect;
 
-type WeeklyPattern = Prisma.ServiceSeriesGetPayload<{ select: typeof weeklyPatternSelect }>;
-const seriesSelect = { ...weeklyPatternSelect, createdAt: true, updatedAt: true } satisfies Prisma.ServiceSeriesSelect;
+type SeriesRow = Prisma.ServiceSeriesGetPayload<{ select: typeof seriesSelect }>;
+type WeeklyPattern = Pick<SeriesRow, keyof typeof patternFields>;
+type Tx = Prisma.TransactionClient;
 
 const churchToday = (context: ChurchContext) => Temporal.Now.plainDateISO(context.church.timeZone);
+const seriesWhere = (context: ChurchContext, id: string) => ({ id, churchId: context.church.id, ...notDeleted });
+
+function basePattern({ name, weekday, startTime, endTime, endsNextDay }: WeeklyPattern): WeeklyPattern {
+    return { name, weekday, startTime, endTime, endsNextDay };
+}
+
+function samePattern(a: WeeklyPattern, b: WeeklyPattern) {
+    return (
+        a.name === b.name &&
+        a.weekday === b.weekday &&
+        a.startTime === b.startTime &&
+        a.endTime === b.endTime &&
+        a.endsNextDay === b.endsNextDay
+    );
+}
+
+function toServiceSeries(row: SeriesRow): ServiceSeries {
+    const { id, effectiveStartDate, createdAt, updatedAt, revisions } = row;
+    const last = revisions.at(-1);
+    return {
+        id,
+        effectiveStartDate,
+        patternEffectiveDate: last?.effectiveDate ?? effectiveStartDate,
+        createdAt,
+        updatedAt,
+        ...basePattern(last ?? row),
+    };
+}
+
+function requirePatternInterval({ endsNextDay, startTime, endTime }: WeeklyPattern) {
+    if (!endsNextDay && endTime <= startTime) {
+        throw ApiError.badRequest("The Service must end after it starts", "INVALID_SERVICE_INTERVAL");
+    }
+}
+
+async function findSeries(client: Tx, context: ChurchContext, id: string): Promise<SeriesRow> {
+    const row = await client.serviceSeries.findFirst({ where: seriesWhere(context, id), select: seriesSelect });
+    if (!row) throw ApiError.notFound("Service series not found", "SERVICE_SERIES_NOT_FOUND");
+    return row;
+}
+
+export async function getServiceSeries(context: ChurchContext, id: string): Promise<ServiceSeries> {
+    authorize(context, "church:services");
+    return toServiceSeries(await findSeries(db, context, id));
+}
 
 export async function createServiceSeries(context: ChurchContext, input: CreateServiceSeriesInput): Promise<ServiceSeries> {
     authorize(context, "church:manage-services");
-    if (!input.endsNextDay && input.endTime <= input.startTime) {
-        throw ApiError.badRequest("The Service must end after it starts", "INVALID_SERVICE_INTERVAL");
-    }
+    requirePatternInterval(input);
     const { church, actor } = context;
     const effectiveStartDate = input.effectiveStartDate ?? churchToday(context).toString();
-    const series = await db.$transaction(async (tx) => {
-        const row = await tx.serviceSeries.create({
+    const row = await db.$transaction(async (tx) => {
+        const created = await tx.serviceSeries.create({
             data: { ...input, churchId: church.id, effectiveStartDate },
             select: seriesSelect,
         });
         await audit(
-            { action: "service-series.create", entity: "service-series", entityId: row.id, userId: actor.userId, churchId: church.id },
+            { action: "service-series.create", entity: "service-series", entityId: created.id, userId: actor.userId, churchId: church.id },
             tx,
         );
-        return row;
+        return created;
     });
+    const series = toServiceSeries(row);
     await emitEvent({ churchId: church.id, type: "service-series.created", data: series });
     return series;
 }
@@ -364,7 +422,7 @@ export async function listServiceSeries(context: ChurchContext, query: Paginatio
         { isolationLevel: "RepeatableRead" },
     );
     return {
-        data,
+        data: data.map(toServiceSeries),
         pagination: { page: query.page, pageSize: query.pageSize, total },
         today: churchToday(context).toString(),
         suggestions: [
@@ -375,28 +433,195 @@ export async function listServiceSeries(context: ChurchContext, query: Paginatio
     };
 }
 
+const weekOf = (date: Temporal.PlainDate) => date.subtract({ days: date.dayOfWeek - 1 });
+const dayOf = (week: Temporal.PlainDate, weekday: number) => week.add({ days: weekday - 1 }).toString();
+
+function occurrencePattern(series: SeriesRow, week: Temporal.PlainDate) {
+    let pattern: WeeklyPattern = series;
+    let localDate = dayOf(week, pattern.weekday);
+    let active = localDate >= series.effectiveStartDate;
+    for (const revision of series.revisions) {
+        if (active && localDate < revision.effectiveDate) break;
+        const revisedDate = dayOf(week, revision.weekday);
+        // Both weekdays must be in effect before moving the occurrence in this week.
+        if (revisedDate < revision.effectiveDate) continue;
+        pattern = revision;
+        localDate = revisedDate;
+        active = localDate >= series.effectiveStartDate;
+    }
+    if (!active) return null;
+    const { name, startTime, endTime, endsNextDay } = pattern;
+    return { name, localDate, startTime, endTime, endsNextDay };
+}
+
+async function lockSeries(tx: Tx, context: ChurchContext, id: string) {
+    await tx.$queryRaw`SELECT "id" FROM "serviceSeries"
+        WHERE "churchId" = ${context.church.id} AND "id" = ${id} AND "deletedAt" IS NULL FOR UPDATE`;
+}
+
+export async function updateServiceSeries(
+    context: ChurchContext,
+    id: string,
+    { effectiveDate, ...changes }: UpdateServiceSeriesInput,
+    expectedUpdatedAt?: Date,
+): Promise<ServiceSeries> {
+    authorize(context, "church:manage-services");
+    const { church, actor } = context;
+    const { series, occurrences } = await db.$transaction(async (tx) => {
+        await lockSeries(tx, context, id);
+        const current = await findSeries(tx, context, id);
+        if (expectedUpdatedAt && expectedUpdatedAt.getTime() !== current.updatedAt.getTime()) throw ApiError.preconditionFailed();
+        if (effectiveDate < churchToday(context).toString() || effectiveDate < current.effectiveStartDate) {
+            throw ApiError.badRequest(
+                "Choose an effective date from today and on or after the series starts",
+                "INVALID_SERIES_EFFECTIVE_DATE",
+            );
+        }
+        const effectivePattern = current.revisions.findLast((revision) => revision.effectiveDate <= effectiveDate) ?? current;
+        const pattern = basePattern({ ...effectivePattern, ...changes });
+        requirePatternInterval(pattern);
+        const later = current.revisions
+            .filter((revision) => revision.effectiveDate > effectiveDate)
+            .map((revision) => {
+                const merged = basePattern({ ...revision, ...changes });
+                requirePatternInterval(merged);
+                return { id: revision.id, pattern: merged };
+            });
+
+        const prior = current.revisions.findLast((revision) => revision.effectiveDate < effectiveDate) ?? current;
+        const existing = current.revisions.find((revision) => revision.effectiveDate === effectiveDate);
+        const now = new Date();
+        if (samePattern(prior, pattern)) {
+            if (existing) await tx.serviceSeriesRevision.update({ where: { id: existing.id, ...notDeleted }, data: { deletedAt: now } });
+        } else if (existing) {
+            await tx.serviceSeriesRevision.update({ where: { id: existing.id, ...notDeleted }, data: pattern });
+        } else {
+            await tx.serviceSeriesRevision.create({ data: { seriesId: id, effectiveDate, ...pattern } });
+        }
+
+        let previousPattern = pattern;
+        for (const revision of later) {
+            if (samePattern(previousPattern, revision.pattern)) {
+                await tx.serviceSeriesRevision.update({ where: { id: revision.id, ...notDeleted }, data: { deletedAt: now } });
+            } else {
+                await tx.serviceSeriesRevision.update({ where: { id: revision.id, ...notDeleted }, data: revision.pattern });
+                previousPattern = revision.pattern;
+            }
+        }
+        const updated = await tx.serviceSeries.update({
+            where: seriesWhere(context, id),
+            data: { updatedAt: nextUpdatedAt(current.updatedAt) },
+            select: seriesSelect,
+        });
+        const occurrences = await reviseOccurrences(tx, context, effectiveDate, current, updated);
+        await audit(
+            {
+                action: "service-series.update",
+                entity: "service-series",
+                entityId: id,
+                userId: actor.userId,
+                churchId: church.id,
+                metadata: { effectiveDate, fields: Object.keys(changes) },
+            },
+            tx,
+        );
+        return { series: toServiceSeries(updated), occurrences };
+    });
+    await emitEvents([
+        { churchId: church.id, type: "service-series.updated", data: series },
+        ...occurrences.map((data) => ({ churchId: church.id, type: "service.updated" as const, data })),
+    ]);
+    return series;
+}
+
+function applyInheritedPattern(row: ServiceRow, fields: ServiceExceptionField[], next: Pick<ServiceRow, ServiceExceptionField>) {
+    const plan = {
+        name: fields.includes("name") ? next.name : row.name,
+        localDate: fields.includes("localDate") ? next.localDate : row.localDate,
+        startTime: fields.includes("startTime") ? next.startTime : row.startTime,
+        endTime: fields.includes("endTime") ? next.endTime : row.endTime,
+        endsNextDay: fields.includes("endsNextDay") ? next.endsNextDay : row.endsNextDay,
+    };
+    try {
+        return { plan, ...resolveChangedHours(row, plan) };
+    } catch (error) {
+        const hasTimeException = row.exceptionFields.some(
+            (field) => field === "startTime" || field === "endTime" || field === "endsNextDay",
+        );
+        if (!hasTimeException || !(error instanceof ApiError) || error.code !== "INVALID_SERVICE_INTERVAL") throw error;
+        const fallback = { ...plan, startTime: row.startTime, endTime: row.endTime, endsNextDay: row.endsNextDay };
+        return { plan: fallback, ...resolveChangedHours(row, fallback) };
+    }
+}
+
+async function reviseOccurrences(tx: Tx, context: ChurchContext, effectiveDate: string, before: SeriesRow, after: SeriesRow) {
+    const rows = await tx.service.findMany({
+        where: {
+            seriesId: after.id,
+            churchId: context.church.id,
+            originalWeek: { gte: weekOf(Temporal.PlainDate.from(effectiveDate)).toString() },
+            ...notDeleted,
+        },
+        select: serviceSelect,
+        orderBy: { originalWeek: "asc" },
+    });
+    const saved: Service[] = [];
+    for (const row of rows) {
+        if (!row.originalWeek || hasStarted(row)) continue;
+        const week = Temporal.PlainDate.from(row.originalWeek);
+        const previous = occurrencePattern(before, week);
+        const next = occurrencePattern(after, week);
+        if (!previous || !next) continue;
+        const fields = serviceExceptionFields.filter(
+            (field) => !row.exceptionFields.includes(field) && previous[field] !== next[field] && row[field] !== next[field],
+        );
+        if (!fields.length) continue;
+        const { plan, times } = applyInheritedPattern(row, fields, next);
+        if (!serviceExceptionFields.some((field) => plan[field] !== row[field])) continue;
+        if (hasStarted(row) || hasStarted({ ...plan, ...times, timeZone: row.timeZone })) continue;
+        const [updated] = await tx.service.updateManyAndReturn({
+            where: { ...serviceWhere(context, row.id), updatedAt: row.updatedAt },
+            data: { ...plan, ...times, updatedAt: nextUpdatedAt(row.updatedAt) },
+            select: serviceSelect,
+        });
+        if (!updated) throw ApiError.preconditionFailed();
+        saved.push(toService(updated));
+    }
+    await auditMany(
+        saved.map(({ id, seriesId, originalWeek }) => ({
+            action: "service.update",
+            entity: "service",
+            entityId: id,
+            churchId: context.church.id,
+            userId: context.actor.userId,
+            metadata: { seriesId, originalWeek, effectiveDate },
+        })),
+        tx,
+    );
+    return saved;
+}
+
 function occurrencesForSeries(
-    pattern: WeeklyPattern,
+    series: SeriesRow,
     { from, through }: { from: Temporal.PlainDate; through: Temporal.PlainDate },
-    church: ChurchContext["church"],
+    { id: churchId, timeZone }: ChurchContext["church"],
     now: number,
 ): Prisma.ServiceCreateManyInput[] {
-    const { id: seriesId, name, effectiveStartDate, weekday, startTime, endTime, endsNextDay } = pattern;
-    const { id: churchId, timeZone } = church;
-    const first = Temporal.PlainDate.compare(effectiveStartDate, from) > 0 ? Temporal.PlainDate.from(effectiveStartDate) : from;
-    const firstOccurrence = first.add({ days: (weekday - first.dayOfWeek + 7) % 7 });
+    const fromDate = from.toString();
+    const throughDate = through.toString();
     const occurrences: Prisma.ServiceCreateManyInput[] = [];
-    for (let date = firstOccurrence; Temporal.PlainDate.compare(date, through) <= 0; date = date.add({ weeks: 1 })) {
-        const start = localHour(date, startTime, timeZone);
-        const end = localHour(endsNextDay ? date.add({ days: 1 }) : date, endTime, timeZone);
+    for (let week = weekOf(from); Temporal.PlainDate.compare(week, through) <= 0; week = week.add({ weeks: 1 })) {
+        const plan = occurrencePattern(series, week);
+        if (!plan || plan.localDate < fromDate || plan.localDate > throughDate) continue;
+        const dates = serviceDates(plan);
+        const start = localHour(dates.start, plan.startTime, timeZone);
+        const end = localHour(dates.end, plan.endTime, timeZone);
         const occurrence = {
+            ...plan,
             churchId,
             timeZone,
-            seriesId,
-            name,
-            endsNextDay,
-            localDate: date.toString(),
-            originalWeek: date.subtract({ days: date.dayOfWeek - 1 }).toString(),
+            seriesId: series.id,
+            originalWeek: week.toString(),
             ...serviceTimes(start, end),
         };
         if (serviceStart(occurrence).getTime() > now) occurrences.push(occurrence);
@@ -404,47 +629,47 @@ function occurrencesForSeries(
     return occurrences;
 }
 
-async function materializeServiceMonth({ church, actor }: ChurchContext, month: Temporal.PlainYearMonth, today: Temporal.PlainDate) {
+async function materializeServiceMonth(context: ChurchContext, month: Temporal.PlainYearMonth, today: Temporal.PlainDate) {
+    const { church, actor } = context;
     const monthStart = month.toPlainDate({ day: 1 });
     const through = month.toPlainDate({ day: month.daysInMonth });
     if (Temporal.PlainDate.compare(through, today) < 0) return;
 
     const from = Temporal.PlainDate.compare(monthStart, today) < 0 ? today : monthStart;
-    const now = Date.now();
-    let afterId: string | undefined;
+    const throughDate = through.toString();
+    let afterId = "";
     while (true) {
-        const patterns = await db.serviceSeries.findMany({
-            where: {
-                churchId: church.id,
-                ...notDeleted,
-                effectiveStartDate: { lte: through.toString() },
-                id: afterId && { gt: afterId },
-            },
-            select: weeklyPatternSelect,
-            orderBy: { id: "asc" },
-            take: MAX_PAGE_SIZE,
-        });
-        const occurrences = patterns.flatMap((pattern) => occurrencesForSeries(pattern, { from, through }, church, now));
-        if (occurrences.length) {
-            const created = await db.$transaction(async (tx) => {
-                // The unique week stays occupied by moved, cancelled and logically deleted Services.
-                const rows = await tx.service.createManyAndReturn({ data: occurrences, skipDuplicates: true, select: serviceSelect });
-                await auditMany(
-                    rows.map(({ id, seriesId, originalWeek }) => ({
-                        action: "service.generate",
-                        entity: "service",
-                        entityId: id,
-                        churchId: church.id,
-                        userId: actor.userId,
-                        metadata: { seriesId, originalWeek },
-                    })),
-                    tx,
-                );
-                return rows;
+        const { ids, created } = await db.$transaction(async (tx) => {
+            // Lock the same series rows as edits so a calendar read cannot materialise an obsolete pattern.
+            const ids = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "serviceSeries"
+                WHERE "churchId" = ${church.id} AND "deletedAt" IS NULL AND "effectiveStartDate" <= ${throughDate}
+                    AND "id" > ${afterId}
+                ORDER BY "id" LIMIT ${MAX_PAGE_SIZE} FOR UPDATE`;
+            if (!ids.length) return { ids, created: [] };
+            const patterns = await tx.serviceSeries.findMany({
+                where: { churchId: church.id, id: { in: ids.map(({ id }) => id) }, ...notDeleted },
+                select: seriesSelect,
             });
-            await emitEvents(created.map((row) => ({ churchId: church.id, type: "service.created", data: toService(row) })));
-        }
-        if (patterns.length < MAX_PAGE_SIZE) return;
-        afterId = patterns.at(-1)?.id;
+            const now = Date.now();
+            const occurrences = patterns.flatMap((pattern) => occurrencesForSeries(pattern, { from, through }, church, now));
+            if (!occurrences.length) return { ids, created: [] };
+            // The unique week stays occupied by moved, cancelled and logically deleted Services.
+            const created = await tx.service.createManyAndReturn({ data: occurrences, skipDuplicates: true, select: serviceSelect });
+            await auditMany(
+                created.map(({ id, seriesId, originalWeek }) => ({
+                    action: "service.generate",
+                    entity: "service",
+                    entityId: id,
+                    churchId: church.id,
+                    userId: actor.userId,
+                    metadata: { seriesId, originalWeek },
+                })),
+                tx,
+            );
+            return { ids, created };
+        });
+        await emitEvents(created.map((row) => ({ churchId: church.id, type: "service.created", data: toService(row) })));
+        if (ids.length < MAX_PAGE_SIZE) return;
+        afterId = ids.at(-1)!.id;
     }
 }

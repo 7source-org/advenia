@@ -14,10 +14,12 @@ import {
     listServiceSeries,
     deleteService,
     getService,
+    getServiceSeries,
     listServices,
     resolveServiceTime,
     changeServiceStatus,
     updateService,
+    updateServiceSeries,
 } from "./service";
 
 const overnight = { name: "Watch night", localDate: "2027-12-31", startTime: "23:00", endTime: "01:00", endsNextDay: true };
@@ -504,5 +506,183 @@ describe("Exceptions to a weekly Service series", () => {
         });
         expect(edited).toMatchObject({ exceptionFields: ["name", "startTime"], startsAt: resolved.startsAt });
         expect((await listServices(context, query)).data.slice(0, 2)).toEqual([edited, second]);
+    });
+});
+
+describe("Effective-dated changes to a Service series", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("moves inherited weekdays across months and holds the original week for an individually moved Service", async () => {
+        vi.setSystemTime(new Date("2027-03-01T12:00Z"));
+        const { context } = await administeredChurch();
+        const series = await createServiceSeries(context, {
+            name: "Weekly worship",
+            weekday: 6,
+            effectiveStartDate: "2027-03-20",
+            startTime: "10:00",
+            endTime: "11:00",
+            endsNextDay: false,
+        });
+        const april = (await listServices(context, month("2027-04"))).data;
+        await updateService(context, april[1].id, { localDate: "2027-05-08", name: "Special worship" });
+        await deleteService(context, april[2].id);
+        await changeServiceStatus(context, april[3].id, "cancel");
+        const updatedSeries = await updateServiceSeries(
+            context,
+            series.id,
+            { effectiveDate: "2027-03-29", weekday: 3, name: "Midweek worship" },
+            series.updatedAt,
+        );
+        expect(updatedSeries).toMatchObject({
+            id: series.id,
+            weekday: 3,
+            name: "Midweek worship",
+            patternEffectiveDate: "2027-03-29",
+        });
+
+        // Open May before March (out of order) to confirm revisions govern unmaterialised months too.
+        const may = (await listServices(context, month("2027-05"))).data;
+        expect(may.map(({ localDate }) => localDate)).toEqual(["2027-05-05", "2027-05-08", "2027-05-12", "2027-05-19", "2027-05-26"]);
+        expect(may[1]).toMatchObject({ id: april[1].id, name: "Special worship", originalWeek: "2027-04-05" });
+        expect((await listServices(context, month("2027-03"))).data).toEqual([
+            expect.objectContaining({ localDate: "2027-03-20", name: "Weekly worship" }),
+            expect.objectContaining({ localDate: "2027-03-27", name: "Weekly worship" }),
+            expect.objectContaining({ id: april[0].id, localDate: "2027-03-31", name: "Midweek worship" }),
+        ]);
+        expect((await listServices(context, month("2027-04"))).data).toEqual([
+            expect.objectContaining({ id: april[3].id, localDate: "2027-04-21", status: "cancelled", name: "Midweek worship" }),
+            expect.objectContaining({ localDate: "2027-04-28", originalWeek: "2027-04-26", name: "Midweek worship" }),
+        ]);
+    });
+
+    it("re-resolves inherited hours on DST dates while preserving started Services and individual time exceptions", async () => {
+        vi.setSystemTime(new Date("2027-03-01T12:00Z"));
+        const { context } = await administeredChurch({ timeZone: "America/New_York" });
+        const series = await createServiceSeries(context, {
+            name: "Early worship",
+            weekday: 7,
+            effectiveStartDate: "2027-03-07",
+            startTime: "04:00",
+            endTime: "05:00",
+            endsNextDay: false,
+        });
+        const march = (await listServices(context, month("2027-03"))).data;
+        // Individually set endTime on March 21 so a series shift past it cannot break the occurrence.
+        await updateService(context, march[2].id, { endTime: "05:30" });
+        // Move clock past March 7's start so March 7 is read-only.
+        vi.setSystemTime(new Date("2027-03-07T10:00Z"));
+
+        await updateServiceSeries(context, series.id, {
+            effectiveDate: "2027-03-07",
+            startTime: "02:15",
+            endTime: "03:30",
+        });
+        const afterPending = (await listServices(context, month("2027-03"))).data;
+        expect(afterPending[0]).toMatchObject({ id: march[0].id, startTime: "04:00", endTime: "05:00", hasStarted: true });
+        expect(afterPending[1]).toMatchObject({
+            id: march[1].id,
+            localDate: "2027-03-14",
+            startTime: "02:15",
+            endTime: "03:30",
+            timeStatus: "pending",
+            startsAt: null,
+            endsAt: new Date("2027-03-14T07:30Z"),
+            pendingTimes: { start: { reason: "skipped", offsets: [] }, end: null },
+        });
+        expect(afterPending[2]).toMatchObject({
+            id: march[2].id,
+            startTime: "02:15",
+            endTime: "05:30",
+            exceptionFields: ["endTime"],
+            timeStatus: "resolved",
+        });
+
+        // Shifting the series start past March 21's custom endTime preserves March 21's hours while applying the new name.
+        await updateServiceSeries(context, series.id, {
+            effectiveDate: "2027-03-14",
+            name: "Morning worship",
+            startTime: "06:00",
+            endTime: "07:00",
+        });
+        const afterResolved = (await listServices(context, month("2027-03"))).data;
+        expect(afterResolved[1]).toMatchObject({
+            id: march[1].id,
+            name: "Morning worship",
+            startTime: "06:00",
+            endTime: "07:00",
+            timeStatus: "resolved",
+            startsAt: new Date("2027-03-14T10:00Z"),
+            endsAt: new Date("2027-03-14T11:00Z"),
+        });
+        expect(afterResolved[2]).toMatchObject({
+            id: march[2].id,
+            name: "Morning worship",
+            startTime: "02:15",
+            endTime: "05:30",
+            exceptionFields: ["endTime"],
+        });
+    });
+
+    it("propagates earlier edits through future revisions and enforces permissions, scope, dates and ETags", async () => {
+        vi.setSystemTime(new Date("2027-03-10T12:00Z"));
+        const { church, context } = await administeredChurch();
+        const other = await administeredChurch();
+        const series = await createServiceSeries(context, {
+            name: "Sabbath worship",
+            weekday: 6,
+            effectiveStartDate: "2027-03-15",
+            startTime: "09:00",
+            endTime: "10:00",
+            endsNextDay: false,
+        });
+
+        await expect(updateServiceSeries(other.context, series.id, { effectiveDate: "2027-03-15", name: "Other" })).rejects.toMatchObject({
+            status: 404,
+            code: "SERVICE_SERIES_NOT_FOUND",
+        });
+        const instance = await instanceAdministrator();
+        const reader = await resolveChurchContext(instance.actor, { id: church.id });
+        expect(await getServiceSeries(reader, series.id)).toEqual(series);
+        await expect(updateServiceSeries(reader, series.id, { effectiveDate: "2027-03-15", name: "Denied" })).rejects.toMatchObject({
+            status: 403,
+        });
+        await expect(updateServiceSeries(context, series.id, { effectiveDate: "2027-03-14", name: "Before start" })).rejects.toMatchObject({
+            status: 400,
+            code: "INVALID_SERIES_EFFECTIVE_DATE",
+        });
+        await expect(updateServiceSeries(context, series.id, { effectiveDate: "2027-03-09", name: "Past" })).rejects.toMatchObject({
+            status: 400,
+            code: "INVALID_SERIES_EFFECTIVE_DATE",
+        });
+
+        // Schedule a future time change in May, then rename from April; May keeps both the new name and the new time.
+        const mayChange = await updateServiceSeries(
+            context,
+            series.id,
+            { effectiveDate: "2027-05-01", startTime: "10:00", endTime: "11:00" },
+            series.updatedAt,
+        );
+        await expect(
+            updateServiceSeries(context, series.id, { effectiveDate: "2027-04-01", name: "Stale" }, series.updatedAt),
+        ).rejects.toMatchObject({ status: 412 });
+
+        const renamed = await updateServiceSeries(
+            context,
+            series.id,
+            { effectiveDate: "2027-04-01", name: "Main worship" },
+            mayChange.updatedAt,
+        );
+        expect(renamed).toMatchObject({
+            name: "Main worship",
+            startTime: "10:00",
+            endTime: "11:00",
+            patternEffectiveDate: "2027-05-01",
+        });
+        expect((await listServices(context, month("2027-03"))).data[0]).toMatchObject({ name: "Sabbath worship", startTime: "09:00" });
+        expect((await listServices(context, month("2027-04"))).data[0]).toMatchObject({ name: "Main worship", startTime: "09:00" });
+        expect((await listServices(context, month("2027-05"))).data[0]).toMatchObject({ name: "Main worship", startTime: "10:00" });
+
+        const audits = (await listChurchAuditLogs(context, listAuditLogsQuery.parse({}))).data;
+        expect(audits).toEqual(expect.arrayContaining([expect.objectContaining({ action: "service-series.update", entityId: series.id })]));
     });
 });

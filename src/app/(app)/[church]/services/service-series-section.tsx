@@ -3,7 +3,7 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import { buttonVariants } from "@/components/ui/button";
 import type { ServiceSeriesList } from "@/features/services/schemas";
 import { formatServiceHours } from "./format-service-hours";
-import { ServiceSeriesDialog } from "./service-series-dialog";
+import { EditServiceSeriesDialog, ServiceSeriesDialog } from "./service-series-dialog";
 
 export async function ServiceSeriesSection({
     churchId,
@@ -44,17 +44,50 @@ export async function ServiceSeriesSection({
             {series.data.length ? (
                 <ul className="divide-y rounded-lg border">
                     {series.data.map((pattern) => (
-                        <li key={pattern.id} className="p-4">
-                            <h3 className="break-words font-semibold">{pattern.name}</h3>
-                            <p className="text-sm text-muted-foreground">
-                                {weekdays[pattern.weekday - 1].label} · {formatServiceHours(format, t, pattern)} ·{" "}
-                                {t("seriesStarts", {
-                                    date: format.dateTime(new Date(`${pattern.effectiveStartDate}T00:00:00Z`), {
-                                        dateStyle: "long",
-                                        timeZone: "UTC",
-                                    }),
-                                })}
-                            </p>
+                        <li key={pattern.id} className="flex flex-wrap items-start justify-between gap-3 p-4">
+                            <div className="min-w-0 space-y-1">
+                                <h3 className="break-words font-semibold">{pattern.name}</h3>
+                                <p className="text-sm text-muted-foreground">
+                                    {weekdays[pattern.weekday - 1].label} · {formatServiceHours(format, t, pattern)} ·{" "}
+                                    {t("seriesStarts", {
+                                        date: format.dateTime(new Date(`${pattern.effectiveStartDate}T00:00:00Z`), {
+                                            dateStyle: "long",
+                                            timeZone: "UTC",
+                                        }),
+                                    })}
+                                    {pattern.patternEffectiveDate !== pattern.effectiveStartDate && (
+                                        <>
+                                            {" · "}
+                                            {t("seriesEffective", {
+                                                date: format.dateTime(new Date(`${pattern.patternEffectiveDate}T00:00:00Z`), {
+                                                    dateStyle: "long",
+                                                    timeZone: "UTC",
+                                                }),
+                                            })}
+                                        </>
+                                    )}
+                                </p>
+                            </div>
+                            {canManage && (
+                                <div className="flex flex-wrap gap-2">
+                                    <EditServiceSeriesDialog
+                                        churchId={churchId}
+                                        timeZone={timeZone}
+                                        today={series.today}
+                                        weekdays={weekdays}
+                                        series={{
+                                            id: pattern.id,
+                                            name: pattern.name,
+                                            weekday: pattern.weekday,
+                                            startTime: pattern.startTime,
+                                            endTime: pattern.endTime,
+                                            endsNextDay: pattern.endsNextDay,
+                                            effectiveStartDate: pattern.effectiveStartDate,
+                                            version: pattern.updatedAt.toISOString(),
+                                        }}
+                                    />
+                                </div>
+                            )}
                         </li>
                     ))}
                 </ul>

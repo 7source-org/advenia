@@ -9,10 +9,12 @@ import {
     type CreateServiceSeriesInput,
     type ResolveServiceTimeInput,
     type UpdateServiceInput,
+    type UpdateServiceSeriesInput,
     createServiceSchema,
     createServiceSeriesSchema,
     resolveServiceTimeSchema,
     updateServiceSchema,
+    updateServiceSeriesSchema,
 } from "@/features/services/schemas";
 import {
     createService,
@@ -21,6 +23,7 @@ import {
     resolveServiceTime,
     changeServiceStatus,
     updateService,
+    updateServiceSeries,
 } from "@/features/services/service";
 import { recordVersionSchema } from "@/lib/api/concurrency";
 import { runAction } from "@/lib/action";
@@ -71,6 +74,15 @@ export async function createServiceSeriesAction(churchId: string, input: CreateS
     return runAction(async () => {
         const context = await resolveChurchContext(await requireActor(), { id: z.uuid().parse(churchId) });
         await createServiceSeries(context, createServiceSeriesSchema(await getTranslations("Validation")).parse(input));
+        revalidatePath(`/${context.church.slug}/services`);
+    });
+}
+
+export async function updateServiceSeriesAction(churchId: string, id: string, input: UpdateServiceSeriesInput, version: string) {
+    return runAction(async () => {
+        const context = await resolveChurchContext(await requireActor(), { id: z.uuid().parse(churchId) });
+        const changes = updateServiceSeriesSchema(await getTranslations("Validation")).parse(input);
+        await updateServiceSeries(context, z.uuid().parse(id), changes, recordVersionSchema.parse(version));
         revalidatePath(`/${context.church.slug}/services`);
     });
 }

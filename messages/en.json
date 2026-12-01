@@ -96,6 +96,8 @@
             "POSITION_ARCHIVED": "This Position has been archived.",
             "POSITION_NOT_FOUND": "Position not found.",
             "SERVICE_NOT_FOUND": "Service not found.",
+            "SERVICE_SERIES_NOT_FOUND": "Service series not found.",
+            "INVALID_SERIES_EFFECTIVE_DATE": "Choose an effective date from today and on or after the series starts.",
             "SERVICE_STARTED": "This Service has already started.",
             "SERVICE_TIME_ALREADY_RESOLVED": "This time has already been resolved.",
             "INVALID_SERVICE_TIME_CHOICE": "Choose a valid local time or one of the offsets offered for this time.",
@@ -604,7 +606,8 @@
                 "archived": "a Position was archived"
             },
             "service-series": {
-                "created": "a weekly Service series was created"
+                "created": "a weekly Service series was created",
+                "updated": "a weekly Service series changed from an effective date"
             },
             "service": {
                 "updated": "Service details changed",
@@ -980,6 +983,11 @@
         "newSeries": "New weekly series",
         "createSeries": "Create series",
         "seriesCreated": "Service series created",
+        "editSeriesTitle": "Edit {name}",
+        "editSeriesDescription": "Changes apply from the effective date while keeping individual exceptions. Local hours use {timeZone}.",
+        "effectiveDate": "Effective date",
+        "seriesEffective": "Updated from {date}",
+        "seriesUpdated": "Service series updated",
         "seriesPattern": "Start from",
         "customSeries": "Custom pattern",
         "weekday": "Weekday",
