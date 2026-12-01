@@ -109,6 +109,12 @@ for (const colorScheme of ["light", "dark"] as const) {
             await expect(page.getByRole("dialog", { name: "New Position" })).toBeVisible();
             expect(summarize((await scan(page)).violations), "new Position").toEqual([]);
             await page.goto(`/${church.slug}/services`);
+            await page.getByRole("button", { name: "New weekly series" }).click();
+            const newSeries = page.getByRole("dialog", { name: "New weekly series" });
+            await expect(newSeries).toBeVisible();
+            expect(summarize((await scan(page)).violations), "new weekly Service series").toEqual([]);
+            await page.keyboard.press("Escape");
+            await expect(newSeries).toBeHidden();
             await page.getByRole("button", { name: "New Service" }).click();
             await expect(page.getByRole("dialog", { name: "New Service" })).toBeVisible();
             expect(summarize((await scan(page)).violations), "new Service").toEqual([]);
@@ -121,6 +127,25 @@ for (const colorScheme of ["light", "dark"] as const) {
             await page.getByRole("button", { name: "Resolve time" }).click();
             await expect(page.getByRole("dialog", { name: "Resolve time for Early worship" })).toBeVisible();
             expect(summarize((await scan(page)).violations), "resolve Service time").toEqual([]);
+            await page.keyboard.press("Escape");
+            await page.getByRole("button", { name: "Edit", exact: true }).click();
+            await expect(page.getByRole("dialog", { name: "Edit Early worship" })).toBeVisible();
+            expect(summarize((await scan(page)).violations), "edit Service").toEqual([]);
+            await page.keyboard.press("Escape");
+            for (const action of ["Cancel Service", "Delete Service"]) {
+                await page.getByRole("button", { name: action }).click();
+                const confirmation = page.getByRole("alertdialog");
+                await expect(confirmation).toBeVisible();
+                expect(summarize((await scan(page)).violations), action).toEqual([]);
+                await confirmation.getByRole("button", { name: "Cancel", exact: true }).click();
+                await expect(confirmation).toBeHidden();
+            }
+            const { id: serviceId } = await pending.json();
+            expect((await context.request.post(`/api/v1/churches/${church.id}/services/${serviceId}/cancel`)).status()).toBe(200);
+            await page.reload();
+            await page.getByRole("button", { name: "Reopen Service" }).click();
+            await expect(page.getByRole("alertdialog")).toBeVisible();
+            expect(summarize((await scan(page)).violations), "reopen Service").toEqual([]);
             // Published: the notice with its versions, and the public page anyone reads
             await context.request.patch(`/api/v1/churches/${church.id}`, {
                 data: { dataProtectionContact: { name: "Church secretary", email: "secretary@example.com", phone: "+254712345678" } },

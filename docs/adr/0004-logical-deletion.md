@@ -21,3 +21,5 @@ Invitation to a login: an offer, not domain data, erased once accepted or cancel
 
 - Every read of a soft-deletable entity filters out deleted rows, and uniqueness (Ministry name, Church slug) holds
   only among rows not deleted.
+- The original week of an occurrence is an identity within its Service series. Deleting an occurrence keeps
+  that identity occupied so month generation cannot recreate it.

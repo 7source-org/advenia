@@ -79,7 +79,7 @@ export function requireServiceInterval(start: LocalHour, end: LocalHour, zone: s
     }
 }
 
-/** Pending starts use the first possible occurrence, or the instant the clock skips the announced hour. */
+/** A pending start stays open until its last possible occurrence or the instant the clock skips the announced hour. */
 export function serviceStart({
     localDate,
     startTime,
@@ -94,7 +94,8 @@ export function serviceStart({
     startOffsets: string[];
 }): Date {
     if (startsAt) return startsAt;
-    if (startOffsets[0]) return new Date(Temporal.Instant.from(`${localDate}T${startTime}${startOffsets[0]}`).epochMilliseconds);
+    const lastOffset = startOffsets.at(-1);
+    if (lastOffset) return new Date(Temporal.Instant.from(`${localDate}T${startTime}${lastOffset}`).epochMilliseconds);
     const civil = Temporal.PlainDateTime.from(`${localDate}T${startTime}`);
     const earlier = civil.toZonedDateTime(timeZone, { disambiguation: "earlier" });
     const later = civil.toZonedDateTime(timeZone, { disambiguation: "later" });

@@ -3,11 +3,11 @@ import type { Prisma } from "@prisma/client";
 import type { ChurchContext } from "@/features/churches/service";
 import { nextUpdatedAt } from "@/lib/api/concurrency";
 import { ApiError } from "@/lib/api/errors";
-import { type PaginationQuery, toPrismaPage } from "@/lib/api/pagination";
-import { audit } from "@/lib/audit";
+import { MAX_PAGE_SIZE, type PaginationQuery, toPrismaPage } from "@/lib/api/pagination";
+import { audit, auditMany } from "@/lib/audit";
 import { authorize } from "@/lib/auth/authorize";
 import { db, notDeleted } from "@/lib/db";
-import { emitEvent } from "@/lib/webhooks";
+import { emitEvent, emitEvents } from "@/lib/webhooks";
 import { chosenLocalHour, localHour, requireServiceInterval, serviceDates, serviceStart } from "./local-time";
 import {
     type CreateServiceInput,
@@ -88,10 +88,7 @@ export async function createService(context: ChurchContext, input: CreateService
                 ...input,
                 churchId: church.id,
                 timeZone: church.timeZone,
-                startsAt: start.instant,
-                endsAt: end.instant,
-                startOffsets: start.offsets,
-                endOffsets: end.offsets,
+                ...serviceTimes(start, end),
             },
             select: serviceSelect,
         });
@@ -135,7 +132,6 @@ export async function resolveServiceTime(
         context,
         current,
         "resolve-time",
-        "service.time_resolved",
         {
             ...times,
             exceptionFields: updatedExceptions(current, fields),
@@ -173,11 +169,18 @@ function serviceTimes(start: ReturnType<typeof localHour>, end: ReturnType<typeo
     };
 }
 
+const serviceChangeEvents = {
+    update: "service.updated",
+    cancel: "service.cancelled",
+    reopen: "service.reopened",
+    ["delete"]: "service.deleted",
+    "resolve-time": "service.time_resolved",
+} as const;
+
 async function saveServiceChange(
     context: ChurchContext,
     current: ServiceRow,
-    action: "update" | "cancel" | "reopen" | "delete" | "resolve-time",
-    event: "service.updated" | "service.cancelled" | "service.reopened" | "service.deleted" | "service.time_resolved",
+    action: keyof typeof serviceChangeEvents,
     changes: Prisma.ServiceUpdateManyMutationInput,
     metadata?: Prisma.InputJsonObject,
 ): Promise<Service> {
@@ -197,7 +200,7 @@ async function saveServiceChange(
         return row;
     });
     const service = toService(saved);
-    await emitEvent({ churchId: church.id, type: event, data: service });
+    await emitEvent({ churchId: church.id, type: serviceChangeEvents[action], data: service });
     return service;
 }
 
@@ -240,7 +243,6 @@ export async function updateService(
         context,
         current,
         "update",
-        "service.updated",
         {
             ...plan,
             ...times,
@@ -253,25 +255,23 @@ export async function updateService(
     );
 }
 
-export async function setServiceStatus(
+export async function changeServiceStatus(
     context: ChurchContext,
     id: string,
-    status: Service["status"],
+    action: "cancel" | "reopen",
     expectedUpdatedAt?: Date,
 ): Promise<Service> {
     authorize(context, "church:manage-services");
     const current = await editableService(context, id, expectedUpdatedAt);
-    const cancelled = status === "cancelled";
+    const cancelled = action === "cancel";
     if (cancelled === Boolean(current.cancelledAt)) return toService(current);
-    return cancelled
-        ? saveServiceChange(context, current, "cancel", "service.cancelled", { cancelledAt: new Date() })
-        : saveServiceChange(context, current, "reopen", "service.reopened", { cancelledAt: null });
+    return saveServiceChange(context, current, action, { cancelledAt: cancelled ? new Date() : null });
 }
 
 export async function deleteService(context: ChurchContext, id: string, expectedUpdatedAt?: Date): Promise<void> {
     authorize(context, "church:manage-services");
     const current = await editableService(context, id, expectedUpdatedAt);
-    await saveServiceChange(context, current, "delete", "service.deleted", { deletedAt: new Date() });
+    await saveServiceChange(context, current, "delete", { deletedAt: new Date() });
 }
 
 export async function listServices(context: ChurchContext, query: ListServicesQuery): Promise<ServiceMonth> {
@@ -311,7 +311,7 @@ export async function listServices(context: ChurchContext, query: ListServicesQu
     };
 }
 
-const seriesSelect = {
+const weeklyPatternSelect = {
     id: true,
     name: true,
     weekday: true,
@@ -319,9 +319,10 @@ const seriesSelect = {
     startTime: true,
     endTime: true,
     endsNextDay: true,
-    createdAt: true,
-    updatedAt: true,
 } satisfies Prisma.ServiceSeriesSelect;
+
+type WeeklyPattern = Prisma.ServiceSeriesGetPayload<{ select: typeof weeklyPatternSelect }>;
+const seriesSelect = { ...weeklyPatternSelect, createdAt: true, updatedAt: true } satisfies Prisma.ServiceSeriesSelect;
 
 const churchToday = (context: ChurchContext) => Temporal.Now.plainDateISO(context.church.timeZone);
 
@@ -349,7 +350,7 @@ export async function createServiceSeries(context: ChurchContext, input: CreateS
 
 export async function listServiceSeries(context: ChurchContext, query: PaginationQuery): Promise<ServiceSeriesList> {
     authorize(context, "church:services");
-    const where = { churchId: context.church.id };
+    const where = { churchId: context.church.id, ...notDeleted };
     const [data, total] = await db.$transaction(
         [
             db.serviceSeries.findMany({
@@ -374,43 +375,76 @@ export async function listServiceSeries(context: ChurchContext, query: Paginatio
     };
 }
 
-async function materializeServiceMonth(context: ChurchContext, month: Temporal.PlainYearMonth, today: Temporal.PlainDate) {
-    const monthStart = month.toPlainDate({ day: 1 });
-    const monthEnd = month.toPlainDate({ day: month.daysInMonth });
-    if (Temporal.PlainDate.compare(monthEnd, today) < 0) return;
+function occurrencesForSeries(
+    pattern: WeeklyPattern,
+    { from, through }: { from: Temporal.PlainDate; through: Temporal.PlainDate },
+    church: ChurchContext["church"],
+    now: number,
+): Prisma.ServiceCreateManyInput[] {
+    const { id: seriesId, name, effectiveStartDate, weekday, startTime, endTime, endsNextDay } = pattern;
+    const { id: churchId, timeZone } = church;
+    const first = Temporal.PlainDate.compare(effectiveStartDate, from) > 0 ? Temporal.PlainDate.from(effectiveStartDate) : from;
+    const firstOccurrence = first.add({ days: (weekday - first.dayOfWeek + 7) % 7 });
+    const occurrences: Prisma.ServiceCreateManyInput[] = [];
+    for (let date = firstOccurrence; Temporal.PlainDate.compare(date, through) <= 0; date = date.add({ weeks: 1 })) {
+        const start = localHour(date, startTime, timeZone);
+        const end = localHour(endsNextDay ? date.add({ days: 1 }) : date, endTime, timeZone);
+        const occurrence = {
+            churchId,
+            timeZone,
+            seriesId,
+            name,
+            endsNextDay,
+            localDate: date.toString(),
+            originalWeek: date.subtract({ days: date.dayOfWeek - 1 }).toString(),
+            ...serviceTimes(start, end),
+        };
+        if (serviceStart(occurrence).getTime() > now) occurrences.push(occurrence);
+    }
+    return occurrences;
+}
 
-    const { id: churchId, timeZone } = context.church;
-    const series = await db.serviceSeries.findMany({
-        where: { churchId, effectiveStartDate: { lte: monthEnd.toString() } },
-        select: seriesSelect,
-        orderBy: { id: "asc" },
-    });
+async function materializeServiceMonth({ church, actor }: ChurchContext, month: Temporal.PlainYearMonth, today: Temporal.PlainDate) {
+    const monthStart = month.toPlainDate({ day: 1 });
+    const through = month.toPlainDate({ day: month.daysInMonth });
+    if (Temporal.PlainDate.compare(through, today) < 0) return;
 
     const from = Temporal.PlainDate.compare(monthStart, today) < 0 ? today : monthStart;
-    const occurrences: Prisma.ServiceCreateManyInput[] = [];
     const now = Date.now();
-
-    for (const pattern of series) {
-        const { id: seriesId, name, effectiveStartDate, weekday, startTime, endTime, endsNextDay } = pattern;
-        const first = Temporal.PlainDate.compare(effectiveStartDate, from) > 0 ? Temporal.PlainDate.from(effectiveStartDate) : from;
-        const firstOccurrence = first.add({ days: (weekday - first.dayOfWeek + 7) % 7 });
-        for (let date = firstOccurrence; Temporal.PlainDate.compare(date, monthEnd) <= 0; date = date.add({ weeks: 1 })) {
-            const start = localHour(date, startTime, timeZone);
-            const end = localHour(endsNextDay ? date.add({ days: 1 }) : date, endTime, timeZone);
-            const occurrence = {
-                churchId,
-                timeZone,
-                seriesId,
-                name,
-                endsNextDay,
-                localDate: date.toString(),
-                originalWeek: date.subtract({ days: date.dayOfWeek - 1 }).toString(),
-                ...serviceTimes(start, end),
-            };
-            if (serviceStart(occurrence).getTime() > now) occurrences.push(occurrence);
+    let afterId: string | undefined;
+    while (true) {
+        const patterns = await db.serviceSeries.findMany({
+            where: {
+                churchId: church.id,
+                ...notDeleted,
+                effectiveStartDate: { lte: through.toString() },
+                id: afterId && { gt: afterId },
+            },
+            select: weeklyPatternSelect,
+            orderBy: { id: "asc" },
+            take: MAX_PAGE_SIZE,
+        });
+        const occurrences = patterns.flatMap((pattern) => occurrencesForSeries(pattern, { from, through }, church, now));
+        if (occurrences.length) {
+            const created = await db.$transaction(async (tx) => {
+                // The unique week stays occupied by moved, cancelled and logically deleted Services.
+                const rows = await tx.service.createManyAndReturn({ data: occurrences, skipDuplicates: true, select: serviceSelect });
+                await auditMany(
+                    rows.map(({ id, seriesId, originalWeek }) => ({
+                        action: "service.generate",
+                        entity: "service",
+                        entityId: id,
+                        churchId: church.id,
+                        userId: actor.userId,
+                        metadata: { seriesId, originalWeek },
+                    })),
+                    tx,
+                );
+                return rows;
+            });
+            await emitEvents(created.map((row) => ({ churchId: church.id, type: "service.created", data: toService(row) })));
         }
+        if (patterns.length < MAX_PAGE_SIZE) return;
+        afterId = patterns.at(-1)?.id;
     }
-
-    // The unique key covers every occurrence, including ones removed from the agenda.
-    if (occurrences.length) await db.service.createMany({ data: occurrences, skipDuplicates: true });
 }

@@ -19,7 +19,7 @@ import {
     createServiceSeries,
     deleteService,
     resolveServiceTime,
-    setServiceStatus,
+    changeServiceStatus,
     updateService,
 } from "@/features/services/service";
 import { recordVersionSchema } from "@/lib/api/concurrency";
@@ -60,17 +60,9 @@ export async function changeServiceLifecycleAction(churchId: string, id: string,
         const context = await resolveChurchContext(await requireActor(), { id: z.uuid().parse(churchId) });
         const serviceId = z.uuid().parse(id);
         const expected = recordVersionSchema.parse(version);
-        switch (z.enum(["cancel", "reopen", "delete"]).parse(action)) {
-            case "cancel":
-                await setServiceStatus(context, serviceId, "cancelled", expected);
-                break;
-            case "reopen":
-                await setServiceStatus(context, serviceId, "scheduled", expected);
-                break;
-            case "delete":
-                await deleteService(context, serviceId, expected);
-                break;
-        }
+        const change = z.enum(["cancel", "reopen", "delete"]).parse(action);
+        if (change === "delete") await deleteService(context, serviceId, expected);
+        else await changeServiceStatus(context, serviceId, change, expected);
         revalidatePath(`/${context.church.slug}/services`);
     });
 }

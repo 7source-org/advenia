@@ -3,7 +3,9 @@ import {
     createServiceSchema,
     listServicesQuery,
     resolveServiceTimeSchema,
+    serviceChurchParams,
     serviceMonthSchema,
+    serviceParams,
     serviceSchema,
     updateServiceSchema,
 } from "@/features/services/schemas";
@@ -26,7 +28,7 @@ const common = {
 };
 
 const path = "/api/v1/churches/{id}/services";
-const params = z.object({ id: z.string().meta({ description: "The Church's id" }) });
+const params = serviceChurchParams;
 
 registry.registerPath({
     method: "get",
@@ -37,7 +39,7 @@ registry.registerPath({
         "Defaults to the current month in the Church's zone and creates future eligible weekly occurrences once per series and original ISO week. Daily counts cover the full month and include pending start and end times. The paginated agenda is ordered by local start date and hour.",
     security: authenticated,
     request: { params, query: listServicesQuery },
-    responses: { 200: json("Calendar and Service list", ServiceMonth), 400: error("Invalid query"), ...common },
+    responses: { 200: json("Calendar and Service list", ServiceMonth), 400: error("Invalid Church id or query"), ...common },
 });
 
 registry.registerPath({
@@ -51,14 +53,14 @@ registry.registerPath({
     request: { params, body: { content: { "application/json": { schema: CreateService } } } },
     responses: {
         201: { ...json("Service created", Service), headers: { ETag: { schema: { type: "string" } } } },
-        400: error("Invalid local date or hours, or the Service cannot end after it starts"),
+        400: error("Invalid Church id, local date or hours, or the Service cannot end after it starts"),
         ...common,
         409: error("The Idempotency-Key is already in use"),
     },
 });
 
 const servicePath = `${path}/{serviceId}`;
-const serviceParams = params.extend({ serviceId: z.string().meta({ description: "The dated Service's id" }) });
+const serviceErrors = { ...common, 404: error("The Church or Service could not be found within the caller's scope") };
 const withVersion = { ETag: { description: "Send back in If-Match to update the Service safely", schema: { type: "string" as const } } };
 
 registry.registerPath({
@@ -70,7 +72,7 @@ registry.registerPath({
         "A pending Service has a null instant for each affected endpoint. pendingTimes explains the issue and provides offsets for repeated hours.",
     security: authenticated,
     request: { params: serviceParams },
-    responses: { 200: { ...json("Service", Service), headers: withVersion }, ...common },
+    responses: { 200: { ...json("Service", Service), headers: withVersion }, 400: error("Invalid Church or Service id"), ...serviceErrors },
 });
 
 registry.registerPath({
@@ -88,8 +90,8 @@ registry.registerPath({
     },
     responses: {
         200: { ...json("Service with the selected endpoints resolved", Service), headers: withVersion },
-        400: error("Invalid If-Match, time choice or Service interval"),
-        ...common,
+        400: error("Invalid id, If-Match, time choice or Service interval"),
+        ...serviceErrors,
         409: error("The Service started, an endpoint is already resolved, or the Idempotency-Key is already in use"),
         412: error("The Service changed since the ETag sent in If-Match"),
     },
@@ -97,7 +99,7 @@ registry.registerPath({
 
 const versionHeader = z.object({ "If-Match": z.string().optional() });
 const lifecycleErrors = {
-    ...common,
+    ...serviceErrors,
     409: error("The Service has already started, or the Idempotency-Key is already in use"),
     412: error("The Service changed since the ETag sent in If-Match"),
 };
@@ -113,7 +115,7 @@ registry.registerPath({
     request: { params: serviceParams, headers: versionHeader, body: { content: { "application/json": { schema: UpdateService } } } },
     responses: {
         200: { ...json("Updated Service", Service), headers: withVersion },
-        400: error("Invalid Service plan or If-Match"),
+        400: error("Invalid id, Service plan or If-Match"),
         ...lifecycleErrors,
     },
 });
@@ -126,7 +128,7 @@ registry.registerPath({
     description: "Deleting a series occurrence prevents it from being generated again when the month is opened.",
     security: authenticated,
     request: { params: serviceParams, headers: versionHeader },
-    responses: { 204: { description: "Service deleted" }, 400: error("Invalid If-Match"), ...lifecycleErrors },
+    responses: { 204: { description: "Service deleted" }, 400: error("Invalid id or If-Match"), ...lifecycleErrors },
 });
 
 for (const action of ["cancel", "reopen"] as const) {
@@ -139,7 +141,7 @@ for (const action of ["cancel", "reopen"] as const) {
         request: { params: serviceParams, headers: versionHeader },
         responses: {
             200: { ...json("Service with updated status", Service), headers: withVersion },
-            400: error("Invalid If-Match"),
+            400: error("Invalid id or If-Match"),
             ...lifecycleErrors,
         },
     });

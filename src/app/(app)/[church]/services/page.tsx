@@ -11,6 +11,7 @@ import { listServiceSeries, listServices } from "@/features/services/service";
 import { paginationQuery } from "@/lib/api/pagination";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../current-church";
+import { formatServiceHours } from "./format-service-hours";
 import { ResolveTimeDialog } from "./resolve-time-dialog";
 import { ServiceDialog } from "./service-dialog";
 import { ServiceLifecycleButtons } from "./service-lifecycle-buttons";
@@ -154,9 +155,6 @@ export default async function ServicesPage({ params, searchParams }: Props) {
                                 dateStyle: "long",
                                 timeZone: "UTC",
                             });
-                            // Format the announced wall times as civil values, including hours that have no instant yet.
-                            const hours = (time: string) =>
-                                format.dateTime(new Date(`2000-01-01T${time}:00Z`), { timeStyle: "short", timeZone: "UTC" });
                             const { start, end } = service.pendingTimes;
                             const pending = service.timeStatus === "pending";
                             const cancelled = service.status === "cancelled";
@@ -175,12 +173,7 @@ export default async function ServicesPage({ params, searchParams }: Props) {
                                             {pending && <Badge variant="secondary">{t("timePending")}</Badge>}
                                         </div>
                                         <p className="text-sm text-muted-foreground">
-                                            {date} ·{" "}
-                                            {t(service.endsNextDay ? "overnightHours" : "hours", {
-                                                start: hours(service.startTime),
-                                                end: hours(service.endTime),
-                                            })}{" "}
-                                            · {service.timeZone}
+                                            {date} · {formatServiceHours(format, t, service)} · {service.timeZone}
                                         </p>
                                         {start && (
                                             <p className="text-sm text-muted-foreground">

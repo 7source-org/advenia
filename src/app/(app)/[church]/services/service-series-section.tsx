@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { buttonVariants } from "@/components/ui/button";
 import type { ServiceSeriesList } from "@/features/services/schemas";
+import { formatServiceHours } from "./format-service-hours";
 import { ServiceSeriesDialog } from "./service-series-dialog";
 
 export async function ServiceSeriesSection({
@@ -22,7 +23,6 @@ export async function ServiceSeriesSection({
         value: day + 1,
         label: format.dateTime(new Date(Date.UTC(2027, 0, 4 + day)), { weekday: "long", timeZone: "UTC" }),
     }));
-    const hours = (time: string) => format.dateTime(new Date(`2000-01-01T${time}:00Z`), { timeStyle: "short", timeZone: "UTC" });
     const { pagination } = series;
 
     return (
@@ -47,12 +47,7 @@ export async function ServiceSeriesSection({
                         <li key={pattern.id} className="p-4">
                             <h3 className="break-words font-semibold">{pattern.name}</h3>
                             <p className="text-sm text-muted-foreground">
-                                {weekdays[pattern.weekday - 1].label} ·{" "}
-                                {t(pattern.endsNextDay ? "overnightHours" : "hours", {
-                                    start: hours(pattern.startTime),
-                                    end: hours(pattern.endTime),
-                                })}{" "}
-                                ·{" "}
+                                {weekdays[pattern.weekday - 1].label} · {formatServiceHours(format, t, pattern)} ·{" "}
                                 {t("seriesStarts", {
                                     date: format.dateTime(new Date(`${pattern.effectiveStartDate}T00:00:00Z`), {
                                         dateStyle: "long",

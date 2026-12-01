@@ -43,8 +43,8 @@ export function ServiceDialog({
         if (!result.ok) return void toast.error(result.error);
         toast.success(t(service ? "updated" : "created"));
         setOpen(false);
-        const createdMonth = result.data.slice(0, 7);
-        if (createdMonth !== month) router.push(`${href}?month=${createdMonth}`);
+        const savedMonth = result.data.slice(0, 7);
+        if (savedMonth !== month) router.push(`${href}?month=${savedMonth}`);
     }
 
     return (

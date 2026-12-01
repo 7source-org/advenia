@@ -78,6 +78,25 @@ test("the versioned API creates and lists Services with a Church-scoped API key"
         const created = await api.post(base, { data: input });
         expect(created.status()).toBe(201);
         const service = await created.json();
+        const resource = `${base}/${service.id}`;
+        const series = `/api/v1/churches/${church.id}/service-series`;
+        expect((await signedOut.get(series)).status()).toBe(401);
+        expect((await signedOut.post(series, { data: {} })).status()).toBe(401);
+        expect((await signedOut.patch(resource, { data: { name: "Other" } })).status()).toBe(401);
+        expect((await signedOut.post(`${resource}/cancel`)).status()).toBe(401);
+        expect((await signedOut.post(`${resource}/reopen`)).status()).toBe(401);
+        expect((await signedOut.delete(resource)).status()).toBe(401);
+        expect((await api.patch(resource, { data: {} })).status()).toBe(400);
+        expect((await api.delete(`${base}/invalid`)).status()).toBe(400);
+        const foreignSeries = `/api/v1/churches/${other.church.id}/service-series`;
+        expect((await api.get(foreignSeries)).status()).toBe(404);
+        expect((await api.post(foreignSeries, { data: {} })).status()).toBe(404);
+        const foreignResource = `/api/v1/churches/${other.church.id}/services/${service.id}`;
+        const otherApi = other.administrator.context.request;
+        expect((await otherApi.patch(foreignResource, { data: { name: "Other" } })).status()).toBe(404);
+        expect((await otherApi.post(`${foreignResource}/cancel`)).status()).toBe(404);
+        expect((await otherApi.post(`${foreignResource}/reopen`)).status()).toBe(404);
+        expect((await otherApi.delete(foreignResource)).status()).toBe(404);
         expect(service).toMatchObject({ ...input, startsAt: "2027-12-31T20:00:00.000Z", endsAt: "2027-12-31T22:00:00.000Z" });
         expect(await (await api.get(`${base}?month=2027-12`)).json()).toMatchObject({
             data: [service],

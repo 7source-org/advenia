@@ -357,13 +357,14 @@ model ServiceSeries {
   startTime          String
   endTime            String
   endsNextDay        Boolean
+  deletedAt          DateTime?
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
   services           Service[]
 
   @@unique([churchId, id])
   @@index([churchId, effectiveStartDate])
-  @@map("service_series")
+  @@map("serviceSeries")
 }
 
 enum ServiceExceptionField {

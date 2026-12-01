@@ -4,6 +4,11 @@ import { paginationQuery, paginatedSchema } from "@/lib/api/pagination";
 
 type Validation = ReturnType<typeof useTranslations<"Validation">>;
 
+export const serviceChurchParams = z.object({ id: z.uuid().meta({ description: "The Church's id" }) });
+export const serviceParams = serviceChurchParams.extend({
+    serviceId: z.uuid().meta({ description: "The dated Service's id" }),
+});
+
 const monthSchema = z.string().regex(/^(?!0000)\d{4}-(?:0[1-9]|1[0-2])$/);
 const localDateSchema = z.iso.date().refine((value) => !value.startsWith("0000"));
 const localTimeSchema = z.iso.time({ precision: -1 });
@@ -48,6 +53,9 @@ export const serviceSeriesSchema = z.object({
 export const serviceSeriesListSchema = paginatedSchema(serviceSeriesSchema).extend({
     today: localDateSchema,
     suggestions: z.array(seriesSuggestionSchema),
+});
+export const serviceSeriesApiListSchema = serviceSeriesListSchema.extend({
+    suggestions: z.array(seriesSuggestionSchema.extend({ name: z.string() })),
 });
 export type ServiceSeries = z.infer<typeof serviceSeriesSchema>;
 export type ServiceSeriesList = z.infer<typeof serviceSeriesListSchema>;

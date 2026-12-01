@@ -16,9 +16,9 @@ test("weekly series start with optional suggestions and generate the month we op
         expect(suggestionList).toMatchObject({
             data: [],
             suggestions: [
-                { key: "sabbath", weekday: 6 },
-                { key: "wednesday", weekday: 3 },
-                { key: "sunday", weekday: 7 },
+                { key: "sabbath", weekday: 6, name: "Sabbath worship" },
+                { key: "wednesday", weekday: 3, name: "Wednesday worship" },
+                { key: "sunday", weekday: 7, name: "Sunday worship" },
             ],
         });
         const page = await administrator.context.newPage();
@@ -53,10 +53,10 @@ test("weekly series start with optional suggestions and generate the month we op
 
         const apiCreated = await api.post(`${base}/service-series`, { data: pattern });
         expect(apiCreated.status()).toBe(201);
-        const suggested = await api.post(`${base}/service-series`, {
-            data: { ...pattern, name: "Sunday worship", weekday: suggestionList.suggestions[2].weekday },
-        });
+        const { name, weekday } = suggestionList.suggestions[2];
+        const suggested = await api.post(`${base}/service-series`, { data: { ...pattern, name, weekday } });
         expect(suggested.status()).toBe(201);
+        expect(await suggested.json()).toMatchObject({ name, weekday });
         expect((await api.post(`${base}/service-series`, { data: { ...pattern, weekday: 8 } })).status()).toBe(400);
         await page.reload();
         const agenda = page.getByRole("region", { name: "Services this month" });

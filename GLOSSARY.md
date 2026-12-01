@@ -50,7 +50,8 @@ The number of people planned for a **Position** in a **Schedule** (_meta de cobe
 
 **Service series**:
 A **Church**'s weekly pattern for a **Service**, with a name, weekday, hours and the **Ministries** expected to serve
-(_série de cultos_).
+(_série de cultos_). An occurrence keeps its original Monday-to-Sunday week within the series, even when moved
+to another date.
 _Avoid_: Recurring Service, event template
 
 **Service**:

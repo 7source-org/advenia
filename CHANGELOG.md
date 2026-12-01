@@ -12,6 +12,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Church administrators can create one-off Services, including overnight Services. Ministry leaders can read the monthly
   calendar and agenda, and Church administrators can resolve skipped or repeated local times. The Church-scoped Services
   API exposes the same plan and identifies pending start and end times.
+- Church administrators can edit, cancel, reopen and delete future Services in the calendar and through the API.
+  Weekly series generate future Services when a month is opened, with optional suggestions for Sabbath, Wednesday
+  and Sunday. Moving or deleting a single occurrence preserves its original week and prevents a replacement.
 - Church administrators and a Ministry's own leaders can manage its Positions and default coverage. The implicit
   Position is available whenever the Ministry has no active explicit Position.
 

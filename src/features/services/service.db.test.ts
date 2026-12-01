@@ -4,6 +4,8 @@ import { listChurchAuditLogs } from "@/features/audit/service";
 import { resolveChurchContext } from "@/features/churches/service";
 import { createMinistry, nameMinistryLeader } from "@/features/ministries/service";
 import { apiKeyActorFor, administeredChurch, instanceAdministrator, linkLogin, regularLogin } from "@/test/db/factories";
+import { listWebhookDeliveriesQuery } from "@/features/webhooks/schemas";
+import { createWebhookEndpoint, listWebhookDeliveries } from "@/features/webhooks/service";
 import { paginationQuery } from "@/lib/api/pagination";
 import { listServicesQuery } from "./schemas";
 import {
@@ -14,7 +16,7 @@ import {
     getService,
     listServices,
     resolveServiceTime,
-    setServiceStatus,
+    changeServiceStatus,
     updateService,
 } from "./service";
 
@@ -219,11 +221,11 @@ describe("Service lifecycle", () => {
         });
         await expect(updateService(context, moved.id, { name: "Stale" }, created.updatedAt)).rejects.toMatchObject({ status: 412 });
         await expect(updateService(context, moved.id, { localDate: "2027-11-30" })).rejects.toMatchObject({ code: "SERVICE_STARTED" });
-        const cancelled = await setServiceStatus(context, moved.id, "cancelled", moved.updatedAt);
+        const cancelled = await changeServiceStatus(context, moved.id, "cancel", moved.updatedAt);
         expect((await listServices(context, month("2028-01"))).data).toEqual([cancelled]);
         expect(cancelled.status).toBe("cancelled");
         await expect(deleteService(context, moved.id, moved.updatedAt)).rejects.toMatchObject({ status: 412 });
-        const reopened = await setServiceStatus(context, moved.id, "scheduled", cancelled.updatedAt);
+        const reopened = await changeServiceStatus(context, moved.id, "reopen", cancelled.updatedAt);
         expect(reopened).toMatchObject({ id: moved.id, status: "scheduled" });
         await deleteService(context, moved.id, reopened.updatedAt);
         expect((await listServices(context, month("2028-01"))).data).toEqual([]);
@@ -238,12 +240,12 @@ describe("Service lifecycle", () => {
         vi.setSystemTime(new Date("2028-01-01T01:59:59Z"));
         const { context } = await administeredChurch();
         const created = await createService(context, overnight);
-        const cancelled = await setServiceStatus(context, created.id, "cancelled");
+        const cancelled = await changeServiceStatus(context, created.id, "cancel");
         vi.setSystemTime(new Date("2028-01-01T02:00Z"));
         expect(await getService(context, created.id)).toMatchObject({ status: "cancelled", hasStarted: true });
         await expect(updateService(context, created.id, { name: "History" })).rejects.toMatchObject({ code: "SERVICE_STARTED" });
-        await expect(setServiceStatus(context, created.id, "scheduled")).rejects.toMatchObject({ code: "SERVICE_STARTED" });
-        await expect(setServiceStatus(context, created.id, "cancelled")).rejects.toMatchObject({ code: "SERVICE_STARTED" });
+        await expect(changeServiceStatus(context, created.id, "reopen")).rejects.toMatchObject({ code: "SERVICE_STARTED" });
+        await expect(changeServiceStatus(context, created.id, "cancel")).rejects.toMatchObject({ code: "SERVICE_STARTED" });
         await expect(deleteService(context, cancelled.id)).rejects.toMatchObject({ code: "SERVICE_STARTED" });
         await expect(resolveServiceTime(context, cancelled.id, { end: { kind: "time", time: "01:30" } })).rejects.toMatchObject({
             code: "SERVICE_STARTED",
@@ -296,6 +298,11 @@ describe("Weekly Service series", () => {
     it("materialises an overnight occurrence once across concurrent reads and a week crossing two months", async () => {
         vi.setSystemTime(new Date("2027-03-30T12:00Z"));
         const { context } = await administeredChurch();
+        const endpoint = await createWebhookEndpoint(context, {
+            url: "https://hooks.example.com/services",
+            description: null,
+            events: ["service.created"],
+        });
         const series = await createServiceSeries(context, {
             name: "Weekly vigil",
             weekday: 6,
@@ -321,6 +328,25 @@ describe("Weekly Service series", () => {
         });
         expect((await listChurchAuditLogs(context, listAuditLogsQuery.parse({}))).data).toEqual(
             expect.arrayContaining([expect.objectContaining({ action: "service-series.create", entityId: series.id })]),
+        );
+        const audits = (await listChurchAuditLogs(context, listAuditLogsQuery.parse({}))).data;
+        expect(
+            audits
+                .filter(({ action }) => action === "service.generate")
+                .map(({ entityId }) => entityId)
+                .sort(),
+        ).toEqual(april.data.map(({ id }) => id).sort());
+        const deliveries = await listWebhookDeliveries(context, endpoint.id, listWebhookDeliveriesQuery.parse({}));
+        expect(deliveries.data).toHaveLength(april.data.length);
+        expect(deliveries.data.map(({ payload }) => payload)).toEqual(
+            expect.arrayContaining(
+                april.data.map(({ id }) =>
+                    expect.objectContaining({
+                        type: "service.created",
+                        data: expect.objectContaining({ id, seriesId: series.id }),
+                    }),
+                ),
+            ),
         );
     });
 
@@ -357,6 +383,27 @@ describe("Weekly Service series", () => {
                 pendingTimes: { start: { reason: "repeated", offsets: ["-04:00", "-05:00"] }, end: null },
             }),
         );
+    });
+
+    it("can materialise and resolve a repeated start while its later occurrence is still future", async () => {
+        vi.setSystemTime(new Date("2027-11-07T05:30Z"));
+        const { context } = await administeredChurch({ timeZone: "America/New_York" });
+        await createServiceSeries(context, {
+            name: "Dawn worship",
+            weekday: 7,
+            startTime: "01:15",
+            endTime: "02:30",
+            endsNextDay: false,
+        });
+        const [first] = (await listServices(context, month("2027-11"))).data;
+        expect(first).toMatchObject({ localDate: "2027-11-07", timeStatus: "pending", hasStarted: false });
+        await expect(resolveServiceTime(context, first.id, { start: { kind: "offset", offset: "-04:00" } })).rejects.toMatchObject({
+            code: "SERVICE_STARTED",
+        });
+        expect(await resolveServiceTime(context, first.id, { start: { kind: "offset", offset: "-05:00" } })).toMatchObject({
+            startsAt: new Date("2027-11-07T06:15Z"),
+            exceptionFields: ["startTime"],
+        });
     });
 
     it("lets a Ministry leader materialise the Church calendar without managing its series", async () => {
@@ -422,9 +469,9 @@ describe("Exceptions to a weekly Service series", () => {
         });
         const query = month("2027-04");
         const [first, second] = (await listServices(context, query)).data;
-        const cancelled = await setServiceStatus(context, first.id, "cancelled");
+        const cancelled = await changeServiceStatus(context, first.id, "cancel");
         expect((await listServices(context, query)).data[0]).toEqual(cancelled);
-        const reopened = await setServiceStatus(context, first.id, "scheduled");
+        const reopened = await changeServiceStatus(context, first.id, "reopen");
         expect(reopened).toMatchObject({ id: first.id, status: "scheduled", seriesId: first.seriesId });
         await deleteService(context, first.id);
         const fromAnotherClient = await resolveChurchContext(context.actor, { id: context.church.id });
