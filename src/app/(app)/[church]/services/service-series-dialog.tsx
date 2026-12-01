@@ -12,7 +12,9 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
     type CreateServiceSeriesInput,
+    type SelectableServiceMinistry,
     type ServiceSeriesEditFormInput,
+    type ServiceSeriesPlanMinistry,
     type ServiceSeriesSuggestion,
     type UpdateServiceSeriesInput,
     createServiceSeriesSchema,
@@ -20,6 +22,7 @@ import {
 } from "@/features/services/schemas";
 import { createServiceSeriesAction, updateServiceSeriesAction } from "./actions";
 import { ServiceInput, ServiceNextDay } from "./service-fields";
+import { ServicePlanEditor, planToInput, samePlanInput } from "./service-plan-editor";
 
 type Choice = ServiceSeriesSuggestion["key"] | "custom";
 type WeekdayOption = { value: number; label: string };
@@ -99,12 +102,14 @@ export function ServiceSeriesDialog({
     today,
     suggestions,
     weekdays,
+    availableMinistries,
 }: {
     churchId: string;
     timeZone: string;
     today: string;
     suggestions: ServiceSeriesSuggestion[];
     weekdays: WeekdayOption[];
+    availableMinistries: readonly SelectableServiceMinistry[];
 }) {
     const t = useTranslations("Services");
     const validation = useTranslations("Validation");
@@ -113,7 +118,7 @@ export function ServiceSeriesDialog({
     const id = useId();
     const form = useForm<CreateServiceSeriesInput>({
         resolver: zodResolver(createServiceSeriesSchema(validation)),
-        defaultValues: { name: "", weekday: 1, effectiveStartDate: today, startTime: "", endTime: "", endsNextDay: false },
+        defaultValues: { name: "", weekday: 1, effectiveStartDate: today, startTime: "", endTime: "", endsNextDay: false, ministries: [] },
     });
     const choices = [
         { value: "custom" as const, label: t("customSeries") },
@@ -134,14 +139,22 @@ export function ServiceSeriesDialog({
                 setOpen(next);
                 if (next) {
                     setChoice("custom");
-                    form.reset({ name: "", weekday: 1, effectiveStartDate: today, startTime: "", endTime: "", endsNextDay: false });
+                    form.reset({
+                        name: "",
+                        weekday: 1,
+                        effectiveStartDate: today,
+                        startTime: "",
+                        endTime: "",
+                        endsNextDay: false,
+                        ministries: [],
+                    });
                 }
             }}>
             <DialogTrigger render={<Button variant="outline" />}>
                 <PlusIcon />
                 {t("newSeries")}
             </DialogTrigger>
-            <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+            <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
                 <form onSubmit={form.handleSubmit(submit)} noValidate className="grid gap-4">
                     <DialogHeader>
                         <DialogTitle>{t("newSeries")}</DialogTitle>
@@ -172,6 +185,20 @@ export function ServiceSeriesDialog({
                         </Select>
                     </Field>
                     <ServiceSeriesPatternFields control={form.control} id={id} dateField="effectiveStartDate" weekdays={weekdays} />
+                    <Controller
+                        name="ministries"
+                        control={form.control}
+                        render={({ field, fieldState: { error } }) => (
+                            <ServicePlanEditor
+                                id={`${id}-plan`}
+                                availableMinistries={availableMinistries}
+                                value={field.value ?? []}
+                                onChange={field.onChange}
+                                mode="series"
+                                error={error?.message}
+                            />
+                        )}
+                    />
                     <DialogFooter>
                         <Button type="submit" disabled={form.formState.isSubmitting}>
                             {t("createSeries")}
@@ -188,12 +215,14 @@ export function EditServiceSeriesDialog({
     timeZone,
     today,
     weekdays,
+    availableMinistries,
     series,
 }: {
     churchId: string;
     timeZone: string;
     today: string;
     weekdays: WeekdayOption[];
+    availableMinistries: readonly SelectableServiceMinistry[];
     series: {
         id: string;
         name: string;
@@ -202,6 +231,7 @@ export function EditServiceSeriesDialog({
         endTime: string;
         endsNextDay: boolean;
         effectiveStartDate: string;
+        ministries: readonly ServiceSeriesPlanMinistry[];
         version: string;
     };
 }) {
@@ -210,13 +240,15 @@ export function EditServiceSeriesDialog({
     const [open, setOpen] = useState(false);
     const id = useId();
     const defaultEffectiveDate = series.effectiveStartDate > today ? series.effectiveStartDate : today;
-    const defaultValues = {
+    const initialPlan = planToInput(series.ministries);
+    const defaultValues: ServiceSeriesEditFormInput = {
         name: series.name,
         weekday: series.weekday,
         effectiveDate: defaultEffectiveDate,
         startTime: series.startTime,
         endTime: series.endTime,
         endsNextDay: series.endsNextDay,
+        ministries: initialPlan,
     };
     const form = useForm<ServiceSeriesEditFormInput>({
         resolver: zodResolver(serviceSeriesEditFormSchema(validation)),
@@ -231,6 +263,7 @@ export function EditServiceSeriesDialog({
         if (values.startTime !== series.startTime) payload.startTime = values.startTime;
         if (values.endTime !== series.endTime) payload.endTime = values.endTime;
         if (values.endsNextDay !== series.endsNextDay) payload.endsNextDay = values.endsNextDay;
+        if (!samePlanInput(values.ministries, initialPlan)) payload.ministries = values.ministries;
         if (Object.keys(payload).length === 1) return void toast.error(validation("serviceEditRequired"));
         const result = await updateServiceSeriesAction(churchId, series.id, payload, series.version);
         if (!result.ok) return void toast.error(result.error);
@@ -246,13 +279,28 @@ export function EditServiceSeriesDialog({
                 if (next) form.reset(defaultValues);
             }}>
             <DialogTrigger render={<Button variant="outline" />}>{t("edit")}</DialogTrigger>
-            <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+            <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
                 <form onSubmit={form.handleSubmit(submit)} noValidate className="grid gap-4">
                     <DialogHeader>
                         <DialogTitle>{t("editSeriesTitle", { name: series.name })}</DialogTitle>
                         <DialogDescription>{t("editSeriesDescription", { timeZone })}</DialogDescription>
                     </DialogHeader>
                     <ServiceSeriesPatternFields control={form.control} id={id} dateField="effectiveDate" weekdays={weekdays} />
+                    <Controller
+                        name="ministries"
+                        control={form.control}
+                        render={({ field, fieldState: { error } }) => (
+                            <ServicePlanEditor
+                                id={`${id}-plan`}
+                                availableMinistries={availableMinistries}
+                                value={field.value}
+                                onChange={field.onChange}
+                                initialPlan={series.ministries}
+                                mode="series"
+                                error={error?.message}
+                            />
+                        )}
+                    />
                     <DialogFooter>
                         <Button type="submit" disabled={form.formState.isSubmitting}>
                             {t("save")}

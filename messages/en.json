@@ -41,7 +41,12 @@
         "personNameRequired": "Enter the person's name",
         "dateInvalid": "Enter a valid date",
         "ministryPersonRequired": "Choose the person to add",
-        "guardianNameRequired": "Enter the Guardian’s name"
+        "guardianNameRequired": "Enter the Guardian’s name",
+        "servicePlanMinistryInvalid": "Choose a valid Ministry",
+        "servicePlanMinistryDuplicate": "Each Ministry can only appear once in a plan",
+        "servicePlanPositionsRequired": "Choose at least one Position for each Ministry",
+        "servicePlanPositionRequired": "Choose a Position",
+        "servicePlanPositionDuplicate": "Each Position can only appear once per Ministry"
     },
     "Errors": {
         "title": "Something went wrong",
@@ -152,7 +157,9 @@
             "GUARDIAN_CONFIRMATION_REQUIRED": "Confirm you are this minor’s Guardian.",
             "GUARDIAN_HOLDS_CONSENT": "Your Guardian holds consent for this Church.",
             "CONSENT_NOT_GIVEN": "Consent is not given in this Church.",
-            "CHANGE_SUMMARY_REQUIRED": "Describe what changed in one to 300 characters before publishing."
+            "CHANGE_SUMMARY_REQUIRED": "Describe what changed in one to 300 characters before publishing.",
+            "SERVICE_PLAN_MINISTRY_INVALID": "Choose only active Ministries of this Church.",
+            "SERVICE_PLAN_POSITION_INVALID": "Choose only selectable Positions of this Ministry."
         }
     },
     "SignIn": {
@@ -1060,7 +1067,19 @@
         "timeSaved": "Time saved",
         "dayPendingStart": "{count, plural, one {# pending start time} other {# pending start times}}",
         "dayPendingEnd": "{count, plural, one {# pending end time} other {# pending end times}}",
-        "dayCount": "{count, plural, one {# Service} other {# Services}}"
+        "dayCount": "{count, plural, one {# Service} other {# Services}}",
+        "planMinistries": "Ministries and Positions",
+        "planEmpty": "No Ministries planned yet.",
+        "planNoChurchMinistries": "Create Ministries in this Church to include them here.",
+        "addMinistry": "Add Ministry",
+        "selectMinistry": "Choose a Ministry",
+        "removeMinistry": "Remove {name}",
+        "coverageTarget": "Coverage target for {position}",
+        "coverageSourcePosition": "Default: {count}",
+        "coverageSourceSeries": "Series target: {count}",
+        "coverageSourceService": "Custom target",
+        "resetCoverage": "Reset",
+        "planPositionItem": "{position} ({coverage})"
     },
     "Ministries": {
         "metaTitle": "Ministries",

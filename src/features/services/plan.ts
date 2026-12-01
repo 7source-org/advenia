@@ -1,0 +1,469 @@
+import { Prisma, type ServiceCoverageSource } from "@prisma/client";
+import { MINISTRY_COLORS, MINISTRY_ICONS } from "@/features/ministries/schemas";
+import { ApiError } from "@/lib/api/errors";
+import { notDeleted } from "@/lib/db";
+import type { SelectableServiceMinistry, ServicePlanInput, ServicePlanMinistry, ServiceSeriesPlanMinistry } from "./schemas";
+
+export const BASE_REVISION_KEY = "base";
+export const IMPLICIT_POSITION_KEY = "implicit";
+
+export const implicitPositionId = (ministryId: string) => `implicit:${ministryId}`;
+export const positionKeyOf = (positionId: string | null) => positionId ?? IMPLICIT_POSITION_KEY;
+export const revisionKeyOf = (revisionId: string | null) => revisionId ?? BASE_REVISION_KEY;
+
+const ministryRefSelect = {
+    id: true,
+    name: true,
+    nameKey: true,
+    icon: true,
+    color: true,
+} satisfies Prisma.MinistrySelect;
+
+const positionRefSelect = {
+    id: true,
+    name: true,
+    nameKey: true,
+    defaultCoverage: true,
+    archivedAt: true,
+} satisfies Prisma.PositionSelect;
+
+export const servicePositionSelect = {
+    id: true,
+    ministryId: true,
+    positionId: true,
+    positionKey: true,
+    coverage: true,
+    coverageOverride: true,
+    coverageSource: true,
+    ministry: { select: ministryRefSelect },
+    position: { select: positionRefSelect },
+} satisfies Prisma.ServicePositionSelect;
+
+export const seriesPositionSelect = {
+    id: true,
+    revisionId: true,
+    revisionKey: true,
+    ministryId: true,
+    positionId: true,
+    positionKey: true,
+    coverageOverride: true,
+    ministry: { select: ministryRefSelect },
+    position: { select: positionRefSelect },
+} satisfies Prisma.ServiceSeriesPositionSelect;
+
+export type ServicePositionRow = Prisma.ServicePositionGetPayload<{ select: typeof servicePositionSelect }>;
+export type SeriesPositionRow = Prisma.ServiceSeriesPositionGetPayload<{ select: typeof seriesPositionSelect }>;
+
+export type ResolvedSeriesPosition = {
+    ministryId: string;
+    positionId: string | null;
+    positionKey: string;
+    defaultCoverage: number;
+    coverageOverride: number | null;
+};
+
+export type ResolvedServicePosition = {
+    ministryId: string;
+    positionId: string | null;
+    positionKey: string;
+    coverage: number;
+    coverageOverride: number | null;
+    coverageSource: ServiceCoverageSource;
+};
+
+type MinistryIcon = (typeof MINISTRY_ICONS)[number];
+type MinistryColor = (typeof MINISTRY_COLORS)[number];
+const parseIcon = (value: string): MinistryIcon => (MINISTRY_ICONS.includes(value as MinistryIcon) ? (value as MinistryIcon) : "users");
+const parseColor = (value: string): MinistryColor =>
+    MINISTRY_COLORS.includes(value as MinistryColor) ? (value as MinistryColor) : "slate";
+
+const compareNames = (aKey: string, aId: string, bKey: string, bId: string) => aKey.localeCompare(bKey) || aId.localeCompare(bId);
+
+const comparePositionRows = (
+    a: { position: { nameKey: string; id: string } | null; positionKey: string },
+    b: { position: { nameKey: string; id: string } | null; positionKey: string },
+) => {
+    if (!a.position && !b.position) return 0;
+    if (!a.position) return 1;
+    if (!b.position) return -1;
+    return compareNames(a.position.nameKey, a.position.id, b.position.nameKey, b.position.id);
+};
+
+export function toSeriesPlan(rows: readonly SeriesPositionRow[]): ServiceSeriesPlanMinistry[] {
+    const byMinistry = new Map<string, { ministry: SeriesPositionRow["ministry"]; rows: SeriesPositionRow[] }>();
+    for (const row of rows) {
+        const entry = byMinistry.get(row.ministryId);
+        if (entry) entry.rows.push(row);
+        else byMinistry.set(row.ministryId, { ministry: row.ministry, rows: [row] });
+    }
+    return [...byMinistry.values()]
+        .toSorted((a, b) => compareNames(a.ministry.nameKey, a.ministry.id, b.ministry.nameKey, b.ministry.id))
+        .map(({ ministry, rows: items }) => ({
+            ministryId: ministry.id,
+            name: ministry.name,
+            icon: parseIcon(ministry.icon),
+            color: parseColor(ministry.color),
+            positions: items.toSorted(comparePositionRows).map((item) => {
+                const defaultCoverage = item.position?.defaultCoverage ?? 1;
+                const coverageOverride = item.coverageOverride;
+                return {
+                    positionId: item.positionId ?? implicitPositionId(item.ministryId),
+                    name: item.position?.name ?? null,
+                    implicit: item.positionId === null,
+                    archived: Boolean(item.position?.archivedAt),
+                    defaultCoverage,
+                    coverageOverride,
+                    coverage: coverageOverride ?? defaultCoverage,
+                    coverageSource: coverageOverride !== null ? "series" : "position",
+                };
+            }),
+        }));
+}
+
+export function toServicePlan(rows: readonly ServicePositionRow[]): ServicePlanMinistry[] {
+    const byMinistry = new Map<string, { ministry: ServicePositionRow["ministry"]; rows: ServicePositionRow[] }>();
+    for (const row of rows) {
+        const entry = byMinistry.get(row.ministryId);
+        if (entry) entry.rows.push(row);
+        else byMinistry.set(row.ministryId, { ministry: row.ministry, rows: [row] });
+    }
+    return [...byMinistry.values()]
+        .toSorted((a, b) => compareNames(a.ministry.nameKey, a.ministry.id, b.ministry.nameKey, b.ministry.id))
+        .map(({ ministry, rows: items }) => ({
+            ministryId: ministry.id,
+            name: ministry.name,
+            icon: parseIcon(ministry.icon),
+            color: parseColor(ministry.color),
+            positions: items.toSorted(comparePositionRows).map((item) => ({
+                positionId: item.positionId ?? implicitPositionId(item.ministryId),
+                name: item.position?.name ?? null,
+                implicit: item.positionId === null,
+                archived: Boolean(item.position?.archivedAt),
+                defaultCoverage: item.position?.defaultCoverage ?? 1,
+                coverageOverride: item.coverageOverride,
+                coverage: item.coverage,
+                coverageSource: item.coverageSource,
+            })),
+        }));
+}
+
+type SeriesPlanComparable = { ministryId: string; positionKey: string; coverageOverride: number | null };
+
+const seriesPlanSignature = (rows: readonly SeriesPlanComparable[]) =>
+    rows
+        .map(({ ministryId, positionKey, coverageOverride }) => `${ministryId}:${positionKey}:${coverageOverride ?? ""}`)
+        .toSorted()
+        .join("|");
+
+export const sameSeriesPlan = (a: readonly SeriesPlanComparable[], b: readonly SeriesPlanComparable[]) =>
+    seriesPlanSignature(a) === seriesPlanSignature(b);
+
+const servicePlanSignature = (rows: readonly ResolvedServicePosition[]) =>
+    rows
+        .map(
+            ({ ministryId, positionKey, coverage, coverageOverride, coverageSource }) =>
+                `${ministryId}:${positionKey}:${coverage}:${coverageOverride ?? ""}:${coverageSource}`,
+        )
+        .toSorted()
+        .join("|");
+
+export const sameServicePlan = (a: readonly ResolvedServicePosition[], b: readonly ResolvedServicePosition[]) =>
+    servicePlanSignature(a) === servicePlanSignature(b);
+
+export function seriesRowToServicePosition(row: SeriesPositionRow): ResolvedServicePosition {
+    const defaultCoverage = row.position?.defaultCoverage ?? 1;
+    const coverageOverride = row.coverageOverride;
+    return {
+        ministryId: row.ministryId,
+        positionId: row.positionId,
+        positionKey: row.positionKey,
+        coverage: coverageOverride ?? defaultCoverage,
+        coverageOverride: null,
+        coverageSource: coverageOverride !== null ? "series" : "position",
+    };
+}
+
+export function resolvedSeriesToServicePositions(
+    entries: readonly ResolvedSeriesPosition[],
+    seriesOverrides?: ReadonlyMap<string, number | null>,
+): ResolvedServicePosition[] {
+    return entries.map((entry) => {
+        if (entry.coverageOverride !== null) {
+            return {
+                ministryId: entry.ministryId,
+                positionId: entry.positionId,
+                positionKey: entry.positionKey,
+                coverage: entry.coverageOverride,
+                coverageOverride: entry.coverageOverride,
+                coverageSource: "service",
+            };
+        }
+        const seriesTarget = seriesOverrides?.get(`${entry.ministryId}:${entry.positionKey}`) ?? null;
+        if (seriesTarget !== null) {
+            return {
+                ministryId: entry.ministryId,
+                positionId: entry.positionId,
+                positionKey: entry.positionKey,
+                coverage: seriesTarget,
+                coverageOverride: null,
+                coverageSource: "series",
+            };
+        }
+        return {
+            ministryId: entry.ministryId,
+            positionId: entry.positionId,
+            positionKey: entry.positionKey,
+            coverage: entry.defaultCoverage,
+            coverageOverride: null,
+            coverageSource: "position",
+        };
+    });
+}
+
+export function seriesOverridesMap(rows: readonly SeriesPositionRow[]): Map<string, number | null> {
+    return new Map(rows.map((row) => [`${row.ministryId}:${row.positionKey}`, row.coverageOverride]));
+}
+
+export function seriesRowsToResolved(rows: readonly SeriesPositionRow[]): ResolvedSeriesPosition[] {
+    return rows.map((row) => ({
+        ministryId: row.ministryId,
+        positionId: row.positionId,
+        positionKey: row.positionKey,
+        defaultCoverage: row.position?.defaultCoverage ?? 1,
+        coverageOverride: row.coverageOverride,
+    }));
+}
+
+export async function loadSelectableMinistries(client: Prisma.TransactionClient, churchId: string): Promise<SelectableServiceMinistry[]> {
+    const rows = await client.ministry.findMany({
+        where: { churchId, ...notDeleted },
+        select: {
+            ...ministryRefSelect,
+            positions: {
+                where: { archivedAt: null },
+                select: { id: true, name: true, nameKey: true, defaultCoverage: true },
+                orderBy: [{ nameKey: "asc" }, { id: "asc" }],
+            },
+        },
+        orderBy: [{ nameKey: "asc" }, { id: "asc" }],
+    });
+    return rows.map((ministry) => ({
+        ministryId: ministry.id,
+        name: ministry.name,
+        icon: parseIcon(ministry.icon),
+        color: parseColor(ministry.color),
+        positions: ministry.positions.length
+            ? ministry.positions.map((pos) => ({
+                  positionId: pos.id,
+                  name: pos.name,
+                  implicit: false,
+                  defaultCoverage: pos.defaultCoverage,
+              }))
+            : [
+                  {
+                      positionId: implicitPositionId(ministry.id),
+                      name: null,
+                      implicit: true,
+                      defaultCoverage: 1,
+                  },
+              ],
+    }));
+}
+
+/**
+ * Validates that every Ministry belongs to the Church (not deleted) and every Position is currently selectable
+ * for its Ministry (active explicit Positions when any exist, otherwise the implicit Position). Locks the
+ * referenced Ministry rows in deterministic order so concurrent Ministry deletion or Position changes serialize.
+ */
+export async function validatePlanInput(
+    tx: Prisma.TransactionClient,
+    churchId: string,
+    input: ServicePlanInput,
+): Promise<ResolvedSeriesPosition[]> {
+    if (!input.length) return [];
+    const ministryIds = input.map(({ ministryId }) => ministryId).toSorted();
+    // Share-lock referenced Ministries in id order so concurrent Ministry deletion or Position changes serialize safely.
+    const locked = await tx.$queryRaw<{ id: string }[]>`
+        SELECT "id" FROM "ministry"
+        WHERE "churchId" = ${churchId} AND "deletedAt" IS NULL AND "id" = ANY(${ministryIds}::text[])
+        ORDER BY "id"
+        FOR SHARE
+    `;
+    if (locked.length !== ministryIds.length) {
+        throw ApiError.badRequest("Choose only Ministries of this Church", "SERVICE_PLAN_MINISTRY_INVALID");
+    }
+    const ministries = await tx.ministry.findMany({
+        where: { churchId, id: { in: ministryIds }, ...notDeleted },
+        select: {
+            id: true,
+            positions: {
+                where: { archivedAt: null },
+                select: { id: true, defaultCoverage: true },
+            },
+        },
+    });
+    const byMinistry = new Map(ministries.map((m) => [m.id, m]));
+    const resolved: ResolvedSeriesPosition[] = [];
+    for (const item of input) {
+        const ministry = byMinistry.get(item.ministryId);
+        if (!ministry) {
+            throw ApiError.badRequest("Choose only Ministries of this Church", "SERVICE_PLAN_MINISTRY_INVALID");
+        }
+        const activeExplicit = new Map(ministry.positions.map((pos) => [pos.id, pos]));
+        const implicitId = implicitPositionId(ministry.id);
+        for (const selection of item.positions) {
+            if (activeExplicit.size > 0) {
+                const pos = activeExplicit.get(selection.positionId);
+                if (!pos) {
+                    throw ApiError.badRequest("Choose only selectable Positions of this Ministry", "SERVICE_PLAN_POSITION_INVALID");
+                }
+                resolved.push({
+                    ministryId: ministry.id,
+                    positionId: pos.id,
+                    positionKey: pos.id,
+                    defaultCoverage: pos.defaultCoverage,
+                    coverageOverride: selection.coverageOverride ?? null,
+                });
+            } else {
+                if (selection.positionId !== implicitId) {
+                    throw ApiError.badRequest("Choose only selectable Positions of this Ministry", "SERVICE_PLAN_POSITION_INVALID");
+                }
+                resolved.push({
+                    ministryId: ministry.id,
+                    positionId: null,
+                    positionKey: IMPLICIT_POSITION_KEY,
+                    defaultCoverage: 1,
+                    coverageOverride: selection.coverageOverride ?? null,
+                });
+            }
+        }
+    }
+    return resolved;
+}
+
+export async function replaceSeriesPositions(
+    tx: Prisma.TransactionClient,
+    seriesId: string,
+    revisionId: string | null,
+    current: readonly SeriesPositionRow[],
+    next: readonly ResolvedSeriesPosition[],
+    now: Date,
+): Promise<void> {
+    const revKey = revisionKeyOf(revisionId);
+    const currentByKey = new Map(current.map((row) => [`${row.ministryId}:${row.positionKey}`, row]));
+    const nextByKey = new Map(next.map((entry) => [`${entry.ministryId}:${entry.positionKey}`, entry]));
+
+    const removedIds: string[] = [];
+    for (const [key, row] of currentByKey) {
+        if (!nextByKey.has(key)) removedIds.push(row.id);
+    }
+    if (removedIds.length) {
+        await tx.serviceSeriesPosition.updateMany({
+            where: { id: { in: removedIds }, ...notDeleted },
+            data: { deletedAt: now },
+        });
+    }
+
+    const toCreate: Prisma.ServiceSeriesPositionCreateManyInput[] = [];
+    const toUpdate: { id: string; coverageOverride: number | null }[] = [];
+    for (const [key, entry] of nextByKey) {
+        const existing = currentByKey.get(key);
+        if (!existing) {
+            toCreate.push({
+                seriesId,
+                revisionId,
+                revisionKey: revKey,
+                ministryId: entry.ministryId,
+                positionId: entry.positionId,
+                positionKey: entry.positionKey,
+                coverageOverride: entry.coverageOverride,
+            });
+        } else if (existing.coverageOverride !== entry.coverageOverride) {
+            toUpdate.push({ id: existing.id, coverageOverride: entry.coverageOverride });
+        }
+    }
+    if (toUpdate.length) {
+        const values = Prisma.join(toUpdate.map(({ id, coverageOverride }) => Prisma.sql`(${id}::text, ${coverageOverride}::integer)`));
+        await tx.$executeRaw`
+            UPDATE "serviceSeriesPosition" AS sp
+            SET "coverageOverride" = v."coverageOverride", "updatedAt" = ${now}::timestamp(3)
+            FROM (VALUES ${values}) AS v("id", "coverageOverride")
+            WHERE sp."id" = v."id" AND sp."deletedAt" IS NULL
+        `;
+    }
+    if (toCreate.length) {
+        await tx.serviceSeriesPosition.createMany({ data: toCreate });
+    }
+}
+
+export async function bulkSyncServicePositions(
+    tx: Prisma.TransactionClient,
+    changes: readonly { serviceId: string; current: readonly ServicePositionRow[]; next: readonly ResolvedServicePosition[] }[],
+    now: Date,
+): Promise<void> {
+    if (!changes.length) return;
+    const removedIds: string[] = [];
+    const toCreate: Prisma.ServicePositionCreateManyInput[] = [];
+    const toUpdate: { id: string; coverage: number; coverageOverride: number | null; coverageSource: ServiceCoverageSource }[] = [];
+
+    for (const { serviceId, current, next } of changes) {
+        const currentByKey = new Map(current.map((row) => [`${row.ministryId}:${row.positionKey}`, row]));
+        const nextByKey = new Map(next.map((entry) => [`${entry.ministryId}:${entry.positionKey}`, entry]));
+        for (const [key, row] of currentByKey) {
+            if (!nextByKey.has(key)) removedIds.push(row.id);
+        }
+        for (const [key, entry] of nextByKey) {
+            const existing = currentByKey.get(key);
+            if (!existing) {
+                toCreate.push({
+                    serviceId,
+                    ministryId: entry.ministryId,
+                    positionId: entry.positionId,
+                    positionKey: entry.positionKey,
+                    coverage: entry.coverage,
+                    coverageOverride: entry.coverageOverride,
+                    coverageSource: entry.coverageSource,
+                });
+            } else if (
+                existing.coverage !== entry.coverage ||
+                existing.coverageOverride !== entry.coverageOverride ||
+                existing.coverageSource !== entry.coverageSource
+            ) {
+                toUpdate.push({
+                    id: existing.id,
+                    coverage: entry.coverage,
+                    coverageOverride: entry.coverageOverride,
+                    coverageSource: entry.coverageSource,
+                });
+            }
+        }
+    }
+
+    if (removedIds.length) {
+        await tx.servicePosition.updateMany({
+            where: { id: { in: removedIds }, ...notDeleted },
+            data: { deletedAt: now },
+        });
+    }
+    if (toUpdate.length) {
+        const values = Prisma.join(
+            toUpdate.map(
+                ({ id, coverage, coverageOverride, coverageSource }) =>
+                    Prisma.sql`(${id}::text, ${coverage}::integer, ${coverageOverride}::integer, ${coverageSource}::"ServiceCoverageSource")`,
+            ),
+        );
+        await tx.$executeRaw`
+            UPDATE "servicePosition" AS sp
+            SET
+                "coverage" = v."coverage",
+                "coverageOverride" = v."coverageOverride",
+                "coverageSource" = v."coverageSource",
+                "updatedAt" = ${now}::timestamp(3)
+            FROM (VALUES ${values}) AS v("id", "coverage", "coverageOverride", "coverageSource")
+            WHERE sp."id" = v."id" AND sp."deletedAt" IS NULL
+        `;
+    }
+    if (toCreate.length) {
+        await tx.servicePosition.createMany({ data: toCreate });
+    }
+}

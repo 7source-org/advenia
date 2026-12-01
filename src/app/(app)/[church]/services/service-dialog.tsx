@@ -9,37 +9,63 @@ import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { type CreateServiceInput, createServiceSchema } from "@/features/services/schemas";
+import {
+    type CreateServiceInput,
+    type SelectableServiceMinistry,
+    type ServicePlanMinistry,
+    type UpdateServiceInput,
+    createServiceSchema,
+} from "@/features/services/schemas";
 import { createServiceAction, updateServiceAction } from "./actions";
 import { ServiceInput, ServiceNextDay } from "./service-fields";
+import { ServicePlanEditor, planToInput, samePlanInput } from "./service-plan-editor";
 
 export function ServiceDialog({
     churchId,
     href,
     month,
     timeZone,
+    availableMinistries,
     service,
 }: {
     churchId: string;
     href: string;
     month: string;
     timeZone: string;
-    service?: CreateServiceInput & { id: string; version: string; seriesId: string | null };
+    availableMinistries: readonly SelectableServiceMinistry[];
+    service?: Omit<CreateServiceInput, "ministries"> & {
+        id: string;
+        version: string;
+        seriesId: string | null;
+        ministries: readonly ServicePlanMinistry[];
+    };
 }) {
     const t = useTranslations("Services");
     const validation = useTranslations("Validation");
     const [open, setOpen] = useState(false);
     const id = useId();
     const router = useRouter();
+    const initialPlan = service ? planToInput(service.ministries) : [];
     const form = useForm<CreateServiceInput>({
         resolver: zodResolver(createServiceSchema(validation)),
-        defaultValues: { name: "", localDate: "", startTime: "", endTime: "", endsNextDay: false },
+        defaultValues: { name: "", localDate: "", startTime: "", endTime: "", endsNextDay: false, ministries: [] },
     });
 
     async function submit(values: CreateServiceInput) {
-        const result = service
-            ? await updateServiceAction(churchId, service.id, values, service.version)
-            : await createServiceAction(churchId, values);
+        let result;
+        if (service) {
+            const payload: UpdateServiceInput = {};
+            if (values.name !== service.name) payload.name = values.name;
+            if (values.localDate !== service.localDate) payload.localDate = values.localDate;
+            if (values.startTime !== service.startTime) payload.startTime = values.startTime;
+            if (values.endTime !== service.endTime) payload.endTime = values.endTime;
+            if (values.endsNextDay !== service.endsNextDay) payload.endsNextDay = values.endsNextDay;
+            if (!samePlanInput(values.ministries ?? [], initialPlan)) payload.ministries = values.ministries ?? [];
+            if (Object.keys(payload).length === 0) payload.name = values.name;
+            result = await updateServiceAction(churchId, service.id, payload, service.version);
+        } else {
+            result = await createServiceAction(churchId, values);
+        }
         if (!result.ok) return void toast.error(result.error);
         toast.success(t(service ? "updated" : "created"));
         setOpen(false);
@@ -54,20 +80,23 @@ export function ServiceDialog({
                 setOpen(next);
                 if (next)
                     form.reset(
-                        service && {
-                            name: service.name,
-                            localDate: service.localDate,
-                            startTime: service.startTime,
-                            endTime: service.endTime,
-                            endsNextDay: service.endsNextDay,
-                        },
+                        service
+                            ? {
+                                  name: service.name,
+                                  localDate: service.localDate,
+                                  startTime: service.startTime,
+                                  endTime: service.endTime,
+                                  endsNextDay: service.endsNextDay,
+                                  ministries: planToInput(service.ministries),
+                              }
+                            : { name: "", localDate: "", startTime: "", endTime: "", endsNextDay: false, ministries: [] },
                     );
             }}>
             <DialogTrigger render={<Button variant={service ? "outline" : "default"} />}>
                 {!service && <PlusIcon />}
                 {t(service ? "edit" : "new")}
             </DialogTrigger>
-            <DialogContent>
+            <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
                 <form onSubmit={form.handleSubmit(submit)} noValidate className="grid gap-4">
                     <DialogHeader>
                         <DialogTitle>{service ? t("editTitle", { name: service.name }) : t("new")}</DialogTitle>
@@ -100,6 +129,21 @@ export function ServiceDialog({
                         control={form.control}
                         render={({ field }) => (
                             <ServiceNextDay id={`${id}-next-day`} checked={field.value} onCheckedChange={field.onChange} />
+                        )}
+                    />
+                    <Controller
+                        name="ministries"
+                        control={form.control}
+                        render={({ field, fieldState: { error } }) => (
+                            <ServicePlanEditor
+                                id={`${id}-plan`}
+                                availableMinistries={availableMinistries}
+                                value={field.value ?? []}
+                                onChange={field.onChange}
+                                initialPlan={service?.ministries}
+                                mode="service"
+                                error={error?.message}
+                            />
                         )}
                     />
                     <DialogFooter>

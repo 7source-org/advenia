@@ -319,9 +319,11 @@ model Ministry {
   deletedAt   DateTime?
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
-  leaders     MinistryLeader[]
-  people      MinistryPerson[]
-  positions   Position[]
+  leaders                MinistryLeader[]
+  people                 MinistryPerson[]
+  positions              Position[]
+  serviceSeriesPositions ServiceSeriesPosition[]
+  servicePositions       ServicePosition[]
 
   @@unique([churchId, nameKey], where: raw("\"deletedAt\" IS NULL"))
   @@index([churchId])
@@ -330,15 +332,17 @@ model Ministry {
 
 /// An explicit Ministry Position. Archived rows remain addressable and their names become available for reuse.
 model Position {
-  id              String   @id @default(uuid(7))
-  ministryId      String
-  ministry        Ministry @relation(fields: [ministryId], references: [id], onDelete: Cascade)
-  name            String
-  nameKey         String
-  defaultCoverage Int
-  archivedAt      DateTime?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id                     String                  @id @default(uuid(7))
+  ministryId             String
+  ministry               Ministry                @relation(fields: [ministryId], references: [id], onDelete: Cascade)
+  name                   String
+  nameKey                String
+  defaultCoverage        Int
+  archivedAt             DateTime?
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
+  serviceSeriesPositions ServiceSeriesPosition[]
+  servicePositions       ServicePosition[]
 
   @@index([ministryId])
   @@unique([ministryId, nameKey], where: raw("\"archivedAt\" IS NULL"))
@@ -348,9 +352,9 @@ model Position {
 /// A dated Church gathering. Its local hours are authoritative and each instant is resolved in its saved IANA zone.
 /// A Church's weekly Service pattern, using ISO weekdays (Monday = 1).
 model ServiceSeries {
-  id                 String   @id @default(uuid(7))
+  id                 String                  @id @default(uuid(7))
   churchId           String
-  church             Church   @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  church             Church                  @relation(fields: [churchId], references: [id], onDelete: Cascade)
   name               String
   weekday            Int
   effectiveStartDate String
@@ -358,11 +362,12 @@ model ServiceSeries {
   endTime            String
   endsNextDay        Boolean
   deletedAt          DateTime?
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
   services           Service[]
   revisions          ServiceSeriesRevision[]
   pauses             ServiceSeriesPause[]
+  positions          ServiceSeriesPosition[]
 
   @@unique([churchId, id])
   @@index([churchId, effectiveStartDate])
@@ -371,9 +376,9 @@ model ServiceSeries {
 
 /// The weekly pattern selected on an effective date. The series row holds the original pattern.
 model ServiceSeriesRevision {
-  id            String        @id @default(uuid(7))
+  id            String                  @id @default(uuid(7))
   seriesId      String
-  series        ServiceSeries @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  series        ServiceSeries           @relation(fields: [seriesId], references: [id], onDelete: Cascade)
   effectiveDate String
   name          String
   weekday       Int
@@ -381,8 +386,9 @@ model ServiceSeriesRevision {
   endTime       String
   endsNextDay   Boolean
   deletedAt     DateTime?
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  createdAt     DateTime                @default(now())
+  updatedAt     DateTime                @updatedAt
+  positions     ServiceSeriesPosition[]
 
   @@unique([seriesId, effectiveDate], where: raw("\"deletedAt\" IS NULL"))
   @@map("serviceSeriesRevision")
@@ -403,45 +409,111 @@ model ServiceSeriesPause {
   @@map("serviceSeriesPause")
 }
 
+/// A Ministry and Position planned for a weekly Service series (base pattern when revisionId is null, or a revision).
+model ServiceSeriesPosition {
+  id               String                 @id @default(uuid(7))
+  seriesId         String
+  series           ServiceSeries          @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  revisionId       String?
+  revision         ServiceSeriesRevision? @relation(fields: [revisionId], references: [id], onDelete: Cascade)
+  /// "base" for the series's initial pattern, or revisionId for an effective-dated revision (for partial uniqueness).
+  revisionKey      String
+  ministryId       String
+  ministry         Ministry               @relation(fields: [ministryId], references: [id], onDelete: Restrict)
+  /// Null selects the Ministry's implicit Position.
+  positionId       String?
+  position         Position?              @relation(fields: [positionId], references: [id], onDelete: Restrict)
+  /// "implicit" when positionId is null, otherwise positionId (for partial uniqueness).
+  positionKey      String
+  /// Explicit coverage target set on the series; null inherits the Position's default.
+  coverageOverride Int?
+  deletedAt        DateTime?
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
+
+  @@unique([seriesId, revisionKey, ministryId, positionKey], where: raw("\"deletedAt\" IS NULL"))
+  @@index([seriesId, revisionId], where: raw("\"deletedAt\" IS NULL"))
+  @@index([ministryId], where: raw("\"deletedAt\" IS NULL"))
+  @@index([positionId], where: raw("\"deletedAt\" IS NULL"))
+  @@map("serviceSeriesPosition")
+}
+
+enum ServiceCoverageSource {
+  position
+  series
+  service
+}
+
 enum ServiceExceptionField {
   name
   localDate
   startTime
   endTime
   endsNextDay
+  ministries
 }
 
 model Service {
-  id          String   @id @default(uuid(7))
-  churchId    String
-  church      Church   @relation(fields: [churchId], references: [id], onDelete: Cascade)
-  seriesId    String?
-  series      ServiceSeries? @relation(fields: [churchId, seriesId], references: [churchId, id], onDelete: Cascade)
+  id              String                  @id @default(uuid(7))
+  churchId        String
+  church          Church                  @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  seriesId        String?
+  series          ServiceSeries?          @relation(fields: [churchId, seriesId], references: [churchId, id], onDelete: Cascade)
   /// Monday of the series week, retained even when the occurrence moves or is deleted.
-  originalWeek String?
+  originalWeek    String?
   /// Values changed on this dated occurrence independently of its weekly pattern.
   exceptionFields ServiceExceptionField[] @default([])
-  name        String
-  localDate   String
-  startTime   String
-  endTime     String
-  endsNextDay Boolean
-  timeZone    String
-  startsAt    DateTime?
-  endsAt      DateTime?
+  name            String
+  localDate       String
+  startTime       String
+  endTime         String
+  endsNextDay     Boolean
+  timeZone        String
+  startsAt        DateTime?
+  endsAt          DateTime?
   /// Offsets originally offered for a repeated hour; empty when unique, skipped or resolved.
-  startOffsets String[] @default([])
-  endOffsets   String[] @default([])
-  cancelledAt DateTime?
+  startOffsets    String[]                @default([])
+  endOffsets      String[]                @default([])
+  cancelledAt     DateTime?
   /// Set while hidden by a pause on its Service series; cleared when resumed before it starts.
-  pausedAt    DateTime?
-  deletedAt   DateTime?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  pausedAt        DateTime?
+  deletedAt       DateTime?
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+  positions       ServicePosition[]
 
   @@unique([seriesId, originalWeek])
   @@index([churchId, localDate, startTime, id], where: raw("\"deletedAt\" IS NULL"))
   @@map("service")
+}
+
+/// A Ministry and Position planned for a dated Service, supplying starting targets to one Schedule per Ministry.
+model ServicePosition {
+  id               String                @id @default(uuid(7))
+  serviceId        String
+  service          Service               @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  ministryId       String
+  ministry         Ministry              @relation(fields: [ministryId], references: [id], onDelete: Restrict)
+  /// Null selects the Ministry's implicit Position.
+  positionId       String?
+  position         Position?             @relation(fields: [positionId], references: [id], onDelete: Restrict)
+  /// "implicit" when positionId is null, otherwise positionId (for partial uniqueness).
+  positionKey      String
+  /// Effective coverage target for this dated Service (frozen once the Service starts).
+  coverage         Int
+  /// Explicit coverage target set on this dated Service; null when inherited from the series or Position default.
+  coverageOverride Int?
+  /// Where the effective coverage target comes from: Position default, Service series override, or Service override.
+  coverageSource   ServiceCoverageSource
+  deletedAt        DateTime?
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+
+  @@unique([serviceId, ministryId, positionKey], where: raw("\"deletedAt\" IS NULL"))
+  @@index([serviceId], where: raw("\"deletedAt\" IS NULL"))
+  @@index([ministryId], where: raw("\"deletedAt\" IS NULL"))
+  @@index([positionId], where: raw("\"deletedAt\" IS NULL"))
+  @@map("servicePosition")
 }
 
 /// A Ministry leader mark (GLOSSARY.md): this Link leads this Ministry. Ended logically (deleted-at) when removed, when

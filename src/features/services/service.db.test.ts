@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { listAuditLogsQuery } from "@/features/audit/schemas";
 import { listChurchAuditLogs } from "@/features/audit/service";
 import { resolveChurchContext } from "@/features/churches/service";
-import { createMinistry, nameMinistryLeader } from "@/features/ministries/service";
+import { createMinistry, deleteMinistry, nameMinistryLeader } from "@/features/ministries/service";
+import { archivePosition, createPosition } from "@/features/positions/service";
 import { apiKeyActorFor, administeredChurch, instanceAdministrator, linkLogin, regularLogin } from "@/test/db/factories";
 import { listWebhookDeliveriesQuery } from "@/features/webhooks/schemas";
 import { createWebhookEndpoint, listWebhookDeliveries } from "@/features/webhooks/service";
@@ -12,6 +13,7 @@ import {
     createService,
     createServiceSeries,
     listServiceSeries,
+    listSelectableServiceMinistries,
     deleteService,
     getService,
     getServiceSeries,
@@ -840,5 +842,316 @@ describe("Pausing and resuming a Service series", () => {
         expect(audits.filter(({ entityId }) => entityId === series.id).map(({ action }) => action)).toEqual(
             expect.arrayContaining(["service-series.pause", "service-series.resume"]),
         );
+    });
+});
+
+describe("Planning Ministries, Positions and coverage", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("plans zero or more Ministries, suggests selectable Positions and enforces Church and Position rules", async () => {
+        const { context } = await administeredChurch({ timeZone: "America/Sao_Paulo" });
+        const other = await administeredChurch({ timeZone: "America/Sao_Paulo" });
+
+        const welcome = await createMinistry(context, { name: "Welcome", icon: "door-open", description: null });
+        const sound = await createMinistry(context, { name: "Sound", icon: "audio-lines", description: null });
+        const deletedMinistry = await createMinistry(context, { name: "Temporary", icon: "users", description: null });
+        await deleteMinistry(context, deletedMinistry.id);
+        const otherMinistry = await createMinistry(other.context, { name: "Music", icon: "music", description: null });
+
+        const projection = await createPosition(context, sound.id, { name: "Projection", defaultCoverage: 2 });
+        const mixer = await createPosition(context, sound.id, { name: "Mixer", defaultCoverage: 1 });
+        const archived = await createPosition(context, sound.id, { name: "Lights", defaultCoverage: 1 });
+        await archivePosition(context, sound.id, archived.id, archived.updatedAt);
+
+        const options = await listSelectableServiceMinistries(context);
+        expect(options).toEqual([
+            expect.objectContaining({
+                ministryId: sound.id,
+                name: "Sound",
+                positions: [
+                    { positionId: mixer.id, name: "Mixer", implicit: false, defaultCoverage: 1 },
+                    { positionId: projection.id, name: "Projection", implicit: false, defaultCoverage: 2 },
+                ],
+            }),
+            expect.objectContaining({
+                ministryId: welcome.id,
+                name: "Welcome",
+                positions: [{ positionId: `implicit:${welcome.id}`, name: null, implicit: true, defaultCoverage: 1 }],
+            }),
+        ]);
+
+        const empty = await createService(context, {
+            name: "Prayer vigil",
+            localDate: "2027-08-05",
+            startTime: "19:30",
+            endTime: "21:00",
+            endsNextDay: false,
+            ministries: [],
+        });
+        expect(empty.ministries).toEqual([]);
+
+        const planned = await createService(context, {
+            name: "Youth worship",
+            localDate: "2027-08-07",
+            startTime: "17:00",
+            endTime: "18:30",
+            endsNextDay: false,
+            ministries: [
+                { ministryId: welcome.id, positions: [{ positionId: `implicit:${welcome.id}` }] },
+                { ministryId: sound.id, positions: [{ positionId: projection.id, coverageOverride: 4 }] },
+            ],
+        });
+
+        expect(planned.ministries).toEqual([
+            expect.objectContaining({
+                ministryId: sound.id,
+                name: "Sound",
+                positions: [
+                    {
+                        positionId: projection.id,
+                        name: "Projection",
+                        implicit: false,
+                        archived: false,
+                        defaultCoverage: 2,
+                        coverageOverride: 4,
+                        coverage: 4,
+                        coverageSource: "service",
+                    },
+                ],
+            }),
+            expect.objectContaining({
+                ministryId: welcome.id,
+                name: "Welcome",
+                positions: [
+                    {
+                        positionId: `implicit:${welcome.id}`,
+                        name: null,
+                        implicit: true,
+                        archived: false,
+                        defaultCoverage: 1,
+                        coverageOverride: null,
+                        coverage: 1,
+                        coverageSource: "position",
+                    },
+                ],
+            }),
+        ]);
+
+        // Cross-Church, deleted, archived, mismatched and superseded Position choices are rejected.
+        await expect(
+            createService(context, {
+                ...overnight,
+                ministries: [{ ministryId: otherMinistry.id, positions: [{ positionId: `implicit:${otherMinistry.id}` }] }],
+            }),
+        ).rejects.toMatchObject({ status: 400, code: "SERVICE_PLAN_MINISTRY_INVALID" });
+
+        await expect(
+            createService(context, {
+                ...overnight,
+                ministries: [{ ministryId: deletedMinistry.id, positions: [{ positionId: `implicit:${deletedMinistry.id}` }] }],
+            }),
+        ).rejects.toMatchObject({ status: 400, code: "SERVICE_PLAN_MINISTRY_INVALID" });
+
+        await expect(
+            createService(context, {
+                ...overnight,
+                ministries: [{ ministryId: sound.id, positions: [{ positionId: archived.id }] }],
+            }),
+        ).rejects.toMatchObject({ status: 400, code: "SERVICE_PLAN_POSITION_INVALID" });
+
+        await expect(
+            createService(context, {
+                ...overnight,
+                ministries: [{ ministryId: sound.id, positions: [{ positionId: `implicit:${sound.id}` }] }],
+            }),
+        ).rejects.toMatchObject({ status: 400, code: "SERVICE_PLAN_POSITION_INVALID" });
+
+        await expect(
+            createService(context, {
+                ...overnight,
+                ministries: [{ ministryId: welcome.id, positions: [{ positionId: projection.id }] }],
+            }),
+        ).rejects.toMatchObject({ status: 400, code: "SERVICE_PLAN_POSITION_INVALID" });
+
+        // Removing a Ministry and resetting an override updates the Service plan.
+        const updated = await updateService(
+            context,
+            planned.id,
+            {
+                ministries: [{ ministryId: sound.id, positions: [{ positionId: projection.id, coverageOverride: null }] }],
+            },
+            planned.updatedAt,
+        );
+        expect(updated.ministries).toEqual([
+            expect.objectContaining({
+                ministryId: sound.id,
+                positions: [
+                    expect.objectContaining({
+                        positionId: projection.id,
+                        coverageOverride: null,
+                        coverage: 2,
+                        coverageSource: "position",
+                    }),
+                ],
+            }),
+        ]);
+    });
+
+    it("propagates coverage precedence from Position default to series override to Service override and respects effective dates", async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date("2027-05-01T12:00:00Z"));
+        const { context } = await administeredChurch({ timeZone: "UTC" });
+
+        const sound = await createMinistry(context, { name: "Sound", icon: "audio-lines", description: null });
+        const welcome = await createMinistry(context, { name: "Welcome", icon: "door-open", description: null });
+        const projection = await createPosition(context, sound.id, { name: "Projection", defaultCoverage: 2 });
+        const mixer = await createPosition(context, sound.id, { name: "Mixer", defaultCoverage: 1 });
+
+        const series = await createServiceSeries(context, {
+            name: "Sabbath worship",
+            weekday: 6,
+            effectiveStartDate: "2027-05-01",
+            startTime: "09:00",
+            endTime: "11:00",
+            endsNextDay: false,
+            ministries: [
+                {
+                    ministryId: sound.id,
+                    positions: [{ positionId: projection.id }, { positionId: mixer.id, coverageOverride: 3 }],
+                },
+            ],
+        });
+
+        expect(series.ministries).toEqual([
+            expect.objectContaining({
+                ministryId: sound.id,
+                positions: [
+                    expect.objectContaining({
+                        positionId: mixer.id,
+                        defaultCoverage: 1,
+                        coverageOverride: 3,
+                        coverage: 3,
+                        coverageSource: "series",
+                    }),
+                    expect.objectContaining({
+                        positionId: projection.id,
+                        defaultCoverage: 2,
+                        coverageOverride: null,
+                        coverage: 2,
+                        coverageSource: "position",
+                    }),
+                ],
+            }),
+        ]);
+
+        // Materialise May (May 1 09:00 already started at 12:00; May 8, 15, 22, 29 are future).
+        const may = await listServices(context, month("2027-05"));
+        const [may8, may15, may22, may29] = may.data;
+        expect(may.data.map((s) => s.localDate)).toEqual(["2027-05-08", "2027-05-15", "2027-05-22", "2027-05-29"]);
+        expect(may8.ministries[0].positions).toEqual([
+            expect.objectContaining({ positionId: mixer.id, coverage: 3, coverageOverride: null, coverageSource: "series" }),
+            expect.objectContaining({ positionId: projection.id, coverage: 2, coverageOverride: null, coverageSource: "position" }),
+        ]);
+
+        // Override May 15's plan individually (Service override on Mixer = 5, drop Projection).
+        const may15Override = await updateService(
+            context,
+            may15.id,
+            {
+                ministries: [{ ministryId: sound.id, positions: [{ positionId: mixer.id, coverageOverride: 5 }] }],
+            },
+            may15.updatedAt,
+        );
+        expect(may15Override.exceptionFields).toEqual(["ministries"]);
+        expect(may15Override.ministries[0].positions).toEqual([
+            expect.objectContaining({ positionId: mixer.id, coverage: 5, coverageOverride: 5, coverageSource: "service" }),
+        ]);
+
+        // Reverting a Service override back to null falls back to the series override (3).
+        const may15Inherited = await updateService(
+            context,
+            may15Override.id,
+            {
+                ministries: [{ ministryId: sound.id, positions: [{ positionId: mixer.id, coverageOverride: null }] }],
+            },
+            may15Override.updatedAt,
+        );
+        expect(may15Inherited.ministries[0].positions).toEqual([
+            expect.objectContaining({ positionId: mixer.id, coverage: 3, coverageOverride: null, coverageSource: "series" }),
+        ]);
+
+        // Give May 22 a name-only exception (not ministries) so it still inherits series plan edits.
+        await updateService(context, may22.id, { name: "Special Sabbath" }, may22.updatedAt);
+
+        // Effective-dated series edit from May 15 adds Welcome and changes Mixer series override to 4.
+        const updatedSeries = await updateServiceSeries(
+            context,
+            series.id,
+            {
+                effectiveDate: "2027-05-15",
+                ministries: [
+                    { ministryId: sound.id, positions: [{ positionId: mixer.id, coverageOverride: 4 }] },
+                    { ministryId: welcome.id, positions: [{ positionId: `implicit:${welcome.id}` }] },
+                ],
+            },
+            series.updatedAt,
+        );
+        expect(updatedSeries.ministries.map((m) => m.ministryId)).toEqual([sound.id, welcome.id]);
+
+        // May 8 (before effective date) keeps the original plan.
+        const may8After = await getService(context, may8.id);
+        expect(may8After.ministries).toHaveLength(1);
+        expect(may8After.ministries[0].positions.map((p) => [p.positionId, p.coverage, p.coverageSource])).toEqual([
+            [mixer.id, 3, "series"],
+            [projection.id, 2, "position"],
+        ]);
+
+        // May 15 (has ministries exception) keeps its individual plan.
+        const may15After = await getService(context, may15.id);
+        expect(may15After.ministries.map((m) => m.ministryId)).toEqual([sound.id]);
+        expect(may15After.ministries[0].positions).toEqual([
+            expect.objectContaining({ positionId: mixer.id, coverage: 3, coverageSource: "series" }),
+        ]);
+
+        // May 22 (name exception only) and May 29 inherit the updated series plan!
+        for (const id of [may22.id, may29.id]) {
+            const occ = await getService(context, id);
+            expect(occ.ministries.map((m) => m.ministryId)).toEqual([sound.id, welcome.id]);
+            expect(occ.ministries[0].positions).toEqual([
+                expect.objectContaining({ positionId: mixer.id, coverage: 4, coverageOverride: null, coverageSource: "series" }),
+            ]);
+            expect(occ.ministries[1].positions).toEqual([
+                expect.objectContaining({
+                    positionId: `implicit:${welcome.id}`,
+                    coverage: 1,
+                    coverageOverride: null,
+                    coverageSource: "position",
+                }),
+            ]);
+        }
+
+        // Unmaterialised June occurrences receive the revised series plan.
+        const june = await listServices(context, month("2027-06"));
+        expect(june.data[0].ministries.map((m) => m.ministryId)).toEqual([sound.id, welcome.id]);
+
+        // Editing only the series name from May 22 preserves the ministries plan on May 22+ and keeps May 15's plan exception.
+        const renamedSeries = await updateServiceSeries(
+            context,
+            updatedSeries.id,
+            { effectiveDate: "2027-05-22", name: "Morning worship" },
+            updatedSeries.updatedAt,
+        );
+        expect(renamedSeries.ministries.map((m) => m.ministryId)).toEqual([sound.id, welcome.id]);
+        expect((await getService(context, may29.id)).ministries.map((m) => m.ministryId)).toEqual([sound.id, welcome.id]);
+
+        // Pausing from May 15 hides May 29 (series-owned) while keeping May 15 (ministries exception) visible.
+        const paused = await pauseServiceSeries(context, renamedSeries.id, { pauseDate: "2027-05-15" }, renamedSeries.updatedAt);
+        const duringPause = await listServices(context, month("2027-05"));
+        expect(duringPause.data.map((s) => s.localDate)).toEqual(["2027-05-08", "2027-05-15", "2027-05-22"]);
+
+        // Resuming from May 29 restores May 29 with its series plan intact.
+        await resumeServiceSeries(context, paused.id, { resumeDate: "2027-05-29" }, paused.updatedAt);
+        const restored = await getService(context, may29.id);
+        expect(restored.ministries.map((m) => m.ministryId)).toEqual([sound.id, welcome.id]);
     });
 });

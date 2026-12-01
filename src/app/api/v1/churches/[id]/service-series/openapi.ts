@@ -51,7 +51,7 @@ registry.registerPath({
     tags: ["Services"],
     summary: "Create a weekly Service series",
     description:
-        "Weekdays use ISO numbering (Monday = 1). The effective start date defaults to today in the Church's zone. Occurrences are generated when their month is opened. Send an Idempotency-Key to retry safely.",
+        "Weekdays use ISO numbering (Monday = 1). The effective start date defaults to today in the Church's zone. Optionally include Ministries, selectable Positions and explicit series coverage overrides (zero Ministries allowed). Occurrences are generated when their month is opened. Send an Idempotency-Key to retry safely.",
     security: authenticated,
     request: { params, body: { content: { "application/json": { schema: CreateServiceSeries } } } },
     responses: {
@@ -85,7 +85,7 @@ registry.registerPath({
     tags: ["Services"],
     summary: "Edit a weekly Service series from an effective date",
     description:
-        "Applies changed fields from the chosen effective date onward to future unmaterialised occurrences and eligible future Services while keeping individually set exceptions, started Services, cancelled states and deletion suppression.",
+        "Applies changed fields (including planned Ministries, Positions and coverage overrides) from the chosen effective date onward to future unmaterialised occurrences and eligible future Services while keeping individually set exceptions, started Services, cancelled states and deletion suppression.",
     security: authenticated,
     request: {
         params: serviceSeriesParams,

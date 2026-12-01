@@ -41,7 +41,12 @@
         "personNameRequired": "Informe o nome da pessoa",
         "dateInvalid": "Informe uma data válida",
         "ministryPersonRequired": "Escolha a pessoa que vai servir",
-        "guardianNameRequired": "Informe o nome do responsável"
+        "guardianNameRequired": "Informe o nome do responsável",
+        "servicePlanMinistryInvalid": "Escolha um ministério válido",
+        "servicePlanMinistryDuplicate": "Cada ministério pode aparecer apenas uma vez no plano",
+        "servicePlanPositionsRequired": "Escolha pelo menos uma função para cada ministério",
+        "servicePlanPositionRequired": "Escolha uma função",
+        "servicePlanPositionDuplicate": "Cada função pode aparecer apenas uma vez por ministério"
     },
     "Errors": {
         "title": "Algo deu errado",
@@ -152,7 +157,9 @@
             "GUARDIAN_CONFIRMATION_REQUIRED": "Confirme que você é responsável por este menor.",
             "GUARDIAN_HOLDS_CONSENT": "Seu responsável decide sobre o consentimento nesta igreja.",
             "CONSENT_NOT_GIVEN": "Não há consentimento dado nesta igreja.",
-            "CHANGE_SUMMARY_REQUIRED": "Descreva o que mudou em até 300 caracteres antes de publicar."
+            "CHANGE_SUMMARY_REQUIRED": "Descreva o que mudou em até 300 caracteres antes de publicar.",
+            "SERVICE_PLAN_MINISTRY_INVALID": "Escolha apenas ministérios ativos desta igreja.",
+            "SERVICE_PLAN_POSITION_INVALID": "Escolha apenas funções disponíveis deste ministério."
         }
     },
     "SignIn": {
@@ -1060,7 +1067,19 @@
         "timeSaved": "Horário salvo",
         "dayPendingStart": "{count, plural, one {# horário de início pendente} other {# horários de início pendentes}}",
         "dayPendingEnd": "{count, plural, one {# horário de término pendente} other {# horários de término pendentes}}",
-        "dayCount": "{count, plural, one {# culto} other {# cultos}}"
+        "dayCount": "{count, plural, one {# culto} other {# cultos}}",
+        "planMinistries": "Ministérios e funções",
+        "planEmpty": "Nenhum ministério planejado.",
+        "planNoChurchMinistries": "Crie ministérios nesta igreja para incluí-los aqui.",
+        "addMinistry": "Adicionar ministério",
+        "selectMinistry": "Escolha um ministério",
+        "removeMinistry": "Remover {name}",
+        "coverageTarget": "Meta de cobertura para {position}",
+        "coverageSourcePosition": "Padrão: {count}",
+        "coverageSourceSeries": "Meta da série: {count}",
+        "coverageSourceService": "Meta personalizada",
+        "resetCoverage": "Restaurar",
+        "planPositionItem": "{position} ({coverage})"
     },
     "Ministries": {
         "metaTitle": "Ministérios",

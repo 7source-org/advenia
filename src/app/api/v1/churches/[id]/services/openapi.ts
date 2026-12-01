@@ -48,7 +48,7 @@ registry.registerPath({
     tags: ["Services"],
     summary: "Create a one-off Service",
     description:
-        "Church administrators provide a local date and hours in the Church's IANA zone. Set endsNextDay for an overnight Service. A skipped or repeated hour is saved as time pending. Send an Idempotency-Key to retry safely.",
+        "Church administrators provide a local date and hours in the Church's IANA zone, plus optional planned Ministries, selectable Positions and explicit coverage overrides (zero Ministries allowed). Set endsNextDay for an overnight Service. A skipped or repeated hour is saved as time pending. Send an Idempotency-Key to retry safely.",
     security: authenticated,
     request: { params, body: { content: { "application/json": { schema: CreateService } } } },
     responses: {
@@ -110,7 +110,7 @@ registry.registerPath({
     tags: ["Services"],
     summary: "Edit a future Service",
     description:
-        "Editing an occurrence records the changed fields as exceptions. Moving the date keeps the occurrence's original week in its series.",
+        "Editing an occurrence records the changed fields (including ministries) as exceptions. Moving the date keeps the occurrence's original week in its series. Each included Ministry in the plan supplies starting targets for its future Schedule; removing a Ministry updates the plan (when Schedules exist, discarding a Draft requires confirmation and a published Schedule must go through its removal flow first).",
     security: authenticated,
     request: { params: serviceParams, headers: versionHeader, body: { content: { "application/json": { schema: UpdateService } } } },
     responses: {

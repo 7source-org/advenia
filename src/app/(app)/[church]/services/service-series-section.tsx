@@ -2,8 +2,9 @@ import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import type { ServiceSeriesList } from "@/features/services/schemas";
+import type { SelectableServiceMinistry, ServiceSeriesList } from "@/features/services/schemas";
 import { formatServiceHours } from "./format-service-hours";
+import { ServicePlanSummary } from "./service-plan-summary";
 import { EditServiceSeriesDialog, ServiceSeriesDialog } from "./service-series-dialog";
 import { PauseServiceSeriesDialog, ResumeServiceSeriesDialog } from "./service-series-pause-dialog";
 
@@ -11,12 +12,14 @@ export async function ServiceSeriesSection({
     churchId,
     timeZone,
     series,
+    availableMinistries,
     href,
     canManage,
 }: {
     churchId: string;
     timeZone: string;
     series: ServiceSeriesList;
+    availableMinistries: readonly SelectableServiceMinistry[];
     href: string;
     canManage: boolean;
 }) {
@@ -41,6 +44,7 @@ export async function ServiceSeriesSection({
                         today={series.today}
                         suggestions={series.suggestions}
                         weekdays={weekdays}
+                        availableMinistries={availableMinistries}
                     />
                 )}
             </div>
@@ -77,6 +81,7 @@ export async function ServiceSeriesSection({
                                             </>
                                         )}
                                     </p>
+                                    <ServicePlanSummary ministries={pattern.ministries} />
                                 </div>
                                 {canManage && (
                                     <div className="flex flex-wrap gap-2">
@@ -85,6 +90,7 @@ export async function ServiceSeriesSection({
                                             timeZone={timeZone}
                                             today={series.today}
                                             weekdays={weekdays}
+                                            availableMinistries={availableMinistries}
                                             series={{
                                                 id: pattern.id,
                                                 name: pattern.name,
@@ -93,6 +99,7 @@ export async function ServiceSeriesSection({
                                                 endTime: pattern.endTime,
                                                 endsNextDay: pattern.endsNextDay,
                                                 effectiveStartDate: pattern.effectiveStartDate,
+                                                ministries: pattern.ministries,
                                                 version,
                                             }}
                                         />

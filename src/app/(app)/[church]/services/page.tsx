@@ -7,7 +7,7 @@ import { z } from "zod";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { listServicesQuery } from "@/features/services/schemas";
-import { listServiceSeries, listServices } from "@/features/services/service";
+import { listSelectableServiceMinistries, listServiceSeries, listServices } from "@/features/services/service";
 import { paginationQuery } from "@/lib/api/pagination";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../current-church";
@@ -15,6 +15,7 @@ import { formatServiceHours } from "./format-service-hours";
 import { ResolveTimeDialog } from "./resolve-time-dialog";
 import { ServiceDialog } from "./service-dialog";
 import { ServiceLifecycleButtons } from "./service-lifecycle-buttons";
+import { ServicePlanSummary } from "./service-plan-summary";
 import { ServiceSeriesSection } from "./service-series-section";
 
 export async function generateMetadata() {
@@ -35,13 +36,14 @@ export default async function ServicesPage({ params, searchParams }: Props) {
     const search = await searchParams;
     const query = listServicesQuery.catch(listServicesQuery.parse({})).parse(search);
     const seriesPage = z.coerce.number().int().min(1).catch(1).parse(search.seriesPage);
-    const [{ month, data, days, pagination }, series, t, format] = await Promise.all([
+    const canManage = can(context, "church:manage-services");
+    const [{ month, data, days, pagination }, series, availableMinistries, t, format] = await Promise.all([
         listServices(context, query),
         listServiceSeries(context, paginationQuery.parse({ page: seriesPage })),
+        canManage ? listSelectableServiceMinistries(context) : Promise.resolve([]),
         getTranslations("Services"),
         getFormatter(),
     ]);
-    const canManage = can(context, "church:manage-services");
     const href = `/${context.church.slug}/services`;
     const pageHref = (page: number) => `${href}?month=${month}&page=${page}&seriesPage=${seriesPage}`;
     const firstDay = Temporal.PlainDate.from(`${month}-01`);
@@ -56,7 +58,15 @@ export default async function ServicesPage({ params, searchParams }: Props) {
         <>
             <div className="flex flex-wrap items-start justify-between gap-4">
                 <h1 className="type-title">{t("title")}</h1>
-                {canManage && <ServiceDialog churchId={context.church.id} href={href} month={month} timeZone={context.church.timeZone} />}
+                {canManage && (
+                    <ServiceDialog
+                        churchId={context.church.id}
+                        href={href}
+                        month={month}
+                        timeZone={context.church.timeZone}
+                        availableMinistries={availableMinistries}
+                    />
+                )}
             </div>
             <section aria-labelledby="service-month" className="space-y-4">
                 <div className="flex items-center justify-between gap-2">
@@ -185,6 +195,7 @@ export default async function ServicesPage({ params, searchParams }: Props) {
                                                 {t(end.reason === "skipped" ? "endSkipped" : "endRepeated")}
                                             </p>
                                         )}
+                                        <ServicePlanSummary ministries={service.ministries} />
                                     </div>
                                     {canManage && !service.hasStarted && (
                                         <div className="flex flex-wrap gap-2">
@@ -205,6 +216,7 @@ export default async function ServicesPage({ params, searchParams }: Props) {
                                                 href={href}
                                                 month={month}
                                                 timeZone={service.timeZone}
+                                                availableMinistries={availableMinistries}
                                                 service={{
                                                     id: service.id,
                                                     seriesId: service.seriesId,
@@ -213,6 +225,7 @@ export default async function ServicesPage({ params, searchParams }: Props) {
                                                     startTime: service.startTime,
                                                     endTime: service.endTime,
                                                     endsNextDay: service.endsNextDay,
+                                                    ministries: service.ministries,
                                                     version,
                                                 }}
                                             />
@@ -248,6 +261,7 @@ export default async function ServicesPage({ params, searchParams }: Props) {
                 churchId={context.church.id}
                 timeZone={context.church.timeZone}
                 series={series}
+                availableMinistries={availableMinistries}
                 href={`${href}?month=${month}&page=${pagination.page}`}
                 canManage={canManage}
             />

@@ -412,3 +412,166 @@ test("pausing and resuming a series hides series-owned Services while keeping ex
         await Promise.all([administrator.context.close(), other.administrator.context.close(), member.context.close()]);
     }
 });
+
+test("administrators plan Ministries, Positions and coverage targets on a series and override one Service", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const other = await churchRunByNewLogin(request, browser, baseURL!);
+    const api = administrator.context.request;
+    const base = `/api/v1/churches/${church.id}`;
+    const page = await administrator.context.newPage();
+    try {
+        const sound = await (await api.post(`${base}/ministries`, { data: { name: "Sound" } })).json();
+        const welcome = await (await api.post(`${base}/ministries`, { data: { name: "Welcome" } })).json();
+        const foreignMinistry = await (
+            await other.administrator.context.request.post(`/api/v1/churches/${other.church.id}/ministries`, { data: { name: "Music" } })
+        ).json();
+        const projection = await (
+            await api.post(`${base}/ministries/${sound.id}/positions`, { data: { name: "Projection", defaultCoverage: 2 } })
+        ).json();
+        const mixer = await (
+            await api.post(`${base}/ministries/${sound.id}/positions`, { data: { name: "Mixer", defaultCoverage: 1 } })
+        ).json();
+
+        await page.goto(`/${church.slug}/services?month=2028-01`);
+        await page.getByRole("button", { name: "New weekly series" }).click();
+        const createDialog = page.getByRole("dialog", { name: "New weekly series" });
+        await createDialog.getByLabel("Name").fill("Sabbath worship");
+        await createDialog.getByLabel("Weekday").click();
+        await page.getByRole("option", { name: "Saturday" }).click();
+        await createDialog.getByLabel("Effective start date").fill(effectiveStartDate);
+        await createDialog.getByLabel("Start time").fill("09:00");
+        await createDialog.getByLabel("End time").fill("11:00");
+
+        await createDialog.getByLabel("Add Ministry").click();
+        await page.getByRole("option", { name: "Sound" }).click();
+        await expect(createDialog.getByRole("checkbox", { name: "Projection" })).toBeChecked();
+        await expect(createDialog.getByRole("checkbox", { name: "Mixer" })).toBeChecked();
+        await createDialog.getByRole("checkbox", { name: "Mixer" }).uncheck();
+        await createDialog.getByLabel("Coverage target for Projection").fill("3");
+
+        await createDialog.getByLabel("Add Ministry").click();
+        await page.getByRole("option", { name: "Welcome" }).click();
+        await expect(createDialog.getByRole("checkbox", { name: "General" })).toBeChecked();
+        await createDialog.getByRole("button", { name: "Create series" }).click();
+        await expect(createDialog).toBeHidden();
+
+        const seriesSection = page.getByRole("region", { name: "Weekly Service series" });
+        const seriesItem = seriesSection.getByRole("listitem").filter({ hasText: "Sabbath worship" });
+        await expect(seriesItem).toContainText("Sound");
+        await expect(seriesItem).toContainText("Projection (3)");
+        await expect(seriesItem).toContainText("Welcome");
+        await expect(seriesItem).toContainText("General (1)");
+
+        const agenda = page.getByRole("region", { name: "Services this month" });
+        const jan1 = agenda.getByRole("listitem").filter({ hasText: "January 1, 2028" });
+        const jan8 = agenda.getByRole("listitem").filter({ hasText: "January 8, 2028" });
+        await expect(jan1).toContainText("Projection (3)");
+        await expect(jan1).toContainText("General (1)");
+
+        await jan1.getByRole("button", { name: "Edit", exact: true }).click();
+        const editDialog = page.getByRole("dialog", { name: "Edit Sabbath worship" });
+        await editDialog.getByLabel("Coverage target for Projection").fill("5");
+        await editDialog.getByRole("button", { name: "Remove Welcome" }).click();
+        await editDialog.getByRole("button", { name: "Save changes" }).click();
+        await expect(editDialog).toBeHidden();
+
+        await expect(jan1).toContainText("Series exception");
+        await expect(jan1).toContainText("Projection (5)");
+        await expect(jan1).not.toContainText("Welcome");
+        await expect(jan8).toContainText("Projection (3)");
+        await expect(jan8).toContainText("General (1)");
+
+        const january = await (await api.get(`${base}/services?month=2028-01`)).json();
+        const jan1Api = january.data.find((s: { localDate: string }) => s.localDate === "2028-01-01");
+        const jan8Api = january.data.find((s: { localDate: string }) => s.localDate === "2028-01-08");
+        expect(jan1Api.exceptionFields).toEqual(["ministries"]);
+        expect(jan1Api.ministries).toEqual([
+            expect.objectContaining({
+                ministryId: sound.id,
+                positions: [
+                    expect.objectContaining({
+                        positionId: projection.id,
+                        coverage: 5,
+                        coverageOverride: 5,
+                        coverageSource: "service",
+                    }),
+                ],
+            }),
+        ]);
+        expect(jan8Api.ministries).toEqual([
+            expect.objectContaining({
+                ministryId: sound.id,
+                positions: [
+                    expect.objectContaining({
+                        positionId: projection.id,
+                        coverage: 3,
+                        coverageOverride: null,
+                        coverageSource: "series",
+                    }),
+                ],
+            }),
+            expect.objectContaining({
+                ministryId: welcome.id,
+                positions: [
+                    expect.objectContaining({
+                        positionId: `implicit:${welcome.id}`,
+                        coverage: 1,
+                        coverageOverride: null,
+                        coverageSource: "position",
+                    }),
+                ],
+            }),
+        ]);
+
+        expect(
+            (
+                await api.post(`${base}/services`, {
+                    data: {
+                        name: "Foreign plan",
+                        localDate: "2028-01-12",
+                        startTime: "19:00",
+                        endTime: "20:00",
+                        endsNextDay: false,
+                        ministries: [{ ministryId: foreignMinistry.id, positions: [{ positionId: `implicit:${foreignMinistry.id}` }] }],
+                    },
+                })
+            ).status(),
+        ).toBe(400);
+        expect(
+            (
+                await api.post(`${base}/services`, {
+                    data: {
+                        name: "Empty positions",
+                        localDate: "2028-01-12",
+                        startTime: "19:00",
+                        endTime: "20:00",
+                        endsNextDay: false,
+                        ministries: [{ ministryId: sound.id, positions: [] }],
+                    },
+                })
+            ).status(),
+        ).toBe(400);
+        expect(
+            (
+                await api.post(`${base}/services`, {
+                    data: {
+                        name: "Bad target",
+                        localDate: "2028-01-12",
+                        startTime: "19:00",
+                        endTime: "20:00",
+                        endsNextDay: false,
+                        ministries: [{ ministryId: sound.id, positions: [{ positionId: mixer.id, coverageOverride: 0 }] }],
+                    },
+                })
+            ).status(),
+        ).toBe(400);
+    } finally {
+        await request.delete(base, { data: { name: church.name } });
+        await request.delete(`/api/v1/churches/${other.church.id}`, { data: { name: other.church.name } });
+        await Promise.all([administrator.context.close(), other.administrator.context.close()]);
+    }
+});

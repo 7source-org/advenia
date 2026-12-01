@@ -1,5 +1,6 @@
 import type { useTranslations } from "next-intl";
 import { z } from "zod";
+import { MINISTRY_COLORS, MINISTRY_ICONS } from "@/features/ministries/schemas";
 import { paginationQuery, paginatedSchema } from "@/lib/api/pagination";
 
 type Validation = ReturnType<typeof useTranslations<"Validation">>;
@@ -13,6 +14,97 @@ const monthSchema = z.string().regex(/^(?!0000)\d{4}-(?:0[1-9]|1[0-2])$/);
 const localDateSchema = z.iso.date().refine((value) => !value.startsWith("0000"));
 const localTimeSchema = z.iso.time({ precision: -1 });
 
+const coverageTargetSchema = (t: Validation) =>
+    z
+        .number(t("positionCoverageInvalid"))
+        .int(t("positionCoverageInvalid"))
+        .min(1, t("positionCoverageInvalid"))
+        .max(2147483647, t("positionCoverageInvalid"));
+
+export const servicePlanPositionInputSchema = (t: Validation) =>
+    z.object({
+        positionId: z.string().trim().min(1, t("servicePlanPositionRequired")),
+        coverageOverride: coverageTargetSchema(t).nullable().optional(),
+    });
+
+export const servicePlanMinistryInputSchema = (t: Validation) =>
+    z.object({
+        ministryId: z.uuid(t("servicePlanMinistryInvalid")),
+        positions: z
+            .array(servicePlanPositionInputSchema(t))
+            .min(1, t("servicePlanPositionsRequired"))
+            .refine((items) => new Set(items.map((item) => item.positionId)).size === items.length, t("servicePlanPositionDuplicate")),
+    });
+
+export const servicePlanInputSchema = (t: Validation) =>
+    z
+        .array(servicePlanMinistryInputSchema(t))
+        .refine((items) => new Set(items.map((item) => item.ministryId)).size === items.length, t("servicePlanMinistryDuplicate"));
+
+export type ServicePlanPositionInput = z.infer<ReturnType<typeof servicePlanPositionInputSchema>>;
+export type ServicePlanMinistryInput = z.infer<ReturnType<typeof servicePlanMinistryInputSchema>>;
+export type ServicePlanInput = z.infer<ReturnType<typeof servicePlanInputSchema>>;
+
+export const serviceSeriesPlanPositionSchema = z.object({
+    positionId: z.string(),
+    name: z.string().nullable(),
+    implicit: z.boolean(),
+    archived: z.boolean(),
+    defaultCoverage: z.number().int().positive(),
+    coverageOverride: z.number().int().positive().nullable(),
+    coverage: z.number().int().positive(),
+    coverageSource: z.enum(["position", "series"]),
+});
+
+export const serviceSeriesPlanMinistrySchema = z.object({
+    ministryId: z.string(),
+    name: z.string(),
+    icon: z.enum(MINISTRY_ICONS),
+    color: z.enum(MINISTRY_COLORS),
+    positions: z.array(serviceSeriesPlanPositionSchema),
+});
+
+export const servicePlanPositionSchema = z.object({
+    positionId: z.string(),
+    name: z.string().nullable(),
+    implicit: z.boolean(),
+    archived: z.boolean(),
+    defaultCoverage: z.number().int().positive(),
+    coverageOverride: z.number().int().positive().nullable(),
+    coverage: z.number().int().positive(),
+    coverageSource: z.enum(["position", "series", "service"]),
+});
+
+export const servicePlanMinistrySchema = z.object({
+    ministryId: z.string(),
+    name: z.string(),
+    icon: z.enum(MINISTRY_ICONS),
+    color: z.enum(MINISTRY_COLORS),
+    positions: z.array(servicePlanPositionSchema),
+});
+
+export const selectableServicePositionSchema = z.object({
+    positionId: z.string(),
+    name: z.string().nullable(),
+    implicit: z.boolean(),
+    defaultCoverage: z.number().int().positive(),
+});
+
+export const selectableServiceMinistrySchema = z.object({
+    ministryId: z.string(),
+    name: z.string(),
+    icon: z.enum(MINISTRY_ICONS),
+    color: z.enum(MINISTRY_COLORS),
+    positions: z.array(selectableServicePositionSchema),
+});
+
+export type ServiceSeriesPlanPosition = z.infer<typeof serviceSeriesPlanPositionSchema>;
+export type ServiceSeriesPlanMinistry = z.infer<typeof serviceSeriesPlanMinistrySchema>;
+export type ServicePlanPosition = z.infer<typeof servicePlanPositionSchema>;
+export type ServicePlanMinistry = z.infer<typeof servicePlanMinistrySchema>;
+export type SelectableServicePosition = z.infer<typeof selectableServicePositionSchema>;
+export type SelectableServiceMinistry = z.infer<typeof selectableServiceMinistrySchema>;
+
 const servicePatternSchema = (t: Validation) =>
     z.object({
         name: z.string().trim().min(1, t("serviceNameRequired")).max(120, t("serviceNameTooLong")),
@@ -24,7 +116,11 @@ const servicePatternSchema = (t: Validation) =>
 const serviceDateInputSchema = (t: Validation) =>
     z.iso.date(t("serviceDateInvalid")).refine((value) => !value.startsWith("0000"), t("serviceDateInvalid"));
 
-export const createServiceSchema = (t: Validation) => servicePatternSchema(t).extend({ localDate: serviceDateInputSchema(t) });
+export const createServiceSchema = (t: Validation) =>
+    servicePatternSchema(t).extend({
+        localDate: serviceDateInputSchema(t),
+        ministries: servicePlanInputSchema(t).optional(),
+    });
 
 const weekdaySchema = z.number().int().min(1).max(7);
 const seriesSuggestionSchema = z.object({ key: z.enum(["sabbath", "wednesday", "sunday"]), weekday: weekdaySchema });
@@ -34,6 +130,7 @@ export const createServiceSeriesSchema = (t: Validation) =>
     servicePatternSchema(t).extend({
         weekday: weekdaySchema,
         effectiveStartDate: serviceDateInputSchema(t).optional(),
+        ministries: servicePlanInputSchema(t).optional(),
     });
 
 export type CreateServiceSeriesInput = z.infer<ReturnType<typeof createServiceSeriesSchema>>;
@@ -46,13 +143,14 @@ export const serviceSeriesEditFormSchema = (t: Validation) =>
     servicePatternSchema(t).extend({
         weekday: weekdaySchema,
         effectiveDate: serviceDateInputSchema(t),
+        ministries: servicePlanInputSchema(t),
     });
 
 export type ServiceSeriesEditFormInput = z.infer<ReturnType<typeof serviceSeriesEditFormSchema>>;
 
 export const updateServiceSeriesSchema = (t: Validation) =>
     servicePatternSchema(t)
-        .extend({ weekday: weekdaySchema })
+        .extend({ weekday: weekdaySchema, ministries: servicePlanInputSchema(t) })
         .partial()
         .extend({
             effectiveDate: serviceDateInputSchema(t),
@@ -97,6 +195,7 @@ export const serviceSeriesSchema = z.object({
     patternEffectiveDate: localDateSchema,
     pausedFrom: localDateSchema.nullable(),
     resumesOn: localDateSchema.nullable(),
+    ministries: z.array(serviceSeriesPlanMinistrySchema),
     createdAt: z.date(),
     updatedAt: z.date(),
 });
@@ -136,7 +235,7 @@ export const resolveServiceTimeSchema = (t: Validation) => {
 export type ResolveServiceTimeInput = z.infer<ReturnType<typeof resolveServiceTimeSchema>>;
 export type ServiceTimeChoice = NonNullable<ResolveServiceTimeInput["start"]>;
 
-export const serviceExceptionFields = ["name", "localDate", "startTime", "endTime", "endsNextDay"] as const;
+export const serviceExceptionFields = ["name", "localDate", "startTime", "endTime", "endsNextDay", "ministries"] as const;
 export type ServiceExceptionField = (typeof serviceExceptionFields)[number];
 
 export const serviceSchema = z.object({
@@ -156,6 +255,7 @@ export const serviceSchema = z.object({
     hasStarted: z.boolean(),
     timeStatus: z.enum(["pending", "resolved"]),
     pendingTimes: z.object({ start: pendingTimeSchema.nullable(), end: pendingTimeSchema.nullable() }),
+    ministries: z.array(servicePlanMinistrySchema),
     createdAt: z.date(),
     updatedAt: z.date(),
 });
