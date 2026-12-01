@@ -1,5 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import type { ChurchContext } from "@/features/churches/service";
 import { nextUpdatedAt } from "@/lib/api/concurrency";
 import { ApiError } from "@/lib/api/errors";
@@ -65,8 +65,7 @@ function toService(record: ServiceRow): Service {
     };
 }
 
-const anyServiceWhere = (context: ChurchContext, id: string) => ({ id, churchId: context.church.id, ...notDeleted });
-const serviceWhere = (context: ChurchContext, id: string) => ({ ...anyServiceWhere(context, id), pausedAt: null });
+const serviceWhere = (context: ChurchContext, id: string) => ({ id, churchId: context.church.id, ...notDeleted, pausedAt: null });
 
 async function findService(context: ChurchContext, id: string): Promise<ServiceRow> {
     const row = await db.service.findFirst({ where: serviceWhere(context, id), select: serviceSelect });
@@ -369,12 +368,6 @@ function isDatePaused(pauses: SeriesPause[], localDate: string): boolean {
     return pauses.some(({ startDate, endDate }) => localDate >= startDate && (endDate === null || localDate < endDate));
 }
 
-function pausesOverlap(a: { startDate: string; endDate: string | null }, b: { startDate: string; endDate: string | null }): boolean {
-    const aBeforeBEnd = b.endDate === null || a.startDate < b.endDate;
-    const bBeforeAEnd = a.endDate === null || b.startDate < a.endDate;
-    return aBeforeBEnd && bBeforeAEnd;
-}
-
 // When Schedules exist, a Service with any published Schedule also stays visible for individual handling during a pause.
 function isSeriesOwnedOccurrence(row: ServiceRow): boolean {
     return row.exceptionFields.length === 0 && row.cancelledAt === null;
@@ -484,9 +477,85 @@ function occurrencePattern(series: SeriesRow, week: Temporal.PlainDate) {
     return { name, localDate, startTime, endTime, endsNextDay };
 }
 
-async function lockSeries(tx: Tx, context: ChurchContext, id: string) {
+async function loadLockedSeries(tx: Tx, context: ChurchContext, id: string, expectedUpdatedAt?: Date): Promise<SeriesRow> {
     await tx.$queryRaw`SELECT "id" FROM "serviceSeries"
         WHERE "churchId" = ${context.church.id} AND "id" = ${id} AND "deletedAt" IS NULL FOR UPDATE`;
+    const current = await findSeries(tx, context, id);
+    if (expectedUpdatedAt && expectedUpdatedAt.getTime() !== current.updatedAt.getTime()) throw ApiError.preconditionFailed();
+    return current;
+}
+
+function touchSeries(tx: Tx, context: ChurchContext, current: SeriesRow): Promise<SeriesRow> {
+    return tx.serviceSeries.update({
+        where: seriesWhere(context, current.id),
+        data: { updatedAt: nextUpdatedAt(current.updatedAt) },
+        select: seriesSelect,
+    });
+}
+
+type ServiceBulkUpdate = {
+    id: string;
+    expectedUpdatedAt: Date;
+    updatedAt: Date;
+    name: string;
+    localDate: string;
+    startTime: string;
+    endTime: string;
+    endsNextDay: boolean;
+    startsAt: Date | null;
+    endsAt: Date | null;
+    startOffsets: string[];
+    endOffsets: string[];
+    pausedAt: Date | null;
+};
+
+async function bulkUpdateServices(tx: Tx, context: ChurchContext, updates: ServiceBulkUpdate[]) {
+    if (!updates.length) return;
+    const values = Prisma.join(
+        updates.map(
+            (u) => Prisma.sql`(
+                ${u.id}::text,
+                ${u.expectedUpdatedAt}::timestamp(3),
+                ${u.updatedAt}::timestamp(3),
+                ${u.name}::text,
+                ${u.localDate}::text,
+                ${u.startTime}::text,
+                ${u.endTime}::text,
+                ${u.endsNextDay}::boolean,
+                ${u.startsAt}::timestamp(3),
+                ${u.endsAt}::timestamp(3),
+                ${u.startOffsets}::text[],
+                ${u.endOffsets}::text[],
+                ${u.pausedAt}::timestamp(3)
+            )`,
+        ),
+    );
+    const updated = await tx.$queryRaw<{ id: string }[]>`
+        UPDATE "service" AS s
+        SET
+            "name" = v."name",
+            "localDate" = v."localDate",
+            "startTime" = v."startTime",
+            "endTime" = v."endTime",
+            "endsNextDay" = v."endsNextDay",
+            "startsAt" = v."startsAt",
+            "endsAt" = v."endsAt",
+            "startOffsets" = v."startOffsets",
+            "endOffsets" = v."endOffsets",
+            "pausedAt" = v."pausedAt",
+            "updatedAt" = v."updatedAt"
+        FROM (VALUES ${values}) AS v(
+            "id", "expectedUpdatedAt", "updatedAt", "name", "localDate",
+            "startTime", "endTime", "endsNextDay", "startsAt", "endsAt",
+            "startOffsets", "endOffsets", "pausedAt"
+        )
+        WHERE s."id" = v."id"
+          AND s."churchId" = ${context.church.id}
+          AND s."deletedAt" IS NULL
+          AND s."updatedAt" = v."expectedUpdatedAt"
+        RETURNING s."id"
+    `;
+    if (updated.length !== updates.length) throw ApiError.preconditionFailed();
 }
 
 export async function updateServiceSeries(
@@ -497,11 +566,10 @@ export async function updateServiceSeries(
 ): Promise<ServiceSeries> {
     authorize(context, "church:manage-services");
     const { church, actor } = context;
+    const today = churchToday(context).toString();
     const { series, occurrences } = await db.$transaction(async (tx) => {
-        await lockSeries(tx, context, id);
-        const current = await findSeries(tx, context, id);
-        if (expectedUpdatedAt && expectedUpdatedAt.getTime() !== current.updatedAt.getTime()) throw ApiError.preconditionFailed();
-        if (effectiveDate < churchToday(context).toString() || effectiveDate < current.effectiveStartDate) {
+        const current = await loadLockedSeries(tx, context, id, expectedUpdatedAt);
+        if (effectiveDate < today || effectiveDate < current.effectiveStartDate) {
             throw ApiError.badRequest(
                 "Choose an effective date from today and on or after the series starts",
                 "INVALID_SERIES_EFFECTIVE_DATE",
@@ -529,20 +597,30 @@ export async function updateServiceSeries(
             await tx.serviceSeriesRevision.create({ data: { seriesId: id, effectiveDate, ...pattern } });
         }
 
+        const redundantLaterIds: string[] = [];
+        const updatedLaterIds: string[] = [];
         let previousPattern = pattern;
         for (const revision of later) {
             if (samePattern(previousPattern, revision.pattern)) {
-                await tx.serviceSeriesRevision.update({ where: { id: revision.id, ...notDeleted }, data: { deletedAt: now } });
+                redundantLaterIds.push(revision.id);
             } else {
-                await tx.serviceSeriesRevision.update({ where: { id: revision.id, ...notDeleted }, data: revision.pattern });
+                updatedLaterIds.push(revision.id);
                 previousPattern = revision.pattern;
             }
         }
-        const updated = await tx.serviceSeries.update({
-            where: seriesWhere(context, id),
-            data: { updatedAt: nextUpdatedAt(current.updatedAt) },
-            select: seriesSelect,
-        });
+        if (redundantLaterIds.length) {
+            await tx.serviceSeriesRevision.updateMany({
+                where: { id: { in: redundantLaterIds }, ...notDeleted },
+                data: { deletedAt: now },
+            });
+        }
+        if (updatedLaterIds.length) {
+            await tx.serviceSeriesRevision.updateMany({
+                where: { id: { in: updatedLaterIds }, ...notDeleted },
+                data: changes,
+            });
+        }
+        const updated = await touchSeries(tx, context, current);
         const occurrences = await reviseOccurrences(tx, context, effectiveDate, current, updated);
         await audit(
             {
@@ -555,7 +633,7 @@ export async function updateServiceSeries(
             },
             tx,
         );
-        return { series: toServiceSeries(updated, churchToday(context).toString()), occurrences };
+        return { series: toServiceSeries(updated, today), occurrences };
     });
     await emitEvents([
         { churchId: church.id, type: "service-series.updated", data: series },
@@ -572,28 +650,22 @@ export async function pauseServiceSeries(
 ): Promise<ServiceSeries> {
     authorize(context, "church:manage-services");
     const { church, actor } = context;
-    const today = churchToday(context).toString();
+    const todayDate = churchToday(context);
+    const today = todayDate.toString();
     const series = await db.$transaction(async (tx) => {
-        await lockSeries(tx, context, id);
-        const current = await findSeries(tx, context, id);
-        if (expectedUpdatedAt && expectedUpdatedAt.getTime() !== current.updatedAt.getTime()) throw ApiError.preconditionFailed();
+        const current = await loadLockedSeries(tx, context, id, expectedUpdatedAt);
         if (pauseDate < today || pauseDate < current.effectiveStartDate) {
             throw ApiError.badRequest("Choose a pause date from today and on or after the series starts", "INVALID_SERIES_PAUSE_DATE");
         }
         if (resumeDate !== undefined && resumeDate <= pauseDate) {
-            throw ApiError.badRequest("Choose a restart date after the pause date", "INVALID_SERIES_RESUME_DATE");
+            throw ApiError.badRequest("Choose a restart date after the pause date", "INVALID_SERIES_PAUSE_RESUME_DATE");
         }
-        const candidate = { startDate: pauseDate, endDate: resumeDate ?? null };
-        if (current.pauses.some((pause) => pause.endDate === null || pausesOverlap(pause, candidate))) {
-            throw ApiError.conflict("This Service series is already paused during those dates", "SERVICE_SERIES_ALREADY_PAUSED");
+        if (activePause(current.pauses, today)) {
+            throw ApiError.conflict("This Service series already has an active or scheduled pause", "SERVICE_SERIES_ALREADY_PAUSED");
         }
-        await tx.serviceSeriesPause.create({ data: { seriesId: id, ...candidate } });
-        const updated = await tx.serviceSeries.update({
-            where: seriesWhere(context, id),
-            data: { updatedAt: nextUpdatedAt(current.updatedAt) },
-            select: seriesSelect,
-        });
-        const { hiddenCount } = await syncPausedOccurrences(tx, context, updated);
+        await tx.serviceSeriesPause.create({ data: { seriesId: id, startDate: pauseDate, endDate: resumeDate ?? null } });
+        const updated = await touchSeries(tx, context, current);
+        const { hiddenCount } = await syncPausedOccurrences(tx, context, updated, todayDate);
         await audit(
             {
                 action: "service-series.pause",
@@ -619,34 +691,22 @@ export async function resumeServiceSeries(
 ): Promise<ServiceSeries> {
     authorize(context, "church:manage-services");
     const { church, actor } = context;
-    const today = churchToday(context).toString();
+    const todayDate = churchToday(context);
+    const today = todayDate.toString();
     const series = await db.$transaction(async (tx) => {
-        await lockSeries(tx, context, id);
-        const current = await findSeries(tx, context, id);
-        if (expectedUpdatedAt && expectedUpdatedAt.getTime() !== current.updatedAt.getTime()) throw ApiError.preconditionFailed();
-        const target =
-            current.pauses.find((pause) => pause.endDate === null) ??
-            current.pauses.find((pause) => pause.endDate !== null && pause.endDate > today);
+        const current = await loadLockedSeries(tx, context, id, expectedUpdatedAt);
+        const target = activePause(current.pauses, today);
         if (!target) throw ApiError.conflict("This Service series is not paused", "SERVICE_SERIES_NOT_PAUSED");
         if (resumeDate < today || resumeDate < target.startDate) {
             throw ApiError.badRequest("Choose a restart date from today and on or after the pause date", "INVALID_SERIES_RESUME_DATE");
         }
-        const now = new Date();
         if (resumeDate === target.startDate) {
-            await tx.serviceSeriesPause.update({ where: { id: target.id, ...notDeleted }, data: { deletedAt: now } });
+            await tx.serviceSeriesPause.update({ where: { id: target.id, ...notDeleted }, data: { deletedAt: new Date() } });
         } else {
-            const candidate = { startDate: target.startDate, endDate: resumeDate };
-            if (current.pauses.some((pause) => pause.id !== target.id && pausesOverlap(pause, candidate))) {
-                throw ApiError.conflict("This Service series is already paused during those dates", "SERVICE_SERIES_ALREADY_PAUSED");
-            }
             await tx.serviceSeriesPause.update({ where: { id: target.id, ...notDeleted }, data: { endDate: resumeDate } });
         }
-        const updated = await tx.serviceSeries.update({
-            where: seriesWhere(context, id),
-            data: { updatedAt: nextUpdatedAt(current.updatedAt) },
-            select: seriesSelect,
-        });
-        const { hiddenCount, restoredCount } = await syncPausedOccurrences(tx, context, updated);
+        const updated = await touchSeries(tx, context, current);
+        const { hiddenCount, restoredCount } = await syncPausedOccurrences(tx, context, updated, todayDate);
         await audit(
             {
                 action: "service-series.resume",
@@ -664,41 +724,50 @@ export async function resumeServiceSeries(
     return series;
 }
 
-async function syncPausedOccurrences(tx: Tx, context: ChurchContext, series: SeriesRow) {
+async function syncPausedOccurrences(tx: Tx, context: ChurchContext, series: SeriesRow, today: Temporal.PlainDate) {
     const rows = await tx.service.findMany({
-        where: { seriesId: series.id, churchId: context.church.id, ...notDeleted },
+        where: {
+            seriesId: series.id,
+            churchId: context.church.id,
+            localDate: { gte: today.subtract({ days: 1 }).toString() },
+            ...notDeleted,
+        },
         select: serviceSelect,
         orderBy: { originalWeek: "asc" },
     });
     const now = new Date();
-    let hiddenCount = 0;
-    let restoredCount = 0;
+    const toHide: { id: string; updatedAt: Date }[] = [];
+    const toRestore: ServiceBulkUpdate[] = [];
     for (const row of rows) {
         if (!row.originalWeek || hasStarted(row) || !isSeriesOwnedOccurrence(row)) continue;
         const shouldPause = isDatePaused(series.pauses, row.localDate);
         if (shouldPause && row.pausedAt === null) {
-            const [updated] = await tx.service.updateManyAndReturn({
-                where: { ...anyServiceWhere(context, row.id), updatedAt: row.updatedAt },
-                data: { pausedAt: now, updatedAt: nextUpdatedAt(row.updatedAt) },
-                select: { id: true },
-            });
-            if (!updated) throw ApiError.preconditionFailed();
-            hiddenCount += 1;
+            toHide.push({ id: row.id, updatedAt: row.updatedAt });
         } else if (!shouldPause && row.pausedAt !== null) {
             const next = occurrencePattern(series, Temporal.PlainDate.from(row.originalWeek));
             if (!next || isDatePaused(series.pauses, next.localDate)) continue;
             const { times } = resolveChangedHours(row, next);
             if (hasStarted({ ...next, ...times, timeZone: row.timeZone })) continue;
-            const [updated] = await tx.service.updateManyAndReturn({
-                where: { ...anyServiceWhere(context, row.id), updatedAt: row.updatedAt },
-                data: { ...next, ...times, pausedAt: null, updatedAt: nextUpdatedAt(row.updatedAt) },
-                select: { id: true },
+            toRestore.push({
+                id: row.id,
+                expectedUpdatedAt: row.updatedAt,
+                updatedAt: nextUpdatedAt(row.updatedAt),
+                ...next,
+                ...times,
+                pausedAt: null,
             });
-            if (!updated) throw ApiError.preconditionFailed();
-            restoredCount += 1;
         }
     }
-    return { hiddenCount, restoredCount };
+    if (toHide.length) {
+        const latest = new Date(Math.max(...toHide.map(({ updatedAt }) => updatedAt.getTime())));
+        const { count } = await tx.service.updateMany({
+            where: { churchId: context.church.id, ...notDeleted, OR: toHide.map(({ id, updatedAt }) => ({ id, updatedAt })) },
+            data: { pausedAt: now, updatedAt: nextUpdatedAt(latest) },
+        });
+        if (count !== toHide.length) throw ApiError.preconditionFailed();
+    }
+    await bulkUpdateServices(tx, context, toRestore);
+    return { hiddenCount: toHide.length, restoredCount: toRestore.length };
 }
 
 function applyInheritedPattern(row: ServiceRow, fields: ServiceExceptionField[], next: Pick<ServiceRow, ServiceExceptionField>) {
@@ -732,8 +801,8 @@ async function reviseOccurrences(tx: Tx, context: ChurchContext, effectiveDate: 
         select: serviceSelect,
         orderBy: { originalWeek: "asc" },
     });
-    const saved: Service[] = [];
     const now = new Date();
+    const updates: ServiceBulkUpdate[] = [];
     for (const row of rows) {
         if (!row.originalWeek || hasStarted(row)) continue;
         const week = Temporal.PlainDate.from(row.originalWeek);
@@ -748,14 +817,25 @@ async function reviseOccurrences(tx: Tx, context: ChurchContext, effectiveDate: 
         if (!serviceExceptionFields.some((field) => plan[field] !== row[field])) continue;
         if (hasStarted(row) || hasStarted({ ...plan, ...times, timeZone: row.timeZone })) continue;
         const pausedAt = isSeriesOwnedOccurrence(row) && isDatePaused(after.pauses, plan.localDate) ? (row.pausedAt ?? now) : null;
-        const [updated] = await tx.service.updateManyAndReturn({
-            where: { ...anyServiceWhere(context, row.id), updatedAt: row.updatedAt },
-            data: { ...plan, ...times, pausedAt, updatedAt: nextUpdatedAt(row.updatedAt) },
-            select: serviceSelect,
+        updates.push({
+            id: row.id,
+            expectedUpdatedAt: row.updatedAt,
+            updatedAt: nextUpdatedAt(row.updatedAt),
+            ...plan,
+            ...times,
+            pausedAt,
         });
-        if (!updated) throw ApiError.preconditionFailed();
-        if (updated.pausedAt === null) saved.push(toService(updated));
     }
+    await bulkUpdateServices(tx, context, updates);
+    const visibleIds = updates.filter(({ pausedAt }) => pausedAt === null).map(({ id }) => id);
+    const updatedRows = visibleIds.length
+        ? await tx.service.findMany({
+              where: { id: { in: visibleIds }, churchId: context.church.id, ...notDeleted, pausedAt: null },
+              select: serviceSelect,
+              orderBy: { originalWeek: "asc" },
+          })
+        : [];
+    const saved = updatedRows.map(toService);
     await auditMany(
         saved.map(({ id, seriesId, originalWeek }) => ({
             action: "service.update",

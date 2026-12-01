@@ -146,6 +146,41 @@ for (const colorScheme of ["light", "dark"] as const) {
             await page.getByRole("button", { name: "Reopen Service" }).click();
             await expect(page.getByRole("alertdialog")).toBeVisible();
             expect(summarize((await scan(page)).violations), "reopen Service").toEqual([]);
+            const createdSeries = await context.request.post(`/api/v1/churches/${church.id}/service-series`, {
+                data: {
+                    name: "Weekly worship",
+                    weekday: 6,
+                    effectiveStartDate: "2028-01-01",
+                    startTime: "10:00",
+                    endTime: "11:00",
+                    endsNextDay: false,
+                },
+            });
+            expect(createdSeries.status()).toBe(201);
+            const { id: seriesId } = await createdSeries.json();
+            await page.reload();
+            const seriesRegion = page.getByRole("region", { name: "Weekly Service series" });
+            await seriesRegion.getByRole("button", { name: "Edit", exact: true }).click();
+            await expect(page.getByRole("dialog", { name: "Edit Weekly worship" })).toBeVisible();
+            expect(summarize((await scan(page)).violations), "edit Service series").toEqual([]);
+            await page.keyboard.press("Escape");
+            await seriesRegion.getByRole("button", { name: "Pause", exact: true }).click();
+            await expect(page.getByRole("dialog", { name: "Pause Weekly worship" })).toBeVisible();
+            expect(summarize((await scan(page)).violations), "pause Service series").toEqual([]);
+            await page.keyboard.press("Escape");
+            expect(
+                (
+                    await context.request.post(`/api/v1/churches/${church.id}/service-series/${seriesId}/pause`, {
+                        data: { pauseDate: "2028-01-08" },
+                    })
+                ).status(),
+            ).toBe(200);
+            await page.reload();
+            expect(summarize((await scan(page)).violations), "paused Service series").toEqual([]);
+            await seriesRegion.getByRole("button", { name: "Resume", exact: true }).click();
+            await expect(page.getByRole("dialog", { name: "Resume Weekly worship" })).toBeVisible();
+            expect(summarize((await scan(page)).violations), "resume Service series").toEqual([]);
+            await page.keyboard.press("Escape");
             // Published: the notice with its versions, and the public page anyone reads
             await context.request.patch(`/api/v1/churches/${church.id}`, {
                 data: { dataProtectionContact: { name: "Church secretary", email: "secretary@example.com", phone: "+254712345678" } },

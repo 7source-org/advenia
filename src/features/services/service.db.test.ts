@@ -811,7 +811,7 @@ describe("Pausing and resuming a Service series", () => {
         });
         await expect(pauseServiceSeries(context, series.id, { pauseDate: "2027-04-20", resumeDate: "2027-04-20" })).rejects.toMatchObject({
             status: 400,
-            code: "INVALID_SERIES_RESUME_DATE",
+            code: "INVALID_SERIES_PAUSE_RESUME_DATE",
         });
         await expect(resumeServiceSeries(context, series.id, { resumeDate: "2027-04-20" })).rejects.toMatchObject({
             status: 409,
@@ -831,6 +831,10 @@ describe("Pausing and resuming a Service series", () => {
             status: 412,
         });
         await resumeServiceSeries(context, series.id, { resumeDate: "2027-05-01" }, paused.updatedAt);
+        await expect(pauseServiceSeries(context, series.id, { pauseDate: "2027-06-01" })).rejects.toMatchObject({
+            status: 409,
+            code: "SERVICE_SERIES_ALREADY_PAUSED",
+        });
 
         const audits = (await listChurchAuditLogs(context, listAuditLogsQuery.parse({}))).data;
         expect(audits.filter(({ entityId }) => entityId === series.id).map(({ action }) => action)).toEqual(

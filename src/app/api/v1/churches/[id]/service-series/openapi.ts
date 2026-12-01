@@ -116,7 +116,7 @@ registry.registerPath({
     responses: {
         200: { ...json("Paused weekly Service series", ServiceSeries), headers: withVersion },
         ...seriesErrors,
-        409: json("The series is already paused during those dates, or the Idempotency-Key is already in use", ErrorResponseSchema),
+        409: json("The series already has an active or scheduled pause, or the Idempotency-Key is already in use", ErrorResponseSchema),
         412: json("The Service series changed since the ETag sent in If-Match", ErrorResponseSchema),
     },
 });
@@ -137,7 +137,7 @@ registry.registerPath({
     responses: {
         200: { ...json("Resumed weekly Service series", ServiceSeries), headers: withVersion },
         ...seriesErrors,
-        409: json("The series is not paused, overlaps another pause, or the Idempotency-Key is already in use", ErrorResponseSchema),
+        409: json("The series is not paused, or the Idempotency-Key is already in use", ErrorResponseSchema),
         412: json("The Service series changed since the ETag sent in If-Match", ErrorResponseSchema),
     },
 });

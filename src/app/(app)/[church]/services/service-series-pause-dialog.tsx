@@ -23,13 +23,13 @@ export function PauseServiceSeriesDialog({
 }: {
     churchId: string;
     today: string;
-    series: { id: string; name: string; effectiveStartDate: string; resumesOn: string | null; version: string };
+    series: { id: string; name: string; effectiveStartDate: string; version: string };
 }) {
     const t = useTranslations("Services");
     const validation = useTranslations("Validation");
     const [open, setOpen] = useState(false);
     const id = useId();
-    const earliest = series.resumesOn ?? (series.effectiveStartDate > today ? series.effectiveStartDate : today);
+    const earliest = series.effectiveStartDate > today ? series.effectiveStartDate : today;
     const defaultValues = { pauseDate: earliest, resumeDate: "" };
     const form = useForm<PauseServiceSeriesFormInput>({
         resolver: zodResolver(pauseServiceSeriesFormSchema(validation)),

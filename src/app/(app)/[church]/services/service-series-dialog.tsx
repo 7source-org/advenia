@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { PlusIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { type Control, Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -14,6 +14,7 @@ import {
     type CreateServiceSeriesInput,
     type ServiceSeriesEditFormInput,
     type ServiceSeriesSuggestion,
+    type UpdateServiceSeriesInput,
     createServiceSeriesSchema,
     serviceSeriesEditFormSchema,
 } from "@/features/services/schemas";
@@ -21,6 +22,76 @@ import { createServiceSeriesAction, updateServiceSeriesAction } from "./actions"
 import { ServiceInput, ServiceNextDay } from "./service-fields";
 
 type Choice = ServiceSeriesSuggestion["key"] | "custom";
+type WeekdayOption = { value: number; label: string };
+type PatternDateField = "effectiveStartDate" | "effectiveDate";
+
+function ServiceSeriesPatternFields<T extends { name: string; weekday: number; startTime: string; endTime: string; endsNextDay: boolean }>({
+    control,
+    id,
+    dateField,
+    weekdays,
+}: {
+    control: Control<T>;
+    id: string;
+    dateField: PatternDateField;
+    weekdays: WeekdayOption[];
+}) {
+    const t = useTranslations("Services");
+    // Shared fields across create and edit forms; both schemas include the same pattern fields plus their date field.
+    const typedControl = control as unknown as Control<CreateServiceSeriesInput & { effectiveDate: string }>;
+
+    return (
+        <>
+            <Controller
+                name="name"
+                control={typedControl}
+                render={({ field, fieldState: { error } }) => <ServiceInput {...field} id={`${id}-name`} label={t("name")} error={error} />}
+            />
+            <Controller
+                name="weekday"
+                control={typedControl}
+                render={({ field }) => (
+                    <Field>
+                        <FieldLabel htmlFor={`${id}-weekday`}>{t("weekday")}</FieldLabel>
+                        <Select items={weekdays} value={field.value} onValueChange={field.onChange}>
+                            <SelectTrigger id={`${id}-weekday`} className="w-full">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {weekdays.map(({ value, label }) => (
+                                    <SelectItem key={value} value={value}>
+                                        {label}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </Field>
+                )}
+            />
+            {(
+                [
+                    [dateField, "date"],
+                    ["startTime", "time"],
+                    ["endTime", "time"],
+                ] as const
+            ).map(([name, type]) => (
+                <Controller
+                    key={name}
+                    name={name}
+                    control={typedControl}
+                    render={({ field, fieldState: { error } }) => (
+                        <ServiceInput {...field} id={`${id}-${name}`} label={t(name)} type={type} error={error} value={field.value ?? ""} />
+                    )}
+                />
+            ))}
+            <Controller
+                name="endsNextDay"
+                control={typedControl}
+                render={({ field }) => <ServiceNextDay id={`${id}-next-day`} checked={field.value} onCheckedChange={field.onChange} />}
+            />
+        </>
+    );
+}
 
 export function ServiceSeriesDialog({
     churchId,
@@ -33,7 +104,7 @@ export function ServiceSeriesDialog({
     timeZone: string;
     today: string;
     suggestions: ServiceSeriesSuggestion[];
-    weekdays: { value: number; label: string }[];
+    weekdays: WeekdayOption[];
 }) {
     const t = useTranslations("Services");
     const validation = useTranslations("Validation");
@@ -100,64 +171,7 @@ export function ServiceSeriesDialog({
                             </SelectContent>
                         </Select>
                     </Field>
-                    <Controller
-                        name="name"
-                        control={form.control}
-                        render={({ field, fieldState: { error } }) => (
-                            <ServiceInput {...field} id={`${id}-name`} label={t("name")} error={error} />
-                        )}
-                    />
-                    <Controller
-                        name="weekday"
-                        control={form.control}
-                        render={({ field }) => (
-                            <Field>
-                                <FieldLabel htmlFor={`${id}-weekday`}>{t("weekday")}</FieldLabel>
-                                <Select items={weekdays} value={field.value} onValueChange={field.onChange}>
-                                    <SelectTrigger id={`${id}-weekday`} className="w-full">
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {weekdays.map(({ value, label }) => (
-                                            <SelectItem key={value} value={value}>
-                                                {label}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                            </Field>
-                        )}
-                    />
-                    {(
-                        [
-                            ["effectiveStartDate", "date"],
-                            ["startTime", "time"],
-                            ["endTime", "time"],
-                        ] as const
-                    ).map(([name, type]) => (
-                        <Controller
-                            key={name}
-                            name={name}
-                            control={form.control}
-                            render={({ field, fieldState: { error } }) => (
-                                <ServiceInput
-                                    {...field}
-                                    id={`${id}-${name}`}
-                                    label={t(name)}
-                                    type={type}
-                                    error={error}
-                                    value={field.value ?? ""}
-                                />
-                            )}
-                        />
-                    ))}
-                    <Controller
-                        name="endsNextDay"
-                        control={form.control}
-                        render={({ field }) => (
-                            <ServiceNextDay id={`${id}-next-day`} checked={field.value} onCheckedChange={field.onChange} />
-                        )}
-                    />
+                    <ServiceSeriesPatternFields control={form.control} id={id} dateField="effectiveStartDate" weekdays={weekdays} />
                     <DialogFooter>
                         <Button type="submit" disabled={form.formState.isSubmitting}>
                             {t("createSeries")}
@@ -179,7 +193,7 @@ export function EditServiceSeriesDialog({
     churchId: string;
     timeZone: string;
     today: string;
-    weekdays: { value: number; label: string }[];
+    weekdays: WeekdayOption[];
     series: {
         id: string;
         name: string;
@@ -210,7 +224,15 @@ export function EditServiceSeriesDialog({
     });
 
     async function submit(values: ServiceSeriesEditFormInput) {
-        const result = await updateServiceSeriesAction(churchId, series.id, values, series.version);
+        // Send only fields that changed so an earlier effective date does not pull future scheduled changes backward.
+        const payload: UpdateServiceSeriesInput = { effectiveDate: values.effectiveDate };
+        if (values.name !== series.name) payload.name = values.name;
+        if (values.weekday !== series.weekday) payload.weekday = values.weekday;
+        if (values.startTime !== series.startTime) payload.startTime = values.startTime;
+        if (values.endTime !== series.endTime) payload.endTime = values.endTime;
+        if (values.endsNextDay !== series.endsNextDay) payload.endsNextDay = values.endsNextDay;
+        if (Object.keys(payload).length === 1) return void toast.error(validation("serviceEditRequired"));
+        const result = await updateServiceSeriesAction(churchId, series.id, payload, series.version);
         if (!result.ok) return void toast.error(result.error);
         toast.success(t("seriesUpdated"));
         setOpen(false);
@@ -230,57 +252,7 @@ export function EditServiceSeriesDialog({
                         <DialogTitle>{t("editSeriesTitle", { name: series.name })}</DialogTitle>
                         <DialogDescription>{t("editSeriesDescription", { timeZone })}</DialogDescription>
                     </DialogHeader>
-                    <Controller
-                        name="name"
-                        control={form.control}
-                        render={({ field, fieldState: { error } }) => (
-                            <ServiceInput {...field} id={`${id}-name`} label={t("name")} error={error} />
-                        )}
-                    />
-                    <Controller
-                        name="weekday"
-                        control={form.control}
-                        render={({ field }) => (
-                            <Field>
-                                <FieldLabel htmlFor={`${id}-weekday`}>{t("weekday")}</FieldLabel>
-                                <Select items={weekdays} value={field.value} onValueChange={field.onChange}>
-                                    <SelectTrigger id={`${id}-weekday`} className="w-full">
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {weekdays.map(({ value, label }) => (
-                                            <SelectItem key={value} value={value}>
-                                                {label}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                            </Field>
-                        )}
-                    />
-                    {(
-                        [
-                            ["effectiveDate", "date"],
-                            ["startTime", "time"],
-                            ["endTime", "time"],
-                        ] as const
-                    ).map(([name, type]) => (
-                        <Controller
-                            key={name}
-                            name={name}
-                            control={form.control}
-                            render={({ field, fieldState: { error } }) => (
-                                <ServiceInput {...field} id={`${id}-${name}`} label={t(name)} type={type} error={error} />
-                            )}
-                        />
-                    ))}
-                    <Controller
-                        name="endsNextDay"
-                        control={form.control}
-                        render={({ field }) => (
-                            <ServiceNextDay id={`${id}-next-day`} checked={field.value} onCheckedChange={field.onChange} />
-                        )}
-                    />
+                    <ServiceSeriesPatternFields control={form.control} id={id} dateField="effectiveDate" weekdays={weekdays} />
                     <DialogFooter>
                         <Button type="submit" disabled={form.formState.isSubmitting}>
                             {t("save")}

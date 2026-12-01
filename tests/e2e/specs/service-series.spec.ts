@@ -229,6 +229,33 @@ test("effective-dated series edits update eligible Services while keeping except
         const february = await (await api.get(`${base}/services?month=2028-02`)).json();
         expect(february.data[0]).toMatchObject({ name: "Morning worship", localDate: "2028-02-06", startTime: "09:00", endTime: "10:30" });
 
+        // Renaming from an earlier date in the UI sends only the changed field, keeping February's scheduled hours intact.
+        await page.reload();
+        await seriesSection.getByRole("button", { name: "Edit", exact: true }).click();
+        const renameDialog = page.getByRole("dialog", { name: "Edit Morning worship" });
+        await renameDialog.getByLabel("Name").fill("Sunday worship");
+        await renameDialog.getByLabel("Effective date").fill("2028-01-20");
+        await renameDialog.getByRole("button", { name: "Save changes" }).click();
+        await expect(page.getByText("Service series updated", { exact: true })).toBeVisible();
+        const janAfterRename = await (await api.get(`${base}/services?month=2028-01`)).json();
+        expect(janAfterRename.data[3]).toMatchObject({ name: "Sunday worship", startTime: "10:00", endTime: "11:00" });
+        const febAfterRename = await (await api.get(`${base}/services?month=2028-02`)).json();
+        expect(febAfterRename.data[0]).toMatchObject({ name: "Sunday worship", startTime: "09:00", endTime: "10:30" });
+
+        const anonymous = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+        try {
+            expect((await anonymous.request.get(`${base}/service-series/${series.id}`)).status()).toBe(401);
+            expect(
+                (
+                    await anonymous.request.patch(`${base}/service-series/${series.id}`, {
+                        data: { effectiveDate: "2028-02-01", name: "Anon" },
+                    })
+                ).status(),
+            ).toBe(401);
+        } finally {
+            await anonymous.close();
+        }
+
         const personId = await linkToChurch(api, church, member);
         const ministry = await (await api.post(`${base}/ministries`, { data: { name: "Sound" } })).json();
         expect((await api.post(`${base}/ministries/${ministry.id}/leaders`, { data: { personId } })).status()).toBe(201);
@@ -309,16 +336,32 @@ test("pausing and resuming a series hides series-owned Services while keeping ex
 
         const fetched = await api.get(`${base}/service-series/${series.id}`);
         const etag = fetched.headers()["etag"];
-        expect((await api.post(`${base}/service-series/${series.id}/pause`, { data: { pauseDate: "2028-02-01" } })).status()).toBe(409);
-        const aprilBreak = await api.post(`${base}/service-series/${series.id}/pause`, {
+        expect((await api.post(`${base}/service-series/${series.id}/pause`, { data: { pauseDate: "2028-04-01" } })).status()).toBe(409);
+
+        // Clear the scheduled pause on its start date, then exercise bounded pause + stale If-Match on both pause and resume.
+        const cleared = await api.post(`${base}/service-series/${series.id}/resume`, {
             headers: { "If-Match": etag },
+            data: { resumeDate: "2028-01-08" },
+        });
+        expect(cleared.status()).toBe(200);
+        const clearedEtag = cleared.headers()["etag"];
+        expect(
+            (
+                await api.post(`${base}/service-series/${series.id}/pause`, {
+                    headers: { "If-Match": etag },
+                    data: { pauseDate: "2028-04-01" },
+                })
+            ).status(),
+        ).toBe(412);
+        const aprilBreak = await api.post(`${base}/service-series/${series.id}/pause`, {
+            headers: { "If-Match": clearedEtag },
             data: { pauseDate: "2028-04-01", resumeDate: "2028-05-01" },
         });
         expect(aprilBreak.status()).toBe(200);
         expect(
             (
                 await api.post(`${base}/service-series/${series.id}/resume`, {
-                    headers: { "If-Match": etag },
+                    headers: { "If-Match": clearedEtag },
                     data: { resumeDate: "2028-04-15" },
                 })
             ).status(),
@@ -331,6 +374,22 @@ test("pausing and resuming a series hides series-owned Services while keeping ex
                 })
             ).status(),
         ).toBe(404);
+
+        const anonymous = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+        try {
+            expect(
+                (await anonymous.request.post(`${base}/service-series/${series.id}/pause`, { data: { pauseDate: "2028-06-01" } })).status(),
+            ).toBe(401);
+            expect(
+                (
+                    await anonymous.request.post(`${base}/service-series/${series.id}/resume`, {
+                        data: { resumeDate: "2028-04-15" },
+                    })
+                ).status(),
+            ).toBe(401);
+        } finally {
+            await anonymous.close();
+        }
 
         const personId = await linkToChurch(api, church, member);
         const ministry = await (await api.post(`${base}/ministries`, { data: { name: "Music" } })).json();

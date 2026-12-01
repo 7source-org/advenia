@@ -21,6 +21,7 @@ export async function ServiceSeriesSection({
     canManage: boolean;
 }) {
     const [t, format] = await Promise.all([getTranslations("Services"), getFormatter()]);
+    const formatDate = (value: string) => format.dateTime(new Date(`${value}T00:00:00Z`), { dateStyle: "long", timeZone: "UTC" });
     const weekdays = Array.from({ length: 7 }, (_, day) => ({
         value: day + 1,
         label: format.dateTime(new Date(Date.UTC(2027, 0, 4 + day)), { weekday: "long", timeZone: "UTC" }),
@@ -56,43 +57,23 @@ export async function ServiceSeriesSection({
                                     </div>
                                     <p className="text-sm text-muted-foreground">
                                         {weekdays[pattern.weekday - 1].label} · {formatServiceHours(format, t, pattern)} ·{" "}
-                                        {t("seriesStarts", {
-                                            date: format.dateTime(new Date(`${pattern.effectiveStartDate}T00:00:00Z`), {
-                                                dateStyle: "long",
-                                                timeZone: "UTC",
-                                            }),
-                                        })}
+                                        {t("seriesStarts", { date: formatDate(pattern.effectiveStartDate) })}
                                         {pattern.patternEffectiveDate !== pattern.effectiveStartDate && (
                                             <>
                                                 {" · "}
-                                                {t("seriesEffective", {
-                                                    date: format.dateTime(new Date(`${pattern.patternEffectiveDate}T00:00:00Z`), {
-                                                        dateStyle: "long",
-                                                        timeZone: "UTC",
-                                                    }),
-                                                })}
+                                                {t("seriesEffective", { date: formatDate(pattern.patternEffectiveDate) })}
                                             </>
                                         )}
                                         {pattern.pausedFrom && (
                                             <>
                                                 {" · "}
-                                                {t("seriesPausedFrom", {
-                                                    date: format.dateTime(new Date(`${pattern.pausedFrom}T00:00:00Z`), {
-                                                        dateStyle: "long",
-                                                        timeZone: "UTC",
-                                                    }),
-                                                })}
+                                                {t("seriesPausedFrom", { date: formatDate(pattern.pausedFrom) })}
                                             </>
                                         )}
                                         {pattern.resumesOn && (
                                             <>
                                                 {" · "}
-                                                {t("seriesResumesOn", {
-                                                    date: format.dateTime(new Date(`${pattern.resumesOn}T00:00:00Z`), {
-                                                        dateStyle: "long",
-                                                        timeZone: "UTC",
-                                                    }),
-                                                })}
+                                                {t("seriesResumesOn", { date: formatDate(pattern.resumesOn) })}
                                             </>
                                         )}
                                     </p>
@@ -115,20 +96,7 @@ export async function ServiceSeriesSection({
                                                 version,
                                             }}
                                         />
-                                        {(!pattern.pausedFrom || pattern.resumesOn) && (
-                                            <PauseServiceSeriesDialog
-                                                churchId={churchId}
-                                                today={series.today}
-                                                series={{
-                                                    id: pattern.id,
-                                                    name: pattern.name,
-                                                    effectiveStartDate: pattern.effectiveStartDate,
-                                                    resumesOn: pattern.resumesOn,
-                                                    version,
-                                                }}
-                                            />
-                                        )}
-                                        {pattern.pausedFrom && (
+                                        {pattern.pausedFrom ? (
                                             <ResumeServiceSeriesDialog
                                                 churchId={churchId}
                                                 today={series.today}
@@ -137,6 +105,17 @@ export async function ServiceSeriesSection({
                                                     name: pattern.name,
                                                     pausedFrom: pattern.pausedFrom,
                                                     resumesOn: pattern.resumesOn,
+                                                    version,
+                                                }}
+                                            />
+                                        ) : (
+                                            <PauseServiceSeriesDialog
+                                                churchId={churchId}
+                                                today={series.today}
+                                                series={{
+                                                    id: pattern.id,
+                                                    name: pattern.name,
+                                                    effectiveStartDate: pattern.effectiveStartDate,
                                                     version,
                                                 }}
                                             />
