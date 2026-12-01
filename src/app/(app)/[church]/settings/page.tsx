@@ -57,6 +57,7 @@ export default async function ChurchSettingsPage({ params }: ChurchSettingsPageP
                 version={settings.version}
                 contact={church.dataProtectionContact}
                 requireConsent={church.requireConsent}
+                retentionMonths={church.retentionMonths}
                 canEdit={canEdit}
             />
             {canChangeSlug && <ChurchSlugForm church={settings} appUrl={env.NEXT_PUBLIC_APP_URL} />}

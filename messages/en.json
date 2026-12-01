@@ -445,6 +445,11 @@
             "button": "Manage consent",
             "note": "Keep this link private.",
             "guardianBody": "As the Guardian of {name}, you gave consent to {church}. Keep the link below to manage it."
+        },
+        "retentionWarning": {
+            "subject": "Upcoming data removals in {church}",
+            "body": "{count} inactive people in {church} have entered the removal warning period. They will be removed no sooner than 30 days from this warning. Reactivate them or change the retention period to keep them.",
+            "button": "Review scheduled removals"
         }
     },
     "ForgotPassword": {
@@ -734,7 +739,8 @@
             "inactive": "Inactive",
             "invitation": "Login invitation",
             "no-ministry": "No Ministry",
-            "consent-pending": "Consent pending"
+            "consent-pending": "Consent pending",
+            "removal-scheduled": "Removal scheduled"
         },
         "noResults": "No one in this filter.",
         "noResultsSearch": "No one matches this search.",
@@ -881,7 +887,9 @@
         "guardianName": "Guardian’s name",
         "guardianPhone": "Guardian’s phone",
         "guardianEmail": "Guardian’s e-mail",
-        "guardianHint": "Their own contact is optional. The Guardian needs a phone or an e-mail."
+        "guardianHint": "Their own contact is optional. The Guardian needs a phone or an e-mail.",
+        "removalOn": "Removal on {date}",
+        "willBeRemoved": "Will be removed on {date}"
     },
     "ChurchBanner": {
         "label": "Read-only view",
@@ -1068,7 +1076,16 @@
         "contactStepChange": "Change contact",
         "noticeStepTitle": "Review and publish the privacy notice",
         "noticeStepWhy": "The notice tells people what the church keeps about them and why. Advenia has a ready text for you to review.",
-        "noticeStepAction": "Review the notice"
+        "noticeStepAction": "Review the notice",
+        "retentionTitle": "Retention period",
+        "retentionMonths": "{months} months",
+        "retentionNever": "Never",
+        "retentionNeverReminder": "Keeping inactive people forever requires a continuing purpose. Review this choice regularly.",
+        "retentionPreview": "Preview removal",
+        "retentionSave": "Save retention period",
+        "retentionPreviewCount": "{count} people will be removed on {date}.",
+        "retentionPreviewEmpty": "No inactive people are past this period.",
+        "retentionSaved": "Retention period saved"
     },
     "PrivacyNotice": {
         "metaTitle": "Privacy notice",

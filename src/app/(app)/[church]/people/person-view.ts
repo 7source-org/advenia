@@ -22,7 +22,8 @@ export type ConsentView = Omit<NonNullable<Person["consent"]>, "sentAt" | "expir
     date?: string | null;
 };
 
-export type PersonView = Omit<Person, "createdAt" | "updatedAt" | "invitation" | "consent"> & {
+export type PersonView = Omit<Person, "createdAt" | "updatedAt" | "invitation" | "consent" | "removalDate"> & {
+    removalDate?: string | null;
     createdAt: string;
     updatedAt: string;
     invitation?: InvitationView | null;
@@ -36,8 +37,9 @@ const toConsentView = ({ date, ...consent }: NonNullable<Person["consent"]>): Co
     ...(date !== undefined && { date: date?.toISOString() ?? null }),
 });
 
-export const toPersonView = ({ invitation, consent, ...person }: Person): PersonView => ({
+export const toPersonView = ({ invitation, consent, removalDate, ...person }: Person): PersonView => ({
     ...person,
+    ...(removalDate !== undefined && { removalDate: removalDate?.toISOString() ?? null }),
     ...(consent && { consent: toConsentView(consent) }),
     // Omitted, as in the contract, for a reader who may not read it
     ...(invitation !== undefined && {

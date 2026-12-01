@@ -1,3 +1,4 @@
+import { removalDateOf } from "@/features/privacy/retention-date";
 import { consentOf, consentSelect } from "@/features/privacy/consent-state";
 import {
     automaticallyRequestConsent,
@@ -327,6 +328,8 @@ const linkSelect = {
     churchId: true,
     active: true,
     deactivatedAt: true,
+    retentionWarnedAt: true,
+    church: { select: { retentionMonths: true } },
     deactivationCause: true,
     churchAdministrator: true,
     lastUsedAt: true,
@@ -426,6 +429,7 @@ const toPerson = (link: LinkRow, identity: EffectiveIdentity, invitation: Invita
         hasLogin: identity.userId !== null,
         churchAdministrator: link.churchAdministrator,
         lastUsedAt: link.lastUsedAt,
+        ...(visibility.notes && { removalDate: removalDateOf(link, link.church.retentionMonths) }),
         deactivatedAt: link.deactivatedAt,
         // The database checks the cause is a known one: anything else is a bug, not data to pass on
         deactivationCause: link.deactivationCause === null ? null : z.enum(DEACTIVATION_CAUSES).parse(link.deactivationCause),
@@ -477,6 +481,7 @@ const filterCondition: Record<PersonFilter, Prisma.Sql> = {
         SELECT 1 FROM "invitation" i WHERE i."personId" = l."personId" AND i."churchId" = l."churchId")`,
     "no-ministry": Prisma.sql`l."active" AND NOT ${inMinistry(Prisma.empty)}`,
     inactive: Prisma.sql`NOT l."active"`,
+    "removal-scheduled": Prisma.sql`NOT l."active" AND l."retentionWarnedAt" IS NOT NULL AND EXISTS (SELECT 1 FROM "church" c WHERE c."id" = l."churchId" AND c."retentionMonths" IS NOT NULL AND c."deletedAt" IS NULL)`,
     "consent-pending": Prisma.sql`l."active" AND l."consentState" IN ('notRequested', 'pending')`,
 };
 
@@ -533,6 +538,7 @@ const orderBy = (sort: ListPersonsQuery["sort"]) => {
 export async function listPersons(context: ChurchContext, query: ListPersonsQuery): Promise<Paginated<Person>> {
     authorize(context, "church:people");
     // Invitations are read with the details
+    if (query.filter === "removal-scheduled") authorize(context, "church:manage-people");
     if (!filtersOf(context).includes(query.filter)) authorize(context, "church:people-details");
     const visibility = await visibilityOf(context);
     const from = peopleOf(context.church.id, visibility, query);
@@ -553,7 +559,11 @@ export async function listPersons(context: ChurchContext, query: ListPersonsQuer
 
 /** The filters of the list the reader may use: "Login invitation" goes with the details. */
 const filtersOf = (context: ChurchContext): PersonFilter[] =>
-    PERSON_FILTERS.filter((filter) => filter !== "invitation" || can(context, "church:people-details"));
+    PERSON_FILTERS.filter(
+        (filter) =>
+            (filter !== "invitation" || can(context, "church:people-details")) &&
+            (filter !== "removal-scheduled" || can(context, "church:manage-people")),
+    );
 
 /** How many people each filter of the list the reader may use shows, for a search (and a Ministry). */
 export async function countPersons(context: ChurchContext, query: PersonCountsQuery): Promise<PersonCounts> {
@@ -1545,7 +1555,7 @@ export async function updatePerson(
 export const deactivatedBy = (cause: DeactivationCause) => ({ deactivatedAt: new Date(), deactivationCause: cause });
 
 /** Reactivating a Link clears when and why it was deactivated: a later deactivation starts over. */
-export const reactivated = { deactivatedAt: null, deactivationCause: null } as const;
+export const reactivated = { deactivatedAt: null, deactivationCause: null, retentionWarnedAt: null } as const;
 
 /** The Church always keeps an active administrator, whoever asks. Run under the Church's lock. */
 export async function assertAnotherAdministrator(tx: Tx, linkId: string, churchId: string) {

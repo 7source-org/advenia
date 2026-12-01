@@ -1,4 +1,4 @@
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import { ConsentBadge } from "./person-consent";
 import { INVITATION_TEXT, type PersonView } from "./person-view";
@@ -8,9 +8,15 @@ import { INVITATION_TEXT, type PersonView } from "./person-view";
  * Invitation's state.
  */
 export function PersonBadges({ person }: { person: PersonView }) {
+    const format = useFormatter();
     const t = useTranslations("People");
     return (
         <span className="flex flex-wrap gap-1">
+            {person.removalDate && (
+                <Badge variant="outline">
+                    {t("removalOn", { date: format.dateTime(new Date(person.removalDate), { dateStyle: "long" }) })}
+                </Badge>
+            )}
             {person.minor && <Badge variant="secondary">{t("minor")}</Badge>}
             <ConsentBadge person={person} />
             {!person.active && <Badge variant="destructive">{t("badgeInactive")}</Badge>}

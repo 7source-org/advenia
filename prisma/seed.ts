@@ -312,14 +312,22 @@ async function seedDemoPersons(church: { id: string; slug: string; country: stri
  */
 async function seedDemoInactive(church: { id: string; country: string }) {
     if (await db.link.count({ where: { churchId: church.id, active: false } })) return;
-    const deactivatedAt = new Date(Date.now() - 40 * 24 * 60 * 60 * 1000);
+    const deactivatedAt = new Date();
+    deactivatedAt.setUTCMonth(deactivatedAt.getUTCMonth() - 24);
     await db.$transaction(async (tx) => {
         const { id } = await tx.person.create({
             data: { name: "Rui Costa", phone: church.country === "KE" ? "+254712650004" : "+5511987650004" },
             select: { id: true },
         });
         await tx.link.create({
-            data: { personId: id, churchId: church.id, active: false, deactivatedAt, deactivationCause: "administrator" },
+            data: {
+                personId: id,
+                churchId: church.id,
+                active: false,
+                deactivatedAt,
+                retentionWarnedAt: new Date(),
+                deactivationCause: "administrator",
+            },
         });
     });
     logger.info({ churchId: church.id }, "demo inactive person");

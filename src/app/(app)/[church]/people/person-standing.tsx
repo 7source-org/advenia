@@ -47,6 +47,9 @@ export function PrivacyTab(props: StandingProps) {
 
     return (
         <section className="flex max-w-prose flex-col items-start gap-3">
+            {person.removalDate && (
+                <p>{t("willBeRemoved", { date: format.dateTime(new Date(person.removalDate), { dateStyle: "long" }) })}</p>
+            )}
             <PersonConsent {...props} />
             <PersonExport churchId={props.churchId} personId={person.id} />
             <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{t("standing")}</h3>

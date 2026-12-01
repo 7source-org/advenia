@@ -1,5 +1,5 @@
 "use server";
-import { requestAllConsent } from "@/features/privacy/service";
+import { requestAllConsent, previewRetention } from "@/features/privacy/service";
 
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
@@ -11,7 +11,7 @@ import {
     updateChurchSchema,
 } from "@/features/churches/schemas";
 import { updateChurch, resolveChurchContext } from "@/features/churches/service";
-import { type DataProtectionContactInput, dataProtectionContactInputSchema } from "@/features/privacy/schemas";
+import { retentionMonthsSchema, type DataProtectionContactInput, dataProtectionContactInputSchema } from "@/features/privacy/schemas";
 import { runAction } from "@/lib/action";
 import { requireActor } from "@/lib/auth";
 
@@ -60,4 +60,16 @@ export async function updateRequireConsentAction(churchId: string, requireConsen
 
 export async function requestAllConsentAction(churchId: string) {
     return runAction(async () => requestAllConsent(await resolveChurchContext(await requireActor(), { id: churchId })));
+}
+
+export async function previewRetentionAction(churchId: string, months: unknown) {
+    return runAction(async () =>
+        previewRetention(await resolveChurchContext(await requireActor(), { id: churchId }), retentionMonthsSchema.parse(months)),
+    );
+}
+export async function updateRetentionAction(churchId: string, months: unknown, version: string) {
+    return runAction(async () => {
+        await updateChurch(await requireActor(), churchId, { retentionMonths: retentionMonthsSchema.parse(months) }, new Date(version));
+        revalidatePath("/", "layout");
+    });
 }

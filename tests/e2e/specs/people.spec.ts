@@ -72,6 +72,7 @@ test.describe("People (UI)", () => {
 
         // Filter chips with counts, and search by name, all in the URL
         const filters = page.getByRole("navigation", { name: "Filter people" });
+        await expect(filters.getByRole("link", { name: "Removal scheduled 0" })).toBeVisible();
         await expect(filters.getByRole("link", { name: "Active 3" })).toHaveAttribute("aria-current", "true");
         await filters.getByRole("link", { name: "Guests 1" }).click();
         await expect(page).toHaveURL(`/${church.slug}/people?filter=guests`);
@@ -367,6 +368,7 @@ test.describe("People of a Ministry leader", () => {
         const filters = page.getByRole("navigation", { name: "Filter people" });
         await expect(filters.getByRole("link", { name: /^Active/ })).toBeVisible();
         await expect(filters.getByRole("link", { name: /^Login invitation/ })).toHaveCount(0);
+        await expect(filters.getByRole("link", { name: /^Removal scheduled/ })).toHaveCount(0);
 
         // Davi's dialog: "—" and why, no Edit, no Privacy nor Access
         await page.getByRole("link", { name: `Davi ${id}` }).click();
@@ -494,6 +496,7 @@ test.describe("People API", () => {
             invitation: 0,
             "no-ministry": 3,
             "consent-pending": 3,
+            "removal-scheduled": 0,
             inactive: 0,
         });
         expect((await api.get(`${base}?filter=everyone`)).status()).toBe(400);

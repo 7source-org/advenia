@@ -8,7 +8,7 @@ import { addCatalogMinistries } from "@/features/ministries/service";
 import { type FirstAdministrator, emailOf, phoneOf, queueInvitationEmail, registerFirstAdministrator } from "@/features/persons/service";
 import type { DataProtectionContact, DataProtectionContactInput } from "@/features/privacy/schemas";
 import { contactColumns, contactFromColumns } from "@/features/privacy/contact";
-import { afterRemoval, removeChurchLinks } from "@/features/privacy/service";
+import { applyRetentionPeriod, afterRemoval, removeChurchLinks } from "@/features/privacy/service";
 import type { Actor } from "@/lib/auth";
 import { authorize } from "@/lib/auth/authorize";
 import { type ChurchRole, can, churchRolesOf } from "@/lib/auth/permissions";
@@ -39,6 +39,7 @@ const churchSelect = {
     defaultLanguage: true,
     active: true,
     requireConsent: true,
+    retentionMonths: true,
     dataProtectionContactName: true,
     dataProtectionContactEmail: true,
     dataProtectionContactPhone: true,
@@ -56,6 +57,7 @@ const slugTaken = () => ApiError.conflict("Another Church already has this slug"
 // The database stores the language as text: anything outside the shipped locales is a bug, not data to pass on
 const toChurch = ({ dataProtectionContactName, dataProtectionContactEmail, dataProtectionContactPhone, ...row }: ChurchRow): Church => ({
     ...row,
+    retentionMonths: churchSchema.shape.retentionMonths.parse(row.retentionMonths),
     defaultLanguage: churchSchema.shape.defaultLanguage.parse(row.defaultLanguage),
     dataProtectionContact: contactFromColumns({ dataProtectionContactName, dataProtectionContactEmail, dataProtectionContactPhone }),
 });
@@ -315,6 +317,8 @@ export async function updateChurch(actor: Actor, id: string, input: UpdateChurch
 
     try {
         await db.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT "id" FROM "church" WHERE "id" = ${id} FOR UPDATE`;
+            const previous = await tx.church.findFirstOrThrow({ where: { id, ...notDeleted }, select: { retentionMonths: true } });
             const { count } = await tx.church.updateMany({
                 where: { id, ...notDeleted, ...(expectedUpdatedAt && { updatedAt: expectedUpdatedAt }) },
                 data: {
@@ -335,6 +339,18 @@ export async function updateChurch(actor: Actor, id: string, input: UpdateChurch
                         action: "church.requireConsent.update",
                         churchId: id,
                         metadata: { requireConsent: settings.requireConsent },
+                    },
+                    tx,
+                );
+            }
+            if (settings.retentionMonths !== undefined && settings.retentionMonths !== previous.retentionMonths) {
+                await applyRetentionPeriod(tx, id, settings.retentionMonths, previous.retentionMonths);
+                await audit(
+                    {
+                        ...entry,
+                        action: "church.retention.update",
+                        churchId: id,
+                        metadata: { old: previous.retentionMonths, new: settings.retentionMonths },
                     },
                     tx,
                 );

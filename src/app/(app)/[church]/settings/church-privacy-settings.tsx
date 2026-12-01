@@ -1,5 +1,7 @@
 "use client";
 
+import type { Church } from "@/features/churches/schemas";
+import { RetentionSetting } from "./retention-setting";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -18,10 +20,11 @@ type ContactCardProps = Omit<ContactFormProps, "initial" | "idPrefix" | "onSaved
     /** false: shown read-only (an Instance administrator who isn't one of the Church's administrators) */
     canEdit: boolean;
     requireConsent: boolean;
+    retentionMonths: Church["retentionMonths"];
 };
 
 /** The Church settings' Privacy section: the Data protection contact. */
-export function ChurchPrivacySettings({ contact, canEdit, requireConsent, ...props }: ContactCardProps) {
+export function ChurchPrivacySettings({ contact, canEdit, requireConsent, retentionMonths, ...props }: ContactCardProps) {
     const t = useTranslations("Privacy");
 
     return (
@@ -31,6 +34,7 @@ export function ChurchPrivacySettings({ contact, canEdit, requireConsent, ...pro
                 <CardDescription>{t("settingsDescription")}</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
+                <RetentionSetting churchId={props.churchId} version={props.version} initial={retentionMonths} canEdit={canEdit} />
                 {canEdit && requireConsent && <AllConsentRequests churchId={props.churchId} />}
                 <RequireConsentSetting churchId={props.churchId} version={props.version} initial={requireConsent} canEdit={canEdit} />
                 <div className="flex flex-col gap-1">

@@ -38,6 +38,7 @@ import { getLogger } from "@/lib/logger";
 import { deleteFile } from "@/lib/storage";
 import { emitEvent, emitEvents } from "@/lib/webhooks";
 import { noticeTextLength, sanitizeNoticeHtml } from "./notice-html";
+import { RETENTION_WARNING_MS, removalDateOf } from "./retention-date";
 import { readyTextFor } from "./ready-texts";
 import {
     churchDataBlockSchema,
@@ -49,7 +50,6 @@ import {
     type MyChurch,
     type MyChurchDetails,
     type DataProtectionContact,
-    DEFAULT_RETENTION_MONTHS,
     type ListNoticeVersionsQuery,
     NOTICE_TEXT_MAX_LENGTH,
     type NoticeTexts,
@@ -57,6 +57,7 @@ import {
     type PrivacyNoticeDraft,
     type PrivacyNoticeVersion,
     type PublishNoticeInput,
+    type RetentionPreview,
     type RemovalReason,
     type RemovePersonInput,
     type SaveNoticeDraftInput,
@@ -257,7 +258,9 @@ const toDraft = (row: DraftRow, church: ChurchContext["church"], nextVersion: nu
 async function draftRowOf(church: ChurchContext["church"]): Promise<DraftRow> {
     const existing = await db.privacyNoticeDraft.findUnique({ where: { churchId: church.id }, select: draftSelect });
     if (existing) return existing;
-    const retentionMonths = DEFAULT_RETENTION_MONTHS;
+    const retentionMonths = (
+        await db.church.findFirstOrThrow({ where: { id: church.id, ...notDeleted }, select: { retentionMonths: true } })
+    ).retentionMonths;
     const readyText = readyTextFor(church, retentionMonths);
     await db.privacyNoticeDraft.createMany({
         data: [
@@ -1235,7 +1238,7 @@ async function buildChurchDataBlocks(churchIds: readonly string[], personId: str
                     deactivatedAt: person.deactivatedAt,
                     deactivationCause: person.deactivationCause,
                     linkedAt: person.createdAt,
-                    removalAt: null,
+                    removalAt: person.removalDate ?? null,
                 },
                 ministries: person.ministries,
                 consent: person.consent,
@@ -1601,4 +1604,146 @@ export async function leaveChurch(actor: Actor, churchId: string, input: RemoveP
         return removeConfirmedLink(tx, link, input, actor.userId);
     });
     await afterRemoval(removals);
+}
+
+// ── Inactive Link retention ──────────────────────────────────────────────────
+
+/** Records warnings and queues each administrator's count-only e-mail atomically, under the Church lock. */
+async function warnRetention(tx: Tx, churchId: string, months: number, now: Date): Promise<void> {
+    const windowEnd = new Date(now.getTime() + RETENTION_WARNING_MS);
+    const warned = await tx.$queryRaw<{ id: string }[]>`
+        UPDATE "link" SET "retentionWarnedAt" = ${now}, "updatedAt" = ${now}
+        WHERE "churchId" = ${churchId} AND NOT "active" AND "retentionWarnedAt" IS NULL
+        AND "deactivatedAt" + make_interval(months => ${months}) <= ${windowEnd}
+        RETURNING "id"`;
+    if (!warned.length) return;
+    const church = await tx.church.findFirstOrThrow({
+        where: { id: churchId, ...notDeleted },
+        select: { name: true, slug: true, defaultLanguage: true, ...contactSelect },
+    });
+    const administrators = await tx.link.findMany({
+        where: { churchId, active: true, churchAdministrator: true },
+        select: { person: { select: { userId: true } } },
+    });
+    const users = await tx.user.findMany({
+        where: { id: { in: administrators.flatMap(({ person }) => (person.userId ? [person.userId] : [])) } },
+        select: { email: true, locale: true },
+    });
+    for (const user of users) {
+        await enqueue(
+            "email.send",
+            {
+                template: "retention-warning",
+                to: user.email,
+                locale: isLocale(user.locale) ? user.locale : (matchLocale(church.defaultLanguage) ?? env.APP_DEFAULT_LOCALE),
+                props: {
+                    church: church.name,
+                    count: warned.length,
+                    url: `${env.NEXT_PUBLIC_APP_URL}/${church.slug}/people?filter=removal-scheduled`,
+                    privacyUrl: `${env.NEXT_PUBLIC_APP_URL}/${church.slug}/privacy`,
+                    contact: contactFromColumns(church),
+                },
+            },
+            transactionJobOptions(tx),
+        );
+    }
+}
+
+/** Called by Church PATCH inside its transaction and lock: cancel distant warnings, then warn newly due Links. */
+export async function applyRetentionPeriod(tx: Tx, churchId: string, months: number | null, previousMonths: number | null): Promise<void> {
+    const now = new Date();
+    if (months === null) {
+        await tx.link.updateMany({ where: { churchId, retentionWarnedAt: { not: null } }, data: { retentionWarnedAt: null } });
+        return;
+    }
+    await tx.$executeRaw`UPDATE "link" SET "retentionWarnedAt" = NULL, "updatedAt" = ${now}
+        WHERE "churchId" = ${churchId} AND "retentionWarnedAt" IS NOT NULL
+        AND "deactivatedAt" + make_interval(months => ${months}) > ${new Date(now.getTime() + RETENTION_WARNING_MS)}`;
+    if (previousMonths === null || months < previousMonths) {
+        // A shorter period starts a fresh thirty-day warning for people already past it, as previewed.
+        await tx.$executeRaw`UPDATE "link" SET "retentionWarnedAt" = NULL, "updatedAt" = ${now}
+            WHERE "churchId" = ${churchId} AND NOT "active"
+            AND "deactivatedAt" + make_interval(months => ${months}) <= ${now}`;
+    }
+    await warnRetention(tx, churchId, months, now);
+}
+
+/** Before shortening retention, how many inactive Links are already due and their earliest safe removal date. */
+export async function previewRetention(context: ChurchContext, months: number | null): Promise<RetentionPreview> {
+    authorize(context, "church:administer");
+    if (months === null) return { count: 0, removalDate: null };
+    const now = new Date();
+    const [row] = await db.$queryRaw<{ count: number }[]>`SELECT COUNT(*)::int AS count FROM "link"
+        WHERE "churchId" = ${context.church.id} AND NOT "active"
+        AND "deactivatedAt" + make_interval(months => ${months}) <= ${now}`;
+    return { count: row?.count ?? 0, removalDate: row?.count ? new Date(now.getTime() + RETENTION_WARNING_MS) : null };
+}
+
+/** Daily domain job; inactive Churches still warn. One failed Link never prevents another Link's removal. */
+export async function runRetention(): Promise<void> {
+    const now = new Date();
+    let cursor: string | undefined;
+    for (;;) {
+        const churches = await db.church.findMany({
+            where: { ...notDeleted, ...(cursor && { id: { gt: cursor } }) },
+            select: { id: true },
+            orderBy: { id: "asc" },
+            take: 100,
+        });
+        if (!churches.length) break;
+        for (const church of churches) {
+            try {
+                await db.$transaction(async (tx) => {
+                    await lockChurch(tx, church.id);
+                    const current = await tx.church.findFirst({
+                        where: { id: church.id, ...notDeleted },
+                        select: { retentionMonths: true },
+                    });
+                    if (current?.retentionMonths != null) await warnRetention(tx, church.id, current.retentionMonths, now);
+                });
+                let linkCursor: string | undefined;
+                for (;;) {
+                    const links = await db.link.findMany({
+                        where: {
+                            churchId: church.id,
+                            active: false,
+                            retentionWarnedAt: { lte: new Date(now.getTime() - RETENTION_WARNING_MS) },
+                            ...(linkCursor && { id: { gt: linkCursor } }),
+                        },
+                        select: { id: true },
+                        orderBy: { id: "asc" },
+                        take: 100,
+                    });
+                    if (!links.length) break;
+                    for (const candidate of links) {
+                        try {
+                            const removals = await db.$transaction(async (tx) => {
+                                await lockChurch(tx, church.id);
+                                const current = await tx.church.findFirst({
+                                    where: { id: church.id, ...notDeleted },
+                                    select: { retentionMonths: true },
+                                });
+                                if (!current) return [];
+                                const link = await tx.link.findUnique({
+                                    where: { id: candidate.id },
+                                    select: { active: true, deactivatedAt: true, retentionWarnedAt: true, personId: true },
+                                });
+                                const date = link && removalDateOf(link, current.retentionMonths);
+                                return link && date && date <= now
+                                    ? removeLinks(tx, [{ personId: link.personId, churchId: church.id }], "retention", null)
+                                    : [];
+                            });
+                            await afterRemoval(removals);
+                        } catch (error) {
+                            (await getLogger()).error({ err: error, linkId: candidate.id }, "retention removal failed");
+                        }
+                    }
+                    linkCursor = links.at(-1)!.id;
+                }
+            } catch (error) {
+                (await getLogger()).error({ err: error, churchId: church.id }, "retention processing failed");
+            }
+        }
+        cursor = churches.at(-1)!.id;
+    }
 }

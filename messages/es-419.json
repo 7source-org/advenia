@@ -445,6 +445,11 @@
             "button": "Administrar consentimiento",
             "note": "Mantén este enlace en privado.",
             "guardianBody": "Como responsable de {name}, diste tu consentimiento a {church}. Guarda el enlace para administrarlo."
+        },
+        "retentionWarning": {
+            "subject": "Próximas eliminaciones de datos en {church}",
+            "body": "{count} personas inactivas en {church} entraron en el período de aviso de eliminación. Se eliminarán al menos 30 días después de este aviso. Para conservarlas, reactívalas o cambia el plazo de retención.",
+            "button": "Revisar eliminaciones programadas"
         }
     },
     "ForgotPassword": {
@@ -734,7 +739,8 @@
             "inactive": "Inactivos",
             "invitation": "Invitación de login",
             "no-ministry": "Sin ministerio",
-            "consent-pending": "Consentimiento pendiente"
+            "consent-pending": "Consentimiento pendiente",
+            "removal-scheduled": "Eliminación programada"
         },
         "noResults": "Nadie en este filtro.",
         "noResultsSearch": "Nadie con este nombre.",
@@ -881,7 +887,9 @@
         "guardianName": "Nombre del responsable",
         "guardianPhone": "Teléfono del responsable",
         "guardianEmail": "Correo del responsable",
-        "guardianHint": "El contacto de la persona es opcional. El responsable necesita teléfono o correo."
+        "guardianHint": "El contacto de la persona es opcional. El responsable necesita teléfono o correo.",
+        "removalOn": "Eliminación el {date}",
+        "willBeRemoved": "Se eliminará el {date}"
     },
     "ChurchBanner": {
         "label": "Vista de solo lectura",
@@ -1068,7 +1076,16 @@
         "contactStepChange": "Cambiar contacto",
         "noticeStepTitle": "Revisa y publica el aviso de privacidad",
         "noticeStepWhy": "El aviso les cuenta a las personas qué guarda la iglesia sobre ellas y por qué. Advenia ya tiene un texto listo para que lo revises.",
-        "noticeStepAction": "Revisar el aviso"
+        "noticeStepAction": "Revisar el aviso",
+        "retentionTitle": "Plazo de retención",
+        "retentionMonths": "{months} meses",
+        "retentionNever": "Nunca",
+        "retentionNeverReminder": "Conservar personas inactivas para siempre requiere una finalidad continua. Revisa esta elección regularmente.",
+        "retentionPreview": "Prever eliminación",
+        "retentionSave": "Guardar plazo de retención",
+        "retentionPreviewCount": "Se eliminarán {count} personas el {date}.",
+        "retentionPreviewEmpty": "Ninguna persona inactiva ha superado este plazo.",
+        "retentionSaved": "Plazo de retención guardado"
     },
     "PrivacyNotice": {
         "metaTitle": "Aviso de privacidad",

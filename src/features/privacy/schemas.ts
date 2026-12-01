@@ -318,3 +318,16 @@ export const myChurchDetailsSchema = z
     })
     .meta({ id: "MyChurchDetails" });
 export type MyChurchDetails = z.infer<typeof myChurchDetailsSchema>;
+
+/** Allowed inactive-Link retention periods, in months; null means never. */
+export const retentionMonthsSchema = z.union([z.literal(6), z.literal(12), z.literal(24), z.literal(36), z.literal(60), z.null()]);
+export const retentionPreviewQuery = z.object({
+    months: z.preprocess(
+        (value) => (value === "never" || value === "null" ? null : typeof value === "string" && value.trim() ? Number(value) : value),
+        retentionMonthsSchema,
+    ),
+});
+export const retentionPreviewSchema = z
+    .object({ count: z.number().int().nonnegative(), removalDate: z.date().nullable() })
+    .meta({ id: "RetentionPreview" });
+export type RetentionPreview = z.infer<typeof retentionPreviewSchema>;

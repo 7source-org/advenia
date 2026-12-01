@@ -16,6 +16,7 @@ type PrivacyEmail = {
 };
 
 export type EmailTemplates = {
+    "retention-warning": { church: string; count: number; url: string; privacyUrl: string; contact: DataProtectionContact | null };
     "consent-request": PrivacyEmail;
     "consent-confirmation": PrivacyEmail;
     "reset-password": { name: string; url: string };
@@ -67,6 +68,24 @@ export async function buildEmail<T extends EmailTemplate>(template: T, locale: L
                         buttonLabel={t(`${key}.button`)}
                         url={url}
                         note={t(`${key}.note`)}
+                        footer={footer}
+                        privacyFooter={{ label: t("privacyNotice"), url: privacyUrl, contact }}
+                    />
+                ),
+            };
+        }
+        case "retention-warning": {
+            const { church, count, url, privacyUrl, contact } = props as EmailTemplates["retention-warning"];
+            return {
+                subject: t("retentionWarning.subject", { church }),
+                element: (
+                    <ActionEmail
+                        lang={locale}
+                        preview={t("retentionWarning.subject", { church })}
+                        heading={t("retentionWarning.subject", { church })}
+                        paragraphs={[t("retentionWarning.body", { count, church })]}
+                        buttonLabel={t("retentionWarning.button")}
+                        url={url}
                         footer={footer}
                         privacyFooter={{ label: t("privacyNotice"), url: privacyUrl, contact }}
                     />

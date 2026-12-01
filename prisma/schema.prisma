@@ -84,6 +84,8 @@ model Church {
   active          Boolean           @default(true)
   /// Automatically request consent on registration; turning it on sends nothing
   requireConsent  Boolean           @default(true)
+  /// Months to keep inactive Links; null means never
+  retentionMonths Int? @default(24)
   /// The Data protection contact (GLOSSARY.md): who answers the Church's people about their data, a person or a
   /// role. All three null until set; name and e-mail are set together, and are required to publish the Privacy
   /// notice's version 1
@@ -229,6 +231,7 @@ model Link {
   deactivatedAt       DateTime?
   /// Why: administrator | consentRefused | consentRevoked (DEACTIVATION_CAUSES); null while active
   deactivationCause   String?
+  retentionWarnedAt DateTime?
   /// Stored states: notRequested | pending | given | refused | revoked; expiry is derived
   guardianName        String?
   guardianPhone       String?
@@ -266,6 +269,7 @@ model Link {
   @@index([churchId])
   @@index([churchId, consentBatchId])
   @@index([consentBatchId])
+  @@index([churchId, active, retentionWarnedAt, id])
   @@map("link")
 }
 

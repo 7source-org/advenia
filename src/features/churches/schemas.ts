@@ -1,7 +1,7 @@
 import type { useTranslations } from "next-intl";
 import { z } from "zod";
 import { ministryCatalogKeysSchema } from "@/features/ministries/schemas";
-import { dataProtectionContactInputSchema, dataProtectionContactSchema } from "@/features/privacy/schemas";
+import { retentionMonthsSchema, dataProtectionContactInputSchema, dataProtectionContactSchema } from "@/features/privacy/schemas";
 import { locales } from "@/i18n/config";
 import { isCountry } from "@/i18n/countries";
 import { isTimeZone } from "@/i18n/time-zone";
@@ -26,6 +26,7 @@ export const churchSchema = z.object({
     /** false = deactivated: hidden from its people, data intact */
     active: z.boolean(),
     requireConsent: z.boolean(),
+    retentionMonths: retentionMonthsSchema,
     /** Who answers its people about their data (null: not set yet; required to publish the Privacy notice) */
     dataProtectionContact: dataProtectionContactSchema.nullable(),
     createdAt: z.date(),
@@ -130,6 +131,7 @@ export const updateChurchSchema = (t: ValidationT) =>
             /** false = deactivated (Instance administrator only): hidden from its people, data intact */
             active: z.boolean(),
             requireConsent: z.boolean(),
+            retentionMonths: retentionMonthsSchema,
             /** The Data protection contact, replaced whole (Church administrators); it can be changed, never cleared */
             dataProtectionContact: dataProtectionContactInputSchema(t),
         })

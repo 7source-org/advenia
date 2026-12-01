@@ -376,3 +376,54 @@ test.describe("Privacy notice (API)", () => {
         await administrator.context.close();
     });
 });
+
+test.describe("Inactive Link retention", () => {
+    test("a Church administrator previews a shorter period and saves it, including never", async ({ request, browser, baseURL }) => {
+        const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+        const page = await administrator.context.newPage();
+        await page.goto(`/${church.slug}/settings`);
+        const period = page.getByRole("combobox", { name: "Retention period" });
+        await expect(period).toContainText("24 months");
+        await period.click();
+        await page.getByRole("option", { name: "6 months", exact: true }).click();
+        await page.getByRole("button", { name: "Preview removal", exact: true }).click();
+        await expect(page.getByRole("status").filter({ hasText: "No inactive people are past this period." })).toBeVisible();
+        await page.getByRole("button", { name: "Save retention period", exact: true }).click();
+        await expect(page.getByText("Retention period saved", { exact: true })).toBeVisible();
+        await period.click();
+        await page.getByRole("option", { name: "Never", exact: true }).click();
+        await expect(
+            page.getByText("Keeping inactive people forever requires a continuing purpose. Review this choice regularly."),
+        ).toBeVisible();
+        await page.getByRole("button", { name: "Save retention period", exact: true }).click();
+        await expect
+            .poll(async () => (await (await administrator.context.request.get(`/api/v1/churches/${church.id}`)).json()).retentionMonths)
+            .toBeNull();
+        await administrator.context.close();
+    });
+
+    test("the API validates periods, protects the preview and keeps optimistic concurrency", async ({ request, browser, baseURL }) => {
+        const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+        const api = administrator.context.request;
+        const base = `/api/v1/churches/${church.id}`;
+        const before = await api.get(base);
+        expect((await before.json()).retentionMonths).toBe(24);
+        expect((await api.get(`${base}/retention-preview?months=6`)).status()).toBe(200);
+        expect((await api.get(`${base}/retention-preview?months=7`)).status()).toBe(400);
+        expect((await api.patch(base, { data: { retentionMonths: 7 } })).status()).toBe(400);
+        expect((await api.patch(base, { data: { retentionMonths: 12 }, headers: { "If-Match": before.headers().etag } })).status()).toBe(
+            200,
+        );
+        expect((await api.patch(base, { data: { retentionMonths: 6 }, headers: { "If-Match": before.headers().etag } })).status()).toBe(
+            412,
+        );
+        const anonymous = await browser.newContext(signedOut);
+        expect((await anonymous.request.get(`${base}/retention-preview?months=6`)).status()).toBe(401);
+        expect((await request.get(`${base}/retention-preview?months=6`)).status()).toBe(403);
+        const elsewhere = await newUserContext(browser, baseURL!);
+        expect((await elsewhere.context.request.get(`${base}/retention-preview?months=6`)).status()).toBe(404);
+        await elsewhere.context.close();
+        await anonymous.close();
+        await administrator.context.close();
+    });
+});
