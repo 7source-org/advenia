@@ -104,6 +104,10 @@ for (const colorScheme of ["light", "dark"] as const) {
                 else await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
                 expect(summarize((await scan(page)).violations), path).toEqual([]);
             }
+            await page.goto(`/${church.slug}/ministries/${ministry.id}`);
+            await page.getByRole("button", { name: "New Position" }).click();
+            await expect(page.getByRole("dialog", { name: "New Position" })).toBeVisible();
+            expect(summarize((await scan(page)).violations), "new Position").toEqual([]);
             await page.goto(`/${church.slug}/services`);
             await page.getByRole("button", { name: "New Service" }).click();
             await expect(page.getByRole("dialog", { name: "New Service" })).toBeVisible();

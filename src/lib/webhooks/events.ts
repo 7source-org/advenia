@@ -18,6 +18,9 @@ export const WEBHOOK_EVENTS = {
     "person.reactivated": "A Person was reactivated in the Church, with no role nor leadership (data: Person)",
     "person.removed":
         "The Person was removed from the Church, with everything the Church kept about them: erase what you hold about them (data: { personId, churchId } only; the Person is not found in the Church from then on)",
+    "position.created": "An explicit Position was created in a Ministry (data: Position)",
+    "position.updated": "A Position's name or default coverage changed (data: Position)",
+    "position.archived": "A Position was archived in a Ministry (data: Position)",
     "service.created": "A dated Service was created in the Church (data: Service)",
     "ministry.created": "A Ministry was created in the Church (data: Ministry)",
     "ministry.updated": "A Ministry's name, description, icon or colour changed (data: Ministry)",

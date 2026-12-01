@@ -18,6 +18,7 @@ import { RegisterPersonDialog } from "../../people/person-form-dialog";
 import { MinistryTile } from "../ministry-appearance";
 import { LeaderActions } from "./leader-actions";
 import { PersonPickerDialog } from "./person-picker-dialog";
+import { PositionsSection } from "./positions-section";
 import { ServingActions } from "./serving-actions";
 
 type MinistryPageProps = {
@@ -54,7 +55,8 @@ export default async function MinistryPage(props: MinistryPageProps) {
     const canManageLeaders = can(context, "ministry:manage-leaders");
     const canManagePeople = can(context, "ministry:manage-people");
     const seesDetails = can(context, "ministry:people-details");
-    const filter = seesDetails && (await props.searchParams).people === "inactive" ? "inactive" : "active";
+    const searchParams = await props.searchParams;
+    const filter = seesDetails && searchParams.people === "inactive" ? "inactive" : "active";
     const t = await getTranslations("Ministries");
     const tPeople = await getTranslations("People");
     const [leaders, people] = await Promise.all([
@@ -140,6 +142,7 @@ export default async function MinistryPage(props: MinistryPageProps) {
                     </ul>
                 )}
             </section>
+            <PositionsSection context={context} searchParams={searchParams} />
             <section aria-labelledby="ministry-people" className="flex max-w-2xl flex-col gap-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-col gap-1">

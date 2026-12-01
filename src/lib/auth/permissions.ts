@@ -84,6 +84,8 @@ type ChurchSubject = { churchRoles: readonly ChurchRole[] };
 export type MinistryRole = ChurchRole;
 
 const ministryPermissions = {
+    /** Manage explicit Positions: its Church administrators and own leaders */
+    "ministry:manage-positions": ["churchAdministrator", "ministryLeader"],
     /** Name and remove the Ministry's leaders (a leader may step down): its Church administrators and its own leaders */
     "ministry:manage-leaders": ["churchAdministrator", "ministryLeader"],
     /** Add and remove who serves in the Ministry (a person serving may leave it, never join): its Church administrators and leaders */

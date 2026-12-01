@@ -24,6 +24,8 @@
         "countryRequired": "Escolha o país",
         "timeZoneRequired": "Escolha o fuso horário",
         "languageRequired": "Escolha o idioma",
+        "positionNameRequired": "Informe o nome da função",
+        "positionCoverageInvalid": "Informe um número inteiro maior que zero",
         "serviceNameRequired": "Informe o nome do culto",
         "serviceNameTooLong": "Use até 120 caracteres",
         "serviceDateInvalid": "Informe uma data válida",
@@ -88,6 +90,9 @@
             "LAST_CHURCH_ADMINISTRATOR": "A igreja precisa de pelo menos um administrador ativo: nomeie outro antes",
             "CHURCH_NAME_MISMATCH": "O nome digitado não é o da igreja: digite-o exatamente para excluir",
             "CONFIRMATION_MISMATCH": "O que você digitou não confere: digite exatamente como aparece para confirmar",
+            "POSITION_NAME_TAKEN": "Já existe uma função ativa com esse nome neste ministério.",
+            "POSITION_ARCHIVED": "Esta função foi arquivada.",
+            "POSITION_NOT_FOUND": "Função não encontrada.",
             "INVALID_SERVICE_INTERVAL": "O culto deve terminar após o início.",
             "SERVICE_TIME_NOT_UNIQUE": "Este horário local é pulado ou se repete no fuso da igreja.",
             "MINISTRY_NAME_TAKEN": "Outro ministério desta igreja já tem este nome, escolha outro",
@@ -587,6 +592,11 @@
                 "reactivated": "uma pessoa foi reativada na Igreja",
                 "removed": "uma pessoa foi removida da Igreja, com tudo o que a Igreja guardava sobre ela: apague o que você guarda sobre ela (só personId e churchId são enviados)"
             },
+            "position": {
+                "created": "uma função explícita foi criada",
+                "updated": "o nome ou a cobertura padrão de uma função mudou",
+                "archived": "uma função foi arquivada"
+            },
             "service": {
                 "created": "um culto foi criado"
             },
@@ -912,6 +922,27 @@
         "readOnly": "Você está vendo {name} como administrador da instalação: pode ver, mas não administrar.",
         "nameMyself": "Me nomear administrador",
         "named": "Agora você é um dos administradores desta igreja"
+    },
+    "Positions": {
+        "title": "Funções",
+        "implicit": "Geral",
+        "coverage": "Cobertura padrão de {count}",
+        "new": "Nova função",
+        "edit": "Editar função",
+        "name": "Nome",
+        "defaultCoverage": "Cobertura padrão",
+        "formDescription": "Quantas pessoas essa função normalmente precisa?",
+        "create": "Criar função",
+        "save": "Salvar alterações",
+        "created": "Função criada",
+        "updated": "Função atualizada",
+        "archive": "Arquivar função",
+        "archiveTitle": "Arquivar {name}?",
+        "archiveDescription": "A função sai dos novos planejamentos e o nome fica disponível para uso.",
+        "archived": "Função arquivada",
+        "emptyPage": "Nenhuma função nesta página.",
+        "previousPage": "Página anterior",
+        "nextPage": "Próxima página"
     },
     "Services": {
         "title": "Cultos",

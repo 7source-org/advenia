@@ -320,10 +320,28 @@ model Ministry {
   updatedAt   DateTime         @updatedAt
   leaders     MinistryLeader[]
   people      MinistryPerson[]
+  positions   Position[]
 
   @@unique([churchId, nameKey], where: raw("\"deletedAt\" IS NULL"))
   @@index([churchId])
   @@map("ministry")
+}
+
+/// An explicit Ministry Position. Archived rows remain addressable and their names become available for reuse.
+model Position {
+  id              String   @id @default(uuid(7))
+  ministryId      String
+  ministry        Ministry @relation(fields: [ministryId], references: [id], onDelete: Cascade)
+  name            String
+  nameKey         String
+  defaultCoverage Int
+  archivedAt      DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([ministryId])
+  @@unique([ministryId, nameKey], where: raw("\"archivedAt\" IS NULL"))
+  @@map("position")
 }
 
 /// A dated Church gathering. Its local hours are authoritative and each instant is resolved in its saved IANA zone.

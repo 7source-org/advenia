@@ -24,6 +24,8 @@
         "countryRequired": "Elige el país",
         "timeZoneRequired": "Elige la zona horaria",
         "languageRequired": "Elige el idioma",
+        "positionNameRequired": "Ingresa el nombre de la función",
+        "positionCoverageInvalid": "Ingresa un número entero mayor que cero",
         "serviceNameRequired": "Ingresa el nombre del culto",
         "serviceNameTooLong": "Usa hasta 120 caracteres",
         "serviceDateInvalid": "Ingresa una fecha válida",
@@ -88,6 +90,9 @@
             "LAST_CHURCH_ADMINISTRATOR": "La iglesia necesita al menos un administrador activo: nombra a otro antes",
             "CHURCH_NAME_MISMATCH": "El nombre escrito no es el de la iglesia: escríbelo exactamente para eliminarla",
             "CONFIRMATION_MISMATCH": "Lo que escribiste no coincide: escríbelo exactamente como aparece para confirmar",
+            "POSITION_NAME_TAKEN": "Ya hay una función activa con este nombre en el ministerio.",
+            "POSITION_ARCHIVED": "Esta función se archivó.",
+            "POSITION_NOT_FOUND": "No se encontró la función.",
             "INVALID_SERVICE_INTERVAL": "El culto debe terminar después de que empiece.",
             "SERVICE_TIME_NOT_UNIQUE": "Esta hora local se omite o se repite en la zona horaria de la iglesia.",
             "MINISTRY_NAME_TAKEN": "Otro ministerio de esta iglesia ya tiene este nombre, elige otro",
@@ -587,6 +592,11 @@
                 "reactivated": "una persona fue reactivada en la Iglesia",
                 "removed": "una persona fue eliminada de la Iglesia, con todo lo que la Iglesia guardaba sobre ella: borra lo que tengas sobre ella (solo se envían personId y churchId)"
             },
+            "position": {
+                "created": "se creó una función explícita",
+                "updated": "cambió el nombre o la cobertura predeterminada de una función",
+                "archived": "se archivó una función"
+            },
             "service": {
                 "created": "se creó un culto"
             },
@@ -912,6 +922,27 @@
         "readOnly": "Estás viendo {name} como administrador de la instalación: puedes verla, pero no administrarla.",
         "nameMyself": "Nombrarme administrador",
         "named": "Ahora eres uno de los administradores de esta iglesia"
+    },
+    "Positions": {
+        "title": "Funciones",
+        "implicit": "General",
+        "coverage": "Cobertura predeterminada de {count}",
+        "new": "Nueva función",
+        "edit": "Editar función",
+        "name": "Nombre",
+        "defaultCoverage": "Cobertura predeterminada",
+        "formDescription": "¿Cuántas personas suele necesitar esta función?",
+        "create": "Crear función",
+        "save": "Guardar cambios",
+        "created": "Función creada",
+        "updated": "Función actualizada",
+        "archive": "Archivar función",
+        "archiveTitle": "¿Archivar {name}?",
+        "archiveDescription": "La función se quitará de los nuevos planes y su nombre se podrá volver a usar.",
+        "archived": "Función archivada",
+        "emptyPage": "No hay funciones en esta página.",
+        "previousPage": "Página anterior",
+        "nextPage": "Página siguiente"
     },
     "Services": {
         "title": "Cultos",

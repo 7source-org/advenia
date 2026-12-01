@@ -24,6 +24,8 @@
         "countryRequired": "Choose the country",
         "timeZoneRequired": "Choose the time zone",
         "languageRequired": "Choose the language",
+        "positionNameRequired": "Enter the Position’s name",
+        "positionCoverageInvalid": "Enter a positive whole number",
         "serviceNameRequired": "Enter the Service’s name",
         "serviceNameTooLong": "Use 120 characters or fewer",
         "serviceDateInvalid": "Enter a valid date",
@@ -88,6 +90,9 @@
             "LAST_CHURCH_ADMINISTRATOR": "The Church needs at least one active administrator: name another one first",
             "CHURCH_NAME_MISMATCH": "The name typed isn't the Church's: type it exactly to delete",
             "CONFIRMATION_MISMATCH": "What you typed doesn't match: type it exactly as shown to confirm",
+            "POSITION_NAME_TAKEN": "Another active Position in this Ministry already has this name.",
+            "POSITION_ARCHIVED": "This Position has been archived.",
+            "POSITION_NOT_FOUND": "Position not found.",
             "INVALID_SERVICE_INTERVAL": "The Service must end after it starts.",
             "SERVICE_TIME_NOT_UNIQUE": "This local time is skipped or repeated in the Church’s time zone.",
             "MINISTRY_NAME_TAKEN": "Another Ministry of this Church already has this name, choose another",
@@ -587,6 +592,11 @@
                 "reactivated": "a person was reactivated in the Church",
                 "removed": "a person was removed from the Church, with everything the Church kept about them: erase what you hold about them (only personId and churchId are sent)"
             },
+            "position": {
+                "created": "an explicit Position was created",
+                "updated": "a Position’s name or default coverage changed",
+                "archived": "a Position was archived"
+            },
             "service": {
                 "created": "a Service was created"
             },
@@ -912,6 +922,27 @@
         "readOnly": "You're viewing {name} as the Instance administrator: you can see it, but not run it.",
         "nameMyself": "Name myself administrator",
         "named": "You're now one of this Church's administrators"
+    },
+    "Positions": {
+        "title": "Positions",
+        "implicit": "General",
+        "coverage": "Default coverage: {count}",
+        "new": "New Position",
+        "edit": "Edit Position",
+        "name": "Name",
+        "defaultCoverage": "Default coverage",
+        "formDescription": "How many people are usually needed for this Position?",
+        "create": "Create Position",
+        "save": "Save changes",
+        "created": "Position created",
+        "updated": "Position updated",
+        "archive": "Archive Position",
+        "archiveTitle": "Archive {name}?",
+        "archiveDescription": "This Position will be removed from new plans and its name can be used again.",
+        "archived": "Position archived",
+        "emptyPage": "No Positions on this page.",
+        "previousPage": "Previous page",
+        "nextPage": "Next page"
     },
     "Services": {
         "title": "Services",
