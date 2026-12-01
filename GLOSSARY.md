@@ -41,13 +41,21 @@ its people by name and the contacts of their Ministries' people, and register ne
 _Avoid_: Ministry Admin, coordinator, director
 
 **Position**:
-A function within a Ministry that people fill in a Service, such as projection or keyboard; a Ministry with no declared
-Positions has a single implicit one (_função_).
+A function within a **Ministry** that people fill in a **Service**, such as projection or keyboard. A **Ministry**
+starts with one implicit Position and uses it whenever it has no active explicit Positions (_função_).
 _Avoid_: Role, slot
 
+**Coverage target**:
+The number of people planned for a **Position** in a **Schedule** (_meta de cobertura_).
+
+**Service series**:
+A **Church**'s weekly pattern for a **Service**, with a name, weekday, hours and the **Ministries** expected to serve
+(_série de cultos_).
+_Avoid_: Recurring Service, event template
+
 **Service**:
-A gathering of a Church on a date, with a start and end time, that Ministries serve in; regular ones repeat weekly,
-special ones happen once (_culto_).
+A gathering of a **Church** on a specific date, with a start and end time, for which **Ministries** may be scheduled.
+It can belong to a **Service series** or be arranged as a one-off (_culto_).
 _Avoid_: Event, meeting
 
 **Schedule**:
