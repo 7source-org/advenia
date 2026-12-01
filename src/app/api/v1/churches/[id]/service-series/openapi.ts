@@ -1,6 +1,8 @@
 import { z } from "zod";
 import {
     createServiceSeriesSchema,
+    pauseServiceSeriesSchema,
+    resumeServiceSeriesSchema,
     serviceChurchParams,
     serviceSeriesApiListSchema,
     serviceSeriesParams,
@@ -15,6 +17,8 @@ const ServiceSeriesList = serviceSeriesApiListSchema.extend({ data: z.array(Serv
 const noTranslation = ((key: string) => key) as never;
 const CreateServiceSeries = createServiceSeriesSchema(noTranslation).meta({ id: "CreateServiceSeries" });
 const UpdateServiceSeries = updateServiceSeriesSchema(noTranslation).meta({ id: "UpdateServiceSeries" });
+const PauseServiceSeries = pauseServiceSeriesSchema(noTranslation).meta({ id: "PauseServiceSeries" });
+const ResumeServiceSeries = resumeServiceSeriesSchema(noTranslation).meta({ id: "ResumeServiceSeries" });
 const path = "/api/v1/churches/{id}/service-series";
 const seriesPath = `${path}/{seriesId}`;
 const params = serviceChurchParams;
@@ -92,6 +96,48 @@ registry.registerPath({
         200: { ...json("Updated weekly Service series", ServiceSeries), headers: withVersion },
         ...seriesErrors,
         409: json("The Idempotency-Key is already in use", ErrorResponseSchema),
+        412: json("The Service series changed since the ETag sent in If-Match", ErrorResponseSchema),
+    },
+});
+
+registry.registerPath({
+    method: "post",
+    path: `${seriesPath}/pause`,
+    tags: ["Services"],
+    summary: "Pause a weekly Service series from a chosen date",
+    description:
+        "Stops generating Services in the paused interval and hides already-generated future occurrences that only follow the series. Individually edited, cancelled and started Services remain visible. Optionally supply resumeDate to schedule a bounded break.",
+    security: authenticated,
+    request: {
+        params: serviceSeriesParams,
+        headers: versionHeader,
+        body: { content: { "application/json": { schema: PauseServiceSeries } } },
+    },
+    responses: {
+        200: { ...json("Paused weekly Service series", ServiceSeries), headers: withVersion },
+        ...seriesErrors,
+        409: json("The series is already paused during those dates, or the Idempotency-Key is already in use", ErrorResponseSchema),
+        412: json("The Service series changed since the ETag sent in If-Match", ErrorResponseSchema),
+    },
+});
+
+registry.registerPath({
+    method: "post",
+    path: `${seriesPath}/resume`,
+    tags: ["Services"],
+    summary: "Resume a paused weekly Service series from a chosen date",
+    description:
+        "Permits generation from the chosen restart date and restores hidden future occurrences from that date onward with their original identities while keeping deleted occurrences suppressed.",
+    security: authenticated,
+    request: {
+        params: serviceSeriesParams,
+        headers: versionHeader,
+        body: { content: { "application/json": { schema: ResumeServiceSeries } } },
+    },
+    responses: {
+        200: { ...json("Resumed weekly Service series", ServiceSeries), headers: withVersion },
+        ...seriesErrors,
+        409: json("The series is not paused, overlaps another pause, or the Idempotency-Key is already in use", ErrorResponseSchema),
         412: json("The Service series changed since the ETag sent in If-Match", ErrorResponseSchema),
     },
 });

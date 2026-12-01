@@ -16,7 +16,9 @@ import {
     getService,
     getServiceSeries,
     listServices,
+    pauseServiceSeries,
     resolveServiceTime,
+    resumeServiceSeries,
     changeServiceStatus,
     updateService,
     updateServiceSeries,
@@ -684,5 +686,155 @@ describe("Effective-dated changes to a Service series", () => {
 
         const audits = (await listChurchAuditLogs(context, listAuditLogsQuery.parse({}))).data;
         expect(audits).toEqual(expect.arrayContaining([expect.objectContaining({ action: "service-series.update", entityId: series.id })]));
+    });
+});
+
+describe("Pausing and resuming a Service series", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("hides series-owned occurrences during a pause, keeps exceptions and history visible, and preserves identity on resume", async () => {
+        vi.setSystemTime(new Date("2027-03-20T12:00Z"));
+        const { context } = await administeredChurch();
+        const series = await createServiceSeries(context, {
+            name: "Sabbath worship",
+            weekday: 6,
+            effectiveStartDate: "2027-04-01",
+            startTime: "10:00",
+            endTime: "11:00",
+            endsNextDay: false,
+        });
+        const april = (await listServices(context, month("2027-04"))).data;
+        const may = (await listServices(context, month("2027-05"))).data;
+        expect(april.map(({ localDate }) => localDate)).toEqual(["2027-04-03", "2027-04-10", "2027-04-17", "2027-04-24"]);
+        expect(may.map(({ localDate }) => localDate)).toEqual(["2027-05-01", "2027-05-08", "2027-05-15", "2027-05-22", "2027-05-29"]);
+
+        // Make April 3 started, April 10 individually edited, April 17 cancelled, and April 24 deleted.
+        vi.setSystemTime(new Date("2027-04-04T12:00Z"));
+        await updateService(context, april[1].id, { name: "Guest speaker" });
+        await changeServiceStatus(context, april[2].id, "cancel");
+        await deleteService(context, april[3].id);
+
+        const paused = await pauseServiceSeries(context, series.id, { pauseDate: "2027-04-05" }, series.updatedAt);
+        expect(paused).toMatchObject({ pausedFrom: "2027-04-05", resumesOn: null });
+
+        expect((await listServices(context, month("2027-04"))).data).toEqual([
+            expect.objectContaining({ id: april[0].id, localDate: "2027-04-03", hasStarted: true }),
+            expect.objectContaining({ id: april[1].id, localDate: "2027-04-10", name: "Guest speaker" }),
+            expect.objectContaining({ id: april[2].id, localDate: "2027-04-17", status: "cancelled" }),
+        ]);
+        expect((await listServices(context, month("2027-05"))).data).toEqual([]);
+        await expect(getService(context, may[0].id)).rejects.toMatchObject({ status: 404, code: "SERVICE_NOT_FOUND" });
+        expect((await listServices(context, month("2027-06"))).data).toEqual([]);
+
+        // Passing May 1 while paused keeps May 1 hidden instead of surfacing it as history.
+        vi.setSystemTime(new Date("2027-05-02T12:00Z"));
+        expect((await listServices(context, month("2027-05"))).data).toEqual([]);
+
+        const resumed = await resumeServiceSeries(context, series.id, { resumeDate: "2027-05-15" }, paused.updatedAt);
+        expect(resumed).toMatchObject({ pausedFrom: "2027-04-05", resumesOn: "2027-05-15" });
+        expect((await listServices(context, month("2027-04"))).data.map(({ id }) => id)).toEqual([april[0].id, april[1].id, april[2].id]);
+        expect((await listServices(context, month("2027-05"))).data.map(({ id, localDate }) => ({ id, localDate }))).toEqual([
+            { id: may[2].id, localDate: "2027-05-15" },
+            { id: may[3].id, localDate: "2027-05-22" },
+            { id: may[4].id, localDate: "2027-05-29" },
+        ]);
+        expect((await listServices(context, month("2027-06"))).data.map(({ localDate }) => localDate)).toEqual([
+            "2027-06-05",
+            "2027-06-12",
+            "2027-06-19",
+            "2027-06-26",
+        ]);
+    });
+
+    it("supports bounded breaks across month boundaries, series edits while paused, cancelling a pause and later breaks", async () => {
+        vi.setSystemTime(new Date("2027-04-01T12:00Z"));
+        const { context } = await administeredChurch();
+        const series = await createServiceSeries(context, {
+            name: "Weekly worship",
+            weekday: 6,
+            effectiveStartDate: "2027-04-01",
+            startTime: "10:00",
+            endTime: "11:00",
+            endsNextDay: false,
+        });
+        const mayBefore = (await listServices(context, month("2027-05"))).data;
+
+        const paused = await pauseServiceSeries(context, series.id, { pauseDate: "2027-05-01", resumeDate: "2027-06-01" });
+        expect(paused).toMatchObject({ pausedFrom: "2027-05-01", resumesOn: "2027-06-01" });
+        expect((await listServices(context, month("2027-04"))).data).toHaveLength(4);
+        expect((await listServices(context, month("2027-05"))).data).toEqual([]);
+        expect((await listServices(context, month("2027-06"))).data).toHaveLength(4);
+
+        // Edit the series while paused, then move the restart date earlier: restored rows carry the new pattern and same IDs.
+        const edited = await updateServiceSeries(context, series.id, { effectiveDate: "2027-05-01", name: "Winter worship" });
+        const earlier = await resumeServiceSeries(context, series.id, { resumeDate: "2027-05-15" }, edited.updatedAt);
+        expect(earlier).toMatchObject({ pausedFrom: "2027-05-01", resumesOn: "2027-05-15" });
+        expect((await listServices(context, month("2027-05"))).data.map(({ id, name, localDate }) => ({ id, name, localDate }))).toEqual([
+            { id: mayBefore[2].id, name: "Winter worship", localDate: "2027-05-15" },
+            { id: mayBefore[3].id, name: "Winter worship", localDate: "2027-05-22" },
+            { id: mayBefore[4].id, name: "Winter worship", localDate: "2027-05-29" },
+        ]);
+
+        // Resuming on the exact pause date clears a scheduled pause.
+        const cleared = await resumeServiceSeries(context, series.id, { resumeDate: "2027-05-01" }, earlier.updatedAt);
+        expect(cleared).toMatchObject({ pausedFrom: null, resumesOn: null });
+        expect((await listServices(context, month("2027-05"))).data.map(({ id }) => id)).toEqual(mayBefore.map(({ id }) => id));
+
+        // After a completed break, the series is active again and can be paused for a later season.
+        await pauseServiceSeries(context, series.id, { pauseDate: "2027-05-01", resumeDate: "2027-06-01" });
+        vi.setSystemTime(new Date("2027-06-02T12:00Z"));
+        expect(await getServiceSeries(context, series.id)).toMatchObject({ pausedFrom: null, resumesOn: null });
+        const julyBreak = await pauseServiceSeries(context, series.id, { pauseDate: "2027-07-01" });
+        expect(julyBreak).toMatchObject({ pausedFrom: "2027-07-01", resumesOn: null });
+    });
+
+    it("enforces permissions, Church isolation, date validation, conflict states, ETags and auditing", async () => {
+        vi.setSystemTime(new Date("2027-04-10T12:00Z"));
+        const { church, context } = await administeredChurch();
+        const other = await administeredChurch();
+        const series = await createServiceSeries(context, {
+            name: "Weekly worship",
+            weekday: 6,
+            effectiveStartDate: "2027-04-15",
+            startTime: "10:00",
+            endTime: "11:00",
+            endsNextDay: false,
+        });
+        const instance = await instanceAdministrator();
+        const reader = await resolveChurchContext(instance.actor, { id: church.id });
+
+        await expect(pauseServiceSeries(reader, series.id, { pauseDate: "2027-04-15" })).rejects.toMatchObject({ status: 403 });
+        await expect(pauseServiceSeries(other.context, series.id, { pauseDate: "2027-04-15" })).rejects.toMatchObject({ status: 404 });
+        await expect(pauseServiceSeries(context, series.id, { pauseDate: "2027-04-14" })).rejects.toMatchObject({
+            status: 400,
+            code: "INVALID_SERIES_PAUSE_DATE",
+        });
+        await expect(pauseServiceSeries(context, series.id, { pauseDate: "2027-04-20", resumeDate: "2027-04-20" })).rejects.toMatchObject({
+            status: 400,
+            code: "INVALID_SERIES_RESUME_DATE",
+        });
+        await expect(resumeServiceSeries(context, series.id, { resumeDate: "2027-04-20" })).rejects.toMatchObject({
+            status: 409,
+            code: "SERVICE_SERIES_NOT_PAUSED",
+        });
+
+        const paused = await pauseServiceSeries(context, series.id, { pauseDate: "2027-04-20" }, series.updatedAt);
+        await expect(pauseServiceSeries(context, series.id, { pauseDate: "2027-05-01" })).rejects.toMatchObject({
+            status: 409,
+            code: "SERVICE_SERIES_ALREADY_PAUSED",
+        });
+        await expect(resumeServiceSeries(context, series.id, { resumeDate: "2027-04-19" })).rejects.toMatchObject({
+            status: 400,
+            code: "INVALID_SERIES_RESUME_DATE",
+        });
+        await expect(resumeServiceSeries(context, series.id, { resumeDate: "2027-05-01" }, series.updatedAt)).rejects.toMatchObject({
+            status: 412,
+        });
+        await resumeServiceSeries(context, series.id, { resumeDate: "2027-05-01" }, paused.updatedAt);
+
+        const audits = (await listChurchAuditLogs(context, listAuditLogsQuery.parse({}))).data;
+        expect(audits.filter(({ entityId }) => entityId === series.id).map(({ action }) => action)).toEqual(
+            expect.arrayContaining(["service-series.pause", "service-series.resume"]),
+        );
     });
 });

@@ -7,12 +7,16 @@ import { resolveChurchContext } from "@/features/churches/service";
 import {
     type CreateServiceInput,
     type CreateServiceSeriesInput,
+    type PauseServiceSeriesInput,
     type ResolveServiceTimeInput,
+    type ResumeServiceSeriesInput,
     type UpdateServiceInput,
     type UpdateServiceSeriesInput,
     createServiceSchema,
     createServiceSeriesSchema,
+    pauseServiceSeriesSchema,
     resolveServiceTimeSchema,
+    resumeServiceSeriesSchema,
     updateServiceSchema,
     updateServiceSeriesSchema,
 } from "@/features/services/schemas";
@@ -20,7 +24,9 @@ import {
     createService,
     createServiceSeries,
     deleteService,
+    pauseServiceSeries,
     resolveServiceTime,
+    resumeServiceSeries,
     changeServiceStatus,
     updateService,
     updateServiceSeries,
@@ -83,6 +89,24 @@ export async function updateServiceSeriesAction(churchId: string, id: string, in
         const context = await resolveChurchContext(await requireActor(), { id: z.uuid().parse(churchId) });
         const changes = updateServiceSeriesSchema(await getTranslations("Validation")).parse(input);
         await updateServiceSeries(context, z.uuid().parse(id), changes, recordVersionSchema.parse(version));
+        revalidatePath(`/${context.church.slug}/services`);
+    });
+}
+
+export async function pauseServiceSeriesAction(churchId: string, id: string, input: PauseServiceSeriesInput, version: string) {
+    return runAction(async () => {
+        const context = await resolveChurchContext(await requireActor(), { id: z.uuid().parse(churchId) });
+        const dates = pauseServiceSeriesSchema(await getTranslations("Validation")).parse(input);
+        await pauseServiceSeries(context, z.uuid().parse(id), dates, recordVersionSchema.parse(version));
+        revalidatePath(`/${context.church.slug}/services`);
+    });
+}
+
+export async function resumeServiceSeriesAction(churchId: string, id: string, input: ResumeServiceSeriesInput, version: string) {
+    return runAction(async () => {
+        const context = await resolveChurchContext(await requireActor(), { id: z.uuid().parse(churchId) });
+        const dates = resumeServiceSeriesSchema(await getTranslations("Validation")).parse(input);
+        await resumeServiceSeries(context, z.uuid().parse(id), dates, recordVersionSchema.parse(version));
         revalidatePath(`/${context.church.slug}/services`);
     });
 }

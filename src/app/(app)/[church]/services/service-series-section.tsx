@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
+import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import type { ServiceSeriesList } from "@/features/services/schemas";
 import { formatServiceHours } from "./format-service-hours";
 import { EditServiceSeriesDialog, ServiceSeriesDialog } from "./service-series-dialog";
+import { PauseServiceSeriesDialog, ResumeServiceSeriesDialog } from "./service-series-pause-dialog";
 
 export async function ServiceSeriesSection({
     churchId,
@@ -43,53 +45,107 @@ export async function ServiceSeriesSection({
             </div>
             {series.data.length ? (
                 <ul className="divide-y rounded-lg border">
-                    {series.data.map((pattern) => (
-                        <li key={pattern.id} className="flex flex-wrap items-start justify-between gap-3 p-4">
-                            <div className="min-w-0 space-y-1">
-                                <h3 className="break-words font-semibold">{pattern.name}</h3>
-                                <p className="text-sm text-muted-foreground">
-                                    {weekdays[pattern.weekday - 1].label} · {formatServiceHours(format, t, pattern)} ·{" "}
-                                    {t("seriesStarts", {
-                                        date: format.dateTime(new Date(`${pattern.effectiveStartDate}T00:00:00Z`), {
-                                            dateStyle: "long",
-                                            timeZone: "UTC",
-                                        }),
-                                    })}
-                                    {pattern.patternEffectiveDate !== pattern.effectiveStartDate && (
-                                        <>
-                                            {" · "}
-                                            {t("seriesEffective", {
-                                                date: format.dateTime(new Date(`${pattern.patternEffectiveDate}T00:00:00Z`), {
-                                                    dateStyle: "long",
-                                                    timeZone: "UTC",
-                                                }),
-                                            })}
-                                        </>
-                                    )}
-                                </p>
-                            </div>
-                            {canManage && (
-                                <div className="flex flex-wrap gap-2">
-                                    <EditServiceSeriesDialog
-                                        churchId={churchId}
-                                        timeZone={timeZone}
-                                        today={series.today}
-                                        weekdays={weekdays}
-                                        series={{
-                                            id: pattern.id,
-                                            name: pattern.name,
-                                            weekday: pattern.weekday,
-                                            startTime: pattern.startTime,
-                                            endTime: pattern.endTime,
-                                            endsNextDay: pattern.endsNextDay,
-                                            effectiveStartDate: pattern.effectiveStartDate,
-                                            version: pattern.updatedAt.toISOString(),
-                                        }}
-                                    />
+                    {series.data.map((pattern) => {
+                        const version = pattern.updatedAt.toISOString();
+                        return (
+                            <li key={pattern.id} className="flex flex-wrap items-start justify-between gap-3 p-4">
+                                <div className="min-w-0 space-y-1">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <h3 className="break-words font-semibold">{pattern.name}</h3>
+                                        {pattern.pausedFrom && <Badge variant="outline">{t("paused")}</Badge>}
+                                    </div>
+                                    <p className="text-sm text-muted-foreground">
+                                        {weekdays[pattern.weekday - 1].label} · {formatServiceHours(format, t, pattern)} ·{" "}
+                                        {t("seriesStarts", {
+                                            date: format.dateTime(new Date(`${pattern.effectiveStartDate}T00:00:00Z`), {
+                                                dateStyle: "long",
+                                                timeZone: "UTC",
+                                            }),
+                                        })}
+                                        {pattern.patternEffectiveDate !== pattern.effectiveStartDate && (
+                                            <>
+                                                {" · "}
+                                                {t("seriesEffective", {
+                                                    date: format.dateTime(new Date(`${pattern.patternEffectiveDate}T00:00:00Z`), {
+                                                        dateStyle: "long",
+                                                        timeZone: "UTC",
+                                                    }),
+                                                })}
+                                            </>
+                                        )}
+                                        {pattern.pausedFrom && (
+                                            <>
+                                                {" · "}
+                                                {t("seriesPausedFrom", {
+                                                    date: format.dateTime(new Date(`${pattern.pausedFrom}T00:00:00Z`), {
+                                                        dateStyle: "long",
+                                                        timeZone: "UTC",
+                                                    }),
+                                                })}
+                                            </>
+                                        )}
+                                        {pattern.resumesOn && (
+                                            <>
+                                                {" · "}
+                                                {t("seriesResumesOn", {
+                                                    date: format.dateTime(new Date(`${pattern.resumesOn}T00:00:00Z`), {
+                                                        dateStyle: "long",
+                                                        timeZone: "UTC",
+                                                    }),
+                                                })}
+                                            </>
+                                        )}
+                                    </p>
                                 </div>
-                            )}
-                        </li>
-                    ))}
+                                {canManage && (
+                                    <div className="flex flex-wrap gap-2">
+                                        <EditServiceSeriesDialog
+                                            churchId={churchId}
+                                            timeZone={timeZone}
+                                            today={series.today}
+                                            weekdays={weekdays}
+                                            series={{
+                                                id: pattern.id,
+                                                name: pattern.name,
+                                                weekday: pattern.weekday,
+                                                startTime: pattern.startTime,
+                                                endTime: pattern.endTime,
+                                                endsNextDay: pattern.endsNextDay,
+                                                effectiveStartDate: pattern.effectiveStartDate,
+                                                version,
+                                            }}
+                                        />
+                                        {(!pattern.pausedFrom || pattern.resumesOn) && (
+                                            <PauseServiceSeriesDialog
+                                                churchId={churchId}
+                                                today={series.today}
+                                                series={{
+                                                    id: pattern.id,
+                                                    name: pattern.name,
+                                                    effectiveStartDate: pattern.effectiveStartDate,
+                                                    resumesOn: pattern.resumesOn,
+                                                    version,
+                                                }}
+                                            />
+                                        )}
+                                        {pattern.pausedFrom && (
+                                            <ResumeServiceSeriesDialog
+                                                churchId={churchId}
+                                                today={series.today}
+                                                series={{
+                                                    id: pattern.id,
+                                                    name: pattern.name,
+                                                    pausedFrom: pattern.pausedFrom,
+                                                    resumesOn: pattern.resumesOn,
+                                                    version,
+                                                }}
+                                            />
+                                        )}
+                                    </div>
+                                )}
+                            </li>
+                        );
+                    })}
                 </ul>
             ) : (
                 <p className="text-muted-foreground">{t(pagination.total ? "emptySeriesPage" : "emptySeries")}</p>

@@ -362,6 +362,7 @@ model ServiceSeries {
   updatedAt          DateTime @updatedAt
   services           Service[]
   revisions          ServiceSeriesRevision[]
+  pauses             ServiceSeriesPause[]
 
   @@unique([churchId, id])
   @@index([churchId, effectiveStartDate])
@@ -385,6 +386,21 @@ model ServiceSeriesRevision {
 
   @@unique([seriesId, effectiveDate], where: raw("\"deletedAt\" IS NULL"))
   @@map("serviceSeriesRevision")
+}
+
+/// A paused interval on a weekly Service series: [startDate, endDate) (open-ended while endDate is null).
+model ServiceSeriesPause {
+  id        String        @id @default(uuid(7))
+  seriesId  String
+  series    ServiceSeries @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  startDate String
+  endDate   String?
+  deletedAt DateTime?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@index([seriesId, startDate], where: raw("\"deletedAt\" IS NULL"))
+  @@map("serviceSeriesPause")
 }
 
 enum ServiceExceptionField {
@@ -417,6 +433,8 @@ model Service {
   startOffsets String[] @default([])
   endOffsets   String[] @default([])
   cancelledAt DateTime?
+  /// Set while hidden by a pause on its Service series; cleared when resumed before it starts.
+  pausedAt    DateTime?
   deletedAt   DateTime?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt

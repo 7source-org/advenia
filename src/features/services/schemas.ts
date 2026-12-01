@@ -64,6 +64,28 @@ export const updateServiceSeriesSchema = (t: Validation) =>
 
 export type UpdateServiceSeriesInput = z.infer<ReturnType<typeof updateServiceSeriesSchema>>;
 
+export const pauseServiceSeriesSchema = (t: Validation) =>
+    z.object({
+        pauseDate: serviceDateInputSchema(t),
+        resumeDate: serviceDateInputSchema(t).optional(),
+    });
+
+export const pauseServiceSeriesFormSchema = (t: Validation) =>
+    z.object({
+        pauseDate: serviceDateInputSchema(t),
+        resumeDate: z.union([z.literal(""), serviceDateInputSchema(t)]),
+    });
+
+export type PauseServiceSeriesInput = z.infer<ReturnType<typeof pauseServiceSeriesSchema>>;
+export type PauseServiceSeriesFormInput = z.infer<ReturnType<typeof pauseServiceSeriesFormSchema>>;
+
+export const resumeServiceSeriesSchema = (t: Validation) =>
+    z.object({
+        resumeDate: serviceDateInputSchema(t),
+    });
+
+export type ResumeServiceSeriesInput = z.infer<ReturnType<typeof resumeServiceSeriesSchema>>;
+
 export const serviceSeriesSchema = z.object({
     id: z.string(),
     name: z.string(),
@@ -73,6 +95,8 @@ export const serviceSeriesSchema = z.object({
     endsNextDay: z.boolean(),
     effectiveStartDate: localDateSchema,
     patternEffectiveDate: localDateSchema,
+    pausedFrom: localDateSchema.nullable(),
+    resumesOn: localDateSchema.nullable(),
     createdAt: z.date(),
     updatedAt: z.date(),
 });

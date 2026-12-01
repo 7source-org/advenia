@@ -23,6 +23,8 @@ export const WEBHOOK_EVENTS = {
     "position.archived": "A Position was archived in a Ministry (data: Position)",
     "service-series.created": "A weekly Service series was created in the Church (data: ServiceSeries)",
     "service-series.updated": "A weekly Service series' effective-dated pattern changed (data: ServiceSeries)",
+    "service-series.paused": "A weekly Service series was paused from a chosen date (data: ServiceSeries)",
+    "service-series.resumed": "A paused weekly Service series was scheduled to resume from a chosen date (data: ServiceSeries)",
     "service.created": "A dated Service was created in the Church (data: Service)",
     "service.updated": "A dated Service's name, date or hours changed (data: Service)",
     "service.cancelled": "A dated Service was cancelled (data: Service)",

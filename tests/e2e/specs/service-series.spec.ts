@@ -246,3 +246,110 @@ test("effective-dated series edits update eligible Services while keeping except
         await Promise.all([administrator.context.close(), other.administrator.context.close(), member.context.close()]);
     }
 });
+
+test("pausing and resuming a series hides series-owned Services while keeping exceptions and identities", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const other = await churchRunByNewLogin(request, browser, baseURL!);
+    const member = await newUserContext(browser, baseURL!);
+    const api = administrator.context.request;
+    const base = `/api/v1/churches/${church.id}`;
+    const path = `/${church.slug}/services`;
+    try {
+        const created = await api.post(`${base}/service-series`, {
+            data: { ...pattern, name: "Sabbath worship", weekday: 6, startTime: "10:00", endTime: "11:00" },
+        });
+        expect(created.status()).toBe(201);
+        const series = await created.json();
+        const january = await (await api.get(`${base}/services?month=2028-01`)).json();
+        const februaryBefore = await (await api.get(`${base}/services?month=2028-02`)).json();
+        // Edit Jan 15 (exception), cancel Jan 22 (history), delete Jan 29 (suppressed).
+        expect((await api.patch(`${base}/services/${january.data[2].id}`, { data: { name: "Special evening" } })).status()).toBe(200);
+        expect((await api.post(`${base}/services/${january.data[3].id}/cancel`)).status()).toBe(200);
+        expect((await api.delete(`${base}/services/${january.data[4].id}`)).status()).toBe(204);
+
+        const page = await administrator.context.newPage();
+        await page.goto(`${path}?month=2028-01`);
+        const seriesSection = page.getByRole("region", { name: "Weekly Service series" });
+        await seriesSection.getByRole("button", { name: "Pause", exact: true }).click();
+        const pauseDialog = page.getByRole("dialog", { name: "Pause Sabbath worship" });
+        await pauseDialog.getByLabel("Pause date").fill("2028-01-08");
+        await pauseDialog.getByRole("button", { name: "Pause series" }).click();
+        await expect(page.getByText("Service series paused", { exact: true })).toBeVisible();
+        await expect(seriesSection.getByText("Paused", { exact: true })).toBeVisible();
+        await expect(seriesSection.getByText(/Paused from January 8, 2028/)).toBeVisible();
+
+        const agenda = page.getByRole("region", { name: "Services this month" });
+        // Jan 1 (< pause), Jan 15 (exception), Jan 22 (cancelled) stay visible; Jan 8 is hidden, Jan 29 stays deleted.
+        await expect(agenda.getByRole("listitem")).toHaveCount(3);
+        await expect(agenda.getByRole("heading", { name: "Special evening" })).toBeVisible();
+        expect(await (await api.get(`${base}/services?month=2028-02`)).json()).toMatchObject({ data: [] });
+        expect(await (await api.get(`${base}/services?month=2028-03`)).json()).toMatchObject({ data: [] });
+
+        await seriesSection.getByRole("button", { name: "Resume", exact: true }).click();
+        const resumeDialog = page.getByRole("dialog", { name: "Resume Sabbath worship" });
+        await resumeDialog.getByLabel("Restart date").fill("2028-02-12");
+        await resumeDialog.getByRole("button", { name: "Resume series" }).click();
+        await expect(page.getByText("Service series resumed", { exact: true })).toBeVisible();
+        await expect(seriesSection.getByText(/Resumes February 12, 2028/)).toBeVisible();
+
+        // Already-generated February 12, 19, 26 return with their original IDs; March generates fresh occurrences; Jan 29 stays deleted.
+        const februaryAfter = await (await api.get(`${base}/services?month=2028-02`)).json();
+        expect(februaryAfter.data.map(({ id, localDate }: { id: string; localDate: string }) => ({ id, localDate }))).toEqual([
+            { id: februaryBefore.data[1].id, localDate: "2028-02-12" },
+            { id: februaryBefore.data[2].id, localDate: "2028-02-19" },
+            { id: februaryBefore.data[3].id, localDate: "2028-02-26" },
+        ]);
+        const marchAfter = await (await api.get(`${base}/services?month=2028-03`)).json();
+        expect(marchAfter.data).toHaveLength(4);
+        expect((await api.get(`${base}/services/${january.data[4].id}`)).status()).toBe(404);
+
+        const fetched = await api.get(`${base}/service-series/${series.id}`);
+        const etag = fetched.headers()["etag"];
+        expect((await api.post(`${base}/service-series/${series.id}/pause`, { data: { pauseDate: "2028-02-01" } })).status()).toBe(409);
+        const aprilBreak = await api.post(`${base}/service-series/${series.id}/pause`, {
+            headers: { "If-Match": etag },
+            data: { pauseDate: "2028-04-01", resumeDate: "2028-05-01" },
+        });
+        expect(aprilBreak.status()).toBe(200);
+        expect(
+            (
+                await api.post(`${base}/service-series/${series.id}/resume`, {
+                    headers: { "If-Match": etag },
+                    data: { resumeDate: "2028-04-15" },
+                })
+            ).status(),
+        ).toBe(412);
+        expect((await api.post(`${base}/service-series/${series.id}/pause`, { data: { pauseDate: "2027-12-31" } })).status()).toBe(400);
+        expect(
+            (
+                await other.administrator.context.request.post(`${base}/service-series/${series.id}/pause`, {
+                    data: { pauseDate: "2028-06-01" },
+                })
+            ).status(),
+        ).toBe(404);
+
+        const personId = await linkToChurch(api, church, member);
+        const ministry = await (await api.post(`${base}/ministries`, { data: { name: "Music" } })).json();
+        expect((await api.post(`${base}/ministries/${ministry.id}/leaders`, { data: { personId } })).status()).toBe(201);
+        expect(
+            (
+                await member.context.request.post(`${base}/service-series/${series.id}/pause`, { data: { pauseDate: "2028-06-01" } })
+            ).status(),
+        ).toBe(403);
+        expect(
+            (
+                await member.context.request.post(`${base}/service-series/${series.id}/resume`, {
+                    data: { resumeDate: "2028-04-15" },
+                })
+            ).status(),
+        ).toBe(403);
+    } finally {
+        await request.delete(base, { data: { name: church.name } });
+        await request.delete(`/api/v1/churches/${other.church.id}`, { data: { name: other.church.name } });
+        await Promise.all([administrator.context.close(), other.administrator.context.close(), member.context.close()]);
+    }
+});
