@@ -136,6 +136,36 @@ export const updateMinistrySchema = (t: ValidationT) => {
 export type UpdateMinistryInput = z.infer<ReturnType<typeof updateMinistrySchema>>;
 export type UpdateMinistryFormValues = z.input<ReturnType<typeof updateMinistrySchema>>;
 
+export const ministryBlockingServiceSchema = z.object({
+    id: z.string(),
+    name: z.string(),
+    localDate: z.string(),
+    startTime: z.string(),
+    endTime: z.string(),
+    endsNextDay: z.boolean(),
+    timeZone: z.string(),
+});
+
+export const ministryBlockingSeriesSchema = z.object({
+    id: z.string(),
+    name: z.string(),
+    weekday: z.number().int().min(1).max(7),
+    startTime: z.string(),
+    endTime: z.string(),
+    endsNextDay: z.boolean(),
+});
+
+export const ministryDeletionBlockedDetailsSchema = z.object({
+    services: z.array(ministryBlockingServiceSchema),
+    series: z.array(ministryBlockingSeriesSchema),
+    totalServices: z.number().int().nonnegative(),
+    totalSeries: z.number().int().nonnegative(),
+});
+
+export type MinistryBlockingService = z.infer<typeof ministryBlockingServiceSchema>;
+export type MinistryBlockingSeries = z.infer<typeof ministryBlockingSeriesSchema>;
+export type MinistryDeletionBlockedDetails = z.infer<typeof ministryDeletionBlockedDetailsSchema>;
+
 // ── Catalogue of default Ministries ──────────────────────────────────────────
 
 /** The keys of the eight default Ministries, in the order they are offered. */

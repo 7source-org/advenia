@@ -101,6 +101,7 @@ export default async function MinistriesPage({ params, searchParams }: Ministrie
                                             canManage && (
                                                 <MinistryCardActions
                                                     churchId={church.id}
+                                                    churchSlug={church.slug}
                                                     ministry={{ ...ministry, updatedAt: ministry.updatedAt.toISOString() }}
                                                 />
                                             )

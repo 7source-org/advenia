@@ -159,7 +159,8 @@
             "CONSENT_NOT_GIVEN": "Não há consentimento dado nesta igreja.",
             "CHANGE_SUMMARY_REQUIRED": "Descreva o que mudou em até 300 caracteres antes de publicar.",
             "SERVICE_PLAN_MINISTRY_INVALID": "Escolha apenas ministérios ativos desta igreja.",
-            "SERVICE_PLAN_POSITION_INVALID": "Escolha apenas funções disponíveis deste ministério."
+            "SERVICE_PLAN_POSITION_INVALID": "Escolha apenas funções disponíveis deste ministério.",
+            "MINISTRY_IN_USE": "Remova este ministério dos cultos futuros e das séries semanais ativas antes de excluí-lo."
         }
     },
     "SignIn": {
@@ -1227,7 +1228,14 @@
         "leaveTitle": "Sair de {ministry}?",
         "leaveDescription": "Você continua na igreja. Para voltar a servir aqui, um líder ou um administrador da igreja precisa adicionar você.",
         "leaveConfirm": "Sair do ministério",
-        "left": "Você não serve mais em {ministry}"
+        "left": "Você não serve mais em {ministry}",
+        "deleteBlockedTitle": "Não é possível excluir {name}",
+        "deleteBlockedDescription": "Remova este ministério destes cultos futuros e séries semanais antes de excluí-lo.",
+        "deleteBlockedServices": "Cultos futuros ({count})",
+        "deleteBlockedSeries": "Séries semanais ({count})",
+        "deleteBlockedOpenServices": "Abrir cultos",
+        "deleteBlockedClose": "Fechar",
+        "deleteBlockedMore": "+ {count} outros"
     },
     "MinistryCatalog": {
         "sound": "Sonoplastia",

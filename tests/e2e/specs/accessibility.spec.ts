@@ -154,6 +154,7 @@ for (const colorScheme of ["light", "dark"] as const) {
                     startTime: "10:00",
                     endTime: "11:00",
                     endsNextDay: false,
+                    ministries: [{ ministryId: ministry.id, positions: [{ positionId: `implicit:${ministry.id}` }] }],
                 },
             });
             expect(createdSeries.status()).toBe(201);
@@ -180,6 +181,13 @@ for (const colorScheme of ["light", "dark"] as const) {
             await seriesRegion.getByRole("button", { name: "Resume", exact: true }).click();
             await expect(page.getByRole("dialog", { name: "Resume Weekly worship" })).toBeVisible();
             expect(summarize((await scan(page)).violations), "resume Service series").toEqual([]);
+            await page.keyboard.press("Escape");
+            await page.goto(`/${church.slug}/ministries`);
+            await page.getByRole("button", { name: "Actions for Music" }).click();
+            await page.getByRole("menuitem", { name: "Delete" }).click();
+            await page.getByRole("alertdialog").getByRole("button", { name: "Delete Ministry" }).click();
+            await expect(page.getByRole("dialog", { name: "Cannot delete Music" })).toBeVisible();
+            expect(summarize((await scan(page)).violations), "blocked Ministry deletion").toEqual([]);
             await page.keyboard.press("Escape");
             // Published: the notice with its versions, and the public page anyone reads
             await context.request.patch(`/api/v1/churches/${church.id}`, {

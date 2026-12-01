@@ -12,6 +12,7 @@ import { db, notDeleted } from "@/lib/db";
 import { emitEvent } from "@/lib/webhooks";
 import type { EffectiveIdentity } from "@/features/persons/schemas";
 import { effectiveIdentities, effectiveIdentity, pageOfPersons, pageOfPersonsWithLogin, photoUrl } from "@/features/persons/service";
+import { clearDeletedMinistryFromInactivePlans, findMinistryBlockingReferences } from "@/features/services/plan";
 import {
     type AddFromMinistryCatalogInput,
     type AddMinistryPersonInput,
@@ -236,28 +237,47 @@ export async function updateMinistry(
 }
 
 /**
- * Deletes a Ministry and ends its leaderships and serving marks. Logical (ADR 0004): it is not found for anyone afterwards and its name is
- * free again, while its rows stay for history and audit.
+ * Deletes a Ministry and ends its leaderships and serving marks. Blocked while any future Service or a Service
+ * series that can still generate Services expects it (in the scheduling slice, a published Schedule must go
+ * through its removal flow before unlinking the Ministry). Logical (ADR 0004): it is not found for anyone
+ * afterwards and its name is free again, while past Services and audit entries keep its name for history.
  */
 export async function deleteMinistry(context: ChurchContext, id: string): Promise<void> {
     authorize(context, "church:manage-ministries");
     const { actor, church } = context;
     const ministry = await getMinistry(context, id);
     await db.$transaction(async (tx) => {
+        // Exclusive lock serializes logical deletion with concurrent Service/series planning and Position changes.
+        const locked = await tx.$queryRaw<{ id: string }[]>`
+            SELECT "id" FROM "ministry"
+            WHERE "id" = ${id} AND "churchId" = ${church.id} AND "deletedAt" IS NULL
+            FOR UPDATE
+        `;
+        if (!locked.length) throw ministryNotFound();
+        const blocking = await findMinistryBlockingReferences(tx, church.id, id, church.timeZone);
+        if (blocking.totalServices > 0 || blocking.totalSeries > 0) {
+            throw ApiError.conflict(
+                "Remove this Ministry from future Services and active Service series before deleting it",
+                "MINISTRY_IN_USE",
+                blocking,
+            );
+        }
+        const now = new Date();
         const { count } = await tx.ministry.updateMany({
             where: { id, churchId: church.id, ...notDeleted },
-            data: { deletedAt: new Date() },
+            data: { deletedAt: now },
         });
         // Deleted meanwhile by someone else
         if (!count) throw ministryNotFound();
+        await clearDeletedMinistryFromInactivePlans(tx, church.id, id, now);
         // Nobody leads a Ministry that no longer exists: the entry records whose leadership ended with it
         const leaders = await tx.ministryLeader.findMany({
             where: { ministryId: id, ...activeLeadership },
             select: { link: { select: { personId: true } } },
         });
-        await tx.ministryLeader.updateMany({ where: { ministryId: id, ...activeLeadership }, data: { deletedAt: new Date() } });
+        await tx.ministryLeader.updateMany({ where: { ministryId: id, ...activeLeadership }, data: { deletedAt: now } });
         // Nor serves in it: its marks end with it, said by `ministry.deleted` alone (no per-person events)
-        await tx.ministryPerson.updateMany({ where: { ministryId: id, ...activeServing }, data: { deletedAt: new Date() } });
+        await tx.ministryPerson.updateMany({ where: { ministryId: id, ...activeServing }, data: { deletedAt: now } });
         const leaderIds = leaders.map(({ link }) => link.personId);
         await audit(
             {

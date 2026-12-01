@@ -843,3 +843,104 @@ test("minor Ministry leaders are marked in cards and leader lists only for admin
     ).not.toHaveProperty("minor");
     await Promise.all([administrator.context.close(), young.context.close(), reader.context.close()]);
 });
+
+test("deleting a Ministry is blocked with named Service and series references until those plans are cleared", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const api = administrator.context.request;
+    const base = `/api/v1/churches/${church.id}`;
+    const page = await administrator.context.newPage();
+    try {
+        const sound = await (await api.post(`${base}/ministries`, { data: { name: "Sound" } })).json();
+        const implicitSound = `implicit:${sound.id}`;
+
+        // A past Service (should not block and should keep history), a future one-off Service and an active series.
+        const past = await (
+            await api.post(`${base}/services`, {
+                data: {
+                    name: "Past assembly",
+                    localDate: "2020-01-10",
+                    startTime: "09:00",
+                    endTime: "11:00",
+                    endsNextDay: false,
+                    ministries: [{ ministryId: sound.id, positions: [{ positionId: implicitSound }] }],
+                },
+            })
+        ).json();
+        const future = await (
+            await api.post(`${base}/services`, {
+                data: {
+                    name: "Youth night",
+                    localDate: "2028-03-18",
+                    startTime: "18:00",
+                    endTime: "20:00",
+                    endsNextDay: false,
+                    ministries: [{ ministryId: sound.id, positions: [{ positionId: implicitSound }] }],
+                },
+            })
+        ).json();
+        const series = await (
+            await api.post(`${base}/service-series`, {
+                data: {
+                    name: "Sabbath worship",
+                    weekday: 6,
+                    effectiveStartDate: "2028-03-01",
+                    startTime: "09:00",
+                    endTime: "11:00",
+                    endsNextDay: false,
+                    ministries: [{ ministryId: sound.id, positions: [{ positionId: implicitSound }] }],
+                },
+            })
+        ).json();
+
+        // API returns 409 MINISTRY_IN_USE naming the future Service and active series (never the past Service).
+        const blockedApi = await api.delete(`${base}/ministries/${sound.id}`);
+        expect(blockedApi.status()).toBe(409);
+        expect(await blockedApi.json()).toMatchObject({
+            error: {
+                code: "MINISTRY_IN_USE",
+                details: {
+                    services: [expect.objectContaining({ id: future.id, name: "Youth night", localDate: "2028-03-18" })],
+                    series: [expect.objectContaining({ id: series.id, name: "Sabbath worship", weekday: 6 })],
+                    totalServices: 1,
+                    totalSeries: 1,
+                },
+            },
+        });
+
+        // Browser attempt shows the blocking references dialog naming both references.
+        await page.goto(`/${church.slug}/ministries`);
+        await page.getByRole("button", { name: "Actions for Sound" }).click();
+        await page.getByRole("menuitem", { name: "Delete" }).click();
+        await page.getByRole("alertdialog").getByRole("button", { name: "Delete Ministry" }).click();
+
+        const blockedDialog = page.getByRole("dialog", { name: "Cannot delete Sound" });
+        await expect(blockedDialog).toBeVisible();
+        await expect(blockedDialog.getByRole("link", { name: "Youth night" })).toBeVisible();
+        await expect(blockedDialog.getByRole("link", { name: "Sabbath worship" })).toBeVisible();
+        await blockedDialog.getByRole("button", { name: "Close" }).click();
+        await expect(blockedDialog).toBeHidden();
+
+        // Clear the references from the future Service and the weekly series, then delete Sound.
+        expect((await api.patch(`${base}/services/${future.id}`, { data: { ministries: [] } })).status()).toBe(200);
+        expect(
+            (await api.patch(`${base}/service-series/${series.id}`, { data: { effectiveDate: "2028-03-01", ministries: [] } })).status(),
+        ).toBe(200);
+
+        await page.getByRole("button", { name: "Actions for Sound" }).click();
+        await page.getByRole("menuitem", { name: "Delete" }).click();
+        await page.getByRole("alertdialog").getByRole("button", { name: "Delete Ministry" }).click();
+        await expect(page.getByText("Ministry Sound deleted", { exact: true })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Sound", exact: true })).toHaveCount(0);
+
+        // Past Service retains Sound's name for history.
+        const history = await (await api.get(`${base}/services/${past.id}`)).json();
+        expect(history.ministries).toEqual([expect.objectContaining({ ministryId: sound.id, name: "Sound" })]);
+    } finally {
+        await request.delete(base, { data: { name: church.name } });
+        await administrator.context.close();
+    }
+});

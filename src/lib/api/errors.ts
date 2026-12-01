@@ -37,8 +37,8 @@ export class ApiError extends Error {
     static notFound(message = "Resource not found", code = "NOT_FOUND") {
         return new ApiError(404, code, message);
     }
-    static conflict(message = "Conflict with the current state of the resource", code = "CONFLICT") {
-        return new ApiError(409, code, message);
+    static conflict(message = "Conflict with the current state of the resource", code = "CONFLICT", details?: unknown) {
+        return new ApiError(409, code, message, details);
     }
     /** The resource changed since the client read it (If-Match / optimistic concurrency) */
     static preconditionFailed(message = "The resource was changed by someone else", code = "STALE_RESOURCE") {

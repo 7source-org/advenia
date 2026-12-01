@@ -159,7 +159,8 @@
             "CONSENT_NOT_GIVEN": "Consent is not given in this Church.",
             "CHANGE_SUMMARY_REQUIRED": "Describe what changed in one to 300 characters before publishing.",
             "SERVICE_PLAN_MINISTRY_INVALID": "Choose only active Ministries of this Church.",
-            "SERVICE_PLAN_POSITION_INVALID": "Choose only selectable Positions of this Ministry."
+            "SERVICE_PLAN_POSITION_INVALID": "Choose only selectable Positions of this Ministry.",
+            "MINISTRY_IN_USE": "Remove this Ministry from future Services and active Service series before deleting it."
         }
     },
     "SignIn": {
@@ -1227,7 +1228,14 @@
         "leaveTitle": "Leave {ministry}?",
         "leaveDescription": "You stay in the Church. To serve here again, a leader or a Church administrator has to add you.",
         "leaveConfirm": "Leave Ministry",
-        "left": "You no longer serve in {ministry}"
+        "left": "You no longer serve in {ministry}",
+        "deleteBlockedTitle": "Cannot delete {name}",
+        "deleteBlockedDescription": "Remove this Ministry from these future Services and weekly series before deleting it.",
+        "deleteBlockedServices": "Future Services ({count})",
+        "deleteBlockedSeries": "Weekly Service series ({count})",
+        "deleteBlockedOpenServices": "Open Services",
+        "deleteBlockedClose": "Close",
+        "deleteBlockedMore": "+ {count} more"
     },
     "MinistryCatalog": {
         "sound": "Audio/Visual",

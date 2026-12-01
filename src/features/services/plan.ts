@@ -1,8 +1,14 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { Prisma, type ServiceCoverageSource } from "@prisma/client";
-import { MINISTRY_COLORS, MINISTRY_ICONS } from "@/features/ministries/schemas";
+import {
+    MINISTRY_COLORS,
+    MINISTRY_ICONS,
+    type MinistryBlockingSeries,
+    type MinistryDeletionBlockedDetails,
+} from "@/features/ministries/schemas";
 import { ApiError } from "@/lib/api/errors";
 import { notDeleted } from "@/lib/db";
-import { serviceStart } from "./local-time";
+import { localHour, serviceStart } from "./local-time";
 import type { SelectableServiceMinistry, ServicePlanInput, ServicePlanMinistry, ServiceSeriesPlanMinistry } from "./schemas";
 
 export const BASE_REVISION_KEY = "base";
@@ -616,6 +622,236 @@ export async function updateFutureInheritedCoverage(
         await tx.servicePosition.updateMany({
             where: { id: { in: ids }, ...notDeleted },
             data: { coverage: defaultCoverage },
+        });
+    }
+}
+
+const MAX_BLOCKING_REFERENCES = 100;
+
+function firstWeekdayOnOrAfter(from: Temporal.PlainDate, weekday: number): Temporal.PlainDate {
+    const delta = (weekday - from.dayOfWeek + 7) % 7;
+    return delta === 0 ? from : from.add({ days: delta });
+}
+
+function hasFutureOccurrenceInRange(
+    rangeStart: string,
+    rangeEnd: string | null,
+    weekday: number,
+    startTime: string,
+    today: string,
+    timeZone: string,
+    nowMs: number,
+): boolean {
+    if (rangeEnd !== null && rangeStart >= rangeEnd) return false;
+    let candidate = firstWeekdayOnOrAfter(Temporal.PlainDate.from(rangeStart), weekday);
+    if (candidate.toString() === today) {
+        const start = localHour(candidate, startTime, timeZone);
+        const instant = serviceStart({
+            localDate: today,
+            startTime,
+            timeZone,
+            startsAt: start.instant,
+            startOffsets: start.offsets,
+        });
+        if (instant.getTime() <= nowMs) candidate = candidate.add({ weeks: 1 });
+    }
+    return rangeEnd === null || candidate.toString() < rangeEnd;
+}
+
+type SeriesBlockingCandidate = {
+    effectiveStartDate: string;
+    weekday: number;
+    startTime: string;
+    positions: { id: string }[];
+    revisions: {
+        effectiveDate: string;
+        weekday: number;
+        startTime: string;
+        positions: { id: string }[];
+    }[];
+    pauses: { startDate: string; endDate: string | null }[];
+};
+
+function seriesCanGenerateForMinistry(series: SeriesBlockingCandidate, today: string, timeZone: string, nowMs: number): boolean {
+    const segments: { from: string; until: string | null; weekday: number; startTime: string; hasMinistry: boolean }[] = [
+        {
+            from: series.effectiveStartDate,
+            until: series.revisions[0]?.effectiveDate ?? null,
+            weekday: series.weekday,
+            startTime: series.startTime,
+            hasMinistry: series.positions.length > 0,
+        },
+        ...series.revisions.map((rev, index) => ({
+            from: rev.effectiveDate,
+            until: series.revisions[index + 1]?.effectiveDate ?? null,
+            weekday: rev.weekday,
+            startTime: rev.startTime,
+            hasMinistry: rev.positions.length > 0,
+        })),
+    ];
+
+    for (const segment of segments) {
+        if (!segment.hasMinistry) continue;
+        if (segment.until !== null && segment.until <= today) continue;
+        let cursor = segment.from > today ? segment.from : today;
+        let pausedIndefinitely = false;
+        for (const pause of series.pauses) {
+            if (pause.endDate !== null && pause.endDate <= cursor) continue;
+            if (pause.startDate > cursor) {
+                const gapEnd = segment.until !== null && segment.until < pause.startDate ? segment.until : pause.startDate;
+                if (hasFutureOccurrenceInRange(cursor, gapEnd, segment.weekday, segment.startTime, today, timeZone, nowMs)) return true;
+            }
+            if (pause.endDate === null) {
+                pausedIndefinitely = true;
+                break;
+            }
+            cursor = pause.endDate;
+            if (segment.until !== null && cursor >= segment.until) break;
+        }
+        if (
+            !pausedIndefinitely &&
+            hasFutureOccurrenceInRange(cursor, segment.until, segment.weekday, segment.startTime, today, timeZone, nowMs)
+        ) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Finds future visible Services and weekly Service series that can still generate future Services expecting
+ * `ministryId`. Started Services and indefinitely paused series do not block deletion.
+ */
+export async function findMinistryBlockingReferences(
+    tx: Prisma.TransactionClient,
+    churchId: string,
+    ministryId: string,
+    timeZone: string,
+): Promise<MinistryDeletionBlockedDetails> {
+    const now = new Date();
+    const nowMs = now.getTime();
+    const today = Temporal.Now.plainDateISO(timeZone).toString();
+
+    const [candidateServices, candidateSeries] = await Promise.all([
+        tx.service.findMany({
+            where: {
+                churchId,
+                ...notDeleted,
+                pausedAt: null,
+                OR: [{ startsAt: { gt: now } }, { startsAt: null }],
+                positions: { some: { ministryId, ...notDeleted } },
+            },
+            select: {
+                id: true,
+                name: true,
+                localDate: true,
+                startTime: true,
+                endTime: true,
+                endsNextDay: true,
+                timeZone: true,
+                startsAt: true,
+                startOffsets: true,
+            },
+            orderBy: [{ localDate: "asc" }, { startTime: "asc" }, { id: "asc" }],
+        }),
+        tx.serviceSeries.findMany({
+            where: {
+                churchId,
+                ...notDeleted,
+                positions: { some: { ministryId, ...notDeleted } },
+            },
+            select: {
+                id: true,
+                name: true,
+                weekday: true,
+                effectiveStartDate: true,
+                startTime: true,
+                endTime: true,
+                endsNextDay: true,
+                positions: { where: { ...notDeleted, revisionId: null, ministryId }, select: { id: true } },
+                revisions: {
+                    where: notDeleted,
+                    orderBy: { effectiveDate: "asc" },
+                    select: {
+                        effectiveDate: true,
+                        name: true,
+                        weekday: true,
+                        startTime: true,
+                        endTime: true,
+                        endsNextDay: true,
+                        positions: { where: { ...notDeleted, ministryId }, select: { id: true } },
+                    },
+                },
+                pauses: {
+                    where: notDeleted,
+                    orderBy: { startDate: "asc" },
+                    select: { startDate: true, endDate: true },
+                },
+            },
+            orderBy: [{ name: "asc" }, { id: "asc" }],
+        }),
+    ]);
+
+    const futureServices = candidateServices
+        .filter((row) => serviceStart(row).getTime() > nowMs)
+        .map(({ id, name, localDate, startTime, endTime, endsNextDay, timeZone: tz }) => ({
+            id,
+            name,
+            localDate,
+            startTime,
+            endTime,
+            endsNextDay,
+            timeZone: tz,
+        }));
+
+    const blockingSeries: MinistryBlockingSeries[] = [];
+    for (const row of candidateSeries) {
+        if (!seriesCanGenerateForMinistry(row, today, timeZone, nowMs)) continue;
+        const latest = row.revisions.at(-1) ?? row;
+        blockingSeries.push({
+            id: row.id,
+            name: latest.name,
+            weekday: latest.weekday,
+            startTime: latest.startTime,
+            endTime: latest.endTime,
+            endsNextDay: latest.endsNextDay,
+        });
+    }
+
+    return {
+        services: futureServices.slice(0, MAX_BLOCKING_REFERENCES),
+        series: blockingSeries.slice(0, MAX_BLOCKING_REFERENCES),
+        totalServices: futureServices.length,
+        totalSeries: blockingSeries.length,
+    };
+}
+
+/**
+ * Removes a Ministry that is being logically deleted from inactive future plans (indefinitely paused series
+ * and hidden paused future occurrences), while leaving started Services intact for history.
+ */
+export async function clearDeletedMinistryFromInactivePlans(
+    tx: Prisma.TransactionClient,
+    churchId: string,
+    ministryId: string,
+    now: Date,
+): Promise<void> {
+    await tx.serviceSeriesPosition.updateMany({
+        where: {
+            ministryId,
+            ...notDeleted,
+            series: { churchId, ...notDeleted },
+        },
+        data: { deletedAt: now },
+    });
+    const hiddenFutureIds = await futureServicePositionIds(tx, {
+        ministryId,
+        service: { churchId, pausedAt: { not: null }, ...notDeleted },
+    });
+    if (hiddenFutureIds.length) {
+        await tx.servicePosition.updateMany({
+            where: { id: { in: hiddenFutureIds }, ...notDeleted },
+            data: { deletedAt: now },
         });
     }
 }

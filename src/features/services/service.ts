@@ -887,6 +887,18 @@ export async function resumeServiceSeries(
     const today = todayDate.toString();
     const series = await db.$transaction(async (tx) => {
         const current = await loadLockedSeries(tx, context, id, expectedUpdatedAt);
+        const ministryIds = [
+            ...new Set([...current.positions, ...current.revisions.flatMap((rev) => rev.positions)].map((pos) => pos.ministryId)),
+        ].toSorted();
+        if (ministryIds.length) {
+            // Share-lock referenced Ministries so concurrent deletion on an indefinitely paused series serializes cleanly.
+            await tx.$queryRaw<{ id: string }[]>`
+                SELECT "id" FROM "ministry"
+                WHERE "churchId" = ${church.id} AND "id" = ANY(${ministryIds}::text[]) AND "deletedAt" IS NULL
+                ORDER BY "id"
+                FOR SHARE
+            `;
+        }
         const target = activePause(current.pauses, today);
         if (!target) throw ApiError.conflict("This Service series is not paused", "SERVICE_SERIES_NOT_PAUSED");
         if (resumeDate < today || resumeDate < target.startDate) {

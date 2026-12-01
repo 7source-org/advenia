@@ -122,7 +122,8 @@ registry.registerPath({
     tags: ["Ministries"],
     summary: "Delete a Ministry of the Church",
     description: `Logical: the Ministry is not found for anyone afterwards (there is no restore) and its name is free for another
-Ministry; the Church keeps it for history and audit.`,
+Ministry; past Services and the audit log keep its name for history. Blocked with 409 MINISTRY_IN_USE while any future Service or
+weekly Service series that can still generate Services expects it; \`error.details\` lists the blocking \`services\` and \`series\`.`,
     security: authenticated,
     request: { params: ministryParams },
     responses: {
@@ -130,5 +131,8 @@ Ministry; the Church keeps it for history and audit.`,
         ...common,
         403: error("Not one of the Church's administrators (`church:manage-ministries`), or an API key without the write scope"),
         404: notFound("or MINISTRY_NOT_FOUND: no such Ministry in this Church (or it was already deleted)"),
+        409: error(
+            "MINISTRY_IN_USE: future Services or active Service series still expect this Ministry (details lists services, series, totalServices and totalSeries)",
+        ),
     },
 });

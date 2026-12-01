@@ -1404,3 +1404,158 @@ describe("Reviewing plans after Position changes", () => {
         });
     });
 });
+
+describe("Protecting Ministry deletion when Services still need it", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("blocks deletion with named future Service and active series references, allows deletion once cleared and keeps history", async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date("2027-08-01T12:00:00Z"));
+        const { context } = await administeredChurch({ timeZone: "UTC" });
+
+        const sound = await createMinistry(context, { name: "Sound", icon: "audio-lines", description: null });
+        const welcome = await createMinistry(context, { name: "Welcome", icon: "door-open", description: null });
+        const implicitSound = `implicit:${sound.id}`;
+
+        // A soon-to-be-past Service, a future one-off Service, a cancelled future Service, and a weekly series.
+        const pastService = await createService(context, {
+            name: "August opening",
+            localDate: "2027-08-02",
+            startTime: "09:00",
+            endTime: "10:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: sound.id, positions: [{ positionId: implicitSound }] }],
+        });
+        const futureService = await createService(context, {
+            name: "Youth night",
+            localDate: "2027-08-15",
+            startTime: "18:00",
+            endTime: "20:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: sound.id, positions: [{ positionId: implicitSound }] }],
+        });
+        const cancelledService = await createService(context, {
+            name: "Cancelled vigil",
+            localDate: "2027-08-18",
+            startTime: "19:00",
+            endTime: "20:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: sound.id, positions: [{ positionId: implicitSound }] }],
+        });
+        await changeServiceStatus(context, cancelledService.id, "cancel", cancelledService.updatedAt);
+
+        const series = await createServiceSeries(context, {
+            name: "Sabbath worship",
+            weekday: 6,
+            effectiveStartDate: "2027-08-01",
+            startTime: "09:00",
+            endTime: "11:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: sound.id, positions: [{ positionId: implicitSound }] }],
+        });
+
+        // Advance time so pastService has started while futureService and cancelledService remain future.
+        vi.setSystemTime(new Date("2027-08-03T12:00:00Z"));
+
+        // Deletion is blocked and names both future Services and the active series (never the started Service).
+        await expect(deleteMinistry(context, sound.id)).rejects.toMatchObject({
+            status: 409,
+            code: "MINISTRY_IN_USE",
+            details: {
+                services: [
+                    expect.objectContaining({ id: futureService.id, name: "Youth night", localDate: "2027-08-15" }),
+                    expect.objectContaining({ id: cancelledService.id, name: "Cancelled vigil", localDate: "2027-08-18" }),
+                ],
+                series: [expect.objectContaining({ id: series.id, name: "Sabbath worship", weekday: 6 })],
+                totalServices: 2,
+                totalSeries: 1,
+            },
+        });
+
+        // Clear all future references: remove Sound from futureService, delete cancelledService, and remove Sound from the series.
+        await updateService(context, futureService.id, { ministries: [] }, futureService.updatedAt);
+        const latestCancelled = await getService(context, cancelledService.id);
+        await deleteService(context, latestCancelled.id, latestCancelled.updatedAt);
+        await updateServiceSeries(
+            context,
+            series.id,
+            {
+                effectiveDate: "2027-08-03",
+                ministries: [{ ministryId: welcome.id, positions: [{ positionId: `implicit:${welcome.id}` }] }],
+            },
+            series.updatedAt,
+        );
+
+        // Now deletion succeeds, is audited, and pastService still shows Sound for history.
+        await deleteMinistry(context, sound.id);
+        const history = await getService(context, pastService.id);
+        expect(history.ministries).toEqual([
+            expect.objectContaining({
+                ministryId: sound.id,
+                name: "Sound",
+                positions: [expect.objectContaining({ positionId: implicitSound, implicit: true })],
+            }),
+        ]);
+        const audits = (await listChurchAuditLogs(context, listAuditLogsQuery.parse({}))).data;
+        expect(audits).toEqual(expect.arrayContaining([expect.objectContaining({ action: "ministry.delete", entityId: sound.id })]));
+    });
+
+    it("does not block on an indefinitely paused series and prevents concurrent planning from referencing a deleted Ministry", async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date("2027-09-01T12:00:00Z"));
+        const { context } = await administeredChurch({ timeZone: "UTC" });
+
+        const music = await createMinistry(context, { name: "Music", icon: "music", description: null });
+        const implicitMusic = `implicit:${music.id}`;
+
+        const pausedSeries = await createServiceSeries(context, {
+            name: "Wednesday worship",
+            weekday: 3,
+            effectiveStartDate: "2027-09-01",
+            startTime: "19:30",
+            endTime: "21:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: music.id, positions: [{ positionId: implicitMusic }] }],
+        });
+        // Bounded pause STILL blocks because the series will resume and generate future Services.
+        const bounded = await pauseServiceSeries(
+            context,
+            pausedSeries.id,
+            { pauseDate: "2027-09-01", resumeDate: "2027-10-01" },
+            pausedSeries.updatedAt,
+        );
+        await expect(deleteMinistry(context, music.id)).rejects.toMatchObject({ status: 409, code: "MINISTRY_IN_USE" });
+
+        // Cancel the bounded pause and apply an open-ended pause starting today: series can no longer generate Services.
+        const resumed = await resumeServiceSeries(context, bounded.id, { resumeDate: "2027-09-01" }, bounded.updatedAt);
+        const indefinite = await pauseServiceSeries(context, resumed.id, { pauseDate: "2027-09-01" }, resumed.updatedAt);
+
+        await deleteMinistry(context, music.id);
+
+        // Resuming the series later leaves no active plan expecting the deleted Ministry.
+        const restarted = await resumeServiceSeries(context, indefinite.id, { resumeDate: "2027-09-08" }, indefinite.updatedAt);
+        expect(restarted.ministries).toEqual([]);
+
+        // Concurrent planning and deletion serialize so at most one succeeds.
+        vi.useRealTimers();
+        const raceMinistry = await createMinistry(context, { name: "Media", icon: "video", description: null });
+        const [delResult, planResult] = await Promise.allSettled([
+            deleteMinistry(context, raceMinistry.id),
+            createService(context, {
+                name: "Race service",
+                localDate: "2027-11-10",
+                startTime: "19:00",
+                endTime: "20:00",
+                endsNextDay: false,
+                ministries: [{ ministryId: raceMinistry.id, positions: [{ positionId: `implicit:${raceMinistry.id}` }] }],
+            }),
+        ]);
+        const succeeded = [delResult, planResult].filter((r) => r.status === "fulfilled");
+        const rejected = [delResult, planResult].filter((r): r is PromiseRejectedResult => r.status === "rejected");
+        expect(succeeded).toHaveLength(1);
+        expect(rejected).toHaveLength(1);
+        expect(rejected[0].reason).toMatchObject({
+            code: delResult.status === "fulfilled" ? "SERVICE_PLAN_MINISTRY_INVALID" : "MINISTRY_IN_USE",
+        });
+    });
+});
