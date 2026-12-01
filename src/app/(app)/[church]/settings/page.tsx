@@ -6,6 +6,8 @@ import { countryOptions } from "@/i18n/countries";
 import { TIME_ZONE_COOKIE, isTimeZone } from "@/i18n/time-zone";
 import { can } from "@/lib/auth/permissions";
 import { env } from "@/lib/env";
+import { getNoticeDraft } from "@/features/privacy/service";
+import { RetentionMismatch } from "../retention-mismatch";
 import { currentChurch } from "../current-church";
 import { ChurchSettingsForm } from "./church-settings-form";
 import { ChurchSlugForm } from "./church-slug-form";
@@ -27,6 +29,7 @@ export default async function ChurchSettingsPage({ params }: ChurchSettingsPageP
 
     const t = await getTranslations("ChurchSettings");
     const { church } = context;
+    const draft = canEdit ? await getNoticeDraft(context) : null;
     const detected = (await cookies()).get(TIME_ZONE_COOKIE)?.value;
     // Plain data for the client forms (dates don't cross the boundary as Date)
     const settings = {
@@ -51,6 +54,7 @@ export default async function ChurchSettingsPage({ params }: ChurchSettingsPageP
                 detectedTimeZone={isTimeZone(detected) ? detected : null}
                 canEdit={canEdit}
             />
+            {draft && <RetentionMismatch mismatch={draft.retentionMismatch} slug={church.slug} />}
             <ChurchPrivacySettings
                 churchId={church.id}
                 country={church.country}

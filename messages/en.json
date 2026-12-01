@@ -127,7 +127,8 @@
             "GUARDIAN_CONTACT_REQUIRED": "The Guardian needs a phone or an e-mail.",
             "GUARDIAN_CONFIRMATION_REQUIRED": "Confirm you are this minor’s Guardian.",
             "GUARDIAN_HOLDS_CONSENT": "Your Guardian holds consent for this Church.",
-            "CONSENT_NOT_GIVEN": "Consent is not given in this Church."
+            "CONSENT_NOT_GIVEN": "Consent is not given in this Church.",
+            "CHANGE_SUMMARY_REQUIRED": "Describe what changed in one to 300 characters before publishing."
         }
     },
     "SignIn": {
@@ -450,6 +451,11 @@
             "subject": "Upcoming data removals in {church}",
             "body": "{count} inactive people in {church} have entered the removal warning period. They will be removed no sooner than 30 days from this warning. Reactivate them or change the retention period to keep them.",
             "button": "Review scheduled removals"
+        },
+        "privacyNoticeChanged": {
+            "subject": "{church}'s privacy notice changed",
+            "body": "Your consent remains valid for the version you agreed to. Read the current notice or manage your consent.",
+            "button": "Manage consent"
         }
     },
     "ForgotPassword": {
@@ -1119,7 +1125,7 @@
         "publishTitle": "Publish version {version}?",
         "publishDescription": "Once published, a version never changes: any later change, even a typo, becomes a new version.",
         "answersForText": "Your church answers for this text.",
-        "summary": "What changed (optional)",
+        "summary": "What changed",
         "summaryHint": "One or two lines, up to 300 characters.",
         "versionsTitle": "Published versions",
         "versionsDescription": "Every version stays here, so you always know what each person agreed to.",
@@ -1130,7 +1136,15 @@
         "actionsColumn": "Text",
         "publisherGone": "Removed login",
         "readVersion": "Read version {version}",
-        "versionTitle": "Version {version}"
+        "versionTitle": "Version {version}",
+        "newReadyText": "A new version of the ready text is available.",
+        "pullReadyText": "Pull the ready text",
+        "pullReadyTextHint": "Replaces the default-language text and refreshes the church name and retention period. Translations stay as they are.",
+        "saveBeforePull": "Save your draft changes before pulling the ready text.",
+        "readyTextPulled": "Ready text updated",
+        "retentionMismatch": "Your published privacy notice says {months} months: publish a new version.",
+        "retentionMismatchNever": "Your published privacy notice says inactive data is kept forever: publish a new version.",
+        "reviewDraft": "Review the draft"
     },
     "RichTextEditor": {
         "toolbar": "Formatting",

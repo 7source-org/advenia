@@ -16,6 +16,7 @@ type PrivacyEmail = {
 };
 
 export type EmailTemplates = {
+    "privacy-notice-changed": { church: string; summary: string; url: string; privacyUrl: string; contact: DataProtectionContact | null };
     "retention-warning": { church: string; count: number; url: string; privacyUrl: string; contact: DataProtectionContact | null };
     "consent-request": PrivacyEmail;
     "consent-confirmation": PrivacyEmail;
@@ -68,6 +69,24 @@ export async function buildEmail<T extends EmailTemplate>(template: T, locale: L
                         buttonLabel={t(`${key}.button`)}
                         url={url}
                         note={t(`${key}.note`)}
+                        footer={footer}
+                        privacyFooter={{ label: t("privacyNotice"), url: privacyUrl, contact }}
+                    />
+                ),
+            };
+        }
+        case "privacy-notice-changed": {
+            const { church, summary, url, privacyUrl, contact } = props as EmailTemplates["privacy-notice-changed"];
+            return {
+                subject: t("privacyNoticeChanged.subject", { church }),
+                element: (
+                    <ActionEmail
+                        lang={locale}
+                        preview={t("privacyNoticeChanged.subject", { church })}
+                        heading={t("privacyNoticeChanged.subject", { church })}
+                        paragraphs={[summary, t("privacyNoticeChanged.body")]}
+                        buttonLabel={t("privacyNoticeChanged.button")}
+                        url={url}
                         footer={footer}
                         privacyFooter={{ label: t("privacyNotice"), url: privacyUrl, contact }}
                     />

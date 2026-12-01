@@ -52,6 +52,7 @@ import {
     type DataProtectionContact,
     type ListNoticeVersionsQuery,
     NOTICE_TEXT_MAX_LENGTH,
+    NOTICE_SUMMARY_MAX_LENGTH,
     type NoticeTexts,
     type PrivacyNotice,
     type PrivacyNoticeDraft,
@@ -242,14 +243,40 @@ const textsOf = (value: Prisma.JsonValue): NoticeTexts => {
 const nextVersionOf = async (churchId: string, tx: Tx | typeof db = db) =>
     ((await tx.privacyNoticeVersion.aggregate({ where: { churchId }, _max: { number: true } }))._max.number ?? 0) + 1;
 
-const toDraft = (row: DraftRow, church: ChurchContext["church"], nextVersion: number): PrivacyNoticeDraft => ({
-    texts: textsOf(row.texts),
-    defaultLanguage: church.defaultLanguage,
-    readyText: row.readyTextId !== null && row.readyTextVersion !== null ? { id: row.readyTextId, version: row.readyTextVersion } : null,
-    retentionMonths: row.retentionMonths,
-    nextVersion,
-    updatedAt: row.updatedAt,
-});
+const toDraft = async (row: DraftRow, church: ChurchContext["church"], nextVersion: number): Promise<PrivacyNoticeDraft> => {
+    const current = await noticeChurchOf(church.id);
+    const ready = readyTextFor(current, current.retentionMonths);
+    const published = await db.privacyNoticeVersion.findFirst({
+        where: { churchId: church.id },
+        orderBy: { number: "desc" },
+        select: { retentionMonths: true, fromReadyText: true },
+    });
+    return {
+        retentionMismatch:
+            published?.fromReadyText && published.retentionMonths !== current.retentionMonths
+                ? { publishedMonths: published.retentionMonths, currentMonths: current.retentionMonths }
+                : null,
+        texts: textsOf(row.texts),
+        defaultLanguage: current.defaultLanguage,
+        readyText:
+            row.readyTextId !== null && row.readyTextVersion !== null ? { id: row.readyTextId, version: row.readyTextVersion } : null,
+        newerReadyTextAvailable: row.readyTextId !== null && (row.readyTextId !== ready.id || (row.readyTextVersion ?? 0) < ready.version),
+        retentionMonths: row.retentionMonths,
+        nextVersion,
+        updatedAt: row.updatedAt,
+    };
+};
+
+/** Notice defaults always come from the current Church settings, even if the request's context predates a change. */
+async function noticeChurchOf(churchId: string, tx: Tx | typeof db = db) {
+    const church = await tx.church.findFirst({
+        where: { id: churchId, ...notDeleted },
+        select: { name: true, country: true, defaultLanguage: true, retentionMonths: true },
+    });
+    if (!church) throw churchNotFound();
+    if (!isLocale(church.defaultLanguage)) throw new Error("Unsupported Church default language");
+    return { ...church, defaultLanguage: church.defaultLanguage };
+}
 
 /**
  * The Church's draft row, created from the ready text on first read (its country and default language, its name and
@@ -399,7 +426,7 @@ export async function publishNotice(context: ChurchContext, input: PublishNotice
         const draft = await tx.privacyNoticeDraft.findUniqueOrThrow({ where: { churchId: church.id }, select: draftSelect });
         const current = await tx.church.findFirst({
             where: { id: church.id, ...notDeleted },
-            select: { defaultLanguage: true, ...contactSelect },
+            select: { name: true, slug: true, defaultLanguage: true, ...contactSelect },
         });
         if (!current) throw churchNotFound();
         const texts = textsOf(draft.texts);
@@ -414,6 +441,10 @@ export async function publishNotice(context: ChurchContext, input: PublishNotice
                 "DATA_PROTECTION_CONTACT_REQUIRED",
             );
         }
+        const summary = input.summary?.trim();
+        if (number > 1 && (!summary || summary.length > NOTICE_SUMMARY_MAX_LENGTH)) {
+            throw ApiError.badRequest("Describe what changed in one to 300 characters before publishing", "CHANGE_SUMMARY_REQUIRED");
+        }
         const fromReadyText = draft.readyTextId !== null;
         const created = await tx.privacyNoticeVersion.create({
             data: {
@@ -421,7 +452,7 @@ export async function publishNotice(context: ChurchContext, input: PublishNotice
                 number,
                 publishedById: actor.userId,
                 // "What changed" means nothing for the first version
-                summary: number === 1 ? null : input.summary?.trim() || null,
+                summary: number === 1 ? null : summary!,
                 texts,
                 fromReadyText,
                 retentionMonths: fromReadyText ? draft.retentionMonths : null,
@@ -439,6 +470,13 @@ export async function publishNotice(context: ChurchContext, input: PublishNotice
             },
             tx,
         );
+        if (number > 1)
+            await queueNoticeChangeEmails(
+                tx,
+                church.id,
+                { ...current, defaultLanguage: current.defaultLanguage, dataProtectionContact: contactFromColumns(current) },
+                summary!,
+            );
         return created;
     });
     return toVersion(row);
@@ -1746,4 +1784,92 @@ export async function runRetention(): Promise<void> {
         }
         cursor = churches.at(-1)!.id;
     }
+}
+
+/** Queue bounded pages of notice-change e-mails in the publication's transaction: retries cannot duplicate them. */
+async function queueNoticeChangeEmails(tx: Tx, churchId: string, church: ConsentEmailChurch, summary: string): Promise<void> {
+    let cursor: string | undefined;
+    for (;;) {
+        const links = await tx.link.findMany({
+            where: { churchId, active: true, consentState: "given", ...(cursor && { id: { gt: cursor } }) },
+            select: { id: true, personId: true, guardianName: true, guardianEmail: true, consentManageNonce: true, consentChannel: true },
+            orderBy: { id: "asc" },
+            take: 100,
+        });
+        if (!links.length) return;
+        const identities = await effectiveIdentities(
+            links.map((link) => link.personId),
+            tx,
+        );
+        const jobs = links.flatMap((link): EmailJob[] => {
+            const identity = identities.get(link.personId);
+            if (!identity) return [];
+            const minor = link.guardianName !== null;
+            const recipient = minor ? link.guardianEmail : identity.email;
+            if (!recipient) return [];
+            const login = identity.userId !== null && !minor;
+            if (!login && !link.consentManageNonce) return [];
+            const token = login
+                ? null
+                : signedConsentToken({
+                      id: link.id,
+                      nonce: link.consentManageNonce!,
+                      channel: link.consentChannel ?? "email",
+                      kind: "manage",
+                  });
+            return [
+                {
+                    template: "privacy-notice-changed",
+                    to: recipient,
+                    locale: minor ? church.defaultLanguage : (identity.language ?? church.defaultLanguage),
+                    props: {
+                        church: church.name,
+                        summary,
+                        url: login
+                            ? `${env.NEXT_PUBLIC_APP_URL}/settings/churches/${churchId}`
+                            : `${env.NEXT_PUBLIC_APP_URL}/consent-management/${token}`,
+                        ...privacyEmailFooter(church),
+                    },
+                },
+            ];
+        });
+        await enqueueMany("email.send", jobs, transactionJobOptions(tx));
+        cursor = links.at(-1)!.id;
+    }
+}
+
+/** Replace only the default-language draft text with the shipped ready text, refreshing its placeholders. */
+export async function pullNoticeReadyText(context: ChurchContext, expectedUpdatedAt?: Date): Promise<PrivacyNoticeDraft> {
+    authorize(context, "church:administer");
+    const { church, actor } = context;
+    await draftRowOf(church);
+    await db.$transaction(async (tx) => {
+        await lockChurch(tx, church.id);
+        const current = await noticeChurchOf(church.id, tx);
+        const draft = await tx.privacyNoticeDraft.findUniqueOrThrow({ where: { churchId: church.id }, select: draftSelect });
+        if (expectedUpdatedAt && expectedUpdatedAt.getTime() !== draft.updatedAt.getTime()) throw ApiError.preconditionFailed();
+        const ready = readyTextFor(current, current.retentionMonths);
+        const { count } = await tx.privacyNoticeDraft.updateMany({
+            where: { churchId: church.id, updatedAt: draft.updatedAt },
+            data: {
+                texts: { ...textsOf(draft.texts), [current.defaultLanguage]: sanitizeNoticeHtml(ready.html) },
+                readyTextId: ready.id,
+                readyTextVersion: ready.version,
+                retentionMonths: current.retentionMonths,
+            },
+        });
+        if (!count) throw ApiError.preconditionFailed();
+        await audit(
+            {
+                action: "privacyNotice.ready-text-pull",
+                userId: actor.userId,
+                churchId: church.id,
+                entity: "church",
+                entityId: church.id,
+                metadata: { readyTextId: ready.id, version: ready.version },
+            },
+            tx,
+        );
+    });
+    return getNoticeDraft(context);
 }

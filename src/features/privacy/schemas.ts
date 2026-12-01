@@ -84,12 +84,8 @@ export const NOTICE_TEXT_MAX_LENGTH = 20_000;
 const NOTICE_HTML_MAX_LENGTH = 200_000;
 /** "What changed", from version 2. */
 export const NOTICE_SUMMARY_MAX_LENGTH = 300;
-/**
- * The retention period the ready text is filled in with, in months (null: never), until the Church's own setting
- * replaces it: its default.
- */
+/** Initial retention period for a new Church, shared with the demo seed. */
 export const DEFAULT_RETENTION_MONTHS = 24;
-
 /** The notice's text per language, as sanitised HTML: the Church's default language and optional translations. */
 /** An object with one optional text per shipped language, each checked by `text`. */
 const perLocale = (text: z.ZodString) =>
@@ -111,6 +107,8 @@ export const privacyNoticeDraftSchema = z.object({
     defaultLanguage: z.enum(locales),
     /** The ready text last pulled into the default-language text (null: none) */
     readyText: z.object({ id: z.string(), version: z.number().int() }).nullable(),
+    newerReadyTextAvailable: z.boolean(),
+    retentionMismatch: z.object({ publishedMonths: z.number().int().nullable(), currentMonths: z.number().int().nullable() }).nullable(),
     /** The retention period (months; null: never) the ready text was filled in with */
     retentionMonths: z.number().int().nullable(),
     /** The number the next publication gets (1: nothing published yet) */
@@ -133,7 +131,7 @@ export const saveNoticeDraftSchema = (t: ValidationT) =>
 
 export type SaveNoticeDraftInput = z.infer<ReturnType<typeof saveNoticeDraftSchema>>;
 
-/** Publishing the draft as the next version: a "what changed" summary, optional (ignored for version 1). */
+/** Publishing the draft: a required "what changed" summary from version 2, ignored for version 1. */
 export const publishNoticeSchema = (t: ValidationT) =>
     z.object({
         summary: z

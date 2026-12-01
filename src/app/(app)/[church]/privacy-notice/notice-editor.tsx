@@ -14,7 +14,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { NOTICE_SUMMARY_MAX_LENGTH, type NoticeTexts } from "@/features/privacy/schemas";
 import { type Locale, localeNames, locales } from "@/i18n/config";
-import { publishNoticeAction, saveNoticeDraftAction } from "./actions";
+import { pullNoticeReadyTextAction, publishNoticeAction, saveNoticeDraftAction } from "./actions";
 
 type NoticeEditorProps = {
     churchId: string;
@@ -25,6 +25,7 @@ type NoticeEditorProps = {
     /** The number publishing gives (1: the first) */
     nextVersion: number;
     hasContact: boolean;
+    newerReadyTextAvailable: boolean;
     /** Where the Data protection contact is set */
     settingsHref: string;
 };
@@ -40,6 +41,7 @@ export function NoticeEditor({
     version: initialVersion,
     nextVersion,
     hasContact,
+    newerReadyTextAvailable,
     settingsHref,
 }: NoticeEditorProps) {
     const t = useTranslations("PrivacyNotice");
@@ -51,6 +53,7 @@ export function NoticeEditor({
     const [texts, setTexts] = useState<NoticeTexts>(initialTexts);
     const [saved, setSaved] = useState<NoticeTexts>(initialTexts);
     const [version, setVersion] = useState(initialVersion);
+    const [readyTextPulls, setReadyTextPulls] = useState(0);
     const [publishing, setPublishing] = useState(false);
     // The number the dialog was opened for: the page refreshes to the next one while it fades out
     const [publishingVersion, setPublishingVersion] = useState(nextVersion);
@@ -103,12 +106,33 @@ export function NoticeEditor({
     }
 
     return (
-        <Card className="max-w-3xl">
+        <Card id="draft" className="max-w-3xl">
             <CardHeader>
                 <CardTitle id={labelId}>{t("draftTitle")}</CardTitle>
                 <CardDescription>{t("draftDescription")}</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
+                {newerReadyTextAvailable && <p role="status">{t("newReadyText")}</p>}
+                <Button
+                    variant="outline"
+                    disabled={pending || changed.length > 0}
+                    onClick={() =>
+                        startTransition(async () => {
+                            const result = await pullNoticeReadyTextAction(churchId, version);
+                            if (!result.ok) toast.error(result.error);
+                            else {
+                                setTexts(result.data.texts);
+                                setSaved(result.data.texts);
+                                setVersion(result.data.version);
+                                setReadyTextPulls((count) => count + 1);
+                                toast.success(t("readyTextPulled"));
+                                router.refresh();
+                            }
+                        })
+                    }>
+                    {t("pullReadyText")}
+                </Button>
+                <p className="text-sm text-muted-foreground">{changed.length ? t("saveBeforePull") : t("pullReadyTextHint")}</p>
                 <Tabs value={language} onValueChange={(value) => setLanguage(value as Locale)}>
                     <TabsList aria-label={t("languages")}>
                         {languages.map((locale) => (
@@ -128,7 +152,7 @@ export function NoticeEditor({
                         : t("translationHint", { language: localeNames[defaultLanguage] })}
                 </p>
                 <RichTextEditor
-                    key={language}
+                    key={`${language}:${readyTextPulls}`}
                     value={texts[language] ?? ""}
                     onChange={(html) => setTexts((current) => ({ ...current, [language]: html }))}
                     labelledBy={labelId}
@@ -170,6 +194,7 @@ export function NoticeEditor({
                             <Textarea
                                 id={summaryId}
                                 value={summary}
+                                required
                                 maxLength={NOTICE_SUMMARY_MAX_LENGTH}
                                 onChange={(event) => setSummary(event.target.value)}
                                 rows={2}
@@ -181,7 +206,7 @@ export function NoticeEditor({
                         <Button variant="outline" onClick={() => setPublishing(false)} disabled={pending}>
                             {tCommon("cancel")}
                         </Button>
-                        <Button onClick={onPublish} disabled={pending}>
+                        <Button onClick={onPublish} disabled={pending || (publishingVersion > 1 && !summary.trim())}>
                             {pending ? t("publishing") : t("publish", { version: publishingVersion })}
                         </Button>
                     </DialogFooter>

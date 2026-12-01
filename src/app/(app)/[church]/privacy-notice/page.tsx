@@ -9,6 +9,7 @@ import { listNoticeVersionsQuery } from "@/features/privacy/schemas";
 import { getNoticeDraft, getPrivacyPage, listNoticeVersions } from "@/features/privacy/service";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../current-church";
+import { RetentionMismatch } from "../retention-mismatch";
 import { NoticeEditor } from "./notice-editor";
 import { NoticeVersions } from "./notice-versions";
 
@@ -52,6 +53,7 @@ export default async function PrivacyNoticePage({ params, searchParams }: Privac
                     </Link>
                 )}
             </div>
+            {draft && <RetentionMismatch mismatch={draft.retentionMismatch} slug={church.slug} />}
             {draft && (
                 <NoticeEditor
                     churchId={church.id}
@@ -59,6 +61,7 @@ export default async function PrivacyNoticePage({ params, searchParams }: Privac
                     texts={draft.texts}
                     version={draft.updatedAt.toISOString()}
                     nextVersion={draft.nextVersion}
+                    newerReadyTextAvailable={draft.newerReadyTextAvailable}
                     hasContact={church.dataProtectionContact !== null}
                     settingsHref={`/${church.slug}/settings`}
                 />

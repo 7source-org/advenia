@@ -11,7 +11,7 @@ import { INVITATION_DAYS } from "@/features/persons/schemas";
 import { createLoginPerson, hashInvitationToken } from "@/features/persons/service";
 import { sanitizeNoticeHtml } from "@/features/privacy/notice-html";
 import { readyTextFor } from "@/features/privacy/ready-texts";
-import { DEFAULT_RETENTION_MONTHS } from "@/features/privacy/schemas";
+import { DEFAULT_RETENTION_MONTHS, noticeTextsSchema } from "@/features/privacy/schemas";
 import { isLocale } from "@/i18n/config";
 import { auth } from "@/lib/auth";
 import { db, notDeleted } from "@/lib/db";
@@ -265,6 +265,39 @@ async function seedDemoPrivacy(church: { id: string; slug: string; name: string;
                 fromReadyText: true,
                 retentionMonths: DEFAULT_RETENTION_MONTHS,
             },
+        });
+    }
+    const first = await db.privacyNoticeVersion.findUnique({
+        where: { churchId_number: { churchId: church.id, number: 1 } },
+        select: { texts: true, retentionMonths: true, fromReadyText: true, publishedById: true },
+    });
+    const language = church.defaultLanguage;
+    if (first && isLocale(language) && !(await db.privacyNoticeVersion.count({ where: { churchId: church.id, number: 2 } }))) {
+        const summaries = {
+            en: "Clarified how to manage consent.",
+            "pt-BR": "Esclarecemos como gerenciar o consentimento.",
+            "es-419": "Aclaramos cómo administrar el consentimiento.",
+        };
+        const additions = {
+            en: "You can manage your consent through the private link in your confirmation e-mail.",
+            "pt-BR": "Você pode gerenciar seu consentimento pelo link privado no e-mail de confirmação.",
+            "es-419": "Puedes administrar tu consentimiento desde el enlace privado del correo de confirmación.",
+        };
+        const texts = noticeTextsSchema.parse(first.texts);
+        texts[language] = sanitizeNoticeHtml(`${texts[language] ?? ""}<p>${additions[language]}</p>`);
+        await db.$transaction(async (tx) => {
+            await tx.privacyNoticeVersion.create({
+                data: {
+                    churchId: church.id,
+                    number: 2,
+                    texts,
+                    summary: summaries[language],
+                    publishedById: first.publishedById,
+                    fromReadyText: first.fromReadyText,
+                    retentionMonths: first.retentionMonths,
+                },
+            });
+            await tx.privacyNoticeDraft.update({ where: { churchId: church.id }, data: { texts } });
         });
     }
     logger.info({ churchId: church.id }, "demo privacy");

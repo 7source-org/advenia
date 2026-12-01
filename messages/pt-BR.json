@@ -127,7 +127,8 @@
             "GUARDIAN_CONTACT_REQUIRED": "O responsável precisa de telefone ou e-mail.",
             "GUARDIAN_CONFIRMATION_REQUIRED": "Confirme que você é responsável por este menor.",
             "GUARDIAN_HOLDS_CONSENT": "Seu responsável decide sobre o consentimento nesta igreja.",
-            "CONSENT_NOT_GIVEN": "Não há consentimento dado nesta igreja."
+            "CONSENT_NOT_GIVEN": "Não há consentimento dado nesta igreja.",
+            "CHANGE_SUMMARY_REQUIRED": "Descreva o que mudou em até 300 caracteres antes de publicar."
         }
     },
     "SignIn": {
@@ -450,6 +451,11 @@
             "subject": "Remoções de dados previstas em {church}",
             "body": "{count} pessoas inativas em {church} entraram no período de aviso de remoção. Elas serão removidas pelo menos 30 dias após este aviso. Para mantê-las, reative-as ou altere o prazo de retenção.",
             "button": "Revisar remoções agendadas"
+        },
+        "privacyNoticeChanged": {
+            "subject": "O aviso de privacidade de {church} mudou",
+            "body": "Seu consentimento continua válido para a versão com a qual você concordou. Leia o aviso atual ou gerencie seu consentimento.",
+            "button": "Gerenciar consentimento"
         }
     },
     "ForgotPassword": {
@@ -1119,7 +1125,7 @@
         "publishTitle": "Publicar a versão {version}?",
         "publishDescription": "Depois de publicada, uma versão nunca muda: qualquer mudança depois, até um erro de digitação, vira uma nova versão.",
         "answersForText": "A sua igreja responde por este texto.",
-        "summary": "O que mudou (opcional)",
+        "summary": "O que mudou",
         "summaryHint": "Uma ou duas linhas, até 300 caracteres.",
         "versionsTitle": "Versões publicadas",
         "versionsDescription": "Todas as versões ficam aqui, para você saber sempre com o que cada pessoa concordou.",
@@ -1130,7 +1136,15 @@
         "actionsColumn": "Texto",
         "publisherGone": "Login removido",
         "readVersion": "Ler a versão {version}",
-        "versionTitle": "Versão {version}"
+        "versionTitle": "Versão {version}",
+        "newReadyText": "Uma nova versão do texto pronto está disponível.",
+        "pullReadyText": "Trazer o texto pronto",
+        "pullReadyTextHint": "Substitui o texto no idioma padrão e atualiza o nome da igreja e o prazo de retenção. As traduções são mantidas.",
+        "saveBeforePull": "Salve as alterações do rascunho antes de trazer o texto pronto.",
+        "readyTextPulled": "Texto pronto atualizado",
+        "retentionMismatch": "Seu aviso de privacidade publicado informa {months} meses: publique uma nova versão.",
+        "retentionMismatchNever": "Seu aviso de privacidade publicado informa que os dados inativos são mantidos para sempre: publique uma nova versão.",
+        "reviewDraft": "Revisar o rascunho"
     },
     "RichTextEditor": {
         "toolbar": "Formatação",

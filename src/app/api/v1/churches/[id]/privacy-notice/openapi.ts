@@ -86,12 +86,14 @@ registry.registerPath({
     tags: ["Privacy"],
     summary: "Publish the Privacy notice",
     description:
-        "Publishes the draft as the Church's next version: immutable (never changed or deleted), numbered 1, 2, 3… per Church, with its date and publisher; any change, even a typo, is a new version. `summary` says what changed (up to 300 characters). It needs a text in the Church's default language and, for version 1, the Data protection contact. The draft stays as the published text for the next edit. The Church answers for the text it publishes: Advenia never publishes one for it. Church administrators only (their API keys included); audited as `privacyNotice.publish` with the number.",
+        "Publishes the draft as the Church's next version: immutable (never changed or deleted), numbered 1, 2, 3… per Church, with its date and publisher; any change, even a typo, is a new version. `summary` is required from version 2 and says what changed (up to 300 characters). Active people with given consent, or their Guardians, are notified through queued e-mails; their consent remains on its original version. It needs a text in the Church's default language and, for version 1, the Data protection contact. The draft stays as the published text for the next edit. The Church answers for the text it publishes: Advenia never publishes one for it. Church administrators only (their API keys included); audited as `privacyNotice.publish` with the number.",
     security: authenticated,
     request: { params, body: { content: { "application/json": { schema: PublishNotice } } } },
     responses: {
         201: json("The published version", PrivacyNoticeVersion),
-        400: error("Invalid body; NOTICE_TEXT_REQUIRED: no text in the Church's default language"),
+        400: error(
+            "Invalid body; CHANGE_SUMMARY_REQUIRED: versions 2 onwards require a short summary; NOTICE_TEXT_REQUIRED: no text in the Church's default language",
+        ),
         401: error("Missing or invalid credentials"),
         403: error("Not a Church administrator of this Church, or an API key without the write scope"),
         404: notFound,
@@ -132,6 +134,29 @@ registry.registerPath({
         401: error("Missing or invalid credentials"),
         403: error("Linked to the Church without being one of its administrators"),
         404: error("CHURCH_NOT_FOUND: no such Church, or none the caller can see; PRIVACY_NOTICE_VERSION_NOT_FOUND: no such version"),
+        429: error("Rate limit exceeded"),
+    },
+});
+
+registry.registerPath({
+    method: "post",
+    path: "/api/v1/churches/{id}/privacy-notice/draft/pull-ready-text",
+    tags: ["Privacy"],
+    summary: "Pull the latest ready text into the notice draft",
+    description:
+        "Church administrators only, including API keys. Replaces the default-language text, preserving translations, refreshes the Church name and retention placeholders, and records the shipped ready text version. Never publishes. Send If-Match to protect another administrator's edits. Audited as privacyNotice.ready-text-pull.",
+    security: authenticated,
+    request: { params },
+    responses: {
+        200: {
+            ...json("The refreshed draft, including newer-ready-text and retention-mismatch signals", PrivacyNoticeDraft),
+            headers: withEtag,
+        },
+        400: error("Invalid If-Match"),
+        401: error("Missing credentials"),
+        403: error("Not a Church administrator or missing write scope"),
+        404: notFound,
+        412: error("The draft changed since If-Match"),
         429: error("Rate limit exceeded"),
     },
 });
