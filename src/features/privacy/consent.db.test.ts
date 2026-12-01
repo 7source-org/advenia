@@ -268,7 +268,7 @@ it("a verified login e-mail change invalidates the former consent link and reque
 it("consent readers use explicit language, login preference, browser language and then Church default", async () => {
     const { context } = await setup();
     await saveNoticeDraft(context, { texts: { "pt-BR": "<p>Aviso em português.</p>", "es-419": "<p>Aviso en español.</p>" } });
-    await publishNotice(context, {});
+    await publishNotice(context, { summary: "Added Portuguese and Spanish translations." });
     const p = await registerPerson(context, { name: "Language", email: "language@example.com" });
     const email = (await queuedJobs("email.send")).find((e) => e.template === "consent-request")!;
     const token = email.props.url.split("/").at(-1)!;
