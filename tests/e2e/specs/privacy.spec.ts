@@ -391,7 +391,7 @@ test.describe("Inactive Link retention", () => {
         await period.click();
         await page.getByRole("option", { name: "6 months", exact: true }).click();
         await page.getByRole("button", { name: "Preview removal", exact: true }).click();
-        await expect(page.getByRole("status").filter({ hasText: "No inactive people are past this period." })).toBeVisible();
+        await expect(page.getByRole("status").filter({ hasText: "No inactive people would be scheduled for removal." })).toBeVisible();
         await page.getByRole("button", { name: "Save retention period", exact: true }).click();
         await expect(page.getByText("Retention period saved", { exact: true })).toBeVisible();
         await period.click();
@@ -454,6 +454,11 @@ test.describe("Privacy notice updates", () => {
         await page.getByRole("link", { name: "Review the draft", exact: true }).click();
         await expect(mismatch).toContainText("24 months");
         await page.getByRole("button", { name: "Pull the ready text", exact: true }).click();
+        const replacement = page.getByRole("alertdialog", { name: "Replace the saved draft text?" });
+        await replacement.getByRole("button", { name: "Cancel", exact: true }).click();
+        await expect(page.getByRole("textbox", { name: "Draft", exact: true })).toContainText("for 24 months");
+        await page.getByRole("button", { name: "Pull the ready text", exact: true }).click();
+        await replacement.getByRole("button", { name: "Pull the ready text", exact: true }).click();
         await expect(page.getByText("Ready text updated", { exact: true })).toBeVisible();
         await expect(page.getByRole("textbox", { name: "Draft", exact: true })).toContainText("for 6 months");
         await expect(mismatch).toBeVisible();

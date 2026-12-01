@@ -449,7 +449,7 @@
         },
         "retentionWarning": {
             "subject": "Upcoming data removals in {church}",
-            "body": "{count} inactive people in {church} have entered the removal warning period. They will be removed no sooner than 30 days from this warning. Reactivate them or change the retention period to keep them.",
+            "body": "{count, plural, one {# inactive person in {church} has entered the removal warning period.} other {# inactive people in {church} have entered the removal warning period.}} Removal will happen no sooner than 30 days after every administrator receives this warning. Reactivate them or change the retention period to keep their data.",
             "button": "Review scheduled removals"
         },
         "privacyNoticeChanged": {
@@ -1089,8 +1089,8 @@
         "retentionNeverReminder": "Keeping inactive people forever requires a continuing purpose. Review this choice regularly.",
         "retentionPreview": "Preview removal",
         "retentionSave": "Save retention period",
-        "retentionPreviewCount": "{count} people will be removed on {date}.",
-        "retentionPreviewEmpty": "No inactive people are past this period.",
+        "retentionPreviewCount": "{count, plural, one {# person will be removed no sooner than {date}.} other {# people will be removed no sooner than {date}.}}",
+        "retentionPreviewEmpty": "No inactive people would be scheduled for removal.",
         "retentionSaved": "Retention period saved"
     },
     "PrivacyNotice": {
@@ -1144,7 +1144,9 @@
         "readyTextPulled": "Ready text updated",
         "retentionMismatch": "Your published privacy notice says {months} months: publish a new version.",
         "retentionMismatchNever": "Your published privacy notice says inactive data is kept forever: publish a new version.",
-        "reviewDraft": "Review the draft"
+        "reviewDraft": "Review the draft",
+        "pullReadyTextTitle": "Replace the saved draft text?",
+        "pullReadyTextConfirm": "This replaces your saved default-language text with the ready text. Translations stay as they are."
     },
     "RichTextEditor": {
         "toolbar": "Formatting",

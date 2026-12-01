@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { retentionPreviewSchema } from "@/features/privacy/schemas";
+import { retentionPreviewSchema, retentionPreviewParameterSchema } from "@/features/privacy/schemas";
 import { ErrorResponseSchema, authenticated, registry } from "@/lib/openapi";
 const error = (description: string) => ({ description, content: { "application/json": { schema: ErrorResponseSchema } } });
 registry.registerPath({
@@ -8,9 +8,9 @@ registry.registerPath({
     tags: ["Privacy"],
     summary: "Preview removal before shortening inactive Link retention",
     description:
-        "Church administrators only. Counts inactive people already past the proposed period, with their earliest safe removal date. PATCH the Church to save; nobody is removed without a recorded warning and thirty days. Use months=never for no retention.",
+        "Church administrators only. Counts inactive people reaching the proposed period within thirty days, with their earliest safe removal date. PATCH the Church to save; nobody is removed without a recorded warning and thirty days. Use months=never for no retention.",
     security: authenticated,
-    request: { params: z.object({ id: z.string() }), query: z.object({ months: z.enum(["6", "12", "24", "36", "60", "never"]) }) },
+    request: { params: z.object({ id: z.string() }), query: z.object({ months: retentionPreviewParameterSchema }) },
     responses: {
         200: { description: "Count and removal date", content: { "application/json": { schema: retentionPreviewSchema } } },
         400: error("Invalid period"),

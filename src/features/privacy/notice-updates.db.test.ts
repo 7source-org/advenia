@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { createChurchRow, regularLogin, linkLogin, queuedJobs } from "@/test/db/factories";
+import { createChurchRow, regularLogin, linkLogin, queuedJobs, personsWithoutLogin } from "@/test/db/factories";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
 import { registerPerson, updatePerson } from "@/features/persons/service";
 import {
+    runNoticeChangeMailing,
     getNoticeDraft,
     publishNotice,
     saveNoticeDraft,
@@ -49,6 +50,7 @@ describe("new Privacy notice versions", () => {
         await updatePerson(context, inactive.id, { active: false });
         await registerPerson(context, { name: "Pending", email: "pending@example.com" });
         await publishNotice(context, { summary: "A clearer explanation" });
+        for (const mailing of await queuedJobs("privacy.notice-changed")) await runNoticeChangeMailing(mailing);
         const jobs = (await queuedJobs("email.send")).filter((job) => job.template === "privacy-notice-changed");
         expect(jobs.map((job) => job.to).sort()).toEqual([admin.login.email, "adult@example.com", "guardian@example.com"].sort());
         expect(jobs.find((job) => job.to === "adult@example.com")).toMatchObject({
@@ -102,4 +104,50 @@ describe("pulling the ready text", () => {
         await publishNotice(context, { summary: "Our own notice" });
         expect((await getNoticeDraft(context)).retentionMismatch).toBeNull();
     });
+});
+
+it("publishes before fan-out and resumes delivery without duplicating a page", async () => {
+    const { context, church, admin } = await readyChurch();
+    await publishNotice(context, {});
+    await giveOwnConsent(admin.actor, church.id, { language: "pt-BR", version: 1 });
+    await publishNotice(context, { summary: "Clarified the notice" });
+    expect((await queuedJobs("email.send")).filter((job) => job.template === "privacy-notice-changed")).toHaveLength(0);
+    const jobs = await queuedJobs("privacy.notice-changed");
+    expect(jobs).toHaveLength(1);
+    await runNoticeChangeMailing(jobs[0]!);
+    await runNoticeChangeMailing(jobs[0]!);
+    expect((await queuedJobs("email.send")).filter((job) => job.template === "privacy-notice-changed")).toHaveLength(1);
+});
+
+it("resumes large notice mailings in bounded pages and refuses repeated publication spam", async () => {
+    const { context, church } = await readyChurch();
+    await publishNotice(context, {});
+    await personsWithoutLogin(
+        church,
+        Array.from({ length: 120 }, (_, n) => ({ name: `Reader ${n}`, email: `reader-${n}@example.com` })),
+    );
+    await db.link.updateMany({
+        where: { churchId: church.id, person: { userId: null } },
+        data: {
+            consentState: "given",
+            consentVersion: 1,
+            consentDate: new Date(),
+            consentLanguage: "pt-BR",
+            consentGivenBy: "person",
+            consentChannel: "email",
+            consentManageNonce: "stored-fixture-manage-nonce",
+        },
+    });
+    await publishNotice(context, { summary: "A clearer notice" });
+    const [first] = await queuedJobs("privacy.notice-changed");
+    await runNoticeChangeMailing(first!);
+    expect((await queuedJobs("email.send")).filter((job) => job.template === "privacy-notice-changed")).toHaveLength(100);
+    await runNoticeChangeMailing(first!);
+    for (const job of await queuedJobs("privacy.notice-changed")) await runNoticeChangeMailing(job);
+    const emails = (await queuedJobs("email.send")).filter((job) => job.template === "privacy-notice-changed");
+    expect(emails).toHaveLength(120);
+    expect(new Set(emails.map((job) => job.to)).size).toBe(120);
+    for (let number = 3; number <= 6; number++) await publishNotice(context, { summary: `Revision ${number}` });
+    await expect(publishNotice(context, { summary: "One too many" })).rejects.toMatchObject({ status: 429 });
+    expect((await getNoticeDraft(context)).nextVersion).toBe(7);
 });

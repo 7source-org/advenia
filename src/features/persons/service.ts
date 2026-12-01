@@ -1,4 +1,4 @@
-import { removalDateOf } from "@/features/privacy/retention-date";
+import { clearedRetentionWarning, removalDateOf } from "@/features/privacy/retention-date";
 import { consentOf, consentSelect } from "@/features/privacy/consent-state";
 import {
     automaticallyRequestConsent,
@@ -329,6 +329,8 @@ const linkSelect = {
     active: true,
     deactivatedAt: true,
     retentionWarnedAt: true,
+    retentionWarningId: true,
+    retentionWarningPending: true,
     church: { select: { retentionMonths: true } },
     deactivationCause: true,
     churchAdministrator: true,
@@ -481,7 +483,7 @@ const filterCondition: Record<PersonFilter, Prisma.Sql> = {
         SELECT 1 FROM "invitation" i WHERE i."personId" = l."personId" AND i."churchId" = l."churchId")`,
     "no-ministry": Prisma.sql`l."active" AND NOT ${inMinistry(Prisma.empty)}`,
     inactive: Prisma.sql`NOT l."active"`,
-    "removal-scheduled": Prisma.sql`NOT l."active" AND l."retentionWarnedAt" IS NOT NULL AND EXISTS (SELECT 1 FROM "church" c WHERE c."id" = l."churchId" AND c."retentionMonths" IS NOT NULL AND c."deletedAt" IS NULL)`,
+    "removal-scheduled": Prisma.sql`NOT l."active" AND l."retentionWarnedAt" IS NOT NULL AND l."retentionWarningId" IS NOT NULL AND cardinality(l."retentionWarningPending") = 0 AND EXISTS (SELECT 1 FROM "church" c WHERE c."id" = l."churchId" AND c."retentionMonths" IS NOT NULL AND c."deletedAt" IS NULL)`,
     "consent-pending": Prisma.sql`l."active" AND l."consentState" IN ('notRequested', 'pending')`,
 };
 
@@ -1555,7 +1557,7 @@ export async function updatePerson(
 export const deactivatedBy = (cause: DeactivationCause) => ({ deactivatedAt: new Date(), deactivationCause: cause });
 
 /** Reactivating a Link clears when and why it was deactivated: a later deactivation starts over. */
-export const reactivated = { deactivatedAt: null, deactivationCause: null, retentionWarnedAt: null } as const;
+export const reactivated = { deactivatedAt: null, deactivationCause: null, ...clearedRetentionWarning } as const;
 
 /** The Church always keeps an active administrator, whoever asks. Run under the Church's lock. */
 export async function assertAnotherAdministrator(tx: Tx, linkId: string, churchId: string) {

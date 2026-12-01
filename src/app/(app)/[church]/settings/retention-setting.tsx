@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
-import { retentionMonthsSchema } from "@/features/privacy/schemas";
+import { RETENTION_MONTHS, retentionMonthsSchema } from "@/features/privacy/schemas";
 import type { Church } from "@/features/churches/schemas";
 import { previewRetentionAction, updateRetentionAction } from "./actions";
 
@@ -29,7 +29,7 @@ export function RetentionSetting({
     const [preview, setPreview] = useState<{ count: number; removalDate: string | null } | null>(null);
     const [pending, start] = useTransition();
     const shortening = value !== null && (initial === null || value < initial);
-    const items = [6, 12, 24, 36, 60].map((months) => ({ value: String(months), label: t("retentionMonths", { months }) }));
+    const items = RETENTION_MONTHS.map((months) => ({ value: String(months), label: t("retentionMonths", { months }) }));
     items.push({ value: "never", label: t("retentionNever") });
     return (
         <div className="flex flex-col items-start gap-3 border-b pb-4">

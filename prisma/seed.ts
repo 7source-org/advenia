@@ -2,7 +2,7 @@
 // Idempotent — can run many times without duplicating records. Runs outside the app: .env is loaded by the
 // seed command (prisma.config.ts).
 
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { faker } from "@faker-js/faker";
 import { suggestSlug } from "@/features/churches/slug";
 import { MINISTRY_CATALOG_KEYS } from "@/features/ministries/schemas";
@@ -359,6 +359,8 @@ async function seedDemoInactive(church: { id: string; country: string }) {
                 active: false,
                 deactivatedAt,
                 retentionWarnedAt: new Date(),
+                retentionWarningId: randomUUID(),
+                retentionWarningQueuedAt: new Date(),
                 deactivationCause: "administrator",
             },
         });

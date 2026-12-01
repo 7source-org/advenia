@@ -2,7 +2,7 @@ import { personPrivacyHistories } from "@/features/audit/service";
 import { enqueue, enqueueMany, transactionJobOptions } from "@/lib/jobs";
 import type { JobPayloads } from "@/lib/jobs/definitions";
 import { can } from "@/lib/auth/permissions";
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { type Actor, sessionActor } from "@/lib/auth";
 import { env } from "@/lib/env";
@@ -38,10 +38,12 @@ import { getLogger } from "@/lib/logger";
 import { deleteFile } from "@/lib/storage";
 import { emitEvent, emitEvents } from "@/lib/webhooks";
 import { noticeTextLength, sanitizeNoticeHtml } from "./notice-html";
-import { RETENTION_WARNING_MS, removalDateOf } from "./retention-date";
+import { clearedRetentionWarning, RETENTION_WARNING_MS, removalDateOf } from "./retention-date";
 import { readyTextFor } from "./ready-texts";
 import {
     churchDataBlockSchema,
+    retentionWarningReceiptSchema,
+    type RetentionWarningReceipt,
     type ChurchDataBlock,
     type Consent,
     type ConsentPage,
@@ -426,7 +428,7 @@ export async function publishNotice(context: ChurchContext, input: PublishNotice
         const draft = await tx.privacyNoticeDraft.findUniqueOrThrow({ where: { churchId: church.id }, select: draftSelect });
         const current = await tx.church.findFirst({
             where: { id: church.id, ...notDeleted },
-            select: { name: true, slug: true, defaultLanguage: true, ...contactSelect },
+            select: { defaultLanguage: true, ...contactSelect },
         });
         if (!current) throw churchNotFound();
         const texts = textsOf(draft.texts);
@@ -470,13 +472,11 @@ export async function publishNotice(context: ChurchContext, input: PublishNotice
             },
             tx,
         );
-        if (number > 1)
-            await queueNoticeChangeEmails(
-                tx,
-                church.id,
-                { ...current, defaultLanguage: current.defaultLanguage, dataProtectionContact: contactFromColumns(current) },
-                summary!,
-            );
+        if (number > 1) {
+            await consumeRateLimit(`privacy-notice:${church.id}`, { points: 5, duration: 3600 });
+            const mailing = await tx.privacyNoticeMailing.create({ data: { churchId: church.id, number }, select: { id: true } });
+            await enqueue("privacy.notice-changed", { mailingId: mailing.id }, transactionJobOptions(tx));
+        }
         return created;
     });
     return toVersion(row);
@@ -648,8 +648,8 @@ async function heldConsent(token: string, tx: Tx = db) {
 export function privacyEmailFooter(church: { slug: string; dataProtectionContact: DataProtectionContact | null }) {
     return { privacyUrl: `${env.NEXT_PUBLIC_APP_URL}/${church.slug}/privacy`, contact: church.dataProtectionContact };
 }
-type ConsentEmailChurch = Pick<ChurchContext["church"], "name" | "slug" | "defaultLanguage" | "dataProtectionContact">;
-const emailChurchOf = (church: ConsentLink["church"]): ConsentEmailChurch => ({
+type PrivacyEmailChurch = Pick<ChurchContext["church"], "name" | "slug" | "defaultLanguage" | "dataProtectionContact">;
+const emailChurchOf = (church: ConsentLink["church"]): PrivacyEmailChurch => ({
     name: church.name,
     slug: church.slug,
     defaultLanguage: isLocale(church.defaultLanguage) ? church.defaultLanguage : env.APP_DEFAULT_LOCALE,
@@ -667,7 +667,7 @@ function consentEmailJob({
     minor?: boolean;
     loginChurchId?: string;
     template: "consent-request" | "consent-confirmation";
-    church: ConsentEmailChurch;
+    church: PrivacyEmailChurch;
     identity: Pick<EffectiveIdentity, "name" | "language">;
     recipient: string;
     /** null only for a login's own confirmation, which links to "My Churches" instead */
@@ -1646,74 +1646,131 @@ export async function leaveChurch(actor: Actor, churchId: string, input: RemoveP
 
 // ── Inactive Link retention ──────────────────────────────────────────────────
 
-/** Records warnings and queues each administrator's count-only e-mail atomically, under the Church lock. */
+type RetentionRecipient = { id: string; email: string; locale: string | null };
+function retentionWarningJobs(
+    churchId: string,
+    church: PrivacyEmailChurch,
+    recipients: readonly RetentionRecipient[],
+    count: number,
+    warningId: string,
+): EmailJob[] {
+    return recipients.map((user) => ({
+        template: "retention-warning",
+        to: user.email,
+        locale: isLocale(user.locale) ? user.locale : church.defaultLanguage,
+        props: {
+            church: church.name,
+            count,
+            url: `${env.NEXT_PUBLIC_APP_URL}/${church.slug}/people?filter=removal-scheduled`,
+            ...privacyEmailFooter(church),
+            warning: { churchId, warningId, recipientId: user.id },
+        },
+    }));
+}
+
+/** Queue a warning atomically; the safety clock remains stopped until every delivery is acknowledged. */
 async function warnRetention(tx: Tx, churchId: string, months: number, now: Date): Promise<void> {
-    const windowEnd = new Date(now.getTime() + RETENTION_WARNING_MS);
-    const warned = await tx.$queryRaw<{ id: string }[]>`
-        UPDATE "link" SET "retentionWarnedAt" = ${now}, "updatedAt" = ${now}
-        WHERE "churchId" = ${churchId} AND NOT "active" AND "retentionWarnedAt" IS NULL
-        AND "deactivatedAt" + make_interval(months => ${months}) <= ${windowEnd}
-        RETURNING "id"`;
-    if (!warned.length) return;
-    const church = await tx.church.findFirstOrThrow({
+    const current = await tx.church.findFirstOrThrow({
         where: { id: churchId, ...notDeleted },
         select: { name: true, slug: true, defaultLanguage: true, ...contactSelect },
     });
+    const church: PrivacyEmailChurch = {
+        name: current.name,
+        slug: current.slug,
+        defaultLanguage: isLocale(current.defaultLanguage) ? current.defaultLanguage : env.APP_DEFAULT_LOCALE,
+        dataProtectionContact: contactFromColumns(current),
+    };
     const administrators = await tx.link.findMany({
         where: { churchId, active: true, churchAdministrator: true },
         select: { person: { select: { userId: true } } },
     });
     const users = await tx.user.findMany({
         where: { id: { in: administrators.flatMap(({ person }) => (person.userId ? [person.userId] : [])) } },
-        select: { email: true, locale: true },
+        select: { id: true, email: true, locale: true },
     });
-    for (const user of users) {
-        await enqueue(
-            "email.send",
-            {
-                template: "retention-warning",
-                to: user.email,
-                locale: isLocale(user.locale) ? user.locale : (matchLocale(church.defaultLanguage) ?? env.APP_DEFAULT_LOCALE),
-                props: {
-                    church: church.name,
-                    count: warned.length,
-                    url: `${env.NEXT_PUBLIC_APP_URL}/${church.slug}/people?filter=removal-scheduled`,
-                    privacyUrl: `${env.NEXT_PUBLIC_APP_URL}/${church.slug}/privacy`,
-                    contact: contactFromColumns(church),
-                },
-            },
-            transactionJobOptions(tx),
-        );
+    if (!users.length) return;
+    const warningId = randomUUID();
+    const recipients = users.map((user) => user.id);
+    const [warned] = await tx.$queryRaw<{ count: number }[]>`WITH warned AS (
+        UPDATE "link" SET "retentionWarnedAt" = NULL, "retentionWarningId" = ${warningId}, "retentionWarningQueuedAt" = ${now}, "retentionWarningPending" = ${recipients}::text[], "updatedAt" = ${now}
+        WHERE "churchId" = ${churchId} AND NOT "active" AND "retentionWarningId" IS NULL
+        AND "deactivatedAt" + make_interval(months => ${months}) <= ${new Date(now.getTime() + RETENTION_WARNING_MS)} RETURNING 1
+    ) SELECT COUNT(*)::int AS count FROM warned`;
+    if (warned?.count) {
+        await consumeRateLimit(`retention-warning:${churchId}`, { points: 30, duration: 3600 });
+        await enqueueMany("email.send", retentionWarningJobs(churchId, church, users, warned.count, warningId), transactionJobOptions(tx));
     }
+    // Recover exhausted deliveries once a day. Only outstanding recipients are retried; acknowledged ones stay out.
+    const pending = await tx.$queryRaw<{ warningId: string; recipients: string[]; count: number }[]>`
+        SELECT "retentionWarningId" AS "warningId", "retentionWarningPending" AS recipients, COUNT(*)::int AS count
+        FROM "link" WHERE "churchId" = ${churchId} AND NOT "active" AND cardinality("retentionWarningPending") > 0
+        AND "retentionWarningId" IS NOT NULL AND "retentionWarningQueuedAt" <= ${new Date(now.getTime() - 86400000)}
+        GROUP BY "retentionWarningId", "retentionWarningPending" LIMIT 100`;
+    if (!pending.length) return;
+    const outstanding = await tx.user.findMany({
+        where: { id: { in: [...new Set(pending.flatMap((batch) => batch.recipients))] } },
+        select: { id: true, email: true, locale: true },
+    });
+    const jobs = pending.flatMap((batch) =>
+        retentionWarningJobs(
+            churchId,
+            church,
+            outstanding.filter((user) => batch.recipients.includes(user.id)),
+            batch.count,
+            batch.warningId,
+        ),
+    );
+    await tx.link.updateMany({
+        where: { churchId, retentionWarningId: { in: pending.map((batch) => batch.warningId) } },
+        data: { retentionWarningQueuedAt: now },
+    });
+    await enqueueMany("email.send", jobs, transactionJobOptions(tx));
+}
+
+/** Internal email delivery receipt. Duplicate or cancelled receipts never restart the clock. */
+export async function confirmRetentionWarning(raw: RetentionWarningReceipt): Promise<void> {
+    const { churchId, warningId, recipientId } = retentionWarningReceiptSchema.parse(raw);
+    await db.$transaction(async (tx) => {
+        const church = await tx.church.findFirst({ where: { id: churchId, ...notDeleted }, select: { id: true } });
+        if (!church) return;
+        await lockChurch(tx, churchId);
+        const now = new Date();
+        await tx.$executeRaw`UPDATE "link" SET
+            "retentionWarningPending" = array_remove("retentionWarningPending", ${recipientId}),
+            "retentionWarnedAt" = CASE WHEN cardinality(array_remove("retentionWarningPending", ${recipientId})) = 0 THEN ${now}::timestamp ELSE NULL END,
+            "updatedAt" = ${now}
+            WHERE "churchId" = ${churchId} AND NOT "active" AND "retentionWarningId" = ${warningId}
+            AND ${recipientId} = ANY("retentionWarningPending")`;
+    });
 }
 
 /** Called by Church PATCH inside its transaction and lock: cancel distant warnings, then warn newly due Links. */
 export async function applyRetentionPeriod(tx: Tx, churchId: string, months: number | null, previousMonths: number | null): Promise<void> {
     const now = new Date();
     if (months === null) {
-        await tx.link.updateMany({ where: { churchId, retentionWarnedAt: { not: null } }, data: { retentionWarnedAt: null } });
+        await tx.link.updateMany({ where: { churchId }, data: clearedRetentionWarning });
         return;
     }
-    await tx.$executeRaw`UPDATE "link" SET "retentionWarnedAt" = NULL, "updatedAt" = ${now}
-        WHERE "churchId" = ${churchId} AND "retentionWarnedAt" IS NOT NULL
+    await tx.$executeRaw`UPDATE "link" SET "retentionWarnedAt" = NULL, "retentionWarningId" = NULL, "retentionWarningQueuedAt" = NULL, "retentionWarningPending" = ARRAY[]::text[], "updatedAt" = ${now}
+        WHERE "churchId" = ${churchId} AND ("retentionWarnedAt" IS NOT NULL OR "retentionWarningId" IS NOT NULL)
         AND "deactivatedAt" + make_interval(months => ${months}) > ${new Date(now.getTime() + RETENTION_WARNING_MS)}`;
     if (previousMonths === null || months < previousMonths) {
         // A shorter period starts a fresh thirty-day warning for people already past it, as previewed.
-        await tx.$executeRaw`UPDATE "link" SET "retentionWarnedAt" = NULL, "updatedAt" = ${now}
+        await tx.$executeRaw`UPDATE "link" SET "retentionWarnedAt" = NULL, "retentionWarningId" = NULL, "retentionWarningQueuedAt" = NULL, "retentionWarningPending" = ARRAY[]::text[], "updatedAt" = ${now}
             WHERE "churchId" = ${churchId} AND NOT "active"
             AND "deactivatedAt" + make_interval(months => ${months}) <= ${now}`;
     }
     await warnRetention(tx, churchId, months, now);
 }
 
-/** Before shortening retention, how many inactive Links are already due and their earliest safe removal date. */
+/** Before shortening retention, the Links entering the warning window and their earliest safe removal date. */
 export async function previewRetention(context: ChurchContext, months: number | null): Promise<RetentionPreview> {
     authorize(context, "church:administer");
     if (months === null) return { count: 0, removalDate: null };
     const now = new Date();
     const [row] = await db.$queryRaw<{ count: number }[]>`SELECT COUNT(*)::int AS count FROM "link"
         WHERE "churchId" = ${context.church.id} AND NOT "active"
-        AND "deactivatedAt" + make_interval(months => ${months}) <= ${now}`;
+        AND "deactivatedAt" + make_interval(months => ${months}) <= ${new Date(now.getTime() + RETENTION_WARNING_MS)}`;
     return { count: row?.count ?? 0, removalDate: row?.count ? new Date(now.getTime() + RETENTION_WARNING_MS) : null };
 }
 
@@ -1764,7 +1821,14 @@ export async function runRetention(): Promise<void> {
                                 if (!current) return [];
                                 const link = await tx.link.findUnique({
                                     where: { id: candidate.id },
-                                    select: { active: true, deactivatedAt: true, retentionWarnedAt: true, personId: true },
+                                    select: {
+                                        active: true,
+                                        deactivatedAt: true,
+                                        retentionWarnedAt: true,
+                                        retentionWarningId: true,
+                                        retentionWarningPending: true,
+                                        personId: true,
+                                    },
                                 });
                                 const date = link && removalDateOf(link, current.retentionMonths);
                                 return link && date && date <= now
@@ -1786,55 +1850,99 @@ export async function runRetention(): Promise<void> {
     }
 }
 
-/** Queue bounded pages of notice-change e-mails in the publication's transaction: retries cannot duplicate them. */
-async function queueNoticeChangeEmails(tx: Tx, churchId: string, church: ConsentEmailChurch, summary: string): Promise<void> {
-    let cursor: string | undefined;
-    for (;;) {
-        const links = await tx.link.findMany({
-            where: { churchId, active: true, consentState: "given", ...(cursor && { id: { gt: cursor } }) },
-            select: { id: true, personId: true, guardianName: true, guardianEmail: true, consentManageNonce: true, consentChannel: true },
-            orderBy: { id: "asc" },
-            take: 100,
-        });
-        if (!links.length) return;
-        const identities = await effectiveIdentities(
-            links.map((link) => link.personId),
-            tx,
-        );
-        const jobs = links.flatMap((link): EmailJob[] => {
-            const identity = identities.get(link.personId);
-            if (!identity) return [];
-            const minor = link.guardianName !== null;
-            const recipient = minor ? link.guardianEmail : identity.email;
-            if (!recipient) return [];
-            const login = identity.userId !== null && !minor;
-            if (!login && !link.consentManageNonce) return [];
-            const token = login
-                ? null
-                : signedConsentToken({
-                      id: link.id,
-                      nonce: link.consentManageNonce!,
-                      channel: link.consentChannel ?? "email",
-                      kind: "manage",
-                  });
-            return [
-                {
-                    template: "privacy-notice-changed",
-                    to: recipient,
-                    locale: minor ? church.defaultLanguage : (identity.language ?? church.defaultLanguage),
-                    props: {
-                        church: church.name,
-                        summary,
-                        url: login
-                            ? `${env.NEXT_PUBLIC_APP_URL}/settings/churches/${churchId}`
-                            : `${env.NEXT_PUBLIC_APP_URL}/consent-management/${token}`,
-                        ...privacyEmailFooter(church),
-                    },
+/** One bounded page per job. Cursor advancement, mail jobs and continuation commit together, including on retries. */
+export async function runNoticeChangeMailing(raw: JobPayloads["privacy.notice-changed"]): Promise<void> {
+    const { mailingId } = z.object({ mailingId: z.string().min(1) }).parse(raw);
+    const target = await db.privacyNoticeMailing.findUnique({ where: { id: mailingId }, select: { churchId: true } });
+    if (!target) return;
+    try {
+        await db.$transaction(async (tx) => {
+            await lockChurch(tx, target.churchId);
+            await tx.$queryRaw`SELECT "id" FROM "privacyNoticeMailing" WHERE "id" = ${mailingId} FOR UPDATE`;
+            const mailing = await tx.privacyNoticeMailing.findUniqueOrThrow({
+                where: { id: mailingId },
+                select: { cursor: true, number: true, complete: true },
+            });
+            if (mailing.complete) return;
+            const current = await tx.church.findFirstOrThrow({
+                where: { id: target.churchId, ...notDeleted },
+                select: { name: true, slug: true, defaultLanguage: true, ...contactSelect },
+            });
+            const church: PrivacyEmailChurch = {
+                name: current.name,
+                slug: current.slug,
+                defaultLanguage: isLocale(current.defaultLanguage) ? current.defaultLanguage : env.APP_DEFAULT_LOCALE,
+                dataProtectionContact: contactFromColumns(current),
+            };
+            const version = await tx.privacyNoticeVersion.findUniqueOrThrow({
+                where: { churchId_number: { churchId: target.churchId, number: mailing.number } },
+                select: { summary: true },
+            });
+            const links = await tx.link.findMany({
+                where: {
+                    churchId: target.churchId,
+                    active: true,
+                    consentState: "given",
+                    consentVersion: { lt: mailing.number },
+                    ...(mailing.cursor && { id: { gt: mailing.cursor } }),
                 },
-            ];
+                select: {
+                    id: true,
+                    personId: true,
+                    guardianName: true,
+                    guardianEmail: true,
+                    consentManageNonce: true,
+                    consentChannel: true,
+                },
+                orderBy: { id: "asc" },
+                take: 100,
+            });
+            const identities = await effectiveIdentities(
+                links.map((link) => link.personId),
+                tx,
+            );
+            const jobs = links.flatMap((link): EmailJob[] => {
+                const identity = identities.get(link.personId);
+                if (!identity) return [];
+                const minor = link.guardianName !== null;
+                const recipient = minor ? link.guardianEmail : identity.email;
+                if (!recipient) return [];
+                const login = identity.userId !== null && !minor;
+                if (!login && !link.consentManageNonce) return [];
+                const token = login
+                    ? null
+                    : signedConsentToken({
+                          id: link.id,
+                          nonce: link.consentManageNonce!,
+                          channel: link.consentChannel ?? "email",
+                          kind: "manage",
+                      });
+                return [
+                    {
+                        template: "privacy-notice-changed",
+                        to: recipient,
+                        locale: minor ? church.defaultLanguage : (identity.language ?? church.defaultLanguage),
+                        props: {
+                            church: church.name,
+                            summary: version.summary ?? "",
+                            url: login
+                                ? `${env.NEXT_PUBLIC_APP_URL}/settings/churches/${target.churchId}`
+                                : `${env.NEXT_PUBLIC_APP_URL}/consent-management/${token}`,
+                            ...privacyEmailFooter(church),
+                        },
+                    },
+                ];
+            });
+            await enqueueMany("email.send", jobs, transactionJobOptions(tx));
+            await tx.privacyNoticeMailing.update({
+                where: { id: mailingId },
+                data: { cursor: links.at(-1)?.id ?? mailing.cursor, complete: links.length < 100 },
+            });
+            if (links.length === 100) await enqueue("privacy.notice-changed", { mailingId }, transactionJobOptions(tx));
         });
-        await enqueueMany("email.send", jobs, transactionJobOptions(tx));
-        cursor = links.at(-1)!.id;
+    } catch (error) {
+        if (error instanceof ApiError && error.code === "CHURCH_NOT_FOUND") return;
+        throw error;
     }
 }
 
@@ -1872,4 +1980,20 @@ export async function pullNoticeReadyText(context: ChurchContext, expectedUpdate
         );
     });
     return getNoticeDraft(context);
+}
+
+/** A cancelled, already acknowledged or removed warning is not sent by a delayed/retried email job. */
+export async function shouldDeliverRetentionWarning(raw: RetentionWarningReceipt): Promise<boolean> {
+    const { churchId, warningId, recipientId } = retentionWarningReceiptSchema.parse(raw);
+    return (
+        (await db.link.count({
+            where: {
+                churchId,
+                active: false,
+                church: notDeleted,
+                retentionWarningId: warningId,
+                retentionWarningPending: { has: recipientId },
+            },
+        })) > 0
+    );
 }

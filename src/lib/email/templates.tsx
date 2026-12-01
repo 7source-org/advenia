@@ -1,4 +1,4 @@
-import type { DataProtectionContact } from "@/features/privacy/schemas";
+import type { RetentionWarningReceipt, DataProtectionContact } from "@/features/privacy/schemas";
 import { createTranslator } from "next-intl";
 import type { ReactElement } from "react";
 import { ActionEmail } from "@/emails/action-email";
@@ -17,7 +17,14 @@ type PrivacyEmail = {
 
 export type EmailTemplates = {
     "privacy-notice-changed": { church: string; summary: string; url: string; privacyUrl: string; contact: DataProtectionContact | null };
-    "retention-warning": { church: string; count: number; url: string; privacyUrl: string; contact: DataProtectionContact | null };
+    "retention-warning": {
+        church: string;
+        count: number;
+        url: string;
+        privacyUrl: string;
+        contact: DataProtectionContact | null;
+        warning: RetentionWarningReceipt;
+    };
     "consent-request": PrivacyEmail;
     "consent-confirmation": PrivacyEmail;
     "reset-password": { name: string; url: string };

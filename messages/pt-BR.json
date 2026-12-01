@@ -449,7 +449,7 @@
         },
         "retentionWarning": {
             "subject": "Remoções de dados previstas em {church}",
-            "body": "{count} pessoas inativas em {church} entraram no período de aviso de remoção. Elas serão removidas pelo menos 30 dias após este aviso. Para mantê-las, reative-as ou altere o prazo de retenção.",
+            "body": "{count, plural, one {# pessoa inativa em {church} entrou no período de aviso de remoção.} other {# pessoas inativas em {church} entraram no período de aviso de remoção.}} A remoção ocorrerá pelo menos 30 dias depois de todos os administradores receberem este aviso. Para manter os dados, reative essas pessoas ou altere o prazo de retenção.",
             "button": "Revisar remoções agendadas"
         },
         "privacyNoticeChanged": {
@@ -1089,8 +1089,8 @@
         "retentionNeverReminder": "Manter pessoas inativas para sempre exige uma finalidade contínua. Revise essa escolha regularmente.",
         "retentionPreview": "Prever remoção",
         "retentionSave": "Salvar prazo de retenção",
-        "retentionPreviewCount": "{count} pessoas serão removidas em {date}.",
-        "retentionPreviewEmpty": "Nenhuma pessoa inativa ultrapassou esse prazo.",
+        "retentionPreviewCount": "{count, plural, one {# pessoa será removida a partir de {date}.} other {# pessoas serão removidas a partir de {date}.}}",
+        "retentionPreviewEmpty": "Nenhuma pessoa inativa teria remoção agendada.",
         "retentionSaved": "Prazo de retenção salvo"
     },
     "PrivacyNotice": {
@@ -1144,7 +1144,9 @@
         "readyTextPulled": "Texto pronto atualizado",
         "retentionMismatch": "Seu aviso de privacidade publicado informa {months} meses: publique uma nova versão.",
         "retentionMismatchNever": "Seu aviso de privacidade publicado informa que os dados inativos são mantidos para sempre: publique uma nova versão.",
-        "reviewDraft": "Revisar o rascunho"
+        "reviewDraft": "Revisar o rascunho",
+        "pullReadyTextTitle": "Substituir o texto salvo do rascunho?",
+        "pullReadyTextConfirm": "Isso substitui o texto salvo no idioma padrão pelo texto pronto. As traduções são mantidas."
     },
     "RichTextEditor": {
         "toolbar": "Formatação",

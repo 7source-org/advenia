@@ -449,7 +449,7 @@
         },
         "retentionWarning": {
             "subject": "Próximas eliminaciones de datos en {church}",
-            "body": "{count} personas inactivas en {church} entraron en el período de aviso de eliminación. Se eliminarán al menos 30 días después de este aviso. Para conservarlas, reactívalas o cambia el plazo de retención.",
+            "body": "{count, plural, one {# persona inactiva en {church} entró en el período de aviso de eliminación.} other {# personas inactivas en {church} entraron en el período de aviso de eliminación.}} La eliminación ocurrirá al menos 30 días después de que todos los administradores reciban este aviso. Para conservar los datos, reactiva a estas personas o cambia el plazo de retención.",
             "button": "Revisar eliminaciones programadas"
         },
         "privacyNoticeChanged": {
@@ -1089,8 +1089,8 @@
         "retentionNeverReminder": "Conservar personas inactivas para siempre requiere una finalidad continua. Revisa esta elección regularmente.",
         "retentionPreview": "Prever eliminación",
         "retentionSave": "Guardar plazo de retención",
-        "retentionPreviewCount": "Se eliminarán {count} personas el {date}.",
-        "retentionPreviewEmpty": "Ninguna persona inactiva ha superado este plazo.",
+        "retentionPreviewCount": "{count, plural, one {Se eliminará # persona a partir del {date}.} other {Se eliminarán # personas a partir del {date}.}}",
+        "retentionPreviewEmpty": "No se programaría la eliminación de ninguna persona inactiva.",
         "retentionSaved": "Plazo de retención guardado"
     },
     "PrivacyNotice": {
@@ -1144,7 +1144,9 @@
         "readyTextPulled": "Texto preparado actualizado",
         "retentionMismatch": "Tu aviso de privacidad publicado indica {months} meses: publica una nueva versión.",
         "retentionMismatchNever": "Tu aviso de privacidad publicado indica que los datos inactivos se conservan para siempre: publica una nueva versión.",
-        "reviewDraft": "Revisar el borrador"
+        "reviewDraft": "Revisar el borrador",
+        "pullReadyTextTitle": "¿Reemplazar el texto guardado del borrador?",
+        "pullReadyTextConfirm": "Esto reemplaza el texto guardado del idioma predeterminado por el texto preparado. Se conservan las traducciones."
     },
     "RichTextEditor": {
         "toolbar": "Formato",

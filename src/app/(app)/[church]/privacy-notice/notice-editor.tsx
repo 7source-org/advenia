@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useId, useState, useTransition } from "react";
 import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -53,6 +54,7 @@ export function NoticeEditor({
     const [texts, setTexts] = useState<NoticeTexts>(initialTexts);
     const [saved, setSaved] = useState<NoticeTexts>(initialTexts);
     const [version, setVersion] = useState(initialVersion);
+    const [confirmPull, setConfirmPull] = useState(false);
     const [readyTextPulls, setReadyTextPulls] = useState(0);
     const [publishing, setPublishing] = useState(false);
     // The number the dialog was opened for: the page refreshes to the next one while it fades out
@@ -113,25 +115,29 @@ export function NoticeEditor({
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
                 {newerReadyTextAvailable && <p role="status">{t("newReadyText")}</p>}
-                <Button
-                    variant="outline"
-                    disabled={pending || changed.length > 0}
-                    onClick={() =>
-                        startTransition(async () => {
-                            const result = await pullNoticeReadyTextAction(churchId, version);
-                            if (!result.ok) toast.error(result.error);
-                            else {
-                                setTexts(result.data.texts);
-                                setSaved(result.data.texts);
-                                setVersion(result.data.version);
-                                setReadyTextPulls((count) => count + 1);
-                                toast.success(t("readyTextPulled"));
-                                router.refresh();
-                            }
-                        })
-                    }>
+                <Button variant="outline" disabled={pending || changed.length > 0} onClick={() => setConfirmPull(true)}>
                     {t("pullReadyText")}
                 </Button>
+                <ConfirmDialog
+                    open={confirmPull}
+                    onOpenChange={setConfirmPull}
+                    title={t("pullReadyTextTitle")}
+                    description={t("pullReadyTextConfirm")}
+                    confirmLabel={t("pullReadyText")}
+                    destructive
+                    onConfirm={async () => {
+                        const result = await pullNoticeReadyTextAction(churchId, version);
+                        if (!result.ok) toast.error(result.error);
+                        else {
+                            setTexts(result.data.texts);
+                            setSaved(result.data.texts);
+                            setVersion(result.data.version);
+                            setReadyTextPulls((count) => count + 1);
+                            toast.success(t("readyTextPulled"));
+                            router.refresh();
+                        }
+                    }}
+                />
                 <p className="text-sm text-muted-foreground">{changed.length ? t("saveBeforePull") : t("pullReadyTextHint")}</p>
                 <Tabs value={language} onValueChange={(value) => setLanguage(value as Locale)}>
                     <TabsList aria-label={t("languages")}>

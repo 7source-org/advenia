@@ -318,7 +318,15 @@ export const myChurchDetailsSchema = z
 export type MyChurchDetails = z.infer<typeof myChurchDetailsSchema>;
 
 /** Allowed inactive-Link retention periods, in months; null means never. */
-export const retentionMonthsSchema = z.union([z.literal(6), z.literal(12), z.literal(24), z.literal(36), z.literal(60), z.null()]);
+export const RETENTION_MONTHS = [6, 12, 24, 36, 60] as const;
+export const retentionMonthsSchema = z.union([z.literal(RETENTION_MONTHS), z.null()]);
+export const retentionPreviewParameterSchema = z.enum([...RETENTION_MONTHS.map(String), "never"]);
+export const retentionWarningReceiptSchema = z.object({
+    churchId: z.string().min(1),
+    warningId: z.string().min(1),
+    recipientId: z.string().min(1),
+});
+export type RetentionWarningReceipt = z.infer<typeof retentionWarningReceiptSchema>;
 export const retentionPreviewQuery = z.object({
     months: z.preprocess(
         (value) => (value === "never" || value === "null" ? null : typeof value === "string" && value.trim() ? Number(value) : value),
