@@ -355,8 +355,11 @@ model Service {
   endTime     String
   endsNextDay Boolean
   timeZone    String
-  startsAt    DateTime
-  endsAt      DateTime
+  startsAt    DateTime?
+  endsAt      DateTime?
+  /// Offsets originally offered for a repeated hour; empty when unique, skipped or resolved.
+  startOffsets String[] @default([])
+  endOffsets   String[] @default([])
   deletedAt   DateTime?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt

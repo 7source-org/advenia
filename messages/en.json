@@ -29,6 +29,7 @@
         "serviceNameRequired": "Enter the Service’s name",
         "serviceNameTooLong": "Use 120 characters or fewer",
         "serviceDateInvalid": "Enter a valid date",
+        "serviceTimeChoiceRequired": "Choose at least one time to resolve",
         "serviceTimeInvalid": "Enter a valid time",
         "ministryNameRequired": "Enter the Ministry's name",
         "ministryIconInvalid": "Choose one of the icons",
@@ -93,8 +94,11 @@
             "POSITION_NAME_TAKEN": "Another active Position in this Ministry already has this name.",
             "POSITION_ARCHIVED": "This Position has been archived.",
             "POSITION_NOT_FOUND": "Position not found.",
+            "SERVICE_NOT_FOUND": "Service not found.",
+            "SERVICE_TIME_ALREADY_RESOLVED": "This time has already been resolved.",
+            "INVALID_SERVICE_TIME_CHOICE": "Choose a valid local time or one of the offsets offered for this time.",
             "INVALID_SERVICE_INTERVAL": "The Service must end after it starts.",
-            "SERVICE_TIME_NOT_UNIQUE": "This local time is skipped or repeated in the Church’s time zone.",
+            "SERVICE_TIME_NOT_UNIQUE": "Choose a local time that occurs once in the Service’s time zone.",
             "MINISTRY_NAME_TAKEN": "Another Ministry of this Church already has this name, choose another",
             "MINISTRY_NOT_FOUND": "Ministry not found",
             "MINISTRY_CATALOG_ENTRY_UNAVAILABLE": "This default Ministry is already in the Church: someone added it meanwhile",
@@ -598,6 +602,7 @@
                 "archived": "a Position was archived"
             },
             "service": {
+                "time_resolved": "a pending Service time was resolved",
                 "created": "a Service was created"
             },
             "ministry": {
@@ -964,6 +969,18 @@
         "nextPage": "Next page",
         "hours": "{start} – {end}",
         "overnightHours": "{start} – {end} (next day)",
+        "timePending": "Time pending",
+        "startSkipped": "The start time is skipped.",
+        "endSkipped": "The end time is skipped.",
+        "startRepeated": "The start time occurs twice.",
+        "endRepeated": "The end time occurs twice.",
+        "resolveTime": "Resolve time",
+        "resolveTitle": "Resolve time for {name}",
+        "resolveDescription": "Choose a valid local time for a skipped hour or an offset for a repeated hour in {timeZone}.",
+        "offset": "UTC{offset}",
+        "saveTime": "Save time",
+        "timeResolved": "Service time resolved",
+        "timeSaved": "Time saved",
         "dayCount": "{count, plural, one {# Service} other {# Services}}"
     },
     "Ministries": {

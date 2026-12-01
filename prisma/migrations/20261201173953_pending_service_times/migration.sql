@@ -1,0 +1,5 @@
+-- AlterTable
+ALTER TABLE "service" ADD COLUMN     "endOffsets" TEXT[] DEFAULT ARRAY[]::TEXT[],
+ADD COLUMN     "startOffsets" TEXT[] DEFAULT ARRAY[]::TEXT[],
+ALTER COLUMN "startsAt" DROP NOT NULL,
+ALTER COLUMN "endsAt" DROP NOT NULL;

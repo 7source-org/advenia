@@ -22,6 +22,7 @@ export const WEBHOOK_EVENTS = {
     "position.updated": "A Position's name or default coverage changed (data: Position)",
     "position.archived": "A Position was archived in a Ministry (data: Position)",
     "service.created": "A dated Service was created in the Church (data: Service)",
+    "service.time_resolved": "A pending Service endpoint was resolved (data: Service)",
     "ministry.created": "A Ministry was created in the Church (data: Ministry)",
     "ministry.updated": "A Ministry's name, description, icon or colour changed (data: Ministry)",
     "ministry.deleted": "A Ministry was deleted: it is gone for everyone (data: Ministry, as it was)",

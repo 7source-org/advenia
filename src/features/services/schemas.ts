@@ -19,6 +19,23 @@ export const createServiceSchema = (t: Validation) =>
 
 export type CreateServiceInput = z.infer<ReturnType<typeof createServiceSchema>>;
 
+const offsetSchema = z.string().regex(/^[+-](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/);
+const pendingTimeSchema = z.object({ reason: z.enum(["skipped", "repeated"]), offsets: z.array(offsetSchema) });
+
+const timeChoiceSchema = (t: Validation) =>
+    z.discriminatedUnion("kind", [
+        z.object({ kind: z.literal("offset"), offset: offsetSchema }),
+        z.object({ kind: z.literal("time"), time: z.iso.time({ precision: -1, error: t("serviceTimeInvalid") }) }),
+    ]);
+
+export const resolveServiceTimeSchema = (t: Validation) => {
+    const choice = timeChoiceSchema(t).nullish();
+    return z.object({ start: choice, end: choice }).refine(({ start, end }) => Boolean(start || end), t("serviceTimeChoiceRequired"));
+};
+
+export type ResolveServiceTimeInput = z.infer<ReturnType<typeof resolveServiceTimeSchema>>;
+export type ServiceTimeChoice = NonNullable<ResolveServiceTimeInput["start"]>;
+
 export const serviceSchema = z.object({
     id: z.string(),
     name: z.string(),
@@ -27,8 +44,10 @@ export const serviceSchema = z.object({
     endTime: localTimeSchema,
     endsNextDay: z.boolean(),
     timeZone: z.string(),
-    startsAt: z.date(),
-    endsAt: z.date(),
+    startsAt: z.date().nullable(),
+    endsAt: z.date().nullable(),
+    timeStatus: z.enum(["pending", "resolved"]),
+    pendingTimes: z.object({ start: pendingTimeSchema.nullable(), end: pendingTimeSchema.nullable() }),
     createdAt: z.date(),
     updatedAt: z.date(),
 });

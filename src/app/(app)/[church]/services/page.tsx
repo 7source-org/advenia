@@ -3,12 +3,14 @@ import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getFormatter, getTranslations } from "next-intl/server";
+import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { listServicesQuery } from "@/features/services/schemas";
 import { listServices } from "@/features/services/service";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../current-church";
 import { CreateServiceDialog } from "./create-service-dialog";
+import { ResolveTimeDialog } from "./resolve-time-dialog";
 
 export async function generateMetadata() {
     const t = await getTranslations("Services");
@@ -31,6 +33,7 @@ export default async function ServicesPage({ params, searchParams }: Props) {
         getTranslations("Services"),
         getFormatter(),
     ]);
+    const canManage = can(context, "church:manage-services");
     const href = `/${context.church.slug}/services`;
     const pageHref = (page: number) => `${href}?month=${month}&page=${page}`;
     const firstDay = Temporal.PlainDate.from(`${month}-01`);
@@ -45,7 +48,7 @@ export default async function ServicesPage({ params, searchParams }: Props) {
         <>
             <div className="flex flex-wrap items-start justify-between gap-4">
                 <h1 className="type-title">{t("title")}</h1>
-                {can(context, "church:manage-services") && (
+                {canManage && (
                     <CreateServiceDialog churchId={context.church.id} href={href} month={month} timeZone={context.church.timeZone} />
                 )}
             </div>
@@ -126,19 +129,53 @@ export default async function ServicesPage({ params, searchParams }: Props) {
                 ) : (
                     <ul className="divide-y rounded-lg border">
                         {data.map((service) => {
-                            const date = format.dateTime(service.startsAt, { dateStyle: "long", timeZone: service.timeZone });
-                            const hours = (instant: Date) => format.dateTime(instant, { timeStyle: "short", timeZone: service.timeZone });
+                            const date = format.dateTime(civilDate(Temporal.PlainDate.from(service.localDate)), {
+                                dateStyle: "long",
+                                timeZone: "UTC",
+                            });
+                            // Format the announced wall times as civil values, including hours that have no instant yet.
+                            const hours = (time: string) =>
+                                format.dateTime(new Date(`2000-01-01T${time}:00Z`), { timeStyle: "short", timeZone: "UTC" });
+                            const { start, end } = service.pendingTimes;
+                            const pending = service.timeStatus === "pending";
                             return (
-                                <li key={service.id} className="space-y-1 p-4">
-                                    <h3 className="font-semibold">{service.name}</h3>
-                                    <p className="text-sm text-muted-foreground">
-                                        {date} ·{" "}
-                                        {t(service.endsNextDay ? "overnightHours" : "hours", {
-                                            start: hours(service.startsAt),
-                                            end: hours(service.endsAt),
-                                        })}{" "}
-                                        · {service.timeZone}
-                                    </p>
+                                <li key={service.id} className="flex flex-wrap items-start justify-between gap-3 p-4">
+                                    <div className="min-w-0 space-y-1">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <h3 className="break-words font-semibold">{service.name}</h3>
+                                            {pending && <Badge variant="secondary">{t("timePending")}</Badge>}
+                                        </div>
+                                        <p className="text-sm text-muted-foreground">
+                                            {date} ·{" "}
+                                            {t(service.endsNextDay ? "overnightHours" : "hours", {
+                                                start: hours(service.startTime),
+                                                end: hours(service.endTime),
+                                            })}{" "}
+                                            · {service.timeZone}
+                                        </p>
+                                        {start && (
+                                            <p className="text-sm text-muted-foreground">
+                                                {t(start.reason === "skipped" ? "startSkipped" : "startRepeated")}
+                                            </p>
+                                        )}
+                                        {end && (
+                                            <p className="text-sm text-muted-foreground">
+                                                {t(end.reason === "skipped" ? "endSkipped" : "endRepeated")}
+                                            </p>
+                                        )}
+                                    </div>
+                                    {pending && canManage && (
+                                        <ResolveTimeDialog
+                                            churchId={context.church.id}
+                                            service={{
+                                                id: service.id,
+                                                name: service.name,
+                                                timeZone: service.timeZone,
+                                                pendingTimes: service.pendingTimes,
+                                                version: service.updatedAt.toISOString(),
+                                            }}
+                                        />
+                                    )}
                                 </li>
                             );
                         })}

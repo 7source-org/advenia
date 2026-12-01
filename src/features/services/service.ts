@@ -7,7 +7,8 @@ import { audit } from "@/lib/audit";
 import { authorize } from "@/lib/auth/authorize";
 import { db, notDeleted } from "@/lib/db";
 import { emitEvent } from "@/lib/webhooks";
-import type { CreateServiceInput, ListServicesQuery, Service, ServiceMonth } from "./schemas";
+import { chosenLocalHour, localHour, requireServiceInterval, serviceDates } from "./local-time";
+import type { CreateServiceInput, ListServicesQuery, ResolveServiceTimeInput, Service, ServiceMonth } from "./schemas";
 
 const serviceSelect = {
     id: true,
@@ -19,37 +20,124 @@ const serviceSelect = {
     timeZone: true,
     startsAt: true,
     endsAt: true,
+    startOffsets: true,
+    endOffsets: true,
     createdAt: true,
     updatedAt: true,
 } satisfies Prisma.ServiceSelect;
 
-function resolveTime(date: Temporal.PlainDate, time: string, zone: string): Date {
-    try {
-        return new Date(date.toPlainDateTime(time).toZonedDateTime(zone, { disambiguation: "reject" }).epochMilliseconds);
-    } catch (error) {
-        if (!(error instanceof RangeError)) throw error;
-        throw ApiError.badRequest("This local hour is skipped or repeated in the Church's time zone", "SERVICE_TIME_NOT_UNIQUE");
-    }
+type ServiceRow = Prisma.ServiceGetPayload<{ select: typeof serviceSelect }>;
+
+function pendingTime(instant: Date | null, offsets: string[]): Service["pendingTimes"]["start"] {
+    if (instant) return null;
+    return { reason: offsets.length ? "repeated" : "skipped", offsets };
+}
+
+function toService({ startOffsets, endOffsets, ...row }: ServiceRow): Service {
+    return {
+        ...row,
+        timeStatus: row.startsAt && row.endsAt ? "resolved" : "pending",
+        pendingTimes: { start: pendingTime(row.startsAt, startOffsets), end: pendingTime(row.endsAt, endOffsets) },
+    };
+}
+
+const serviceWhere = (context: ChurchContext, id: string) => ({ id, churchId: context.church.id, ...notDeleted });
+
+async function findService(context: ChurchContext, id: string): Promise<ServiceRow> {
+    const row = await db.service.findFirst({ where: serviceWhere(context, id), select: serviceSelect });
+    if (!row) throw ApiError.notFound("Service not found", "SERVICE_NOT_FOUND");
+    return row;
+}
+
+export async function getService(context: ChurchContext, id: string): Promise<Service> {
+    authorize(context, "church:services");
+    return toService(await findService(context, id));
 }
 
 export async function createService(context: ChurchContext, input: CreateServiceInput): Promise<Service> {
     authorize(context, "church:manage-services");
     const { church, actor } = context;
-    const startDate = Temporal.PlainDate.from(input.localDate);
-    const endDate = input.endsNextDay ? startDate.add({ days: 1 }) : startDate;
-    const startsAt = resolveTime(startDate, input.startTime, church.timeZone);
-    const endsAt = resolveTime(endDate, input.endTime, church.timeZone);
-    if (startsAt >= endsAt) throw ApiError.badRequest("The Service must end after it starts", "INVALID_SERVICE_INTERVAL");
+    const dates = serviceDates(input);
+    const start = localHour(dates.start, input.startTime, church.timeZone);
+    const end = localHour(dates.end, input.endTime, church.timeZone);
+    requireServiceInterval(start, end);
 
-    const service = await db.$transaction(async (tx) => {
+    const created = await db.$transaction(async (tx) => {
         const row = await tx.service.create({
-            data: { ...input, churchId: church.id, timeZone: church.timeZone, startsAt, endsAt },
+            data: {
+                ...input,
+                churchId: church.id,
+                timeZone: church.timeZone,
+                startsAt: start.instant,
+                endsAt: end.instant,
+                startOffsets: start.offsets,
+                endOffsets: end.offsets,
+            },
             select: serviceSelect,
         });
         await audit({ action: "service.create", entity: "service", entityId: row.id, userId: actor.userId, churchId: church.id }, tx);
         return row;
     });
+    const service = toService(created);
     await emitEvent({ churchId: church.id, type: "service.created", data: service });
+    return service;
+}
+
+/** Resolve either pending endpoint, or both in the same update, using the dated Service's stored zone. */
+export async function resolveServiceTime(
+    context: ChurchContext,
+    id: string,
+    choices: ResolveServiceTimeInput,
+    expectedUpdatedAt?: Date,
+): Promise<Service> {
+    authorize(context, "church:manage-services");
+    const { church, actor } = context;
+    const current = await findService(context, id);
+    if (expectedUpdatedAt && expectedUpdatedAt.getTime() !== current.updatedAt.getTime()) throw ApiError.preconditionFailed();
+
+    const dates = serviceDates(current);
+    const start = chosenLocalHour(
+        { date: dates.start, time: current.startTime, instant: current.startsAt, offsets: current.startOffsets },
+        choices.start,
+        current.timeZone,
+    );
+    const end = chosenLocalHour(
+        { date: dates.end, time: current.endTime, instant: current.endsAt, offsets: current.endOffsets },
+        choices.end,
+        current.timeZone,
+    );
+    requireServiceInterval(start, end);
+
+    const resolved = await db.$transaction(async (tx) => {
+        const [row] = await tx.service.updateManyAndReturn({
+            where: { ...serviceWhere(context, id), updatedAt: current.updatedAt },
+            data: {
+                startTime: start.time,
+                endTime: end.time,
+                startsAt: start.instant,
+                endsAt: end.instant,
+                startOffsets: start.offsets,
+                endOffsets: end.offsets,
+                updatedAt: new Date(Math.max(Date.now(), current.updatedAt.getTime() + 1)),
+            },
+            select: serviceSelect,
+        });
+        if (!row) throw ApiError.preconditionFailed();
+        await audit(
+            {
+                action: "service.resolve-time",
+                entity: "service",
+                entityId: row.id,
+                userId: actor.userId,
+                churchId: church.id,
+                metadata: { start: Boolean(choices.start), end: Boolean(choices.end) },
+            },
+            tx,
+        );
+        return row;
+    });
+    const service = toService(resolved);
+    await emitEvent({ churchId: church.id, type: "service.time_resolved", data: service });
     return service;
 }
 
@@ -73,7 +161,7 @@ export async function listServices(context: ChurchContext, query: ListServicesQu
     return {
         month,
         days,
-        data,
+        data: data.map(toService),
         pagination: { page: query.page, pageSize: query.pageSize, total: days.reduce((total, day) => total + day.count, 0) },
     };
 }

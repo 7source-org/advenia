@@ -1,9 +1,17 @@
 import { z } from "zod";
-import { createServiceSchema, listServicesQuery, serviceMonthSchema, serviceSchema } from "@/features/services/schemas";
+import {
+    createServiceSchema,
+    listServicesQuery,
+    resolveServiceTimeSchema,
+    serviceMonthSchema,
+    serviceSchema,
+} from "@/features/services/schemas";
 import { ErrorResponseSchema, authenticated, registry } from "@/lib/openapi";
 
 export const Service = serviceSchema.meta({ id: "Service" });
-const CreateService = createServiceSchema(((key: string) => key) as never).meta({ id: "CreateService" });
+const noTranslation = ((key: string) => key) as never;
+const CreateService = createServiceSchema(noTranslation).meta({ id: "CreateService" });
+const ResolveServiceTime = resolveServiceTimeSchema(noTranslation).meta({ id: "ResolveServiceTime" });
 const ServiceMonth = serviceMonthSchema.extend({ data: z.array(Service) }).meta({ id: "ServiceMonth" });
 
 const json = (description: string, schema: z.ZodType) => ({ description, content: { "application/json": { schema } } });
@@ -36,13 +44,51 @@ registry.registerPath({
     tags: ["Services"],
     summary: "Create a one-off Service",
     description:
-        "Church administrators provide a local date and hours in the Church's IANA zone. Set endsNextDay for an overnight Service. Send an Idempotency-Key to retry safely.",
+        "Church administrators provide a local date and hours in the Church's IANA zone. Set endsNextDay for an overnight Service. A skipped or repeated hour is saved as time pending. Send an Idempotency-Key to retry safely.",
     security: authenticated,
     request: { params, body: { content: { "application/json": { schema: CreateService } } } },
     responses: {
         201: { ...json("Service created", Service), headers: { ETag: { schema: { type: "string" } } } },
-        400: error("Invalid local date or hours, an unresolved local hour, or the Service does not end after it starts"),
+        400: error("Invalid local date or hours, or the Service cannot end after it starts"),
         ...common,
         409: error("The Idempotency-Key is already in use"),
+    },
+});
+
+const servicePath = `${path}/{serviceId}`;
+const serviceParams = params.extend({ serviceId: z.string().meta({ description: "The dated Service's id" }) });
+const withVersion = { ETag: { description: "Send back in If-Match to resolve time safely", schema: { type: "string" as const } } };
+
+registry.registerPath({
+    method: "get",
+    path: servicePath,
+    tags: ["Services"],
+    summary: "Read a dated Service",
+    description:
+        "A pending Service has a null instant for each affected endpoint. pendingTimes explains the issue and provides offsets for repeated hours.",
+    security: authenticated,
+    request: { params: serviceParams },
+    responses: { 200: { ...json("Service", Service), headers: withVersion }, ...common },
+});
+
+registry.registerPath({
+    method: "patch",
+    path: `${servicePath}/time`,
+    tags: ["Services"],
+    summary: "Resolve a pending Service time",
+    description:
+        "A Church administrator selects one of the offered offsets for a repeated hour or supplies a valid replacement time for a skipped hour. Provide start, end or both. The saved instants must leave a valid interval.",
+    security: authenticated,
+    request: {
+        params: serviceParams,
+        headers: z.object({ "If-Match": z.string().optional() }),
+        body: { content: { "application/json": { schema: ResolveServiceTime } } },
+    },
+    responses: {
+        200: { ...json("Service with the selected endpoints resolved", Service), headers: withVersion },
+        400: error("Invalid If-Match, time choice or Service interval"),
+        ...common,
+        409: error("An endpoint is already resolved, or the Idempotency-Key is already in use"),
+        412: error("The Service changed since the ETag sent in If-Match"),
     },
 });

@@ -112,6 +112,15 @@ for (const colorScheme of ["light", "dark"] as const) {
             await page.getByRole("button", { name: "New Service" }).click();
             await expect(page.getByRole("dialog", { name: "New Service" })).toBeVisible();
             expect(summarize((await scan(page)).violations), "new Service").toEqual([]);
+            await context.request.patch(`/api/v1/churches/${church.id}`, { data: { timeZone: "America/New_York" } });
+            const pending = await context.request.post(`/api/v1/churches/${church.id}/services`, {
+                data: { name: "Early worship", localDate: "2027-11-07", startTime: "01:15", endTime: "02:30", endsNextDay: false },
+            });
+            expect(pending.status()).toBe(201);
+            await page.goto(`/${church.slug}/services?month=2027-11`);
+            await page.getByRole("button", { name: "Resolve time" }).click();
+            await expect(page.getByRole("dialog", { name: "Resolve time for Early worship" })).toBeVisible();
+            expect(summarize((await scan(page)).violations), "resolve Service time").toEqual([]);
             // Published: the notice with its versions, and the public page anyone reads
             await context.request.patch(`/api/v1/churches/${church.id}`, {
                 data: { dataProtectionContact: { name: "Church secretary", email: "secretary@example.com", phone: "+254712345678" } },

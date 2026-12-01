@@ -29,6 +29,7 @@
         "serviceNameRequired": "Informe o nome do culto",
         "serviceNameTooLong": "Use até 120 caracteres",
         "serviceDateInvalid": "Informe uma data válida",
+        "serviceTimeChoiceRequired": "Escolha pelo menos um horário para resolver",
         "serviceTimeInvalid": "Informe um horário válido",
         "ministryNameRequired": "Informe o nome do ministério",
         "ministryIconInvalid": "Escolha um dos ícones",
@@ -93,8 +94,11 @@
             "POSITION_NAME_TAKEN": "Já existe uma função ativa com esse nome neste ministério.",
             "POSITION_ARCHIVED": "Esta função foi arquivada.",
             "POSITION_NOT_FOUND": "Função não encontrada.",
+            "SERVICE_NOT_FOUND": "Culto não encontrado.",
+            "SERVICE_TIME_ALREADY_RESOLVED": "Este horário já foi resolvido.",
+            "INVALID_SERVICE_TIME_CHOICE": "Escolha um horário local válido ou uma das diferenças em relação a UTC oferecidas para este horário.",
             "INVALID_SERVICE_INTERVAL": "O culto deve terminar após o início.",
-            "SERVICE_TIME_NOT_UNIQUE": "Este horário local é pulado ou se repete no fuso da igreja.",
+            "SERVICE_TIME_NOT_UNIQUE": "Escolha um horário local que ocorra uma única vez no fuso do culto.",
             "MINISTRY_NAME_TAKEN": "Outro ministério desta igreja já tem este nome, escolha outro",
             "MINISTRY_NOT_FOUND": "Ministério não encontrado",
             "MINISTRY_CATALOG_ENTRY_UNAVAILABLE": "Este ministério padrão já está na igreja: alguém o adicionou enquanto isso",
@@ -598,6 +602,7 @@
                 "archived": "uma função foi arquivada"
             },
             "service": {
+                "time_resolved": "um horário pendente de culto foi resolvido",
                 "created": "um culto foi criado"
             },
             "ministry": {
@@ -964,6 +969,18 @@
         "nextPage": "Próxima página",
         "hours": "{start} – {end}",
         "overnightHours": "{start} – {end} (dia seguinte)",
+        "timePending": "Horário pendente",
+        "startSkipped": "O horário de início é pulado.",
+        "endSkipped": "O horário de término é pulado.",
+        "startRepeated": "O horário de início ocorre duas vezes.",
+        "endRepeated": "O horário de término ocorre duas vezes.",
+        "resolveTime": "Resolver horário",
+        "resolveTitle": "Resolver horário de {name}",
+        "resolveDescription": "Escolha um horário local válido quando a hora for pulada ou uma diferença em relação a UTC quando se repetir no fuso {timeZone}.",
+        "offset": "UTC{offset}",
+        "saveTime": "Salvar horário",
+        "timeResolved": "Horário do culto resolvido",
+        "timeSaved": "Horário salvo",
         "dayCount": "{count, plural, one {# culto} other {# cultos}}"
     },
     "Ministries": {
