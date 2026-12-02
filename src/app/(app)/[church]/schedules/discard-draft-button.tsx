@@ -4,29 +4,57 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
-import { discardDraftAction } from "./actions";
+import { discardDraftAction, removeScheduleAction } from "./actions";
 import type { ScheduleControls } from "./staffing-controls";
 
-export function DiscardDraftButton({ churchId, schedule, version }: ScheduleControls) {
+type Variant = "discard" | "remove";
+
+const copy = {
+    discard: {
+        button: "discard",
+        title: "discardTitle",
+        description: "discardDescription",
+        toast: "discarded",
+        action: discardDraftAction,
+    },
+    remove: {
+        button: "removeSchedule",
+        title: "removeScheduleTitle",
+        description: "removeScheduleDescription",
+        toast: "scheduleRemoved",
+        action: removeScheduleAction,
+    },
+} as const;
+
+function ScheduleRemovalButton({ churchId, schedule, version, variant }: ScheduleControls & { variant: Variant }) {
     const t = useTranslations("Schedules");
     const confirm = useConfirmDialog();
+    const { button, title, description, toast: toastKey, action } = copy[variant];
     return (
         <>
             <Button type="button" variant="outline" onClick={confirm.show}>
-                {t("discard")}
+                {t(button)}
             </Button>
             <ConfirmDialog
                 {...confirm}
-                title={t("discardTitle")}
-                description={t("discardDescription")}
-                confirmLabel={t("discard")}
+                title={t(title)}
+                description={t(description)}
+                confirmLabel={t(button)}
                 destructive
                 onConfirm={async () => {
-                    const result = await discardDraftAction(churchId, schedule, version);
-                    if (result.ok) toast.success(t("discarded"));
+                    const result = await action(churchId, schedule, version);
+                    if (result.ok) toast.success(t(toastKey));
                     else toast.error(result.error);
                 }}
             />
         </>
     );
+}
+
+export function DiscardDraftButton(props: ScheduleControls) {
+    return <ScheduleRemovalButton {...props} variant="discard" />;
+}
+
+export function RemoveScheduleButton(props: ScheduleControls) {
+    return <ScheduleRemovalButton {...props} variant="remove" />;
 }

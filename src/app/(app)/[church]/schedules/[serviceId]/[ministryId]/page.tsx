@@ -12,9 +12,8 @@ import { formatServiceHours } from "../../../services/format-service-hours";
 import { CoverageForm } from "../../coverage-form";
 import { AddPerson } from "../../staffing-controls";
 import { AssignmentList } from "../../assignment-list";
-import { DiscardDraftButton } from "../../discard-draft-button";
+import { DiscardDraftButton, RemoveScheduleButton } from "../../discard-draft-button";
 import { PublishScheduleButton } from "../../publish-schedule-button";
-import { RemoveScheduleButton } from "../../remove-schedule-button";
 
 export async function generateMetadata() {
     const t = await getTranslations("Schedules");

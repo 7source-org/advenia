@@ -88,7 +88,7 @@ const AddAssignment = addAssignmentSchema(noTranslation).meta({ id: "AddSchedule
 const MoveAssignment = moveAssignmentSchema(noTranslation).meta({ id: "MoveScheduleAssignment" });
 const assignmentErrors = {
     ...writeErrors,
-    409: error("Service unavailable, Position occupied by this Person, or Idempotency-Key in use"),
+    409: error("Service unavailable, Position occupied by this Person, Assignment declined, or Idempotency-Key in use"),
 };
 
 registry.registerPath({
@@ -146,7 +146,11 @@ registry.registerPath({
         "Removes an active Assignment on a Draft or published Schedule before the Service starts. Removing the last active Assignment keeps a published Schedule visible with vacancies. Rejects declined Assignments.",
     security: authenticated,
     request: { params: scheduleAssignmentParams, headers: versionHeader },
-    responses: { 204: { description: "Assignment removed" }, ...writeErrors },
+    responses: {
+        204: { description: "Assignment removed" },
+        ...writeErrors,
+        409: error("Service unavailable, Assignment declined, or Idempotency-Key in use"),
+    },
 });
 
 registry.registerPath({

@@ -1,9 +1,29 @@
+// Service-lifecycle hooks for Schedules (Draft discard, published-Schedule protection, cancellation and reopening).
 import { Prisma } from "@prisma/client";
 import type { ChurchContext } from "@/features/churches/service";
 import { nextUpdatedAt } from "@/lib/api/concurrency";
 import { ApiError } from "@/lib/api/errors";
 import { auditMany } from "@/lib/audit";
 import { notDeleted } from "@/lib/db";
+
+export function isAwaitingConsent(requireConsent: boolean, consentState: string): boolean {
+    return requireConsent && (consentState === "notRequested" || consentState === "pending");
+}
+
+export function activeAssignmentAuditMetadata(
+    assignments: readonly { id: string; link: { personId: string; consentState: string } | null }[],
+    requireConsent: boolean,
+) {
+    return {
+        assignmentIds: assignments.map((assignment) => assignment.id),
+        personIds: [...new Set(assignments.flatMap(({ link }) => (link ? [link.personId] : [])))],
+        awaitingConsentPersonIds: [
+            ...new Set(
+                assignments.flatMap(({ link }) => (link && isAwaitingConsent(requireConsent, link.consentState) ? [link.personId] : [])),
+            ),
+        ],
+    };
+}
 
 const scheduleReference = { id: true, serviceId: true, ministryId: true, status: true } satisfies Prisma.ScheduleSelect;
 type DraftReference = Pick<Prisma.ScheduleGetPayload<{ select: typeof scheduleReference }>, "id" | "serviceId" | "ministryId">;
@@ -122,17 +142,7 @@ export async function recordCancelledPublishedSchedules(
                 serviceId,
                 ministryId,
                 cancelledAt: cancelledAt.toISOString(),
-                assignmentIds: assignments.map((assignment) => assignment.id),
-                personIds: [...new Set(assignments.flatMap(({ link }) => (link ? [link.personId] : [])))],
-                awaitingConsentPersonIds: [
-                    ...new Set(
-                        assignments.flatMap(({ link }) =>
-                            link && church.requireConsent && (link.consentState === "notRequested" || link.consentState === "pending")
-                                ? [link.personId]
-                                : [],
-                        ),
-                    ),
-                ],
+                ...activeAssignmentAuditMetadata(assignments, church.requireConsent),
             },
         })),
         tx,

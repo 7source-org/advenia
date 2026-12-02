@@ -1825,7 +1825,7 @@ describe("Editing and removing published Schedules", () => {
     });
 
     it("serializes edit and response races and blocks manager edits and removals once the Service starts", async () => {
-        const { church, context, service, key, keyboard, vocals } = await rosterFixtures();
+        const { church, context, key, keyboard, vocals } = await rosterFixtures();
         await updateChurch(context.actor, church.id, { requireConsent: false });
 
         const alice = await regularLogin({ name: "Alice Racer" });
@@ -1941,7 +1941,6 @@ describe("Editing and removing published Schedules", () => {
         });
         await removeSchedule(context, cancelledKey);
         expect(await getSchedule(context, cancelledKey)).toMatchObject({ id: null, status: "absent" });
-        expect(service.id).toBe(key.serviceId);
     });
 });
 
@@ -1995,8 +1994,13 @@ describe("Cancelling, reopening and republishing Schedules", () => {
         await respondToAssignment(aliceContext, key, aliceId, { response: "confirm" });
         await respondToAssignment(carolContext, key, carolId, { response: "decline" });
 
-        // Cancel the future Service (and repeat cancel idempotently).
-        await changeServiceStatus(context, service.id, "cancel");
+        // Cancel the future Service concurrently and sequentially — idempotent with one cancellation audit.
+        const [firstCancel, secondCancel] = await Promise.all([
+            changeServiceStatus(context, service.id, "cancel"),
+            changeServiceStatus(context, service.id, "cancel"),
+        ]);
+        expect(firstCancel.status).toBe("cancelled");
+        expect(secondCancel.status).toBe("cancelled");
         await changeServiceStatus(context, service.id, "cancel");
 
         // Published Schedule remains visibly cancelled to everyone with responses suspended.
@@ -2045,8 +2049,13 @@ describe("Cancelling, reopening and republishing Schedules", () => {
         // Change confirmation deadline setting to 4 days before reopening -> republication will use 4 days (2028-12-27)!
         await updateChurch(context.actor, church.id, { confirmationDeadlineDays: 4 });
 
-        // Reopen the Service (and repeat reopen idempotently): published Schedule recovers as a private Draft!
-        await changeServiceStatus(context, service.id, "reopen");
+        // Reopen the Service concurrently and sequentially: published Schedule recovers once as a private Draft!
+        const [firstReopen, secondReopen] = await Promise.all([
+            changeServiceStatus(context, service.id, "reopen"),
+            changeServiceStatus(context, service.id, "reopen"),
+        ]);
+        expect(firstReopen.status).toBe("scheduled");
+        expect(secondReopen.status).toBe("scheduled");
         await changeServiceStatus(context, service.id, "reopen");
 
         const reopenAudits = await db.auditLog.findMany({
@@ -2178,15 +2187,7 @@ describe("Cancelling, reopening and republishing Schedules", () => {
             publishBlockers: ["planNeedsReview"],
         });
 
-        // 2. Service with pending hours (moved to DST fallback after reopen) blocks republication with serviceTimePending!
-        await updateService(context, service.id, {
-            localDate: "2028-11-05",
-            startTime: "01:30",
-            endTime: "02:30",
-            endsNextDay: false,
-            ministries: [{ ministryId: key.ministryId, positions: [{ positionId: keyboard.id }] }],
-        });
-        // Wait: in America/Sao_Paulo 2028-11-05 has no DST; use America/New_York for pending time check!
+        // 2. Service with pending hours (moved to a repeated DST hour after reopen) blocks republication with serviceTimePending!
         const ny = await administeredChurch({ timeZone: "America/New_York" });
         await updateChurch(ny.context.actor, ny.church.id, { requireConsent: false });
         const nyMusic = await createMinistry(ny.context, { name: "Music", icon: "users", description: null });

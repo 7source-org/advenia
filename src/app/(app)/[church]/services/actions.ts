@@ -72,7 +72,9 @@ export async function changeServiceLifecycleAction(churchId: string, id: string,
         const change = z.enum(["cancel", "reopen", "delete"]).parse(action);
         if (change === "delete") await deleteService(context, serviceId, expected);
         else await changeServiceStatus(context, serviceId, change, expected);
+        revalidatePath(`/${context.church.slug}`);
         revalidatePath(`/${context.church.slug}/services`);
+        revalidatePath(`/${context.church.slug}/schedules`);
     });
 }
 

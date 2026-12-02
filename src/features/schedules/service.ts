@@ -14,7 +14,7 @@ import { authorize } from "@/lib/auth/authorize";
 import { can, ministryRolesOf } from "@/lib/auth/permissions";
 import { db, notDeleted } from "@/lib/db";
 import { confirmationDeadlineDateOf, isConfirmationOverdue } from "./deadline";
-import { discardSchedules } from "./drafts";
+import { activeAssignmentAuditMetadata, discardSchedules, isAwaitingConsent } from "./drafts";
 import {
     type AddAssignmentInput,
     type ListSchedulesQuery,
@@ -66,11 +66,10 @@ type Tx = Prisma.TransactionClient;
 const scheduleNotFound = () => ApiError.notFound("This Ministry has no plan at this Service", "SCHEDULE_PLAN_NOT_FOUND");
 const publishedScheduleImmutable = () => ApiError.conflict("Published Schedules cannot be edited as Drafts", "SCHEDULE_ALREADY_PUBLISHED");
 const declinedAssignmentImmutable = () =>
-    ApiError.conflict("This Assignment was declined. Ask a Ministry leader to assign you again", "SCHEDULE_ASSIGNMENT_DECLINED");
-
-function isAwaitingConsent(context: ChurchContext, consentState: string): boolean {
-    return context.church.requireConsent && (consentState === "notRequested" || consentState === "pending");
-}
+    ApiError.conflict(
+        "Declined Assignments cannot be moved or removed. Assign the Person again to add them back",
+        "SCHEDULE_ASSIGNMENT_DECLINED",
+    );
 
 function serviceSummary({ id, name, localDate, startTime, endTime, endsNextDay, timeZone, status, timeStatus, hasStarted }: Service) {
     return { id, name, localDate, startTime, endTime, endsNextDay, timeZone, status, timeStatus, hasStarted };
@@ -460,13 +459,13 @@ export async function listScheduleCandidates(
     );
 }
 
-type DraftMutation = {
+type ScheduleMutation = {
     tx: Tx;
     context: ChurchContext;
     key: ScheduleKey;
     service: Service;
     plan: ServicePlanMinistry;
-    draft: ScheduleRow | null;
+    schedule: ScheduleRow | null;
     current: Schedule;
 };
 
@@ -474,7 +473,7 @@ async function withLockedSchedule<T>(
     context: ChurchContext,
     key: ScheduleKey,
     expectedUpdatedAt: Date | undefined,
-    run: (state: DraftMutation) => Promise<T>,
+    run: (state: ScheduleMutation) => Promise<T>,
 ) {
     authorize(context, "church:services");
     await reconcileServiceIfOutdated(context, key.serviceId);
@@ -484,10 +483,10 @@ async function withLockedSchedule<T>(
         const currentContext = await resolveChurchContext(context.actor, { id: context.church.id }, tx);
         await requireScheduleManager(tx, currentContext, key.ministryId);
         const { service, plan } = await loadServicePlan(tx, currentContext, key);
-        const draft = await tx.schedule.findFirst({ where: { ...key, ...notDeleted }, select: scheduleSelect });
-        const current = await toSchedule(tx, currentContext, service, plan, draft, { manages: true });
+        const schedule = await tx.schedule.findFirst({ where: { ...key, ...notDeleted }, select: scheduleSelect });
+        const current = await toSchedule(tx, currentContext, service, plan, schedule, { manages: true });
         if (expectedUpdatedAt && current.updatedAt.getTime() !== expectedUpdatedAt.getTime()) throw ApiError.preconditionFailed();
-        return run({ tx, context: currentContext, key, service, plan, draft, current });
+        return run({ tx, context: currentContext, key, service, plan, schedule, current });
     });
 }
 
@@ -495,7 +494,7 @@ async function changeEditableSchedule<T>(
     context: ChurchContext,
     key: ScheduleKey,
     expectedUpdatedAt: Date | undefined,
-    change: (state: DraftMutation) => Promise<T>,
+    change: (state: ScheduleMutation) => Promise<T>,
     allowCancelled = false,
 ) {
     return withLockedSchedule(context, key, expectedUpdatedAt, async (state) => {
@@ -509,7 +508,7 @@ async function changeDraft<T>(
     context: ChurchContext,
     key: ScheduleKey,
     expectedUpdatedAt: Date | undefined,
-    change: (state: DraftMutation) => Promise<T>,
+    change: (state: ScheduleMutation) => Promise<T>,
     allowCancelled = false,
 ) {
     return changeEditableSchedule(
@@ -517,23 +516,23 @@ async function changeDraft<T>(
         key,
         expectedUpdatedAt,
         async (state) => {
-            if (state.draft?.status === "published") throw publishedScheduleImmutable();
+            if (state.schedule?.status === "published") throw publishedScheduleImmutable();
             return change(state);
         },
         allowCancelled,
     );
 }
 
-async function saveDraft(
-    state: DraftMutation,
+async function saveSchedule(
+    state: ScheduleMutation,
     data: {
         targetOverrides?: Record<string, number>;
         assignments?: { create: { linkId: string; positionId: string; status?: "draft" | "pending" } };
     } = {},
 ) {
-    const { tx, context, key, draft, current } = state;
+    const { tx, context, key, schedule, current } = state;
     const change = { ...data, updatedAt: nextUpdatedAt(current.updatedAt) };
-    if (draft) return tx.schedule.update({ where: { id: draft.id, ...notDeleted }, data: change, select: scheduleSelect });
+    if (schedule) return tx.schedule.update({ where: { id: schedule.id, ...notDeleted }, data: change, select: scheduleSelect });
     const created = await tx.schedule.create({ data: { ...key, ...change }, select: scheduleSelect });
     await audit(
         {
@@ -549,8 +548,8 @@ async function saveDraft(
     return created;
 }
 
-async function auditDraftChange(
-    state: DraftMutation,
+async function auditScheduleChange(
+    state: ScheduleMutation,
     entity: "schedule" | "assignment",
     entityId: string,
     action: string,
@@ -569,9 +568,9 @@ function requirePlannedPosition(plan: ServicePlanMinistry, positionId: string, a
     }
 }
 
-function requireAssignmentPosition(plan: ServicePlanMinistry, draft: ScheduleRow | null, positionId: string) {
-    if (draft?.status === "published") {
-        const communicated = publishedPositionsSchema.parse(draft.publishedPositions);
+function requireAssignmentPosition(plan: ServicePlanMinistry, schedule: ScheduleRow | null, positionId: string) {
+    if (schedule?.status === "published") {
+        const communicated = publishedPositionsSchema.parse(schedule.publishedPositions);
         if (!communicated.some((position) => position.positionId === positionId)) {
             throw ApiError.badRequest("Choose a Position in the Service plan", "SERVICE_PLAN_POSITION_INVALID");
         }
@@ -587,14 +586,14 @@ export async function saveCoverage(
     expectedUpdatedAt?: Date,
 ): Promise<Schedule> {
     return changeDraft(context, key, expectedUpdatedAt, async (state) => {
-        const { tx, context, service, plan, draft, current } = state;
+        const { tx, context, service, plan, schedule, current } = state;
         requirePlannedPosition(plan, input.positionId);
-        const overrides = targetOverridesSchema.parse(draft?.targetOverrides ?? {});
+        const overrides = targetOverridesSchema.parse(schedule?.targetOverrides ?? {});
         if ((overrides[input.positionId] ?? null) === input.targetOverride) return current;
         if (input.targetOverride === null) delete overrides[input.positionId];
         else overrides[input.positionId] = input.targetOverride;
-        const saved = await saveDraft(state, { targetOverrides: overrides });
-        await auditDraftChange(state, "schedule", saved.id, "schedule.coverage_updated", input);
+        const saved = await saveSchedule(state, { targetOverrides: overrides });
+        await auditScheduleChange(state, "schedule", saved.id, "schedule.coverage_updated", input);
         return toSchedule(tx, context, service, plan, saved, { manages: true });
     });
 }
@@ -606,19 +605,19 @@ export async function addAssignment(
     expectedUpdatedAt?: Date,
 ): Promise<Schedule> {
     const result = await changeEditableSchedule(context, key, expectedUpdatedAt, async (state) => {
-        const { tx, context, service, plan, draft, current } = state;
-        const isPublished = draft?.status === "published";
-        requireAssignmentPosition(plan, draft, input.positionId);
+        const { tx, context, service, plan, schedule, current } = state;
+        const isPublished = schedule?.status === "published";
+        requireAssignmentPosition(plan, schedule, input.positionId);
         const link = await tx.link.findFirst({
             where: { personId: input.personId, churchId: context.church.id, active: true },
             select: { id: true, consentState: true },
         });
         if (!link) throw ApiError.badRequest("Choose a Person with an active Link in this Church", "SCHEDULE_PERSON_INELIGIBLE");
         const duplicate =
-            draft &&
+            schedule &&
             (await tx.assignment.findFirst({
                 where: {
-                    scheduleId: draft.id,
+                    scheduleId: schedule.id,
                     linkId: link.id,
                     positionId: input.positionId,
                     status: { not: "declined" },
@@ -628,7 +627,7 @@ export async function addAssignment(
             }));
         if (duplicate) return { schedule: current, consentPersonIds: [] as string[] };
         const status = isPublished ? "pending" : "draft";
-        const saved = await saveDraft(state, {
+        const saved = await saveSchedule(state, {
             assignments: { create: { linkId: link.id, positionId: input.positionId, status } },
         });
         const assignment = saved.assignments.find(
@@ -636,7 +635,7 @@ export async function addAssignment(
                 linkId === link.id && positionId === input.positionId && assignmentStatus !== "declined",
         )!;
         const consentPersonIds = isPublished ? await requestConsentForScheduledPeople(tx, context, [input.personId]) : [];
-        await auditDraftChange(
+        await auditScheduleChange(
             state,
             "assignment",
             assignment.id,
@@ -648,7 +647,7 @@ export async function addAssignment(
                       personId: input.personId,
                       status: "pending",
                       published: true,
-                      awaitingConsent: isAwaitingConsent(context, link.consentState),
+                      awaitingConsent: isAwaitingConsent(context.church.requireConsent, link.consentState),
                   }
                 : {
                       scheduleId: saved.id,
@@ -671,18 +670,18 @@ export async function moveAssignment(
     expectedUpdatedAt?: Date,
 ): Promise<Schedule> {
     return changeEditableSchedule(context, key, expectedUpdatedAt, async (state) => {
-        const { tx, context, service, plan, draft, current } = state;
-        if (!draft) throw assignmentNotFound();
-        const assignment = draft.assignments.find((assignment) => assignment.id === id);
+        const { tx, context, service, plan, schedule, current } = state;
+        if (!schedule) throw assignmentNotFound();
+        const assignment = schedule.assignments.find((assignment) => assignment.id === id);
         if (!assignment) throw assignmentNotFound();
         if (assignment.status === "declined") throw declinedAssignmentImmutable();
-        requireAssignmentPosition(plan, draft, positionId);
+        requireAssignmentPosition(plan, schedule, positionId);
         if (assignment.positionId === positionId) return current;
         if (!assignment.link?.active)
             throw ApiError.badRequest("Choose a Person with an active Link in this Church", "SCHEDULE_PERSON_INELIGIBLE");
         if (
             assignment.linkId &&
-            draft.assignments.some(
+            schedule.assignments.some(
                 (other) =>
                     other.id !== assignment.id &&
                     other.linkId === assignment.linkId &&
@@ -692,59 +691,61 @@ export async function moveAssignment(
         ) {
             throw ApiError.conflict("This Person already occupies the Position", "SCHEDULE_ASSIGNMENT_DUPLICATE");
         }
-        await tx.assignment.update({ where: { id, scheduleId: draft.id, ...notDeleted }, data: { positionId } });
-        const isPublished = draft.status === "published";
-        await auditDraftChange(
+        await tx.assignment.update({ where: { id, scheduleId: schedule.id, ...notDeleted }, data: { positionId } });
+        const isPublished = schedule.status === "published";
+        await auditScheduleChange(
             state,
             "assignment",
             id,
             "assignment.move",
             isPublished
                 ? {
-                      scheduleId: draft.id,
+                      scheduleId: schedule.id,
                       fromPositionId: assignment.positionId,
                       positionId,
                       personId: assignment.link.personId,
                       status: assignment.status,
                       published: true,
-                      awaitingConsent: isAwaitingConsent(context, assignment.link.consentState),
+                      awaitingConsent: isAwaitingConsent(context.church.requireConsent, assignment.link.consentState),
                   }
-                : { scheduleId: draft.id, positionId },
+                : { scheduleId: schedule.id, positionId },
         );
-        return toSchedule(tx, context, service, plan, await saveDraft(state), { manages: true });
+        return toSchedule(tx, context, service, plan, await saveSchedule(state), { manages: true });
     });
 }
 
 export async function removeAssignment(context: ChurchContext, key: ScheduleKey, id: string, expectedUpdatedAt?: Date): Promise<Schedule> {
     return changeEditableSchedule(context, key, expectedUpdatedAt, async (state) => {
-        const { tx, context, service, plan, draft } = state;
-        if (!draft) throw assignmentNotFound();
-        const assignment = draft.assignments.find((assignment) => assignment.id === id);
+        const { tx, context, service, plan, schedule } = state;
+        if (!schedule) throw assignmentNotFound();
+        const assignment = schedule.assignments.find((assignment) => assignment.id === id);
         if (!assignment) throw assignmentNotFound();
         if (assignment.status === "declined") throw declinedAssignmentImmutable();
         const { count } = await tx.assignment.updateMany({
-            where: { id, scheduleId: draft.id, ...notDeleted },
+            where: { id, scheduleId: schedule.id, ...notDeleted },
             data: { deletedAt: new Date() },
         });
         if (!count) throw assignmentNotFound();
-        const isPublished = draft.status === "published";
-        await auditDraftChange(
+        const isPublished = schedule.status === "published";
+        await auditScheduleChange(
             state,
             "assignment",
             id,
             "assignment.remove",
             isPublished
                 ? {
-                      scheduleId: draft.id,
+                      scheduleId: schedule.id,
                       positionId: assignment.positionId,
                       personId: assignment.link?.personId ?? null,
                       previousStatus: assignment.status,
                       published: true,
-                      awaitingConsent: Boolean(assignment.link && isAwaitingConsent(context, assignment.link.consentState)),
+                      awaitingConsent: Boolean(
+                          assignment.link && isAwaitingConsent(context.church.requireConsent, assignment.link.consentState),
+                      ),
                   }
-                : { scheduleId: draft.id },
+                : { scheduleId: schedule.id },
         );
-        return toSchedule(tx, context, service, plan, await saveDraft(state), { manages: true });
+        return toSchedule(tx, context, service, plan, await saveSchedule(state), { manages: true });
     });
 }
 
@@ -753,9 +754,9 @@ export async function discardDraft(context: ChurchContext, key: ScheduleKey, exp
         context,
         key,
         expectedUpdatedAt,
-        async ({ tx, context, service, draft, current }) => {
-            if (!draft) return;
-            await discardSchedules(tx, context, [{ id: draft.id, ...key }]);
+        async ({ tx, context, service, schedule, current }) => {
+            if (!schedule) return;
+            await discardSchedules(tx, context, [{ id: schedule.id, ...key }]);
             // Invalidate an editor opened before this Draft existed as well as editors of the discarded Draft.
             const updatedAt = nextUpdatedAt(current.updatedAt);
             await tx.service.update({ where: serviceWhere(context, service.id), data: { updatedAt } });
@@ -769,34 +770,26 @@ export async function removeSchedule(context: ChurchContext, key: ScheduleKey, e
         context,
         key,
         expectedUpdatedAt,
-        async ({ tx, context, service, draft, current }) => {
-            if (!draft) return;
-            if (draft.status === "draft") {
-                await discardSchedules(tx, context, [{ id: draft.id, ...key }]);
+        async ({ tx, context, service, schedule, current }) => {
+            if (!schedule) return;
+            if (schedule.status === "draft") {
+                await discardSchedules(tx, context, [{ id: schedule.id, ...key }]);
             } else {
                 const deletedAt = new Date();
-                await tx.assignment.updateMany({ where: { scheduleId: draft.id, ...notDeleted }, data: { deletedAt } });
-                await tx.schedule.updateMany({ where: { id: draft.id, ...notDeleted }, data: { deletedAt } });
-                const active = draft.assignments.filter(({ status }) => status !== "declined");
+                await tx.assignment.updateMany({ where: { scheduleId: schedule.id, ...notDeleted }, data: { deletedAt } });
+                await tx.schedule.updateMany({ where: { id: schedule.id, ...notDeleted }, data: { deletedAt } });
+                const active = schedule.assignments.filter(({ status }) => status !== "declined");
                 await audit(
                     {
                         action: "schedule.remove",
                         entity: "schedule",
-                        entityId: draft.id,
+                        entityId: schedule.id,
                         userId: context.actor.userId,
                         churchId: context.church.id,
                         metadata: {
                             ...key,
-                            publishedAt: draft.publishedAt?.toISOString() ?? null,
-                            assignmentIds: active.map(({ id }) => id),
-                            personIds: [...new Set(active.flatMap(({ link }) => (link ? [link.personId] : [])))],
-                            awaitingConsentPersonIds: [
-                                ...new Set(
-                                    active.flatMap(({ link }) =>
-                                        link && isAwaitingConsent(context, link.consentState) ? [link.personId] : [],
-                                    ),
-                                ),
-                            ],
+                            publishedAt: schedule.publishedAt?.toISOString() ?? null,
+                            ...activeAssignmentAuditMetadata(active, context.church.requireConsent),
                         },
                     },
                     tx,
@@ -891,9 +884,9 @@ async function publishDraftBatch(
 }
 
 export async function publishSchedule(context: ChurchContext, key: ScheduleKey, expectedUpdatedAt?: Date): Promise<Schedule> {
-    const result = await withLockedSchedule(context, key, expectedUpdatedAt, async ({ tx, context, service, plan, draft, current }) => {
-        if (draft?.status === "published") return { schedule: current, consentPersonIds: [] as string[] };
-        if (!draft || current.publishBlockers.length > 0) {
+    const result = await withLockedSchedule(context, key, expectedUpdatedAt, async ({ tx, context, service, plan, schedule, current }) => {
+        if (schedule?.status === "published") return { schedule: current, consentPersonIds: [] as string[] };
+        if (!schedule || current.publishBlockers.length > 0) {
             throw ApiError.conflict("This Schedule cannot be published yet", "SCHEDULE_NOT_PUBLISHABLE", {
                 blockers: current.publishBlockers,
             });
@@ -902,10 +895,10 @@ export async function publishSchedule(context: ChurchContext, key: ScheduleKey, 
         const { consentPersonIds } = await publishDraftBatch(
             tx,
             context,
-            [{ row: draft, current, fingerprint: scheduleFingerprint(current, confirmationDeadline), confirmationDeadline }],
+            [{ row: schedule, current, fingerprint: scheduleFingerprint(current, confirmationDeadline), confirmationDeadline }],
             new Date(),
         );
-        const saved = await tx.schedule.findFirstOrThrow({ where: { id: draft.id, ...notDeleted }, select: scheduleSelect });
+        const saved = await tx.schedule.findFirstOrThrow({ where: { id: schedule.id, ...notDeleted }, select: scheduleSelect });
         return { schedule: await toSchedule(tx, context, service, plan, saved, { manages: true }), consentPersonIds };
     });
     await announceConsentRequests(context.church.id, result.consentPersonIds);

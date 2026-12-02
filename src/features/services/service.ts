@@ -452,8 +452,6 @@ async function saveServiceChange(
         });
         if (!updated) throw ApiError.preconditionFailed();
         if (action === "delete") await discardSchedulesForDeletedService(tx, context, current.id);
-        if (action === "cancel") await recordCancelledPublishedSchedules(tx, context, current.id, updated.cancelledAt ?? new Date());
-        if (action === "reopen") await reopenPublishedSchedulesAsDrafts(tx, context, current.id, updated.updatedAt);
         const row: ServiceRow = { ...updated, positions: current.positions };
         await audit(
             { action: `service.${action}`, entity: "service", entityId: row.id, userId: actor.userId, churchId: church.id, metadata },
@@ -579,10 +577,32 @@ export async function changeServiceStatus(
     expectedUpdatedAt?: Date,
 ): Promise<Service> {
     authorize(context, "church:manage-services");
-    const current = await editableService(context, id, expectedUpdatedAt);
+    await reconcileServiceIfOutdated(context, id);
+    const { church, actor } = context;
     const cancelled = action === "cancel";
-    if (cancelled === Boolean(current.cancelledAt)) return toService(current);
-    return saveServiceChange(context, current, action, { cancelledAt: cancelled ? new Date() : null });
+    const { row, changed } = await db.$transaction(async (tx) => {
+        await lockServicePlanning(tx, church.id);
+        const current = await tx.service.findFirst({ where: serviceWhere(context, id), select: serviceSelect });
+        if (!current) throw ApiError.notFound("Service not found", "SERVICE_NOT_FOUND");
+        if (expectedUpdatedAt && expectedUpdatedAt.getTime() !== current.updatedAt.getTime()) throw ApiError.preconditionFailed();
+        requireFutureStart(current);
+        if (cancelled === Boolean(current.cancelledAt)) return { row: current, changed: false };
+        const now = new Date();
+        const [updated] = await tx.service.updateManyAndReturn({
+            where: { ...serviceWhere(context, current.id), updatedAt: current.updatedAt },
+            data: { cancelledAt: cancelled ? now : null, updatedAt: nextUpdatedAt(current.updatedAt) },
+            select: serviceScalarSelect,
+        });
+        if (!updated) throw ApiError.preconditionFailed();
+        if (cancelled) await recordCancelledPublishedSchedules(tx, context, current.id, updated.cancelledAt ?? now);
+        else await reopenPublishedSchedulesAsDrafts(tx, context, current.id, updated.updatedAt);
+        const saved: ServiceRow = { ...updated, positions: current.positions };
+        await audit({ action: `service.${action}`, entity: "service", entityId: saved.id, userId: actor.userId, churchId: church.id }, tx);
+        return { row: saved, changed: true };
+    });
+    const service = toService(row);
+    if (changed) await emitEvent({ churchId: church.id, type: serviceChangeEvents[action], data: service });
+    return service;
 }
 
 export async function deleteService(context: ChurchContext, id: string, expectedUpdatedAt?: Date): Promise<void> {
