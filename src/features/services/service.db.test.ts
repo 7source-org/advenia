@@ -8,6 +8,7 @@ import { apiKeyActorFor, administeredChurch, instanceAdministrator, linkLogin, r
 import { listWebhookDeliveriesQuery } from "@/features/webhooks/schemas";
 import { createWebhookEndpoint, listWebhookDeliveries } from "@/features/webhooks/service";
 import { paginationQuery } from "@/lib/api/pagination";
+import { localHour } from "./local-time";
 import { listServicesQuery } from "./schemas";
 import {
     createService,
@@ -19,6 +20,7 @@ import {
     getServiceSeries,
     listServices,
     pauseServiceSeries,
+    reconcileServiceTimeZoneRules,
     resolveServiceTime,
     resumeServiceSeries,
     changeServiceStatus,
@@ -1684,6 +1686,122 @@ describe("Changing the Church time zone", () => {
             seriesId: series.id,
             timeZone: "America/New_York",
             startsAt: new Date("2027-04-04T06:15Z"),
+        });
+    });
+});
+
+describe("Reconciling updated time zone rules", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("recalculates future endpoints independently and resumes safely after an interrupted or overlapping startup", async () => {
+        vi.setSystemTime(new Date("2027-02-01T12:00Z"));
+        const [{ context }, { context: pendingContext }] = [
+            await administeredChurch({ timeZone: "UTC" }),
+            await administeredChurch({ timeZone: "UTC" }),
+        ].sort((a, b) => a.church.id.localeCompare(b.church.id));
+        const hours = { startTime: "09:00", endTime: "10:00", endsNextDay: false };
+        const past = await createService(context, { ...hours, name: "Past", localDate: "2027-02-02" });
+        const changed = await createService(context, { ...hours, name: "Changed", localDate: "2027-03-02" });
+        const pending = await createService(pendingContext, { ...hours, name: "Pending", localDate: "2027-03-03" });
+        const unaffected = await createService(context, { ...hours, name: "Unaffected", localDate: "2027-03-04" });
+        vi.setSystemTime(new Date("2027-03-01T12:00Z"));
+
+        let interrupted = true;
+        const rules = {
+            version: "9998b",
+            resolve: (date: Parameters<typeof localHour>[0], time: string, zone: string) => {
+                const baseline = localHour(date, time, zone);
+                if (date.toString() === "2027-03-03") {
+                    if (interrupted) throw new Error("Simulated interruption");
+                    return { ...baseline, instant: null, offsets: time === "09:00" ? ["+01:00", "+00:00"] : [] };
+                }
+                if (date.toString() === "2027-03-04") return baseline;
+                return { ...baseline, instant: new Date(`${date}T${time}${time === "09:00" ? "+01:00" : "+00:00"}`) };
+            },
+        };
+
+        await expect(reconcileServiceTimeZoneRules(rules)).rejects.toThrow("Simulated interruption");
+        const committed = await getService(context, changed.id);
+        expect(committed.startsAt).toEqual(new Date("2027-03-02T08:00Z"));
+        await expect(getService(pendingContext, pending.id)).resolves.toEqual(pending);
+        interrupted = false;
+        await Promise.all([reconcileServiceTimeZoneRules(rules), reconcileServiceTimeZoneRules(rules)]);
+
+        const shifted = await getService(context, changed.id);
+        expect(shifted).toMatchObject({
+            startTime: "09:00",
+            endTime: "10:00",
+            startsAt: new Date("2027-03-02T08:00Z"),
+            endsAt: new Date("2027-03-02T10:00Z"),
+            timeStatus: "resolved",
+        });
+        expect(shifted.updatedAt).not.toEqual(changed.updatedAt);
+        expect(shifted).toEqual(committed);
+        const flagged = await getService(pendingContext, pending.id);
+        expect(flagged).toMatchObject({
+            timeZone: "UTC",
+            startTime: "09:00",
+            endTime: "10:00",
+            startsAt: null,
+            endsAt: null,
+            timeStatus: "pending",
+            pendingTimes: { start: { reason: "repeated", offsets: ["+01:00", "+00:00"] }, end: { reason: "skipped", offsets: [] } },
+        });
+        await expect(getService(context, unaffected.id)).resolves.toEqual(unaffected);
+        await expect(getService(context, past.id)).resolves.toMatchObject({ startsAt: past.startsAt, updatedAt: past.updatedAt });
+
+        const resolved = await resolveServiceTime(
+            pendingContext,
+            pending.id,
+            {
+                start: { kind: "offset", offset: "+00:00" },
+                end: { kind: "time", time: "10:30" },
+            },
+            flagged.updatedAt,
+        );
+        await reconcileServiceTimeZoneRules({
+            ...rules,
+            resolve: () => {
+                throw new Error("Same version should be skipped");
+            },
+        });
+        await reconcileServiceTimeZoneRules({
+            version: "9998a",
+            resolve: () => {
+                throw new Error("Older startup should be skipped");
+            },
+        });
+        await expect(getService(pendingContext, pending.id)).resolves.toEqual(resolved);
+        for (const churchContext of [context, pendingContext]) {
+            const audits = (await listChurchAuditLogs(churchContext, listAuditLogsQuery.parse({}))).data;
+            expect(audits.filter(({ action }) => action === "service.time-rules-reconciled")).toHaveLength(1);
+        }
+    });
+
+    it("keeps a confirmed repeated offset while it is still valid under the new rules", async () => {
+        vi.setSystemTime(new Date("2027-10-01T12:00Z"));
+        const { context } = await administeredChurch({ timeZone: "America/New_York" });
+        const pending = await createService(context, {
+            name: "Early worship",
+            localDate: "2027-11-07",
+            startTime: "01:30",
+            endTime: "02:30",
+            endsNextDay: false,
+        });
+        const confirmed = await resolveServiceTime(context, pending.id, { start: { kind: "offset", offset: "-05:00" } });
+
+        await reconcileServiceTimeZoneRules({ version: "9998b", resolve: localHour });
+        await expect(getService(context, pending.id)).resolves.toEqual(confirmed);
+
+        await reconcileServiceTimeZoneRules({
+            version: "9998c",
+            resolve: (date, time, zone) =>
+                time !== "01:30" ? localHour(date, time, zone) : { date, time, instant: null, offsets: ["-03:00", "-04:00"] },
+        });
+        await expect(getService(context, pending.id)).resolves.toMatchObject({
+            startsAt: null,
+            timeStatus: "pending",
+            pendingTimes: { start: { reason: "repeated", offsets: ["-03:00", "-04:00"] }, end: null },
         });
     });
 });

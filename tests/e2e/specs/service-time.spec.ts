@@ -1,6 +1,10 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { expect, test } from "@playwright/test";
 import { createChurchRunBy } from "../setup/churches";
 import { newUserContext } from "../setup/users";
+
+const execFileAsync = promisify(execFile);
 
 test("a Church administrator reviews a repeated local hour with both offsets in the calendar", async ({
     request,
@@ -90,5 +94,72 @@ test("the Services API exposes a skipped endpoint and accepts a valid replacemen
     } finally {
         await request.delete(`/api/v1/churches/${church.id}`, { data: { name: church.name } });
         await Promise.all([administrator.context.close(), signedOut.dispose()]);
+    }
+});
+
+test("updated time zone rules send previously resolved hours to review in the calendar and API", async ({ request, browser, baseURL }) => {
+    const administrator = await newUserContext(browser, baseURL!);
+    const church = await createChurchRunBy(request, administrator);
+    const api = administrator.context.request;
+    const base = `/api/v1/churches/${church.id}`;
+    const localDate = "2027-12-05";
+    const page = await administrator.context.newPage();
+    try {
+        const created = await api.post(`${base}/services`, {
+            data: { name: "Early worship", localDate, startTime: "09:00", endTime: "10:00", endsNextDay: false },
+        });
+        expect(created.status()).toBe(201);
+        const service = await created.json();
+        expect(service.timeStatus).toBe("resolved");
+        const resource = `${base}/services/${service.id}`;
+
+        // Exercise the startup reconciliation service against a deterministic replacement for this Church's rules.
+        await execFileAsync(process.execPath, [
+            "--env-file-if-exists=.env",
+            "--import",
+            "tsx",
+            "tests/e2e/setup/reconcile-service-time.ts",
+            church.id,
+            localDate,
+        ]);
+        const pending = await api.get(resource);
+        expect(pending.headers().etag).not.toBe(created.headers().etag);
+        expect(await pending.json()).toMatchObject({
+            timeZone: "Africa/Nairobi",
+            startTime: "09:00",
+            endTime: "10:00",
+            startsAt: null,
+            endsAt: null,
+            timeStatus: "pending",
+            pendingTimes: { start: { reason: "repeated", offsets: ["+04:00", "+03:00"] }, end: { reason: "skipped", offsets: [] } },
+        });
+
+        await page.goto(`/${church.slug}/services?month=2027-12`);
+        await expect(page.getByText("Time pending", { exact: true })).toBeVisible();
+        await expect(page.getByText("The start time occurs twice.")).toBeVisible();
+        await page.getByRole("button", { name: "Resolve time" }).click();
+        const dialog = page.getByRole("dialog", { name: "Resolve time for Early worship" });
+        await dialog.getByRole("radio", { name: "UTC+03:00" }).check();
+        await dialog.getByRole("button", { name: "Save time" }).click();
+        await expect(dialog).toBeHidden();
+        await expect(page.getByText("The start time occurs twice.")).toHaveCount(0);
+
+        const partial = await api.get(resource);
+        expect(await partial.json()).toMatchObject({ startsAt: "2027-12-05T06:00:00.000Z", timeStatus: "pending" });
+        const resolved = await api.patch(`${resource}/time`, {
+            data: { end: { kind: "time", time: "10:30" } },
+            headers: { "If-Match": partial.headers().etag },
+        });
+        expect(resolved.status()).toBe(200);
+        expect(await resolved.json()).toMatchObject({
+            timeStatus: "resolved",
+            startsAt: "2027-12-05T06:00:00.000Z",
+            endsAt: "2027-12-05T07:30:00.000Z",
+        });
+        await page.reload();
+        await expect(page.getByText("Time pending", { exact: true })).toHaveCount(0);
+    } finally {
+        await request.delete(base, { data: { name: church.name } });
+        await administrator.context.close();
     }
 });

@@ -25,6 +25,10 @@ export async function register() {
         logger.info({ endpoint: env.OTEL_EXPORTER_OTLP_ENDPOINT }, "OpenTelemetry enabled");
     }
 
+    // A runtime with new IANA rules updates dated Services before serving the calendar or starting jobs.
+    const { reconcileServiceTimeZoneRules } = await import("@/features/services/service");
+    await reconcileServiceTimeZoneRules();
+
     // Background worker inside the app process (monolith). Disable it with JOBS_WORKER_ENABLED=false on replicas
     // that should only serve requests. Not awaited: a slow database must not block the server from starting.
     if (env.JOBS_WORKER_ENABLED) {

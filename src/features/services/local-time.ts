@@ -41,7 +41,7 @@ export function serviceInstants(start: LocalHour, end: LocalHour): ServiceInstan
     return { startsAt: start.instant, endsAt: end.instant, startOffsets: start.offsets, endOffsets: end.offsets };
 }
 
-function instantAtOffset({ date, time }: LocalHour, offset: string): Date {
+export function instantAtOffset({ date, time }: LocalHour, offset: string): Date {
     return new Date(Temporal.Instant.from(`${date}T${time}${offset}`).epochMilliseconds);
 }
 

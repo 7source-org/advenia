@@ -456,36 +456,42 @@ enum ServiceExceptionField {
 }
 
 model Service {
-  id              String                  @id @default(uuid(7))
-  churchId        String
-  church          Church                  @relation(fields: [churchId], references: [id], onDelete: Cascade)
-  seriesId        String?
-  series          ServiceSeries?          @relation(fields: [churchId, seriesId], references: [churchId, id], onDelete: Cascade)
+  id                String                  @id @default(uuid(7))
+  churchId          String
+  church            Church                  @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  seriesId          String?
+  series            ServiceSeries?          @relation(fields: [churchId, seriesId], references: [churchId, id], onDelete: Cascade)
   /// Monday of the series week, retained even when the occurrence moves or is deleted.
-  originalWeek    String?
+  originalWeek      String?
   /// Values changed on this dated occurrence independently of its weekly pattern.
-  exceptionFields ServiceExceptionField[] @default([])
-  name            String
-  localDate       String
-  startTime       String
-  endTime         String
-  endsNextDay     Boolean
-  timeZone        String
-  startsAt        DateTime?
-  endsAt          DateTime?
+  exceptionFields   ServiceExceptionField[] @default([])
+  name              String
+  localDate         String
+  startTime         String
+  endTime           String
+  endsNextDay       Boolean
+  timeZone          String
+  startsAt          DateTime?
+  endsAt            DateTime?
   /// Offsets originally offered for a repeated hour; empty when unique, skipped or resolved.
-  startOffsets    String[]                @default([])
-  endOffsets      String[]                @default([])
-  cancelledAt     DateTime?
+  startOffsets      String[]                @default([])
+  endOffsets        String[]                @default([])
+  /// The Node runtime's IANA time zone data release used to resolve these hours.
+  timeRulesVersion  String?
+  /// Whether the administrator confirmed a UTC offset for a repeated local hour.
+  startOffsetChosen Boolean                 @default(false)
+  endOffsetChosen   Boolean                 @default(false)
+  cancelledAt       DateTime?
   /// Set while hidden by a pause on its Service series; cleared when resumed before it starts.
-  pausedAt        DateTime?
-  deletedAt       DateTime?
-  createdAt       DateTime                @default(now())
-  updatedAt       DateTime                @updatedAt
-  positions       ServicePosition[]
+  pausedAt          DateTime?
+  deletedAt         DateTime?
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+  positions         ServicePosition[]
 
   @@unique([seriesId, originalWeek])
   @@index([churchId, localDate, startTime, id], where: raw("\"deletedAt\" IS NULL"))
+  @@index([timeRulesVersion, churchId], where: raw("\"deletedAt\" IS NULL"))
   @@map("service")
 }
 
