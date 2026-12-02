@@ -60,8 +60,8 @@ It can belong to a **Service series** or be arranged as a one-off (_culto_).
 _Avoid_: Event, meeting
 
 **Schedule**:
-Who from one Ministry fills which Position in one Service; it is a Draft until published, and only then seen by the
-people on it (_escala_).
+The assignments for one Ministry in one Service. Its Draft is visible to the people who manage it. Publication
+makes the Schedule visible to the Church (_escala_).
 _Avoid_: Roster, rota
 
 **Assignment**:
