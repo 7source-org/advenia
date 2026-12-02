@@ -40,8 +40,8 @@ The conventions behind each item are in `.claude/rules/`.
 ## Interface
 
 - Translations are present **and good** in every locale (not English copies), in the design system's voice.
-- Screens follow the Advenia design system's visual language (tokens, typography, logos, voice). Its components are a
-  starting point: a screen may adapt them or build what they lack, as long as it keeps that language.
+- Screens follow the Advenia design system's visual language (tokens, typography, logos, voice), described
+  in [Visual identity](docs/product/README.md#visual-identity).
 - Dates go through the formatter; labels are accessible (`FieldLabel`, `aria-label` on icon buttons); links are links
   (`buttonVariants`), never `<Button render={<Link />}>`.
 - Destructive actions are confirmed; errors show as toasts; loading and pending states exist.

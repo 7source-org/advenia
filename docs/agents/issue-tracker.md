@@ -24,6 +24,12 @@ Read the file at the referenced path. The user will normally pass the path or th
 Tick the acceptance criteria the committed work satisfies, set `Status: done`, and append a `## Comments` entry naming
 the commit. A ticket is unblocked when every ticket in its `Blocked by` line is `done`.
 
+## Session checkpoints
+
+Use the existing planning record or the batch plan (the active ticket's `## Comments` if there is no batch plan).
+Record the latest work commit, the checks that passed, any unfinished work and the next concrete step. For an
+implementation batch, also record its starting commit so the next session can recover the review base.
+
 ## Wayfinding operations
 
 Used by `/wayfinder`. The **map** is a file with one **child** file per ticket.

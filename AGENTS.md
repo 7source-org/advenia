@@ -89,6 +89,11 @@ below, which take precedence over a skill's own steps.
 - Plan: `/grill-with-docs` → `/to-spec` → `/to-tickets` in one context window; `/wayfinder` when the effort is too big
   for one session. Build: `/implement` a **batch** of tickets per fresh session (one ticket, or a few that fit one
   context window together: usually 2–3 consecutive ones of the same spec). After a session that went wrong: `/retro`.
+- When writing tickets, turn relevant boundary cases into concrete acceptance examples. For business rules,
+  use those examples in the ticket's first service tests against Postgres. Include transitions, concurrent
+  changes and writes by an older version when the ticket affects them.
+- Commit each completed planning deliverable. At the end of a planning stage or a completed or interrupted batch,
+  record the checkpoint in the [local tracker](docs/agents/issue-tracker.md#session-checkpoints).
 - **Batching saves waiting, never quality.** Every ticket in a batch gets exactly what it would get alone: TDD, its
   service and e2e tests, its criteria met in full, its own commit, every review finding about it fixed. Only the slow
   whole-suite runs are shared. When the context is getting tight or a ticket grows beyond its estimate, end the batch
@@ -102,9 +107,10 @@ below, which take precedence over a skill's own steps.
         - before its commit: `npm run check`, the service test files it touched, and the e2e specs it touched or
           could affect (`npx playwright test <specs>`), all green;
         - commit it on its own (one ticket per commit);
-    - at the end of the batch, the full gates below once (`npm run test:db`, the whole e2e suite), then `/code-review`
-      against the starting commit with every ticket of the batch as its spec (never review an uncommitted diff), and
-      commit the fixes for its findings, re-running the gates they affect;
+    - at the end of the batch, start `/code-review` alongside the full service and e2e suites on the same committed
+      batch tip. Give reviewers the starting commit as the base, the batch tip as the end, and every batch ticket
+      as the spec. Keep the code under test at that tip while the suites run. Commit the review fixes and rerun the
+      affected checks before closing the tickets;
     - close each ticket as `docs/agents/issue-tracker.md` says: tick the criteria met, `Status: done`, a comment naming
       the commits.
 - `/code-review`, in this repo: the Standards sources always include `CODING_STANDARDS.md`, `AGENTS.md`, `GLOSSARY.md`,

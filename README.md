@@ -171,8 +171,8 @@ Deployment is up to each app.
 
 The project is built so an AI assistant keeps following the same reasoning on every change:
 
-- **`AGENTS.md`** — principles, stack pitfalls, commands and workflow (always loaded, kept short). `CLAUDE.md` only
-  imports it, so Claude Code, Codex and other agents read the same instructions.
+- **`AGENTS.md`** — shared principles, stack pitfalls, commands and workflow (always loaded, kept short).
+- **`CLAUDE.md`** — imports the shared instructions for Claude Code.
 - **`.claude/rules/`** — detailed conventions per area (API, server, UI, i18n, database, testing), loaded only when
   the matching files are touched.
 - **Enforcement** — lint rules and `src/test/architecture.test.ts` fail when a change breaks the architecture
