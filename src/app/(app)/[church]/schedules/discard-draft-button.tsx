@@ -4,10 +4,10 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
-import type { ScheduleKey } from "@/features/schedules/schemas";
 import { discardDraftAction } from "./actions";
+import type { ScheduleControls } from "./staffing-controls";
 
-export function DiscardDraftButton({ churchId, schedule, version }: { churchId: string; schedule: ScheduleKey; version: string }) {
+export function DiscardDraftButton({ churchId, schedule, version }: ScheduleControls) {
     const t = useTranslations("Schedules");
     const confirm = useConfirmDialog();
     return (

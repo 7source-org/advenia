@@ -255,7 +255,14 @@ test("position review differs from unresolved Assignments and removing the Minis
         const replacement = await api.patch(schedulePath, { data: { positionId: keyboard.id, targetOverride: 3 } });
         expect(replacement.ok()).toBe(true);
         expect((await replacement.json()).id).not.toBe(draft.id);
-        expect((await api.delete(schedulePath, { headers: { "If-Match": replacement.headers().etag! } })).status()).toBe(204);
+        await page.goto(editor);
+        await page.getByRole("button", { name: "Discard Draft" }).click();
+        await page.getByRole("alertdialog").getByRole("button", { name: "Discard Draft" }).click();
+        await expect(page.getByText("No schedule")).toBeVisible();
+        expect(await (await api.get(schedulePath)).json()).toMatchObject({ status: "absent" });
+        const secondReplacement = await api.patch(schedulePath, { data: { positionId: keyboard.id, targetOverride: 3 } });
+        expect(secondReplacement.ok()).toBe(true);
+        expect((await api.delete(schedulePath, { headers: { "If-Match": secondReplacement.headers().etag! } })).status()).toBe(204);
         expect(await (await api.get(schedulePath)).json()).toMatchObject({ status: "absent" });
         const apiDraft = await api.patch(schedulePath, { data: { positionId: keyboard.id, targetOverride: 4 } });
         expect(apiDraft.ok()).toBe(true);

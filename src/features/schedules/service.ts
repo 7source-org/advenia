@@ -3,7 +3,7 @@ import { type ChurchContext, resolveChurchContext } from "@/features/churches/se
 import { lockChurch, pageOfSchedulePeople, schedulePeople } from "@/features/persons/service";
 import { lockServicePlanning } from "@/features/services/plan";
 import type { Service, ServicePlanMinistry } from "@/features/services/schemas";
-import { getService, prepareServiceMonth, serviceSelect, serviceWhere, toService } from "@/features/services/service";
+import { prepareServiceMonth, reconcileServiceIfOutdated, serviceSelect, serviceWhere, toService } from "@/features/services/service";
 import { nextUpdatedAt } from "@/lib/api/concurrency";
 import { ApiError } from "@/lib/api/errors";
 import { toPrismaPage } from "@/lib/api/pagination";
@@ -198,16 +198,20 @@ async function toSchedule(
     };
 }
 
+async function loadServicePlan(tx: Tx, context: ChurchContext, key: ScheduleKey) {
+    const row = await tx.service.findFirst({ where: serviceWhere(context, key.serviceId), select: serviceSelect });
+    if (!row) throw scheduleNotFound();
+    const service = toService(row);
+    return { service, plan: planFor(service, key.ministryId) };
+}
+
 export async function getSchedule(context: ChurchContext, key: ScheduleKey): Promise<Schedule> {
     authorize(context, "church:services");
-    await getService(context, key.serviceId);
+    await reconcileServiceIfOutdated(context, key.serviceId);
     return db.$transaction(
         async (tx) => {
             const manages = await scheduleAccess(tx, context, key.ministryId, false);
-            const row = await tx.service.findFirst({ where: serviceWhere(context, key.serviceId), select: serviceSelect });
-            if (!row) throw scheduleNotFound();
-            const service = toService(row);
-            const plan = planFor(service, key.ministryId);
+            const { service, plan } = await loadServicePlan(tx, context, key);
             const draft = manages ? await tx.schedule.findFirst({ where: { ...key, ...notDeleted }, select: scheduleSelect }) : null;
             return toSchedule(tx, context, service, plan, draft, manages);
         },
@@ -224,9 +228,7 @@ export async function listScheduleCandidates(
     return db.$transaction(
         async (tx) => {
             await scheduleAccess(tx, context, key.ministryId, true);
-            const row = await tx.service.findFirst({ where: serviceWhere(context, key.serviceId), select: serviceSelect });
-            if (!row) throw scheduleNotFound();
-            planFor(toService(row), key.ministryId);
+            await loadServicePlan(tx, context, key);
             return pageOfSchedulePeople(tx, context, key.ministryId, query);
         },
         { isolationLevel: "RepeatableRead" },
@@ -251,16 +253,13 @@ async function changeDraft<T>(
     allowCancelled = false,
 ) {
     authorize(context, "church:services");
-    await getService(context, key.serviceId);
+    await reconcileServiceIfOutdated(context, key.serviceId);
     return db.$transaction(async (tx) => {
         await lockServicePlanning(tx, context.church.id);
         await lockChurch(tx, context.church.id);
         const currentContext = await resolveChurchContext(context.actor, { id: context.church.id }, tx);
         await scheduleAccess(tx, currentContext, key.ministryId, true);
-        const row = await tx.service.findFirst({ where: serviceWhere(currentContext, key.serviceId), select: serviceSelect });
-        if (!row) throw scheduleNotFound();
-        const service = toService(row);
-        const plan = planFor(service, key.ministryId);
+        const { service, plan } = await loadServicePlan(tx, currentContext, key);
         const draft = await tx.schedule.findFirst({ where: { ...key, ...notDeleted }, select: scheduleSelect });
         const current = await toSchedule(tx, currentContext, service, plan, draft, true);
         if (expectedUpdatedAt && current.updatedAt.getTime() !== expectedUpdatedAt.getTime()) throw ApiError.preconditionFailed();

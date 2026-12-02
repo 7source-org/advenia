@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { resolveChurchContext } from "@/features/churches/service";
-import { addMinistryPerson, createMinistry, nameMinistryLeader } from "@/features/ministries/service";
+import { addMinistryPerson, createMinistry, deleteMinistry, nameMinistryLeader } from "@/features/ministries/service";
 import { archivePosition, createPosition, updatePosition } from "@/features/positions/service";
 import {
     changeServiceStatus,
@@ -13,6 +13,7 @@ import {
     updateServiceSeries,
 } from "@/features/services/service";
 import { implicitPositionId } from "@/features/services/plan";
+import { db } from "@/lib/db";
 import { administeredChurch, instanceAdministrator, linkLogin, personWithoutLogin, regularLogin } from "@/test/db/factories";
 import { listSchedulesQuery, scheduleCandidatesQuery } from "./schemas";
 import {
@@ -306,4 +307,40 @@ it("requires confirmation for each Draft affected by an inherited series plan ch
     await updateServiceSeries(context, series.id, { ...input, discardDraftIds: draftIds });
     await expect(getSchedule(context, keys[0]!)).rejects.toMatchObject({ status: 404 });
     await expect(getSchedule(context, keys[1]!)).rejects.toMatchObject({ status: 404 });
+});
+
+it("allows deleting a Ministry whose only Draft sits on a hidden paused series occurrence and discards it", async () => {
+    const { context, welcome } = await fixtures();
+    const { person } = await personWithoutLogin(context.church);
+    const solo = await createMinistry(context, { name: "Solo", icon: "users", description: null });
+    const positionId = implicitPositionId(solo.id);
+    const series = await createServiceSeries(context, {
+        name: "Paused series",
+        weekday: 6,
+        effectiveStartDate: "2028-12-02",
+        startTime: "09:00",
+        endTime: "10:00",
+        endsNextDay: false,
+        ministries: [
+            { ministryId: solo.id, positions: [{ positionId }] },
+            { ministryId: welcome.id, positions: [{ positionId: implicitPositionId(welcome.id) }] },
+        ],
+    });
+    const plans = await listSchedules(context, month("2028-12", solo.id));
+    const serviceId = plans.data[0]!.service.id;
+    const key = { serviceId, ministryId: solo.id };
+    const draft = await addAssignment(context, key, { personId: person.id, positionId });
+    await pauseServiceSeries(context, series.id, { pauseDate: "2028-12-02" });
+
+    await deleteMinistry(context, solo.id);
+
+    const discarded = await db.schedule.findUnique({
+        where: { id: draft.id! },
+        select: { deletedAt: true, assignments: { select: { deletedAt: true } } },
+    });
+    expect(discarded?.deletedAt).not.toBeNull();
+    expect(discarded?.assignments.every(({ deletedAt }) => deletedAt !== null)).toBe(true);
+
+    await resumeServiceSeries(context, series.id, { resumeDate: "2028-12-02" });
+    await expect(getSchedule(context, key)).rejects.toMatchObject({ status: 404 });
 });

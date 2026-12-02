@@ -14,6 +14,11 @@ import { AddPerson } from "../../staffing-controls";
 import { AssignmentList } from "../../assignment-list";
 import { DiscardDraftButton } from "../../discard-draft-button";
 
+export async function generateMetadata() {
+    const t = await getTranslations("Schedules");
+    return { title: t("title") };
+}
+
 type Props = {
     params: Promise<{ church: string; serviceId: string; ministryId: string }>;
     searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -36,7 +41,12 @@ export default async function SchedulePage({ params, searchParams }: Props) {
         searchParams,
     ]);
     const { service, ministry } = schedule;
-    const controls = { churchId: context.church.id, schedule: key.data, version: schedule.updatedAt.toISOString() };
+    const controls = {
+        churchId: context.church.id,
+        country: context.church.country,
+        schedule: key.data,
+        version: schedule.updatedAt.toISOString(),
+    };
     const destinations = schedule.positions.filter(({ needsReview }) => !needsReview).map(({ positionId, name }) => ({ positionId, name }));
     const query = listSchedulesQuery.catch(listSchedulesQuery.parse({})).parse(search);
     const back = new URLSearchParams({ month: query.month ?? service.localDate.slice(0, 7) });
@@ -86,6 +96,7 @@ export default async function SchedulePage({ params, searchParams }: Props) {
                         {schedule.canEdit && <CoverageForm key={controls.version} {...controls} position={position} />}
                         <AssignmentList
                             assignments={position.assignments}
+                            country={context.church.country}
                             controls={schedule.canEdit ? controls : undefined}
                             destinations={destinations.filter(({ positionId }) => positionId !== position.positionId)}
                         />
@@ -103,6 +114,7 @@ export default async function SchedulePage({ params, searchParams }: Props) {
                             <p>{t("positionRemoved", { position: name ?? t("implicitPosition") })}</p>
                             <AssignmentList
                                 assignments={assignments}
+                                country={context.church.country}
                                 controls={schedule.canEdit ? controls : undefined}
                                 destinations={destinations}
                             />

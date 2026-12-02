@@ -997,7 +997,7 @@
         "target": "Coverage target: {count, number}",
         "targetOverride": "Target override",
         "saveTarget": "Save target",
-        "saved": "Staffing target saved.",
+        "saved": "Coverage target saved.",
         "addPerson": "Add person",
         "suggestionOrder": "People already serving in this Ministry appear first.",
         "searchPeople": "Find by name",

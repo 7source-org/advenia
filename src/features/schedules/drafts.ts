@@ -7,10 +7,14 @@ import { notDeleted } from "@/lib/db";
 const draftReference = { id: true, serviceId: true, ministryId: true } satisfies Prisma.ScheduleSelect;
 type DraftReference = Prisma.ScheduleGetPayload<{ select: typeof draftReference }>;
 
-export async function discardSchedules(tx: Prisma.TransactionClient, context: ChurchContext, drafts: readonly DraftReference[]) {
+export async function discardSchedules(
+    tx: Prisma.TransactionClient,
+    context: ChurchContext,
+    drafts: readonly DraftReference[],
+    deletedAt = new Date(),
+) {
     if (!drafts.length) return;
     const ids = drafts.map(({ id }) => id);
-    const deletedAt = new Date();
     await tx.assignment.updateMany({ where: { scheduleId: { in: ids }, ...notDeleted }, data: { deletedAt } });
     await tx.schedule.updateMany({ where: { id: { in: ids }, ...notDeleted }, data: { deletedAt } });
     await auditMany(

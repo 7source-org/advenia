@@ -269,7 +269,7 @@ export async function deleteMinistry(context: ChurchContext, id: string): Promis
         });
         // Deleted meanwhile by someone else
         if (!count) throw ministryNotFound();
-        await clearDeletedMinistryFromInactivePlans(tx, church.id, id, now);
+        await clearDeletedMinistryFromInactivePlans(tx, context, id, now);
         // Nobody leads a Ministry that no longer exists: the entry records whose leadership ended with it
         const leaders = await tx.ministryLeader.findMany({
             where: { ministryId: id, ...activeLeadership },

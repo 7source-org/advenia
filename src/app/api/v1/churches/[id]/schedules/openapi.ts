@@ -16,9 +16,10 @@ import { ErrorResponseSchema, authenticated, registry } from "@/lib/openapi";
 
 const path = "/api/v1/churches/{id}/schedules";
 const detail = `${path}/{serviceId}/{ministryId}`;
+const noTranslation = ((key: string) => key) as never;
 const Schedule = scheduleSchema.meta({ id: "Schedule" });
 const ScheduleMonth = scheduleMonthSchema.meta({ id: "ScheduleMonth" });
-const SaveCoverage = saveCoverageSchema(((key: string) => key) as never).meta({ id: "SaveScheduleCoverage" });
+const SaveCoverage = saveCoverageSchema(noTranslation).meta({ id: "SaveScheduleCoverage" });
 const json = (description: string, schema: z.ZodType) => ({ description, content: { "application/json": { schema } } });
 const error = (description: string) => json(description, ErrorResponseSchema);
 const common = {
@@ -27,6 +28,11 @@ const common = {
     403: error("Missing permission or API key scope"),
     404: error("Church, Service or Ministry plan out of reach"),
     429: error("Rate limit exceeded"),
+};
+const writeErrors = {
+    ...common,
+    409: error("Service unavailable or Idempotency-Key in use"),
+    412: error("Stale Schedule view"),
 };
 const versioned = {
     ...json("Schedule or unsaved plan", Schedule),
@@ -67,22 +73,15 @@ registry.registerPath({
         "The first saved override creates a private Draft. Send null to inherit the Service target. Send the ETag in If-Match to protect a concurrent edit.",
     security: authenticated,
     request: { params: scheduleParams, headers: versionHeader, body: { content: { "application/json": { schema: SaveCoverage } } } },
-    responses: {
-        200: versioned,
-        ...common,
-        409: error("Service unavailable or Idempotency-Key in use"),
-        412: error("Stale Schedule view"),
-    },
+    responses: { 200: versioned, ...writeErrors },
 });
 
-const noTranslation = ((key: string) => key) as never;
 const Candidates = scheduleCandidatesSchema.meta({ id: "ScheduleCandidates" });
 const AddAssignment = addAssignmentSchema(noTranslation).meta({ id: "AddScheduleAssignment" });
 const MoveAssignment = moveAssignmentSchema(noTranslation).meta({ id: "MoveScheduleAssignment" });
 const assignmentErrors = {
-    ...common,
+    ...writeErrors,
     409: error("Service unavailable, Position occupied by this Person, or Idempotency-Key in use"),
-    412: error("Stale Schedule view"),
 };
 
 registry.registerPath({
@@ -135,7 +134,7 @@ registry.registerPath({
     summary: "Remove a Draft Assignment",
     security: authenticated,
     request: { params: scheduleAssignmentParams, headers: versionHeader },
-    responses: { 204: { description: "Assignment removed" }, ...assignmentErrors },
+    responses: { 204: { description: "Assignment removed" }, ...writeErrors },
 });
 
 registry.registerPath({
@@ -145,5 +144,5 @@ registry.registerPath({
     summary: "Discard the private Draft and its Assignments",
     security: authenticated,
     request: { params: scheduleParams, headers: versionHeader },
-    responses: { 204: { description: "Draft discarded or absent" }, ...assignmentErrors },
+    responses: { 204: { description: "Draft discarded or absent" }, ...writeErrors },
 });

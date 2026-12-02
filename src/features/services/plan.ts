@@ -1,5 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { Prisma, type ServiceCoverageSource } from "@prisma/client";
+import type { ChurchContext } from "@/features/churches/service";
+import { discardSchedules } from "@/features/schedules/drafts";
 import {
     MINISTRY_COLORS,
     MINISTRY_ICONS,
@@ -758,10 +760,8 @@ export async function findMinistryBlockingReferences(
                 where: {
                     churchId,
                     ...notDeleted,
-                    AND: [
-                        { OR: [{ pausedAt: null }, { schedules: { some: { ministryId, ...notDeleted } } }] },
-                        { OR: [{ startsAt: { gt: now } }, { startsAt: null }] },
-                    ],
+                    pausedAt: null,
+                    OR: [{ startsAt: { gt: now } }, { startsAt: null }],
                     positions: { some: { ministryId, ...notDeleted } },
                 },
                 select: {
@@ -844,15 +844,16 @@ export async function findMinistryBlockingReferences(
 }
 
 /**
- * Removes a Ministry that is being logically deleted from inactive future plans (indefinitely paused series
- * and hidden paused future occurrences), while leaving started Services intact for history.
+ * Removes a Ministry that is being logically deleted from inactive future plans (indefinitely paused series,
+ * hidden paused future occurrences and any Drafts on them), while leaving started Services intact for history.
  */
 export async function clearDeletedMinistryFromInactivePlans(
     tx: Prisma.TransactionClient,
-    churchId: string,
+    context: ChurchContext,
     ministryId: string,
     now: Date,
 ): Promise<void> {
+    const churchId = context.church.id;
     const series = await tx.serviceSeriesPosition.updateManyAndReturn({
         where: {
             ministryId,
@@ -883,4 +884,29 @@ export async function clearDeletedMinistryFromInactivePlans(
             services.map(({ serviceId }) => serviceId),
         );
     }
+    const hiddenDrafts = await tx.schedule.findMany({
+        where: {
+            ministryId,
+            ...notDeleted,
+            service: {
+                churchId,
+                pausedAt: { not: null },
+                ...notDeleted,
+                OR: [{ startsAt: { gt: now } }, { startsAt: null }],
+            },
+        },
+        select: {
+            id: true,
+            serviceId: true,
+            ministryId: true,
+            service: {
+                select: { localDate: true, startTime: true, timeZone: true, startsAt: true, startReviewUntil: true, startOffsets: true },
+            },
+        },
+    });
+    const nowMs = now.getTime();
+    const futureHiddenDrafts = hiddenDrafts
+        .filter((row) => serviceStart(row.service).getTime() > nowMs)
+        .map(({ id, serviceId, ministryId }) => ({ id, serviceId, ministryId }));
+    await discardSchedules(tx, context, futureHiddenDrafts, now);
 }

@@ -139,6 +139,18 @@ export async function listSelectableServiceMinistries(context: ChurchContext): P
 
 export const serviceWhere = (context: ChurchContext, id: string) => ({ id, churchId: context.church.id, ...notDeleted, pausedAt: null });
 
+export async function reconcileServiceIfOutdated(context: ChurchContext, id: string): Promise<void> {
+    if (!runtimeTimeRulesVersion) return;
+    const outdated = await db.service.findFirst({
+        where: { AND: [serviceWhere(context, id), outdatedServiceHours(new Date(), runtimeTimeRulesVersion)] },
+        select: { id: true },
+    });
+    if (outdated) {
+        // A legacy replica can write after this replica's startup scan during a rolling deployment.
+        await reconcileChurchServiceTimeZoneRules(context.church.id, { version: runtimeTimeRulesVersion, resolve: localHour }, { id });
+    }
+}
+
 async function findService(context: ChurchContext, id: string): Promise<ServiceRow> {
     const where = serviceWhere(context, id);
     let row = await db.service.findFirst({ where, select: serviceSelect });
