@@ -41,8 +41,12 @@ export type MoveAssignmentInput = z.infer<ReturnType<typeof moveAssignmentSchema
 export type AddAssignmentInput = z.infer<ReturnType<typeof addAssignmentSchema>>;
 export const scheduleAssignmentParams = scheduleParams.extend({ assignmentId: z.uuid() });
 
+export const assignmentStatusSchema = z.enum(["draft", "pending"]);
+export type AssignmentStatus = z.infer<typeof assignmentStatusSchema>;
+
 const scheduleAssignmentSchema = z.object({
     id: z.uuid(),
+    status: assignmentStatusSchema,
     person: schedulePersonSchema.nullable(),
     awaitingConsent: z.boolean(),
 });
@@ -60,7 +64,27 @@ const serviceSummarySchema = serviceSchema.pick({
     hasStarted: true,
 });
 const ministrySchema = z.object({ ministryId: z.uuid(), name: z.string() });
-const scheduleStatusSchema = z.enum(["absent", "draft"]);
+export const scheduleStatusSchema = z.enum(["absent", "draft", "published"]);
+export type ScheduleStatus = z.infer<typeof scheduleStatusSchema>;
+
+export const PUBLISH_BLOCKERS = [
+    "serviceStarted",
+    "serviceCancelled",
+    "serviceTimePending",
+    "planNeedsReview",
+    "unresolvedAssignments",
+    "noAssignments",
+] as const;
+export const publishBlockerSchema = z.enum(PUBLISH_BLOCKERS);
+export type PublishBlocker = z.infer<typeof publishBlockerSchema>;
+
+export const publishedPositionsSchema = z.array(
+    z.object({
+        positionId: z.string(),
+        name: z.string().nullable(),
+        target: z.number().int().positive(),
+    }),
+);
 
 export const scheduleMonthSchema = paginatedSchema(
     z.object({
@@ -73,7 +97,10 @@ export type ScheduleMonth = z.infer<typeof scheduleMonthSchema>;
 export const scheduleSchema = z.object({
     id: z.uuid().nullable(),
     status: scheduleStatusSchema,
+    publishedAt: z.date().nullable(),
     canEdit: z.boolean(),
+    canPublish: z.boolean(),
+    publishBlockers: z.array(publishBlockerSchema),
     service: serviceSummarySchema,
     ministry: ministrySchema,
     updatedAt: z.date(),

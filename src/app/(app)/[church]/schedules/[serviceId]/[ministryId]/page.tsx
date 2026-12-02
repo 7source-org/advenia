@@ -13,6 +13,7 @@ import { CoverageForm } from "../../coverage-form";
 import { AddPerson } from "../../staffing-controls";
 import { AssignmentList } from "../../assignment-list";
 import { DiscardDraftButton } from "../../discard-draft-button";
+import { PublishScheduleButton } from "../../publish-schedule-button";
 
 export async function generateMetadata() {
     const t = await getTranslations("Schedules");
@@ -29,7 +30,7 @@ export default async function SchedulePage({ params, searchParams }: Props) {
     const key = scheduleKeySchema.safeParse(ids);
     if (!key.success) notFound();
     const context = await currentChurch(church);
-    if (!can(context, "church:services")) notFound();
+    if (!can(context, "church:schedules")) notFound();
     const [schedule, t, services, format, search] = await Promise.all([
         getSchedule(context, key.data).catch((error: unknown) => {
             if (error instanceof ApiError && [403, 404].includes(error.status)) notFound();
@@ -122,7 +123,24 @@ export default async function SchedulePage({ params, searchParams }: Props) {
                     ))}
                 </section>
             )}
-            {schedule.canDiscard && <DiscardDraftButton {...controls} />}
+            {schedule.status === "draft" && schedule.publishBlockers.length > 0 && (
+                <section aria-labelledby="publish-blockers" className="space-y-1 rounded-lg bg-secondary p-3 text-secondary-foreground">
+                    <h2 id="publish-blockers" className="font-semibold">
+                        {t("cannotPublishTitle")}
+                    </h2>
+                    <ul className="list-disc pl-5 text-sm">
+                        {schedule.publishBlockers.map((blocker) => (
+                            <li key={blocker}>{t(`blockers.${blocker}`)}</li>
+                        ))}
+                    </ul>
+                </section>
+            )}
+            {(schedule.canPublish || schedule.canDiscard) && (
+                <div className="flex flex-wrap gap-2">
+                    {schedule.canPublish && <PublishScheduleButton {...controls} />}
+                    {schedule.canDiscard && <DiscardDraftButton {...controls} />}
+                </div>
+            )}
         </section>
     );
 }

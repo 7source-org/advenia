@@ -114,6 +114,10 @@
             "SCHEDULE_PERSON_INELIGIBLE": "Choose a person with an active Link in this Church.",
             "SCHEDULE_ASSIGNMENT_DUPLICATE": "This person already occupies that Position.",
             "SCHEDULE_ASSIGNMENT_NOT_FOUND": "Assignment not found in this Schedule.",
+            "SCHEDULE_NOT_PUBLISHABLE": "Resolve the remaining blockers before publishing this Schedule.",
+            "SCHEDULE_ALREADY_PUBLISHED": "This Schedule is already published.",
+            "SERVICE_HAS_PUBLISHED_SCHEDULE": "Remove the published Schedules of this Service before deleting it.",
+            "SERVICE_MINISTRY_HAS_PUBLISHED_SCHEDULE": "Remove the Ministry's published Schedule before removing it from this Service.",
             "SERVICE_DRAFT_DISCARD_REQUIRED": "Confirm discarding the Drafts for Ministries removed from the Service plan.",
             "SERVICE_TIME_ALREADY_RESOLVED": "This time has already been resolved.",
             "INVALID_SERVICE_TIME_CHOICE": "Choose a valid local time or one of the offsets offered for this time.",
@@ -988,6 +992,9 @@
         "filter": "Filter",
         "absent": "No schedule",
         "draft": "Draft",
+        "published": "Published",
+        "assignmentPending": "Pending",
+        "nameUnavailable": "Name unavailable",
         "empty": "No planned Services for this month.",
         "pagination": "Schedule pages",
         "previousPage": "Previous page",
@@ -1027,7 +1034,20 @@
         "discarded": "Draft discarded.",
         "discardAffectedTitle": "Discard affected Drafts?",
         "discardAffectedDescription": "The Drafts for the Ministries being removed and all their Assignments will be discarded.",
-        "discardAffectedConfirm": "Discard Drafts"
+        "discardAffectedConfirm": "Discard Drafts",
+        "publish": "Publish Schedule",
+        "publishTitle": "Publish this Schedule?",
+        "publishDescription": "People with access to this Church will see this Schedule, and active Assignments will become pending confirmation.",
+        "publishedToast": "Schedule published.",
+        "cannotPublishTitle": "This Draft cannot be published yet",
+        "blockers": {
+            "serviceStarted": "The Service has already started.",
+            "serviceCancelled": "Cancelled Services cannot be published.",
+            "serviceTimePending": "A Church administrator needs to resolve the Service's hours first.",
+            "planNeedsReview": "A Church administrator needs to review this Ministry's Positions in the Service plan.",
+            "unresolvedAssignments": "Move or remove Assignments on removed Positions before publishing.",
+            "noAssignments": "Add at least one person before publishing."
+        }
     },
     "Services": {
         "title": "Services",

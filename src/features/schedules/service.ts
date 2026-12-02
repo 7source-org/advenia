@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { type ChurchContext, resolveChurchContext } from "@/features/churches/service";
 import { lockChurch, pageOfSchedulePeople, schedulePeople } from "@/features/persons/service";
+import { announceConsentRequests, requestConsentForScheduledPeople } from "@/features/privacy/service";
 import { lockServicePlanning } from "@/features/services/plan";
 import type { Service, ServicePlanMinistry } from "@/features/services/schemas";
 import { prepareServiceMonth, reconcileServiceIfOutdated, serviceSelect, serviceWhere, toService } from "@/features/services/service";
@@ -14,53 +15,70 @@ import { db, notDeleted } from "@/lib/db";
 import { discardSchedules } from "./drafts";
 import {
     type AddAssignmentInput,
-    type MoveAssignmentInput,
-    type ScheduleCandidates,
-    type ScheduleCandidatesQuery,
     type ListSchedulesQuery,
+    type MoveAssignmentInput,
+    type PublishBlocker,
     type SaveCoverageInput,
     type Schedule,
+    type ScheduleCandidates,
+    type ScheduleCandidatesQuery,
     type ScheduleKey,
     type ScheduleMonth,
+    publishedPositionsSchema,
     targetOverridesSchema,
 } from "./schemas";
 
 const scheduleSelect = {
     id: true,
+    status: true,
     targetOverrides: true,
+    publishedPositions: true,
+    publishedAt: true,
     updatedAt: true,
     assignments: {
         where: notDeleted,
-        select: { id: true, positionId: true, linkId: true, link: { select: { personId: true, active: true } } },
+        select: { id: true, status: true, positionId: true, linkId: true, link: { select: { personId: true, active: true } } },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     },
 } satisfies Prisma.ScheduleSelect;
-type DraftRow = Prisma.ScheduleGetPayload<{ select: typeof scheduleSelect }>;
+type ScheduleRow = Prisma.ScheduleGetPayload<{ select: typeof scheduleSelect }>;
 type Tx = Prisma.TransactionClient;
 
 const scheduleNotFound = () => ApiError.notFound("This Ministry has no plan at this Service", "SCHEDULE_PLAN_NOT_FOUND");
+const publishedScheduleImmutable = () => ApiError.conflict("Published Schedules cannot be edited as Drafts", "SCHEDULE_ALREADY_PUBLISHED");
 
 function serviceSummary({ id, name, localDate, startTime, endTime, endsNextDay, timeZone, status, timeStatus, hasStarted }: Service) {
     return { id, name, localDate, startTime, endTime, endsNextDay, timeZone, status, timeStatus, hasStarted };
 }
 
-function managedMinistryWhere(context: ChurchContext): Prisma.MinistryWhereInput {
-    return {
-        churchId: context.church.id,
-        ...notDeleted,
-        ...(can(context, "church:manage-services") || can(context, "church:inspect-schedules")
-            ? {}
-            : { leaders: { some: { linkId: context.link?.id, ...notDeleted, link: { active: true } } } }),
-    };
+export function publishBlockersOf({
+    service,
+    plan,
+    rosterCount,
+    unresolvedCount,
+}: {
+    service: Pick<Service, "hasStarted" | "status" | "timeStatus">;
+    plan: Pick<ServicePlanMinistry, "needsReview">;
+    rosterCount: number;
+    unresolvedCount: number;
+}): PublishBlocker[] {
+    const blockers: PublishBlocker[] = [];
+    if (service.hasStarted) blockers.push("serviceStarted");
+    if (service.status === "cancelled") blockers.push("serviceCancelled");
+    if (service.timeStatus !== "resolved") blockers.push("serviceTimePending");
+    if (plan.needsReview) blockers.push("planNeedsReview");
+    if (unresolvedCount > 0) blockers.push("unresolvedAssignments");
+    if (rosterCount === 0) blockers.push("noAssignments");
+    return blockers;
 }
 
 export async function listSchedules(context: ChurchContext, query: ListSchedulesQuery): Promise<ScheduleMonth> {
-    authorize(context, "church:services");
+    authorize(context, "church:schedules");
     const { month, where: monthWhere } = await prepareServiceMonth(context, query.month);
     return db.$transaction(
         async (tx) => {
             const ministries = await tx.ministry.findMany({
-                where: managedMinistryWhere(context),
+                where: { churchId: context.church.id, ...notDeleted },
                 select: {
                     id: true,
                     name: true,
@@ -73,22 +91,36 @@ export async function listSchedules(context: ChurchContext, query: ListSchedules
                 orderBy: [{ nameKey: "asc" }, { id: "asc" }],
             });
             const allowed = ministries.filter(({ id }) => !query.ministryId || id === query.ministryId);
-            if (query.ministryId && !allowed.length) throw ApiError.forbidden("Missing permission for this Ministry");
+            if (query.ministryId && !allowed.length) throw ApiError.notFound("Ministry not found", "MINISTRY_NOT_FOUND");
             const allowedIds = allowed.map(({ id }) => id);
             const manageIds = allowed
                 .filter(({ leaders }) =>
                     can({ ministryRoles: ministryRolesOf(context.churchRoles, leaders.length > 0) }, "ministry:manage-schedules"),
                 )
                 .map(({ id }) => id);
-            const visiblePlan = { ...notDeleted, ministryId: { in: allowedIds } };
-            const where = { ...monthWhere, positions: { some: visiblePlan } };
+            const inspectAll = can(context, "church:inspect-schedules");
+            const planVisibleIds = inspectAll ? allowedIds : manageIds;
+            const planVisibleSet = new Set(planVisibleIds);
+            const publishedFilter = { ...notDeleted, status: "published" as const, ministryId: { in: allowedIds } };
+            const serviceFilter: Prisma.ServiceWhereInput = planVisibleIds.length
+                ? {
+                      OR: [
+                          { positions: { some: { ...notDeleted, ministryId: { in: planVisibleIds } } } },
+                          { schedules: { some: publishedFilter } },
+                      ],
+                  }
+                : { schedules: { some: publishedFilter } };
+            const where = { ...monthWhere, ...serviceFilter };
+            const visibleSchedulesWhere: Prisma.ScheduleWhereInput = manageIds.length
+                ? { ...notDeleted, ministryId: { in: allowedIds }, OR: [{ status: "published" }, { ministryId: { in: manageIds } }] }
+                : publishedFilter;
             const [services, total] = await Promise.all([
                 tx.service.findMany({
                     where,
                     select: {
                         ...serviceSelect,
-                        positions: { ...serviceSelect.positions, where: visiblePlan },
-                        schedules: { where: { ...notDeleted, ministryId: { in: manageIds } }, select: { ministryId: true } },
+                        positions: { ...serviceSelect.positions, where: { ...notDeleted, ministryId: { in: allowedIds } } },
+                        schedules: { where: visibleSchedulesWhere, select: { ministryId: true, status: true } },
                     },
                     orderBy: [{ localDate: "asc" }, { startTime: "asc" }, { id: "asc" }],
                     ...toPrismaPage(query),
@@ -100,14 +132,16 @@ export async function listSchedules(context: ChurchContext, query: ListSchedules
                 ministries: ministries.map(({ id, name }) => ({ ministryId: id, name })),
                 data: services.map(({ schedules, ...row }) => {
                     const service = toService(row);
-                    const drafted = new Set(schedules.map(({ ministryId }) => ministryId));
+                    const statusByMinistry = new Map(schedules.map(({ ministryId, status }) => [ministryId, status]));
                     return {
                         service: serviceSummary(service),
-                        ministries: service.ministries.map(({ ministryId, name }) => ({
-                            ministryId,
-                            name,
-                            status: drafted.has(ministryId) ? "draft" : "absent",
-                        })),
+                        ministries: service.ministries
+                            .filter(({ ministryId }) => statusByMinistry.get(ministryId) === "published" || planVisibleSet.has(ministryId))
+                            .map(({ ministryId, name }) => ({
+                                ministryId,
+                                name,
+                                status: statusByMinistry.get(ministryId) ?? "absent",
+                            })),
                     };
                 }),
                 pagination: { page: query.page, pageSize: query.pageSize, total },
@@ -117,18 +151,29 @@ export async function listSchedules(context: ChurchContext, query: ListSchedules
     );
 }
 
-async function scheduleAccess(tx: Tx, context: ChurchContext, ministryId: string, write: boolean) {
+async function resolveMinistryStanding(tx: Tx, context: ChurchContext, ministryId: string) {
     const ministry = await tx.ministry.findFirst({
         where: { id: ministryId, churchId: context.church.id, ...notDeleted },
         select: {
+            id: true,
+            name: true,
             leaders: { where: { ...notDeleted, linkId: context.link?.id ?? "", link: { active: true } }, select: { id: true }, take: 1 },
         },
     });
     if (!ministry) throw scheduleNotFound();
     const subject = { ministryRoles: ministryRolesOf(context.churchRoles, ministry.leaders.length > 0) };
-    const manages = can(subject, "ministry:manage-schedules");
-    if (write || !can(context, "church:inspect-schedules")) authorize(subject, "ministry:manage-schedules");
-    return manages;
+    return {
+        ministry: { ministryId: ministry.id, name: ministry.name },
+        subject,
+        manages: can(subject, "ministry:manage-schedules"),
+        inspects: can(context, "church:inspect-schedules"),
+    };
+}
+
+async function requireScheduleManager(tx: Tx, context: ChurchContext, ministryId: string) {
+    const standing = await resolveMinistryStanding(tx, context, ministryId);
+    authorize(standing.subject, "ministry:manage-schedules");
+    return standing;
 }
 
 function planFor(service: Service, ministryId: string): ServicePlanMinistry {
@@ -142,21 +187,59 @@ async function toSchedule(
     context: ChurchContext,
     service: Service,
     plan: ServicePlanMinistry,
-    draft: DraftRow | null,
+    row: ScheduleRow | null,
     manages: boolean,
 ): Promise<Schedule> {
-    const overrides = targetOverridesSchema.parse(draft?.targetOverrides ?? {});
-    const roster = draft?.assignments ?? [];
+    const roster = row?.assignments ?? [];
     const personIds = roster.flatMap(({ link }) => (link ? [link.personId] : []));
-    const people = personIds.length ? await schedulePeople(tx, context, personIds) : null;
+    const people = personIds.length ? await schedulePeople(tx, context, personIds, { manages }) : null;
     const byPosition = new Map<string, Schedule["positions"][number]["assignments"]>();
-    for (const { id, positionId, link } of roster) {
+    for (const { id, status, positionId, link } of roster) {
         const entry = link && people?.get(link.personId);
-        const assignment = { id, person: entry?.person ?? null, awaitingConsent: entry?.awaitingConsent ?? false };
+        const assignment = {
+            id,
+            status,
+            person: entry?.person ?? null,
+            awaitingConsent: entry?.awaitingConsent ?? false,
+        };
         const position = byPosition.get(positionId);
         if (position) position.push(assignment);
         else byPosition.set(positionId, [assignment]);
     }
+    const updatedAt = new Date(Math.max(service.updatedAt.getTime(), row?.updatedAt.getTime() ?? 0));
+
+    if (row?.status === "published") {
+        const communicated = publishedPositionsSchema.parse(row.publishedPositions);
+        return {
+            id: row.id,
+            status: "published",
+            publishedAt: row.publishedAt,
+            canEdit: false,
+            canPublish: false,
+            publishBlockers: [],
+            updatedAt,
+            service: serviceSummary(service),
+            ministry: { ministryId: plan.ministryId, name: plan.name },
+            canDiscard: false,
+            planNeedsReview: false,
+            unresolvedAssignments: [],
+            positions: communicated.map(({ positionId, name, target }) => {
+                const assignments = byPosition.get(positionId) ?? [];
+                return {
+                    positionId,
+                    name,
+                    needsReview: false,
+                    target,
+                    targetOverride: null,
+                    assignments,
+                    vacancies: Math.max(0, target - assignments.length),
+                    excess: Math.max(0, assignments.length - target),
+                };
+            }),
+        };
+    }
+
+    const overrides = targetOverridesSchema.parse(row?.targetOverrides ?? {});
     const planned = new Set(plan.positions.map(({ positionId }) => positionId));
     const unresolved = [...byPosition].filter(([positionId]) => !planned.has(positionId));
     const retired = unresolved.length
@@ -166,14 +249,21 @@ async function toSchedule(
           })
         : [];
     const retiredNames = new Map(retired.map(({ id, name }) => [id, name]));
+    const publishBlockers = manages
+        ? publishBlockersOf({ service, plan, rosterCount: roster.length, unresolvedCount: unresolved.length })
+        : [];
+
     return {
-        id: draft?.id ?? null,
-        status: draft ? "draft" : "absent",
+        id: row?.id ?? null,
+        status: row ? "draft" : "absent",
+        publishedAt: null,
         canEdit: manages && !service.hasStarted && service.status === "scheduled",
-        updatedAt: new Date(Math.max(service.updatedAt.getTime(), draft?.updatedAt.getTime() ?? 0)),
+        canPublish: manages && Boolean(row) && publishBlockers.length === 0,
+        publishBlockers,
+        updatedAt,
         service: serviceSummary(service),
         ministry: { ministryId: plan.ministryId, name: plan.name },
-        canDiscard: Boolean(draft) && manages && !service.hasStarted,
+        canDiscard: Boolean(row) && manages && !service.hasStarted,
         planNeedsReview: plan.needsReview,
         unresolvedAssignments: unresolved.map(([positionId, assignments]) => ({
             positionId,
@@ -206,14 +296,18 @@ async function loadServicePlan(tx: Tx, context: ChurchContext, key: ScheduleKey)
 }
 
 export async function getSchedule(context: ChurchContext, key: ScheduleKey): Promise<Schedule> {
-    authorize(context, "church:services");
+    authorize(context, "church:schedules");
     await reconcileServiceIfOutdated(context, key.serviceId);
     return db.$transaction(
         async (tx) => {
-            const manages = await scheduleAccess(tx, context, key.ministryId, false);
+            const { manages, inspects } = await resolveMinistryStanding(tx, context, key.ministryId);
             const { service, plan } = await loadServicePlan(tx, context, key);
-            const draft = manages ? await tx.schedule.findFirst({ where: { ...key, ...notDeleted }, select: scheduleSelect }) : null;
-            return toSchedule(tx, context, service, plan, draft, manages);
+            const row = await tx.schedule.findFirst({ where: { ...key, ...notDeleted }, select: scheduleSelect });
+            if (row?.status !== "published" && !manages && !inspects) {
+                throw ApiError.forbidden("Missing permission for this Ministry");
+            }
+            const visible = row?.status === "published" || manages ? row : null;
+            return toSchedule(tx, context, service, plan, visible, manages);
         },
         { isolationLevel: "RepeatableRead" },
     );
@@ -227,7 +321,7 @@ export async function listScheduleCandidates(
     authorize(context, "church:services");
     return db.$transaction(
         async (tx) => {
-            await scheduleAccess(tx, context, key.ministryId, true);
+            await requireScheduleManager(tx, context, key.ministryId);
             await loadServicePlan(tx, context, key);
             return pageOfSchedulePeople(tx, context, key.ministryId, query);
         },
@@ -241,7 +335,7 @@ type DraftMutation = {
     key: ScheduleKey;
     service: Service;
     plan: ServicePlanMinistry;
-    draft: DraftRow | null;
+    draft: ScheduleRow | null;
     current: Schedule;
 };
 
@@ -258,11 +352,12 @@ async function changeDraft<T>(
         await lockServicePlanning(tx, context.church.id);
         await lockChurch(tx, context.church.id);
         const currentContext = await resolveChurchContext(context.actor, { id: context.church.id }, tx);
-        await scheduleAccess(tx, currentContext, key.ministryId, true);
+        await requireScheduleManager(tx, currentContext, key.ministryId);
         const { service, plan } = await loadServicePlan(tx, currentContext, key);
         const draft = await tx.schedule.findFirst({ where: { ...key, ...notDeleted }, select: scheduleSelect });
         const current = await toSchedule(tx, currentContext, service, plan, draft, true);
         if (expectedUpdatedAt && current.updatedAt.getTime() !== expectedUpdatedAt.getTime()) throw ApiError.preconditionFailed();
+        if (draft?.status === "published") throw publishedScheduleImmutable();
         if (service.hasStarted || (!allowCancelled && service.status === "cancelled"))
             throw ApiError.conflict("This Service is no longer open for scheduling", "SCHEDULE_SERVICE_UNAVAILABLE");
         return change({ tx, context: currentContext, key, service, plan, draft, current });
@@ -419,4 +514,86 @@ export async function discardDraft(context: ChurchContext, key: ScheduleKey, exp
         },
         true,
     );
+}
+
+/** Publishes one eligible Draft Schedule inside an existing locked transaction; returns post-commit consent requests. */
+export async function publishDraftInTransaction(
+    tx: Tx,
+    context: ChurchContext,
+    key: ScheduleKey,
+    service: Service,
+    plan: ServicePlanMinistry,
+    draft: ScheduleRow,
+    current: Schedule,
+    publishedAt: Date,
+) {
+    const publishedPositions = current.positions.map(({ positionId, name, target }) => ({ positionId, name, target }));
+    await tx.assignment.updateMany({
+        where: { scheduleId: draft.id, ...notDeleted },
+        data: { status: "pending" },
+    });
+    const saved = await tx.schedule.update({
+        where: { id: draft.id, ...notDeleted },
+        data: {
+            status: "published",
+            publishedAt,
+            publishedById: context.actor.userId,
+            publishedPositions,
+            updatedAt: nextUpdatedAt(current.updatedAt),
+        },
+        select: scheduleSelect,
+    });
+    const assignments = current.positions.flatMap(({ assignments }) => assignments);
+    const assignmentIds = assignments.map(({ id }) => id);
+    const personIds = [...new Set(assignments.flatMap(({ person }) => (person ? [person.personId] : [])))];
+    const awaitingConsentPersonIds = [
+        ...new Set(assignments.flatMap(({ person, awaitingConsent }) => (person && awaitingConsent ? [person.personId] : []))),
+    ];
+    const consentRequests = await requestConsentForScheduledPeople(tx, context, personIds);
+    await audit(
+        {
+            action: "schedule.publish",
+            entity: "schedule",
+            entityId: saved.id,
+            userId: context.actor.userId,
+            churchId: context.church.id,
+            metadata: {
+                serviceId: key.serviceId,
+                ministryId: key.ministryId,
+                publishedAt: publishedAt.toISOString(),
+                assignmentIds,
+                personIds,
+                awaitingConsentPersonIds,
+            },
+        },
+        tx,
+    );
+    return {
+        schedule: await toSchedule(tx, context, service, plan, saved, true),
+        consentRequests,
+    };
+}
+
+export async function publishSchedule(context: ChurchContext, key: ScheduleKey, expectedUpdatedAt?: Date): Promise<Schedule> {
+    authorize(context, "church:services");
+    await reconcileServiceIfOutdated(context, key.serviceId);
+    const result = await db.$transaction(async (tx) => {
+        await lockServicePlanning(tx, context.church.id);
+        await lockChurch(tx, context.church.id);
+        const currentContext = await resolveChurchContext(context.actor, { id: context.church.id }, tx);
+        await requireScheduleManager(tx, currentContext, key.ministryId);
+        const { service, plan } = await loadServicePlan(tx, currentContext, key);
+        const draft = await tx.schedule.findFirst({ where: { ...key, ...notDeleted }, select: scheduleSelect });
+        const current = await toSchedule(tx, currentContext, service, plan, draft, true);
+        if (expectedUpdatedAt && current.updatedAt.getTime() !== expectedUpdatedAt.getTime()) throw ApiError.preconditionFailed();
+        if (draft?.status === "published") return { schedule: current, consentRequests: [] };
+        if (!draft || current.publishBlockers.length > 0) {
+            throw ApiError.conflict("This Schedule cannot be published yet", "SCHEDULE_NOT_PUBLISHABLE", {
+                blockers: current.publishBlockers,
+            });
+        }
+        return publishDraftInTransaction(tx, currentContext, key, service, plan, draft, current, new Date());
+    });
+    await announceConsentRequests(result.consentRequests);
+    return result.schedule;
 }

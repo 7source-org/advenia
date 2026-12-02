@@ -24,11 +24,17 @@ export async function AssignmentList({
         <ul className="divide-y">
             {assignments.map((assignment) => {
                 const contact = assignment.person ? formatPersonContact(assignment.person, country) : "";
+                const label = assignment.person?.name ?? (assignment.awaitingConsent ? t("nameUnavailable") : t("removedPerson"));
                 return (
                     <li key={assignment.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                        <div className="min-w-0 break-words">
-                            <p className="font-medium">{assignment.person?.name ?? t("removedPerson")}</p>
-                            {assignment.awaitingConsent && <Badge variant="secondary">{t("awaitingConsent")}</Badge>}
+                        <div className="min-w-0 space-y-1 break-words">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <p className="font-medium">{label}</p>
+                                {assignment.status === "pending" && <Badge variant="outline">{t("assignmentPending")}</Badge>}
+                                {assignment.person && assignment.awaitingConsent && (
+                                    <Badge variant="secondary">{t("awaitingConsent")}</Badge>
+                                )}
+                            </div>
                             {contact && <p className="text-sm text-muted-foreground">{contact}</p>}
                         </div>
                         {controls && (

@@ -887,6 +887,7 @@ export async function clearDeletedMinistryFromInactivePlans(
     const hiddenDrafts = await tx.schedule.findMany({
         where: {
             ministryId,
+            status: "draft",
             ...notDeleted,
             service: {
                 churchId,

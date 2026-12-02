@@ -808,6 +808,62 @@ export async function automaticallyRequestConsent(tx: Tx, context: ChurchContext
     await writeConsentRequest(tx, { churchId: context.church.id, userId: context.actor.userId }, personId);
 }
 
+/**
+ * On Schedule publication, triggers the existing consent workflow for active scheduled people who need a consent
+ * request (not yet requested or expired) and have an e-mail recipient. Caller holds the Church lock and calls
+ * `announceConsentRequests` after committing.
+ */
+export async function requestConsentForScheduledPeople(
+    tx: Tx,
+    context: ChurchContext,
+    personIds: readonly string[],
+): Promise<Array<{ churchId: string; personId: string }>> {
+    const unique = [...new Set(personIds)];
+    if (!unique.length) return [];
+    const church = await tx.church.findFirst({
+        where: { id: context.church.id, ...notDeleted },
+        select: { requireConsent: true, privacyNoticeVersions: { take: 1, select: { number: true } } },
+    });
+    if (!church?.requireConsent || !church.privacyNoticeVersions.length) return [];
+    const links = await tx.link.findMany({
+        where: { churchId: context.church.id, active: true, personId: { in: unique } },
+        select: {
+            personId: true,
+            consentState: true,
+            consentExpiresAt: true,
+            consentGivenBy: true,
+            consentNonce: true,
+            guardianName: true,
+            guardianEmail: true,
+        },
+        orderBy: { personId: "asc" },
+    });
+    const eligible = links.filter(
+        (link) =>
+            link.consentState === "notRequested" ||
+            (link.consentState === "pending" && consentRequestExpired(link.consentExpiresAt)) ||
+            (awaitingPersonAfterGuardian(link) && !link.consentNonce),
+    );
+    if (!eligible.length) return [];
+    const adultIds = eligible.filter((link) => !link.guardianName).map(({ personId }) => personId);
+    const identities = adultIds.length ? await effectiveIdentities(adultIds, tx) : new Map<string, EffectiveIdentity>();
+    const requested: Array<{ churchId: string; personId: string }> = [];
+    for (const link of eligible) {
+        const recipient = link.guardianName ? link.guardianEmail : identities.get(link.personId)?.email;
+        if (!recipient) continue;
+        const updated = await writeConsentRequest(tx, { churchId: context.church.id, userId: context.actor.userId }, link.personId, {
+            consumeBudget: false,
+        });
+        requested.push({ churchId: updated.churchId, personId: updated.personId });
+    }
+    return requested;
+}
+
+/** Emits `person.updated` for consent requests created inside a Schedule publication transaction. */
+export async function announceConsentRequests(links: readonly { churchId: string; personId: string }[]): Promise<void> {
+    for (const link of links) await announceConsentChange(link, "person.updated");
+}
+
 /** Public, the signed token is the proof; API keys cannot read or answer on someone's behalf. */
 export async function getConsentPage(actor: Actor | null, token: string, language?: string, acceptLanguage?: string): Promise<ConsentPage> {
     refuseConsentApiKey(actor);

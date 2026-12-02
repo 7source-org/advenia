@@ -561,7 +561,7 @@ export async function listPersons(context: ChurchContext, query: ListPersonsQuer
 }
 
 type SchedulePerson = {
-    person: { personId: string; name: string; photo: string | null; email?: string | null; phone?: string | null };
+    person: { personId: string; name: string; photo: string | null; email?: string | null; phone?: string | null } | null;
     awaitingConsent: boolean;
 };
 
@@ -589,24 +589,36 @@ export async function pageOfSchedulePeople(
         context,
         rows.map(({ id }) => id),
         visibility,
+        true,
     );
     return {
         data: rows.flatMap(({ id, serving }) => {
             const result = people.get(id);
-            return result ? [{ ...result.person, serving }] : [];
+            return result?.person ? [{ ...result.person, serving }] : [];
         }),
         pagination: { page: query.page, pageSize: query.pageSize, total: count?.total ?? 0 },
     };
 }
 
-/** Names and permitted contacts for people in a private Schedule; these readers can also see pending consent. */
-export async function schedulePeople(tx: Tx, context: ChurchContext, personIds: readonly string[]) {
-    authorize(context, "church:people");
-    return readSchedulePeople(tx, context, personIds, await visibilityOf(context, tx));
+/**
+ * Names and permitted contacts for people in a Schedule. General views omit contacts, and when Require consent is
+ * enabled only the Person themselves, responsible Ministry leaders and Church administrators see an awaiting-consent name.
+ */
+export async function schedulePeople(tx: Tx, context: ChurchContext, personIds: readonly string[], { manages }: { manages: boolean }) {
+    authorize(context, "church:schedules");
+    const reader = manages && can(context, "church:people") ? await visibilityOf(context, tx) : null;
+    return readSchedulePeople(tx, context, personIds, reader, manages);
 }
 
-async function readSchedulePeople(tx: Tx, context: ChurchContext, personIds: readonly string[], reader: Visibility) {
-    if (!personIds.length) return new Map<string, SchedulePerson>();
+async function readSchedulePeople(
+    tx: Tx,
+    context: ChurchContext,
+    personIds: readonly string[],
+    reader: Visibility | null,
+    manages: boolean,
+): Promise<Map<string, SchedulePerson>> {
+    const result = new Map<string, SchedulePerson>();
+    if (!personIds.length) return result;
     const links = await tx.link.findMany({
         where: { churchId: context.church.id, personId: { in: [...personIds] } },
         select: {
@@ -616,27 +628,33 @@ async function readSchedulePeople(tx: Tx, context: ChurchContext, personIds: rea
             ministryLeaders: linkSelect.ministryLeaders,
         },
     });
-    const identities = await effectiveIdentities(personIds, tx);
-    return new Map(
-        links.flatMap((link) => {
-            const identity = identities.get(link.personId);
-            if (!identity) return [];
-            return [
-                [
-                    link.personId,
-                    {
-                        person: {
-                            personId: identity.personId,
-                            name: identity.name,
-                            photo: photoUrl(context.church.id, identity),
-                            ...(seesContacts(link, reader) && { email: identity.email, phone: identity.phone }),
-                        },
-                        awaitingConsent: context.church.requireConsent && ["notRequested", "pending"].includes(link.consentState),
-                    },
-                ] as const,
-            ];
-        }),
-    );
+    const visibleIds = links
+        .filter((link) => {
+            const awaiting = context.church.requireConsent && ["notRequested", "pending"].includes(link.consentState);
+            return !awaiting || manages || context.link?.personId === link.personId;
+        })
+        .map(({ personId }) => personId);
+    const identities = visibleIds.length ? await effectiveIdentities(visibleIds, tx) : new Map<string, EffectiveIdentity>();
+    for (const link of links) {
+        const awaitingConsent = context.church.requireConsent && ["notRequested", "pending"].includes(link.consentState);
+        const canSeeName = !awaitingConsent || manages || context.link?.personId === link.personId;
+        if (!canSeeName) {
+            result.set(link.personId, { person: null, awaitingConsent: true });
+            continue;
+        }
+        const identity = identities.get(link.personId);
+        if (!identity) continue;
+        result.set(link.personId, {
+            person: {
+                personId: identity.personId,
+                name: identity.name,
+                photo: photoUrl(context.church.id, identity),
+                ...(reader && seesContacts(link, reader) && { email: identity.email, phone: identity.phone }),
+            },
+            awaitingConsent,
+        });
+    }
+    return result;
 }
 
 /** The filters of the list the reader may use: "Login invitation" goes with the details. */

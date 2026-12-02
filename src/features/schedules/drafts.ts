@@ -4,8 +4,18 @@ import { ApiError } from "@/lib/api/errors";
 import { auditMany } from "@/lib/audit";
 import { notDeleted } from "@/lib/db";
 
-const draftReference = { id: true, serviceId: true, ministryId: true } satisfies Prisma.ScheduleSelect;
-type DraftReference = Prisma.ScheduleGetPayload<{ select: typeof draftReference }>;
+const scheduleReference = { id: true, serviceId: true, ministryId: true, status: true } satisfies Prisma.ScheduleSelect;
+type DraftReference = Pick<Prisma.ScheduleGetPayload<{ select: typeof scheduleReference }>, "id" | "serviceId" | "ministryId">;
+
+export async function publishedServiceIds(tx: Prisma.TransactionClient, serviceIds: readonly string[]): Promise<Set<string>> {
+    if (!serviceIds.length) return new Set();
+    const rows = await tx.schedule.findMany({
+        where: { serviceId: { in: [...serviceIds] }, status: "published", ...notDeleted },
+        select: { serviceId: true },
+        distinct: ["serviceId"],
+    });
+    return new Set(rows.map(({ serviceId }) => serviceId));
+}
 
 export async function discardSchedules(
     tx: Prisma.TransactionClient,
@@ -31,8 +41,11 @@ export async function discardSchedules(
 }
 
 export async function discardSchedulesForDeletedService(tx: Prisma.TransactionClient, context: ChurchContext, serviceId: string) {
-    const drafts = await tx.schedule.findMany({ where: { serviceId, ...notDeleted }, select: draftReference });
-    await discardSchedules(tx, context, drafts);
+    const schedules = await tx.schedule.findMany({ where: { serviceId, ...notDeleted }, select: scheduleReference });
+    if (schedules.some(({ status }) => status === "published")) {
+        throw ApiError.conflict("A Service with a published Schedule cannot be deleted", "SERVICE_HAS_PUBLISHED_SCHEDULE");
+    }
+    await discardSchedules(tx, context, schedules);
 }
 
 type PlanChange = { serviceId: string; next: readonly { ministryId: string }[] };
@@ -45,11 +58,17 @@ export async function requireDraftConfirmation(
 ) {
     if (!changes.length) return;
     const plans = new Map(changes.map(({ serviceId, next }) => [serviceId, new Set(next.map(({ ministryId }) => ministryId))]));
-    const drafts = await tx.schedule.findMany({
+    const schedules = await tx.schedule.findMany({
         where: { serviceId: { in: [...plans.keys()] }, ...notDeleted },
-        select: draftReference,
+        select: scheduleReference,
     });
-    const unlinked = drafts.filter(({ serviceId, ministryId }) => !plans.get(serviceId)?.has(ministryId));
+    const unlinked = schedules.filter(({ serviceId, ministryId }) => !plans.get(serviceId)?.has(ministryId));
+    if (unlinked.some(({ status }) => status === "published")) {
+        throw ApiError.conflict(
+            "Remove the published Schedule before removing this Ministry from the Service",
+            "SERVICE_MINISTRY_HAS_PUBLISHED_SCHEDULE",
+        );
+    }
     const confirmed = new Set(discardDraftIds);
     if (unlinked.some(({ id }) => !confirmed.has(id))) {
         throw ApiError.conflict(

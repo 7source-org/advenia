@@ -170,6 +170,25 @@ for (const colorScheme of ["light", "dark"] as const) {
             const discard = page.getByRole("alertdialog");
             await expect(discard).toBeVisible();
             expect(summarize((await scan(page)).violations), "Discard Schedule Draft").toEqual([]);
+            await discard.getByRole("button", { name: "Cancel", exact: true }).click();
+            await expect(discard).toBeHidden();
+            expect(
+                (
+                    await context.request.post(`/api/v1/churches/${church.id}/schedules/${plannedService.id}/${ministry.id}/assignments`, {
+                        data: { personId: me.personId, positionId: `implicit:${ministry.id}` },
+                    })
+                ).status(),
+            ).toBe(201);
+            await page.reload();
+            await page.getByRole("button", { name: "Publish Schedule" }).click();
+            const publishConfirm = page.getByRole("alertdialog");
+            await expect(publishConfirm).toBeVisible();
+            expect(summarize((await scan(page)).violations), "Publish Schedule confirmation").toEqual([]);
+            await publishConfirm.getByRole("button", { name: "Publish Schedule" }).click();
+            await expect(page.getByText("Published", { exact: true })).toBeVisible();
+            await page.reload();
+            await expect(page.getByText("Published", { exact: true })).toBeVisible();
+            expect(summarize((await scan(page)).violations), "Published Schedule").toEqual([]);
             await page.goto(`/${church.slug}/services?month=2027-11`);
             const { id: serviceId } = await pending.json();
             expect((await context.request.post(`/api/v1/churches/${church.id}/services/${serviceId}/cancel`)).status()).toBe(200);

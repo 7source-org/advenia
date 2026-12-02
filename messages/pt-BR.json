@@ -114,6 +114,10 @@
             "SCHEDULE_PERSON_INELIGIBLE": "Escolha uma pessoa com vínculo ativo nesta igreja.",
             "SCHEDULE_ASSIGNMENT_DUPLICATE": "Esta pessoa já ocupa essa função.",
             "SCHEDULE_ASSIGNMENT_NOT_FOUND": "Escalação não encontrada nesta escala.",
+            "SCHEDULE_NOT_PUBLISHABLE": "Resolva as pendências restantes antes de publicar esta escala.",
+            "SCHEDULE_ALREADY_PUBLISHED": "Esta escala já foi publicada.",
+            "SERVICE_HAS_PUBLISHED_SCHEDULE": "Remova as escalas publicadas deste culto antes de excluí-lo.",
+            "SERVICE_MINISTRY_HAS_PUBLISHED_SCHEDULE": "Remova a escala publicada deste ministério antes de retirá-lo do culto.",
             "SERVICE_DRAFT_DISCARD_REQUIRED": "Confirme o descarte dos rascunhos dos ministérios removidos do planejamento do culto.",
             "SERVICE_TIME_ALREADY_RESOLVED": "Este horário já foi resolvido.",
             "INVALID_SERVICE_TIME_CHOICE": "Escolha um horário local válido ou uma das diferenças em relação a UTC oferecidas para este horário.",
@@ -988,6 +992,9 @@
         "filter": "Filtrar",
         "absent": "Sem escala",
         "draft": "Rascunho",
+        "published": "Publicada",
+        "assignmentPending": "Pendente",
+        "nameUnavailable": "Nome indisponível",
         "empty": "Nenhum culto planejado para este mês.",
         "pagination": "Páginas de escalas",
         "previousPage": "Página anterior",
@@ -1027,7 +1034,20 @@
         "discarded": "Rascunho descartado.",
         "discardAffectedTitle": "Descartar os rascunhos afetados?",
         "discardAffectedDescription": "Os rascunhos dos ministérios que estão sendo removidos e todas as suas escalações serão descartados.",
-        "discardAffectedConfirm": "Descartar rascunhos"
+        "discardAffectedConfirm": "Descartar rascunhos",
+        "publish": "Publicar escala",
+        "publishTitle": "Publicar esta escala?",
+        "publishDescription": "Quem tem acesso a esta igreja verá esta escala, e as escalações ativas ficarão pendentes de confirmação.",
+        "publishedToast": "Escala publicada.",
+        "cannotPublishTitle": "Este rascunho ainda não pode ser publicado",
+        "blockers": {
+            "serviceStarted": "O culto já começou.",
+            "serviceCancelled": "Cultos cancelados não podem ser publicados.",
+            "serviceTimePending": "Um administrador da igreja precisa resolver os horários do culto antes.",
+            "planNeedsReview": "Um administrador da igreja precisa revisar as funções deste ministério no planejamento do culto.",
+            "unresolvedAssignments": "Mova ou remova as escalações das funções removidas antes de publicar.",
+            "noAssignments": "Adicione ao menos uma pessoa antes de publicar."
+        }
     },
     "Services": {
         "title": "Cultos",

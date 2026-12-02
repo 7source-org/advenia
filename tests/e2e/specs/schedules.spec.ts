@@ -33,7 +33,7 @@ test("a leader filters the month and creates a private Draft from the Service pl
         expect((await unsigned.get(month)).status()).toBe(401);
         expect((await leader.context.request.get(path)).status()).toBe(403);
         expect((await api.post(`${base}/ministries/${music.id}/leaders`, { data: { personId } })).status()).toBe(201);
-        expect((await leader.context.request.get(`${month}&ministryId=${welcome.id}`)).status()).toBe(403);
+        expect(await (await leader.context.request.get(`${month}&ministryId=${welcome.id}`)).json()).toMatchObject({ data: [] });
         expect((await api.get(`${month}&ministryId=invalid`)).status()).toBe(400);
 
         const page = await administrator.context.newPage();
@@ -342,5 +342,140 @@ test("deactivating or removing a Person frees their future Draft place in the UI
     } finally {
         await request.delete(base, { data: { name: church.name } });
         await administrator.context.close();
+    }
+});
+
+test("a manager publishes a Schedule and Church members browse published Schedules with consent masking", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const member = await newUserContext(browser, baseURL!, {}, "Marco Member");
+    const awaiting = await newUserContext(browser, baseURL!, {}, "Nina Pending");
+    const api = administrator.context.request;
+    const base = `/api/v1/churches/${church.id}`;
+    try {
+        const memberPersonId = await linkToChurch(api, church, member);
+        const awaitingPersonId = await linkToChurch(api, church, awaiting);
+        expect(
+            (
+                await api.patch(base, {
+                    data: { dataProtectionContact: { name: "Privacy desk", email: "privacy@example.com" } },
+                })
+            ).ok(),
+        ).toBe(true);
+        const noticeRes = await api.post(`${base}/privacy-notice/publish`, { data: {} });
+        expect(noticeRes.status()).toBe(201);
+        const notice = await noticeRes.json();
+        expect(
+            (
+                await member.context.request.post(`/api/v1/me/churches/${church.id}/consent/give`, {
+                    data: { version: notice.number, language: church.defaultLanguage },
+                })
+            ).ok(),
+        ).toBe(true);
+
+        const music = await (await api.post(`${base}/ministries`, { data: { name: "Music" } })).json();
+        const welcome = await (await api.post(`${base}/ministries`, { data: { name: "Welcome" } })).json();
+        const musicPos = `implicit:${music.id}`;
+        const welcomePos = `implicit:${welcome.id}`;
+        const service = await (
+            await api.post(`${base}/services`, {
+                data: {
+                    name: "Sabbath morning",
+                    localDate: "2028-12-23",
+                    startTime: "09:00",
+                    endTime: "10:30",
+                    endsNextDay: false,
+                    ministries: [
+                        { ministryId: music.id, positions: [{ positionId: musicPos, coverageOverride: 2 }] },
+                        { ministryId: welcome.id, positions: [{ positionId: welcomePos }] },
+                    ],
+                },
+            })
+        ).json();
+        const musicPath = `${base}/schedules/${service.id}/${music.id}`;
+        const welcomePath = `${base}/schedules/${service.id}/${welcome.id}`;
+
+        // Empty Draft shows actionable blocker and cannot publish via API.
+        expect((await api.patch(musicPath, { data: { positionId: musicPos, targetOverride: 3 } })).ok()).toBe(true);
+        const blocked = await api.post(`${musicPath}/publish`);
+        expect(blocked.status()).toBe(409);
+        expect(await blocked.json()).toMatchObject({
+            error: { code: "SCHEDULE_NOT_PUBLISHABLE", details: { blockers: ["noAssignments"] } },
+        });
+        const adminPage = await administrator.context.newPage();
+        await adminPage.goto(`/${church.slug}/schedules/${service.id}/${music.id}`);
+        await expect(adminPage.getByText("Add at least one person before publishing.")).toBeVisible();
+
+        // Add consented member and awaiting-consent person to Music; create a private Draft in Welcome.
+        expect((await api.post(`${musicPath}/assignments`, { data: { personId: memberPersonId, positionId: musicPos } })).status()).toBe(
+            201,
+        );
+        expect((await api.post(`${musicPath}/assignments`, { data: { personId: awaitingPersonId, positionId: musicPos } })).status()).toBe(
+            201,
+        );
+        expect(
+            (await api.post(`${welcomePath}/assignments`, { data: { personId: memberPersonId, positionId: welcomePos } })).status(),
+        ).toBe(201);
+
+        // Publish Music Schedule from the browser.
+        await adminPage.reload();
+        await adminPage.getByRole("button", { name: "Publish Schedule" }).click();
+        await adminPage.getByRole("alertdialog").getByRole("button", { name: "Publish Schedule" }).click();
+        await expect(adminPage.getByText("Published", { exact: true })).toBeVisible();
+        await expect(adminPage.getByText("Pending", { exact: true }).first()).toBeVisible();
+
+        // Retried publication through API is idempotent; member and Instance admin cannot publish.
+        const retried = await api.post(`${musicPath}/publish`);
+        expect(retried.status()).toBe(200);
+        expect(await retried.json()).toMatchObject({ status: "published" });
+        expect((await member.context.request.post(`${welcomePath}/publish`)).status()).toBe(403);
+        expect((await request.post(`${welcomePath}/publish`)).status()).toBe(403);
+
+        // Ordinary member browses the published month, filters by Ministry, sees no private Welcome Draft, and sees masked awaiting-consent name without contacts.
+        const memberMonth = await member.context.request.get(`${base}/schedules?month=2028-12`);
+        expect(memberMonth.ok()).toBe(true);
+        expect(await memberMonth.json()).toMatchObject({
+            data: [{ service: { id: service.id }, ministries: [{ ministryId: music.id, status: "published" }] }],
+        });
+        expect((await member.context.request.get(welcomePath)).status()).toBe(403);
+
+        const memberPublished = await (await member.context.request.get(musicPath)).json();
+        expect(memberPublished.positions[0].assignments).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({
+                    status: "pending",
+                    awaitingConsent: false,
+                    person: expect.objectContaining({ personId: memberPersonId }),
+                }),
+                expect.objectContaining({ status: "pending", awaitingConsent: true, person: null }),
+            ]),
+        );
+        expect(memberPublished.positions[0].assignments[0].person).not.toHaveProperty("email");
+
+        const memberPage = await member.context.newPage();
+        await memberPage.goto(`/${church.slug}/schedules?month=2028-12`);
+        await expect(memberPage.getByRole("link", { name: "Music" })).toBeVisible();
+        await expect(memberPage.getByRole("link", { name: "Welcome" })).toHaveCount(0);
+        await memberPage.getByLabel("Ministry", { exact: true }).selectOption(welcome.id);
+        await memberPage.getByRole("button", { name: "Filter" }).click();
+        await expect(memberPage.getByText("No planned Services for this month.")).toBeVisible();
+        await memberPage.getByLabel("Ministry", { exact: true }).selectOption(music.id);
+        await memberPage.getByRole("button", { name: "Filter" }).click();
+        await memberPage.getByRole("link", { name: "Music" }).click();
+        await expect(memberPage.getByText("Published", { exact: true })).toBeVisible();
+        await expect(memberPage.getByText("Name unavailable")).toBeVisible();
+        await expect(memberPage.getByText(awaiting.user.name)).toHaveCount(0);
+
+        // The person awaiting consent sees their own name on the published Schedule.
+        const awaitingPage = await awaiting.context.newPage();
+        await awaitingPage.goto(`/${church.slug}/schedules/${service.id}/${music.id}`);
+        await expect(awaitingPage.getByRole("main").getByText(awaiting.user.name, { exact: true })).toBeVisible();
+        await expect(awaitingPage.getByRole("main").getByText("Awaiting consent", { exact: true })).toBeVisible();
+    } finally {
+        await request.delete(base, { data: { name: church.name } });
+        await Promise.all([administrator.context.close(), member.context.close(), awaiting.context.close()]);
     }
 });

@@ -16,7 +16,7 @@ import {
 } from "@/features/services/service";
 import { implicitPositionId } from "@/features/services/plan";
 import { db } from "@/lib/db";
-import { administeredChurch, instanceAdministrator, linkLogin, personWithoutLogin, regularLogin } from "@/test/db/factories";
+import { administeredChurch, instanceAdministrator, linkLogin, personWithoutLogin, queuedJobs, regularLogin } from "@/test/db/factories";
 import { listSchedulesQuery, scheduleCandidatesQuery } from "./schemas";
 import {
     addAssignment,
@@ -25,6 +25,7 @@ import {
     listScheduleCandidates,
     listSchedules,
     moveAssignment,
+    publishSchedule,
     removeAssignment,
     saveCoverage,
 } from "./service";
@@ -103,7 +104,7 @@ describe("Scheduling a Service", () => {
         await nameMinistryLeader(context, music.id, { personId: member.login.personId });
         const leader = await resolveChurchContext(member.actor, { id: church.id });
         await saveCoverage(leader, key, { positionId, targetOverride: 5 });
-        await expect(listSchedules(leader, month("2028-12", welcome.id))).rejects.toMatchObject({ status: 403 });
+        expect((await listSchedules(leader, month("2028-12", welcome.id))).data).toEqual([]);
         await expect(getSchedule(leader, { ...key, ministryId: welcome.id })).rejects.toMatchObject({ status: 403 });
         const { context: other } = await administeredChurch();
         await expect(getSchedule(other, key)).rejects.toMatchObject({ status: 404 });
@@ -523,5 +524,351 @@ describe("Freeing future places when a Link ends", () => {
             { positionId: keyboard.id, vacancies: 2, assignments: [] },
             { positionId: vocals.id, vacancies: 1, assignments: [] },
         ]);
+    });
+});
+
+describe("Publishing a Schedule and opening the Church month", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("enforces publication blockers and allows publishing under-target and over-target Drafts", async () => {
+        vi.setSystemTime(new Date("2028-11-01T12:00:00Z"));
+        const { church, context, key, keyboard, vocals } = await rosterFixtures();
+        const alice = await personWithoutLogin(church, { name: "Alice Keys", email: "alice@example.com" });
+        const bob = await personWithoutLogin(church, { name: "Bob Vocals", email: "bob@example.com" });
+        const carol = await personWithoutLogin(church, { name: "Carol Vocals", email: "carol@example.com" });
+
+        // Absent schedule cannot publish.
+        expect(await getSchedule(context, key)).toMatchObject({ canPublish: false, publishBlockers: ["noAssignments"] });
+        await expect(publishSchedule(context, key)).rejects.toMatchObject({
+            status: 409,
+            code: "SCHEDULE_NOT_PUBLISHABLE",
+            details: { blockers: ["noAssignments"] },
+        });
+
+        // Empty Draft (target override only) cannot publish.
+        await saveCoverage(context, key, { positionId: keyboard.id, targetOverride: 3 });
+        await expect(publishSchedule(context, key)).rejects.toMatchObject({
+            status: 409,
+            code: "SCHEDULE_NOT_PUBLISHABLE",
+            details: { blockers: ["noAssignments"] },
+        });
+
+        // Add one person to Vocals and archive Vocals -> planNeedsReview blocks publication.
+        const staffed = await addAssignment(context, key, { personId: bob.person.id, positionId: vocals.id });
+        const vocalsAssignmentId = staffed.positions[1]!.assignments[0]!.id;
+        await archivePosition(context, key.ministryId, vocals.id);
+        expect(await getSchedule(context, key)).toMatchObject({
+            canPublish: false,
+            publishBlockers: ["planNeedsReview"],
+        });
+        await expect(publishSchedule(context, key)).rejects.toMatchObject({
+            code: "SCHEDULE_NOT_PUBLISHABLE",
+            details: { blockers: ["planNeedsReview"] },
+        });
+
+        // Removing Vocals from Service plan clears planNeedsReview, leaving unresolvedAssignments.
+        await updateService(context, key.serviceId, {
+            ministries: [{ ministryId: key.ministryId, positions: [{ positionId: keyboard.id }] }],
+        });
+        expect(await getSchedule(context, key)).toMatchObject({
+            canPublish: false,
+            publishBlockers: ["unresolvedAssignments"],
+        });
+        await expect(publishSchedule(context, key)).rejects.toMatchObject({
+            code: "SCHEDULE_NOT_PUBLISHABLE",
+            details: { blockers: ["unresolvedAssignments"] },
+        });
+
+        // Move Bob to Keyboard (under-target: 1/3) and cancel Service -> serviceCancelled blocks.
+        await moveAssignment(context, key, vocalsAssignmentId, { positionId: keyboard.id });
+        await changeServiceStatus(context, key.serviceId, "cancel");
+        expect(await getSchedule(context, key)).toMatchObject({
+            canPublish: false,
+            publishBlockers: ["serviceCancelled"],
+        });
+        await changeServiceStatus(context, key.serviceId, "reopen");
+
+        // Unresolved time on another Service blocks publication.
+        await updateChurch(context.actor, church.id, { timeZone: "America/New_York" });
+        const pendingTime = await createService(context, {
+            name: "DST fallback",
+            localDate: "2028-11-05",
+            startTime: "01:30",
+            endTime: "02:30",
+            endsNextDay: false,
+            ministries: [{ ministryId: key.ministryId, positions: [{ positionId: keyboard.id }] }],
+        });
+        const pendingKey = { serviceId: pendingTime.id, ministryId: key.ministryId };
+        await addAssignment(context, pendingKey, { personId: alice.person.id, positionId: keyboard.id });
+        expect(await getSchedule(context, pendingKey)).toMatchObject({
+            canPublish: false,
+            publishBlockers: ["serviceTimePending"],
+        });
+        await expect(publishSchedule(context, pendingKey)).rejects.toMatchObject({
+            code: "SCHEDULE_NOT_PUBLISHABLE",
+            details: { blockers: ["serviceTimePending"] },
+        });
+
+        // Publish under-target Draft (1 person for target 3).
+        const underTarget = await publishSchedule(context, key);
+        expect(underTarget).toMatchObject({
+            status: "published",
+            canEdit: false,
+            canDiscard: false,
+            canPublish: false,
+            publishBlockers: [],
+            positions: [{ positionId: keyboard.id, target: 3, vacancies: 2, excess: 0, assignments: [{ status: "pending" }] }],
+        });
+
+        // Publish over-target Draft (3 people for target 2).
+        const second = await createService(context, {
+            name: "Over-target worship",
+            localDate: "2028-12-23",
+            startTime: "09:00",
+            endTime: "10:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: key.ministryId, positions: [{ positionId: keyboard.id }] }],
+        });
+        const secondKey = { serviceId: second.id, ministryId: key.ministryId };
+        await addAssignment(context, secondKey, { personId: alice.person.id, positionId: keyboard.id });
+        await addAssignment(context, secondKey, { personId: bob.person.id, positionId: keyboard.id });
+        await addAssignment(context, secondKey, { personId: carol.person.id, positionId: keyboard.id });
+        const overTarget = await publishSchedule(context, secondKey);
+        expect(overTarget).toMatchObject({
+            status: "published",
+            positions: [{ positionId: keyboard.id, target: 2, vacancies: 0, excess: 1 }],
+        });
+    });
+
+    it("moves Assignments to pending, requests consent where applicable, records one publication on retries and races", async () => {
+        const { church, context, key, keyboard, vocals } = await rosterFixtures();
+        await updateChurch(context.actor, church.id, {
+            dataProtectionContact: { name: "Privacy desk", email: "privacy@example.com" },
+        });
+        const notice = await publishNotice(context, {});
+
+        const consented = await regularLogin({ name: "Consented Player", email: "consented@example.com" });
+        await linkLogin(consented.login, church);
+        await giveOwnConsent(consented.actor, church.id, { version: notice.number, language: "pt-BR" });
+
+        const awaiting = await personWithoutLogin(church, { name: "Awaiting Singer", email: "awaiting@example.com" });
+
+        await addAssignment(context, key, { personId: consented.login.personId, positionId: keyboard.id });
+        const draft = await addAssignment(context, key, { personId: awaiting.person.id, positionId: vocals.id });
+
+        // Concurrent publications produce one published Schedule and one audit record.
+        const [first, second] = await Promise.all([publishSchedule(context, key), publishSchedule(context, key)]);
+        const retried = await publishSchedule(context, key);
+
+        expect(first.id).toBe(draft.id);
+        expect(second.id).toBe(first.id);
+        expect(retried.id).toBe(first.id);
+        expect(first.status).toBe("published");
+        expect(first.publishedAt).toEqual(second.publishedAt);
+        expect(retried.publishedAt).toEqual(first.publishedAt);
+        expect(first.positions[0]?.assignments[0]).toMatchObject({ status: "pending", awaitingConsent: false });
+        expect(first.positions[1]?.assignments[0]).toMatchObject({ status: "pending", awaitingConsent: true });
+
+        // Single schedule.publish audit log with notification IDs and no personal values.
+        const logs = await db.auditLog.findMany({ where: { churchId: church.id, action: "schedule.publish" } });
+        expect(logs).toHaveLength(1);
+        expect(logs[0]?.metadata).toMatchObject({
+            serviceId: key.serviceId,
+            ministryId: key.ministryId,
+            personIds: expect.arrayContaining([consented.login.personId, awaiting.person.id]),
+            awaitingConsentPersonIds: [awaiting.person.id],
+        });
+        expect(JSON.stringify(logs[0]?.metadata)).not.toContain("Awaiting Singer");
+        expect(JSON.stringify(logs[0]?.metadata)).not.toContain("awaiting@example.com");
+
+        // Consent request sent once for the awaiting person and not for the consented person.
+        const consentEmails = (await queuedJobs("email.send")).filter((job) => job.template === "consent-request");
+        expect(consentEmails).toHaveLength(1);
+        expect(consentEmails[0]?.to).toBe("awaiting@example.com");
+    });
+
+    it("enforces role-scoped visibility, Ministry filtering, contact omission, consent masking and privacy removal", async () => {
+        vi.setSystemTime(new Date("2028-11-01T12:00:00Z"));
+        const { church, context, leaderContext, key, music, welcome, keyboard, vocals } = await rosterFixtures();
+        await updateChurch(context.actor, church.id, {
+            dataProtectionContact: { name: "Privacy desk", email: "privacy@example.com" },
+        });
+        const notice = await publishNotice(context, {});
+
+        // Add Welcome to the same Service and create a private Welcome Draft.
+        await updateService(context, key.serviceId, {
+            ministries: [
+                { ministryId: music.id, positions: [{ positionId: keyboard.id }, { positionId: vocals.id }] },
+                { ministryId: welcome.id, positions: [{ positionId: implicitPositionId(welcome.id) }] },
+            ],
+        });
+        const welcomeKey = { serviceId: key.serviceId, ministryId: welcome.id };
+
+        const member = await regularLogin({ name: "Ordinary Member", email: "member@example.com" });
+        const welcomeLeader = await regularLogin({ name: "Welcome Leader", email: "wleader@example.com" });
+        const awaitingLogin = await regularLogin({ name: "Pending Consent", email: "pending@example.com" });
+        const consentedLogin = await regularLogin({ name: "Ready Player", email: "ready@example.com" });
+        const departing = await regularLogin({ name: "Removed Historical", email: "removed@example.com" });
+        await Promise.all([
+            linkLogin(member.login, church),
+            linkLogin(welcomeLeader.login, church),
+            linkLogin(awaitingLogin.login, church),
+            linkLogin(consentedLogin.login, church),
+            linkLogin(departing.login, church),
+        ]);
+        await nameMinistryLeader(context, welcome.id, { personId: welcomeLeader.login.personId });
+        await giveOwnConsent(consentedLogin.actor, church.id, { version: notice.number, language: "pt-BR" });
+
+        // Past published Service for privacy removal check.
+        const pastService = await createService(context, {
+            name: "November published",
+            localDate: "2028-11-10",
+            startTime: "09:00",
+            endTime: "10:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: music.id, positions: [{ positionId: keyboard.id }] }],
+        });
+        const pastKey = { serviceId: pastService.id, ministryId: music.id };
+        await addAssignment(context, pastKey, { personId: departing.login.personId, positionId: keyboard.id });
+        await publishSchedule(context, pastKey);
+
+        // Future Music Schedule (published) and Welcome Schedule (Draft only).
+        await addAssignment(context, key, { personId: awaitingLogin.login.personId, positionId: keyboard.id });
+        await addAssignment(context, key, { personId: consentedLogin.login.personId, positionId: vocals.id });
+        await publishSchedule(context, key);
+        await addAssignment(context, welcomeKey, { personId: member.login.personId, positionId: implicitPositionId(welcome.id) });
+
+        // Advance time past November and remove departing person.
+        vi.setSystemTime(new Date("2028-12-01T12:00:00Z"));
+        await removePerson(context, departing.login.personId, { confirmation: "Removed Historical" });
+
+        const memberContext = await resolveChurchContext(member.actor, { id: church.id });
+        const welcomeLeaderContext = await resolveChurchContext(welcomeLeader.actor, { id: church.id });
+        const awaitingContext = await resolveChurchContext(awaitingLogin.actor, { id: church.id });
+        const instanceAdmin = await instanceAdministrator();
+        const instanceContext = await resolveChurchContext(instanceAdmin.actor, { id: church.id });
+
+        // Member sees only published Music Schedule, never Welcome's private Draft.
+        const memberMonth = await listSchedules(memberContext, month("2028-12"));
+        expect(memberMonth.data).toHaveLength(1);
+        expect(memberMonth.data[0]?.ministries).toEqual([{ ministryId: music.id, name: "Music", status: "published" }]);
+        expect((await listSchedules(memberContext, month("2028-12", welcome.id))).data).toEqual([]);
+        await expect(getSchedule(memberContext, welcomeKey)).rejects.toMatchObject({ status: 403 });
+
+        // General viewers (member, other Ministry leader, Instance admin) see consent-masked placeholder without identifying data and omit contacts.
+        for (const viewer of [memberContext, welcomeLeaderContext, instanceContext]) {
+            const view = await getSchedule(viewer, key);
+            expect(view.status).toBe("published");
+            expect(view.canEdit).toBe(false);
+            expect(view.positions[0]?.assignments[0]).toMatchObject({ person: null, awaitingConsent: true, status: "pending" });
+            expect(view.positions[1]?.assignments[0]).toMatchObject({
+                person: { personId: consentedLogin.login.personId, name: "Ready Player" },
+                awaitingConsent: false,
+                status: "pending",
+            });
+            expect(view.positions[1]?.assignments[0]?.person).not.toHaveProperty("email");
+            expect(view.positions[1]?.assignments[0]?.person).not.toHaveProperty("phone");
+        }
+
+        // The awaiting person themselves, the responsible Music leader and the Church admin see the name.
+        for (const authorizedViewer of [awaitingContext, leaderContext, context]) {
+            const view = await getSchedule(authorizedViewer, key);
+            expect(view.positions[0]?.assignments[0]).toMatchObject({
+                person: { personId: awaitingLogin.login.personId, name: "Pending Consent" },
+                awaitingConsent: true,
+            });
+        }
+        // Admin still sees contact on published Schedule; the person themselves does not see other people's contacts.
+        expect((await getSchedule(context, key)).positions[1]?.assignments[0]?.person).toMatchObject({ email: "ready@example.com" });
+        expect((await getSchedule(awaitingContext, key)).positions[1]?.assignments[0]?.person).not.toHaveProperty("email");
+
+        // Privacy-removed person on past published Schedule has no identity.
+        const pastView = await getSchedule(memberContext, pastKey);
+        expect(pastView.positions[0]?.assignments[0]).toMatchObject({ person: null, awaitingConsent: false, status: "pending" });
+    });
+
+    it("protects a Service with a published Schedule from series edits, pauses, deletion, Ministry removal and Church zone changes, and frees vacated places", async () => {
+        vi.setSystemTime(new Date("2028-11-01T12:00:00Z"));
+        const { church, context, music, welcome } = await fixtures();
+        const keyboard = await createPosition(context, music.id, { name: "Keyboard", defaultCoverage: 2 });
+        const welcomePos = implicitPositionId(welcome.id);
+        const player = await personWithoutLogin(church, { name: "Sam Pianist", email: "sam@example.com" });
+
+        const series = await createServiceSeries(context, {
+            name: "Sabbath worship",
+            weekday: 6,
+            effectiveStartDate: "2028-12-02",
+            startTime: "09:00",
+            endTime: "10:30",
+            endsNextDay: false,
+            ministries: [
+                { ministryId: music.id, positions: [{ positionId: keyboard.id }] },
+                { ministryId: welcome.id, positions: [{ positionId: welcomePos }] },
+            ],
+        });
+        const december = await listSchedules(context, month("2028-12", music.id));
+        const firstService = december.data[0]!.service;
+        const secondService = december.data[1]!.service;
+        const firstKey = { serviceId: firstService.id, ministryId: music.id };
+
+        await addAssignment(context, firstKey, { personId: player.person.id, positionId: keyboard.id });
+        await publishSchedule(context, firstKey);
+
+        // Inherited series edit changes the second occurrence, leaves the published first occurrence protected.
+        await updateServiceSeries(context, series.id, {
+            effectiveDate: "2028-12-02",
+            name: "Renamed worship",
+            startTime: "10:00",
+            endTime: "11:30",
+        });
+        expect((await getSchedule(context, firstKey)).service).toMatchObject({ name: "Sabbath worship", startTime: "09:00" });
+        expect((await getSchedule(context, { serviceId: secondService.id, ministryId: music.id })).service).toMatchObject({
+            name: "Renamed worship",
+            startTime: "10:00",
+        });
+
+        // Series pause hides unpublished second occurrence, leaves published first occurrence visible.
+        await pauseServiceSeries(context, series.id, { pauseDate: "2028-12-02" });
+        expect((await getSchedule(context, firstKey)).status).toBe("published");
+        await expect(getSchedule(context, { serviceId: secondService.id, ministryId: music.id })).rejects.toMatchObject({ status: 404 });
+        await resumeServiceSeries(context, series.id, { resumeDate: "2028-12-02" });
+
+        // Church time zone change updates unpublished series occurrence, preserves published Service's stored time zone.
+        const originalZone = firstService.timeZone;
+        const newZone = originalZone === "UTC" ? "America/Sao_Paulo" : "UTC";
+        await updateChurch(context.actor, church.id, { timeZone: newZone });
+        expect((await getSchedule(context, firstKey)).service.timeZone).toBe(originalZone);
+        expect((await getSchedule(context, { serviceId: secondService.id, ministryId: music.id })).service.timeZone).toBe(newZone);
+
+        // Archiving or renaming the Position preserves communicated Positions on the published Schedule.
+        await updatePosition(context, music.id, keyboard.id, { name: "Grand Piano", defaultCoverage: 4 });
+        await archivePosition(context, music.id, keyboard.id);
+        expect((await getSchedule(context, firstKey)).positions).toMatchObject([
+            { positionId: keyboard.id, name: "Keyboard", target: 2, vacancies: 1 },
+        ]);
+
+        // Deleting the Service or removing the published Ministry is blocked; removing the unpublished Ministry succeeds.
+        await expect(deleteService(context, firstService.id)).rejects.toMatchObject({
+            status: 409,
+            code: "SERVICE_HAS_PUBLISHED_SCHEDULE",
+        });
+        await expect(
+            updateService(context, firstService.id, {
+                ministries: [{ ministryId: welcome.id, positions: [{ positionId: welcomePos }] }],
+            }),
+        ).rejects.toMatchObject({
+            status: 409,
+            code: "SERVICE_MINISTRY_HAS_PUBLISHED_SCHEDULE",
+        });
+        await updateService(context, firstService.id, {
+            ministries: [{ ministryId: music.id, positions: [{ positionId: keyboard.id }] }],
+        });
+
+        // Deactivating the Link frees the future published place while keeping the Schedule published with vacancies.
+        await updatePerson(context, player.person.id, { active: false });
+        expect(await getSchedule(context, firstKey)).toMatchObject({
+            status: "published",
+            positions: [{ positionId: keyboard.id, target: 2, vacancies: 2, assignments: [] }],
+        });
     });
 });

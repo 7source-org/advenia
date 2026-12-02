@@ -1,12 +1,13 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { Prisma } from "@prisma/client";
 import type { ChurchContext } from "@/features/churches/service";
-import { discardSchedulesForDeletedService, requireDraftConfirmation } from "@/features/schedules/drafts";
+import { discardSchedulesForDeletedService, publishedServiceIds, requireDraftConfirmation } from "@/features/schedules/drafts";
 import { nextUpdatedAt } from "@/lib/api/concurrency";
 import { ApiError } from "@/lib/api/errors";
 import { MAX_PAGE_SIZE, type PaginationQuery, toPrismaPage } from "@/lib/api/pagination";
 import { type AuditEvent, audit, auditMany } from "@/lib/audit";
 import { authorize } from "@/lib/auth/authorize";
+import { can } from "@/lib/auth/permissions";
 import { db, notDeleted } from "@/lib/db";
 import { emitEvent, emitEvents } from "@/lib/webhooks";
 import { chosenLocalHour, localHour, requireServiceInterval, serviceDates, serviceInstants, serviceStart } from "./local-time";
@@ -212,7 +213,7 @@ export async function updateInheritedServiceTimeZones(
                 churchId,
                 timeZone: { not: timeZone },
                 seriesId: { not: null },
-                // When Schedules exist, also exclude Services with a published Schedule.
+                schedules: { none: { ...notDeleted, status: "published" } },
                 NOT: { exceptionFields: { hasSome: ["localDate", "startTime", "endTime", "endsNextDay"] } },
             },
             select: serviceHoursSelect,
@@ -583,9 +584,11 @@ export async function deleteService(context: ChurchContext, id: string, expected
 }
 
 export async function prepareServiceMonth(context: ChurchContext, requestedMonth?: string) {
-    authorize(context, "church:services");
+    authorize(context, "church:schedules");
     const month = requestedMonth ?? churchToday(context).toPlainYearMonth().toString();
-    await materializeServiceMonth(context, Temporal.PlainYearMonth.from(month));
+    if (can(context, "church:services")) {
+        await materializeServiceMonth(context, Temporal.PlainYearMonth.from(month));
+    }
     const where = { churchId: context.church.id, ...notDeleted, pausedAt: null, localDate: { gte: `${month}-01`, lte: `${month}-31` } };
     if (
         runtimeTimeRulesVersion &&
@@ -601,6 +604,7 @@ export async function prepareServiceMonth(context: ChurchContext, requestedMonth
 }
 
 export async function listServices(context: ChurchContext, query: ListServicesQuery): Promise<ServiceMonth> {
+    authorize(context, "church:services");
     const { month, where } = await prepareServiceMonth(context, query.month);
     const [data, grouped] = await db.$transaction(
         [
@@ -1193,12 +1197,16 @@ async function syncPausedOccurrences(tx: Tx, context: ChurchContext, series: Ser
         select: serviceSelect,
         orderBy: { originalWeek: "asc" },
     });
+    const published = await publishedServiceIds(
+        tx,
+        rows.map(({ id }) => id),
+    );
     const now = new Date();
     const toHide: { id: string; updatedAt: Date }[] = [];
     const toRestore: ServiceBulkUpdate[] = [];
     const positionSyncs: { serviceId: string; current: ServiceRow["positions"]; next: ResolvedServicePosition[] }[] = [];
     for (const row of rows) {
-        if (!row.originalWeek || hasStarted(row) || !isSeriesOwnedOccurrence(row)) continue;
+        if (!row.originalWeek || hasStarted(row) || !isSeriesOwnedOccurrence(row) || published.has(row.id)) continue;
         const shouldPause = isDatePaused(series.pauses, row.localDate);
         if (shouldPause && row.pausedAt === null) {
             toHide.push({ id: row.id, updatedAt: row.updatedAt });
@@ -1277,11 +1285,15 @@ async function reviseOccurrences(
         select: serviceSelect,
         orderBy: { originalWeek: "asc" },
     });
+    const published = await publishedServiceIds(
+        tx,
+        rows.map(({ id }) => id),
+    );
     const now = new Date();
     const updates: ServiceBulkUpdate[] = [];
     const positionSyncs: { serviceId: string; current: ServiceRow["positions"]; next: ResolvedServicePosition[] }[] = [];
     for (const row of rows) {
-        if (!row.originalWeek || hasStarted(row)) continue;
+        if (!row.originalWeek || hasStarted(row) || published.has(row.id)) continue;
         const week = Temporal.PlainDate.from(row.originalWeek);
         const previous = occurrencePattern(before, week);
         const next = occurrencePattern(after, week);

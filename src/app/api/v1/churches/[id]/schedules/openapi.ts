@@ -44,12 +44,12 @@ registry.registerPath({
     method: "get",
     path,
     tags: ["Schedules"],
-    summary: "List the Church's monthly staffing plans",
+    summary: "List the Church's monthly Schedules",
     description:
-        "Defaults to the current Church month. Services appear on their local start dates, and future weekly occurrences are materialised. Each Service lists the planned Ministries the caller can access. Draft status is visible only to managers.",
+        "Defaults to the current Church month. Services appear on their local start dates. People with an active Church Link see published Schedules and can filter by Ministry. Authorised managers also see absent plans and private Drafts for their Ministries.",
     security: authenticated,
     request: { params: serviceChurchParams, query: listSchedulesQuery },
-    responses: { 200: json("Monthly Services and staffing plans", ScheduleMonth), ...common },
+    responses: { 200: json("Monthly Services and Schedules", ScheduleMonth), ...common },
 });
 
 registry.registerPath({
@@ -58,7 +58,7 @@ registry.registerPath({
     tags: ["Schedules"],
     summary: "Read a Ministry's Schedule for a dated Service",
     description:
-        "Returns the effective plan with status absent when the caller has no visible Draft. Reading leaves the plan unsaved. planNeedsReview is an administrator task. unresolvedAssignments contains Assignments on Positions removed from the plan, for managers to move or remove.",
+        "Returns a published Schedule to anyone with Church access, omitting contacts and masking names awaiting consent outside the authorised audience. Returns an absent plan or private Draft only to authorised managers (and absent plans to Instance administrators). Reading leaves an absent plan unsaved.",
     security: authenticated,
     request: { params: scheduleParams },
     responses: { 200: versioned, ...common },
@@ -145,4 +145,20 @@ registry.registerPath({
     security: authenticated,
     request: { params: scheduleParams, headers: versionHeader },
     responses: { 204: { description: "Draft discarded or absent" }, ...writeErrors },
+});
+
+registry.registerPath({
+    method: "post",
+    path: `${detail}/publish`,
+    tags: ["Schedules"],
+    summary: "Publish an eligible Draft Schedule",
+    description:
+        "Makes the Schedule visible to the Church, moves active Assignments to pending, requests consent where applicable and protects the Service from inherited changes and deletion. Retrying publication of an already published Schedule leaves one published Schedule and one recorded publication.",
+    security: authenticated,
+    request: { params: scheduleParams, headers: versionHeader },
+    responses: {
+        200: versioned,
+        ...writeErrors,
+        409: error("Schedule has publish blockers or Idempotency-Key in use"),
+    },
 });

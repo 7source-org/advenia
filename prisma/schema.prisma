@@ -538,18 +538,34 @@ model ServicePosition {
   @@map("servicePosition")
 }
 
-/// The private staffing plan for a Ministry at one dated Service.
+enum ScheduleStatus {
+  draft
+  published
+}
+
+enum AssignmentStatus {
+  draft
+  pending
+}
+
+/// The staffing plan for a Ministry at one dated Service.
 model Schedule {
-  id              String   @id @default(uuid(7))
-  serviceId       String
-  service         Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
-  ministryId      String
-  ministry        Ministry @relation(fields: [ministryId], references: [id], onDelete: Cascade)
+  id                 String         @id @default(uuid(7))
+  serviceId          String
+  service            Service        @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  ministryId         String
+  ministry           Ministry       @relation(fields: [ministryId], references: [id], onDelete: Cascade)
+  status             ScheduleStatus @default(draft)
   /// Explicit targets keyed by Position id, including the Ministry's implicit Position id.
-  targetOverrides Json     @default("{}")
-  deletedAt       DateTime?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  targetOverrides    Json           @default("{}")
+  /// Snapshot of communicated Positions ([{ positionId, name, target }]) captured on publication.
+  publishedPositions Json?
+  publishedAt        DateTime?
+  /// The login that published it (no foreign key: outlives a deleted login).
+  publishedById      String?
+  deletedAt          DateTime?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
 
   assignments Assignment[]
 
@@ -561,16 +577,17 @@ model Schedule {
 
 /// One person occupying one Position in a Schedule. Privacy removal can detach the Link.
 model Assignment {
-  id         String   @id @default(uuid(7))
+  id         String           @id @default(uuid(7))
   scheduleId String
-  schedule   Schedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  schedule   Schedule         @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
   linkId     String?
-  link       Link?    @relation(fields: [linkId], references: [id], onDelete: SetNull)
+  link       Link?            @relation(fields: [linkId], references: [id], onDelete: SetNull)
   /// Explicit Position id or the Ministry's implicit Position id.
   positionId String
+  status     AssignmentStatus @default(draft)
   deletedAt  DateTime?
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
 
   @@unique([scheduleId, positionId, linkId], where: raw("\"deletedAt\" IS NULL"))
   @@index([scheduleId])

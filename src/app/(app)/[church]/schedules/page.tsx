@@ -25,12 +25,12 @@ type Props = {
 
 export default async function SchedulesPage({ params, searchParams }: Props) {
     const context = await currentChurch((await params).church);
-    if (!can(context, "church:services")) notFound();
+    if (!can(context, "church:schedules")) notFound();
     const search = await searchParams;
     const query = listSchedulesQuery.catch(listSchedulesQuery.parse({})).parse({ ...search, ministryId: search.ministryId || undefined });
     const [{ month, data, pagination, ministries }, t, services, format] = await Promise.all([
         listSchedules(context, query).catch((error: unknown) => {
-            if (error instanceof ApiError && error.status === 403) notFound();
+            if (error instanceof ApiError && [403, 404].includes(error.status)) notFound();
             throw error;
         }),
         getTranslations("Schedules"),

@@ -114,6 +114,10 @@
             "SCHEDULE_PERSON_INELIGIBLE": "Elige a una persona con vínculo activo en esta iglesia.",
             "SCHEDULE_ASSIGNMENT_DUPLICATE": "Esta persona ya ocupa esa función.",
             "SCHEDULE_ASSIGNMENT_NOT_FOUND": "No se encontró la asignación en este turno.",
+            "SCHEDULE_NOT_PUBLISHABLE": "Resuelve los bloqueos pendientes antes de publicar este turno.",
+            "SCHEDULE_ALREADY_PUBLISHED": "Este turno ya fue publicado.",
+            "SERVICE_HAS_PUBLISHED_SCHEDULE": "Quita los turnos publicados de este culto antes de eliminarlo.",
+            "SERVICE_MINISTRY_HAS_PUBLISHED_SCHEDULE": "Quita el turno publicado de este ministerio antes de retirarlo del culto.",
             "SERVICE_DRAFT_DISCARD_REQUIRED": "Confirma que quieres descartar los borradores de los ministerios que se quitaron de la planificación del culto.",
             "SERVICE_TIME_ALREADY_RESOLVED": "Esta hora ya se resolvió.",
             "INVALID_SERVICE_TIME_CHOICE": "Elige una hora local válida o una de las diferencias respecto de UTC que se ofrecen para esta hora.",
@@ -988,6 +992,9 @@
         "filter": "Filtrar",
         "absent": "Sin turnos",
         "draft": "Borrador",
+        "published": "Publicado",
+        "assignmentPending": "Pendiente",
+        "nameUnavailable": "Nombre no disponible",
         "empty": "No hay cultos planificados para este mes.",
         "pagination": "Páginas de turnos",
         "previousPage": "Página anterior",
@@ -1027,7 +1034,20 @@
         "discarded": "Se descartó el borrador.",
         "discardAffectedTitle": "¿Descartar los borradores afectados?",
         "discardAffectedDescription": "Se descartarán los borradores de los ministerios que se están quitando y todas sus asignaciones.",
-        "discardAffectedConfirm": "Descartar borradores"
+        "discardAffectedConfirm": "Descartar borradores",
+        "publish": "Publicar turno",
+        "publishTitle": "¿Publicar este turno?",
+        "publishDescription": "Quienes tienen acceso a esta iglesia verán este turno, y las asignaciones activas quedarán pendientes de confirmación.",
+        "publishedToast": "Se publicó el turno.",
+        "cannotPublishTitle": "Este borrador todavía no se puede publicar",
+        "blockers": {
+            "serviceStarted": "El culto ya comenzó.",
+            "serviceCancelled": "No se pueden publicar cultos cancelados.",
+            "serviceTimePending": "Un administrador de la iglesia debe resolver primero los horarios del culto.",
+            "planNeedsReview": "Un administrador de la iglesia debe revisar las funciones de este ministerio en la planificación del culto.",
+            "unresolvedAssignments": "Mueve o quita las asignaciones de las funciones quitadas antes de publicar.",
+            "noAssignments": "Agrega al menos a una persona antes de publicar."
+        }
     },
     "Services": {
         "title": "Cultos",
