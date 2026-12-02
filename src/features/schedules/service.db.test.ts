@@ -11,6 +11,7 @@ import {
     deleteService,
     getService,
     pauseServiceSeries,
+    reconcileChurchServiceTimeZoneRules,
     resolveServiceTime,
     resumeServiceSeries,
     updateService,
@@ -19,11 +20,12 @@ import {
 import { implicitPositionId } from "@/features/services/plan";
 import { db } from "@/lib/db";
 import { administeredChurch, instanceAdministrator, linkLogin, personWithoutLogin, queuedJobs, regularLogin } from "@/test/db/factories";
-import { listSchedulesQuery, scheduleCandidatesQuery } from "./schemas";
+import { listSchedulesQuery, myAssignmentsQuery, scheduleCandidatesQuery } from "./schemas";
 import {
     addAssignment,
     discardDraft,
     getSchedule,
+    listMyAssignments,
     listScheduleCandidates,
     listSchedules,
     moveAssignment,
@@ -31,6 +33,7 @@ import {
     publishMonthSchedules,
     publishSchedule,
     removeAssignment,
+    respondToAssignment,
     saveCoverage,
 } from "./service";
 
@@ -1075,5 +1078,278 @@ describe("Previewing and publishing ready monthly Drafts", () => {
         expect(logs).toHaveLength(3);
         const consentEmails = (await queuedJobs("email.send")).filter((job) => job.template === "consent-request");
         expect(consentEmails).toHaveLength(1);
+    });
+});
+
+describe("Responding to upcoming Assignments", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("lists only the signed-in Person's upcoming published Assignments for the selected Church", async () => {
+        const { church, context, music, welcome, positionId, service, key } = await fixtures();
+        await updateChurch(context.actor, church.id, { requireConsent: false });
+
+        const singer = await regularLogin({ name: "Clara Singer" });
+        await linkLogin(singer.login, church);
+        const peer = await regularLogin({ name: "Bruno Peer" });
+        await linkLogin(peer.login, church);
+
+        // Published Schedule for Watch night (2028-12-31 23:00 -> 2029-01-01 01:00 UTC)
+        const withAssignments = await addAssignment(context, key, { personId: singer.login.personId, positionId });
+        await addAssignment(context, key, { personId: peer.login.personId, positionId });
+        await publishSchedule(context, key);
+
+        // Draft Schedule in Welcome ministry (must never appear on Home)
+        const draftKey = { serviceId: service.id, ministryId: welcome.id };
+        await addAssignment(context, draftKey, { personId: singer.login.personId, positionId: implicitPositionId(welcome.id) });
+
+        // Published Schedule in a second Church for the same Login (must be isolated by Church)
+        const other = await administeredChurch();
+        await updateChurch(other.context.actor, other.church.id, { requireConsent: false });
+        await linkLogin(singer.login, other.church);
+        const otherMinistry = await createMinistry(other.context, { name: "Sound", icon: "users", description: null });
+        const otherPos = implicitPositionId(otherMinistry.id);
+        const otherService = await createService(other.context, {
+            name: "Other Sabbath",
+            localDate: "2028-12-09",
+            startTime: "09:00",
+            endTime: "11:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: otherMinistry.id, positions: [{ positionId: otherPos }] }],
+        });
+        const otherKey = { serviceId: otherService.id, ministryId: otherMinistry.id };
+        await addAssignment(other.context, otherKey, { personId: singer.login.personId, positionId: otherPos });
+        await publishSchedule(other.context, otherKey);
+
+        const singerContext = await resolveChurchContext(singer.actor, { id: church.id });
+        const home = await listMyAssignments(singerContext, myAssignmentsQuery.parse({}));
+        expect(home.pagination.total).toBe(1);
+        expect(home.data).toEqual([
+            expect.objectContaining({
+                id: withAssignments.positions[0]!.assignments[0]!.id,
+                scheduleId: withAssignments.id,
+                positionId,
+                positionName: null,
+                status: "pending",
+                respondedAt: null,
+                needsResponse: true,
+                canConfirm: true,
+                canDecline: true,
+                service: expect.objectContaining({ id: service.id, name: "Watch night", localDate: "2028-12-31" }),
+                ministry: { ministryId: music.id, name: "Music" },
+            }),
+        ]);
+
+        // Published Schedule exposes own response actions only on the viewer's own Assignment.
+        const publishedView = await getSchedule(singerContext, key);
+        const ownRow = publishedView.positions[0]!.assignments.find(({ person }) => person?.personId === singer.login.personId)!;
+        const peerRow = publishedView.positions[0]!.assignments.find(({ person }) => person?.personId === peer.login.personId)!;
+        expect(ownRow).toMatchObject({ isMine: true, canConfirm: true, canDecline: true });
+        expect(peerRow).toMatchObject({ isMine: false, canConfirm: false, canDecline: false });
+
+        // Instance administrator without a Link gets an empty Home list.
+        const { actor: instanceActor } = await instanceAdministrator();
+        const instanceContext = await resolveChurchContext(instanceActor, { id: church.id });
+        expect((await listMyAssignments(instanceContext, myAssignmentsQuery.parse({}))).data).toEqual([]);
+    });
+
+    it("enforces ownership, Draft exclusion, Church isolation, status transitions, retries and immediate vacancy", async () => {
+        const { church, context, music, welcome, positionId, service, key } = await fixtures();
+        await updateChurch(context.actor, church.id, { requireConsent: false });
+
+        const singer = await regularLogin({ name: "Clara Singer" });
+        await linkLogin(singer.login, church);
+        const peer = await regularLogin({ name: "Bruno Peer" });
+        await linkLogin(peer.login, church);
+        const leader = await regularLogin({ name: "Lia Leader" });
+        await linkLogin(leader.login, church);
+        await nameMinistryLeader(context, music.id, { personId: leader.login.personId });
+
+        // Target is 3 on Music implicit position. Assign singer and peer -> 1 vacancy.
+        const staffed = await addAssignment(context, key, { personId: singer.login.personId, positionId });
+        const singerAssignmentId = staffed.positions[0]!.assignments[0]!.id;
+        await addAssignment(context, key, { personId: peer.login.personId, positionId });
+
+        // Draft Assignment cannot be responded to.
+        const singerContext = await resolveChurchContext(singer.actor, { id: church.id });
+        await expect(respondToAssignment(singerContext, key, singerAssignmentId, { response: "confirm" })).rejects.toMatchObject({
+            status: 404,
+            code: "SCHEDULE_ASSIGNMENT_NOT_FOUND",
+        });
+
+        await publishSchedule(context, key);
+
+        // Another Person, another Church, or an unlinked Instance administrator cannot respond.
+        const peerContext = await resolveChurchContext(peer.actor, { id: church.id });
+        await expect(respondToAssignment(peerContext, key, singerAssignmentId, { response: "confirm" })).rejects.toMatchObject({
+            status: 403,
+        });
+        const { context: otherChurch } = await administeredChurch();
+        await expect(respondToAssignment(otherChurch, key, singerAssignmentId, { response: "confirm" })).rejects.toMatchObject({
+            status: 404,
+            code: "SCHEDULE_ASSIGNMENT_NOT_FOUND",
+        });
+        const { actor: instanceActor } = await instanceAdministrator();
+        const instanceContext = await resolveChurchContext(instanceActor, { id: church.id });
+        await expect(respondToAssignment(instanceContext, key, singerAssignmentId, { response: "confirm" })).rejects.toMatchObject({
+            status: 403,
+        });
+
+        // Confirm from pending -> confirmed, and retry is idempotent.
+        const confirmed = await respondToAssignment(singerContext, key, singerAssignmentId, { response: "confirm" });
+        const confirmedRow = confirmed.positions[0]!.assignments.find(({ id }) => id === singerAssignmentId)!;
+        expect(confirmedRow).toMatchObject({ status: "confirmed", isMine: true, canConfirm: false, canDecline: true });
+        expect(confirmedRow.respondedAt).toBeInstanceOf(Date);
+        expect(confirmed.positions[0]!.vacancies).toBe(1);
+
+        const confirmRetry = await respondToAssignment(singerContext, key, singerAssignmentId, { response: "confirm" });
+        expect(confirmRetry.positions[0]!.assignments.find(({ id }) => id === singerAssignmentId)!.respondedAt).toEqual(
+            confirmedRow.respondedAt,
+        );
+        expect(await db.auditLog.count({ where: { churchId: church.id, action: "assignment.confirm" } })).toBe(1);
+
+        // Decline from confirmed -> declined, frees place immediately (vacancies: 1 -> 2), cannot confirm again, decline retry is idempotent.
+        const declined = await respondToAssignment(singerContext, key, singerAssignmentId, { response: "decline" });
+        const declinedRow = declined.positions[0]!.assignments.find(({ id }) => id === singerAssignmentId)!;
+        expect(declinedRow).toMatchObject({ status: "declined", isMine: true, canConfirm: false, canDecline: false });
+        expect(declined.positions[0]!.vacancies).toBe(2);
+
+        const declineRetry = await respondToAssignment(singerContext, key, singerAssignmentId, { response: "decline" });
+        expect(declineRetry.positions[0]!.assignments.find(({ id }) => id === singerAssignmentId)!.respondedAt).toEqual(
+            declinedRow.respondedAt,
+        );
+        await expect(respondToAssignment(singerContext, key, singerAssignmentId, { response: "confirm" })).rejects.toMatchObject({
+            status: 409,
+            code: "SCHEDULE_ASSIGNMENT_DECLINED",
+        });
+
+        // Decline audit records Ministry leaders with no personal values.
+        const declineLogs = await db.auditLog.findMany({ where: { churchId: church.id, action: "assignment.decline" } });
+        expect(declineLogs).toHaveLength(1);
+        expect(declineLogs[0]!.metadata).toMatchObject({
+            serviceId: service.id,
+            ministryId: music.id,
+            scheduleId: declined.id,
+            positionId,
+            personId: singer.login.personId,
+            previousStatus: "confirmed",
+            recipientRole: "ministryLeaders",
+            recipientPersonIds: [leader.login.personId],
+        });
+        expect(JSON.stringify(declineLogs[0]!.metadata)).not.toContain("Clara");
+
+        // Fallback to Church administrators when the Ministry has no leaders.
+        const welcomeKey = { serviceId: service.id, ministryId: welcome.id };
+        const welcomePos = implicitPositionId(welcome.id);
+        const welcomeDraft = await addAssignment(context, welcomeKey, { personId: singer.login.personId, positionId: welcomePos });
+        const welcomeAssignmentId = welcomeDraft.positions[0]!.assignments[0]!.id;
+        await publishSchedule(context, welcomeKey);
+        await respondToAssignment(singerContext, welcomeKey, welcomeAssignmentId, { response: "decline" });
+
+        const fallbackLog = await db.auditLog.findFirstOrThrow({
+            where: { churchId: church.id, action: "assignment.decline", entityId: welcomeAssignmentId },
+        });
+        expect(fallbackLog.metadata).toMatchObject({
+            recipientRole: "churchAdministrators",
+            recipientPersonIds: [context.link!.personId],
+        });
+    });
+
+    it("allows responses after Service start and rejects at the overnight Service end cutoff, or when cancelled or time-pending", async () => {
+        const { church, context, positionId, service, key } = await fixtures();
+        await updateChurch(context.actor, church.id, { requireConsent: false });
+
+        const singer = await regularLogin({ name: "Overnight Singer" });
+        await linkLogin(singer.login, church);
+        const draft = await addAssignment(context, key, { personId: singer.login.personId, positionId });
+        const assignmentId = draft.positions[0]!.assignments[0]!.id;
+        await publishSchedule(context, key);
+
+        const singerContext = await resolveChurchContext(singer.actor, { id: church.id });
+        // Watch night in America/Sao_Paulo (-03:00): starts 2029-01-01T02:00:00.000Z, ends 2029-01-01T04:00:00.000Z.
+        vi.useFakeTimers({ toFake: ["Date"] });
+
+        // 1ms before end (after start, next local calendar day): still visible on Home and still accepts response.
+        vi.setSystemTime(new Date("2029-01-01T03:59:59.999Z"));
+        const inProgressHome = await listMyAssignments(singerContext, myAssignmentsQuery.parse({}));
+        expect(inProgressHome.data).toHaveLength(1);
+        expect(inProgressHome.data[0]).toMatchObject({
+            id: assignmentId,
+            canConfirm: true,
+            canDecline: true,
+            service: expect.objectContaining({ hasStarted: true }),
+        });
+        await respondToAssignment(singerContext, key, assignmentId, { response: "confirm" });
+
+        // Exact end instant: no longer upcoming on Home, and response is rejected.
+        vi.setSystemTime(new Date("2029-01-01T04:00:00.000Z"));
+        expect((await listMyAssignments(singerContext, myAssignmentsQuery.parse({}))).data).toEqual([]);
+        await expect(respondToAssignment(singerContext, key, assignmentId, { response: "decline" })).rejects.toMatchObject({
+            status: 409,
+            code: "SCHEDULE_SERVICE_ENDED",
+        });
+
+        // Cancelled Service rejects responses and hides response actions on Home and Schedule.
+        vi.setSystemTime(new Date("2028-12-20T12:00:00.000Z"));
+        await changeServiceStatus(context, service.id, "cancel");
+        const cancelledHome = await listMyAssignments(singerContext, myAssignmentsQuery.parse({}));
+        expect(cancelledHome.data[0]).toMatchObject({ id: assignmentId, canConfirm: false, canDecline: false, needsResponse: false });
+        await expect(respondToAssignment(singerContext, key, assignmentId, { response: "decline" })).rejects.toMatchObject({
+            status: 409,
+            code: "SCHEDULE_SERVICE_CANCELLED",
+        });
+
+        // Unresolved (pending) Service hours after a time zone rules update also suspend responses.
+        await changeServiceStatus(context, service.id, "reopen");
+        await reconcileChurchServiceTimeZoneRules(church.id, {
+            version: "9999z",
+            resolve: (date, time) => ({ date, time, instant: null, offsets: ["-03:00", "-02:00"] }),
+        });
+        await expect(respondToAssignment(singerContext, key, assignmentId, { response: "decline" })).rejects.toMatchObject({
+            status: 409,
+            code: "SCHEDULE_SERVICE_TIME_PENDING",
+        });
+    });
+
+    it("lets a Person awaiting consent see and respond to their own Assignment while keeping their name masked to others", async () => {
+        const { church, context, positionId, key } = await fixtures();
+        await updateChurch(context.actor, church.id, {
+            dataProtectionContact: { name: "Privacy Office", email: "privacy@example.com", phone: null },
+        });
+        await publishNotice(context, {});
+
+        const pendingPerson = await regularLogin({ name: "Pending Consent" });
+        await linkLogin(pendingPerson.login, church);
+        const viewer = await regularLogin({ name: "General Viewer" });
+        await linkLogin(viewer.login, church);
+
+        const draft = await addAssignment(context, key, { personId: pendingPerson.login.personId, positionId });
+        const assignmentId = draft.positions[0]!.assignments[0]!.id;
+        await publishSchedule(context, key);
+
+        const pendingContext = await resolveChurchContext(pendingPerson.actor, { id: church.id });
+        const viewerContext = await resolveChurchContext(viewer.actor, { id: church.id });
+
+        // General viewer sees masked name and no response buttons.
+        const generalView = await getSchedule(viewerContext, key);
+        expect(generalView.positions[0]!.assignments[0]).toMatchObject({
+            id: assignmentId,
+            person: null,
+            awaitingConsent: true,
+            isMine: false,
+            canConfirm: false,
+            canDecline: false,
+        });
+
+        // The Person themselves sees their Assignment on Home and can confirm while consent is still pending.
+        const home = await listMyAssignments(pendingContext, myAssignmentsQuery.parse({}));
+        expect(home.data).toHaveLength(1);
+        expect(home.data[0]).toMatchObject({ id: assignmentId, status: "pending", canConfirm: true, canDecline: true });
+        const confirmed = await respondToAssignment(pendingContext, key, assignmentId, { response: "confirm" });
+        expect(confirmed.positions[0]!.assignments[0]).toMatchObject({
+            id: assignmentId,
+            status: "confirmed",
+            awaitingConsent: true,
+            person: expect.objectContaining({ name: "Pending Consent" }),
+        });
     });
 });

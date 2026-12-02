@@ -657,3 +657,149 @@ test("a manager previews a Ministry month, refreshes a stale selection and publi
         await Promise.all([administrator.context.close(), other.administrator.context.close(), member.context.close(), unsigned.dispose()]);
     }
 });
+
+test("a Person sees upcoming published Assignments on Home, responds with consent pending, and declining frees the place immediately", async ({
+    request,
+    browser,
+    baseURL,
+    playwright,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const member = await newUserContext(browser, baseURL!);
+    const peer = await newUserContext(browser, baseURL!);
+    const unsigned = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    const api = administrator.context.request;
+    const base = `/api/v1/churches/${church.id}`;
+    try {
+        // Link member and peer before publishing the Privacy notice so member starts awaiting consent when scheduled.
+        const memberPersonId = await linkToChurch(api, church, member);
+        const peerPersonId = await linkToChurch(api, church, peer);
+
+        expect(
+            (
+                await api.patch(base, {
+                    data: {
+                        dataProtectionContact: { name: "Privacy Office", email: "privacy@example.com", phone: null },
+                    },
+                })
+            ).status(),
+        ).toBe(200);
+        expect((await api.post(`${base}/privacy-notice/publish`, { data: {} })).status()).toBe(201);
+
+        const music = await (await api.post(`${base}/ministries`, { data: { name: "Music" } })).json();
+        const welcome = await (await api.post(`${base}/ministries`, { data: { name: "Welcome" } })).json();
+        const musicPos = `implicit:${music.id}`;
+        const welcomePos = `implicit:${welcome.id}`;
+
+        const service = await (
+            await api.post(`${base}/services`, {
+                data: {
+                    name: "Sabbath Worship",
+                    localDate: "2028-11-04",
+                    startTime: "09:00",
+                    endTime: "11:00",
+                    endsNextDay: false,
+                    ministries: [
+                        { ministryId: music.id, positions: [{ positionId: musicPos, coverageOverride: 2 }] },
+                        { ministryId: welcome.id, positions: [{ positionId: welcomePos, coverageOverride: 1 }] },
+                    ],
+                },
+            })
+        ).json();
+
+        // Assign member and peer to Music (published) and member to Welcome (left as Draft).
+        const musicPath = `${base}/schedules/${service.id}/${music.id}`;
+        const welcomePath = `${base}/schedules/${service.id}/${welcome.id}`;
+        const draftMusic = await (
+            await api.post(`${musicPath}/assignments`, { data: { personId: memberPersonId, positionId: musicPos } })
+        ).json();
+        const memberAssignmentId = draftMusic.positions[0].assignments[0].id as string;
+        await api.post(`${musicPath}/assignments`, { data: { personId: peerPersonId, positionId: musicPos } });
+        const draftWelcome = await (
+            await api.post(`${welcomePath}/assignments`, { data: { personId: memberPersonId, positionId: welcomePos } })
+        ).json();
+        const draftAssignmentId = draftWelcome.positions[0].assignments[0].id as string;
+
+        // API auth & Draft guards before publication.
+        expect((await unsigned.get(`${base}/schedules/my-assignments`)).status()).toBe(401);
+        expect(
+            (await unsigned.post(`${musicPath}/assignments/${memberAssignmentId}/respond`, { data: { response: "confirm" } })).status(),
+        ).toBe(401);
+        expect(
+            (
+                await member.context.request.post(`${welcomePath}/assignments/${draftAssignmentId}/respond`, {
+                    data: { response: "confirm" },
+                })
+            ).status(),
+        ).toBe(404);
+
+        expect((await api.post(`${musicPath}/publish`)).status()).toBe(200);
+
+        // API checks: peer cannot respond to member's Assignment; invalid body -> 400; member sees only Music (not Welcome Draft).
+        expect(
+            (
+                await peer.context.request.post(`${musicPath}/assignments/${memberAssignmentId}/respond`, {
+                    data: { response: "confirm" },
+                })
+            ).status(),
+        ).toBe(403);
+        expect(
+            (
+                await member.context.request.post(`${musicPath}/assignments/${memberAssignmentId}/respond`, {
+                    data: { response: "maybe" },
+                })
+            ).status(),
+        ).toBe(400);
+        const myAssignments = await (await member.context.request.get(`${base}/schedules/my-assignments`)).json();
+        expect(myAssignments.data).toHaveLength(1);
+        expect(myAssignments.data[0]).toMatchObject({
+            id: memberAssignmentId,
+            status: "pending",
+            needsResponse: true,
+            canConfirm: true,
+            canDecline: true,
+        });
+
+        // General viewer (peer) sees member's name masked (consent pending) and no response buttons for member's row.
+        const peerSchedule = await (await peer.context.request.get(musicPath)).json();
+        const maskedRow = peerSchedule.positions[0].assignments.find(({ id }: { id: string }) => id === memberAssignmentId);
+        expect(maskedRow).toMatchObject({ person: null, awaitingConsent: true, isMine: false, canConfirm: false, canDecline: false });
+
+        // Browser: member opens Church Home while consent is still pending, sees the Assignment and confirms from Home.
+        const page = await member.context.newPage();
+        await page.goto(`/${church.slug}`);
+        const homeSection = page.getByRole("region", { name: "Your upcoming Assignments" });
+        await expect(homeSection.getByRole("link", { name: "Sabbath Worship" })).toBeVisible();
+        await expect(homeSection.getByText("Needs response")).toBeVisible();
+        await expect(homeSection.getByText("Welcome")).toHaveCount(0);
+
+        await homeSection.getByRole("button", { name: "Confirm" }).click();
+        await expect(homeSection.getByText("Confirmed", { exact: true })).toBeVisible();
+        await expect(homeSection.getByRole("button", { name: "Confirm" })).toHaveCount(0);
+
+        // Open the published Schedule from Home: vacancies = 0 before decline, declines there -> vacancies = 1 immediately.
+        await homeSection.getByRole("link", { name: "Sabbath Worship" }).click();
+        await expect(page.getByText("Vacancies: 0")).toBeVisible();
+        await page.getByRole("button", { name: "Decline" }).click();
+        await page.getByRole("alertdialog").getByRole("button", { name: "Decline" }).click();
+        await expect(page.getByText("Declined", { exact: true })).toBeVisible();
+        await expect(page.getByText("Vacancies: 1")).toBeVisible();
+
+        // API confirms idempotent decline retry and rejects confirming after decline.
+        expect(
+            (
+                await member.context.request.post(`${musicPath}/assignments/${memberAssignmentId}/respond`, {
+                    data: { response: "decline" },
+                })
+            ).status(),
+        ).toBe(200);
+        const reconfirm = await member.context.request.post(`${musicPath}/assignments/${memberAssignmentId}/respond`, {
+            data: { response: "confirm" },
+        });
+        expect(reconfirm.status()).toBe(409);
+        expect((await reconfirm.json()).error.code).toBe("SCHEDULE_ASSIGNMENT_DECLINED");
+    } finally {
+        await request.delete(base, { data: { name: church.name } });
+        await Promise.all([administrator.context.close(), member.context.close(), peer.context.close(), unsigned.dispose()]);
+    }
+});

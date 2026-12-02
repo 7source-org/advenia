@@ -189,6 +189,15 @@ for (const colorScheme of ["light", "dark"] as const) {
             await page.reload();
             await expect(page.getByText("Published", { exact: true })).toBeVisible();
             expect(summarize((await scan(page)).violations), "Published Schedule").toEqual([]);
+            await page.getByRole("button", { name: "Decline" }).click();
+            const declineConfirm = page.getByRole("alertdialog");
+            await expect(declineConfirm).toBeVisible();
+            expect(summarize((await scan(page)).violations), "Decline Assignment confirmation").toEqual([]);
+            await declineConfirm.getByRole("button", { name: "Cancel", exact: true }).click();
+            await expect(declineConfirm).toBeHidden();
+            await page.goto(`/${church.slug}`);
+            await expect(page.getByRole("region", { name: "Your upcoming Assignments" })).toBeVisible();
+            expect(summarize((await scan(page)).violations), "Home with upcoming Assignments").toEqual([]);
             await page.goto(`/${church.slug}/schedules?month=2028-11`);
             await page.getByRole("button", { name: "Publish month" }).click();
             const publishMonthDialog = page.getByRole("dialog");

@@ -41,14 +41,23 @@ export type MoveAssignmentInput = z.infer<ReturnType<typeof moveAssignmentSchema
 export type AddAssignmentInput = z.infer<ReturnType<typeof addAssignmentSchema>>;
 export const scheduleAssignmentParams = scheduleParams.extend({ assignmentId: z.uuid() });
 
-export const assignmentStatusSchema = z.enum(["draft", "pending"]);
+export const assignmentStatusSchema = z.enum(["draft", "pending", "confirmed", "declined"]);
 export type AssignmentStatus = z.infer<typeof assignmentStatusSchema>;
+
+export const assignmentResponseSchema = z.enum(["confirm", "decline"]);
+export type AssignmentResponse = z.infer<typeof assignmentResponseSchema>;
+export const respondToAssignmentSchema = z.object({ response: assignmentResponseSchema });
+export type RespondToAssignmentInput = z.infer<typeof respondToAssignmentSchema>;
 
 const scheduleAssignmentSchema = z.object({
     id: z.uuid(),
     status: assignmentStatusSchema,
+    respondedAt: z.date().nullable(),
     person: schedulePersonSchema.nullable(),
     awaitingConsent: z.boolean(),
+    isMine: z.boolean(),
+    canConfirm: z.boolean(),
+    canDecline: z.boolean(),
 });
 
 const serviceSummarySchema = serviceSchema.pick({
@@ -193,3 +202,24 @@ export const scheduleSchema = z.object({
     ),
 });
 export type Schedule = z.infer<typeof scheduleSchema>;
+
+export const myAssignmentsQuery = paginationQuery;
+export type MyAssignmentsQuery = z.infer<typeof myAssignmentsQuery>;
+
+export const myAssignmentSchema = z.object({
+    id: z.uuid(),
+    scheduleId: z.uuid(),
+    positionId: z.string(),
+    positionName: z.string().nullable(),
+    status: assignmentStatusSchema,
+    respondedAt: z.date().nullable(),
+    needsResponse: z.boolean(),
+    canConfirm: z.boolean(),
+    canDecline: z.boolean(),
+    service: serviceSummarySchema,
+    ministry: ministrySchema,
+});
+export type MyAssignment = z.infer<typeof myAssignmentSchema>;
+
+export const myAssignmentsSchema = paginatedSchema(myAssignmentSchema);
+export type MyAssignments = z.infer<typeof myAssignmentsSchema>;

@@ -5,6 +5,7 @@ import { getTranslations } from "next-intl/server";
 import { resolveChurchContext } from "@/features/churches/service";
 import {
     type AddAssignmentInput,
+    type AssignmentResponse,
     type MoveAssignmentInput,
     type PublishMonthInput,
     type SaveCoverageInput,
@@ -13,6 +14,7 @@ import {
     monthPublishPreviewQuery,
     moveAssignmentSchema,
     publishMonthSchema,
+    respondToAssignmentSchema,
     saveCoverageSchema,
     scheduleAssignmentParams,
     scheduleCandidatesQuery,
@@ -27,6 +29,7 @@ import {
     publishMonthSchedules,
     publishSchedule,
     removeAssignment,
+    respondToAssignment,
     saveCoverage,
 } from "@/features/schedules/service";
 import { serviceChurchParams } from "@/features/services/schemas";
@@ -36,6 +39,7 @@ import { requireActor } from "@/lib/auth";
 
 function refreshSchedule(slug: string, { serviceId, ministryId }: ScheduleKey) {
     const href = `/${slug}/schedules`;
+    revalidatePath(`/${slug}`);
     revalidatePath(href);
     revalidatePath(`${href}/${serviceId}/${ministryId}`);
 }
@@ -125,7 +129,18 @@ export async function publishMonthSchedulesAction(churchId: string, input: Publi
         const context = await resolveChurchContext(await requireActor(), { id });
         const parsed = publishMonthSchema(await getTranslations("Validation")).parse(input);
         const result = await publishMonthSchedules(context, parsed);
+        revalidatePath(`/${context.church.slug}`);
         revalidatePath(`/${context.church.slug}/schedules`);
         return result;
+    });
+}
+
+export async function respondToAssignmentAction(churchId: string, key: ScheduleKey, assignmentId: string, response: AssignmentResponse) {
+    return runAction(async () => {
+        const { id, assignmentId: assignment, ...schedule } = scheduleAssignmentParams.parse({ id: churchId, ...key, assignmentId });
+        const context = await resolveChurchContext(await requireActor(), { id });
+        const input = respondToAssignmentSchema.parse({ response });
+        await respondToAssignment(context, schedule, assignment, input);
+        refreshSchedule(context.church.slug, schedule);
     });
 }

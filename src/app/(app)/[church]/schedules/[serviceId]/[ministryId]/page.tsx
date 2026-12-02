@@ -98,6 +98,8 @@ export default async function SchedulePage({ params, searchParams }: Props) {
                         <AssignmentList
                             assignments={position.assignments}
                             country={context.church.country}
+                            churchId={context.church.id}
+                            scheduleKey={key.data}
                             controls={schedule.canEdit ? controls : undefined}
                             destinations={destinations.filter(({ positionId }) => positionId !== position.positionId)}
                         />

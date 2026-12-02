@@ -546,6 +546,8 @@ enum ScheduleStatus {
 enum AssignmentStatus {
   draft
   pending
+  confirmed
+  declined
 }
 
 /// The staffing plan for a Ministry at one dated Service.
@@ -579,19 +581,20 @@ model Schedule {
 
 /// One person occupying one Position in a Schedule. Privacy removal can detach the Link.
 model Assignment {
-  id         String           @id @default(uuid(7))
-  scheduleId String
-  schedule   Schedule         @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
-  linkId     String?
-  link       Link?            @relation(fields: [linkId], references: [id], onDelete: SetNull)
+  id          String           @id @default(uuid(7))
+  scheduleId  String
+  schedule    Schedule         @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  linkId      String?
+  link        Link?            @relation(fields: [linkId], references: [id], onDelete: SetNull)
   /// Explicit Position id or the Ministry's implicit Position id.
-  positionId String
-  status     AssignmentStatus @default(draft)
-  deletedAt  DateTime?
-  createdAt  DateTime         @default(now())
-  updatedAt  DateTime         @updatedAt
+  positionId  String
+  status      AssignmentStatus @default(draft)
+  respondedAt DateTime?
+  deletedAt   DateTime?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
 
-  @@unique([scheduleId, positionId, linkId], where: raw("\"deletedAt\" IS NULL"))
+  @@unique([scheduleId, positionId, linkId], where: raw("\"deletedAt\" IS NULL AND \"status\" <> 'declined'"))
   @@index([scheduleId])
   @@index([linkId])
   @@map("assignment")

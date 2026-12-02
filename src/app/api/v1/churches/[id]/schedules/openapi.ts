@@ -6,7 +6,10 @@ import {
     monthPublishPreviewSchema,
     monthPublishResultSchema,
     moveAssignmentSchema,
+    myAssignmentsQuery,
+    myAssignmentsSchema,
     publishMonthSchema,
+    respondToAssignmentSchema,
     saveCoverageSchema,
     scheduleAssignmentParams,
     scheduleCandidatesQuery,
@@ -170,6 +173,39 @@ registry.registerPath({
 const MonthlyPublishPreview = monthPublishPreviewSchema.meta({ id: "MonthlyPublishPreview" });
 const PublishMonthInput = publishMonthSchema(noTranslation).meta({ id: "PublishMonthInput" });
 const MonthlyPublishResult = monthPublishResultSchema.meta({ id: "MonthlyPublishResult" });
+const MyAssignments = myAssignmentsSchema.meta({ id: "MyAssignments" });
+const RespondToAssignment = respondToAssignmentSchema.meta({ id: "RespondToAssignment" });
+
+registry.registerPath({
+    method: "get",
+    path: `${path}/my-assignments`,
+    tags: ["Schedules"],
+    summary: "List the signed-in Person's upcoming published Assignments in this Church",
+    description:
+        "Returns upcoming published Assignments for the caller's active Link in this Church, including those on Services in progress until the Service ends and those awaiting consent. Drafts and other people's Assignments are excluded.",
+    security: authenticated,
+    request: { params: serviceChurchParams, query: myAssignmentsQuery },
+    responses: { 200: json("Upcoming published Assignments for the caller", MyAssignments), ...common },
+});
+
+registry.registerPath({
+    method: "post",
+    path: `${assignment}/respond`,
+    tags: ["Schedules"],
+    summary: "Confirm or decline the caller's own published Assignment",
+    description:
+        "Allows the assigned Person to confirm or decline while the Service is active, its hours are resolved and it has not ended, including while consent is pending. Declining frees the place immediately and cannot be confirmed again without a new Assignment. Repeating the same response is idempotent.",
+    security: authenticated,
+    request: {
+        params: scheduleAssignmentParams,
+        body: { content: { "application/json": { schema: RespondToAssignment } } },
+    },
+    responses: {
+        200: versioned,
+        ...common,
+        409: error("Service cancelled, hours pending, Service ended, Assignment already declined or Idempotency-Key in use"),
+    },
+});
 
 registry.registerPath({
     method: "get",

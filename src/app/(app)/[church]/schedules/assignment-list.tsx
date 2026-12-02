@@ -1,6 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { Badge } from "@/components/ui/badge";
-import type { Schedule } from "@/features/schedules/schemas";
+import type { Schedule, ScheduleKey } from "@/features/schedules/schemas";
+import { AssignmentResponseActions } from "./assignment-response-actions";
 import { formatPersonContact } from "./format-contact";
 import { AssignmentControls, type ScheduleControls } from "./staffing-controls";
 
@@ -9,11 +10,15 @@ type Position = Schedule["positions"][number];
 export async function AssignmentList({
     assignments,
     country,
+    churchId,
+    scheduleKey,
     controls,
     destinations,
 }: {
     assignments: Position["assignments"];
     country: string;
+    churchId?: string;
+    scheduleKey?: ScheduleKey;
     controls?: ScheduleControls;
     destinations: ReadonlyArray<Pick<Position, "positionId" | "name">>;
 }) {
@@ -31,20 +36,33 @@ export async function AssignmentList({
                             <div className="flex flex-wrap items-center gap-2">
                                 <p className="font-medium">{label}</p>
                                 {assignment.status === "pending" && <Badge variant="outline">{t("assignmentPending")}</Badge>}
+                                {assignment.status === "confirmed" && <Badge variant="secondary">{t("assignmentConfirmed")}</Badge>}
+                                {assignment.status === "declined" && <Badge variant="destructive">{t("assignmentDeclined")}</Badge>}
                                 {assignment.person && assignment.awaitingConsent && (
                                     <Badge variant="secondary">{t("awaitingConsent")}</Badge>
                                 )}
                             </div>
                             {contact && <p className="text-sm text-muted-foreground">{contact}</p>}
                         </div>
-                        {controls && (
-                            <AssignmentControls
-                                key={`${controls.version}:${destinations.map(({ positionId }) => positionId).join(",")}`}
-                                {...controls}
-                                assignment={assignment}
-                                destinations={destinations}
-                            />
-                        )}
+                        <div className="flex flex-wrap items-center gap-2">
+                            {churchId && scheduleKey && (assignment.canConfirm || assignment.canDecline) && (
+                                <AssignmentResponseActions
+                                    churchId={churchId}
+                                    schedule={scheduleKey}
+                                    assignmentId={assignment.id}
+                                    canConfirm={assignment.canConfirm}
+                                    canDecline={assignment.canDecline}
+                                />
+                            )}
+                            {controls && (
+                                <AssignmentControls
+                                    key={`${controls.version}:${destinations.map(({ positionId }) => positionId).join(",")}`}
+                                    {...controls}
+                                    assignment={assignment}
+                                    destinations={destinations}
+                                />
+                            )}
+                        </div>
                     </li>
                 );
             })}
