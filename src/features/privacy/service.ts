@@ -809,30 +809,32 @@ export async function automaticallyRequestConsent(tx: Tx, context: ChurchContext
 }
 
 /**
- * On Schedule publication, triggers the existing consent workflow for active scheduled people who need a consent
- * request (not yet requested or expired) and have an e-mail recipient. Caller holds the Church lock and calls
- * `announceConsentRequests` after committing.
+ * On Schedule publication, triggers the existing consent workflow in batch for active scheduled people who need a
+ * consent request (not yet requested, expired, or former minor awaiting own consent) and have an e-mail recipient.
+ * Caller holds the Church lock and calls `announceConsentRequests` after committing.
  */
-export async function requestConsentForScheduledPeople(
-    tx: Tx,
-    context: ChurchContext,
-    personIds: readonly string[],
-): Promise<Array<{ churchId: string; personId: string }>> {
+export async function requestConsentForScheduledPeople(tx: Tx, context: ChurchContext, personIds: readonly string[]): Promise<string[]> {
     const unique = [...new Set(personIds)];
     if (!unique.length) return [];
     const church = await tx.church.findFirst({
         where: { id: context.church.id, ...notDeleted },
-        select: { requireConsent: true, privacyNoticeVersions: { take: 1, select: { number: true } } },
+        select: {
+            ...consentLinkSelect.church.select,
+            privacyNoticeVersions: { orderBy: { number: "desc" }, take: 1, select: { number: true } },
+        },
     });
-    if (!church?.requireConsent || !church.privacyNoticeVersions.length) return [];
+    const notice = church?.privacyNoticeVersions[0];
+    if (!church?.requireConsent || !notice) return [];
     const links = await tx.link.findMany({
         where: { churchId: context.church.id, active: true, personId: { in: unique } },
         select: {
+            id: true,
             personId: true,
             consentState: true,
             consentExpiresAt: true,
             consentGivenBy: true,
             consentNonce: true,
+            consentManageNonce: true,
             guardianName: true,
             guardianEmail: true,
         },
@@ -845,23 +847,89 @@ export async function requestConsentForScheduledPeople(
             (awaitingPersonAfterGuardian(link) && !link.consentNonce),
     );
     if (!eligible.length) return [];
-    const adultIds = eligible.filter((link) => !link.guardianName).map(({ personId }) => personId);
-    const identities = adultIds.length ? await effectiveIdentities(adultIds, tx) : new Map<string, EffectiveIdentity>();
-    const requested: Array<{ churchId: string; personId: string }> = [];
-    for (const link of eligible) {
-        const recipient = link.guardianName ? link.guardianEmail : identities.get(link.personId)?.email;
-        if (!recipient) continue;
-        const updated = await writeConsentRequest(tx, { churchId: context.church.id, userId: context.actor.userId }, link.personId, {
-            consumeBudget: false,
-        });
-        requested.push({ churchId: updated.churchId, personId: updated.personId });
-    }
-    return requested;
+    const identities = await effectiveIdentities(
+        eligible.map(({ personId }) => personId),
+        tx,
+    );
+    const requestedAt = new Date();
+    const records = eligible.flatMap((link) => {
+        const identity = identities.get(link.personId);
+        const email = link.guardianName ? link.guardianEmail : identity?.email;
+        if (!identity || !email) return [];
+        const keepingProof = awaitingPersonAfterGuardian(link);
+        return [
+            {
+                ...link,
+                identity,
+                email,
+                nextState: keepingProof ? "given" : "pending",
+                manageNonce: keepingProof ? link.consentManageNonce : null,
+                request: newConsentRequest(requestedAt),
+            },
+        ];
+    });
+    if (!records.length) return [];
+    const values = Prisma.join(
+        records.map((row) => Prisma.sql`(${row.id}, ${row.nextState}, ${row.request.consentNonce}, ${row.email}, ${row.manageNonce})`),
+    );
+    const expiresAt = consentRequestExpiresAt(requestedAt);
+    await tx.$executeRaw`UPDATE "link" AS l
+        SET "consentState" = r."state",
+            "consentNonce" = r."nonce",
+            "consentRecipient" = r."email",
+            "consentSentAt" = ${requestedAt},
+            "consentExpiresAt" = ${expiresAt},
+            "consentManageNonce" = r."manageNonce",
+            "consentBatchId" = NULL,
+            "updatedAt" = ${requestedAt}
+        FROM (VALUES ${values}) AS r("id", "state", "nonce", "email", "manageNonce")
+        WHERE l."id" = r."id"`;
+    await auditMany(
+        records.map((row) => ({
+            action: "consent.request",
+            userId: context.actor.userId,
+            entity: "person",
+            entityId: row.personId,
+            churchId: context.church.id,
+            metadata: {
+                channel: "email",
+                version: notice.number,
+                recipient: row.guardianName ? "guardian" : "person",
+                resend: row.consentState === "pending",
+                bulk: false,
+            },
+        })),
+        tx,
+    );
+    await enqueueMany(
+        "email.send",
+        records.map((row) =>
+            consentEmailJob({
+                template: "consent-request",
+                church: emailChurchOf(church),
+                identity: row.identity,
+                minor: row.guardianName !== null,
+                loginChurchId: row.identity.userId ? church.id : undefined,
+                recipient: row.email,
+                token: signedConsentToken({ id: row.id, nonce: row.request.consentNonce, kind: "request", channel: "email" }),
+            }),
+        ),
+        transactionJobOptions(tx),
+    );
+    return records.map((row) => row.personId);
 }
 
-/** Emits `person.updated` for consent requests created inside a Schedule publication transaction. */
-export async function announceConsentRequests(links: readonly { churchId: string; personId: string }[]): Promise<void> {
-    for (const link of links) await announceConsentChange(link, "person.updated");
+/** Emits `person.updated` in batch for consent requests created inside a Schedule publication transaction. */
+export async function announceConsentRequests(churchId: string, personIds: readonly string[]): Promise<void> {
+    if (!personIds.length) return;
+    await emitEvents(
+        (await personsForWebhook(churchId, personIds)).map((data) => ({
+            churchId,
+            type: "person.updated",
+            data,
+            personId: data.id,
+        })),
+    );
 }
 
 /** Public, the signed token is the proof; API keys cannot read or answer on someone's behalf. */

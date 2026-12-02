@@ -628,16 +628,14 @@ async function readSchedulePeople(
             ministryLeaders: linkSelect.ministryLeaders,
         },
     });
-    const visibleIds = links
-        .filter((link) => {
-            const awaiting = context.church.requireConsent && ["notRequested", "pending"].includes(link.consentState);
-            return !awaiting || manages || context.link?.personId === link.personId;
-        })
-        .map(({ personId }) => personId);
-    const identities = visibleIds.length ? await effectiveIdentities(visibleIds, tx) : new Map<string, EffectiveIdentity>();
-    for (const link of links) {
+    const entries = links.map((link) => {
         const awaitingConsent = context.church.requireConsent && ["notRequested", "pending"].includes(link.consentState);
         const canSeeName = !awaitingConsent || manages || context.link?.personId === link.personId;
+        return { link, awaitingConsent, canSeeName };
+    });
+    const visibleIds = entries.filter(({ canSeeName }) => canSeeName).map(({ link }) => link.personId);
+    const identities = visibleIds.length ? await effectiveIdentities(visibleIds, tx) : new Map<string, EffectiveIdentity>();
+    for (const { link, awaitingConsent, canSeeName } of entries) {
         if (!canSeeName) {
             result.set(link.personId, { person: null, awaitingConsent: true });
             continue;

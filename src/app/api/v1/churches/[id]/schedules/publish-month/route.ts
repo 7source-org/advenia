@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getTranslations } from "next-intl/server";
 import { resolveChurchContext } from "@/features/churches/service";
 import { publishMonthSchema } from "@/features/schedules/schemas";
 import { publishMonthSchedules } from "@/features/schedules/service";
@@ -11,7 +12,8 @@ export const POST = apiHandler<{ id: string }>(
     async (request, { actor, params }) => {
         const { id } = serviceChurchParams.parse(params);
         const context = await resolveChurchContext(actor, { id });
-        const input = publishMonthSchema().parse(await optionalJson(request));
+        const t = await getTranslations({ locale: "en", namespace: "Validation" });
+        const input = publishMonthSchema(t).parse(await optionalJson(request));
         return NextResponse.json(await publishMonthSchedules(context, input));
     },
 );

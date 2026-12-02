@@ -9,6 +9,7 @@ import {
     createService,
     createServiceSeries,
     deleteService,
+    getService,
     pauseServiceSeries,
     resolveServiceTime,
     resumeServiceSeries,
@@ -656,8 +657,11 @@ describe("Publishing a Schedule and opening the Church month", () => {
 
         const awaiting = await personWithoutLogin(church, { name: "Awaiting Singer", email: "awaiting@example.com" });
 
-        await addAssignment(context, key, { personId: consented.login.personId, positionId: keyboard.id });
+        const firstDraft = await addAssignment(context, key, { personId: consented.login.personId, positionId: keyboard.id });
         const draft = await addAssignment(context, key, { personId: awaiting.person.id, positionId: vocals.id });
+
+        // Stale expectedUpdatedAt is rejected with 412 before publishing.
+        await expect(publishSchedule(context, key, firstDraft.updatedAt)).rejects.toMatchObject({ status: 412 });
 
         // Concurrent publications produce one published Schedule and one audit record.
         const [first, second] = await Promise.all([publishSchedule(context, key), publishSchedule(context, key)]);
@@ -843,12 +847,35 @@ describe("Publishing a Schedule and opening the Church month", () => {
         expect((await getSchedule(context, firstKey)).service.timeZone).toBe(originalZone);
         expect((await getSchedule(context, { serviceId: secondService.id, ministryId: music.id })).service.timeZone).toBe(newZone);
 
-        // Archiving or renaming the Position preserves communicated Positions on the published Schedule.
+        // Archiving or renaming the Position preserves communicated Positions AND leaves the published Service's plan untouched (while propagating to the unpublished occurrence).
+        const publishedBeforePositionChange = await getSchedule(context, firstKey);
         await updatePosition(context, music.id, keyboard.id, { name: "Grand Piano", defaultCoverage: 4 });
         await archivePosition(context, music.id, keyboard.id);
-        expect((await getSchedule(context, firstKey)).positions).toMatchObject([
+        const publishedAfterPositionChange = await getSchedule(context, firstKey);
+        expect(publishedAfterPositionChange.updatedAt).toEqual(publishedBeforePositionChange.updatedAt);
+        expect(publishedAfterPositionChange.positions).toMatchObject([
             { positionId: keyboard.id, name: "Keyboard", target: 2, vacancies: 1 },
         ]);
+        expect(await getService(context, firstService.id)).toMatchObject({
+            planStatus: "ready",
+            ministries: expect.arrayContaining([
+                expect.objectContaining({
+                    ministryId: music.id,
+                    needsReview: false,
+                    positions: [expect.objectContaining({ positionId: keyboard.id, coverage: 2, needsReview: false })],
+                }),
+            ]),
+        });
+        expect(await getService(context, secondService.id)).toMatchObject({
+            planStatus: "needsReview",
+            ministries: expect.arrayContaining([
+                expect.objectContaining({
+                    ministryId: music.id,
+                    needsReview: true,
+                    positions: [expect.objectContaining({ positionId: keyboard.id, coverage: 4, needsReview: true })],
+                }),
+            ]),
+        });
 
         // Deleting the Service or removing the published Ministry is blocked; removing the unpublished Ministry succeeds.
         await expect(deleteService(context, firstService.id)).rejects.toMatchObject({

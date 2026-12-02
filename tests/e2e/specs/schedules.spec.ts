@@ -349,8 +349,11 @@ test("a manager publishes a Schedule and Church members browse published Schedul
     request,
     browser,
     baseURL,
+    playwright,
 }) => {
     const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const other = await churchRunByNewLogin(request, browser, baseURL!);
+    const unsigned = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
     const member = await newUserContext(browser, baseURL!, {}, "Marco Member");
     const awaiting = await newUserContext(browser, baseURL!, {}, "Nina Pending");
     const api = administrator.context.request;
@@ -410,15 +413,19 @@ test("a manager publishes a Schedule and Church members browse published Schedul
         await expect(adminPage.getByText("Add at least one person before publishing.")).toBeVisible();
 
         // Add consented member and awaiting-consent person to Music; create a private Draft in Welcome.
-        expect((await api.post(`${musicPath}/assignments`, { data: { personId: memberPersonId, positionId: musicPos } })).status()).toBe(
-            201,
-        );
+        const firstAssigned = await api.post(`${musicPath}/assignments`, { data: { personId: memberPersonId, positionId: musicPos } });
+        expect(firstAssigned.status()).toBe(201);
         expect((await api.post(`${musicPath}/assignments`, { data: { personId: awaitingPersonId, positionId: musicPos } })).status()).toBe(
             201,
         );
         expect(
             (await api.post(`${welcomePath}/assignments`, { data: { personId: memberPersonId, positionId: welcomePos } })).status(),
         ).toBe(201);
+
+        // Stale If-Match returns 412, unauthenticated returns 401 and cross-Church returns 404 on publish.
+        expect((await api.post(`${musicPath}/publish`, { headers: { "If-Match": firstAssigned.headers().etag! } })).status()).toBe(412);
+        expect((await unsigned.post(`${musicPath}/publish`)).status()).toBe(401);
+        expect((await api.post(`/api/v1/churches/${other.church.id}/schedules/${service.id}/${music.id}/publish`)).status()).toBe(404);
 
         // Publish Music Schedule from the browser.
         await adminPage.reload();
@@ -476,7 +483,14 @@ test("a manager publishes a Schedule and Church members browse published Schedul
         await expect(awaitingPage.getByRole("main").getByText("Awaiting consent", { exact: true })).toBeVisible();
     } finally {
         await request.delete(base, { data: { name: church.name } });
-        await Promise.all([administrator.context.close(), member.context.close(), awaiting.context.close()]);
+        await request.delete(`/api/v1/churches/${other.church.id}`, { data: { name: other.church.name } });
+        await Promise.all([
+            administrator.context.close(),
+            other.administrator.context.close(),
+            member.context.close(),
+            awaiting.context.close(),
+            unsigned.dispose(),
+        ]);
     }
 });
 
@@ -484,8 +498,11 @@ test("a manager previews a Ministry month, refreshes a stale selection and publi
     request,
     browser,
     baseURL,
+    playwright,
 }) => {
     const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const other = await churchRunByNewLogin(request, browser, baseURL!);
+    const unsigned = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
     const member = await newUserContext(browser, baseURL!, {}, "Blocked Member");
     const api = administrator.context.request;
     const base = `/api/v1/churches/${church.id}`;
@@ -540,13 +557,42 @@ test("a manager previews a Ministry month, refreshes a stale selection and publi
             ).status(),
         ).toBe(201);
 
-        // API preview shows 3 ready and 1 blocked; member cannot access preview.
+        // API preview and publish-month enforce 400, 401, 403 and 404.
+        expect((await unsigned.get(`${base}/schedules/publish-preview?month=2028-11&ministryId=${music.id}`)).status()).toBe(401);
+        expect((await unsigned.post(`${base}/schedules/publish-month`, { data: {} })).status()).toBe(401);
+        expect((await api.get(`${base}/schedules/publish-preview?month=invalid&ministryId=${music.id}`)).status()).toBe(400);
+        expect(
+            (
+                await api.post(`${base}/schedules/publish-month`, { data: { month: "2028-11", ministryId: music.id, selection: [] } })
+            ).status(),
+        ).toBe(400);
+        expect(
+            (await api.get(`/api/v1/churches/${other.church.id}/schedules/publish-preview?month=2028-11&ministryId=${music.id}`)).status(),
+        ).toBe(404);
         expect((await member.context.request.get(`${base}/schedules/publish-preview?month=2028-11&ministryId=${music.id}`)).status()).toBe(
             403,
         );
         const initialPreviewRes = await api.get(`${base}/schedules/publish-preview?month=2028-11&ministryId=${music.id}`);
         expect(initialPreviewRes.ok()).toBe(true);
         const initialPreview = await initialPreviewRes.json();
+        const initialSelection = initialPreview.ready.map(({ scheduleId, fingerprint }: { scheduleId: string; fingerprint: string }) => ({
+            scheduleId,
+            fingerprint,
+        }));
+        expect(
+            (
+                await member.context.request.post(`${base}/schedules/publish-month`, {
+                    data: { month: "2028-11", ministryId: music.id, selection: initialSelection },
+                })
+            ).status(),
+        ).toBe(403);
+        expect(
+            (
+                await api.post(`/api/v1/churches/${other.church.id}/schedules/publish-month`, {
+                    data: { month: "2028-11", ministryId: music.id, selection: initialSelection },
+                })
+            ).status(),
+        ).toBe(404);
         expect(initialPreview.ready).toHaveLength(3);
         expect(initialPreview.blocked).toMatchObject([{ serviceId: pendingTime.id, blockers: ["serviceTimePending"] }]);
 
@@ -607,6 +653,7 @@ test("a manager previews a Ministry month, refreshes a stale selection and publi
         expect((await retryApi.json()).published).toHaveLength(3);
     } finally {
         await request.delete(base, { data: { name: church.name } });
-        await Promise.all([administrator.context.close(), member.context.close()]);
+        await request.delete(`/api/v1/churches/${other.church.id}`, { data: { name: other.church.name } });
+        await Promise.all([administrator.context.close(), other.administrator.context.close(), member.context.close(), unsigned.dispose()]);
     }
 });

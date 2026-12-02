@@ -123,7 +123,7 @@ export async function publishMonthSchedulesAction(churchId: string, input: Publi
     return runAction(async () => {
         const { id } = serviceChurchParams.parse({ id: churchId });
         const context = await resolveChurchContext(await requireActor(), { id });
-        const parsed = publishMonthSchema().parse(input);
+        const parsed = publishMonthSchema(await getTranslations("Validation")).parse(input);
         const result = await publishMonthSchedules(context, parsed);
         revalidatePath(`/${context.church.slug}/schedules`);
         return result;

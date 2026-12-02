@@ -46,6 +46,7 @@
         "servicePlanMinistryDuplicate": "Cada ministerio solo puede aparecer una vez en el plan",
         "servicePlanPositionsRequired": "Elige al menos una función para cada ministerio",
         "servicePlanPositionRequired": "Elige una función",
+        "scheduleSelectionDuplicate": "Cada turno puede aparecer solo una vez en la selección",
         "servicePlanPositionDuplicate": "Cada función solo puede aparecer una vez por ministerio"
     },
     "Errors": {

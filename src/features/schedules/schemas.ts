@@ -107,7 +107,7 @@ export const monthPublishSelectionItemSchema = z.object({
     fingerprint: z.string().regex(/^[0-9a-f]{64}$/),
 });
 
-export const publishMonthSchema = () =>
+export const publishMonthSchema = (t: ReturnType<typeof useTranslations<"Validation">>) =>
     z.object({
         month: monthValue,
         ministryId: z.uuid(),
@@ -116,7 +116,7 @@ export const publishMonthSchema = () =>
             .min(1)
             .max(100)
             .refine((items) => new Set(items.map(({ scheduleId }) => scheduleId)).size === items.length, {
-                message: "Duplicate Schedule in selection",
+                message: t("scheduleSelectionDuplicate"),
             }),
     });
 export type PublishMonthInput = z.infer<ReturnType<typeof publishMonthSchema>>;

@@ -168,7 +168,7 @@ registry.registerPath({
 });
 
 const MonthlyPublishPreview = monthPublishPreviewSchema.meta({ id: "MonthlyPublishPreview" });
-const PublishMonthInput = publishMonthSchema().meta({ id: "PublishMonthInput" });
+const PublishMonthInput = publishMonthSchema(noTranslation).meta({ id: "PublishMonthInput" });
 const MonthlyPublishResult = monthPublishResultSchema.meta({ id: "MonthlyPublishResult" });
 
 registry.registerPath({

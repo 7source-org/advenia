@@ -46,6 +46,7 @@
         "servicePlanMinistryDuplicate": "Cada ministério pode aparecer apenas uma vez no plano",
         "servicePlanPositionsRequired": "Escolha pelo menos uma função para cada ministério",
         "servicePlanPositionRequired": "Escolha uma função",
+        "scheduleSelectionDuplicate": "Cada escala pode aparecer apenas uma vez na seleção",
         "servicePlanPositionDuplicate": "Cada função pode aparecer apenas uma vez por ministério"
     },
     "Errors": {

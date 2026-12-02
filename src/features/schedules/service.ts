@@ -9,7 +9,7 @@ import { prepareServiceMonth, reconcileServiceIfOutdated, serviceSelect, service
 import { nextUpdatedAt } from "@/lib/api/concurrency";
 import { ApiError } from "@/lib/api/errors";
 import { toPrismaPage } from "@/lib/api/pagination";
-import { audit } from "@/lib/audit";
+import { audit, auditMany } from "@/lib/audit";
 import { authorize } from "@/lib/auth/authorize";
 import { can, ministryRolesOf } from "@/lib/auth/permissions";
 import { db, notDeleted } from "@/lib/db";
@@ -388,12 +388,11 @@ type DraftMutation = {
     current: Schedule;
 };
 
-async function changeDraft<T>(
+async function withLockedSchedule<T>(
     context: ChurchContext,
     key: ScheduleKey,
     expectedUpdatedAt: Date | undefined,
-    change: (state: DraftMutation) => Promise<T>,
-    allowCancelled = false,
+    run: (state: DraftMutation) => Promise<T>,
 ) {
     authorize(context, "church:services");
     await reconcileServiceIfOutdated(context, key.serviceId);
@@ -406,10 +405,22 @@ async function changeDraft<T>(
         const draft = await tx.schedule.findFirst({ where: { ...key, ...notDeleted }, select: scheduleSelect });
         const current = await toSchedule(tx, currentContext, service, plan, draft, true);
         if (expectedUpdatedAt && current.updatedAt.getTime() !== expectedUpdatedAt.getTime()) throw ApiError.preconditionFailed();
-        if (draft?.status === "published") throw publishedScheduleImmutable();
-        if (service.hasStarted || (!allowCancelled && service.status === "cancelled"))
+        return run({ tx, context: currentContext, key, service, plan, draft, current });
+    });
+}
+
+async function changeDraft<T>(
+    context: ChurchContext,
+    key: ScheduleKey,
+    expectedUpdatedAt: Date | undefined,
+    change: (state: DraftMutation) => Promise<T>,
+    allowCancelled = false,
+) {
+    return withLockedSchedule(context, key, expectedUpdatedAt, async (state) => {
+        if (state.draft?.status === "published") throw publishedScheduleImmutable();
+        if (state.service.hasStarted || (!allowCancelled && state.service.status === "cancelled"))
             throw ApiError.conflict("This Service is no longer open for scheduling", "SCHEDULE_SERVICE_UNAVAILABLE");
-        return change({ tx, context: currentContext, key, service, plan, draft, current });
+        return change(state);
     });
 }
 
@@ -565,87 +576,98 @@ export async function discardDraft(context: ChurchContext, key: ScheduleKey, exp
     );
 }
 
-/** Publishes one eligible Draft Schedule inside an existing locked transaction; returns post-commit consent requests. */
-export async function publishDraftInTransaction(
+type PublishTarget = {
+    row: ScheduleRow;
+    current: Schedule;
+    fingerprint: string;
+};
+
+/** Publishes one or more eligible Draft Schedules in batch inside an existing locked transaction. */
+async function publishDraftBatch(
     tx: Tx,
     context: ChurchContext,
-    key: ScheduleKey,
-    service: Service,
-    plan: ServicePlanMinistry,
-    draft: ScheduleRow,
-    current: Schedule,
+    targets: readonly PublishTarget[],
     publishedAt: Date,
-) {
-    const publishedPositions = current.positions.map(({ positionId, name, target }) => ({ positionId, name, target }));
-    const fingerprint = scheduleFingerprint(current);
+): Promise<{ consentPersonIds: string[] }> {
+    const scheduleIds = targets.map(({ row }) => row.id);
     await tx.assignment.updateMany({
-        where: { scheduleId: draft.id, ...notDeleted },
+        where: { scheduleId: { in: scheduleIds }, ...notDeleted },
         data: { status: "pending" },
     });
-    const saved = await tx.schedule.update({
-        where: { id: draft.id, ...notDeleted },
-        data: {
-            status: "published",
-            publishedAt,
-            publishedById: context.actor.userId,
-            publishedPositions,
-            publishedFromFingerprint: fingerprint,
-            updatedAt: nextUpdatedAt(current.updatedAt),
-        },
-        select: scheduleSelect,
-    });
-    const assignments = current.positions.flatMap(({ assignments }) => assignments);
-    const assignmentIds = assignments.map(({ id }) => id);
-    const personIds = [...new Set(assignments.flatMap(({ person }) => (person ? [person.personId] : [])))];
-    const awaitingConsentPersonIds = [
-        ...new Set(assignments.flatMap(({ person, awaitingConsent }) => (person && awaitingConsent ? [person.personId] : []))),
+
+    const values = Prisma.join(
+        targets.map(({ row, current, fingerprint }) => {
+            const positions = JSON.stringify(current.positions.map(({ positionId, name, target }) => ({ positionId, name, target })));
+            const updatedAt = nextUpdatedAt(current.updatedAt);
+            return Prisma.sql`(${row.id}, ${positions}::jsonb, ${fingerprint}, ${updatedAt}::timestamp(3))`;
+        }),
+    );
+    await tx.$executeRaw`UPDATE "schedule" AS s
+        SET "status" = 'published'::"ScheduleStatus",
+            "publishedAt" = ${publishedAt}::timestamp(3),
+            "publishedById" = ${context.actor.userId},
+            "publishedPositions" = v."positions",
+            "publishedFromFingerprint" = v."fingerprint",
+            "updatedAt" = v."updatedAt"
+        FROM (VALUES ${values}) AS v("id", "positions", "fingerprint", "updatedAt")
+        WHERE s."id" = v."id" AND s."deletedAt" IS NULL`;
+
+    const allPersonIds = [
+        ...new Set(
+            targets.flatMap(({ current }) =>
+                current.positions.flatMap(({ assignments }) => assignments.flatMap(({ person }) => (person ? [person.personId] : []))),
+            ),
+        ),
     ];
-    const consentRequests = await requestConsentForScheduledPeople(tx, context, personIds);
-    await audit(
-        {
-            action: "schedule.publish",
-            entity: "schedule",
-            entityId: saved.id,
-            userId: context.actor.userId,
-            churchId: context.church.id,
-            metadata: {
-                serviceId: key.serviceId,
-                ministryId: key.ministryId,
-                publishedAt: publishedAt.toISOString(),
-                assignmentIds,
-                personIds,
-                awaitingConsentPersonIds,
-            },
-        },
+    const consentPersonIds = await requestConsentForScheduledPeople(tx, context, allPersonIds);
+
+    await auditMany(
+        targets.map(({ row, current }) => {
+            const assignments = current.positions.flatMap(({ assignments }) => assignments);
+            return {
+                action: "schedule.publish",
+                entity: "schedule",
+                entityId: row.id,
+                userId: context.actor.userId,
+                churchId: context.church.id,
+                metadata: {
+                    serviceId: current.service.id,
+                    ministryId: current.ministry.ministryId,
+                    publishedAt: publishedAt.toISOString(),
+                    assignmentIds: assignments.map(({ id }) => id),
+                    personIds: [...new Set(assignments.flatMap(({ person }) => (person ? [person.personId] : [])))],
+                    awaitingConsentPersonIds: [
+                        ...new Set(
+                            assignments.flatMap(({ person, awaitingConsent }) => (person && awaitingConsent ? [person.personId] : [])),
+                        ),
+                    ],
+                },
+            };
+        }),
         tx,
     );
-    return {
-        schedule: await toSchedule(tx, context, service, plan, saved, true),
-        consentRequests,
-    };
+
+    return { consentPersonIds };
 }
 
 export async function publishSchedule(context: ChurchContext, key: ScheduleKey, expectedUpdatedAt?: Date): Promise<Schedule> {
-    authorize(context, "church:services");
-    await reconcileServiceIfOutdated(context, key.serviceId);
-    const result = await db.$transaction(async (tx) => {
-        await lockServicePlanning(tx, context.church.id);
-        await lockChurch(tx, context.church.id);
-        const currentContext = await resolveChurchContext(context.actor, { id: context.church.id }, tx);
-        await requireScheduleManager(tx, currentContext, key.ministryId);
-        const { service, plan } = await loadServicePlan(tx, currentContext, key);
-        const draft = await tx.schedule.findFirst({ where: { ...key, ...notDeleted }, select: scheduleSelect });
-        const current = await toSchedule(tx, currentContext, service, plan, draft, true);
-        if (expectedUpdatedAt && current.updatedAt.getTime() !== expectedUpdatedAt.getTime()) throw ApiError.preconditionFailed();
-        if (draft?.status === "published") return { schedule: current, consentRequests: [] };
+    const result = await withLockedSchedule(context, key, expectedUpdatedAt, async ({ tx, context, service, plan, draft, current }) => {
+        if (draft?.status === "published") return { schedule: current, consentPersonIds: [] as string[] };
         if (!draft || current.publishBlockers.length > 0) {
             throw ApiError.conflict("This Schedule cannot be published yet", "SCHEDULE_NOT_PUBLISHABLE", {
                 blockers: current.publishBlockers,
             });
         }
-        return publishDraftInTransaction(tx, currentContext, key, service, plan, draft, current, new Date());
+        const { consentPersonIds } = await publishDraftBatch(
+            tx,
+            context,
+            [{ row: draft, current, fingerprint: scheduleFingerprint(current) }],
+            new Date(),
+        );
+        const saved = await tx.schedule.findFirstOrThrow({ where: { id: draft.id, ...notDeleted }, select: scheduleSelect });
+        return { schedule: await toSchedule(tx, context, service, plan, saved, true), consentPersonIds };
     });
-    await announceConsentRequests(result.consentRequests);
+    await announceConsentRequests(context.church.id, result.consentPersonIds);
     return result.schedule;
 }
 
@@ -788,7 +810,7 @@ export async function publishMonthSchedules(context: ChurchContext, input: Publi
                             service: current.service,
                         })),
                 },
-                consentRequests: [],
+                consentPersonIds: [] as string[],
             };
         }
 
@@ -811,36 +833,25 @@ export async function publishMonthSchedules(context: ChurchContext, input: Publi
             );
         }
 
-        // Publish in chronological order inside this single transaction.
+        // Publish in chronological order in a single batched write inside this transaction.
         const selectedIds = new Set(selectedEntries.map(({ row }) => row.id));
         const ordered = entries.filter(({ row }) => selectedIds.has(row.id));
         const publishedAt = new Date();
-        const published: MonthPublishResult["published"] = [];
-        const consentRequestsByPerson = new Map<string, { churchId: string; personId: string }>();
-        for (const { service, plan, row, current } of ordered) {
-            const { schedule, consentRequests } = await publishDraftInTransaction(
-                tx,
-                currentContext,
-                { serviceId: service.id, ministryId: input.ministryId },
-                service,
-                plan,
-                row,
-                current,
-                publishedAt,
-            );
-            published.push({
-                scheduleId: schedule.id!,
-                serviceId: schedule.service.id,
-                publishedAt: schedule.publishedAt!,
-                service: schedule.service,
-            });
-            for (const req of consentRequests) consentRequestsByPerson.set(req.personId, req);
-        }
+        const { consentPersonIds } = await publishDraftBatch(tx, currentContext, ordered, publishedAt);
         return {
-            result: { month, ministry, published },
-            consentRequests: [...consentRequestsByPerson.values()],
+            result: {
+                month,
+                ministry,
+                published: ordered.map(({ row, current }) => ({
+                    scheduleId: row.id,
+                    serviceId: current.service.id,
+                    publishedAt,
+                    service: current.service,
+                })),
+            },
+            consentPersonIds,
         };
     });
-    await announceConsentRequests(outcome.consentRequests);
+    await announceConsentRequests(context.church.id, outcome.consentPersonIds);
     return outcome.result;
 }

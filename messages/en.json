@@ -46,6 +46,7 @@
         "servicePlanMinistryDuplicate": "Each Ministry can only appear once in a plan",
         "servicePlanPositionsRequired": "Choose at least one Position for each Ministry",
         "servicePlanPositionRequired": "Choose a Position",
+        "scheduleSelectionDuplicate": "Each Schedule can appear only once in the selection",
         "servicePlanPositionDuplicate": "Each Position can only appear once per Ministry"
     },
     "Errors": {

@@ -574,14 +574,14 @@ async function futureServicePositionIds(tx: Prisma.TransactionClient, where: Pri
     return candidates.filter((row) => serviceStart(row.service).getTime() > nowMs).map((row) => row.id);
 }
 
+const unpublishedForMinistry = (ministryId: string): Prisma.ServicePositionWhereInput => ({
+    service: { schedules: { none: { ...notDeleted, ministryId, status: "published" } } },
+});
+
 /**
  * Marks or clears review status on active Service series selections and future dated Service selections
- * for a Position (or a Ministry's implicit Position when `positionId` is null). Started Services are preserved
- * as read-only history.
- *
- * Scheduling slice integration: publishing a Ministry's Schedule requires every selection for that Ministry
- * to have `needsReview: false`, published Schedules retain their historical Position, and Draft Assignment
- * decisions stay with Ministry leaders.
+ * for a Position (or a Ministry's implicit Position when `positionId` is null). Started Services and Services
+ * where that Ministry already has a published Schedule are preserved.
  */
 export async function markFuturePlansForReview(
     tx: Prisma.TransactionClient,
@@ -607,7 +607,12 @@ export async function markFuturePlansForReview(
         "serviceSeries",
         series.map(({ seriesId }) => seriesId),
     );
-    const ids = await futureServicePositionIds(tx, { ministryId, positionKey: key, needsReview: !needsReview });
+    const ids = await futureServicePositionIds(tx, {
+        ministryId,
+        positionKey: key,
+        needsReview: !needsReview,
+        ...unpublishedForMinistry(ministryId),
+    });
     if (ids.length) {
         const services = await tx.servicePosition.updateManyAndReturn({
             where: { id: { in: ids }, ...notDeleted },
@@ -624,11 +629,8 @@ export async function markFuturePlansForReview(
 
 /**
  * Propagates a Position's updated default coverage target to future dated Services still inheriting it
- * (`coverageSource: "position"`). Explicit series, Service and later Schedule overrides, as well as started
- * Services, retain their existing targets.
- *
- * Scheduling slice integration: apply this per Ministry only where the Ministry's Schedule on that Service
- * is absent or Draft, preserving existing Assignments and Schedule-level overrides.
+ * (`coverageSource: "position"`) where that Ministry's Schedule is absent or Draft. Explicit overrides,
+ * started Services and Services with a published Schedule for that Ministry retain their existing targets.
  */
 export async function updateFutureInheritedCoverage(
     tx: Prisma.TransactionClient,
@@ -645,7 +647,7 @@ export async function updateFutureInheritedCoverage(
         "serviceSeries",
         series.map(({ seriesId }) => seriesId),
     );
-    const ids = await futureServicePositionIds(tx, { ministryId, positionId });
+    const ids = await futureServicePositionIds(tx, { ministryId, positionId, ...unpublishedForMinistry(ministryId) });
     if (ids.length) {
         const services = await tx.servicePosition.findMany({
             where: { id: { in: ids }, ...notDeleted },
