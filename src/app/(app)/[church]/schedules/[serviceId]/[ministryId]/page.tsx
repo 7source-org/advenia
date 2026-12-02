@@ -83,6 +83,11 @@ export default async function SchedulePage({ params, searchParams }: Props) {
                     })}
                 </p>
             )}
+            {schedule.status === "published" && service.status === "cancelled" && (
+                <p role="alert" className="rounded-lg bg-secondary p-3 text-secondary-foreground">
+                    {t("cancelledScheduleNotice")}
+                </p>
+            )}
             {schedule.planNeedsReview && (
                 <p role="alert" className="rounded-lg bg-secondary p-3 text-secondary-foreground">
                     {t("planNeedsReview")}

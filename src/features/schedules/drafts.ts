@@ -1,5 +1,6 @@
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import type { ChurchContext } from "@/features/churches/service";
+import { nextUpdatedAt } from "@/lib/api/concurrency";
 import { ApiError } from "@/lib/api/errors";
 import { auditMany } from "@/lib/audit";
 import { notDeleted } from "@/lib/db";
@@ -80,4 +81,115 @@ export async function requireDraftConfirmation(
         );
     }
     await discardSchedules(tx, context, unlinked);
+}
+
+/**
+ * Records notification-ready audit metadata for each published Schedule on a newly cancelled Service.
+ * Draft Schedules stay untouched and generate no Assignment notifications.
+ */
+export async function recordCancelledPublishedSchedules(
+    tx: Prisma.TransactionClient,
+    context: ChurchContext,
+    serviceId: string,
+    cancelledAt: Date,
+) {
+    const schedules = await tx.schedule.findMany({
+        where: { serviceId, status: "published", ...notDeleted },
+        select: {
+            id: true,
+            ministryId: true,
+            assignments: {
+                where: { ...notDeleted, status: { not: "declined" } },
+                select: { id: true, link: { select: { personId: true, consentState: true } } },
+                orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+            },
+        },
+        orderBy: { id: "asc" },
+    });
+    if (!schedules.length) return;
+    const church = await tx.church.findFirstOrThrow({
+        where: { id: context.church.id, ...notDeleted },
+        select: { requireConsent: true },
+    });
+    await auditMany(
+        schedules.map(({ id, ministryId, assignments }) => ({
+            action: "schedule.service_cancelled",
+            entity: "schedule",
+            entityId: id,
+            userId: context.actor.userId,
+            churchId: context.church.id,
+            metadata: {
+                serviceId,
+                ministryId,
+                cancelledAt: cancelledAt.toISOString(),
+                assignmentIds: assignments.map((assignment) => assignment.id),
+                personIds: [...new Set(assignments.flatMap(({ link }) => (link ? [link.personId] : [])))],
+                awaitingConsentPersonIds: [
+                    ...new Set(
+                        assignments.flatMap(({ link }) =>
+                            link && church.requireConsent && (link.consentState === "notRequested" || link.consentState === "pending")
+                                ? [link.personId]
+                                : [],
+                        ),
+                    ),
+                ],
+            },
+        })),
+        tx,
+    );
+}
+
+/**
+ * Recovers published Schedules of a reopened Service as Drafts, clearing published snapshot/deadline fields while
+ * keeping `publishedAt` non-null so republication can be distinguished and retaining explicit overrides and roster.
+ */
+export async function reopenPublishedSchedulesAsDrafts(
+    tx: Prisma.TransactionClient,
+    context: ChurchContext,
+    serviceId: string,
+    reopenedAt: Date,
+) {
+    const schedules = await tx.schedule.findMany({
+        where: { serviceId, status: "published", ...notDeleted },
+        select: {
+            id: true,
+            ministryId: true,
+            updatedAt: true,
+            assignments: {
+                where: { ...notDeleted, status: { not: "declined" } },
+                select: { id: true, link: { select: { personId: true } } },
+                orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+            },
+        },
+        orderBy: { id: "asc" },
+    });
+    if (!schedules.length) return;
+    const maxUpdatedAt = schedules.reduce((max, { updatedAt }) => (updatedAt > max ? updatedAt : max), reopenedAt);
+    const updatedAt = nextUpdatedAt(maxUpdatedAt);
+    await tx.schedule.updateMany({
+        where: { id: { in: schedules.map(({ id }) => id) }, status: "published", ...notDeleted },
+        data: {
+            status: "draft",
+            publishedPositions: Prisma.DbNull,
+            publishedFromFingerprint: null,
+            confirmationDeadlineDate: null,
+            updatedAt,
+        },
+    });
+    await auditMany(
+        schedules.map(({ id, ministryId, assignments }) => ({
+            action: "schedule.reopen_draft",
+            entity: "schedule",
+            entityId: id,
+            userId: context.actor.userId,
+            churchId: context.church.id,
+            metadata: {
+                serviceId,
+                ministryId,
+                assignmentIds: assignments.map((assignment) => assignment.id),
+                personIds: [...new Set(assignments.flatMap(({ link }) => (link ? [link.personId] : [])))],
+            },
+        })),
+        tx,
+    );
 }

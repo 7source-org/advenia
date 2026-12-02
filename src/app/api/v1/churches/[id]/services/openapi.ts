@@ -139,6 +139,10 @@ for (const action of ["cancel", "reopen"] as const) {
         path: `${servicePath}/${action}`,
         tags: ["Services"],
         summary: action === "cancel" ? "Cancel a future Service" : "Reopen a cancelled future Service",
+        description:
+            action === "cancel"
+                ? "Marks the future Service as cancelled, keeps its published Schedules visible as cancelled and suspends Assignment responses."
+                : "Reopens the cancelled future Service and recovers any published Schedules as Drafts so managers can review and republish them.",
         security: authenticated,
         request: { params: serviceParams, headers: versionHeader },
         responses: {

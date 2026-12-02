@@ -1302,6 +1302,7 @@ describe("Responding to upcoming Assignments", () => {
 
         // Unresolved (pending) Service hours after a time zone rules update also suspend responses.
         await changeServiceStatus(context, service.id, "reopen");
+        await publishSchedule(context, key);
         await reconcileChurchServiceTimeZoneRules(church.id, {
             version: "9999z",
             resolve: (date, time) => ({ date, time, instant: null, offsets: ["-03:00", "-02:00"] }),
@@ -1526,13 +1527,18 @@ describe("Confirmation deadlines", () => {
         });
         expect(satHome).not.toHaveProperty("overdue");
 
-        // Cancelling or suspending hours clears overdue even for managers while preserving pending status.
+        // Cancelling clears overdue even for managers while preserving pending status; reopening recovers it as a Draft until republished.
         await changeServiceStatus(context, saturdayEvening.id, "cancel");
         expect((await getSchedule(context, satKey)).positions[0]!.assignments[0]).toMatchObject({
             status: "pending",
             overdue: false,
         });
         await changeServiceStatus(context, saturdayEvening.id, "reopen");
+        expect(await getSchedule(context, satKey)).toMatchObject({
+            status: "draft",
+            positions: [{ assignments: [{ status: "pending", overdue: false }] }],
+        });
+        await publishSchedule(context, satKey);
         expect((await getSchedule(context, satKey)).positions[0]!.assignments[0]).toMatchObject({
             status: "pending",
             overdue: true,
@@ -1936,5 +1942,335 @@ describe("Editing and removing published Schedules", () => {
         await removeSchedule(context, cancelledKey);
         expect(await getSchedule(context, cancelledKey)).toMatchObject({ id: null, status: "absent" });
         expect(service.id).toBe(key.serviceId);
+    });
+});
+
+describe("Cancelling, reopening and republishing Schedules", () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it("keeps published Schedules visible as cancelled with responses suspended, records cancellation metadata, recovers as Drafts and republishes with reset responses", async () => {
+        const { church, context, service, key, keyboard, vocals } = await rosterFixtures();
+        await updateChurch(context.actor, church.id, {
+            requireConsent: true,
+            confirmationDeadlineDays: 2,
+            dataProtectionContact: { name: "Privacy desk", email: "privacy@example.com" },
+        });
+        const notice = await publishNotice(context, {});
+
+        const alice = await regularLogin({ name: "Alice Confirmed", email: "alice-cr@example.com" });
+        const bob = await regularLogin({ name: "Bob Pending", email: "bob-cr@example.com" });
+        const carol = await regularLogin({ name: "Carol Declined", email: "carol-cr@example.com" });
+        const member = await regularLogin({ name: "Ordinary Viewer", email: "viewer-cr@example.com" });
+        await linkLogin(alice.login, church);
+        await linkLogin(bob.login, church);
+        await linkLogin(carol.login, church);
+        await linkLogin(member.login, church);
+        await giveOwnConsent(alice.actor, church.id, { version: notice.number, language: "pt-BR" });
+        await giveOwnConsent(carol.actor, church.id, { version: notice.number, language: "pt-BR" });
+
+        const aliceContext = await resolveChurchContext(alice.actor, { id: church.id });
+        const carolContext = await resolveChurchContext(carol.actor, { id: church.id });
+        const memberContext = await resolveChurchContext(member.actor, { id: church.id });
+        const instanceAdmin = await instanceAdministrator();
+        const instanceContext = await resolveChurchContext(instanceAdmin.actor, { id: church.id });
+
+        // Override target on Keyboard from 2 to 3, staff Alice (Keyboard), Bob (Keyboard, awaiting consent), Carol (Vocals), and publish.
+        await saveCoverage(context, key, { positionId: keyboard.id, targetOverride: 3 });
+        await addAssignment(context, key, { personId: alice.login.personId, positionId: keyboard.id });
+        await addAssignment(context, key, { personId: bob.login.personId, positionId: keyboard.id });
+        await addAssignment(context, key, { personId: carol.login.personId, positionId: vocals.id });
+        const published = await publishSchedule(context, key);
+        expect(published.confirmationDeadline).toBe("2028-12-29");
+
+        const aliceId = published.positions
+            .find(({ positionId }) => positionId === keyboard.id)!
+            .assignments.find(({ person }) => person?.personId === alice.login.personId)!.id;
+        const bobId = published.positions
+            .find(({ positionId }) => positionId === keyboard.id)!
+            .assignments.find(({ person }) => person?.personId === bob.login.personId)!.id;
+        const carolId = published.positions.find(({ positionId }) => positionId === vocals.id)!.assignments[0]!.id;
+
+        await respondToAssignment(aliceContext, key, aliceId, { response: "confirm" });
+        await respondToAssignment(carolContext, key, carolId, { response: "decline" });
+
+        // Cancel the future Service (and repeat cancel idempotently).
+        await changeServiceStatus(context, service.id, "cancel");
+        await changeServiceStatus(context, service.id, "cancel");
+
+        // Published Schedule remains visibly cancelled to everyone with responses suspended.
+        const cancelledMemberView = await getSchedule(memberContext, key);
+        expect(cancelledMemberView).toMatchObject({
+            id: published.id,
+            status: "published",
+            service: { status: "cancelled" },
+        });
+        const cancelledAliceView = await getSchedule(aliceContext, key);
+        expect(
+            cancelledAliceView.positions.find(({ positionId }) => positionId === keyboard.id)!.assignments.find(({ id }) => id === aliceId),
+        ).toMatchObject({ status: "confirmed", canConfirm: false, canDecline: false });
+        expect((await listSchedules(memberContext, month("2028-12"))).data[0]).toMatchObject({
+            service: { id: service.id, status: "cancelled" },
+            ministries: [{ ministryId: key.ministryId, status: "published" }],
+        });
+        expect((await listMyAssignments(aliceContext, myAssignmentsQuery.parse({}))).data[0]).toMatchObject({
+            id: aliceId,
+            status: "confirmed",
+            canConfirm: false,
+            canDecline: false,
+            needsResponse: false,
+            service: { status: "cancelled" },
+        });
+        await expect(respondToAssignment(aliceContext, key, aliceId, { response: "decline" })).rejects.toMatchObject({
+            status: 409,
+            code: "SCHEDULE_SERVICE_CANCELLED",
+        });
+
+        // Cancellation recorded once with active affected people (Alice + awaiting-consent Bob), excluding Declined Carol.
+        const cancelAudits = await db.auditLog.findMany({
+            where: { churchId: church.id, action: "schedule.service_cancelled", entityId: published.id },
+        });
+        expect(cancelAudits).toHaveLength(1);
+        expect(cancelAudits[0]!.metadata).toEqual({
+            serviceId: key.serviceId,
+            ministryId: key.ministryId,
+            cancelledAt: expect.any(String),
+            assignmentIds: expect.arrayContaining([aliceId, bobId]),
+            personIds: expect.arrayContaining([alice.login.personId, bob.login.personId]),
+            awaitingConsentPersonIds: [bob.login.personId],
+        });
+        expect((cancelAudits[0]!.metadata as { personIds: string[] }).personIds).not.toContain(carol.login.personId);
+
+        // Change confirmation deadline setting to 4 days before reopening -> republication will use 4 days (2028-12-27)!
+        await updateChurch(context.actor, church.id, { confirmationDeadlineDays: 4 });
+
+        // Reopen the Service (and repeat reopen idempotently): published Schedule recovers as a private Draft!
+        await changeServiceStatus(context, service.id, "reopen");
+        await changeServiceStatus(context, service.id, "reopen");
+
+        const reopenAudits = await db.auditLog.findMany({
+            where: { churchId: church.id, action: "schedule.reopen_draft", entityId: published.id },
+        });
+        expect(reopenAudits).toHaveLength(1);
+
+        // Ordinary Draft permissions apply: members get 403 and hidden from month/Home; Instance admin sees absent; manager sees Draft with preserved override!
+        await expect(getSchedule(memberContext, key)).rejects.toMatchObject({ status: 403 });
+        expect((await listSchedules(memberContext, month("2028-12"))).data).toEqual([]);
+        expect((await listMyAssignments(aliceContext, myAssignmentsQuery.parse({}))).data).toEqual([]);
+        expect(await getSchedule(instanceContext, key)).toMatchObject({ id: null, status: "absent", canEdit: false });
+
+        const recoveredDraft = await getSchedule(context, key);
+        expect(recoveredDraft).toMatchObject({
+            id: published.id,
+            status: "draft",
+            publishedAt: null,
+            confirmationDeadline: null,
+            canEdit: true,
+            canDiscard: true,
+            canRemove: false,
+            canPublish: true,
+            positions: [
+                { positionId: keyboard.id, target: 3, targetOverride: 3, vacancies: 1, excess: 0 },
+                { positionId: vocals.id, target: 1, vacancies: 1, excess: 0 },
+            ],
+        });
+
+        // Monthly preview counts only active retained Assignments (2: Alice + Bob, excluding Declined Carol) and uses new 4-day deadline.
+        const preview = await previewMonthlyPublication(context, { month: "2028-12", ministryId: key.ministryId });
+        expect(preview.ready).toEqual([
+            expect.objectContaining({
+                scheduleId: published.id,
+                assignmentCount: 2,
+                vacancies: 2,
+                confirmationDeadline: "2028-12-27",
+            }),
+        ]);
+
+        // Republish: retained Pending (Bob) and previously Confirmed (Alice) become Pending with cleared respondedAt; Carol stays Declined & out of active roster!
+        const republished = await publishSchedule(context, key);
+        expect(republished).toMatchObject({
+            id: published.id,
+            status: "published",
+            confirmationDeadline: "2028-12-27",
+            positions: [
+                {
+                    positionId: keyboard.id,
+                    target: 3,
+                    vacancies: 1,
+                    excess: 0,
+                    assignments: [
+                        expect.objectContaining({ id: aliceId, status: "pending", respondedAt: null }),
+                        expect.objectContaining({ id: bobId, status: "pending", respondedAt: null }),
+                    ],
+                },
+                {
+                    positionId: vocals.id,
+                    target: 1,
+                    vacancies: 1,
+                    excess: 0,
+                    assignments: [expect.objectContaining({ id: carolId, status: "declined" })],
+                },
+            ],
+        });
+
+        // Republish audit marks republished: true and includes only Alice + Bob (never Carol).
+        const publishAudits = await db.auditLog.findMany({
+            where: { churchId: church.id, action: "schedule.publish", entityId: published.id },
+            orderBy: { createdAt: "asc" },
+        });
+        expect(publishAudits).toHaveLength(2);
+        expect(publishAudits[0]!.metadata).toMatchObject({ republished: false });
+        expect(publishAudits[1]!.metadata).toMatchObject({
+            republished: true,
+            confirmationDeadline: "2028-12-27",
+            assignmentIds: expect.arrayContaining([aliceId, bobId]),
+            personIds: expect.arrayContaining([alice.login.personId, bob.login.personId]),
+        });
+        expect((publishAudits[1]!.metadata as { personIds: string[] }).personIds).not.toContain(carol.login.personId);
+
+        // Alice can confirm again on the republished Schedule; Carol still cannot confirm her declined Assignment.
+        await expect(respondToAssignment(aliceContext, key, aliceId, { response: "confirm" })).resolves.toMatchObject({
+            status: "published",
+        });
+        await expect(respondToAssignment(carolContext, key, carolId, { response: "confirm" })).rejects.toMatchObject({
+            status: 409,
+            code: "SCHEDULE_ASSIGNMENT_DECLINED",
+        });
+    });
+
+    it("enforces Draft publication blockers on a reopened Schedule (empty active roster, Position review, pending time) and started Service rules", async () => {
+        const { church, context, service, key, keyboard, vocals } = await rosterFixtures();
+        await updateChurch(context.actor, church.id, { requireConsent: false });
+
+        const alice = await regularLogin({ name: "Alice Only" });
+        await linkLogin(alice.login, church);
+        const aliceContext = await resolveChurchContext(alice.actor, { id: church.id });
+
+        // 1. If everyone declined before cancel, reopening yields a Draft with 0 active Assignments -> blocked by noAssignments!
+        await addAssignment(context, key, { personId: alice.login.personId, positionId: keyboard.id });
+        const published = await publishSchedule(context, key);
+        const aliceId = published.positions.find(({ positionId }) => positionId === keyboard.id)!.assignments[0]!.id;
+        await respondToAssignment(aliceContext, key, aliceId, { response: "decline" });
+
+        await changeServiceStatus(context, service.id, "cancel");
+        await changeServiceStatus(context, service.id, "reopen");
+
+        const emptyDraft = await getSchedule(context, key);
+        expect(emptyDraft).toMatchObject({
+            status: "draft",
+            canPublish: false,
+            publishBlockers: ["noAssignments"],
+        });
+        await expect(publishSchedule(context, key)).rejects.toMatchObject({
+            status: 409,
+            code: "SCHEDULE_NOT_PUBLISHABLE",
+            details: { blockers: ["noAssignments"] },
+        });
+
+        // Re-assign Alice on Vocals (still in Draft), archive Vocals -> planNeedsReview blocks republication!
+        await addAssignment(context, key, { personId: alice.login.personId, positionId: vocals.id });
+        await archivePosition(context, key.ministryId, vocals.id);
+        expect(await getSchedule(context, key)).toMatchObject({
+            status: "draft",
+            canPublish: false,
+            planNeedsReview: true,
+            publishBlockers: ["planNeedsReview"],
+        });
+
+        // 2. Service with pending hours (moved to DST fallback after reopen) blocks republication with serviceTimePending!
+        await updateService(context, service.id, {
+            localDate: "2028-11-05",
+            startTime: "01:30",
+            endTime: "02:30",
+            endsNextDay: false,
+            ministries: [{ ministryId: key.ministryId, positions: [{ positionId: keyboard.id }] }],
+        });
+        // Wait: in America/Sao_Paulo 2028-11-05 has no DST; use America/New_York for pending time check!
+        const ny = await administeredChurch({ timeZone: "America/New_York" });
+        await updateChurch(ny.context.actor, ny.church.id, { requireConsent: false });
+        const nyMusic = await createMinistry(ny.context, { name: "Music", icon: "users", description: null });
+        const nyPos = implicitPositionId(nyMusic.id);
+        await linkLogin(alice.login, ny.church);
+        const nyService = await createService(ny.context, {
+            name: "NY Sabbath",
+            localDate: "2028-11-04",
+            startTime: "09:00",
+            endTime: "10:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: nyMusic.id, positions: [{ positionId: nyPos }] }],
+        });
+        const nyKey = { serviceId: nyService.id, ministryId: nyMusic.id };
+        await addAssignment(ny.context, nyKey, { personId: alice.login.personId, positionId: nyPos });
+        await publishSchedule(ny.context, nyKey);
+        await changeServiceStatus(ny.context, nyService.id, "cancel");
+        await changeServiceStatus(ny.context, nyService.id, "reopen");
+        // Move reopened Service to a repeated DST hour -> pending time blocks republication until resolved.
+        await updateService(ny.context, nyService.id, { localDate: "2028-11-05", startTime: "01:30", endTime: "02:30" });
+        expect(await getSchedule(ny.context, nyKey)).toMatchObject({
+            status: "draft",
+            canPublish: false,
+            publishBlockers: ["serviceTimePending"],
+        });
+
+        // 3. Existing restrictions on started Services still apply (cannot cancel or reopen once started).
+        const lateService = await createService(context, {
+            name: "Soon Starting",
+            localDate: "2028-12-10",
+            startTime: "09:00",
+            endTime: "10:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: key.ministryId, positions: [{ positionId: keyboard.id }] }],
+        });
+        const lateKey = { serviceId: lateService.id, ministryId: key.ministryId };
+        await addAssignment(context, lateKey, { personId: alice.login.personId, positionId: keyboard.id });
+        await publishSchedule(context, lateKey);
+
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(new Date("2028-12-10T12:00:00.000Z")); // 09:00 America/Sao_Paulo
+        await expect(changeServiceStatus(context, lateService.id, "cancel")).rejects.toMatchObject({
+            status: 409,
+            code: "SERVICE_STARTED",
+        });
+    });
+
+    it("serializes Service cancellation concurrent with a response consistently", async () => {
+        const { church, context, service, key, keyboard } = await rosterFixtures();
+        await updateChurch(context.actor, church.id, { requireConsent: false });
+
+        const alice = await regularLogin({ name: "Alice Concurrent" });
+        await linkLogin(alice.login, church);
+        const aliceContext = await resolveChurchContext(alice.actor, { id: church.id });
+
+        await addAssignment(context, key, { personId: alice.login.personId, positionId: keyboard.id });
+        const published = await publishSchedule(context, key);
+        const aliceId = published.positions.find(({ positionId }) => positionId === keyboard.id)!.assignments[0]!.id;
+
+        const [cancelOutcome, respondOutcome] = await Promise.allSettled([
+            changeServiceStatus(context, service.id, "cancel"),
+            respondToAssignment(aliceContext, key, aliceId, { response: "confirm" }),
+        ]);
+
+        expect(cancelOutcome.status).toBe("fulfilled");
+        const respondTag =
+            respondOutcome.status === "rejected" ? `${respondOutcome.reason?.status}:${respondOutcome.reason?.code}` : "fulfilled";
+        expect(["fulfilled", "409:SCHEDULE_SERVICE_CANCELLED"]).toContain(respondTag);
+
+        const after = await getSchedule(context, key);
+        expect(after).toMatchObject({
+            id: published.id,
+            status: "published",
+            service: { status: "cancelled" },
+        });
+        const expectedStatus = respondOutcome.status === "fulfilled" ? "confirmed" : "pending";
+        expect(after.positions.find(({ positionId }) => positionId === keyboard.id)!.assignments[0]).toMatchObject({
+            id: aliceId,
+            status: expectedStatus,
+            canConfirm: false,
+            canDecline: false,
+        });
+        expect(
+            await db.auditLog.count({ where: { churchId: church.id, action: "schedule.service_cancelled", entityId: published.id } }),
+        ).toBe(1);
     });
 });

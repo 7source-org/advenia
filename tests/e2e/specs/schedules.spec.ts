@@ -1277,3 +1277,168 @@ test("a Ministry leader edits a published Schedule, preserves Confirmed on Posit
         await Promise.all([administrator.context.close(), leader.context.close(), member.context.close()]);
     }
 });
+
+test("cancelling a Service keeps its published Schedule visible with responses suspended, and reopening recovers a Draft to republish", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const leader = await newUserContext(browser, baseURL!);
+    const alice = await newUserContext(browser, baseURL!);
+    const bob = await newUserContext(browser, baseURL!);
+    const carol = await newUserContext(browser, baseURL!);
+    const api = administrator.context.request;
+    const base = `/api/v1/churches/${church.id}`;
+    try {
+        expect((await api.patch(base, { data: { requireConsent: false, confirmationDeadlineDays: 2 } })).status()).toBe(200);
+        const leaderId = await linkToChurch(api, church, leader);
+        const aliceId = await linkToChurch(api, church, alice);
+        const bobId = await linkToChurch(api, church, bob);
+        const carolId = await linkToChurch(api, church, carol);
+        const music = await (await api.post(`${base}/ministries`, { data: { name: "Music" } })).json();
+        const keyboard = await (
+            await api.post(`${base}/ministries/${music.id}/positions`, { data: { name: "Keyboard", defaultCoverage: 2 } })
+        ).json();
+        const vocals = await (
+            await api.post(`${base}/ministries/${music.id}/positions`, { data: { name: "Vocals", defaultCoverage: 1 } })
+        ).json();
+        expect((await api.post(`${base}/ministries/${music.id}/leaders`, { data: { personId: leaderId } })).status()).toBe(201);
+
+        const service = await (
+            await api.post(`${base}/services`, {
+                data: {
+                    name: "Cancelled Cycle Sabbath",
+                    localDate: "2028-11-18",
+                    startTime: "09:00",
+                    endTime: "11:00",
+                    endsNextDay: false,
+                    ministries: [{ ministryId: music.id, positions: [{ positionId: keyboard.id }, { positionId: vocals.id }] }],
+                },
+            })
+        ).json();
+        const schedulePath = `${base}/schedules/${service.id}/${music.id}`;
+
+        await leader.context.request.post(`${schedulePath}/assignments`, { data: { personId: aliceId, positionId: keyboard.id } });
+        await leader.context.request.post(`${schedulePath}/assignments`, { data: { personId: bobId, positionId: keyboard.id } });
+        await leader.context.request.post(`${schedulePath}/assignments`, { data: { personId: carolId, positionId: vocals.id } });
+        const publishedRes = await leader.context.request.post(`${schedulePath}/publish`);
+        expect(publishedRes.status()).toBe(200);
+        const published = await publishedRes.json();
+        const keyboardAssignments = published.positions.find((p: { positionId: string }) => p.positionId === keyboard.id)
+            .assignments as Array<{
+            id: string;
+            person: { personId: string };
+        }>;
+        const aliceAssignmentId = keyboardAssignments.find(({ person }) => person.personId === aliceId)!.id;
+        const bobAssignmentId = keyboardAssignments.find(({ person }) => person.personId === bobId)!.id;
+        const carolAssignmentId = published.positions.find((p: { positionId: string }) => p.positionId === vocals.id).assignments[0]
+            .id as string;
+
+        expect(
+            (
+                await alice.context.request.post(`${schedulePath}/assignments/${aliceAssignmentId}/respond`, {
+                    data: { response: "confirm" },
+                })
+            ).status(),
+        ).toBe(200);
+        expect(
+            (
+                await carol.context.request.post(`${schedulePath}/assignments/${carolAssignmentId}/respond`, {
+                    data: { response: "decline" },
+                })
+            ).status(),
+        ).toBe(200);
+
+        // Church administrator cancels the Service in the browser.
+        const adminPage = await administrator.context.newPage();
+        await adminPage.goto(`/${church.slug}/services?month=2028-11`);
+        await adminPage.getByRole("button", { name: "Cancel Service" }).click();
+        await adminPage.getByRole("alertdialog").getByRole("button", { name: "Cancel Service" }).click();
+        await expect(adminPage.getByText("Cancelled", { exact: true })).toBeVisible();
+
+        // Alice sees the Schedule visibly cancelled with responses suspended in both browser and API.
+        const alicePage = await alice.context.newPage();
+        await alicePage.goto(`/${church.slug}/schedules/${service.id}/${music.id}`);
+        await expect(alicePage.getByText("Published", { exact: true })).toBeVisible();
+        await expect(alicePage.getByText("Cancelled", { exact: true })).toBeVisible();
+        await expect(alicePage.getByText("This Service was cancelled. Responses are closed.")).toBeVisible();
+        await expect(alicePage.getByText("Confirmed", { exact: true })).toBeVisible();
+        await expect(alicePage.getByRole("button", { name: "Confirm" })).toHaveCount(0);
+        await expect(alicePage.getByRole("button", { name: "Decline" })).toHaveCount(0);
+
+        await alicePage.goto(`/${church.slug}`);
+        await expect(alicePage.getByRole("link", { name: "Cancelled Cycle Sabbath" })).toBeVisible();
+        await expect(alicePage.getByText("Cancelled", { exact: true })).toBeVisible();
+        await expect(alicePage.getByRole("button", { name: "Decline" })).toHaveCount(0);
+
+        const suspendedRes = await alice.context.request.post(`${schedulePath}/assignments/${aliceAssignmentId}/respond`, {
+            data: { response: "decline" },
+        });
+        expect(suspendedRes.status()).toBe(409);
+        expect((await suspendedRes.json()).error.code).toBe("SCHEDULE_SERVICE_CANCELLED");
+
+        // Update Church confirmation deadline to 4 days, then reopen the Service in the browser.
+        expect((await api.patch(base, { data: { confirmationDeadlineDays: 4 } })).status()).toBe(200);
+        await adminPage.getByRole("button", { name: "Reopen Service" }).click();
+        await adminPage.getByRole("alertdialog").getByRole("button", { name: "Reopen Service" }).click();
+        await expect(adminPage.getByText("Cancelled", { exact: true })).toHaveCount(0);
+
+        // Ordinary member loses access while recovered Schedule is a private Draft.
+        expect((await alice.context.request.get(schedulePath)).status()).toBe(403);
+        await alicePage.goto(`/${church.slug}`);
+        await expect(alicePage.getByRole("link", { name: "Cancelled Cycle Sabbath" })).toHaveCount(0);
+
+        // Ministry leader reviews recovered Draft in the browser and republishes it.
+        const leaderPage = await leader.context.newPage();
+        await leaderPage.goto(`/${church.slug}/schedules/${service.id}/${music.id}`);
+        await expect(leaderPage.getByText("Draft", { exact: true })).toBeVisible();
+        await expect(leaderPage.getByText("Declined", { exact: true })).toBeVisible();
+        await leaderPage.getByRole("button", { name: "Publish Schedule" }).click();
+        await leaderPage.getByRole("alertdialog").getByRole("button", { name: "Publish Schedule" }).click();
+        await expect(leaderPage.getByText("Schedule published.")).toBeVisible();
+        await expect(leaderPage.getByText("Published", { exact: true })).toBeVisible();
+        await expect(leaderPage.getByText("Confirm by November 14, 2028")).toBeVisible();
+
+        // API verifies retained Alice & Bob were reset to Pending while Carol stays Declined out of the active roster.
+        const republished = await (await leader.context.request.get(schedulePath)).json();
+        expect(republished.confirmationDeadline).toBe("2028-11-14");
+        const repKeyboard = republished.positions.find((p: { positionId: string }) => p.positionId === keyboard.id);
+        const repVocals = republished.positions.find((p: { positionId: string }) => p.positionId === vocals.id);
+        expect(repKeyboard.assignments).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ id: aliceAssignmentId, status: "pending", respondedAt: null }),
+                expect.objectContaining({ id: bobAssignmentId, status: "pending", respondedAt: null }),
+            ]),
+        );
+        expect(repVocals).toMatchObject({
+            vacancies: 1,
+            assignments: [expect.objectContaining({ id: carolAssignmentId, status: "declined" })],
+        });
+
+        // Alice can confirm again, while Carol's prior declined Assignment remains closed.
+        expect(
+            (
+                await alice.context.request.post(`${schedulePath}/assignments/${aliceAssignmentId}/respond`, {
+                    data: { response: "confirm" },
+                })
+            ).status(),
+        ).toBe(200);
+        expect(
+            (
+                await carol.context.request.post(`${schedulePath}/assignments/${carolAssignmentId}/respond`, {
+                    data: { response: "confirm" },
+                })
+            ).status(),
+        ).toBe(409);
+    } finally {
+        await request.delete(base, { data: { name: church.name } });
+        await Promise.all([
+            administrator.context.close(),
+            leader.context.close(),
+            alice.context.close(),
+            bob.context.close(),
+            carol.context.close(),
+        ]);
+    }
+});

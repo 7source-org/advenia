@@ -253,7 +253,9 @@ function scheduleFingerprint(schedule: Schedule, confirmationDeadline: string | 
                 planNeedsReview: schedule.planNeedsReview,
                 unresolvedAssignments: schedule.unresolvedAssignments.map(({ positionId, assignments }) => ({
                     positionId,
-                    assignments: assignments.map(({ id, person }) => ({ id, personId: person?.personId ?? null })),
+                    assignments: assignments
+                        .filter(({ status }) => status !== "declined")
+                        .map(({ id, person }) => ({ id, personId: person?.personId ?? null })),
                 })),
                 positions: schedule.positions.map(({ positionId, name, needsReview, target, targetOverride, assignments }) => ({
                     positionId,
@@ -261,7 +263,9 @@ function scheduleFingerprint(schedule: Schedule, confirmationDeadline: string | 
                     needsReview,
                     target,
                     targetOverride,
-                    assignments: assignments.map(({ id, person }) => ({ id, personId: person?.personId ?? null })),
+                    assignments: assignments
+                        .filter(({ status }) => status !== "declined")
+                        .map(({ id, person }) => ({ id, personId: person?.personId ?? null })),
                 })),
             }),
         )
@@ -353,7 +357,11 @@ async function toSchedule(
 
     const overrides = targetOverridesSchema.parse(row?.targetOverrides ?? {});
     const planned = new Set(plan.positions.map(({ positionId }) => positionId));
-    const unresolved = [...byPosition].filter(([positionId]) => !planned.has(positionId));
+    const unresolved = [...byPosition].flatMap(([positionId, assignments]) => {
+        if (planned.has(positionId)) return [];
+        const active = assignments.filter(({ status }) => status !== "declined");
+        return active.length ? [[positionId, active] as const] : [];
+    });
     let retiredNames: Map<string, string>;
     if (prefetched) {
         retiredNames = prefetched.retiredNames;
@@ -366,8 +374,9 @@ async function toSchedule(
             : [];
         retiredNames = new Map(retired.map(({ id, name }) => [id, name]));
     }
+    const activeCount = roster.filter(({ status }) => status !== "declined").length;
     const publishBlockers = manages
-        ? publishBlockersOf({ service, plan, rosterCount: roster.length, unresolvedCount: unresolved.length })
+        ? publishBlockersOf({ service, plan, rosterCount: activeCount, unresolvedCount: unresolved.length })
         : [];
 
     return {
@@ -392,7 +401,10 @@ async function toSchedule(
         positions: plan.positions.map(({ positionId, name, coverage, needsReview }) => {
             const targetOverride = overrides[positionId] ?? null;
             const target = targetOverride ?? coverage;
-            const assignments = byPosition.get(positionId) ?? [];
+            const raw = byPosition.get(positionId) ?? [];
+            const active = raw.filter(({ status }) => status !== "declined");
+            const declined = raw.filter(({ status }) => status === "declined");
+            const assignments = [...active, ...declined];
             return {
                 positionId,
                 name,
@@ -400,8 +412,8 @@ async function toSchedule(
                 target,
                 targetOverride,
                 assignments,
-                vacancies: Math.max(0, target - assignments.length),
-                excess: Math.max(0, assignments.length - target),
+                vacancies: Math.max(0, target - active.length),
+                excess: Math.max(0, active.length - target),
             };
         }),
     };
@@ -814,8 +826,8 @@ async function publishDraftBatch(
 ): Promise<{ consentPersonIds: string[] }> {
     const scheduleIds = targets.map(({ row }) => row.id);
     await tx.assignment.updateMany({
-        where: { scheduleId: { in: scheduleIds }, ...notDeleted },
-        data: { status: "pending" },
+        where: { scheduleId: { in: scheduleIds }, status: { not: "declined" }, ...notDeleted },
+        data: { status: "pending", respondedAt: null },
     });
 
     const values = Prisma.join(
@@ -839,7 +851,9 @@ async function publishDraftBatch(
     const allPersonIds = [
         ...new Set(
             targets.flatMap(({ current }) =>
-                current.positions.flatMap(({ assignments }) => assignments.flatMap(({ person }) => (person ? [person.personId] : []))),
+                current.positions.flatMap(({ assignments }) =>
+                    assignments.flatMap(({ person, status }) => (person && status !== "declined" ? [person.personId] : [])),
+                ),
             ),
         ),
     ];
@@ -847,7 +861,7 @@ async function publishDraftBatch(
 
     await auditMany(
         targets.map(({ row, current, confirmationDeadline }) => {
-            const assignments = current.positions.flatMap(({ assignments }) => assignments);
+            const assignments = current.positions.flatMap(({ assignments }) => assignments.filter(({ status }) => status !== "declined"));
             return {
                 action: "schedule.publish",
                 entity: "schedule",
@@ -858,6 +872,7 @@ async function publishDraftBatch(
                     serviceId: current.service.id,
                     ministryId: current.ministry.ministryId,
                     publishedAt: publishedAt.toISOString(),
+                    republished: row.publishedAt !== null,
                     confirmationDeadline,
                     assignmentIds: assignments.map(({ id }) => id),
                     personIds: [...new Set(assignments.flatMap(({ person }) => (person ? [person.personId] : [])))],
@@ -940,7 +955,9 @@ async function loadMonthSchedulesForMinistry(
             pairs.flatMap(({ plan, row }) => {
                 if (row.status === "published") return [];
                 const planned = new Set(plan.positions.map(({ positionId }) => positionId));
-                return row.assignments.filter(({ positionId }) => !planned.has(positionId)).map(({ positionId }) => positionId);
+                return row.assignments
+                    .filter(({ positionId, status }) => status !== "declined" && !planned.has(positionId))
+                    .map(({ positionId }) => positionId);
             }),
         ),
     ];
@@ -987,7 +1004,10 @@ function buildMonthPublishPreview(
                 serviceId: current.service.id,
                 fingerprint,
                 service: current.service,
-                assignmentCount: current.positions.reduce((sum, position) => sum + position.assignments.length, 0),
+                assignmentCount: current.positions.reduce(
+                    (sum, position) => sum + position.assignments.filter(({ status }) => status !== "declined").length,
+                    0,
+                ),
                 vacancies: current.positions.reduce((sum, position) => sum + position.vacancies, 0),
                 excess: current.positions.reduce((sum, position) => sum + position.excess, 0),
                 confirmationDeadline,

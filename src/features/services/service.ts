@@ -1,7 +1,13 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { Prisma } from "@prisma/client";
 import type { ChurchContext } from "@/features/churches/service";
-import { discardSchedulesForDeletedService, publishedServiceIds, requireDraftConfirmation } from "@/features/schedules/drafts";
+import {
+    discardSchedulesForDeletedService,
+    publishedServiceIds,
+    recordCancelledPublishedSchedules,
+    reopenPublishedSchedulesAsDrafts,
+    requireDraftConfirmation,
+} from "@/features/schedules/drafts";
 import { nextUpdatedAt } from "@/lib/api/concurrency";
 import { ApiError } from "@/lib/api/errors";
 import { MAX_PAGE_SIZE, type PaginationQuery, toPrismaPage } from "@/lib/api/pagination";
@@ -446,6 +452,8 @@ async function saveServiceChange(
         });
         if (!updated) throw ApiError.preconditionFailed();
         if (action === "delete") await discardSchedulesForDeletedService(tx, context, current.id);
+        if (action === "cancel") await recordCancelledPublishedSchedules(tx, context, current.id, updated.cancelledAt ?? new Date());
+        if (action === "reopen") await reopenPublishedSchedulesAsDrafts(tx, context, current.id, updated.updatedAt);
         const row: ServiceRow = { ...updated, positions: current.positions };
         await audit(
             { action: `service.${action}`, entity: "service", entityId: row.id, userId: actor.userId, churchId: church.id, metadata },
