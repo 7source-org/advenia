@@ -1,12 +1,16 @@
 import { z } from "zod";
 import {
     addAssignmentSchema,
+    listSchedulesQuery,
+    monthPublishPreviewQuery,
+    monthPublishPreviewSchema,
+    monthPublishResultSchema,
     moveAssignmentSchema,
+    publishMonthSchema,
+    saveCoverageSchema,
     scheduleAssignmentParams,
     scheduleCandidatesQuery,
     scheduleCandidatesSchema,
-    listSchedulesQuery,
-    saveCoverageSchema,
     scheduleMonthSchema,
     scheduleParams,
     scheduleSchema,
@@ -160,5 +164,40 @@ registry.registerPath({
         200: versioned,
         ...writeErrors,
         409: error("Schedule has publish blockers or Idempotency-Key in use"),
+    },
+});
+
+const MonthlyPublishPreview = monthPublishPreviewSchema.meta({ id: "MonthlyPublishPreview" });
+const PublishMonthInput = publishMonthSchema().meta({ id: "PublishMonthInput" });
+const MonthlyPublishResult = monthPublishResultSchema.meta({ id: "MonthlyPublishResult" });
+
+registry.registerPath({
+    method: "get",
+    path: `${path}/publish-preview`,
+    tags: ["Schedules"],
+    summary: "Preview ready and blocked Drafts for one Ministry's month",
+    description:
+        "Lists the Ministry's Draft Schedules in the requested month separated into ready Drafts (with composition fingerprints) and blocked Drafts with actionable reasons.",
+    security: authenticated,
+    request: { params: serviceChurchParams, query: monthPublishPreviewQuery },
+    responses: { 200: json("Ready and blocked monthly Drafts", MonthlyPublishPreview), ...common },
+});
+
+registry.registerPath({
+    method: "post",
+    path: `${path}/publish-month`,
+    tags: ["Schedules"],
+    summary: "Publish the accepted ready Drafts for a Ministry's month",
+    description:
+        "Revalidates permissions and each selected Draft's fingerprint under lock before publishing. If any selected Draft changed or became blocked, publishes none and returns 409 SCHEDULE_PREVIEW_STALE with an updated preview. Retrying the same accepted selection returns the same published set without duplicate publication effects.",
+    security: authenticated,
+    request: {
+        params: serviceChurchParams,
+        body: { content: { "application/json": { schema: PublishMonthInput } } },
+    },
+    responses: {
+        200: json("Published monthly Schedules", MonthlyPublishResult),
+        ...common,
+        409: error("Selected Drafts changed since preview (details.preview carries the fresh preview) or Idempotency-Key in use"),
     },
 });

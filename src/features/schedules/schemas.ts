@@ -86,13 +86,79 @@ export const publishedPositionsSchema = z.array(
     }),
 );
 
+const monthValue = listServicesQuery.shape.month.unwrap();
+
 export const scheduleMonthSchema = paginatedSchema(
     z.object({
         service: serviceSummarySchema,
         ministries: z.array(ministrySchema.extend({ status: scheduleStatusSchema })),
     }),
-).extend({ month: listServicesQuery.shape.month.unwrap(), ministries: z.array(ministrySchema) });
+).extend({ month: monthValue, ministries: z.array(ministrySchema.extend({ canManage: z.boolean() })) });
 export type ScheduleMonth = z.infer<typeof scheduleMonthSchema>;
+
+export const monthPublishPreviewQuery = z.object({
+    month: monthValue,
+    ministryId: z.uuid(),
+});
+export type MonthPublishPreviewQuery = z.infer<typeof monthPublishPreviewQuery>;
+
+export const monthPublishSelectionItemSchema = z.object({
+    scheduleId: z.uuid(),
+    fingerprint: z.string().regex(/^[0-9a-f]{64}$/),
+});
+
+export const publishMonthSchema = () =>
+    z.object({
+        month: monthValue,
+        ministryId: z.uuid(),
+        selection: z
+            .array(monthPublishSelectionItemSchema)
+            .min(1)
+            .max(100)
+            .refine((items) => new Set(items.map(({ scheduleId }) => scheduleId)).size === items.length, {
+                message: "Duplicate Schedule in selection",
+            }),
+    });
+export type PublishMonthInput = z.infer<ReturnType<typeof publishMonthSchema>>;
+
+export const monthPublishPreviewSchema = z.object({
+    month: monthValue,
+    ministry: ministrySchema,
+    ready: z.array(
+        z.object({
+            scheduleId: z.uuid(),
+            serviceId: z.uuid(),
+            fingerprint: z.string(),
+            service: serviceSummarySchema,
+            assignmentCount: z.number().int().nonnegative(),
+            vacancies: z.number().int().nonnegative(),
+            excess: z.number().int().nonnegative(),
+        }),
+    ),
+    blocked: z.array(
+        z.object({
+            scheduleId: z.uuid(),
+            serviceId: z.uuid(),
+            service: serviceSummarySchema,
+            blockers: z.array(publishBlockerSchema),
+        }),
+    ),
+});
+export type MonthPublishPreview = z.infer<typeof monthPublishPreviewSchema>;
+
+export const monthPublishResultSchema = z.object({
+    month: monthValue,
+    ministry: ministrySchema,
+    published: z.array(
+        z.object({
+            scheduleId: z.uuid(),
+            serviceId: z.uuid(),
+            publishedAt: z.date(),
+            service: serviceSummarySchema,
+        }),
+    ),
+});
+export type MonthPublishResult = z.infer<typeof monthPublishResultSchema>;
 
 export const scheduleSchema = z.object({
     id: z.uuid().nullable(),

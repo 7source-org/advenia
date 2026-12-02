@@ -189,6 +189,13 @@ for (const colorScheme of ["light", "dark"] as const) {
             await page.reload();
             await expect(page.getByText("Published", { exact: true })).toBeVisible();
             expect(summarize((await scan(page)).violations), "Published Schedule").toEqual([]);
+            await page.goto(`/${church.slug}/schedules?month=2028-11`);
+            await page.getByRole("button", { name: "Publish month" }).click();
+            const publishMonthDialog = page.getByRole("dialog");
+            await expect(publishMonthDialog.getByText("Ready to publish (0)")).toBeVisible();
+            expect(summarize((await scan(page)).violations), "Publish month preview").toEqual([]);
+            await page.keyboard.press("Escape");
+            await expect(publishMonthDialog).toBeHidden();
             await page.goto(`/${church.slug}/services?month=2027-11`);
             const { id: serviceId } = await pending.json();
             expect((await context.request.post(`/api/v1/churches/${church.id}/services/${serviceId}/cancel`)).status()).toBe(200);

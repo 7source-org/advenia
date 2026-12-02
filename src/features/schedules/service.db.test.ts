@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
-import { addMinistryPerson, createMinistry, deleteMinistry, nameMinistryLeader } from "@/features/ministries/service";
+import { addMinistryPerson, createMinistry, deleteMinistry, nameMinistryLeader, removeMinistryLeader } from "@/features/ministries/service";
 import { updatePerson } from "@/features/persons/service";
 import { archivePosition, createPosition, updatePosition } from "@/features/positions/service";
 import { giveOwnConsent, publishNotice, refuseOwnConsent, removePerson, revokeOwnConsent } from "@/features/privacy/service";
@@ -10,6 +10,7 @@ import {
     createServiceSeries,
     deleteService,
     pauseServiceSeries,
+    resolveServiceTime,
     resumeServiceSeries,
     updateService,
     updateServiceSeries,
@@ -25,6 +26,8 @@ import {
     listScheduleCandidates,
     listSchedules,
     moveAssignment,
+    previewMonthlyPublication,
+    publishMonthSchedules,
     publishSchedule,
     removeAssignment,
     saveCoverage,
@@ -870,5 +873,180 @@ describe("Publishing a Schedule and opening the Church month", () => {
             status: "published",
             positions: [{ positionId: keyboard.id, target: 2, vacancies: 2, assignments: [] }],
         });
+    });
+});
+
+describe("Previewing and publishing ready monthly Drafts", () => {
+    afterEach(() => vi.useRealTimers());
+
+    async function novemberMonthFixtures() {
+        vi.setSystemTime(new Date("2028-10-15T12:00:00Z"));
+        const { church, context } = await administeredChurch();
+        await updateChurch(context.actor, church.id, {
+            timeZone: "America/New_York",
+            dataProtectionContact: { name: "Privacy desk", email: "privacy@example.com" },
+        });
+        await publishNotice(context, {});
+        const refreshed = await resolveChurchContext(context.actor, { id: church.id });
+        const music = await createMinistry(refreshed, { name: "Music", icon: "users", description: null });
+        const pos = implicitPositionId(music.id);
+        const leader = await regularLogin({ name: "Month Leader", email: "mleader@example.com" });
+        await linkLogin(leader.login, church);
+        await nameMinistryLeader(refreshed, music.id, { personId: leader.login.personId });
+        const leaderContext = await resolveChurchContext(leader.actor, { id: church.id });
+        const player = await personWithoutLogin(church, { name: "Pat Player", email: "pat@example.com" });
+
+        // Three ready Saturdays + one DST fallback Service awaiting time review in November 2028.
+        const satDates = ["2028-11-04", "2028-11-11", "2028-11-18"];
+        const readyServices = [];
+        for (const [index, localDate] of satDates.entries()) {
+            const service = await createService(refreshed, {
+                name: `Saturday ${index + 1}`,
+                localDate,
+                startTime: "09:00",
+                endTime: "10:30",
+                endsNextDay: false,
+                ministries: [{ ministryId: music.id, positions: [{ positionId: pos, coverageOverride: 2 }] }],
+            });
+            await addAssignment(
+                leaderContext,
+                { serviceId: service.id, ministryId: music.id },
+                { personId: player.person.id, positionId: pos },
+            );
+            readyServices.push(service);
+        }
+        const pendingTimeService = await createService(refreshed, {
+            name: "DST fallback",
+            localDate: "2028-11-05",
+            startTime: "01:30",
+            endTime: "02:30",
+            endsNextDay: false,
+            ministries: [{ ministryId: music.id, positions: [{ positionId: pos }] }],
+        });
+        await addAssignment(
+            leaderContext,
+            { serviceId: pendingTimeService.id, ministryId: music.id },
+            { personId: player.person.id, positionId: pos },
+        );
+
+        return { church, context: refreshed, music, pos, leader, leaderContext, player, readyServices, pendingTimeService };
+    }
+
+    it("previews three ready Saturdays and one pending-time Service, publishes only the accepted selection and leaves newly eligible Drafts unpublished", async () => {
+        const { context, leaderContext, music, readyServices, pendingTimeService } = await novemberMonthFixtures();
+
+        const preview = await previewMonthlyPublication(leaderContext, { month: "2028-11", ministryId: music.id });
+        expect(preview.ready.map(({ serviceId }) => serviceId)).toEqual(readyServices.map(({ id }) => id));
+        expect(preview.blocked).toMatchObject([{ serviceId: pendingTimeService.id, blockers: ["serviceTimePending"] }]);
+
+        // Resolve the pending-time Service AFTER the preview: it becomes eligible outside the accepted selection.
+        await resolveServiceTime(context, pendingTimeService.id, { start: { kind: "offset", offset: "-05:00" } });
+
+        const selection = preview.ready.map(({ scheduleId, fingerprint }) => ({ scheduleId, fingerprint }));
+        const result = await publishMonthSchedules(leaderContext, { month: "2028-11", ministryId: music.id, selection });
+        expect(result.published.map(({ serviceId }) => serviceId)).toEqual(readyServices.map(({ id }) => id));
+
+        // The three accepted Saturdays are published; the newly eligible Service outside the accepted selection stays Draft.
+        for (const service of readyServices) {
+            expect((await getSchedule(leaderContext, { serviceId: service.id, ministryId: music.id })).status).toBe("published");
+        }
+        expect((await getSchedule(leaderContext, { serviceId: pendingTimeService.id, ministryId: music.id })).status).toBe("draft");
+    });
+
+    it("rejects a stale preview on roster or Service change without publishing any Draft, then accepts fresh confirmation", async () => {
+        const { church, context, leaderContext, music, pos, readyServices } = await novemberMonthFixtures();
+        const extra = await personWithoutLogin(church, { name: "Extra Singer", email: "extra@example.com" });
+
+        // 1. Roster change on one selected Draft invalidates the whole preview.
+        const firstPreview = await previewMonthlyPublication(leaderContext, { month: "2028-11", ministryId: music.id });
+        const secondKey = { serviceId: readyServices[1]!.id, ministryId: music.id };
+        await addAssignment(leaderContext, secondKey, { personId: extra.person.id, positionId: pos });
+
+        await expect(
+            publishMonthSchedules(leaderContext, {
+                month: "2028-11",
+                ministryId: music.id,
+                selection: firstPreview.ready.map(({ scheduleId, fingerprint }) => ({ scheduleId, fingerprint })),
+            }),
+        ).rejects.toMatchObject({
+            status: 409,
+            code: "SCHEDULE_PREVIEW_STALE",
+            details: { preview: { ready: expect.arrayContaining([expect.objectContaining({ serviceId: readyServices[1]!.id })]) } },
+        });
+        for (const service of readyServices) {
+            expect((await getSchedule(leaderContext, { serviceId: service.id, ministryId: music.id })).status).toBe("draft");
+        }
+
+        // 2. Service cancellation after a fresh preview invalidates again and moves it into blocked.
+        const secondPreview = await previewMonthlyPublication(leaderContext, { month: "2028-11", ministryId: music.id });
+        await changeServiceStatus(context, readyServices[2]!.id, "cancel");
+
+        await expect(
+            publishMonthSchedules(leaderContext, {
+                month: "2028-11",
+                ministryId: music.id,
+                selection: secondPreview.ready.map(({ scheduleId, fingerprint }) => ({ scheduleId, fingerprint })),
+            }),
+        ).rejects.toMatchObject({
+            status: 409,
+            code: "SCHEDULE_PREVIEW_STALE",
+            details: {
+                preview: {
+                    ready: [
+                        expect.objectContaining({ serviceId: readyServices[0]!.id }),
+                        expect.objectContaining({ serviceId: readyServices[1]!.id }),
+                    ],
+                    blocked: expect.arrayContaining([
+                        expect.objectContaining({ serviceId: readyServices[2]!.id, blockers: ["serviceCancelled"] }),
+                    ]),
+                },
+            },
+        });
+        for (const service of readyServices) {
+            expect((await getSchedule(leaderContext, { serviceId: service.id, ministryId: music.id })).status).toBe("draft");
+        }
+
+        // 3. Fresh confirmation publishes the two remaining ready Saturdays.
+        const freshPreview = await previewMonthlyPublication(leaderContext, { month: "2028-11", ministryId: music.id });
+        const published = await publishMonthSchedules(leaderContext, {
+            month: "2028-11",
+            ministryId: music.id,
+            selection: freshPreview.ready.map(({ scheduleId, fingerprint }) => ({ scheduleId, fingerprint })),
+        });
+        expect(published.published.map(({ serviceId }) => serviceId)).toEqual([readyServices[0]!.id, readyServices[1]!.id]);
+        expect((await getSchedule(leaderContext, { serviceId: readyServices[2]!.id, ministryId: music.id })).status).toBe("draft");
+    });
+
+    it("revalidates permissions at confirmation and handles sequential and concurrent retries idempotently", async () => {
+        const { church, context, leader, leaderContext, music, readyServices } = await novemberMonthFixtures();
+        const preview = await previewMonthlyPublication(leaderContext, { month: "2028-11", ministryId: music.id });
+        const input = {
+            month: "2028-11",
+            ministryId: music.id,
+            selection: preview.ready.map(({ scheduleId, fingerprint }) => ({ scheduleId, fingerprint })),
+        };
+
+        // Revoking leadership before confirmation rejects with 403 and publishes nothing.
+        await removeMinistryLeader(context, music.id, leader.login.personId);
+        await expect(publishMonthSchedules(leaderContext, input)).rejects.toMatchObject({ status: 403 });
+        expect((await getSchedule(context, { serviceId: readyServices[0]!.id, ministryId: music.id })).status).toBe("draft");
+
+        // Restore leadership and confirm concurrently + sequentially.
+        await nameMinistryLeader(context, music.id, { personId: leader.login.personId });
+        const restoredLeader = await resolveChurchContext(leader.actor, { id: church.id });
+        const [first, second] = await Promise.all([
+            publishMonthSchedules(restoredLeader, input),
+            publishMonthSchedules(restoredLeader, input),
+        ]);
+        const retried = await publishMonthSchedules(restoredLeader, input);
+
+        expect(first.published.map(({ scheduleId }) => scheduleId)).toEqual(second.published.map(({ scheduleId }) => scheduleId));
+        expect(retried.published.map(({ scheduleId }) => scheduleId)).toEqual(first.published.map(({ scheduleId }) => scheduleId));
+
+        // Exactly 3 schedule.publish audit logs (1 per Schedule) and 1 consent request for Pat Player (deduplicated across the batch!).
+        const logs = await db.auditLog.findMany({ where: { churchId: church.id, action: "schedule.publish" } });
+        expect(logs).toHaveLength(3);
+        const consentEmails = (await queuedJobs("email.send")).filter((job) => job.template === "consent-request");
+        expect(consentEmails).toHaveLength(1);
     });
 });

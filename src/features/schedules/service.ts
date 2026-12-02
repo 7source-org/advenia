@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { type ChurchContext, resolveChurchContext } from "@/features/churches/service";
 import { lockChurch, pageOfSchedulePeople, schedulePeople } from "@/features/persons/service";
@@ -16,8 +17,12 @@ import { discardSchedules } from "./drafts";
 import {
     type AddAssignmentInput,
     type ListSchedulesQuery,
+    type MonthPublishPreview,
+    type MonthPublishPreviewQuery,
+    type MonthPublishResult,
     type MoveAssignmentInput,
     type PublishBlocker,
+    type PublishMonthInput,
     type SaveCoverageInput,
     type Schedule,
     type ScheduleCandidates,
@@ -33,6 +38,7 @@ const scheduleSelect = {
     status: true,
     targetOverrides: true,
     publishedPositions: true,
+    publishedFromFingerprint: true,
     publishedAt: true,
     updatedAt: true,
     assignments: {
@@ -129,7 +135,14 @@ export async function listSchedules(context: ChurchContext, query: ListSchedules
             ]);
             return {
                 month,
-                ministries: ministries.map(({ id, name }) => ({ ministryId: id, name })),
+                ministries: ministries.map(({ id, name, leaders }) => ({
+                    ministryId: id,
+                    name,
+                    canManage: can(
+                        { ministryRoles: ministryRolesOf(context.churchRoles, leaders.length > 0) },
+                        "ministry:manage-schedules",
+                    ),
+                })),
                 data: services.map(({ schedules, ...row }) => {
                     const service = toService(row);
                     const statusByMinistry = new Map(schedules.map(({ ministryId, status }) => [ministryId, status]));
@@ -182,6 +195,33 @@ function planFor(service: Service, ministryId: string): ServicePlanMinistry {
     return plan;
 }
 
+function scheduleFingerprint(schedule: Schedule): string {
+    return createHash("sha256")
+        .update(
+            JSON.stringify({
+                id: schedule.id,
+                serviceId: schedule.service.id,
+                ministryId: schedule.ministry.ministryId,
+                updatedAt: schedule.updatedAt.toISOString(),
+                service: schedule.service,
+                planNeedsReview: schedule.planNeedsReview,
+                unresolvedAssignments: schedule.unresolvedAssignments.map(({ positionId, assignments }) => ({
+                    positionId,
+                    assignments: assignments.map(({ id, person }) => ({ id, personId: person?.personId ?? null })),
+                })),
+                positions: schedule.positions.map(({ positionId, name, needsReview, target, targetOverride, assignments }) => ({
+                    positionId,
+                    name,
+                    needsReview,
+                    target,
+                    targetOverride,
+                    assignments: assignments.map(({ id, person }) => ({ id, personId: person?.personId ?? null })),
+                })),
+            }),
+        )
+        .digest("hex");
+}
+
 async function toSchedule(
     tx: Tx,
     context: ChurchContext,
@@ -189,10 +229,14 @@ async function toSchedule(
     plan: ServicePlanMinistry,
     row: ScheduleRow | null,
     manages: boolean,
+    prefetched?: {
+        people: Awaited<ReturnType<typeof schedulePeople>>;
+        retiredNames: Map<string, string>;
+    },
 ): Promise<Schedule> {
     const roster = row?.assignments ?? [];
     const personIds = roster.flatMap(({ link }) => (link ? [link.personId] : []));
-    const people = personIds.length ? await schedulePeople(tx, context, personIds, { manages }) : null;
+    const people = prefetched ? prefetched.people : personIds.length ? await schedulePeople(tx, context, personIds, { manages }) : null;
     const byPosition = new Map<string, Schedule["positions"][number]["assignments"]>();
     for (const { id, status, positionId, link } of roster) {
         const entry = link && people?.get(link.personId);
@@ -242,13 +286,18 @@ async function toSchedule(
     const overrides = targetOverridesSchema.parse(row?.targetOverrides ?? {});
     const planned = new Set(plan.positions.map(({ positionId }) => positionId));
     const unresolved = [...byPosition].filter(([positionId]) => !planned.has(positionId));
-    const retired = unresolved.length
-        ? await tx.position.findMany({
-              where: { ministryId: plan.ministryId, id: { in: unresolved.map(([positionId]) => positionId) } },
-              select: { id: true, name: true },
-          })
-        : [];
-    const retiredNames = new Map(retired.map(({ id, name }) => [id, name]));
+    let retiredNames: Map<string, string>;
+    if (prefetched) {
+        retiredNames = prefetched.retiredNames;
+    } else {
+        const retired = unresolved.length
+            ? await tx.position.findMany({
+                  where: { ministryId: plan.ministryId, id: { in: unresolved.map(([positionId]) => positionId) } },
+                  select: { id: true, name: true },
+              })
+            : [];
+        retiredNames = new Map(retired.map(({ id, name }) => [id, name]));
+    }
     const publishBlockers = manages
         ? publishBlockersOf({ service, plan, rosterCount: roster.length, unresolvedCount: unresolved.length })
         : [];
@@ -528,6 +577,7 @@ export async function publishDraftInTransaction(
     publishedAt: Date,
 ) {
     const publishedPositions = current.positions.map(({ positionId, name, target }) => ({ positionId, name, target }));
+    const fingerprint = scheduleFingerprint(current);
     await tx.assignment.updateMany({
         where: { scheduleId: draft.id, ...notDeleted },
         data: { status: "pending" },
@@ -539,6 +589,7 @@ export async function publishDraftInTransaction(
             publishedAt,
             publishedById: context.actor.userId,
             publishedPositions,
+            publishedFromFingerprint: fingerprint,
             updatedAt: nextUpdatedAt(current.updatedAt),
         },
         select: scheduleSelect,
@@ -596,4 +647,200 @@ export async function publishSchedule(context: ChurchContext, key: ScheduleKey, 
     });
     await announceConsentRequests(result.consentRequests);
     return result.schedule;
+}
+
+type MonthScheduleEntry = {
+    service: Service;
+    plan: ServicePlanMinistry;
+    row: ScheduleRow;
+    current: Schedule;
+    fingerprint: string;
+};
+
+async function loadMonthSchedulesForMinistry(
+    tx: Tx,
+    context: ChurchContext,
+    monthWhere: Prisma.ServiceWhereInput,
+    ministryId: string,
+): Promise<MonthScheduleEntry[]> {
+    const rows = await tx.service.findMany({
+        where: {
+            ...monthWhere,
+            schedules: { some: { ...notDeleted, ministryId } },
+        },
+        select: {
+            ...serviceSelect,
+            schedules: { where: { ...notDeleted, ministryId }, select: scheduleSelect, take: 1 },
+        },
+        orderBy: [{ localDate: "asc" }, { startTime: "asc" }, { id: "asc" }],
+    });
+    const pairs = rows.flatMap(({ schedules, ...serviceRow }) => {
+        const row = schedules[0];
+        if (!row) return [];
+        const service = toService(serviceRow);
+        const plan = service.ministries.find((ministry) => ministry.ministryId === ministryId);
+        return plan ? [{ service, plan, row }] : [];
+    });
+    if (!pairs.length) return [];
+
+    const allPersonIds = [...new Set(pairs.flatMap(({ row }) => row.assignments.flatMap(({ link }) => (link ? [link.personId] : []))))];
+    const people = allPersonIds.length ? await schedulePeople(tx, context, allPersonIds, { manages: true }) : new Map();
+    const unresolvedPositionIds = [
+        ...new Set(
+            pairs.flatMap(({ plan, row }) => {
+                if (row.status === "published") return [];
+                const planned = new Set(plan.positions.map(({ positionId }) => positionId));
+                return row.assignments.filter(({ positionId }) => !planned.has(positionId)).map(({ positionId }) => positionId);
+            }),
+        ),
+    ];
+    const retired = unresolvedPositionIds.length
+        ? await tx.position.findMany({
+              where: { ministryId, id: { in: unresolvedPositionIds } },
+              select: { id: true, name: true },
+          })
+        : [];
+    const retiredNames = new Map(retired.map(({ id, name }) => [id, name]));
+    const prefetched = { people, retiredNames };
+
+    const entries: MonthScheduleEntry[] = [];
+    for (const { service, plan, row } of pairs) {
+        const current = await toSchedule(tx, context, service, plan, row, true, prefetched);
+        entries.push({ service, plan, row, current, fingerprint: scheduleFingerprint(current) });
+    }
+    return entries;
+}
+
+function buildMonthPublishPreview(
+    month: string,
+    ministry: { ministryId: string; name: string },
+    entries: readonly MonthScheduleEntry[],
+): MonthPublishPreview {
+    const ready: MonthPublishPreview["ready"] = [];
+    const blocked: MonthPublishPreview["blocked"] = [];
+    for (const { row, current, fingerprint } of entries) {
+        if (row.status !== "draft") continue;
+        if (current.canPublish) {
+            ready.push({
+                scheduleId: row.id,
+                serviceId: current.service.id,
+                fingerprint,
+                service: current.service,
+                assignmentCount: current.positions.reduce((sum, position) => sum + position.assignments.length, 0),
+                vacancies: current.positions.reduce((sum, position) => sum + position.vacancies, 0),
+                excess: current.positions.reduce((sum, position) => sum + position.excess, 0),
+            });
+        } else {
+            blocked.push({
+                scheduleId: row.id,
+                serviceId: current.service.id,
+                service: current.service,
+                blockers: current.publishBlockers,
+            });
+        }
+    }
+    return { month, ministry, ready, blocked };
+}
+
+export async function previewMonthlyPublication(context: ChurchContext, query: MonthPublishPreviewQuery): Promise<MonthPublishPreview> {
+    authorize(context, "church:services");
+    const { month, where: monthWhere } = await prepareServiceMonth(context, query.month);
+    return db.$transaction(
+        async (tx) => {
+            const { ministry } = await requireScheduleManager(tx, context, query.ministryId);
+            const entries = await loadMonthSchedulesForMinistry(tx, context, monthWhere, query.ministryId);
+            return buildMonthPublishPreview(month, ministry, entries);
+        },
+        { isolationLevel: "RepeatableRead" },
+    );
+}
+
+export async function publishMonthSchedules(context: ChurchContext, input: PublishMonthInput): Promise<MonthPublishResult> {
+    authorize(context, "church:services");
+    const { month, where: monthWhere } = await prepareServiceMonth(context, input.month);
+    const outcome = await db.$transaction(async (tx) => {
+        await lockServicePlanning(tx, context.church.id);
+        await lockChurch(tx, context.church.id);
+        const currentContext = await resolveChurchContext(context.actor, { id: context.church.id }, tx);
+        const { ministry } = await requireScheduleManager(tx, currentContext, input.ministryId);
+        const entries = await loadMonthSchedulesForMinistry(tx, currentContext, monthWhere, input.ministryId);
+        const byScheduleId = new Map(entries.map((entry) => [entry.row.id, entry]));
+
+        // Idempotent retry: every selected Schedule was already published from this exact accepted preview fingerprint.
+        const allAlreadyPublished = input.selection.every(({ scheduleId, fingerprint }) => {
+            const entry = byScheduleId.get(scheduleId);
+            return (
+                entry?.row.status === "published" && entry.row.publishedFromFingerprint === fingerprint && entry.row.publishedAt !== null
+            );
+        });
+        if (allAlreadyPublished) {
+            const selectedSet = new Set(input.selection.map(({ scheduleId }) => scheduleId));
+            return {
+                result: {
+                    month,
+                    ministry,
+                    published: entries
+                        .filter((entry) => selectedSet.has(entry.row.id))
+                        .map(({ row, current }) => ({
+                            scheduleId: row.id,
+                            serviceId: current.service.id,
+                            publishedAt: row.publishedAt!,
+                            service: current.service,
+                        })),
+                },
+                consentRequests: [],
+            };
+        }
+
+        // Validate every selected Draft is still an unchanged, eligible Draft.
+        const selectedEntries: MonthScheduleEntry[] = [];
+        let stale = false;
+        for (const { scheduleId, fingerprint } of input.selection) {
+            const entry = byScheduleId.get(scheduleId);
+            if (!entry || entry.row.status !== "draft" || !entry.current.canPublish || entry.fingerprint !== fingerprint) {
+                stale = true;
+                break;
+            }
+            selectedEntries.push(entry);
+        }
+        if (stale) {
+            throw ApiError.conflict(
+                "The selected Drafts changed since your preview. Review the updated preview before publishing.",
+                "SCHEDULE_PREVIEW_STALE",
+                { preview: buildMonthPublishPreview(month, ministry, entries) },
+            );
+        }
+
+        // Publish in chronological order inside this single transaction.
+        const selectedIds = new Set(selectedEntries.map(({ row }) => row.id));
+        const ordered = entries.filter(({ row }) => selectedIds.has(row.id));
+        const publishedAt = new Date();
+        const published: MonthPublishResult["published"] = [];
+        const consentRequestsByPerson = new Map<string, { churchId: string; personId: string }>();
+        for (const { service, plan, row, current } of ordered) {
+            const { schedule, consentRequests } = await publishDraftInTransaction(
+                tx,
+                currentContext,
+                { serviceId: service.id, ministryId: input.ministryId },
+                service,
+                plan,
+                row,
+                current,
+                publishedAt,
+            );
+            published.push({
+                scheduleId: schedule.id!,
+                serviceId: schedule.service.id,
+                publishedAt: schedule.publishedAt!,
+                service: schedule.service,
+            });
+            for (const req of consentRequests) consentRequestsByPerson.set(req.personId, req);
+        }
+        return {
+            result: { month, ministry, published },
+            consentRequests: [...consentRequestsByPerson.values()],
+        };
+    });
+    await announceConsentRequests(outcome.consentRequests);
+    return outcome.result;
 }

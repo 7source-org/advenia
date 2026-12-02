@@ -559,10 +559,12 @@ model Schedule {
   /// Explicit targets keyed by Position id, including the Ministry's implicit Position id.
   targetOverrides    Json           @default("{}")
   /// Snapshot of communicated Positions ([{ positionId, name, target }]) captured on publication.
-  publishedPositions Json?
-  publishedAt        DateTime?
+  publishedPositions       Json?
+  /// Digest of the Draft composition at publication, used for idempotent monthly confirmation retries.
+  publishedFromFingerprint String?
+  publishedAt              DateTime?
   /// The login that published it (no foreign key: outlives a deleted login).
-  publishedById      String?
+  publishedById            String?
   deletedAt          DateTime?
   createdAt          DateTime       @default(now())
   updatedAt          DateTime       @updatedAt

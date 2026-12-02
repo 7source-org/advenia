@@ -479,3 +479,134 @@ test("a manager publishes a Schedule and Church members browse published Schedul
         await Promise.all([administrator.context.close(), member.context.close(), awaiting.context.close()]);
     }
 });
+
+test("a manager previews a Ministry month, refreshes a stale selection and publishes the ready Drafts", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const member = await newUserContext(browser, baseURL!, {}, "Blocked Member");
+    const api = administrator.context.request;
+    const base = `/api/v1/churches/${church.id}`;
+    try {
+        await linkToChurch(api, church, member);
+        expect((await api.patch(base, { data: { timeZone: "America/New_York" } })).ok()).toBe(true);
+        const music = await (await api.post(`${base}/ministries`, { data: { name: "Music" } })).json();
+        const pos = `implicit:${music.id}`;
+        const pat = await (await api.post(`${base}/persons`, { data: { name: "Pat Player", email: "pat@example.com" } })).json();
+        const sam = await (await api.post(`${base}/persons`, { data: { name: "Sam Backup", email: "sam@example.com" } })).json();
+
+        const readyServices = [];
+        for (const [index, localDate] of ["2028-11-04", "2028-11-11", "2028-11-18"].entries()) {
+            const service = await (
+                await api.post(`${base}/services`, {
+                    data: {
+                        name: `Saturday ${index + 1}`,
+                        localDate,
+                        startTime: "09:00",
+                        endTime: "10:30",
+                        endsNextDay: false,
+                        ministries: [{ ministryId: music.id, positions: [{ positionId: pos, coverageOverride: 2 }] }],
+                    },
+                })
+            ).json();
+            expect(
+                (
+                    await api.post(`${base}/schedules/${service.id}/${music.id}/assignments`, {
+                        data: { personId: pat.id, positionId: pos },
+                    })
+                ).status(),
+            ).toBe(201);
+            readyServices.push(service);
+        }
+        const pendingTime = await (
+            await api.post(`${base}/services`, {
+                data: {
+                    name: "DST fallback",
+                    localDate: "2028-11-05",
+                    startTime: "01:30",
+                    endTime: "02:30",
+                    endsNextDay: false,
+                    ministries: [{ ministryId: music.id, positions: [{ positionId: pos }] }],
+                },
+            })
+        ).json();
+        expect(
+            (
+                await api.post(`${base}/schedules/${pendingTime.id}/${music.id}/assignments`, {
+                    data: { personId: pat.id, positionId: pos },
+                })
+            ).status(),
+        ).toBe(201);
+
+        // API preview shows 3 ready and 1 blocked; member cannot access preview.
+        expect((await member.context.request.get(`${base}/schedules/publish-preview?month=2028-11&ministryId=${music.id}`)).status()).toBe(
+            403,
+        );
+        const initialPreviewRes = await api.get(`${base}/schedules/publish-preview?month=2028-11&ministryId=${music.id}`);
+        expect(initialPreviewRes.ok()).toBe(true);
+        const initialPreview = await initialPreviewRes.json();
+        expect(initialPreview.ready).toHaveLength(3);
+        expect(initialPreview.blocked).toMatchObject([{ serviceId: pendingTime.id, blockers: ["serviceTimePending"] }]);
+
+        // Open the monthly publish preview dialog in the browser.
+        const page = await administrator.context.newPage();
+        await page.goto(`/${church.slug}/schedules?month=2028-11&ministryId=${music.id}`);
+        await page.getByRole("button", { name: "Publish month" }).click();
+        const dialog = page.getByRole("dialog");
+        await expect(dialog.getByText("Ready to publish (3)")).toBeVisible();
+        await expect(dialog.getByText("Blocked Drafts (1)")).toBeVisible();
+        await expect(dialog.getByText("A Church administrator needs to resolve the Service's hours first.")).toBeVisible();
+
+        // Change one selected Draft while the dialog is open -> stale selection is rejected and refreshed.
+        expect(
+            (
+                await api.post(`${base}/schedules/${readyServices[1].id}/${music.id}/assignments`, {
+                    data: { personId: sam.id, positionId: pos },
+                })
+            ).status(),
+        ).toBe(201);
+
+        // Also check API rejects stale selection with 409 and fresh preview.
+        const staleApi = await api.post(`${base}/schedules/publish-month`, {
+            data: {
+                month: "2028-11",
+                ministryId: music.id,
+                selection: initialPreview.ready.map(({ scheduleId, fingerprint }: { scheduleId: string; fingerprint: string }) => ({
+                    scheduleId,
+                    fingerprint,
+                })),
+            },
+        });
+        expect(staleApi.status()).toBe(409);
+        const staleBody = await staleApi.json();
+        expect(staleBody.error.code).toBe("SCHEDULE_PREVIEW_STALE");
+        const freshSelection = staleBody.error.details.preview.ready.map(
+            ({ scheduleId, fingerprint }: { scheduleId: string; fingerprint: string }) => ({ scheduleId, fingerprint }),
+        );
+
+        await dialog.getByRole("button", { name: "Publish 3 Schedules" }).click();
+        await expect(dialog.getByRole("alert")).toContainText("The selected Drafts changed");
+        // None of the three Saturdays were published yet.
+        expect(await (await api.get(`${base}/schedules/${readyServices[0].id}/${music.id}`)).json()).toMatchObject({ status: "draft" });
+
+        // Fresh confirmation publishes all three ready Saturdays and leaves the pending-time Service as Draft.
+        await dialog.getByRole("button", { name: "Publish 3 Schedules" }).click();
+        await expect(dialog).toBeHidden();
+        for (const service of readyServices) {
+            expect(await (await api.get(`${base}/schedules/${service.id}/${music.id}`)).json()).toMatchObject({ status: "published" });
+        }
+        expect(await (await api.get(`${base}/schedules/${pendingTime.id}/${music.id}`)).json()).toMatchObject({ status: "draft" });
+
+        // Retrying the exact accepted selection through the API returns the same published set idempotently.
+        const retryApi = await api.post(`${base}/schedules/publish-month`, {
+            data: { month: "2028-11", ministryId: music.id, selection: freshSelection },
+        });
+        expect(retryApi.status()).toBe(200);
+        expect((await retryApi.json()).published).toHaveLength(3);
+    } finally {
+        await request.delete(base, { data: { name: church.name } });
+        await Promise.all([administrator.context.close(), member.context.close()]);
+    }
+});

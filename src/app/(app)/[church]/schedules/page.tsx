@@ -12,6 +12,7 @@ import { ApiError } from "@/lib/api/errors";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../current-church";
 import { formatServiceHours } from "../services/format-service-hours";
+import { PublishMonthDialog } from "./publish-month-dialog";
 
 export async function generateMetadata() {
     const t = await getTranslations("Schedules");
@@ -44,10 +45,21 @@ export default async function SchedulesPage({ params, searchParams }: Props) {
     const previous = current.subtract({ months: 1 });
     const next = current.add({ months: 1 });
     const date = (localDate: string) => new Date(`${localDate}T00:00:00Z`);
+    const manageable = ministries.filter(({ canManage }) => canManage);
 
     return (
         <section className="space-y-4">
-            <h1 className="type-title">{t("title")}</h1>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+                <h1 className="type-title">{t("title")}</h1>
+                {manageable.length > 0 && (
+                    <PublishMonthDialog
+                        churchId={context.church.id}
+                        month={month}
+                        ministries={manageable}
+                        selectedMinistryId={query.ministryId}
+                    />
+                )}
+            </div>
             <div className="flex flex-wrap items-end justify-between gap-4">
                 <div className="flex items-center gap-3">
                     {previous.year > 0 && (

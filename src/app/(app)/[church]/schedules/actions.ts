@@ -6,10 +6,13 @@ import { resolveChurchContext } from "@/features/churches/service";
 import {
     type AddAssignmentInput,
     type MoveAssignmentInput,
+    type PublishMonthInput,
     type SaveCoverageInput,
     type ScheduleKey,
     addAssignmentSchema,
+    monthPublishPreviewQuery,
     moveAssignmentSchema,
+    publishMonthSchema,
     saveCoverageSchema,
     scheduleAssignmentParams,
     scheduleCandidatesQuery,
@@ -20,10 +23,13 @@ import {
     discardDraft,
     listScheduleCandidates,
     moveAssignment,
+    previewMonthlyPublication,
+    publishMonthSchedules,
     publishSchedule,
     removeAssignment,
     saveCoverage,
 } from "@/features/schedules/service";
+import { serviceChurchParams } from "@/features/services/schemas";
 import { runAction } from "@/lib/action";
 import { recordVersionSchema } from "@/lib/api/concurrency";
 import { requireActor } from "@/lib/auth";
@@ -102,5 +108,24 @@ export async function publishScheduleAction(churchId: string, key: ScheduleKey, 
         const context = await resolveChurchContext(await requireActor(), { id });
         await publishSchedule(context, schedule, recordVersionSchema.parse(version));
         refreshSchedule(context.church.slug, schedule);
+    });
+}
+
+export async function previewMonthlyPublicationAction(churchId: string, month: string, ministryId: string) {
+    return runAction(async () => {
+        const { id } = serviceChurchParams.parse({ id: churchId });
+        const context = await resolveChurchContext(await requireActor(), { id });
+        return previewMonthlyPublication(context, monthPublishPreviewQuery.parse({ month, ministryId }));
+    });
+}
+
+export async function publishMonthSchedulesAction(churchId: string, input: PublishMonthInput) {
+    return runAction(async () => {
+        const { id } = serviceChurchParams.parse({ id: churchId });
+        const context = await resolveChurchContext(await requireActor(), { id });
+        const parsed = publishMonthSchema().parse(input);
+        const result = await publishMonthSchedules(context, parsed);
+        revalidatePath(`/${context.church.slug}/schedules`);
+        return result;
     });
 }
