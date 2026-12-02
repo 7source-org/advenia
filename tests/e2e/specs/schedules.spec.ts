@@ -274,3 +274,73 @@ test("position review differs from unresolved Assignments and removing the Minis
         await administrator.context.close();
     }
 });
+
+test("deactivating or removing a Person frees their future Draft place in the UI and API", async ({ request, browser, baseURL }) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const api = administrator.context.request;
+    const base = `/api/v1/churches/${church.id}`;
+    try {
+        const music = await (await api.post(`${base}/ministries`, { data: { name: "Music" } })).json();
+        const keyboard = await (
+            await api.post(`${base}/ministries/${music.id}/positions`, { data: { name: "Keyboard", defaultCoverage: 2 } })
+        ).json();
+        const deactivated = await (
+            await api.post(`${base}/persons`, { data: { name: "Dana Deactivate", email: "dana@example.com" } })
+        ).json();
+        const removed = await (await api.post(`${base}/persons`, { data: { name: "Rory Remove", email: "rory@example.com" } })).json();
+        const service = await (
+            await api.post(`${base}/services`, {
+                data: {
+                    name: "Sabbath worship",
+                    localDate: "2028-12-16",
+                    startTime: "09:00",
+                    endTime: "10:30",
+                    endsNextDay: false,
+                    ministries: [{ ministryId: music.id, positions: [{ positionId: keyboard.id }] }],
+                },
+            })
+        ).json();
+        const schedulePath = `${base}/schedules/${service.id}/${music.id}`;
+        expect(
+            (await api.post(`${schedulePath}/assignments`, { data: { personId: deactivated.id, positionId: keyboard.id } })).status(),
+        ).toBe(201);
+        expect((await api.post(`${schedulePath}/assignments`, { data: { personId: removed.id, positionId: keyboard.id } })).status()).toBe(
+            201,
+        );
+
+        const page = await administrator.context.newPage();
+        await page.goto(`/${church.slug}/schedules/${service.id}/${music.id}`);
+        const keys = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Keyboard" }) });
+        await expect(keys.getByText("Dana Deactivate")).toBeVisible();
+        await expect(keys.getByText("Rory Remove")).toBeVisible();
+        await expect(keys.getByText("Vacancies: 0")).toBeVisible();
+
+        expect((await api.patch(`${base}/persons/${deactivated.id}`, { data: { active: false } })).ok()).toBe(true);
+        expect(await (await api.get(schedulePath)).json()).toMatchObject({
+            positions: [{ positionId: keyboard.id, vacancies: 1, assignments: [{ person: { personId: removed.id } }] }],
+        });
+        await page.reload();
+        await expect(keys.getByText("Dana Deactivate")).toHaveCount(0);
+        await expect(keys.getByText("Rory Remove")).toBeVisible();
+        await expect(keys.getByText("Vacancies: 1")).toBeVisible();
+
+        expect((await api.delete(`${base}/persons/${removed.id}`, { data: { confirmation: "Rory Remove" } })).status()).toBe(204);
+        expect(await (await api.get(schedulePath)).json()).toMatchObject({
+            positions: [{ positionId: keyboard.id, vacancies: 2, assignments: [] }],
+        });
+        await page.reload();
+        await expect(keys.getByText("Rory Remove")).toHaveCount(0);
+        await expect(keys.getByText("Vacancies: 2")).toBeVisible();
+
+        expect((await api.patch(`${base}/persons/${deactivated.id}`, { data: { active: true } })).ok()).toBe(true);
+        expect(await (await api.get(schedulePath)).json()).toMatchObject({
+            positions: [{ positionId: keyboard.id, vacancies: 2, assignments: [] }],
+        });
+        expect(
+            (await api.post(`${schedulePath}/assignments`, { data: { personId: deactivated.id, positionId: keyboard.id } })).status(),
+        ).toBe(201);
+    } finally {
+        await request.delete(base, { data: { name: church.name } });
+        await administrator.context.close();
+    }
+});

@@ -9,6 +9,7 @@ import { env } from "@/lib/env";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { type EmailJob, queueEmail } from "@/lib/email";
 import { endLinkLeaderships, announceEndedLeaderships } from "@/features/ministries/service";
+import { freeFutureAssignmentsForLinks } from "@/features/schedules/links";
 import { consentOf, consentSelect, consentRequestExpiresAt, consentRequestExpired } from "./consent-state";
 import { Prisma } from "@prisma/client";
 import { type ChurchContext, resolveChurchContext } from "@/features/churches/service";
@@ -104,6 +105,7 @@ export async function removeLinks(
     if (links.length !== pairs.length) throw personNotFound();
     const linkIds = links.map(({ id }) => id);
 
+    await freeFutureAssignmentsForLinks(tx, linkIds, "linkRemoved", actorUserId);
     await tx.ministryPerson.deleteMany({ where: { linkId: { in: linkIds } } });
     await tx.ministryLeader.deleteMany({ where: { linkId: { in: linkIds } } });
     await tx.invitation.deleteMany({ where: { OR: pairs } });
@@ -851,7 +853,10 @@ async function answerConsent(actor: Actor | null, token: string, input: ConsentA
             select: consentLinkSelect,
         });
         const ended = give ? [] : await endLinkLeaderships(tx, { id: link.id, personId: link.personId, churchId: link.churchId }, null);
-        if (!give) await tx.invitation.deleteMany({ where: { personId: link.personId, churchId: link.churchId } });
+        if (!give) {
+            await freeFutureAssignmentsForLinks(tx, [link.id], "linkDeactivated", null);
+            await tx.invitation.deleteMany({ where: { personId: link.personId, churchId: link.churchId } });
+        }
         await audit(
             {
                 action: give ? "consent.give" : "consent.refuse",
@@ -1395,6 +1400,7 @@ async function revokeLinkConsent(tx: Tx, link: ConsentLink, userId: string | nul
         select: consentLinkSelect,
     });
     const ended = await endLinkLeaderships(tx, link, userId);
+    await freeFutureAssignmentsForLinks(tx, [link.id], "linkDeactivated", userId);
     await tx.invitation.deleteMany({ where: { churchId: link.churchId, personId: link.personId } });
     await audit(
         {
@@ -1549,7 +1555,10 @@ async function answerOwnConsent(actor: Actor, churchId: string, input: ConsentAn
             select: consentLinkSelect,
         });
         const ended = give ? [] : await endLinkLeaderships(tx, link, actor.userId);
-        if (!give) await tx.invitation.deleteMany({ where: { churchId, personId: link.personId } });
+        if (!give) {
+            await freeFutureAssignmentsForLinks(tx, [link.id], "linkDeactivated", actor.userId);
+            await tx.invitation.deleteMany({ where: { churchId, personId: link.personId } });
+        }
         await audit(
             {
                 action: give ? "consent.give" : "consent.refuse",

@@ -29,6 +29,7 @@ import {
     assertMayAddPeople,
     endLinkLeaderships,
 } from "@/features/ministries/service";
+import { freeFutureAssignmentsForLinks } from "@/features/schedules/links";
 import { claimUpload, discardUpload, findClaimableUpload } from "@/features/uploads/service";
 import { type Locale, isLocale } from "@/i18n/config";
 import { ApiError } from "@/lib/api/errors";
@@ -1598,11 +1599,14 @@ export async function updatePerson(
             // An old link must never tie a login to the wrong person: a new e-mail, or leaving, ends the Invitation
             if (person.email !== undefined) await endInvitation(tx, context, personId, "email-changed");
             if (activeChanged && !nextActive) await endInvitation(tx, context, personId, "deactivated");
-            // Like the role, a deactivation ends every Ministry leadership; reactivating restores none
+            // Like the role, a deactivation ends every Ministry leadership and frees future Schedule places; reactivating restores none
             const endedLeaderships =
                 activeChanged && !nextActive
                     ? await endLinkLeaderships(tx, { id: current.id, personId, churchId: church.id }, actor.userId)
                     : [];
+            if (activeChanged && !nextActive) {
+                await freeFutureAssignmentsForLinks(tx, [current.id], "linkDeactivated", actor.userId);
+            }
             const consentRenewal = await prepareConsentAfterEdit(tx, current.id, {
                 emailChanged: !guardian.guardianName && person.email !== undefined,
                 guardianChanged: current.guardianName !== guardian.guardianName,

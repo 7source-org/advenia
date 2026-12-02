@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { resolveChurchContext } from "@/features/churches/service";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { resolveChurchContext, updateChurch } from "@/features/churches/service";
 import { addMinistryPerson, createMinistry, deleteMinistry, nameMinistryLeader } from "@/features/ministries/service";
+import { updatePerson } from "@/features/persons/service";
 import { archivePosition, createPosition, updatePosition } from "@/features/positions/service";
+import { giveOwnConsent, publishNotice, refuseOwnConsent, removePerson, revokeOwnConsent } from "@/features/privacy/service";
 import {
     changeServiceStatus,
     createService,
@@ -343,4 +345,183 @@ it("allows deleting a Ministry whose only Draft sits on a hidden paused series o
 
     await resumeServiceSeries(context, series.id, { resumeDate: "2028-12-02" });
     await expect(getSchedule(context, key)).rejects.toMatchObject({ status: 404 });
+});
+
+describe("Freeing future places when a Link ends", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("frees future places on deactivation while preserving other Churches and past Services, and keeps freed places vacant on reactivation", async () => {
+        vi.setSystemTime(new Date("2028-11-01T12:00:00Z"));
+        const { church, context, key, keyboard, vocals } = await rosterFixtures();
+        const pastService = await createService(context, {
+            name: "November worship",
+            localDate: "2028-11-10",
+            startTime: "09:00",
+            endTime: "10:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: key.ministryId, positions: [{ positionId: keyboard.id }] }],
+        });
+        const pastKey = { serviceId: pastService.id, ministryId: key.ministryId };
+
+        const other = await administeredChurch();
+        const otherMusic = await createMinistry(other.context, { name: "Music", icon: "users", description: null });
+        const otherPos = implicitPositionId(otherMusic.id);
+        const otherService = await createService(other.context, {
+            name: "Other Church worship",
+            localDate: "2028-12-31",
+            startTime: "09:00",
+            endTime: "10:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: otherMusic.id, positions: [{ positionId: otherPos, coverageOverride: 1 }] }],
+        });
+        const otherKey = { serviceId: otherService.id, ministryId: otherMusic.id };
+
+        const member = await regularLogin({ name: "Jordan Player" });
+        await linkLogin(member.login, church);
+        await linkLogin(member.login, other.church);
+
+        await addAssignment(context, pastKey, { personId: member.login.personId, positionId: keyboard.id });
+        const futureDraft = await addAssignment(context, key, { personId: member.login.personId, positionId: keyboard.id });
+        await addAssignment(context, key, { personId: member.login.personId, positionId: vocals.id });
+        await addAssignment(other.context, otherKey, { personId: member.login.personId, positionId: otherPos });
+
+        // Advance time past the November Service while December remains in the future.
+        vi.setSystemTime(new Date("2028-12-01T12:00:00Z"));
+
+        await updatePerson(context, member.login.personId, { active: false });
+
+        const afterDeactivate = await getSchedule(context, key);
+        expect(afterDeactivate.updatedAt.getTime()).toBeGreaterThan(futureDraft.updatedAt.getTime());
+        expect(afterDeactivate.positions).toMatchObject([
+            { positionId: keyboard.id, target: 2, vacancies: 2, assignments: [] },
+            { positionId: vocals.id, target: 1, vacancies: 1, assignments: [] },
+        ]);
+        // Past Service retains its Assignment.
+        expect((await getSchedule(context, pastKey)).positions[0]?.assignments).toHaveLength(1);
+        // Other Church's future Assignment stays intact.
+        expect((await getSchedule(other.context, otherKey)).positions[0]).toMatchObject({
+            vacancies: 0,
+            assignments: [{ person: { personId: member.login.personId } }],
+        });
+
+        // Reactivating makes the Person eligible again, without restoring freed places.
+        await updatePerson(context, member.login.personId, { active: true });
+        expect((await getSchedule(context, key)).positions[0]).toMatchObject({ vacancies: 2, assignments: [] });
+        const refilled = await addAssignment(context, key, { personId: member.login.personId, positionId: keyboard.id });
+        expect(refilled.positions[0]).toMatchObject({ vacancies: 1, assignments: [{ person: { personId: member.login.personId } }] });
+    });
+
+    it("frees future places when consent refusal or revocation deactivates the Link", async () => {
+        const { church, context, key, keyboard, vocals } = await rosterFixtures();
+        await updateChurch(context.actor, church.id, {
+            dataProtectionContact: { name: "Privacy desk", email: "privacy@example.com" },
+        });
+        const notice = await publishNotice(context, {});
+        const answer = { version: notice.number, language: "pt-BR" as const };
+
+        const refuser = await regularLogin({ name: "Refusing Member" });
+        const revoker = await regularLogin({ name: "Revoking Member" });
+        await linkLogin(refuser.login, church);
+        await linkLogin(revoker.login, church);
+        await giveOwnConsent(revoker.actor, church.id, answer);
+
+        await addAssignment(context, key, { personId: refuser.login.personId, positionId: keyboard.id });
+        await addAssignment(context, key, { personId: revoker.login.personId, positionId: vocals.id });
+
+        await refuseOwnConsent(refuser.actor, church.id, answer);
+        await revokeOwnConsent(revoker.actor, church.id);
+
+        expect((await getSchedule(context, key)).positions).toMatchObject([
+            { positionId: keyboard.id, vacancies: 2, assignments: [] },
+            { positionId: vocals.id, vacancies: 1, assignments: [] },
+        ]);
+    });
+
+    it("frees future places on privacy removal while isolating other Churches and detaching past Assignments", async () => {
+        vi.setSystemTime(new Date("2028-11-01T12:00:00Z"));
+        const { church, context, key, keyboard } = await rosterFixtures();
+        const pastService = await createService(context, {
+            name: "Past worship",
+            localDate: "2028-11-10",
+            startTime: "09:00",
+            endTime: "10:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: key.ministryId, positions: [{ positionId: keyboard.id }] }],
+        });
+        const pastKey = { serviceId: pastService.id, ministryId: key.ministryId };
+
+        const other = await administeredChurch();
+        const otherMusic = await createMinistry(other.context, { name: "Music", icon: "users", description: null });
+        const otherPos = implicitPositionId(otherMusic.id);
+        const otherService = await createService(other.context, {
+            name: "Other worship",
+            localDate: "2028-12-31",
+            startTime: "09:00",
+            endTime: "10:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: otherMusic.id, positions: [{ positionId: otherPos, coverageOverride: 1 }] }],
+        });
+        const otherKey = { serviceId: otherService.id, ministryId: otherMusic.id };
+
+        const member = await regularLogin({ name: "Morgan Departing" });
+        await linkLogin(member.login, church);
+        await linkLogin(member.login, other.church);
+
+        await addAssignment(context, pastKey, { personId: member.login.personId, positionId: keyboard.id });
+        await addAssignment(context, key, { personId: member.login.personId, positionId: keyboard.id });
+        await addAssignment(other.context, otherKey, { personId: member.login.personId, positionId: otherPos });
+
+        vi.setSystemTime(new Date("2028-12-01T12:00:00Z"));
+
+        await removePerson(context, member.login.personId, { confirmation: "Morgan Departing" });
+
+        expect((await getSchedule(context, key)).positions[0]).toMatchObject({ vacancies: 2, assignments: [] });
+        expect((await getSchedule(context, pastKey)).positions[0]).toMatchObject({
+            vacancies: 1,
+            assignments: [{ person: null, awaitingConsent: false }],
+        });
+        expect((await getSchedule(other.context, otherKey)).positions[0]).toMatchObject({
+            vacancies: 0,
+            assignments: [{ person: { personId: member.login.personId } }],
+        });
+    });
+
+    it("leaves no active future Assignment when an Assignment write races with deactivation or removal", async () => {
+        const { church, context, key, keyboard, vocals } = await rosterFixtures();
+        const deactivated = await personWithoutLogin(church, { name: "Race Deactivate", email: "race-deactivate@example.com" });
+        const removed = await personWithoutLogin(church, { name: "Race Remove", email: "race-remove@example.com" });
+        const moving = await personWithoutLogin(church, { name: "Race Move", email: "race-move@example.com" });
+        const initial = await addAssignment(context, key, { personId: moving.person.id, positionId: keyboard.id });
+        const movingAssignmentId = initial.positions[0]!.assignments[0]!.id;
+
+        const rejectedCode = (result: PromiseSettledResult<unknown>) =>
+            result.status === "rejected" && result.reason instanceof Error && "code" in result.reason ? result.reason.code : null;
+
+        const [addVsDeactivate, deactivateOutcome] = await Promise.allSettled([
+            addAssignment(context, key, { personId: deactivated.person.id, positionId: keyboard.id }),
+            updatePerson(context, deactivated.person.id, { active: false }),
+        ]);
+        expect(deactivateOutcome.status).toBe("fulfilled");
+        expect([null, "SCHEDULE_PERSON_INELIGIBLE"]).toContain(rejectedCode(addVsDeactivate));
+
+        const [addVsRemove, removeOutcome] = await Promise.allSettled([
+            addAssignment(context, key, { personId: removed.person.id, positionId: vocals.id }),
+            removePerson(context, removed.person.id, { confirmation: "Race Remove" }),
+        ]);
+        expect(removeOutcome.status).toBe("fulfilled");
+        expect([null, "SCHEDULE_PERSON_INELIGIBLE"]).toContain(rejectedCode(addVsRemove));
+
+        const [moveVsDeactivate, moveDeactivateOutcome] = await Promise.allSettled([
+            moveAssignment(context, key, movingAssignmentId, { positionId: vocals.id }),
+            updatePerson(context, moving.person.id, { active: false }),
+        ]);
+        expect(moveDeactivateOutcome.status).toBe("fulfilled");
+        expect([null, "SCHEDULE_ASSIGNMENT_NOT_FOUND"]).toContain(rejectedCode(moveVsDeactivate));
+
+        const final = await getSchedule(context, key);
+        expect(final.positions).toMatchObject([
+            { positionId: keyboard.id, vacancies: 2, assignments: [] },
+            { positionId: vocals.id, vacancies: 1, assignments: [] },
+        ]);
+    });
 });
