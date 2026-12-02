@@ -49,7 +49,7 @@ export type AssignmentResponse = z.infer<typeof assignmentResponseSchema>;
 export const respondToAssignmentSchema = z.object({ response: assignmentResponseSchema });
 export type RespondToAssignmentInput = z.infer<typeof respondToAssignmentSchema>;
 
-const localDateValue = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const localDateValue = z.iso.date();
 
 const scheduleAssignmentSchema = z.object({
     id: z.uuid(),
@@ -97,6 +97,12 @@ export const publishedPositionsSchema = z.array(
         target: z.number().int().positive(),
     }),
 );
+
+/** Resolves the communicated Position name from a published Schedule's frozen Position snapshot (null: implicit). */
+export function communicatedPositionName(publishedPositions: unknown, positionId: string): string | null {
+    const communicated = publishedPositionsSchema.parse(publishedPositions);
+    return communicated.find((entry) => entry.positionId === positionId)?.name ?? null;
+}
 
 const monthValue = listServicesQuery.shape.month.unwrap();
 
@@ -220,7 +226,6 @@ export const myAssignmentSchema = z.object({
     status: assignmentStatusSchema,
     respondedAt: z.date().nullable(),
     confirmationDeadline: localDateValue.nullable(),
-    overdue: z.boolean(),
     needsResponse: z.boolean(),
     canConfirm: z.boolean(),
     canDecline: z.boolean(),
@@ -229,5 +234,7 @@ export const myAssignmentSchema = z.object({
 });
 export type MyAssignment = z.infer<typeof myAssignmentSchema>;
 
-export const myAssignmentsSchema = paginatedSchema(myAssignmentSchema);
+export const myAssignmentsSchema = paginatedSchema(myAssignmentSchema).extend({
+    pendingCount: z.number().int().nonnegative(),
+});
 export type MyAssignments = z.infer<typeof myAssignmentsSchema>;

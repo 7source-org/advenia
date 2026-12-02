@@ -1511,14 +1511,29 @@ describe("Confirmation deadlines", () => {
             status: "pending",
             overdue: false,
         });
-        const home = await listMyAssignments(memberContext, myAssignmentsQuery.parse({}));
+        const home = await listMyAssignments(memberContext, myAssignmentsQuery.parse({ pageSize: 1, page: 1 }));
+        expect(home.pagination.total).toBe(2);
+        expect(home.pendingCount).toBe(2);
         const satHome = home.data.find(({ id }) => id === satAssignmentId)!;
         expect(satHome).toMatchObject({
             confirmationDeadline: "2028-11-02",
             status: "pending",
-            overdue: true,
+            needsResponse: true,
             canConfirm: true,
             canDecline: true,
+        });
+        expect(satHome).not.toHaveProperty("overdue");
+
+        // Cancelling or suspending hours clears overdue even for managers while preserving pending status.
+        await changeServiceStatus(context, saturdayEvening.id, "cancel");
+        expect((await getSchedule(context, satKey)).positions[0]!.assignments[0]).toMatchObject({
+            status: "pending",
+            overdue: false,
+        });
+        await changeServiceStatus(context, saturdayEvening.id, "reopen");
+        expect((await getSchedule(context, satKey)).positions[0]!.assignments[0]).toMatchObject({
+            status: "pending",
+            overdue: true,
         });
 
         // Late confirmation is accepted after the deadline and clears overdue!

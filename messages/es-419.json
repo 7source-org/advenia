@@ -1015,7 +1015,7 @@
         "published": "Publicado",
         "assignmentPending": "Pendiente",
         "assignmentOverdue": "Vencida",
-        "confirmBy": "Confirmar antes del {date}",
+        "confirmBy": "Confirmar hasta el {date}",
         "assignmentConfirmed": "Confirmada",
         "assignmentDeclined": "Rechazada",
         "needsResponse": "Espera respuesta",

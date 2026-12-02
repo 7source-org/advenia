@@ -4,7 +4,7 @@ import { serviceStart } from "@/features/services/local-time";
 import { nextUpdatedAt } from "@/lib/api/concurrency";
 import { auditMany } from "@/lib/audit";
 import { db, notDeleted } from "@/lib/db";
-import { publishedPositionsSchema } from "./schemas";
+import { communicatedPositionName } from "./schemas";
 
 type FreeReason = "linkDeactivated" | "linkRemoved";
 
@@ -152,8 +152,7 @@ export async function personAssignmentsAcrossChurches(
     for (const row of rows) {
         if (row.status === "draft") continue;
         const service = row.schedule.service;
-        const communicated = publishedPositionsSchema.parse(row.schedule.publishedPositions);
-        const positionName = communicated.find(({ positionId }) => positionId === row.positionId)?.name ?? null;
+        const positionName = communicatedPositionName(row.schedule.publishedPositions, row.positionId);
         result.get(service.churchId)?.push({
             id: row.id,
             scheduleId: row.scheduleId,

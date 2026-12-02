@@ -15,7 +15,10 @@ import { PrivacySetupCard } from "./privacy-setup-card";
 import { AssignmentResponseActions } from "./schedules/assignment-response-actions";
 import { formatServiceHours } from "./services/format-service-hours";
 
-type ChurchPageProps = { params: Promise<{ church: string }> };
+type ChurchPageProps = {
+    params: Promise<{ church: string }>;
+    searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
 
 export async function generateMetadata({ params }: ChurchPageProps): Promise<Metadata> {
     const { church } = await currentChurch((await params).church);
@@ -23,10 +26,12 @@ export async function generateMetadata({ params }: ChurchPageProps): Promise<Met
 }
 
 /** Church Home: upcoming published Assignments for the signed-in Person, plus consent prompt and admin privacy setup. */
-export default async function ChurchHomePage({ params }: ChurchPageProps) {
+export default async function ChurchHomePage({ params, searchParams }: ChurchPageProps) {
     const context = await currentChurch((await params).church);
     const { church } = context;
     const { user } = await requireSession();
+    const rawSearch = await searchParams;
+    const query = myAssignmentsQuery.catch(myAssignmentsQuery.parse({})).parse(rawSearch);
     const [t, schedules, services, consent, format, showPrivacySetup, consentPrompt, upcoming] = await Promise.all([
         getTranslations("ChurchHome"),
         getTranslations("Schedules"),
@@ -35,9 +40,10 @@ export default async function ChurchHomePage({ params }: ChurchPageProps) {
         getFormatter(),
         can(context, "church:administer") ? noticePublished(context).then((published) => !published) : Promise.resolve(false),
         getOwnConsentPrompt(context),
-        context.link ? listMyAssignments(context, myAssignmentsQuery.parse({ pageSize: 20 })) : Promise.resolve(null),
+        context.link ? listMyAssignments(context, query) : Promise.resolve(null),
     ]);
-    const pendingCount = upcoming?.data.filter(({ needsResponse }) => needsResponse).length ?? 0;
+    const pendingCount = upcoming?.pendingCount ?? 0;
+    const totalPages = upcoming ? Math.max(1, Math.ceil(upcoming.pagination.total / upcoming.pagination.pageSize)) : 1;
 
     return (
         <div className="flex flex-col gap-6">
@@ -64,69 +70,92 @@ export default async function ChurchHomePage({ params }: ChurchPageProps) {
                     {upcoming.data.length === 0 ? (
                         <p className="text-sm text-muted-foreground">{t("noUpcomingAssignments")}</p>
                     ) : (
-                        <ul className="divide-y">
-                            {upcoming.data.map((assignment) => (
-                                <li key={assignment.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                                    <div className="min-w-0 space-y-1 break-words">
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <Link
-                                                href={`/${church.slug}/schedules/${assignment.service.id}/${assignment.ministry.ministryId}`}
-                                                prefetch={false}
-                                                className="font-semibold underline-offset-4 hover:underline">
-                                                {assignment.service.name}
-                                            </Link>
-                                            {assignment.needsResponse && <Badge>{schedules("needsResponse")}</Badge>}
-                                            {assignment.status === "pending" && !assignment.needsResponse && (
-                                                <Badge variant="outline">{schedules("assignmentPending")}</Badge>
-                                            )}
-                                            {assignment.overdue && <Badge variant="destructive">{schedules("assignmentOverdue")}</Badge>}
-                                            {assignment.status === "confirmed" && (
-                                                <Badge variant="secondary">{schedules("assignmentConfirmed")}</Badge>
-                                            )}
-                                            {assignment.status === "declined" && (
-                                                <Badge variant="destructive">{schedules("assignmentDeclined")}</Badge>
-                                            )}
-                                            {assignment.service.status === "cancelled" && (
-                                                <Badge variant="outline">{services("cancelled")}</Badge>
-                                            )}
-                                            {assignment.service.timeStatus === "pending" && (
-                                                <Badge variant="outline">{services("timePending")}</Badge>
+                        <>
+                            <ul className="divide-y">
+                                {upcoming.data.map((assignment) => (
+                                    <li key={assignment.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                                        <div className="min-w-0 space-y-1 break-words">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <Link
+                                                    href={`/${church.slug}/schedules/${assignment.service.id}/${assignment.ministry.ministryId}`}
+                                                    prefetch={false}
+                                                    className="font-semibold underline-offset-4 hover:underline">
+                                                    {assignment.service.name}
+                                                </Link>
+                                                {assignment.needsResponse && <Badge>{schedules("needsResponse")}</Badge>}
+                                                {assignment.status === "pending" && !assignment.needsResponse && (
+                                                    <Badge variant="outline">{schedules("assignmentPending")}</Badge>
+                                                )}
+                                                {assignment.status === "confirmed" && (
+                                                    <Badge variant="secondary">{schedules("assignmentConfirmed")}</Badge>
+                                                )}
+                                                {assignment.status === "declined" && (
+                                                    <Badge variant="destructive">{schedules("assignmentDeclined")}</Badge>
+                                                )}
+                                                {assignment.service.status === "cancelled" && (
+                                                    <Badge variant="outline">{services("cancelled")}</Badge>
+                                                )}
+                                                {assignment.service.timeStatus === "pending" && (
+                                                    <Badge variant="outline">{services("timePending")}</Badge>
+                                                )}
+                                            </div>
+                                            <p className="text-sm text-muted-foreground">
+                                                {format.dateTime(new Date(`${assignment.service.localDate}T00:00:00Z`), {
+                                                    dateStyle: "long",
+                                                    timeZone: "UTC",
+                                                })}
+                                                {" · "}
+                                                {formatServiceHours(format, services, assignment.service)}
+                                            </p>
+                                            <p className="text-sm text-muted-foreground">
+                                                {assignment.ministry.name}
+                                                {" · "}
+                                                {assignment.positionName ?? schedules("implicitPosition")}
+                                            </p>
+                                            {assignment.confirmationDeadline && (
+                                                <p className="text-sm text-muted-foreground">
+                                                    {schedules("confirmBy", {
+                                                        date: format.dateTime(new Date(`${assignment.confirmationDeadline}T00:00:00Z`), {
+                                                            dateStyle: "long",
+                                                            timeZone: "UTC",
+                                                        }),
+                                                    })}
+                                                </p>
                                             )}
                                         </div>
-                                        <p className="text-sm text-muted-foreground">
-                                            {format.dateTime(new Date(`${assignment.service.localDate}T00:00:00Z`), {
-                                                dateStyle: "long",
-                                                timeZone: "UTC",
-                                            })}
-                                            {" · "}
-                                            {formatServiceHours(format, services, assignment.service)}
-                                        </p>
-                                        <p className="text-sm text-muted-foreground">
-                                            {assignment.ministry.name}
-                                            {" · "}
-                                            {assignment.positionName ?? schedules("implicitPosition")}
-                                        </p>
-                                        {assignment.confirmationDeadline && (
-                                            <p className="text-sm text-muted-foreground">
-                                                {schedules("confirmBy", {
-                                                    date: format.dateTime(new Date(`${assignment.confirmationDeadline}T00:00:00Z`), {
-                                                        dateStyle: "long",
-                                                        timeZone: "UTC",
-                                                    }),
-                                                })}
-                                            </p>
-                                        )}
-                                    </div>
-                                    <AssignmentResponseActions
-                                        churchId={church.id}
-                                        schedule={{ serviceId: assignment.service.id, ministryId: assignment.ministry.ministryId }}
-                                        assignmentId={assignment.id}
-                                        canConfirm={assignment.canConfirm}
-                                        canDecline={assignment.canDecline}
-                                    />
-                                </li>
-                            ))}
-                        </ul>
+                                        <AssignmentResponseActions
+                                            churchId={church.id}
+                                            schedule={{ serviceId: assignment.service.id, ministryId: assignment.ministry.ministryId }}
+                                            assignmentId={assignment.id}
+                                            canConfirm={assignment.canConfirm}
+                                            canDecline={assignment.canDecline}
+                                        />
+                                    </li>
+                                ))}
+                            </ul>
+                            {totalPages > 1 && (
+                                <nav aria-label={schedules("pagination")} className="flex items-center justify-between pt-2">
+                                    {upcoming.pagination.page > 1 ? (
+                                        <Link
+                                            href={`/${church.slug}?page=${upcoming.pagination.page - 1}`}
+                                            prefetch={false}
+                                            className={buttonVariants({ variant: "outline", size: "sm" })}>
+                                            {schedules("previousPage")}
+                                        </Link>
+                                    ) : (
+                                        <span />
+                                    )}
+                                    {upcoming.pagination.page < totalPages && (
+                                        <Link
+                                            href={`/${church.slug}?page=${upcoming.pagination.page + 1}`}
+                                            prefetch={false}
+                                            className={buttonVariants({ variant: "outline", size: "sm" })}>
+                                            {schedules("nextPage")}
+                                        </Link>
+                                    )}
+                                </nav>
+                            )}
+                        </>
                     )}
                 </section>
             )}

@@ -910,16 +910,15 @@ test("a Church administrator configures confirmation deadlines, sees overdue Pen
         expect((await (await api.get(soonPath)).json()).confirmationDeadline).toBe(expectedOverdueDeadline);
         expect((await (await api.get(futurePath)).json()).confirmationDeadline).toBe("2028-11-02");
 
-        // Assigned person opens Home, sees the overdue Assignment and deadline, and confirms late -> accepted & no longer overdue!
+        // Assigned person opens Home, sees the deadline and Needs response (without manager-only Overdue badge), and confirms late!
         const memberPage = await member.context.newPage();
         await memberPage.goto(`/${church.slug}`);
         const homeSection = memberPage.getByRole("region", { name: "Your upcoming Assignments" });
         const tomorrowRow = homeSection.getByRole("listitem").filter({ hasText: "Tomorrow Worship" });
         await expect(tomorrowRow.getByText(/^Confirm by /)).toBeVisible();
-        await expect(tomorrowRow.getByText("Overdue", { exact: true })).toBeVisible();
+        await expect(tomorrowRow.getByText("Overdue", { exact: true })).toHaveCount(0);
         await tomorrowRow.getByRole("button", { name: "Confirm" }).click();
         await expect(tomorrowRow.getByText("Confirmed", { exact: true })).toBeVisible();
-        await expect(tomorrowRow.getByText("Overdue", { exact: true })).toHaveCount(0);
 
         const afterLateConfirm = await (await api.get(soonPath)).json();
         expect(afterLateConfirm.positions[0].assignments.find(({ id }: { id: string }) => id === soonAssignmentId)).toMatchObject({

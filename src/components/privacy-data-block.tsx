@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 import { useFormatter, useTranslations } from "next-intl";
+import { formatServiceHours } from "@/components/format-service-hours";
 import { consentChannelKind, type ChurchDataBlock } from "@/features/privacy/schemas";
 import { localeNames } from "@/i18n/config";
 
@@ -72,7 +73,6 @@ export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
     const schedules = useTranslations("Schedules");
     const services = useTranslations("Services");
     const format = useFormatter();
-    const hours = (time: string) => format.dateTime(new Date(`2000-01-01T${time}:00Z`), { timeStyle: "short", timeZone: "UTC" });
     const assignmentStatus = {
         pending: "assignmentPending",
         confirmed: "assignmentConfirmed",
@@ -160,10 +160,7 @@ export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
                                         timeZone: "UTC",
                                     })}
                                     {" · "}
-                                    {services(assignment.service.endsNextDay ? "overnightHours" : "hours", {
-                                        start: hours(assignment.service.startTime),
-                                        end: hours(assignment.service.endTime),
-                                    })}
+                                    {formatServiceHours(format, services, assignment.service)}
                                 </p>
                                 <p>
                                     {assignment.ministry.name}
