@@ -1,13 +1,23 @@
 import { describe, expect, it } from "vitest";
 import { resolveChurchContext } from "@/features/churches/service";
 import { addMinistryPerson, createMinistry, nameMinistryLeader } from "@/features/ministries/service";
-import { createPosition } from "@/features/positions/service";
-import { createService, createServiceSeries, updateService } from "@/features/services/service";
+import { archivePosition, createPosition, updatePosition } from "@/features/positions/service";
+import {
+    changeServiceStatus,
+    createService,
+    createServiceSeries,
+    deleteService,
+    pauseServiceSeries,
+    resumeServiceSeries,
+    updateService,
+    updateServiceSeries,
+} from "@/features/services/service";
 import { implicitPositionId } from "@/features/services/plan";
 import { administeredChurch, instanceAdministrator, linkLogin, personWithoutLogin, regularLogin } from "@/test/db/factories";
 import { listSchedulesQuery, scheduleCandidatesQuery } from "./schemas";
 import {
     addAssignment,
+    discardDraft,
     getSchedule,
     listScheduleCandidates,
     listSchedules,
@@ -184,4 +194,116 @@ describe("Staffing a Draft", () => {
         expect(draft.positions[0]!.assignments[0]!.person).not.toHaveProperty("email");
         expect((await getSchedule(context, key)).positions[0]!.assignments[0]!.person).toMatchObject({ email: "ana@example.com" });
     });
+});
+
+describe("Reviewing and discarding Drafts", () => {
+    it("keeps overrides and people while applying inherited changes and retaining removed Position Assignments", async () => {
+        const { context, key, keyboard, vocals } = await rosterFixtures();
+        const { person } = await personWithoutLogin(context.church, { name: "Casey Singer" });
+        await saveCoverage(context, key, { positionId: keyboard.id, targetOverride: 4 });
+        const staffed = await addAssignment(context, key, { personId: person.id, positionId: vocals.id });
+        const assignmentId = staffed.positions[1]!.assignments[0]!.id;
+        await updatePosition(context, key.ministryId, vocals.id, { defaultCoverage: 3 });
+        await updatePosition(context, key.ministryId, keyboard.id, { defaultCoverage: 5 });
+        expect((await getSchedule(context, key)).positions).toMatchObject([
+            { positionId: keyboard.id, target: 4, targetOverride: 4 },
+            { positionId: vocals.id, target: 3, targetOverride: null, assignments: [{ id: assignmentId }] },
+        ]);
+        await archivePosition(context, key.ministryId, vocals.id);
+        expect(await getSchedule(context, key)).toMatchObject({ planNeedsReview: true, unresolvedAssignments: [] });
+        await updateService(context, key.serviceId, {
+            ministries: [{ ministryId: key.ministryId, positions: [{ positionId: keyboard.id }] }],
+        });
+        const review = await getSchedule(context, key);
+        expect(review).toMatchObject({
+            planNeedsReview: false,
+            unresolvedAssignments: [
+                {
+                    positionId: vocals.id,
+                    name: "Vocals",
+                    assignments: [{ id: assignmentId, person: { name: "Casey Singer" } }],
+                },
+            ],
+        });
+        const resolved = await moveAssignment(context, key, assignmentId, { positionId: keyboard.id }, review.updatedAt);
+        expect(resolved).toMatchObject({ unresolvedAssignments: [], positions: [{ assignments: [{ id: assignmentId }], target: 4 }] });
+    });
+
+    it("requires acknowledgement before unlinking a Ministry, and creates a fresh Draft after discard", async () => {
+        const { context, key, welcome, keyboard } = await rosterFixtures();
+        const { person } = await personWithoutLogin(context.church);
+        const draft = await addAssignment(context, key, { personId: person.id, positionId: keyboard.id });
+        const nav = [{ ministryId: welcome.id, positions: [{ positionId: implicitPositionId(welcome.id) }] }];
+        await expect(updateService(context, key.serviceId, { ministries: nav })).rejects.toMatchObject({
+            code: "SERVICE_DRAFT_DISCARD_REQUIRED",
+            details: { draftIds: [draft.id] },
+        });
+        expect(await getSchedule(context, key)).toEqual(draft);
+        await updateService(context, key.serviceId, { ministries: nav, discardDraftIds: [draft.id!] });
+        await expect(getSchedule(context, key)).rejects.toMatchObject({ status: 404 });
+        await updateService(context, key.serviceId, {
+            ministries: [{ ministryId: key.ministryId, positions: [{ positionId: keyboard.id }] }],
+        });
+        expect(await getSchedule(context, key)).toMatchObject({ status: "absent", positions: [{ assignments: [] }] });
+        const replacement = await saveCoverage(context, key, { positionId: keyboard.id, targetOverride: 6 });
+        expect(replacement.id).not.toBe(draft.id);
+        await discardDraft(context, key, replacement.updatedAt);
+        expect(await getSchedule(context, key)).toMatchObject({ status: "absent", positions: [{ target: 2 }] });
+        await expect(
+            saveCoverage(context, key, { positionId: keyboard.id, targetOverride: 4 }, replacement.updatedAt),
+        ).rejects.toMatchObject({ status: 412 });
+    });
+
+    it("keeps Drafts through cancellation and logical pause, and deleting an occurrence keeps it suppressed", async () => {
+        const { context, music, positionId } = await fixtures();
+        const series = await createServiceSeries(context, {
+            name: "Monthly plan",
+            weekday: 6,
+            effectiveStartDate: "2028-12-02",
+            startTime: "09:00",
+            endTime: "10:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: music.id, positions: [{ positionId }] }],
+        });
+        const before = await listSchedules(context, month("2028-12", music.id));
+        const serviceId = before.data[0]!.service.id;
+        const key = { serviceId, ministryId: music.id };
+        const draft = await saveCoverage(context, key, { positionId, targetOverride: 6 });
+        await changeServiceStatus(context, serviceId, "cancel");
+        expect(await getSchedule(context, key)).toMatchObject({ id: draft.id, canEdit: false, service: { status: "cancelled" } });
+        await changeServiceStatus(context, serviceId, "reopen");
+        await pauseServiceSeries(context, series.id, { pauseDate: "2028-12-02" });
+        await expect(getSchedule(context, key)).rejects.toMatchObject({ status: 404 });
+        await resumeServiceSeries(context, series.id, { resumeDate: "2028-12-02" });
+        expect(await getSchedule(context, key)).toMatchObject({ id: draft.id, canEdit: true });
+        await deleteService(context, serviceId);
+        expect((await listSchedules(context, month("2028-12", music.id))).data.some(({ service }) => service.id === serviceId)).toBe(false);
+        await expect(getSchedule(context, key)).rejects.toMatchObject({ status: 404 });
+    });
+});
+
+it("requires confirmation for each Draft affected by an inherited series plan change", async () => {
+    const { context, music, positionId } = await fixtures();
+    const series = await createServiceSeries(context, {
+        name: "Weekly meeting",
+        weekday: 6,
+        effectiveStartDate: "2028-12-02",
+        startTime: "09:00",
+        endTime: "10:00",
+        endsNextDay: false,
+        ministries: [{ ministryId: music.id, positions: [{ positionId }] }],
+    });
+    const plans = await listSchedules(context, month("2028-12", music.id));
+    const keys = plans.data.slice(0, 2).map(({ service }) => ({ serviceId: service.id, ministryId: music.id }));
+    const drafts = await Promise.all(keys.map((key) => saveCoverage(context, key, { positionId, targetOverride: 2 })));
+    const draftIds = drafts.map(({ id }) => id!).toSorted();
+    const input = { effectiveDate: "2028-12-02", ministries: [] };
+    await expect(updateServiceSeries(context, series.id, { ...input, discardDraftIds: draftIds.slice(0, 1) })).rejects.toMatchObject({
+        code: "SERVICE_DRAFT_DISCARD_REQUIRED",
+        details: { draftIds },
+    });
+    expect((await getSchedule(context, keys[0]!)).id).toBe(drafts[0]?.id);
+    await updateServiceSeries(context, series.id, { ...input, discardDraftIds: draftIds });
+    await expect(getSchedule(context, keys[0]!)).rejects.toMatchObject({ status: 404 });
+    await expect(getSchedule(context, keys[1]!)).rejects.toMatchObject({ status: 404 });
 });

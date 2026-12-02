@@ -17,6 +17,7 @@ import {
     createServiceSchema,
 } from "@/features/services/schemas";
 import { createServiceAction, updateServiceAction } from "./actions";
+import { DraftDiscardConfirmation, useDraftDiscardConfirmation } from "./draft-discard-confirmation";
 import { ServiceInput, ServiceNextDay } from "./service-fields";
 import { ServicePlanEditor, planToInput, samePlanInput } from "./service-plan-editor";
 
@@ -44,6 +45,7 @@ export function ServiceDialog({
     const t = useTranslations("Services");
     const validation = useTranslations("Validation");
     const [open, setOpen] = useState(false);
+    const confirmation = useDraftDiscardConfirmation();
     const id = useId();
     const router = useRouter();
     const initialPlan = service ? planToInput(service.ministries) : [];
@@ -52,7 +54,7 @@ export function ServiceDialog({
         defaultValues: { name: "", localDate: "", startTime: "", endTime: "", endsNextDay: false, ministries: [] },
     });
 
-    async function submit(values: CreateServiceInput) {
+    async function submit(values: CreateServiceInput, discardDraftIds?: string[]) {
         let result;
         if (service) {
             const payload: UpdateServiceInput = {};
@@ -63,10 +65,12 @@ export function ServiceDialog({
             if (values.endsNextDay !== service.endsNextDay) payload.endsNextDay = values.endsNextDay;
             if (!samePlanInput(values.ministries ?? [], initialPlan)) payload.ministries = values.ministries ?? [];
             if (Object.keys(payload).length === 0) payload.name = values.name;
+            if (discardDraftIds) payload.discardDraftIds = discardDraftIds;
             result = await updateServiceAction(churchId, service.id, payload, service.version);
         } else {
             result = await createServiceAction(churchId, values);
         }
+        if (confirmation.requireConfirmation(result, (ids) => submit(values, ids))) return;
         if (!result.ok) return void toast.error(result.error);
         toast.success(t(service ? "updated" : "created"));
         setOpen(false);
@@ -98,7 +102,7 @@ export function ServiceDialog({
                 {t(service ? "edit" : "new")}
             </DialogTrigger>
             <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
-                <form onSubmit={form.handleSubmit(submit)} noValidate className="grid gap-4">
+                <form onSubmit={form.handleSubmit((values) => submit(values))} noValidate className="grid gap-4">
                     <DialogHeader>
                         <DialogTitle>{service ? t("editTitle", { name: service.name }) : t("new")}</DialogTitle>
                         <DialogDescription>
@@ -155,6 +159,7 @@ export function ServiceDialog({
                     </DialogFooter>
                 </form>
             </DialogContent>
+            <DraftDiscardConfirmation confirmation={confirmation} />
         </Dialog>
     );
 }

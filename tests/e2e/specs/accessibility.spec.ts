@@ -161,6 +161,15 @@ for (const colorScheme of ["light", "dark"] as const) {
             await expect(schedulePicker.getByRole("button", { name: /^Add / }).first()).toBeVisible();
             expect(summarize((await scan(page)).violations), "Schedule Person picker").toEqual([]);
             await page.keyboard.press("Escape");
+            const draft = await context.request.patch(`/api/v1/churches/${church.id}/schedules/${plannedService.id}/${ministry.id}`, {
+                data: { positionId: `implicit:${ministry.id}`, targetOverride: 2 },
+            });
+            expect(draft.ok()).toBe(true);
+            await page.reload();
+            await page.getByRole("button", { name: "Discard Draft" }).click();
+            const discard = page.getByRole("alertdialog");
+            await expect(discard).toBeVisible();
+            expect(summarize((await scan(page)).violations), "Discard Schedule Draft").toEqual([]);
             await page.goto(`/${church.slug}/services?month=2027-11`);
             const { id: serviceId } = await pending.json();
             expect((await context.request.post(`/api/v1/churches/${church.id}/services/${serviceId}/cancel`)).status()).toBe(200);

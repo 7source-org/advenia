@@ -51,7 +51,8 @@ registry.registerPath({
     path: detail,
     tags: ["Schedules"],
     summary: "Read a Ministry's Schedule for a dated Service",
-    description: "Returns the effective plan with status absent when the caller has no visible Draft. Reading leaves the plan unsaved.",
+    description:
+        "Returns the effective plan with status absent when the caller has no visible Draft. Reading leaves the plan unsaved. planNeedsReview is an administrator task. unresolvedAssignments contains Assignments on Positions removed from the plan, for managers to move or remove.",
     security: authenticated,
     request: { params: scheduleParams },
     responses: { 200: versioned, ...common },
@@ -135,4 +136,14 @@ registry.registerPath({
     security: authenticated,
     request: { params: scheduleAssignmentParams, headers: versionHeader },
     responses: { 204: { description: "Assignment removed" }, ...assignmentErrors },
+});
+
+registry.registerPath({
+    method: "delete",
+    path: detail,
+    tags: ["Schedules"],
+    summary: "Discard the private Draft and its Assignments",
+    security: authenticated,
+    request: { params: scheduleParams, headers: versionHeader },
+    responses: { 204: { description: "Draft discarded or absent" }, ...assignmentErrors },
 });

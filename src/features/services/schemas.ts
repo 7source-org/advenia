@@ -152,15 +152,20 @@ export const serviceSeriesEditFormSchema = (t: Validation) =>
 
 export type ServiceSeriesEditFormInput = z.infer<ReturnType<typeof serviceSeriesEditFormSchema>>;
 
+export const draftDiscardConfirmationSchema = z.object({ discardDraftIds: z.array(z.uuid()).optional() });
+export const draftDiscardDetailsSchema = z.object({ draftIds: z.array(z.uuid()) });
+
 export const updateServiceSeriesSchema = (t: Validation) =>
     servicePatternSchema(t)
         .extend({ weekday: weekdaySchema, ministries: servicePlanInputSchema(t) })
         .partial()
         .extend({
             effectiveDate: serviceDateInputSchema(t),
+            ...draftDiscardConfirmationSchema.shape,
         })
         .refine(
-            ({ effectiveDate: _effectiveDate, ...changes }) => Object.values(changes).some((value) => value !== undefined),
+            ({ effectiveDate: _effectiveDate, discardDraftIds: _discardDraftIds, ...changes }) =>
+                Object.values(changes).some((value) => value !== undefined),
             t("serviceEditRequired"),
         );
 
@@ -229,7 +234,11 @@ export type ServiceSeriesList = z.infer<typeof serviceSeriesListSchema>;
 export const updateServiceSchema = (t: Validation) =>
     createServiceSchema(t)
         .partial()
-        .refine((input) => Object.values(input).some((value) => value !== undefined), t("serviceEditRequired"));
+        .extend(draftDiscardConfirmationSchema.shape)
+        .refine(
+            ({ discardDraftIds: _discardDraftIds, ...changes }) => Object.values(changes).some((value) => value !== undefined),
+            t("serviceEditRequired"),
+        );
 
 export type UpdateServiceInput = z.infer<ReturnType<typeof updateServiceSchema>>;
 export type CreateServiceInput = z.infer<ReturnType<typeof createServiceSchema>>;

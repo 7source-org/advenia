@@ -10,7 +10,9 @@ import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../../../current-church";
 import { formatServiceHours } from "../../../services/format-service-hours";
 import { CoverageForm } from "../../coverage-form";
-import { AddPerson, AssignmentControls } from "../../staffing-controls";
+import { AddPerson } from "../../staffing-controls";
+import { AssignmentList } from "../../assignment-list";
+import { DiscardDraftButton } from "../../discard-draft-button";
 
 type Props = {
     params: Promise<{ church: string; serviceId: string; ministryId: string }>;
@@ -35,6 +37,7 @@ export default async function SchedulePage({ params, searchParams }: Props) {
     ]);
     const { service, ministry } = schedule;
     const controls = { churchId: context.church.id, schedule: key.data, version: schedule.updatedAt.toISOString() };
+    const destinations = schedule.positions.filter(({ needsReview }) => !needsReview).map(({ positionId, name }) => ({ positionId, name }));
     const query = listSchedulesQuery.catch(listSchedulesQuery.parse({})).parse(search);
     const back = new URLSearchParams({ month: query.month ?? service.localDate.slice(0, 7) });
     if (query.ministryId) back.set("ministryId", query.ministryId);
@@ -48,16 +51,28 @@ export default async function SchedulePage({ params, searchParams }: Props) {
                 <h1 className="type-title">{ministry.name}</h1>
                 <Badge variant="secondary">{t(schedule.status)}</Badge>
             </div>
-            <p className="font-semibold">{service.name}</p>
+            <div className="flex flex-wrap items-center gap-2">
+                <p className="font-semibold">{service.name}</p>
+                {service.status === "cancelled" && <Badge variant="outline">{services("cancelled")}</Badge>}
+                {service.timeStatus === "pending" && <Badge variant="outline">{services("timePending")}</Badge>}
+            </div>
             <p className="text-muted-foreground">
                 {format.dateTime(new Date(`${service.localDate}T00:00:00Z`), { dateStyle: "long", timeZone: "UTC" })}
                 {" · "}
                 {formatServiceHours(format, services, service)}
             </p>
+            {schedule.planNeedsReview && (
+                <p role="alert" className="rounded-lg bg-secondary p-3 text-secondary-foreground">
+                    {t("planNeedsReview")}
+                </p>
+            )}
             <ul className="divide-y rounded-lg border">
                 {schedule.positions.map((position) => (
                     <li key={position.positionId} className="space-y-2 p-4">
-                        <h2 className="font-semibold">{position.name ?? t("implicitPosition")}</h2>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <h2 className="font-semibold">{position.name ?? t("implicitPosition")}</h2>
+                            {position.needsReview && <Badge variant="outline">{t("positionsToReview")}</Badge>}
+                        </div>
                         <p>{t("target", { count: position.target })}</p>
                         <p className="text-sm text-muted-foreground">
                             {t("vacancies", { count: position.vacancies })}
@@ -69,36 +84,33 @@ export default async function SchedulePage({ params, searchParams }: Props) {
                             )}
                         </p>
                         {schedule.canEdit && <CoverageForm key={controls.version} {...controls} position={position} />}
-                        {position.assignments.length > 0 && (
-                            <ul className="divide-y">
-                                {position.assignments.map((assignment) => (
-                                    <li key={assignment.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                                        <div className="min-w-0 break-words">
-                                            <p className="font-medium">{assignment.person?.name ?? t("removedPerson")}</p>
-                                            {assignment.awaitingConsent && <Badge variant="secondary">{t("awaitingConsent")}</Badge>}
-                                            {(assignment.person?.email || assignment.person?.phone) && (
-                                                <p className="text-sm text-muted-foreground">
-                                                    {[assignment.person.email, assignment.person.phone].filter(Boolean).join(" · ")}
-                                                </p>
-                                            )}
-                                        </div>
-                                        {schedule.canEdit && (
-                                            <AssignmentControls
-                                                {...controls}
-                                                assignment={assignment}
-                                                destinations={schedule.positions.filter(
-                                                    ({ positionId }) => positionId !== position.positionId,
-                                                )}
-                                            />
-                                        )}
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                        {schedule.canEdit && <AddPerson {...controls} positionId={position.positionId} />}
+                        <AssignmentList
+                            assignments={position.assignments}
+                            controls={schedule.canEdit ? controls : undefined}
+                            destinations={destinations.filter(({ positionId }) => positionId !== position.positionId)}
+                        />
+                        {schedule.canEdit && !position.needsReview && <AddPerson {...controls} positionId={position.positionId} />}
                     </li>
                 ))}
             </ul>
+            {schedule.unresolvedAssignments.length > 0 && (
+                <section aria-labelledby="unresolved-assignments" className="space-y-2 rounded-lg border p-4">
+                    <h2 id="unresolved-assignments" className="font-semibold">
+                        {t("unresolvedAssignments")}
+                    </h2>
+                    {schedule.unresolvedAssignments.map(({ positionId, name, assignments }) => (
+                        <div key={positionId}>
+                            <p>{t("positionRemoved", { position: name ?? t("implicitPosition") })}</p>
+                            <AssignmentList
+                                assignments={assignments}
+                                controls={schedule.canEdit ? controls : undefined}
+                                destinations={destinations}
+                            />
+                        </div>
+                    ))}
+                </section>
+            )}
+            {schedule.canDiscard && <DiscardDraftButton {...controls} />}
         </section>
     );
 }

@@ -758,8 +758,10 @@ export async function findMinistryBlockingReferences(
                 where: {
                     churchId,
                     ...notDeleted,
-                    pausedAt: null,
-                    OR: [{ startsAt: { gt: now } }, { startsAt: null }],
+                    AND: [
+                        { OR: [{ pausedAt: null }, { schedules: { some: { ministryId, ...notDeleted } } }] },
+                        { OR: [{ startsAt: { gt: now } }, { startsAt: null }] },
+                    ],
                     positions: { some: { ministryId, ...notDeleted } },
                 },
                 select: {

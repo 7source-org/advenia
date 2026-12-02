@@ -167,3 +167,103 @@ test("a Ministry leader staffs a Draft in the browser and changes its roster thr
         await Promise.all([administrator.context.close(), leader.context.close()]);
     }
 });
+
+test("position review differs from unresolved Assignments and removing the Ministry confirms discard", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const api = administrator.context.request;
+    const base = `/api/v1/churches/${church.id}`;
+    try {
+        const music = await (await api.post(`${base}/ministries`, { data: { name: "Music" } })).json();
+        const positions = `${base}/ministries/${music.id}/positions`;
+        const keyboard = await (await api.post(positions, { data: { name: "Keyboard", defaultCoverage: 2 } })).json();
+        const vocals = await (await api.post(positions, { data: { name: "Vocals", defaultCoverage: 1 } })).json();
+        const singer = await (await api.post(`${base}/persons`, { data: { name: "Casey Singer", email: "casey@example.com" } })).json();
+        const service = await (
+            await api.post(`${base}/services`, {
+                data: {
+                    name: "Choir practice",
+                    localDate: "2028-12-09",
+                    startTime: "09:00",
+                    endTime: "10:30",
+                    endsNextDay: false,
+                    ministries: [{ ministryId: music.id, positions: [{ positionId: keyboard.id }, { positionId: vocals.id }] }],
+                },
+            })
+        ).json();
+        const servicePath = `${base}/services/${service.id}`;
+        const schedulePath = `${base}/schedules/${service.id}/${music.id}`;
+        const editor = `/${church.slug}/schedules/${service.id}/${music.id}`;
+        const assignment = await api.post(`${schedulePath}/assignments`, { data: { personId: singer.id, positionId: vocals.id } });
+        expect(assignment.status()).toBe(201);
+        const draft = await assignment.json();
+        expect((await api.post(`${positions}/${vocals.id}/archive`)).status()).toBe(200);
+        expect(await (await api.get(schedulePath)).json()).toMatchObject({ planNeedsReview: true, unresolvedAssignments: [] });
+        const page = await administrator.context.newPage();
+        await page.goto(editor);
+        await expect(page.getByText("The Service plan needs review by a Church administrator.")).toBeVisible();
+        expect(
+            (
+                await api.patch(servicePath, {
+                    data: {
+                        ministries: [{ ministryId: music.id, positions: [{ positionId: keyboard.id }] }],
+                    },
+                })
+            ).ok(),
+        ).toBe(true);
+        expect(await (await api.get(schedulePath)).json()).toMatchObject({
+            planNeedsReview: false,
+            unresolvedAssignments: [{ positionId: vocals.id }],
+        });
+        await page.reload();
+        const review = page.getByRole("region", { name: "Assignments to resolve" });
+        await expect(review.getByText("Casey Singer")).toBeVisible();
+        await review.getByRole("button", { name: "Move", exact: true }).click();
+        await expect(review).toHaveCount(0);
+        await expect(page.getByText("Casey Singer")).toBeVisible();
+
+        const blocked = await api.patch(servicePath, { data: { ministries: [] } });
+        expect(blocked.status()).toBe(409);
+        expect(await blocked.json()).toMatchObject({
+            error: { code: "SERVICE_DRAFT_DISCARD_REQUIRED", details: { draftIds: [draft.id] } },
+        });
+        await page.goto(`/${church.slug}/services?month=2028-12`);
+        await page.getByRole("button", { name: "Edit", exact: true }).click();
+        const form = page.getByRole("dialog", { name: "Edit Choir practice" });
+        await form.getByRole("button", { name: "Remove Music" }).click();
+        await form.getByRole("button", { name: "Save changes" }).click();
+        const confirm = page.getByRole("alertdialog");
+        await expect(confirm).toBeVisible();
+        await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
+        expect((await api.get(schedulePath)).ok()).toBe(true);
+        await form.getByRole("button", { name: "Save changes" }).click();
+        await confirm.getByRole("button", { name: "Discard Drafts" }).click();
+        await expect.poll(async () => (await api.get(schedulePath)).status()).toBe(404);
+        await expect(form).toBeHidden();
+        expect(
+            (
+                await api.patch(servicePath, {
+                    data: {
+                        ministries: [{ ministryId: music.id, positions: [{ positionId: keyboard.id }] }],
+                    },
+                })
+            ).ok(),
+        ).toBe(true);
+        const replacement = await api.patch(schedulePath, { data: { positionId: keyboard.id, targetOverride: 3 } });
+        expect(replacement.ok()).toBe(true);
+        expect((await replacement.json()).id).not.toBe(draft.id);
+        expect((await api.delete(schedulePath, { headers: { "If-Match": replacement.headers().etag! } })).status()).toBe(204);
+        expect(await (await api.get(schedulePath)).json()).toMatchObject({ status: "absent" });
+        const apiDraft = await api.patch(schedulePath, { data: { positionId: keyboard.id, targetOverride: 4 } });
+        expect(apiDraft.ok()).toBe(true);
+        const draftId = (await apiDraft.json()).id;
+        expect((await api.patch(servicePath, { data: { ministries: [], discardDraftIds: [draftId] } })).ok()).toBe(true);
+        expect((await api.get(schedulePath)).status()).toBe(404);
+    } finally {
+        await request.delete(base, { data: { name: church.name } });
+        await administrator.context.close();
+    }
+});

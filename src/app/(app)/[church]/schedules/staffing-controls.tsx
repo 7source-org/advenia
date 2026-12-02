@@ -13,7 +13,7 @@ import { UserAvatar } from "@/components/user-avatar";
 import type { Schedule, ScheduleCandidates, ScheduleKey } from "@/features/schedules/schemas";
 import { addAssignmentAction, moveAssignmentAction, removeAssignmentAction, searchSchedulePeopleAction } from "./actions";
 
-type ScheduleControls = { churchId: string; schedule: ScheduleKey; version: string };
+export type ScheduleControls = { churchId: string; schedule: ScheduleKey; version: string };
 type Position = Schedule["positions"][number];
 type Assignment = Position["assignments"][number];
 
@@ -128,7 +128,7 @@ export function AssignmentControls({
     version,
     assignment,
     destinations,
-}: ScheduleControls & { assignment: Assignment; destinations: Position[] }) {
+}: ScheduleControls & { assignment: Assignment; destinations: ReadonlyArray<Pick<Position, "positionId" | "name">> }) {
     const t = useTranslations("Schedules");
     const inputId = useId();
     const confirm = useConfirmDialog();

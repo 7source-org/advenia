@@ -11,6 +11,7 @@ import { audit } from "@/lib/audit";
 import { authorize } from "@/lib/auth/authorize";
 import { can, ministryRolesOf } from "@/lib/auth/permissions";
 import { db, notDeleted } from "@/lib/db";
+import { discardSchedules } from "./drafts";
 import {
     type AddAssignmentInput,
     type MoveAssignmentInput,
@@ -156,6 +157,15 @@ async function toSchedule(
         if (position) position.push(assignment);
         else byPosition.set(positionId, [assignment]);
     }
+    const planned = new Set(plan.positions.map(({ positionId }) => positionId));
+    const unresolved = [...byPosition].filter(([positionId]) => !planned.has(positionId));
+    const retired = unresolved.length
+        ? await tx.position.findMany({
+              where: { ministryId: plan.ministryId, id: { in: unresolved.map(([positionId]) => positionId) } },
+              select: { id: true, name: true },
+          })
+        : [];
+    const retiredNames = new Map(retired.map(({ id, name }) => [id, name]));
     return {
         id: draft?.id ?? null,
         status: draft ? "draft" : "absent",
@@ -163,13 +173,21 @@ async function toSchedule(
         updatedAt: new Date(Math.max(service.updatedAt.getTime(), draft?.updatedAt.getTime() ?? 0)),
         service: serviceSummary(service),
         ministry: { ministryId: plan.ministryId, name: plan.name },
-        positions: plan.positions.map(({ positionId, name, coverage }) => {
+        canDiscard: Boolean(draft) && manages && !service.hasStarted,
+        planNeedsReview: plan.needsReview,
+        unresolvedAssignments: unresolved.map(([positionId, assignments]) => ({
+            positionId,
+            name: retiredNames.get(positionId) ?? null,
+            assignments,
+        })),
+        positions: plan.positions.map(({ positionId, name, coverage, needsReview }) => {
             const targetOverride = overrides[positionId] ?? null;
             const target = targetOverride ?? coverage;
             const assignments = byPosition.get(positionId) ?? [];
             return {
                 positionId,
                 name,
+                needsReview,
                 target,
                 targetOverride,
                 assignments,
@@ -225,11 +243,12 @@ type DraftMutation = {
     current: Schedule;
 };
 
-async function changeDraft(
+async function changeDraft<T>(
     context: ChurchContext,
     key: ScheduleKey,
     expectedUpdatedAt: Date | undefined,
-    change: (state: DraftMutation) => Promise<Schedule>,
+    change: (state: DraftMutation) => Promise<T>,
+    allowCancelled = false,
 ) {
     authorize(context, "church:services");
     await getService(context, key.serviceId);
@@ -245,7 +264,8 @@ async function changeDraft(
         const draft = await tx.schedule.findFirst({ where: { ...key, ...notDeleted }, select: scheduleSelect });
         const current = await toSchedule(tx, currentContext, service, plan, draft, true);
         if (expectedUpdatedAt && current.updatedAt.getTime() !== expectedUpdatedAt.getTime()) throw ApiError.preconditionFailed();
-        if (!current.canEdit) throw ApiError.conflict("This Service is no longer open for scheduling", "SCHEDULE_SERVICE_UNAVAILABLE");
+        if (service.hasStarted || (!allowCancelled && service.status === "cancelled"))
+            throw ApiError.conflict("This Service is no longer open for scheduling", "SCHEDULE_SERVICE_UNAVAILABLE");
         return change({ tx, context: currentContext, key, service, plan, draft, current });
     });
 }
@@ -289,8 +309,8 @@ async function auditDraftChange(
     );
 }
 
-function requirePlannedPosition(plan: ServicePlanMinistry, positionId: string) {
-    if (!plan.positions.some((position) => position.positionId === positionId)) {
+function requirePlannedPosition(plan: ServicePlanMinistry, positionId: string, availableOnly = false) {
+    if (!plan.positions.some((position) => position.positionId === positionId && (!availableOnly || !position.needsReview))) {
         throw ApiError.badRequest("Choose a Position in the Service plan", "SERVICE_PLAN_POSITION_INVALID");
     }
 }
@@ -322,7 +342,7 @@ export async function addAssignment(
 ): Promise<Schedule> {
     return changeDraft(context, key, expectedUpdatedAt, async (state) => {
         const { tx, context, service, plan, draft, current } = state;
-        requirePlannedPosition(plan, input.positionId);
+        requirePlannedPosition(plan, input.positionId, true);
         const link = await tx.link.findFirst({
             where: { personId: input.personId, churchId: context.church.id, active: true },
             select: { id: true },
@@ -359,7 +379,7 @@ export async function moveAssignment(
         if (!draft) throw assignmentNotFound();
         const assignment = draft.assignments.find((assignment) => assignment.id === id);
         if (!assignment) throw assignmentNotFound();
-        requirePlannedPosition(plan, positionId);
+        requirePlannedPosition(plan, positionId, true);
         if (assignment.positionId === positionId) return current;
         if (!assignment.link?.active)
             throw ApiError.badRequest("Choose a Person with an active Link in this Church", "SCHEDULE_PERSON_INELIGIBLE");
@@ -384,4 +404,20 @@ export async function removeAssignment(context: ChurchContext, key: ScheduleKey,
         await auditDraftChange(state, "assignment", id, "assignment.remove", { scheduleId: draft.id });
         return toSchedule(tx, context, service, plan, await saveDraft(state), true);
     });
+}
+
+export async function discardDraft(context: ChurchContext, key: ScheduleKey, expectedUpdatedAt?: Date): Promise<void> {
+    await changeDraft(
+        context,
+        key,
+        expectedUpdatedAt,
+        async ({ tx, context, service, draft, current }) => {
+            if (!draft) return;
+            await discardSchedules(tx, context, [{ id: draft.id, ...key }]);
+            // Invalidate an editor opened before this Draft existed as well as editors of the discarded Draft.
+            const updatedAt = nextUpdatedAt(current.updatedAt);
+            await tx.service.update({ where: serviceWhere(context, service.id), data: { updatedAt } });
+        },
+        true,
+    );
 }

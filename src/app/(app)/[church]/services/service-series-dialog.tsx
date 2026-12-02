@@ -21,6 +21,7 @@ import {
     serviceSeriesEditFormSchema,
 } from "@/features/services/schemas";
 import { createServiceSeriesAction, updateServiceSeriesAction } from "./actions";
+import { DraftDiscardConfirmation, useDraftDiscardConfirmation } from "./draft-discard-confirmation";
 import { ServiceInput, ServiceNextDay } from "./service-fields";
 import { ServicePlanEditor, planToInput, samePlanInput } from "./service-plan-editor";
 
@@ -242,6 +243,7 @@ export function EditServiceSeriesDialog({
     const t = useTranslations("Services");
     const validation = useTranslations("Validation");
     const [open, setOpen] = useState(false);
+    const confirmation = useDraftDiscardConfirmation();
     const id = useId();
     const defaultEffectiveDate = series.effectiveStartDate > today ? series.effectiveStartDate : today;
     const patternAt = (date: string) => series.patterns.findLast(({ effectiveDate }) => effectiveDate <= date) ?? series.patterns[0];
@@ -267,7 +269,7 @@ export function EditServiceSeriesDialog({
         if (samePlanInput(form.getValues("ministries"), oldValues.ministries)) form.setValue("ministries", newValues.ministries);
     }
 
-    async function submit(values: ServiceSeriesEditFormInput) {
+    async function submit(values: ServiceSeriesEditFormInput, discardDraftIds?: string[]) {
         const baseline = formValuesAt(values.effectiveDate);
         const payload: UpdateServiceSeriesInput = { effectiveDate: values.effectiveDate };
         for (const field of scalarFields) {
@@ -275,7 +277,9 @@ export function EditServiceSeriesDialog({
         }
         if (!samePlanInput(values.ministries, baseline.ministries)) payload.ministries = values.ministries;
         if (Object.keys(payload).length === 1) return void toast.error(validation("serviceEditRequired"));
+        if (discardDraftIds) payload.discardDraftIds = discardDraftIds;
         const result = await updateServiceSeriesAction(churchId, series.id, payload, series.version);
+        if (confirmation.requireConfirmation(result, (ids) => submit(values, ids))) return;
         if (!result.ok) return void toast.error(result.error);
         toast.success(t("seriesUpdated"));
         setOpen(false);
@@ -290,7 +294,7 @@ export function EditServiceSeriesDialog({
             }}>
             <DialogTrigger render={<Button variant="outline" />}>{t("edit")}</DialogTrigger>
             <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
-                <form onSubmit={form.handleSubmit(submit)} noValidate className="grid gap-4">
+                <form onSubmit={form.handleSubmit((values) => submit(values))} noValidate className="grid gap-4">
                     <DialogHeader>
                         <DialogTitle>{t("editSeriesTitle", { name: series.name })}</DialogTitle>
                         <DialogDescription>{t("editSeriesDescription", { timeZone })}</DialogDescription>
@@ -325,6 +329,7 @@ export function EditServiceSeriesDialog({
                     </DialogFooter>
                 </form>
             </DialogContent>
+            <DraftDiscardConfirmation confirmation={confirmation} />
         </Dialog>
     );
 }

@@ -100,7 +100,11 @@ export default async function SchedulesPage({ params, searchParams }: Props) {
                 <ul className="divide-y rounded-lg border">
                     {data.map(({ service, ministries }) => (
                         <li key={service.id} className="space-y-2 p-4">
-                            <h3 className="font-semibold">{service.name}</h3>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <h3 className="font-semibold">{service.name}</h3>
+                                {service.status === "cancelled" && <Badge variant="outline">{services("cancelled")}</Badge>}
+                                {service.timeStatus === "pending" && <Badge variant="outline">{services("timePending")}</Badge>}
+                            </div>
                             <p className="text-sm text-muted-foreground">
                                 {format.dateTime(date(service.localDate), { dateStyle: "long", timeZone: "UTC" })}
                                 {" · "}

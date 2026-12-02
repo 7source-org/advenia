@@ -77,10 +77,20 @@ export const scheduleSchema = z.object({
     service: serviceSummarySchema,
     ministry: ministrySchema,
     updatedAt: z.date(),
+    canDiscard: z.boolean(),
+    planNeedsReview: z.boolean(),
+    unresolvedAssignments: z.array(
+        z.object({
+            positionId: z.string(),
+            name: z.string().nullable(),
+            assignments: z.array(scheduleAssignmentSchema),
+        }),
+    ),
     positions: z.array(
         z.object({
             positionId: z.string(),
             name: z.string().nullable(),
+            needsReview: z.boolean(),
             target: z.number().int(),
             targetOverride: z.number().int().nullable(),
             assignments: z.array(scheduleAssignmentSchema),

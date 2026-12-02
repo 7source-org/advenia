@@ -87,7 +87,7 @@ registry.registerPath({
     tags: ["Services"],
     summary: "Edit a weekly Service series from an effective date",
     description:
-        "Applies changed fields (including planned Ministries, Positions and coverage overrides) from the chosen effective date onward to future unmaterialised occurrences and eligible future Services while keeping individually set exceptions, started Services, cancelled states and deletion suppression.",
+        "Applies changed fields (including planned Ministries, Positions and coverage overrides) from the chosen effective date onward to future unmaterialised occurrences and eligible future Services while keeping individually set exceptions, started Services, cancelled states and deletion suppression. Removing a Ministry from a future occurrence with a Draft returns details.draftIds; confirm by sending discardDraftIds with the requested changes.",
     security: authenticated,
     request: {
         params: serviceSeriesParams,
@@ -97,7 +97,7 @@ registry.registerPath({
     responses: {
         200: { ...json("Updated weekly Service series", ServiceSeries), headers: withVersion },
         ...seriesErrors,
-        409: json("The Idempotency-Key is already in use", ErrorResponseSchema),
+        409: json("The request requires Draft discard confirmation or the Idempotency-Key is in use", ErrorResponseSchema),
         412: json("The Service series changed since the ETag sent in If-Match", ErrorResponseSchema),
     },
 });

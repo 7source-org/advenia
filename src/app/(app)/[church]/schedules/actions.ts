@@ -15,10 +15,23 @@ import {
     scheduleCandidatesQuery,
     scheduleParams,
 } from "@/features/schedules/schemas";
-import { addAssignment, listScheduleCandidates, moveAssignment, removeAssignment, saveCoverage } from "@/features/schedules/service";
+import {
+    addAssignment,
+    discardDraft,
+    listScheduleCandidates,
+    moveAssignment,
+    removeAssignment,
+    saveCoverage,
+} from "@/features/schedules/service";
 import { runAction } from "@/lib/action";
 import { recordVersionSchema } from "@/lib/api/concurrency";
 import { requireActor } from "@/lib/auth";
+
+function refreshSchedule(slug: string, { serviceId, ministryId }: ScheduleKey) {
+    const href = `/${slug}/schedules`;
+    revalidatePath(href);
+    revalidatePath(`${href}/${serviceId}/${ministryId}`);
+}
 
 export async function saveCoverageAction(churchId: string, key: ScheduleKey, input: SaveCoverageInput, version: string) {
     return runAction(async () => {
@@ -26,7 +39,7 @@ export async function saveCoverageAction(churchId: string, key: ScheduleKey, inp
         const context = await resolveChurchContext(await requireActor(), { id });
         const changes = saveCoverageSchema(await getTranslations("Validation")).parse(input);
         await saveCoverage(context, schedule, changes, recordVersionSchema.parse(version));
-        revalidatePath(`/${context.church.slug}/schedules`);
+        refreshSchedule(context.church.slug, schedule);
     });
 }
 
@@ -44,7 +57,7 @@ export async function addAssignmentAction(churchId: string, key: ScheduleKey, in
         const context = await resolveChurchContext(await requireActor(), { id });
         const changes = addAssignmentSchema(await getTranslations("Validation")).parse(input);
         await addAssignment(context, schedule, changes, recordVersionSchema.parse(version));
-        revalidatePath(`/${context.church.slug}/schedules`);
+        refreshSchedule(context.church.slug, schedule);
     });
 }
 
@@ -60,7 +73,7 @@ export async function moveAssignmentAction(
         const context = await resolveChurchContext(await requireActor(), { id });
         const changes = moveAssignmentSchema(await getTranslations("Validation")).parse(input);
         await moveAssignment(context, schedule, assignment, changes, recordVersionSchema.parse(version));
-        revalidatePath(`/${context.church.slug}/schedules`);
+        refreshSchedule(context.church.slug, schedule);
     });
 }
 
@@ -69,6 +82,15 @@ export async function removeAssignmentAction(churchId: string, key: ScheduleKey,
         const { id, assignmentId: assignment, ...schedule } = scheduleAssignmentParams.parse({ id: churchId, ...key, assignmentId });
         const context = await resolveChurchContext(await requireActor(), { id });
         await removeAssignment(context, schedule, assignment, recordVersionSchema.parse(version));
-        revalidatePath(`/${context.church.slug}/schedules`);
+        refreshSchedule(context.church.slug, schedule);
+    });
+}
+
+export async function discardDraftAction(churchId: string, key: ScheduleKey, version: string) {
+    return runAction(async () => {
+        const { id, ...schedule } = scheduleParams.parse({ id: churchId, ...key });
+        const context = await resolveChurchContext(await requireActor(), { id });
+        await discardDraft(context, schedule, recordVersionSchema.parse(version));
+        refreshSchedule(context.church.slug, schedule);
     });
 }

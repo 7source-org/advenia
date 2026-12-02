@@ -114,6 +114,7 @@
             "SCHEDULE_PERSON_INELIGIBLE": "Choose a person with an active Link in this Church.",
             "SCHEDULE_ASSIGNMENT_DUPLICATE": "This person already occupies that Position.",
             "SCHEDULE_ASSIGNMENT_NOT_FOUND": "Assignment not found in this Schedule.",
+            "SERVICE_DRAFT_DISCARD_REQUIRED": "Confirm discarding the Drafts for Ministries removed from the Service plan.",
             "SERVICE_TIME_ALREADY_RESOLVED": "This time has already been resolved.",
             "INVALID_SERVICE_TIME_CHOICE": "Choose a valid local time or one of the offsets offered for this time.",
             "INVALID_SERVICE_INTERVAL": "The Service must end after it starts.",
@@ -1015,7 +1016,18 @@
         "awaitingConsent": "Awaiting consent",
         "removedPerson": "Removed person",
         "vacancies": "Vacancies: {count, number}",
-        "excess": "Above target: {count, number}"
+        "excess": "Above target: {count, number}",
+        "planNeedsReview": "The Service plan needs review by a Church administrator.",
+        "positionsToReview": "Positions to review",
+        "unresolvedAssignments": "Assignments to resolve",
+        "positionRemoved": "{position} was removed from the Service plan.",
+        "discard": "Discard Draft",
+        "discardTitle": "Discard this Draft?",
+        "discardDescription": "Its coverage overrides and Assignments will be discarded.",
+        "discarded": "Draft discarded.",
+        "discardAffectedTitle": "Discard affected Drafts?",
+        "discardAffectedDescription": "The Drafts for the Ministries being removed and all their Assignments will be discarded.",
+        "discardAffectedConfirm": "Discard Drafts"
     },
     "Services": {
         "title": "Services",

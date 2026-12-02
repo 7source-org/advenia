@@ -114,6 +114,7 @@
             "SCHEDULE_PERSON_INELIGIBLE": "Elige a una persona con vínculo activo en esta iglesia.",
             "SCHEDULE_ASSIGNMENT_DUPLICATE": "Esta persona ya ocupa esa función.",
             "SCHEDULE_ASSIGNMENT_NOT_FOUND": "No se encontró la asignación en este turno.",
+            "SERVICE_DRAFT_DISCARD_REQUIRED": "Confirma que quieres descartar los borradores de los ministerios que se quitaron de la planificación del culto.",
             "SERVICE_TIME_ALREADY_RESOLVED": "Esta hora ya se resolvió.",
             "INVALID_SERVICE_TIME_CHOICE": "Elige una hora local válida o una de las diferencias respecto de UTC que se ofrecen para esta hora.",
             "INVALID_SERVICE_INTERVAL": "El culto debe terminar después de que empiece.",
@@ -1015,7 +1016,18 @@
         "awaitingConsent": "En espera de consentimiento",
         "removedPerson": "Persona eliminada",
         "vacancies": "Vacantes: {count, number}",
-        "excess": "Por encima de la meta: {count, number}"
+        "excess": "Por encima de la meta: {count, number}",
+        "planNeedsReview": "Un administrador de la iglesia debe revisar la planificación de este culto.",
+        "positionsToReview": "Funciones por revisar",
+        "unresolvedAssignments": "Asignaciones por resolver",
+        "positionRemoved": "La función {position} se quitó de la planificación del culto.",
+        "discard": "Descartar borrador",
+        "discardTitle": "¿Descartar este borrador?",
+        "discardDescription": "Se descartarán las metas personalizadas y las asignaciones.",
+        "discarded": "Se descartó el borrador.",
+        "discardAffectedTitle": "¿Descartar los borradores afectados?",
+        "discardAffectedDescription": "Se descartarán los borradores de los ministerios que se están quitando y todas sus asignaciones.",
+        "discardAffectedConfirm": "Descartar borradores"
     },
     "Services": {
         "title": "Cultos",

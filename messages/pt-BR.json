@@ -114,6 +114,7 @@
             "SCHEDULE_PERSON_INELIGIBLE": "Escolha uma pessoa com vínculo ativo nesta igreja.",
             "SCHEDULE_ASSIGNMENT_DUPLICATE": "Esta pessoa já ocupa essa função.",
             "SCHEDULE_ASSIGNMENT_NOT_FOUND": "Designação não encontrada nesta escala.",
+            "SERVICE_DRAFT_DISCARD_REQUIRED": "Confirme o descarte dos rascunhos dos ministérios removidos do planejamento do culto.",
             "SERVICE_TIME_ALREADY_RESOLVED": "Este horário já foi resolvido.",
             "INVALID_SERVICE_TIME_CHOICE": "Escolha um horário local válido ou uma das diferenças em relação a UTC oferecidas para este horário.",
             "INVALID_SERVICE_INTERVAL": "O culto deve terminar após o início.",
@@ -1015,7 +1016,18 @@
         "awaitingConsent": "Aguardando consentimento",
         "removedPerson": "Pessoa removida",
         "vacancies": "Vagas: {count, number}",
-        "excess": "Acima da meta: {count, number}"
+        "excess": "Acima da meta: {count, number}",
+        "planNeedsReview": "Um administrador da igreja precisa revisar o planejamento deste culto.",
+        "positionsToReview": "Funções a revisar",
+        "unresolvedAssignments": "Designações a resolver",
+        "positionRemoved": "A função {position} saiu do planejamento do culto.",
+        "discard": "Descartar rascunho",
+        "discardTitle": "Descartar este rascunho?",
+        "discardDescription": "As metas personalizadas e as designações serão descartadas.",
+        "discarded": "Rascunho descartado.",
+        "discardAffectedTitle": "Descartar os rascunhos afetados?",
+        "discardAffectedDescription": "Os rascunhos dos ministérios que estão sendo removidos e todas as suas designações serão descartados.",
+        "discardAffectedConfirm": "Descartar rascunhos"
     },
     "Services": {
         "title": "Cultos",

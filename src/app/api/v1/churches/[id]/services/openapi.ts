@@ -110,13 +110,14 @@ registry.registerPath({
     tags: ["Services"],
     summary: "Edit a future Service",
     description:
-        "Editing an occurrence records the changed fields (including ministries) as exceptions. Moving the date keeps the occurrence's original week in its series. Each included Ministry in the plan supplies starting targets for its future Schedule; removing a Ministry updates the plan (when Schedules exist, discarding a Draft requires confirmation and a published Schedule must go through its removal flow first).",
+        "Editing an occurrence records the changed fields (including ministries) as exceptions. Moving the date keeps the occurrence's original week in its series. Each included Ministry in the plan supplies starting targets for its future Schedule; removing a Ministry updates the plan (when a Draft exists, the request returns a conflict with details.draftIds. Confirm the removal by sending those ids in discardDraftIds with the requested changes).",
     security: authenticated,
     request: { params: serviceParams, headers: versionHeader, body: { content: { "application/json": { schema: UpdateService } } } },
     responses: {
         200: { ...json("Updated Service", Service), headers: withVersion },
         400: error("Invalid id, Service plan or If-Match"),
         ...lifecycleErrors,
+        409: error("The request requires Draft discard confirmation, the Service has started, or the Idempotency-Key is in use"),
     },
 });
 
@@ -125,7 +126,8 @@ registry.registerPath({
     path: servicePath,
     tags: ["Services"],
     summary: "Delete a future Service",
-    description: "Deleting a series occurrence prevents it from being generated again when the month is opened.",
+    description:
+        "Deleting a future Service discards its Drafts and Assignments. A deleted series occurrence remains suppressed when the month is opened.",
     security: authenticated,
     request: { params: serviceParams, headers: versionHeader },
     responses: { 204: { description: "Service deleted" }, 400: error("Invalid id or If-Match"), ...lifecycleErrors },

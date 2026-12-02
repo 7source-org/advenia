@@ -1,6 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { Prisma } from "@prisma/client";
 import type { ChurchContext } from "@/features/churches/service";
+import { discardSchedulesForDeletedService, requireDraftConfirmation } from "@/features/schedules/drafts";
 import { nextUpdatedAt } from "@/lib/api/concurrency";
 import { ApiError } from "@/lib/api/errors";
 import { MAX_PAGE_SIZE, type PaginationQuery, toPrismaPage } from "@/lib/api/pagination";
@@ -431,6 +432,7 @@ async function saveServiceChange(
             select: serviceScalarSelect,
         });
         if (!updated) throw ApiError.preconditionFailed();
+        if (action === "delete") await discardSchedulesForDeletedService(tx, context, current.id);
         const row: ServiceRow = { ...updated, positions: current.positions };
         await audit(
             { action: `service.${action}`, entity: "service", entityId: row.id, userId: actor.userId, churchId: church.id, metadata },
@@ -514,9 +516,6 @@ export async function updateService(
         const changedFields: ServiceExceptionField[] = scalarServiceExceptionFields.filter((field) => current[field] !== plan[field]);
         if (planChanged) changedFields.push("ministries");
 
-        // Scheduling slice integration: removing a Ministry from a dated Service updates its plan here;
-        // once Schedules exist, discarding a Draft Schedule requires explicit confirmation and a published
-        // Schedule must go through its removal flow before unlinking the Ministry.
         const [updated] = await tx.service.updateManyAndReturn({
             where: { ...serviceWhere(context, current.id), updatedAt: current.updatedAt },
             data: {
@@ -529,6 +528,7 @@ export async function updateService(
         });
         if (!updated) throw ApiError.preconditionFailed();
         if (planChanged && nextPositions) {
+            await requireDraftConfirmation(tx, context, [{ serviceId: current.id, next: nextPositions }], input.discardDraftIds);
             await bulkSyncServicePositions(tx, [{ serviceId: current.id, current: current.positions, next: nextPositions }], new Date());
         }
         const row = await tx.service.findFirst({ where: serviceWhere(context, current.id), select: serviceSelect });
@@ -949,7 +949,7 @@ async function bulkUpdateServices(tx: Tx, context: ChurchContext, updates: Servi
 export async function updateServiceSeries(
     context: ChurchContext,
     id: string,
-    { effectiveDate, ministries, ...scalarChanges }: UpdateServiceSeriesInput,
+    { effectiveDate, ministries, discardDraftIds, ...scalarChanges }: UpdateServiceSeriesInput,
     expectedUpdatedAt?: Date,
 ): Promise<ServiceSeries> {
     authorize(context, "church:manage-services");
@@ -1064,7 +1064,7 @@ export async function updateServiceSeries(
             }
         }
         const updated = await touchSeries(tx, context, current);
-        const occurrences = await reviseOccurrences(tx, context, effectiveDate, current, updated);
+        const occurrences = await reviseOccurrences(tx, context, effectiveDate, current, updated, discardDraftIds);
         const changedFields = [...Object.keys(scalarChanges), ...(ministries !== undefined ? ["ministries"] : [])];
         await audit(
             {
@@ -1247,7 +1247,14 @@ function applyInheritedPattern(
     }
 }
 
-async function reviseOccurrences(tx: Tx, context: ChurchContext, effectiveDate: string, before: SeriesRow, after: SeriesRow) {
+async function reviseOccurrences(
+    tx: Tx,
+    context: ChurchContext,
+    effectiveDate: string,
+    before: SeriesRow,
+    after: SeriesRow,
+    discardDraftIds?: string[],
+) {
     const rows = await tx.service.findMany({
         where: {
             seriesId: after.id,
@@ -1293,6 +1300,7 @@ async function reviseOccurrences(tx: Tx, context: ChurchContext, effectiveDate: 
             positionSyncs.push({ serviceId: row.id, current: row.positions, next: nextPositions });
         }
     }
+    await requireDraftConfirmation(tx, context, positionSyncs, discardDraftIds);
     await bulkUpdateServices(tx, context, updates);
     await bulkSyncServicePositions(tx, positionSyncs, now);
     const visibleIds = updates.filter(({ pausedAt }) => pausedAt === null).map(({ id }) => id);
