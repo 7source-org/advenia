@@ -238,6 +238,34 @@ export const personPrivacyHistorySchema = z.object({
 });
 export type PersonPrivacyHistory = z.infer<typeof personPrivacyHistorySchema>;
 
+/** A published Assignment held by a Church about a Person, included in Church data views and exports. */
+export const personAssignmentExportSchema = z.object({
+    id: z.string(),
+    scheduleId: z.string(),
+    status: z.enum(["pending", "confirmed", "declined"]),
+    respondedAt: z.date().nullable(),
+    confirmationDeadline: z.iso.date().nullable(),
+    service: z.object({
+        id: z.string(),
+        name: z.string(),
+        localDate: z.iso.date(),
+        startTime: z.string(),
+        endTime: z.string(),
+        endsNextDay: z.boolean(),
+        timeZone: z.string(),
+        status: z.enum(["scheduled", "cancelled"]),
+    }),
+    ministry: z.object({
+        id: z.string(),
+        name: z.string(),
+    }),
+    position: z.object({
+        id: z.string(),
+        name: z.string().nullable(),
+    }),
+});
+export type PersonAssignmentExport = z.infer<typeof personAssignmentExportSchema>;
+
 /** One Church's complete data about a Person, shared by every export format. */
 export const churchDataBlockSchema = z
     .object({
@@ -264,6 +292,7 @@ export const churchDataBlockSchema = z
             removalAt: z.date().nullable(),
         }),
         ministries: z.array(z.object({ id: z.string(), name: z.string(), color: z.string(), serving: z.boolean(), leader: z.boolean() })),
+        assignments: z.array(personAssignmentExportSchema),
         consent: consentSchema,
         guardian: guardianSchema.nullable(),
         invitation: z

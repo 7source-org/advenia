@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
 import { addMinistryPerson, createMinistry, nameMinistryLeader } from "@/features/ministries/service";
 import { cancelInvitation, registerPerson, sendInvitation, updateMyProfile, updatePerson } from "@/features/persons/service";
+import { addAssignment, publishSchedule, respondToAssignment } from "@/features/schedules/service";
+import { implicitPositionId } from "@/features/services/plan";
+import { createService } from "@/features/services/service";
 import { updateUser } from "@/features/users/service";
 import { db } from "@/lib/db";
 import { createChurchRow, instanceAdministrator, linkLogin, regularLogin } from "@/test/db/factories";
@@ -83,6 +86,26 @@ describe("audit metadata", () => {
         await updatePerson(context, otavio.login.personId, { churchAdministrator: true });
         await nameMinistryLeader(context, sound.id, { personId: otavio.login.personId });
         await addMinistryPerson(context, sound.id, { personId: otavio.login.personId });
+
+        // Scheduling, publishing, confirming and declining Assignments for Otávio before removal
+        await updateChurch(admin.actor, church.id, { confirmationDeadlineDays: 2 });
+        const soundPos = implicitPositionId(sound.id);
+        const service = await createService(context, {
+            name: "Sabbath Worship",
+            localDate: "2028-11-04",
+            startTime: "09:00",
+            endTime: "11:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: sound.id, positions: [{ positionId: soundPos }] }],
+        });
+        const scheduleKey = { serviceId: service.id, ministryId: sound.id };
+        const staffed = await addAssignment(context, scheduleKey, { personId: otavio.login.personId, positionId: soundPos });
+        const assignmentId = staffed.positions[0]!.assignments[0]!.id;
+        await publishSchedule(context, scheduleKey);
+        const otavioContext = await resolveChurchContext(otavio.actor, { id: church.id });
+        await respondToAssignment(otavioContext, scheduleKey, assignmentId, { response: "confirm" });
+        await respondToAssignment(otavioContext, scheduleKey, assignmentId, { response: "decline" });
+
         await updateUser((await instanceAdministrator()).actor, otavio.login.id, { role: "admin", active: false });
         await removePerson(context, otavio.login.personId, { confirmation: PERSONAL.loginNewName });
 

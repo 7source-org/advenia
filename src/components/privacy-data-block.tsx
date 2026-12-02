@@ -69,7 +69,15 @@ export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
     const t = useTranslations("PrivacyExport");
     const people = useTranslations("People");
     const consent = useTranslations("Consent");
+    const schedules = useTranslations("Schedules");
+    const services = useTranslations("Services");
     const format = useFormatter();
+    const hours = (time: string) => format.dateTime(new Date(`2000-01-01T${time}:00Z`), { timeStyle: "short", timeZone: "UTC" });
+    const assignmentStatus = {
+        pending: "assignmentPending",
+        confirmed: "assignmentConfirmed",
+        declined: "assignmentDeclined",
+    } as const;
     const value = (text: string | null | undefined) => text ?? t("notProvided");
     const date = (date: Date | null | undefined) =>
         date ? format.dateTime(date, { dateStyle: "long", timeStyle: "short" }) : t("notProvided");
@@ -133,6 +141,55 @@ export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
                     </ul>
                 ) : (
                     <p>{t("notProvided")}</p>
+                )}
+            </Section>
+            <Section title={t("assignments")}>
+                {data.assignments.length ? (
+                    <ul className="space-y-3 text-sm">
+                        {data.assignments.map((assignment) => (
+                            <li key={assignment.id} className="space-y-0.5">
+                                <p className="font-medium">
+                                    {assignment.service.name}
+                                    {assignment.service.status === "cancelled" && (
+                                        <span className="ml-2 text-muted-foreground">{services("cancelled")}</span>
+                                    )}
+                                </p>
+                                <p className="text-muted-foreground">
+                                    {format.dateTime(new Date(`${assignment.service.localDate}T00:00:00Z`), {
+                                        dateStyle: "long",
+                                        timeZone: "UTC",
+                                    })}
+                                    {" · "}
+                                    {services(assignment.service.endsNextDay ? "overnightHours" : "hours", {
+                                        start: hours(assignment.service.startTime),
+                                        end: hours(assignment.service.endTime),
+                                    })}
+                                </p>
+                                <p>
+                                    {assignment.ministry.name}
+                                    {" · "}
+                                    {assignment.position.name ?? schedules("implicitPosition")}
+                                    {" · "}
+                                    {schedules(assignmentStatus[assignment.status])}
+                                </p>
+                                {assignment.confirmationDeadline && (
+                                    <p className="text-muted-foreground">
+                                        {schedules("confirmBy", {
+                                            date: format.dateTime(new Date(`${assignment.confirmationDeadline}T00:00:00Z`), {
+                                                dateStyle: "long",
+                                                timeZone: "UTC",
+                                            }),
+                                        })}
+                                    </p>
+                                )}
+                                {assignment.respondedAt && (
+                                    <p className="text-muted-foreground">{t("respondedAt", { date: date(assignment.respondedAt) })}</p>
+                                )}
+                            </li>
+                        ))}
+                    </ul>
+                ) : (
+                    <p>{t("emptyAssignments")}</p>
                 )}
             </Section>
             <Section title={t("consent")}>

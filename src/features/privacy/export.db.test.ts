@@ -1,11 +1,17 @@
 import { listAuditLogsQuery } from "@/features/audit/schemas";
 import { listChurchAuditLogs } from "@/features/audit/service";
-import { expect, it } from "vitest";
-import { resolveChurchContext } from "@/features/churches/service";
+import { afterEach, expect, it, vi } from "vitest";
+import { resolveChurchContext, updateChurch } from "@/features/churches/service";
 import { createMinistry, nameMinistryLeader, addMinistryPerson } from "@/features/ministries/service";
 import { acceptInvitation, sendInvitation, getPerson, registerPerson, updatePerson } from "@/features/persons/service";
+import { createPosition } from "@/features/positions/service";
+import { addAssignment, getSchedule, publishSchedule, respondToAssignment } from "@/features/schedules/service";
+import { implicitPositionId } from "@/features/services/plan";
+import { createService } from "@/features/services/service";
 import { apiKeyActorFor, instanceAdministrator, createChurchRow, linkLogin, regularLogin, queuedJobs } from "@/test/db/factories";
-import { exportPersonData, removePerson } from "./service";
+import { exportOwnChurchData, exportPersonData, getMyChurch, leaveChurch, removePerson } from "./service";
+
+afterEach(() => vi.useRealTimers());
 
 async function setup() {
     const admin = await regularLogin({ name: "Church Administrator" });
@@ -155,4 +161,166 @@ it("keeps the Church's pre-login history after merging an Invitation into an exi
         expect.objectContaining({ action: "person.create", fields: expect.arrayContaining(["name", "email", "notes"]) }),
     );
     expect(data.history).toContainEqual(expect.objectContaining({ action: "person.login-link", actor: { kind: "you", name: null } }));
+});
+
+it("includes published Assignments in Church data views and exports, isolates Churches and Drafts, preserves history on deactivation and detaches on removal", async () => {
+    const { context, church } = await setup();
+    await updateChurch(context.actor, church.id, { requireConsent: false, confirmationDeadlineDays: 2 });
+    const other = await setup();
+    await updateChurch(other.context.actor, other.church.id, { requireConsent: false });
+
+    const person = await regularLogin({ name: "Clara History" });
+    await linkLogin(person.login, church);
+    await linkLogin(person.login, other.church);
+
+    const music = await createMinistry(context, { name: "Music", description: null, icon: "music", color: "blue" });
+    const vocals = await createPosition(context, music.id, { name: "Vocals", defaultCoverage: 1 });
+    const welcome = await createMinistry(context, { name: "Welcome", description: null, icon: "users", color: "green" });
+    const welcomePos = implicitPositionId(welcome.id);
+
+    const otherMusic = await createMinistry(other.context, { name: "Other Sound", description: null, icon: "music", color: "blue" });
+    const otherPos = implicitPositionId(otherMusic.id);
+
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2028-11-01T12:00:00.000Z"));
+
+    const pastService = await createService(context, {
+        name: "November Sabbath",
+        localDate: "2028-11-04",
+        startTime: "09:00",
+        endTime: "11:00",
+        endsNextDay: false,
+        ministries: [
+            { ministryId: music.id, positions: [{ positionId: vocals.id }] },
+            { ministryId: welcome.id, positions: [{ positionId: welcomePos }] },
+        ],
+    });
+    const futureService = await createService(context, {
+        name: "December Sabbath",
+        localDate: "2028-12-09",
+        startTime: "09:00",
+        endTime: "11:00",
+        endsNextDay: false,
+        ministries: [
+            { ministryId: music.id, positions: [{ positionId: vocals.id }] },
+            { ministryId: welcome.id, positions: [{ positionId: welcomePos }] },
+        ],
+    });
+    const otherService = await createService(other.context, {
+        name: "Other Church Service",
+        localDate: "2028-11-04",
+        startTime: "09:00",
+        endTime: "11:00",
+        endsNextDay: false,
+        ministries: [{ ministryId: otherMusic.id, positions: [{ positionId: otherPos }] }],
+    });
+
+    const pastMusicKey = { serviceId: pastService.id, ministryId: music.id };
+    const pastWelcomeKey = { serviceId: pastService.id, ministryId: welcome.id };
+    const futureMusicKey = { serviceId: futureService.id, ministryId: music.id };
+    const futureDraftKey = { serviceId: futureService.id, ministryId: welcome.id };
+    const otherKey = { serviceId: otherService.id, ministryId: otherMusic.id };
+
+    const pastMusicDraft = await addAssignment(context, pastMusicKey, { personId: person.login.personId, positionId: vocals.id });
+    const pastWelcomeDraft = await addAssignment(context, pastWelcomeKey, { personId: person.login.personId, positionId: welcomePos });
+    await addAssignment(context, futureMusicKey, { personId: person.login.personId, positionId: vocals.id });
+    await addAssignment(context, futureDraftKey, { personId: person.login.personId, positionId: welcomePos });
+    await addAssignment(other.context, otherKey, { personId: person.login.personId, positionId: otherPos });
+
+    await publishSchedule(context, pastMusicKey);
+    await publishSchedule(context, pastWelcomeKey);
+    await publishSchedule(context, futureMusicKey);
+    // futureDraftKey stays Draft (must never leak into personal exports)
+    await publishSchedule(other.context, otherKey);
+
+    const personContext = await resolveChurchContext(person.actor, { id: church.id });
+    const confirmedAt = new Date("2028-11-02T10:00:00.000Z");
+    vi.setSystemTime(confirmedAt);
+    await respondToAssignment(personContext, pastMusicKey, pastMusicDraft.positions[0]!.assignments[0]!.id, { response: "confirm" });
+    const declinedAt = new Date("2028-11-02T11:00:00.000Z");
+    vi.setSystemTime(declinedAt);
+    await respondToAssignment(personContext, pastWelcomeKey, pastWelcomeDraft.positions[0]!.assignments[0]!.id, { response: "decline" });
+
+    // Move clock past the November Sabbath (now historical) while December Sabbath stays in the future.
+    vi.setSystemTime(new Date("2028-11-10T12:00:00.000Z"));
+
+    // Admin export and self-service views include published Assignments in this Church only, never Drafts or other Churches.
+    const adminExport = await exportPersonData(context, person.login.personId);
+    expect(adminExport.assignments).toEqual([
+        expect.objectContaining({
+            status: "confirmed",
+            respondedAt: confirmedAt,
+            confirmationDeadline: "2028-11-02",
+            service: expect.objectContaining({ id: pastService.id, name: "November Sabbath", localDate: "2028-11-04" }),
+            ministry: { id: music.id, name: "Music" },
+            position: { id: vocals.id, name: "Vocals" },
+        }),
+        expect.objectContaining({
+            status: "declined",
+            respondedAt: declinedAt,
+            confirmationDeadline: "2028-11-02",
+            service: expect.objectContaining({ id: pastService.id, name: "November Sabbath", localDate: "2028-11-04" }),
+            ministry: { id: welcome.id, name: "Welcome" },
+            position: { id: welcomePos, name: null },
+        }),
+        expect.objectContaining({
+            status: "pending",
+            respondedAt: null,
+            confirmationDeadline: "2028-12-07",
+            service: expect.objectContaining({ id: futureService.id, name: "December Sabbath", localDate: "2028-12-09" }),
+            ministry: { id: music.id, name: "Music" },
+            position: { id: vocals.id, name: "Vocals" },
+        }),
+    ]);
+    expect(JSON.stringify(adminExport)).not.toContain("Other Church Service");
+
+    const selfDetails = await getMyChurch(person.actor, church.id);
+    expect(selfDetails.data.assignments).toEqual(adminExport.assignments);
+    const fullExport = await exportOwnChurchData(person.actor);
+    const churchBlock = fullExport.find((block) => block.church.id === church.id)!;
+    const otherBlock = fullExport.find((block) => block.church.id === other.church.id)!;
+    expect(churchBlock.assignments).toHaveLength(3);
+    expect(otherBlock.assignments).toEqual([
+        expect.objectContaining({ service: expect.objectContaining({ name: "Other Church Service" }) }),
+    ]);
+
+    // Deactivation frees future Assignments, preserves historical Assignments and responses in Schedules and exports.
+    await updatePerson(context, person.login.personId, { active: false });
+    const afterDeactivationExport = await exportPersonData(context, person.login.personId);
+    expect(afterDeactivationExport.assignments).toHaveLength(2);
+    expect(afterDeactivationExport.assignments.map(({ status }) => status)).toEqual(["confirmed", "declined"]);
+    expect((await getSchedule(context, pastMusicKey)).positions[0]!.assignments[0]).toMatchObject({
+        status: "confirmed",
+        respondedAt: confirmedAt,
+        person: expect.objectContaining({ name: "Clara History" }),
+    });
+    expect((await getSchedule(context, futureMusicKey)).positions[0]!.assignments).toEqual([]);
+
+    // Self-service removal (leaving the Church) detaches historical Assignments while preserving historical responses!
+    await leaveChurch(person.actor, church.id, { confirmation: church.name });
+    const historicalMusic = await getSchedule(context, pastMusicKey);
+    expect(historicalMusic.positions[0]!.assignments).toEqual([
+        expect.objectContaining({
+            status: "confirmed",
+            respondedAt: confirmedAt,
+            person: null,
+            awaitingConsent: false,
+        }),
+    ]);
+    expect(JSON.stringify(historicalMusic)).not.toContain("Clara History");
+    const historicalWelcome = await getSchedule(context, pastWelcomeKey);
+    expect(historicalWelcome.positions[0]!.assignments).toEqual([
+        expect.objectContaining({
+            status: "declined",
+            respondedAt: declinedAt,
+            person: null,
+            awaitingConsent: false,
+        }),
+    ]);
+
+    // Re-linking the same Login later never returns previously anonymised historical Assignments.
+    await linkLogin(person.login, church);
+    const afterRelinkExport = await exportPersonData(context, person.login.personId);
+    expect(afterRelinkExport.assignments).toEqual([]);
+    expect((await getMyChurch(person.actor, church.id)).data.assignments).toEqual([]);
 });

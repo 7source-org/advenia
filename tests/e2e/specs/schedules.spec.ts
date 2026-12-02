@@ -1,6 +1,10 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { expect, test } from "@playwright/test";
 import { churchRunByNewLogin, linkToChurch } from "../setup/churches";
 import { newUserContext } from "../setup/users";
+
+const execFileAsync = promisify(execFile);
 
 test("a leader filters the month and creates a private Draft from the Service plan", async ({ request, browser, baseURL, playwright }) => {
     const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
@@ -925,5 +929,188 @@ test("a Church administrator configures confirmation deadlines, sees overdue Pen
     } finally {
         await request.delete(base, { data: { name: church.name } });
         await Promise.all([administrator.context.close(), member.context.close(), peer.context.close()]);
+    }
+});
+
+test("privacy removal detaches historical Assignments as Removed person while authorised exports include Church-scoped Assignment history", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const other = await churchRunByNewLogin(request, browser, baseURL!);
+    const member = await newUserContext(browser, baseURL!, {}, "Clara Removed");
+    const memberName = member.user.name;
+    const api = administrator.context.request;
+    const base = `/api/v1/churches/${church.id}`;
+    const otherBase = `/api/v1/churches/${other.church.id}`;
+    try {
+        expect((await api.patch(base, { data: { timeZone: "UTC", requireConsent: false } })).status()).toBe(200);
+        expect(
+            (await other.administrator.context.request.patch(otherBase, { data: { timeZone: "UTC", requireConsent: false } })).status(),
+        ).toBe(200);
+
+        const memberPersonId = await linkToChurch(api, church, member);
+        await linkToChurch(other.administrator.context.request, other.church, member);
+
+        const music = await (await api.post(`${base}/ministries`, { data: { name: "Music" } })).json();
+        const welcome = await (await api.post(`${base}/ministries`, { data: { name: "Welcome" } })).json();
+        const vocals = await (
+            await api.post(`${base}/ministries/${music.id}/positions`, { data: { name: "Vocals", defaultCoverage: 1 } })
+        ).json();
+        const welcomePos = `implicit:${welcome.id}`;
+
+        const otherMusic = await (
+            await other.administrator.context.request.post(`${otherBase}/ministries`, { data: { name: "Sound" } })
+        ).json();
+        const otherPos = `implicit:${otherMusic.id}`;
+
+        const historicalService = await (
+            await api.post(`${base}/services`, {
+                data: {
+                    name: "Historical Sabbath",
+                    localDate: "2028-11-04",
+                    startTime: "09:00",
+                    endTime: "11:00",
+                    endsNextDay: false,
+                    ministries: [
+                        { ministryId: music.id, positions: [{ positionId: vocals.id }] },
+                        { ministryId: welcome.id, positions: [{ positionId: welcomePos }] },
+                    ],
+                },
+            })
+        ).json();
+        const futureService = await (
+            await api.post(`${base}/services`, {
+                data: {
+                    name: "Upcoming Sabbath",
+                    localDate: "2028-12-09",
+                    startTime: "09:00",
+                    endTime: "11:00",
+                    endsNextDay: false,
+                    ministries: [{ ministryId: music.id, positions: [{ positionId: vocals.id }] }],
+                },
+            })
+        ).json();
+        const otherService = await (
+            await other.administrator.context.request.post(`${otherBase}/services`, {
+                data: {
+                    name: "Other Church Sabbath",
+                    localDate: "2028-11-04",
+                    startTime: "09:00",
+                    endTime: "11:00",
+                    endsNextDay: false,
+                    ministries: [{ ministryId: otherMusic.id, positions: [{ positionId: otherPos }] }],
+                },
+            })
+        ).json();
+
+        const histMusicPath = `${base}/schedules/${historicalService.id}/${music.id}`;
+        const histWelcomePath = `${base}/schedules/${historicalService.id}/${welcome.id}`;
+        const futureMusicPath = `${base}/schedules/${futureService.id}/${music.id}`;
+        const otherMusicPath = `${otherBase}/schedules/${otherService.id}/${otherMusic.id}`;
+
+        const histDraft = await (
+            await api.post(`${histMusicPath}/assignments`, { data: { personId: memberPersonId, positionId: vocals.id } })
+        ).json();
+        const histAssignmentId = histDraft.positions[0].assignments[0].id as string;
+        await api.post(`${histWelcomePath}/assignments`, { data: { personId: memberPersonId, positionId: welcomePos } });
+        await api.post(`${futureMusicPath}/assignments`, { data: { personId: memberPersonId, positionId: vocals.id } });
+        await other.administrator.context.request.post(`${otherMusicPath}/assignments`, {
+            data: { personId: memberPersonId, positionId: otherPos },
+        });
+
+        expect((await api.post(`${histMusicPath}/publish`)).status()).toBe(200);
+        // Leave Welcome as Draft (must be excluded from exports)
+        expect((await api.post(`${futureMusicPath}/publish`)).status()).toBe(200);
+        expect((await other.administrator.context.request.post(`${otherMusicPath}/publish`)).status()).toBe(200);
+
+        // Member confirms their Assignment on Historical Sabbath.
+        expect(
+            (
+                await member.context.request.post(`${histMusicPath}/assignments/${histAssignmentId}/respond`, {
+                    data: { response: "confirm" },
+                })
+            ).status(),
+        ).toBe(200);
+
+        // Backdate Historical Sabbath so it is in the past.
+        await execFileAsync(process.execPath, [
+            "--env-file-if-exists=.env",
+            "--import",
+            "tsx",
+            "tests/e2e/setup/backdate-service.ts",
+            historicalService.id,
+        ]);
+
+        // Admin API export includes only this Church's published Assignments (excludes Draft & other Church); unauthorised caller gets 403.
+        expect((await member.context.request.get(`${base}/persons/${memberPersonId}/export`)).status()).toBe(403);
+        const adminExportRes = await api.get(`${base}/persons/${memberPersonId}/export`);
+        expect(adminExportRes.status()).toBe(200);
+        const adminExport = await adminExportRes.json();
+        expect(adminExport.assignments).toHaveLength(2);
+        expect(adminExport.assignments).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({
+                    status: "confirmed",
+                    service: expect.objectContaining({ name: "Historical Sabbath" }),
+                    ministry: { id: music.id, name: "Music" },
+                    position: { id: vocals.id, name: "Vocals" },
+                }),
+                expect.objectContaining({
+                    status: "pending",
+                    service: expect.objectContaining({ name: "Upcoming Sabbath" }),
+                }),
+            ]),
+        );
+        expect(JSON.stringify(adminExport)).not.toContain("Other Church Sabbath");
+
+        // Admin printable export page and member's My Churches page both render the Assignments section.
+        const adminPage = await administrator.context.newPage();
+        await adminPage.goto(`/${church.slug}/people/${memberPersonId}/export`);
+        await expect(adminPage.getByRole("heading", { name: "Assignments" })).toBeVisible();
+        await expect(adminPage.getByText("Historical Sabbath")).toBeVisible();
+        await expect(adminPage.getByText(/Music · Vocals · Confirmed/)).toBeVisible();
+
+        const memberPage = await member.context.newPage();
+        await memberPage.goto(`/settings/churches/${church.id}`);
+        await expect(memberPage.getByRole("heading", { name: "Assignments" })).toBeVisible();
+        await expect(memberPage.getByText("Historical Sabbath")).toBeVisible();
+        await expect(memberPage.getByText("Other Church Sabbath")).toHaveCount(0);
+
+        // Full account export separates Assignments per Church.
+        const meExport = await (await member.context.request.get("/api/v1/me/export")).json();
+        const myChurchBlock = meExport.links.find((block: { church: { id: string } }) => block.church.id === church.id);
+        const myOtherBlock = meExport.links.find((block: { church: { id: string } }) => block.church.id === other.church.id);
+        expect(myChurchBlock.assignments).toHaveLength(2);
+        expect(myOtherBlock.assignments).toHaveLength(1);
+
+        // Privacy removal: frees Upcoming Sabbath, detaches Historical Sabbath with preserved Confirmed status and Removed person!
+        expect((await api.delete(`${base}/persons/${memberPersonId}`, { data: { confirmation: memberName } })).status()).toBe(204);
+
+        const futureAfterRemoval = await (await api.get(futureMusicPath)).json();
+        expect(futureAfterRemoval.positions[0].assignments).toEqual([]);
+        expect(futureAfterRemoval.positions[0].vacancies).toBe(1);
+
+        const histAfterRemoval = await (await api.get(histMusicPath)).json();
+        expect(histAfterRemoval.positions[0].assignments).toEqual([
+            expect.objectContaining({
+                id: histAssignmentId,
+                status: "confirmed",
+                person: null,
+                awaitingConsent: false,
+            }),
+        ]);
+        expect(JSON.stringify(histAfterRemoval)).not.toContain(memberName);
+        expect(JSON.stringify(histAfterRemoval)).not.toContain(member.user.email);
+
+        await adminPage.goto(`/${church.slug}/schedules/${historicalService.id}/${music.id}`);
+        await expect(adminPage.getByText("Removed person", { exact: true })).toBeVisible();
+        await expect(adminPage.getByText("Confirmed", { exact: true })).toBeVisible();
+        await expect(adminPage.getByText(memberName)).toHaveCount(0);
+    } finally {
+        await request.delete(base, { data: { name: church.name } });
+        await request.delete(otherBase, { data: { name: other.church.name } });
+        await Promise.all([administrator.context.close(), other.administrator.context.close(), member.context.close()]);
     }
 });

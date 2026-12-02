@@ -9,7 +9,7 @@ import { env } from "@/lib/env";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { type EmailJob, queueEmail } from "@/lib/email";
 import { endLinkLeaderships, announceEndedLeaderships } from "@/features/ministries/service";
-import { freeFutureAssignmentsForLinks } from "@/features/schedules/links";
+import { freeFutureAssignmentsForLinks, personAssignmentsAcrossChurches } from "@/features/schedules/links";
 import { consentOf, consentSelect, consentRequestExpiresAt, consentRequestExpired } from "./consent-state";
 import { Prisma } from "@prisma/client";
 import { type ChurchContext, resolveChurchContext } from "@/features/churches/service";
@@ -1371,13 +1371,14 @@ async function buildChurchDataBlock(churchId: string, personId: string): Promise
 }
 async function buildChurchDataBlocks(churchIds: readonly string[], personId: string): Promise<ChurchDataBlock[]> {
     if (!churchIds.length) return [];
-    const [churches, persons, histories] = await Promise.all([
+    const [churches, persons, assignments, histories] = await Promise.all([
         db.church.findMany({
             where: { id: { in: [...churchIds] }, ...notDeleted },
             select: { id: true, name: true, slug: true },
             orderBy: [{ name: "asc" }, { id: "asc" }],
         }),
         personAcrossChurchesForPrivacy(churchIds, personId),
+        personAssignmentsAcrossChurches(churchIds, personId),
         personPrivacyHistories(churchIds, personId),
     ]);
     return churches.flatMap((church) => {
@@ -1408,6 +1409,7 @@ async function buildChurchDataBlocks(churchIds: readonly string[], personId: str
                     removalAt: person.removalDate ?? null,
                 },
                 ministries: person.ministries,
+                assignments: assignments.get(church.id) ?? [],
                 consent: person.consent,
                 guardian: person.guardian,
                 invitation: person.invitation,
