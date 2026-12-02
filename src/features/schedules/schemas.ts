@@ -192,6 +192,7 @@ export const scheduleSchema = z.object({
     ministry: ministrySchema,
     updatedAt: z.date(),
     canDiscard: z.boolean(),
+    canRemove: z.boolean(),
     planNeedsReview: z.boolean(),
     unresolvedAssignments: z.array(
         z.object({

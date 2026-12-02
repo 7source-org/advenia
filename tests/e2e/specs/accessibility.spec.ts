@@ -195,6 +195,12 @@ for (const colorScheme of ["light", "dark"] as const) {
             expect(summarize((await scan(page)).violations), "Decline Assignment confirmation").toEqual([]);
             await declineConfirm.getByRole("button", { name: "Cancel", exact: true }).click();
             await expect(declineConfirm).toBeHidden();
+            await page.getByRole("button", { name: "Remove Schedule" }).click();
+            const removeScheduleConfirm = page.getByRole("alertdialog");
+            await expect(removeScheduleConfirm).toBeVisible();
+            expect(summarize((await scan(page)).violations), "Remove published Schedule confirmation").toEqual([]);
+            await removeScheduleConfirm.getByRole("button", { name: "Cancel", exact: true }).click();
+            await expect(removeScheduleConfirm).toBeHidden();
             await page.goto(`/${church.slug}`);
             await expect(page.getByRole("region", { name: "Your upcoming Assignments" })).toBeVisible();
             expect(summarize((await scan(page)).violations), "Home with upcoming Assignments").toEqual([]);

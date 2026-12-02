@@ -1113,3 +1113,167 @@ test("privacy removal detaches historical Assignments as Removed person while au
         await Promise.all([administrator.context.close(), other.administrator.context.close(), member.context.close()]);
     }
 });
+
+test("a Ministry leader edits a published Schedule, preserves Confirmed on Position move, sees vacancies and removes it", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const leader = await newUserContext(browser, baseURL!);
+    const member = await newUserContext(browser, baseURL!);
+    const api = administrator.context.request;
+    const base = `/api/v1/churches/${church.id}`;
+    try {
+        expect((await api.patch(base, { data: { requireConsent: false } })).status()).toBe(200);
+        const leaderId = await linkToChurch(api, church, leader);
+        const memberId = await linkToChurch(api, church, member);
+        const music = await (await api.post(`${base}/ministries`, { data: { name: "Music" } })).json();
+        const keyboard = await (
+            await api.post(`${base}/ministries/${music.id}/positions`, { data: { name: "Keyboard", defaultCoverage: 1 } })
+        ).json();
+        const vocals = await (
+            await api.post(`${base}/ministries/${music.id}/positions`, { data: { name: "Vocals", defaultCoverage: 1 } })
+        ).json();
+        const extra = await (
+            await api.post(`${base}/persons`, { data: { name: "Ben Backup", email: `ben-${Date.now()}@example.com` } })
+        ).json();
+        expect((await api.post(`${base}/ministries/${music.id}/leaders`, { data: { personId: leaderId } })).status()).toBe(201);
+
+        const service = await (
+            await api.post(`${base}/services`, {
+                data: {
+                    name: "Published Edit Sabbath",
+                    localDate: "2028-11-11",
+                    startTime: "09:00",
+                    endTime: "11:00",
+                    endsNextDay: false,
+                    ministries: [{ ministryId: music.id, positions: [{ positionId: keyboard.id }, { positionId: vocals.id }] }],
+                },
+            })
+        ).json();
+        const secondService = await (
+            await api.post(`${base}/services`, {
+                data: {
+                    name: "API Removal Sabbath",
+                    localDate: "2028-11-18",
+                    startTime: "09:00",
+                    endTime: "11:00",
+                    endsNextDay: false,
+                    ministries: [{ ministryId: music.id, positions: [{ positionId: keyboard.id }] }],
+                },
+            })
+        ).json();
+
+        const schedulePath = `${base}/schedules/${service.id}/${music.id}`;
+        const secondPath = `${base}/schedules/${secondService.id}/${music.id}`;
+
+        const created = await leader.context.request.post(`${schedulePath}/assignments`, {
+            data: { personId: memberId, positionId: keyboard.id },
+        });
+        expect(created.status()).toBe(201);
+        const assignmentId = (await created.json()).positions.find((p: { positionId: string }) => p.positionId === keyboard.id)
+            .assignments[0].id as string;
+        expect((await leader.context.request.post(`${schedulePath}/publish`)).status()).toBe(200);
+        expect(
+            (
+                await member.context.request.post(`${schedulePath}/assignments/${assignmentId}/respond`, {
+                    data: { response: "confirm" },
+                })
+            ).status(),
+        ).toBe(200);
+
+        // Ordinary member cannot edit or remove the published Schedule through the API.
+        expect(
+            (
+                await member.context.request.post(`${schedulePath}/assignments`, { data: { personId: extra.id, positionId: vocals.id } })
+            ).status(),
+        ).toBe(403);
+        expect(
+            (
+                await member.context.request.patch(`${schedulePath}/assignments/${assignmentId}`, {
+                    data: { positionId: vocals.id },
+                })
+            ).status(),
+        ).toBe(403);
+        expect((await member.context.request.delete(`${schedulePath}/assignments/${assignmentId}`)).status()).toBe(403);
+        expect((await member.context.request.delete(schedulePath)).status()).toBe(403);
+
+        // In the browser, the leader moves Confirmed Alice from Keyboard to Vocals and keeps Confirmed intact.
+        const leaderPage = await leader.context.newPage();
+        await leaderPage.goto(`/${church.slug}/schedules/${service.id}/${music.id}`);
+        await expect(leaderPage.getByText("Published", { exact: true })).toBeVisible();
+        await expect(leaderPage.getByLabel("Target override")).toHaveCount(0);
+        const keyboardItem = leaderPage.locator("li", { has: leaderPage.getByRole("heading", { name: "Keyboard" }) });
+        const vocalsItem = leaderPage.locator("li", { has: leaderPage.getByRole("heading", { name: "Vocals" }) });
+        await expect(keyboardItem.getByText("Confirmed", { exact: true })).toBeVisible();
+        await keyboardItem.getByRole("button", { name: "Move", exact: true }).click();
+        await expect(leaderPage.getByText("Assignment moved.")).toBeVisible();
+        await expect(vocalsItem.getByText("Confirmed", { exact: true })).toBeVisible();
+        await expect(keyboardItem.getByText("Vacancies: 1")).toBeVisible();
+
+        // API parity: add Pending person, reject stale ETag on delete, then delete with current ETag.
+        const beforeAdd = await leader.context.request.get(schedulePath);
+        const staleEtag = beforeAdd.headers().etag!;
+        const addedRes = await leader.context.request.post(`${schedulePath}/assignments`, {
+            data: { personId: extra.id, positionId: keyboard.id },
+            headers: { "If-Match": staleEtag },
+        });
+        expect(addedRes.status()).toBe(201);
+        const addedBody = await addedRes.json();
+        const extraAssignmentId = addedBody.positions.find((p: { positionId: string }) => p.positionId === keyboard.id).assignments[0]
+            .id as string;
+        expect(addedBody.positions.find((p: { positionId: string }) => p.positionId === keyboard.id).assignments[0].status).toBe("pending");
+        expect(
+            (
+                await leader.context.request.delete(`${schedulePath}/assignments/${extraAssignmentId}`, {
+                    headers: { "If-Match": staleEtag },
+                })
+            ).status(),
+        ).toBe(412);
+        expect(
+            (
+                await leader.context.request.delete(`${schedulePath}/assignments/${extraAssignmentId}`, {
+                    headers: { "If-Match": addedRes.headers().etag! },
+                })
+            ).status(),
+        ).toBe(204);
+
+        // Removing the last active Assignment in the browser keeps the published Schedule visible with vacancies.
+        await leaderPage.reload();
+        await vocalsItem.getByRole("button", { name: "Remove", exact: true }).click();
+        await leaderPage.getByRole("alertdialog").getByRole("button", { name: "Remove", exact: true }).click();
+        await expect(leaderPage.getByText("Assignment removed.")).toBeVisible();
+        await expect(leaderPage.getByText("Published", { exact: true })).toBeVisible();
+        await expect(vocalsItem.getByText("Vacancies: 1")).toBeVisible();
+        expect((await member.context.request.get(schedulePath)).status()).toBe(200);
+
+        // Ministry cannot be unlinked from the Service while the published Schedule exists.
+        expect((await api.patch(`${base}/services/${service.id}`, { data: { ministries: [] } })).status()).toBe(409);
+
+        // Explicitly removing the published Schedule in the browser hides it and unlocks unlinking the Ministry.
+        await leaderPage.getByRole("button", { name: "Remove Schedule" }).click();
+        await leaderPage.getByRole("alertdialog").getByRole("button", { name: "Remove Schedule" }).click();
+        await expect(leaderPage.getByText("Schedule removed.")).toBeVisible();
+        await expect(leaderPage.getByText("No schedule", { exact: true })).toBeVisible();
+        expect((await member.context.request.get(schedulePath)).status()).toBe(403);
+        expect((await api.patch(`${base}/services/${service.id}`, { data: { ministries: [] } })).status()).toBe(200);
+
+        // API parity for explicit Schedule removal: stale If-Match 412, fresh 204, idempotent repeat 204.
+        const secondDraft = await leader.context.request.post(`${secondPath}/assignments`, {
+            data: { personId: memberId, positionId: keyboard.id },
+        });
+        const draftEtag = secondDraft.headers().etag!;
+        const secondPublished = await leader.context.request.post(`${secondPath}/publish`);
+        expect(secondPublished.status()).toBe(200);
+        expect((await leader.context.request.delete(secondPath, { headers: { "If-Match": draftEtag } })).status()).toBe(412);
+        expect(
+            (await leader.context.request.delete(secondPath, { headers: { "If-Match": secondPublished.headers().etag! } })).status(),
+        ).toBe(204);
+        expect((await leader.context.request.delete(secondPath)).status()).toBe(204);
+        expect((await member.context.request.get(secondPath)).status()).toBe(403);
+    } finally {
+        await request.delete(base, { data: { name: church.name } });
+        await Promise.all([administrator.context.close(), leader.context.close(), member.context.close()]);
+    }
+});

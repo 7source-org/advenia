@@ -29,6 +29,7 @@ import {
     publishMonthSchedules,
     publishSchedule,
     removeAssignment,
+    removeSchedule,
     respondToAssignment,
     saveCoverage,
 } from "@/features/schedules/service";
@@ -102,6 +103,15 @@ export async function discardDraftAction(churchId: string, key: ScheduleKey, ver
         const { id, ...schedule } = scheduleParams.parse({ id: churchId, ...key });
         const context = await resolveChurchContext(await requireActor(), { id });
         await discardDraft(context, schedule, recordVersionSchema.parse(version));
+        refreshSchedule(context.church.slug, schedule);
+    });
+}
+
+export async function removeScheduleAction(churchId: string, key: ScheduleKey, version: string) {
+    return runAction(async () => {
+        const { id, ...schedule } = scheduleParams.parse({ id: churchId, ...key });
+        const context = await resolveChurchContext(await requireActor(), { id });
+        await removeSchedule(context, schedule, recordVersionSchema.parse(version));
         refreshSchedule(context.church.slug, schedule);
     });
 }

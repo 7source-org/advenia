@@ -55,7 +55,7 @@ export async function AssignmentList({
                                     canDecline={assignment.canDecline}
                                 />
                             )}
-                            {controls && (
+                            {controls && assignment.status !== "declined" && (
                                 <AssignmentControls
                                     key={`${controls.version}:${destinations.map(({ positionId }) => positionId).join(",")}`}
                                     {...controls}

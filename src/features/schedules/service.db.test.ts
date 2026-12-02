@@ -33,6 +33,7 @@ import {
     publishMonthSchedules,
     publishSchedule,
     removeAssignment,
+    removeSchedule,
     respondToAssignment,
     saveCoverage,
 } from "./service";
@@ -620,8 +621,9 @@ describe("Publishing a Schedule and opening the Church month", () => {
         const underTarget = await publishSchedule(context, key);
         expect(underTarget).toMatchObject({
             status: "published",
-            canEdit: false,
+            canEdit: true,
             canDiscard: false,
+            canRemove: true,
             canPublish: false,
             publishBlockers: [],
             positions: [{ positionId: keyboard.id, target: 3, vacancies: 2, excess: 0, assignments: [{ status: "pending" }] }],
@@ -1563,5 +1565,376 @@ describe("Confirmation deadlines", () => {
             status: "pending",
             overdue: true,
         });
+    });
+});
+
+describe("Editing and removing published Schedules", () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it("edits Assignments on a published Schedule, preserves responses on move, requests consent and audits only affected people", async () => {
+        const { church, context, key, keyboard, vocals } = await rosterFixtures();
+        await updateChurch(context.actor, church.id, {
+            dataProtectionContact: { name: "Privacy desk", email: "privacy@example.com" },
+        });
+        const notice = await publishNotice(context, {});
+
+        const alice = await regularLogin({ name: "Alice Keys", email: "alice-pub@example.com" });
+        const bob = await regularLogin({ name: "Bob Vocals", email: "bob-pub@example.com" });
+        const member = await regularLogin({ name: "Ordinary Viewer", email: "viewer-pub@example.com" });
+        await linkLogin(alice.login, church);
+        await linkLogin(bob.login, church);
+        await linkLogin(member.login, church);
+        await giveOwnConsent(alice.actor, church.id, { version: notice.number, language: "pt-BR" });
+        await giveOwnConsent(bob.actor, church.id, { version: notice.number, language: "pt-BR" });
+        const carol = await personWithoutLogin(church, { name: "Carol Awaiting", email: "carol-pub@example.com" });
+
+        await addAssignment(context, key, { personId: alice.login.personId, positionId: keyboard.id });
+        await addAssignment(context, key, { personId: bob.login.personId, positionId: vocals.id });
+        const published = await publishSchedule(context, key);
+        expect(published).toMatchObject({
+            status: "published",
+            canEdit: true,
+            canRemove: true,
+            canDiscard: false,
+        });
+
+        const aliceContext = await resolveChurchContext(alice.actor, { id: church.id });
+        const bobContext = await resolveChurchContext(bob.actor, { id: church.id });
+        const memberContext = await resolveChurchContext(member.actor, { id: church.id });
+        const instanceAdmin = await instanceAdministrator();
+        const instanceContext = await resolveChurchContext(instanceAdmin.actor, { id: church.id });
+
+        // Non-managers cannot edit or remove published Schedules.
+        for (const viewer of [memberContext, instanceContext]) {
+            expect(await getSchedule(viewer, key)).toMatchObject({ canEdit: false, canRemove: false });
+            await expect(addAssignment(viewer, key, { personId: carol.person.id, positionId: keyboard.id })).rejects.toMatchObject({
+                status: 403,
+            });
+            await expect(removeSchedule(viewer, key)).rejects.toMatchObject({ status: 403 });
+        }
+
+        // Coverage overrides remain Draft-only once published.
+        await expect(saveCoverage(context, key, { positionId: keyboard.id, targetOverride: 4 })).rejects.toMatchObject({
+            status: 409,
+            code: "SCHEDULE_ALREADY_PUBLISHED",
+        });
+
+        const aliceAssignmentId = published.positions.find(({ positionId }) => positionId === keyboard.id)!.assignments[0]!.id;
+        const bobAssignmentId = published.positions.find(({ positionId }) => positionId === vocals.id)!.assignments[0]!.id;
+
+        const afterAliceConfirm = await respondToAssignment(aliceContext, key, aliceAssignmentId, { response: "confirm" });
+        const aliceRespondedAt = afterAliceConfirm.positions.find(({ positionId }) => positionId === keyboard.id)!.assignments[0]!
+            .respondedAt;
+        expect(aliceRespondedAt).toBeInstanceOf(Date);
+
+        // Adding a new person to a published Schedule makes them Pending and requests consent if awaiting.
+        const addedCarol = await addAssignment(context, key, { personId: carol.person.id, positionId: keyboard.id });
+        const carolAssignment = addedCarol.positions
+            .find(({ positionId }) => positionId === keyboard.id)!
+            .assignments.find(({ person }) => person?.personId === carol.person.id)!;
+        expect(carolAssignment).toMatchObject({ status: "pending", awaitingConsent: true });
+        expect(await queuedJobs("email.send")).toEqual(
+            expect.arrayContaining([expect.objectContaining({ template: "consent-request", to: "carol-pub@example.com" })]),
+        );
+
+        // Repeating the same add is idempotent and writes no second audit entry.
+        const repeatedAdd = await addAssignment(context, key, { personId: carol.person.id, positionId: keyboard.id });
+        expect(repeatedAdd.updatedAt).toEqual(addedCarol.updatedAt);
+        const carolAddAudits = await db.auditLog.findMany({
+            where: { churchId: church.id, action: "assignment.add", entityId: carolAssignment.id },
+        });
+        expect(carolAddAudits).toHaveLength(1);
+        expect(carolAddAudits[0]!.metadata).toEqual({
+            serviceId: key.serviceId,
+            ministryId: key.ministryId,
+            scheduleId: published.id,
+            positionId: keyboard.id,
+            personId: carol.person.id,
+            status: "pending",
+            published: true,
+            awaitingConsent: true,
+        });
+
+        // Moving Alice (Confirmed) from Keyboard to Vocals preserves Confirmed & respondedAt and leaves Bob & Carol unchanged.
+        const movedAlice = await moveAssignment(context, key, aliceAssignmentId, { positionId: vocals.id }, addedCarol.updatedAt);
+        const vocalsAfter = movedAlice.positions.find(({ positionId }) => positionId === vocals.id)!;
+        const keyboardAfter = movedAlice.positions.find(({ positionId }) => positionId === keyboard.id)!;
+        expect(vocalsAfter.assignments.find(({ id }) => id === aliceAssignmentId)).toMatchObject({
+            status: "confirmed",
+            respondedAt: aliceRespondedAt,
+        });
+        expect(vocalsAfter.assignments.find(({ id }) => id === bobAssignmentId)).toMatchObject({ status: "pending", respondedAt: null });
+        expect(keyboardAfter.assignments.find(({ id }) => id === carolAssignment.id)).toMatchObject({
+            status: "pending",
+            respondedAt: null,
+        });
+        expect(vocalsAfter).toMatchObject({ target: 1, vacancies: 0, excess: 1 });
+        expect(keyboardAfter).toMatchObject({ target: 2, vacancies: 1, excess: 0 });
+
+        // Repeating the same move is idempotent; audit records ONLY Alice's Position change without personal values.
+        const repeatedMove = await moveAssignment(context, key, aliceAssignmentId, { positionId: vocals.id });
+        expect(repeatedMove.updatedAt).toEqual(movedAlice.updatedAt);
+        const moveAudits = await db.auditLog.findMany({
+            where: { churchId: church.id, action: "assignment.move", entityId: aliceAssignmentId },
+        });
+        expect(moveAudits).toHaveLength(1);
+        expect(moveAudits[0]!.metadata).toEqual({
+            serviceId: key.serviceId,
+            ministryId: key.ministryId,
+            scheduleId: published.id,
+            fromPositionId: keyboard.id,
+            positionId: vocals.id,
+            personId: alice.login.personId,
+            status: "confirmed",
+            published: true,
+            awaitingConsent: false,
+        });
+
+        // Moving a Pending person (Carol) preserves Pending too.
+        const movedCarol = await moveAssignment(context, key, carolAssignment.id, { positionId: vocals.id });
+        expect(
+            movedCarol.positions
+                .find(({ positionId }) => positionId === vocals.id)!
+                .assignments.find(({ id }) => id === carolAssignment.id),
+        ).toMatchObject({ status: "pending", awaitingConsent: true });
+
+        // Bob declines Vocals: manager cannot move or remove a Declined Assignment, and can re-assign Bob as a new Pending Assignment.
+        await respondToAssignment(bobContext, key, bobAssignmentId, { response: "decline" });
+        await expect(moveAssignment(context, key, bobAssignmentId, { positionId: keyboard.id })).rejects.toMatchObject({
+            status: 409,
+            code: "SCHEDULE_ASSIGNMENT_DECLINED",
+        });
+        await expect(removeAssignment(context, key, bobAssignmentId)).rejects.toMatchObject({
+            status: 409,
+            code: "SCHEDULE_ASSIGNMENT_DECLINED",
+        });
+        const reassignedBob = await addAssignment(context, key, { personId: bob.login.personId, positionId: vocals.id });
+        const bobAssignments = reassignedBob.positions
+            .find(({ positionId }) => positionId === vocals.id)!
+            .assignments.filter(({ person }) => person?.personId === bob.login.personId);
+        expect(bobAssignments.map(({ status }) => status)).toEqual(["pending", "declined"]);
+
+        // Removing Carol records only Carol's removal metadata.
+        await removeAssignment(context, key, carolAssignment.id);
+        const removeAudits = await db.auditLog.findMany({
+            where: { churchId: church.id, action: "assignment.remove", entityId: carolAssignment.id },
+        });
+        expect(removeAudits).toHaveLength(1);
+        expect(removeAudits[0]!.metadata).toEqual({
+            serviceId: key.serviceId,
+            ministryId: key.ministryId,
+            scheduleId: published.id,
+            positionId: vocals.id,
+            personId: carol.person.id,
+            previousStatus: "pending",
+            published: true,
+            awaitingConsent: true,
+        });
+    });
+
+    it("keeps a published Schedule visible with vacancies at zero active Assignments, allows refilling or removal and unlocks Service changes", async () => {
+        const { church, context, service, key, keyboard, vocals } = await rosterFixtures();
+        await updateChurch(context.actor, church.id, { requireConsent: false });
+
+        const alice = await regularLogin({ name: "Alice Last" });
+        const bob = await regularLogin({ name: "Bob Decliner" });
+        const member = await regularLogin({ name: "Viewer Member" });
+        await linkLogin(alice.login, church);
+        await linkLogin(bob.login, church);
+        await linkLogin(member.login, church);
+        const aliceContext = await resolveChurchContext(alice.actor, { id: church.id });
+        const bobContext = await resolveChurchContext(bob.actor, { id: church.id });
+        const memberContext = await resolveChurchContext(member.actor, { id: church.id });
+
+        await addAssignment(context, key, { personId: alice.login.personId, positionId: keyboard.id });
+        await addAssignment(context, key, { personId: bob.login.personId, positionId: vocals.id });
+        const published = await publishSchedule(context, key);
+        const aliceAssignmentId = published.positions.find(({ positionId }) => positionId === keyboard.id)!.assignments[0]!.id;
+        const bobAssignmentId = published.positions.find(({ positionId }) => positionId === vocals.id)!.assignments[0]!.id;
+
+        await respondToAssignment(bobContext, key, bobAssignmentId, { response: "decline" });
+        const emptied = await removeAssignment(context, key, aliceAssignmentId);
+
+        // Published Schedule stays visible with full vacancies at zero active Assignments.
+        expect(emptied).toMatchObject({
+            id: published.id,
+            status: "published",
+            canEdit: true,
+            canRemove: true,
+            positions: [
+                { positionId: keyboard.id, target: 2, vacancies: 2, excess: 0, assignments: [] },
+                { positionId: vocals.id, target: 1, vacancies: 1, excess: 0, assignments: [{ id: bobAssignmentId, status: "declined" }] },
+            ],
+        });
+        expect(await getSchedule(memberContext, key)).toMatchObject({ id: published.id, status: "published" });
+
+        // Manager can refill an emptied published Schedule.
+        const refilled = await addAssignment(context, key, { personId: alice.login.personId, positionId: keyboard.id });
+        const aliceRefillId = refilled.positions.find(({ positionId }) => positionId === keyboard.id)!.assignments[0]!.id;
+        expect((await listMyAssignments(aliceContext, myAssignmentsQuery.parse({}))).data).toHaveLength(1);
+
+        // discardDraft rejects published Schedules; Ministry removal and Service deletion remain blocked until removal.
+        await expect(discardDraft(context, key)).rejects.toMatchObject({ status: 409, code: "SCHEDULE_ALREADY_PUBLISHED" });
+        await expect(updateService(context, service.id, { ministries: [] })).rejects.toMatchObject({
+            status: 409,
+            code: "SERVICE_MINISTRY_HAS_PUBLISHED_SCHEDULE",
+        });
+        await expect(deleteService(context, service.id)).rejects.toMatchObject({
+            status: 409,
+            code: "SERVICE_HAS_PUBLISHED_SCHEDULE",
+        });
+
+        // Stale expectedUpdatedAt is rejected with 412; explicit removal hides the Schedule and preserves notification metadata.
+        await expect(removeSchedule(context, key, emptied.updatedAt)).rejects.toMatchObject({ status: 412 });
+        await removeSchedule(context, key, refilled.updatedAt);
+
+        expect(await getSchedule(context, key)).toMatchObject({ id: null, status: "absent", canRemove: false });
+        await expect(getSchedule(memberContext, key)).rejects.toMatchObject({ status: 403 });
+        expect((await listSchedules(memberContext, month("2028-12"))).data).toEqual([]);
+        expect((await listMyAssignments(aliceContext, myAssignmentsQuery.parse({}))).data).toEqual([]);
+
+        const removeLogs = await db.auditLog.findMany({
+            where: { churchId: church.id, action: "schedule.remove", entityId: published.id },
+        });
+        expect(removeLogs).toHaveLength(1);
+        expect(removeLogs[0]!.metadata).toEqual({
+            serviceId: key.serviceId,
+            ministryId: key.ministryId,
+            publishedAt: published.publishedAt!.toISOString(),
+            assignmentIds: [aliceRefillId],
+            personIds: [alice.login.personId],
+            awaitingConsentPersonIds: [],
+        });
+
+        // Repeat removal is idempotent with no duplicate audit entry.
+        await removeSchedule(context, key);
+        expect(await db.auditLog.count({ where: { churchId: church.id, action: "schedule.remove" } })).toBe(1);
+
+        // Removing the Ministry from the Service and deleting the Service are now allowed.
+        const unlinked = await updateService(context, service.id, { ministries: [] });
+        expect(unlinked.ministries).toEqual([]);
+        await deleteService(context, service.id);
+    });
+
+    it("serializes edit and response races and blocks manager edits and removals once the Service starts", async () => {
+        const { church, context, service, key, keyboard, vocals } = await rosterFixtures();
+        await updateChurch(context.actor, church.id, { requireConsent: false });
+
+        const alice = await regularLogin({ name: "Alice Racer" });
+        const bob = await regularLogin({ name: "Bob Racer" });
+        const carol = await regularLogin({ name: "Carol Racer" });
+        await linkLogin(alice.login, church);
+        await linkLogin(bob.login, church);
+        await linkLogin(carol.login, church);
+        const aliceContext = await resolveChurchContext(alice.actor, { id: church.id });
+        const bobContext = await resolveChurchContext(bob.actor, { id: church.id });
+        const carolContext = await resolveChurchContext(carol.actor, { id: church.id });
+
+        await addAssignment(context, key, { personId: alice.login.personId, positionId: keyboard.id });
+        await addAssignment(context, key, { personId: bob.login.personId, positionId: keyboard.id });
+        await addAssignment(context, key, { personId: carol.login.personId, positionId: vocals.id });
+        const published = await publishSchedule(context, key);
+
+        const aliceId = published.positions
+            .find(({ positionId }) => positionId === keyboard.id)!
+            .assignments.find(({ person }) => person?.personId === alice.login.personId)!.id;
+        const bobId = published.positions
+            .find(({ positionId }) => positionId === keyboard.id)!
+            .assignments.find(({ person }) => person?.personId === bob.login.personId)!.id;
+        const carolId = published.positions.find(({ positionId }) => positionId === vocals.id)!.assignments[0]!.id;
+
+        // Race 1: move + confirm on Alice -> always ends Confirmed in Vocals with both audits recorded.
+        await Promise.all([
+            moveAssignment(context, key, aliceId, { positionId: vocals.id }),
+            respondToAssignment(aliceContext, key, aliceId, { response: "confirm" }),
+        ]);
+        const afterRace1 = await getSchedule(context, key);
+        expect(
+            afterRace1.positions.find(({ positionId }) => positionId === vocals.id)!.assignments.find(({ id }) => id === aliceId),
+        ).toMatchObject({ status: "confirmed" });
+
+        // Race 2: move + decline on Bob -> either decline won (move rejected 409) or move won then decline ran; never active.
+        const [moveOutcome, declineOutcome] = await Promise.allSettled([
+            moveAssignment(context, key, bobId, { positionId: vocals.id }),
+            respondToAssignment(bobContext, key, bobId, { response: "decline" }),
+        ]);
+        expect(declineOutcome.status).toBe("fulfilled");
+        const moveOutcomeTag =
+            moveOutcome.status === "rejected" ? `${moveOutcome.reason?.status}:${moveOutcome.reason?.code}` : "fulfilled";
+        expect(["fulfilled", "409:SCHEDULE_ASSIGNMENT_DECLINED"]).toContain(moveOutcomeTag);
+        const afterRace2 = await getSchedule(context, key);
+        const bobAfterRace2 = afterRace2.positions.flatMap(({ assignments }) => assignments).find(({ id }) => id === bobId)!;
+        expect(bobAfterRace2.status).toBe("declined");
+
+        // Race 3: remove + confirm on Carol -> Carol is removed; if remove won first, confirm returned 404.
+        const [removeOutcome, confirmOutcome] = await Promise.allSettled([
+            removeAssignment(context, key, carolId),
+            respondToAssignment(carolContext, key, carolId, { response: "confirm" }),
+        ]);
+        expect(removeOutcome.status).toBe("fulfilled");
+        const confirmOutcomeTag =
+            confirmOutcome.status === "rejected" ? `${confirmOutcome.reason?.status}:${confirmOutcome.reason?.code}` : "fulfilled";
+        expect(["fulfilled", "404:SCHEDULE_ASSIGNMENT_NOT_FOUND"]).toContain(confirmOutcomeTag);
+        const afterRace3 = await getSchedule(context, key);
+        expect(afterRace3.positions.flatMap(({ assignments }) => assignments).find(({ id }) => id === carolId)).toBeUndefined();
+
+        // Once the Service starts (2028-12-31 23:00 America/Sao_Paulo = 2029-01-01T02:00:00Z), manager edits & removal are blocked.
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(new Date("2029-01-01T02:00:00.000Z"));
+        const startedView = await getSchedule(context, key);
+        expect(startedView).toMatchObject({ canEdit: false, canRemove: false, service: { hasStarted: true } });
+        await expect(addAssignment(context, key, { personId: carol.login.personId, positionId: keyboard.id })).rejects.toMatchObject({
+            status: 409,
+            code: "SCHEDULE_SERVICE_UNAVAILABLE",
+        });
+        await expect(moveAssignment(context, key, aliceId, { positionId: keyboard.id })).rejects.toMatchObject({
+            status: 409,
+            code: "SCHEDULE_SERVICE_UNAVAILABLE",
+        });
+        await expect(removeAssignment(context, key, aliceId)).rejects.toMatchObject({
+            status: 409,
+            code: "SCHEDULE_SERVICE_UNAVAILABLE",
+        });
+        await expect(removeSchedule(context, key)).rejects.toMatchObject({
+            status: 409,
+            code: "SCHEDULE_SERVICE_UNAVAILABLE",
+        });
+        // Person can still respond until the Service ends!
+        await expect(respondToAssignment(aliceContext, key, aliceId, { response: "decline" })).resolves.toMatchObject({
+            status: "published",
+        });
+
+        // A cancelled future Service blocks published edits while still allowing explicit Schedule removal.
+        vi.useRealTimers();
+        const cancelledService = await createService(context, {
+            name: "Cancelled worship",
+            localDate: "2028-12-20",
+            startTime: "19:00",
+            endTime: "20:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: key.ministryId, positions: [{ positionId: keyboard.id }] }],
+        });
+        const cancelledKey = { serviceId: cancelledService.id, ministryId: key.ministryId };
+        await addAssignment(context, cancelledKey, { personId: alice.login.personId, positionId: keyboard.id });
+        const cancelledPub = await publishSchedule(context, cancelledKey);
+        const cancelledAliceId = cancelledPub.positions[0]!.assignments[0]!.id;
+        await changeServiceStatus(context, cancelledService.id, "cancel");
+        expect(await getSchedule(context, cancelledKey)).toMatchObject({
+            status: "published",
+            canEdit: false,
+            canRemove: true,
+        });
+        await expect(addAssignment(context, cancelledKey, { personId: bob.login.personId, positionId: keyboard.id })).rejects.toMatchObject(
+            { status: 409, code: "SCHEDULE_SERVICE_UNAVAILABLE" },
+        );
+        await expect(removeAssignment(context, cancelledKey, cancelledAliceId)).rejects.toMatchObject({
+            status: 409,
+            code: "SCHEDULE_SERVICE_UNAVAILABLE",
+        });
+        await removeSchedule(context, cancelledKey);
+        expect(await getSchedule(context, cancelledKey)).toMatchObject({ id: null, status: "absent" });
+        expect(service.id).toBe(key.serviceId);
     });
 });

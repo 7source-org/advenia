@@ -107,8 +107,9 @@ registry.registerPath({
     method: "post",
     path: `${detail}/assignments`,
     tags: ["Schedules"],
-    summary: "Add a Person to a Draft Position",
-    description: "Creates the Draft if absent. Repeating the same assignment keeps one place occupied by this Person.",
+    summary: "Add a Person to a Schedule Position",
+    description:
+        "Creates a Draft if absent; adds as pending (and requests consent where applicable) on a published Schedule before the Service starts. Repeating the same active Assignment keeps one place occupied by this Person.",
     security: authenticated,
     request: {
         params: scheduleParams,
@@ -124,7 +125,9 @@ registry.registerPath({
     method: "patch",
     path: assignment,
     tags: ["Schedules"],
-    summary: "Move a Draft Assignment to a different Position",
+    summary: "Move an Assignment to a different Position",
+    description:
+        "Moves an active Assignment on a Draft or published Schedule before the Service starts. Preserves the existing response on a published Schedule and rejects declined Assignments.",
     security: authenticated,
     request: {
         params: scheduleAssignmentParams,
@@ -138,7 +141,9 @@ registry.registerPath({
     method: "delete",
     path: assignment,
     tags: ["Schedules"],
-    summary: "Remove a Draft Assignment",
+    summary: "Remove an Assignment",
+    description:
+        "Removes an active Assignment on a Draft or published Schedule before the Service starts. Removing the last active Assignment keeps a published Schedule visible with vacancies. Rejects declined Assignments.",
     security: authenticated,
     request: { params: scheduleAssignmentParams, headers: versionHeader },
     responses: { 204: { description: "Assignment removed" }, ...writeErrors },
@@ -148,10 +153,12 @@ registry.registerPath({
     method: "delete",
     path: detail,
     tags: ["Schedules"],
-    summary: "Discard the private Draft and its Assignments",
+    summary: "Discard a Draft or remove a published Schedule",
+    description:
+        "Discards a private Draft or logically removes a published Schedule before the Service starts. Removing a published Schedule hides it and allows unlinking the Ministry or deleting the Service.",
     security: authenticated,
     request: { params: scheduleParams, headers: versionHeader },
-    responses: { 204: { description: "Draft discarded or absent" }, ...writeErrors },
+    responses: { 204: { description: "Schedule discarded, removed or absent" }, ...writeErrors },
 });
 
 registry.registerPath({

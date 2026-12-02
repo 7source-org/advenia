@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getTranslations } from "next-intl/server";
 import { resolveChurchContext } from "@/features/churches/service";
 import { type ScheduleKey, saveCoverageSchema, scheduleParams } from "@/features/schedules/schemas";
-import { discardDraft, getSchedule, saveCoverage } from "@/features/schedules/service";
+import { getSchedule, removeSchedule, saveCoverage } from "@/features/schedules/service";
 import { optionalJson } from "@/lib/api/body";
 import { etagOf, expectedVersion } from "@/lib/api/concurrency";
 import { apiHandler } from "@/lib/api/handler";
@@ -30,6 +30,6 @@ export const PATCH = apiHandler<Params>({ route }, async (request, { actor, para
 export const DELETE = apiHandler<Params>({ route }, async (request, { actor, params }) => {
     const { id, ...key } = scheduleParams.parse(params);
     const context = await resolveChurchContext(actor, { id });
-    await discardDraft(context, key, expectedVersion(request));
+    await removeSchedule(context, key, expectedVersion(request));
     return new NextResponse(null, { status: 204 });
 });

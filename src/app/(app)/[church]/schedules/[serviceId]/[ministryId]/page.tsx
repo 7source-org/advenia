@@ -14,6 +14,7 @@ import { AddPerson } from "../../staffing-controls";
 import { AssignmentList } from "../../assignment-list";
 import { DiscardDraftButton } from "../../discard-draft-button";
 import { PublishScheduleButton } from "../../publish-schedule-button";
+import { RemoveScheduleButton } from "../../remove-schedule-button";
 
 export async function generateMetadata() {
     const t = await getTranslations("Schedules");
@@ -104,7 +105,9 @@ export default async function SchedulePage({ params, searchParams }: Props) {
                                 </>
                             )}
                         </p>
-                        {schedule.canEdit && <CoverageForm key={controls.version} {...controls} position={position} />}
+                        {schedule.canEdit && schedule.status !== "published" && (
+                            <CoverageForm key={controls.version} {...controls} position={position} />
+                        )}
                         <AssignmentList
                             assignments={position.assignments}
                             country={context.church.country}
@@ -147,10 +150,11 @@ export default async function SchedulePage({ params, searchParams }: Props) {
                     </ul>
                 </section>
             )}
-            {(schedule.canPublish || schedule.canDiscard) && (
+            {(schedule.canPublish || schedule.canDiscard || schedule.canRemove) && (
                 <div className="flex flex-wrap gap-2">
                     {schedule.canPublish && <PublishScheduleButton {...controls} />}
                     {schedule.canDiscard && <DiscardDraftButton {...controls} />}
+                    {schedule.canRemove && <RemoveScheduleButton {...controls} />}
                 </div>
             )}
         </section>
