@@ -30,16 +30,27 @@ export function localHour(date: Temporal.PlainDate, time: string, zone: string):
     };
 }
 
-export type ServiceInstants = {
-    startsAt: Date | null;
-    endsAt: Date | null;
-    startOffsets: string[];
-    endOffsets: string[];
-};
-
-export function serviceInstants(start: LocalHour, end: LocalHour): ServiceInstants {
-    return { startsAt: start.instant, endsAt: end.instant, startOffsets: start.offsets, endOffsets: end.offsets };
+export function serviceInstants(start: LocalHour, end: LocalHour, timeZone: string) {
+    const endTimeOutOfOrder = Boolean(start.instant && end.instant && start.instant >= end.instant);
+    return {
+        startsAt: start.instant,
+        endsAt: endTimeOutOfOrder ? null : end.instant,
+        startOffsets: start.offsets,
+        endOffsets: end.offsets,
+        startReviewUntil: start.instant
+            ? null
+            : serviceStart({
+                  localDate: start.date.toString(),
+                  startTime: start.time,
+                  timeZone,
+                  startsAt: null,
+                  startOffsets: start.offsets,
+              }),
+        endTimeOutOfOrder,
+    };
 }
+
+export type ServiceInstants = ReturnType<typeof serviceInstants>;
 
 export function instantAtOffset({ date, time }: LocalHour, offset: string): Date {
     return new Date(Temporal.Instant.from(`${date}T${time}${offset}`).epochMilliseconds);
@@ -97,14 +108,17 @@ export function serviceStart({
     timeZone,
     startsAt,
     startOffsets,
+    startReviewUntil,
 }: {
     localDate: string;
     startTime: string;
     timeZone: string;
     startsAt: Date | null;
     startOffsets: string[];
+    startReviewUntil?: Date | null;
 }): Date {
     if (startsAt) return startsAt;
+    if (startReviewUntil) return startReviewUntil;
     const lastOffset = startOffsets.at(-1);
     if (lastOffset) return new Date(Temporal.Instant.from(`${localDate}T${startTime}${lastOffset}`).epochMilliseconds);
     const civil = Temporal.PlainDateTime.from(`${localDate}T${startTime}`);

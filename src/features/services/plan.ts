@@ -564,7 +564,9 @@ async function futureServicePositionIds(tx: Prisma.TransactionClient, where: Pri
         },
         select: {
             id: true,
-            service: { select: { localDate: true, startTime: true, timeZone: true, startsAt: true, startOffsets: true } },
+            service: {
+                select: { localDate: true, startTime: true, timeZone: true, startsAt: true, startReviewUntil: true, startOffsets: true },
+            },
         },
     });
     return candidates.filter((row) => serviceStart(row.service).getTime() > nowMs).map((row) => row.id);
@@ -769,6 +771,7 @@ export async function findMinistryBlockingReferences(
                     endsNextDay: true,
                     timeZone: true,
                     startsAt: true,
+                    startReviewUntil: true,
                     startOffsets: true,
                 },
                 orderBy: [{ localDate: "asc" }, { startTime: "asc" }, { id: "asc" }],

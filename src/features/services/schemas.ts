@@ -270,7 +270,10 @@ export const serviceSchema = z.object({
     status: z.enum(["scheduled", "cancelled"]),
     hasStarted: z.boolean(),
     timeStatus: z.enum(["pending", "resolved"]),
-    pendingTimes: z.object({ start: pendingTimeSchema.nullable(), end: pendingTimeSchema.nullable() }),
+    pendingTimes: z.object({
+        start: pendingTimeSchema.nullable(),
+        end: z.union([pendingTimeSchema, z.object({ reason: z.literal("outOfOrder"), offsets: z.array(offsetSchema).max(0) })]).nullable(),
+    }),
     planStatus: z.enum(["ready", "needsReview"]),
     ministries: z.array(servicePlanMinistrySchema),
     createdAt: z.date(),

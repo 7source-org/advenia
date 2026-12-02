@@ -320,65 +320,69 @@ export async function updateChurch(actor: Actor, id: string, input: UpdateChurch
 
     let services: Service[];
     try {
-        services = await db.$transaction(async (tx) => {
-            if (settings.timeZone !== undefined) await lockServicePlanning(tx, id);
-            await tx.$queryRaw`SELECT "id" FROM "church" WHERE "id" = ${id} FOR UPDATE`;
-            const previous = await tx.church.findFirstOrThrow({
-                where: { id, ...notDeleted },
-                select: { retentionMonths: true, timeZone: true },
-            });
-            const { count } = await tx.church.updateMany({
-                where: { id, ...notDeleted, ...(expectedUpdatedAt && { updatedAt: expectedUpdatedAt }) },
-                data: {
-                    ...settings,
-                    ...contactChange,
-                    ...(slugChanges && { slug }),
-                    ...(activeChanges && { active }),
-                },
-            });
-            if (!count) throw ApiError.preconditionFailed();
-            const entry = { userId: actor.userId, entity: "church", entityId: id };
-            // The settings are the Church's own business; its address is the Instance's, like its creation
-            if (Object.keys(settings).length > 0) await audit({ ...entry, action: "church.update", churchId: id, metadata: settings }, tx);
-            if (settings.requireConsent !== undefined && settings.requireConsent !== context.church.requireConsent) {
-                await audit(
-                    {
-                        ...entry,
-                        action: "church.requireConsent.update",
-                        churchId: id,
-                        metadata: { requireConsent: settings.requireConsent },
+        services = await db.$transaction(
+            async (tx) => {
+                if (settings.timeZone !== undefined) await lockServicePlanning(tx, id);
+                await tx.$queryRaw`SELECT "id" FROM "church" WHERE "id" = ${id} FOR UPDATE`;
+                const previous = await tx.church.findFirstOrThrow({
+                    where: { id, ...notDeleted },
+                    select: { retentionMonths: true, timeZone: true },
+                });
+                const { count } = await tx.church.updateMany({
+                    where: { id, ...notDeleted, ...(expectedUpdatedAt && { updatedAt: expectedUpdatedAt }) },
+                    data: {
+                        ...settings,
+                        ...contactChange,
+                        ...(slugChanges && { slug }),
+                        ...(activeChanges && { active }),
                     },
-                    tx,
-                );
-            }
-            if (settings.retentionMonths !== undefined && settings.retentionMonths !== previous.retentionMonths) {
-                await applyRetentionPeriod(tx, id, settings.retentionMonths, previous.retentionMonths);
-                await audit(
-                    {
-                        ...entry,
-                        action: "church.retention.update",
-                        churchId: id,
-                        metadata: { old: previous.retentionMonths, new: settings.retentionMonths },
-                    },
-                    tx,
-                );
-            }
-            // Personal data: which fields changed, never their values (the entry outlives whoever the contact was)
-            if (contactFields.length > 0) {
-                await audit(
-                    { ...entry, action: "church.dataProtectionContact.update", churchId: id, metadata: { fields: contactFields } },
-                    tx,
-                );
-            }
-            if (slugChanges) {
-                await audit({ ...entry, action: "church.slug-change", metadata: { slug, previousSlug: context.church.slug } }, tx);
-            }
-            // Like its creation, a Church's being in service is the Instance's business (its people can't see it then)
-            if (activeChanges) await audit({ ...entry, action: active ? "church.reactivate" : "church.deactivate" }, tx);
-            return settings.timeZone !== undefined && settings.timeZone !== previous.timeZone
-                ? updateInheritedServiceTimeZones(tx, id, settings.timeZone, actor.userId)
-                : [];
-        });
+                });
+                if (!count) throw ApiError.preconditionFailed();
+                const entry = { userId: actor.userId, entity: "church", entityId: id };
+                // The settings are the Church's own business; its address is the Instance's, like its creation
+                if (Object.keys(settings).length > 0)
+                    await audit({ ...entry, action: "church.update", churchId: id, metadata: settings }, tx);
+                if (settings.requireConsent !== undefined && settings.requireConsent !== context.church.requireConsent) {
+                    await audit(
+                        {
+                            ...entry,
+                            action: "church.requireConsent.update",
+                            churchId: id,
+                            metadata: { requireConsent: settings.requireConsent },
+                        },
+                        tx,
+                    );
+                }
+                if (settings.retentionMonths !== undefined && settings.retentionMonths !== previous.retentionMonths) {
+                    await applyRetentionPeriod(tx, id, settings.retentionMonths, previous.retentionMonths);
+                    await audit(
+                        {
+                            ...entry,
+                            action: "church.retention.update",
+                            churchId: id,
+                            metadata: { old: previous.retentionMonths, new: settings.retentionMonths },
+                        },
+                        tx,
+                    );
+                }
+                // Personal data: which fields changed, never their values (the entry outlives whoever the contact was)
+                if (contactFields.length > 0) {
+                    await audit(
+                        { ...entry, action: "church.dataProtectionContact.update", churchId: id, metadata: { fields: contactFields } },
+                        tx,
+                    );
+                }
+                if (slugChanges) {
+                    await audit({ ...entry, action: "church.slug-change", metadata: { slug, previousSlug: context.church.slug } }, tx);
+                }
+                // Like its creation, a Church's being in service is the Instance's business (its people can't see it then)
+                if (activeChanges) await audit({ ...entry, action: active ? "church.reactivate" : "church.deactivate" }, tx);
+                return settings.timeZone !== undefined && settings.timeZone !== previous.timeZone
+                    ? updateInheritedServiceTimeZones(tx, id, settings.timeZone, actor.userId)
+                    : [];
+            },
+            settings.timeZone === undefined ? undefined : { timeout: 60_000 },
+        );
     } catch (error) {
         throw isSlugTaken(error) ? slugTaken() : error;
     }

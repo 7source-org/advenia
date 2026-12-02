@@ -81,6 +81,9 @@ const serviceScalarSelect = {
     endOffsets: true,
     startOffsetChosen: true,
     endOffsetChosen: true,
+    timeRulesVersion: true,
+    startReviewUntil: true,
+    endTimeOutOfOrder: true,
     cancelledAt: true,
     pausedAt: true,
     createdAt: true,
@@ -105,6 +108,9 @@ function toService(record: ServiceRow): Service {
         endOffsets,
         startOffsetChosen: _startOffsetChosen,
         endOffsetChosen: _endOffsetChosen,
+        timeRulesVersion: _timeRulesVersion,
+        startReviewUntil: _startReviewUntil,
+        endTimeOutOfOrder,
         cancelledAt,
         pausedAt: _pausedAt,
         positions,
@@ -116,7 +122,10 @@ function toService(record: ServiceRow): Service {
         status: cancelledAt ? "cancelled" : "scheduled",
         hasStarted: hasStarted(record),
         timeStatus: row.startsAt && row.endsAt ? "resolved" : "pending",
-        pendingTimes: { start: pendingTime(row.startsAt, startOffsets), end: pendingTime(row.endsAt, endOffsets) },
+        pendingTimes: {
+            start: pendingTime(row.startsAt, startOffsets),
+            end: endTimeOutOfOrder ? { reason: "outOfOrder", offsets: [] } : pendingTime(row.endsAt, endOffsets),
+        },
         planStatus: ministries.some((ministry) => ministry.needsReview) ? "needsReview" : "ready",
         ministries,
     };
@@ -130,7 +139,13 @@ export async function listSelectableServiceMinistries(context: ChurchContext): P
 const serviceWhere = (context: ChurchContext, id: string) => ({ id, churchId: context.church.id, ...notDeleted, pausedAt: null });
 
 async function findService(context: ChurchContext, id: string): Promise<ServiceRow> {
-    const row = await db.service.findFirst({ where: serviceWhere(context, id), select: serviceSelect });
+    const where = serviceWhere(context, id);
+    let row = await db.service.findFirst({ where, select: serviceSelect });
+    if (row && runtimeTimeRulesVersion && (!row.timeRulesVersion || row.timeRulesVersion < runtimeTimeRulesVersion) && !hasStarted(row)) {
+        // A legacy replica can write after this replica's startup scan during a rolling deployment.
+        await reconcileChurchServiceTimeZoneRules(context.church.id, { version: runtimeTimeRulesVersion, resolve: localHour }, { id });
+        row = await db.service.findFirst({ where, select: serviceSelect });
+    }
     if (!row) throw ApiError.notFound("Service not found", "SERVICE_NOT_FOUND");
     return row;
 }
@@ -160,7 +175,7 @@ async function recordServiceTimeUpdates(
         tx,
     );
     const affected = await tx.service.findMany({
-        where: { id: { in: ids }, churchId, ...notDeleted },
+        where: { id: { in: ids }, churchId, ...notDeleted, pausedAt: null },
         select: serviceSelect,
     });
     return affected.map(toService);
@@ -205,7 +220,7 @@ export async function updateInheritedServiceTimeZones(
                     startOffsetChosen: false,
                     endOffsetChosen: false,
                     changed: true,
-                    ...serviceInstants(start, end),
+                    ...serviceInstants(start, end, timeZone),
                 };
             });
         changed.push(
@@ -250,14 +265,18 @@ function outdatedServiceHours(now: Date, version: string): Prisma.ServiceWhereIn
 }
 
 /** Each committed batch is its own checkpoint. All dated Services can be affected, including published plans. */
-export async function reconcileChurchServiceTimeZoneRules(churchId: string, rules: ServiceTimeZoneRules): Promise<void> {
+export async function reconcileChurchServiceTimeZoneRules(
+    churchId: string,
+    rules: ServiceTimeZoneRules,
+    scope: Prisma.ServiceWhereInput = {},
+): Promise<void> {
     let afterId = "";
     while (true) {
         const result = await db.$transaction(async (tx) => {
             await lockServicePlanning(tx, churchId);
             const now = new Date();
             const rows = await tx.service.findMany({
-                where: { ...outdatedServiceHours(now, rules.version), churchId, church: notDeleted, id: { gt: afterId } },
+                where: { AND: [outdatedServiceHours(now, rules.version), scope], churchId, church: notDeleted, id: { gt: afterId } },
                 select: serviceHoursSelect,
                 orderBy: { id: "asc" },
                 take: MAX_PAGE_SIZE,
@@ -294,7 +313,7 @@ export async function createService(context: ChurchContext, input: CreateService
                 churchId: church.id,
                 timeZone,
                 timeRulesVersion: runtimeTimeRulesVersion,
-                ...serviceTimes(start, end),
+                ...serviceTimes(start, end, timeZone),
                 ...(positions.length ? { positions: { create: positions } } : {}),
             },
             select: serviceSelect,
@@ -340,7 +359,8 @@ export async function resolveServiceTime(
     );
     requireServiceInterval(start, end, current.timeZone);
 
-    const times = serviceTimes(start, end);
+    const times = serviceTimes(start, end, current.timeZone);
+    const nextVersion = nextUpdatedAt(current.updatedAt);
     requireFutureStart({ ...current, ...times });
     const fields: ServiceExceptionField[] = [];
     if (choices.start) fields.push("startTime");
@@ -351,6 +371,11 @@ export async function resolveServiceTime(
         "resolve-time",
         {
             ...times,
+            timeRulesWrittenAt: nextVersion,
+            timeRulesVersion:
+                choices.start?.kind === "time" || choices.end?.kind === "time" ? runtimeTimeRulesVersion : current.timeRulesVersion,
+            startReviewUntil: choices.start ? times.startReviewUntil : current.startReviewUntil,
+            endTimeOutOfOrder: !choices.end && current.endTimeOutOfOrder,
             startOffsetChosen: choices.start ? choices.start.kind === "offset" : current.startOffsetChosen,
             endOffsetChosen: choices.end ? choices.end.kind === "offset" : current.endOffsetChosen,
             exceptionFields: updatedExceptions(current, fields),
@@ -377,8 +402,8 @@ async function editableService(context: ChurchContext, id: string, expectedUpdat
     return service;
 }
 
-function serviceTimes(start: ReturnType<typeof localHour>, end: ReturnType<typeof localHour>) {
-    return { startTime: start.time, endTime: end.time, ...serviceInstants(start, end) };
+function serviceTimes(start: ReturnType<typeof localHour>, end: ReturnType<typeof localHour>, timeZone: string) {
+    return { startTime: start.time, endTime: end.time, ...serviceInstants(start, end, timeZone) };
 }
 
 const serviceChangeEvents = {
@@ -432,14 +457,20 @@ function resolveChangedHours(current: ServiceRow, plan: Pick<ServiceRow, ScalarS
     const start = startChanged
         ? localHour(dates.start, plan.startTime, timeZone)
         : { date: dates.start, time: current.startTime, instant: current.startsAt, offsets: current.startOffsets };
-    const end = endChanged
+    const recalculateEnd = endChanged || (startChanged && current.endTimeOutOfOrder);
+    const end = recalculateEnd
         ? localHour(dates.end, plan.endTime, timeZone)
         : { date: dates.end, time: current.endTime, instant: current.endsAt, offsets: current.endOffsets };
     requireServiceInterval(start, end, timeZone);
+    const recalculated = serviceTimes(start, end, timeZone);
     const times = {
-        ...serviceTimes(start, end),
+        ...recalculated,
+        startReviewUntil: startChanged ? recalculated.startReviewUntil : current.startReviewUntil,
+        endTimeOutOfOrder: !recalculateEnd && current.endTimeOutOfOrder,
         startOffsetChosen: !startChanged && current.startOffsetChosen,
-        endOffsetChosen: !endChanged && current.endOffsetChosen,
+        endOffsetChosen: !recalculateEnd && current.endOffsetChosen,
+        timeRulesVersion: startChanged || recalculateEnd ? runtimeTimeRulesVersion : current.timeRulesVersion,
+        ...(startChanged || recalculateEnd ? { timeRulesWrittenAt: nextUpdatedAt(current.updatedAt) } : {}),
     };
     return { startChanged, endChanged, times };
 }
@@ -545,6 +576,16 @@ export async function listServices(context: ChurchContext, query: ListServicesQu
     const month = query.month ?? today.toPlainYearMonth().toString();
     await materializeServiceMonth(context, Temporal.PlainYearMonth.from(month));
     const where = { churchId: context.church.id, ...notDeleted, pausedAt: null, localDate: { gte: `${month}-01`, lte: `${month}-31` } };
+    if (
+        runtimeTimeRulesVersion &&
+        (await db.service.findFirst({
+            where: { AND: [where, outdatedServiceHours(new Date(), runtimeTimeRulesVersion)] },
+            select: { id: true },
+        }))
+    ) {
+        // During a rolling deployment, old replicas can still create or edit a Service after the startup scan.
+        await reconcileChurchServiceTimeZoneRules(context.church.id, { version: runtimeTimeRulesVersion, resolve: localHour }, where);
+    }
     const [data, grouped] = await db.$transaction(
         [
             db.service.findMany({
@@ -832,6 +873,10 @@ type ServiceBulkUpdate = {
     endOffsets: string[];
     startOffsetChosen: boolean;
     endOffsetChosen: boolean;
+    endTimeOutOfOrder: boolean;
+    startReviewUntil: Date | null;
+    timeRulesVersion: string | null;
+    timeRulesWrittenAt?: Date;
     pausedAt: Date | null;
 };
 
@@ -854,6 +899,10 @@ async function bulkUpdateServices(tx: Tx, context: ChurchContext, updates: Servi
                 ${u.endOffsets}::text[],
                 ${u.startOffsetChosen}::boolean,
                 ${u.endOffsetChosen}::boolean,
+                ${u.endTimeOutOfOrder}::boolean,
+                ${u.startReviewUntil}::timestamp(3),
+                ${u.timeRulesVersion}::text,
+                ${u.timeRulesWrittenAt ?? null}::timestamp(3),
                 ${u.pausedAt}::timestamp(3)
             )`,
         ),
@@ -872,12 +921,17 @@ async function bulkUpdateServices(tx: Tx, context: ChurchContext, updates: Servi
             "endOffsets" = v."endOffsets",
             "startOffsetChosen" = v."startOffsetChosen",
             "endOffsetChosen" = v."endOffsetChosen",
+            "endTimeOutOfOrder" = v."endTimeOutOfOrder",
+            "startReviewUntil" = v."startReviewUntil",
+            "timeRulesVersion" = v."timeRulesVersion",
+            "timeRulesWrittenAt" = COALESCE(v."timeRulesWrittenAt", s."timeRulesWrittenAt"),
             "pausedAt" = v."pausedAt",
             "updatedAt" = v."updatedAt"
         FROM (VALUES ${values}) AS v(
             "id", "expectedUpdatedAt", "updatedAt", "name", "localDate",
             "startTime", "endTime", "endsNextDay", "startsAt", "endsAt",
-            "startOffsets", "endOffsets", "startOffsetChosen", "endOffsetChosen", "pausedAt"
+            "startOffsets", "endOffsets", "startOffsetChosen", "endOffsetChosen", "endTimeOutOfOrder", "startReviewUntil",
+            "timeRulesVersion", "timeRulesWrittenAt", "pausedAt"
         )
         WHERE s."id" = v."id"
           AND s."churchId" = ${context.church.id}
@@ -1288,7 +1342,7 @@ function occurrencesForSeries(
             seriesId: series.id,
             originalWeek: week.toString(),
             timeRulesVersion: runtimeTimeRulesVersion,
-            ...serviceTimes(start, end),
+            ...serviceTimes(start, end, timeZone),
         };
         if (serviceStart(occurrence).getTime() > now) {
             occurrences.push({ occurrence, positions: seriesPositions.map(seriesRowToServicePosition) });

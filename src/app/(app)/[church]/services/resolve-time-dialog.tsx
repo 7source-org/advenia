@@ -61,7 +61,7 @@ export function ResolveTimeDialog({ churchId, service }: Props) {
                                 name={endpoint}
                                 control={form.control}
                                 render={({ field, fieldState }) =>
-                                    pending.reason === "skipped" ? (
+                                    pending.reason !== "repeated" ? (
                                         <Field data-invalid={fieldState.invalid}>
                                             <FieldLabel htmlFor={fieldId}>{label}</FieldLabel>
                                             <Input

@@ -4,7 +4,14 @@ import { listChurchAuditLogs } from "@/features/audit/service";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
 import { createMinistry, deleteMinistry, nameMinistryLeader } from "@/features/ministries/service";
 import { archivePosition, createPosition, updatePosition } from "@/features/positions/service";
-import { apiKeyActorFor, administeredChurch, instanceAdministrator, linkLogin, regularLogin } from "@/test/db/factories";
+import {
+    apiKeyActorFor,
+    administeredChurch,
+    instanceAdministrator,
+    linkLogin,
+    regularLogin,
+    writeLegacyServiceStart,
+} from "@/test/db/factories";
 import { listWebhookDeliveriesQuery } from "@/features/webhooks/schemas";
 import { createWebhookEndpoint, listWebhookDeliveries } from "@/features/webhooks/service";
 import { paginationQuery } from "@/lib/api/pagination";
@@ -1750,15 +1757,6 @@ describe("Reconciling updated time zone rules", () => {
         await expect(getService(context, unaffected.id)).resolves.toEqual(unaffected);
         await expect(getService(context, past.id)).resolves.toMatchObject({ startsAt: past.startsAt, updatedAt: past.updatedAt });
 
-        const resolved = await resolveServiceTime(
-            pendingContext,
-            pending.id,
-            {
-                start: { kind: "offset", offset: "+00:00" },
-                end: { kind: "time", time: "10:30" },
-            },
-            flagged.updatedAt,
-        );
         await reconcileServiceTimeZoneRules({
             ...rules,
             resolve: () => {
@@ -1771,11 +1769,80 @@ describe("Reconciling updated time zone rules", () => {
                 throw new Error("Older startup should be skipped");
             },
         });
+        const resolved = await resolveServiceTime(
+            pendingContext,
+            pending.id,
+            {
+                start: { kind: "offset", offset: "+00:00" },
+                end: { kind: "time", time: "10:30" },
+            },
+            flagged.updatedAt,
+        );
         await expect(getService(pendingContext, pending.id)).resolves.toEqual(resolved);
         for (const churchContext of [context, pendingContext]) {
             const audits = (await listChurchAuditLogs(churchContext, listAuditLogsQuery.parse({}))).data;
             expect(audits.filter(({ action }) => action === "service.time-rules-reconciled")).toHaveLength(1);
         }
+    });
+
+    it("rechecks a write from a legacy replica instead of treating the previous instant as confirmed", async () => {
+        vi.setSystemTime(new Date("2027-10-01T12:00Z"));
+        const { context } = await administeredChurch({ timeZone: "UTC" });
+        const service = await createService(context, {
+            name: "Early worship",
+            localDate: "2027-11-07",
+            startTime: "08:00",
+            endTime: "10:00",
+            endsNextDay: false,
+        });
+        const rules = {
+            version: "9998b",
+            resolve: (date: Parameters<typeof localHour>[0], time: string, zone: string) =>
+                time === "09:00" ? { date, time, instant: null, offsets: ["+01:00", "+00:00"] } : localHour(date, time, zone),
+        };
+        await reconcileServiceTimeZoneRules(rules);
+        await writeLegacyServiceStart(service.id, "09:00", new Date("2027-11-07T09:00Z"));
+
+        await reconcileServiceTimeZoneRules(rules);
+        await expect(getService(context, service.id)).resolves.toMatchObject({
+            startTime: "09:00",
+            startsAt: null,
+            timeStatus: "pending",
+            pendingTimes: { start: { reason: "repeated", offsets: ["+01:00", "+00:00"] } },
+        });
+    });
+
+    it("asks for a new end time if removing a repeated hour reverses the actual interval", async () => {
+        vi.setSystemTime(new Date("2027-10-01T12:00Z"));
+        const { context } = await administeredChurch({ timeZone: "America/New_York" });
+        const service = await createService(context, {
+            name: "Early worship",
+            localDate: "2027-11-07",
+            startTime: "01:50",
+            endTime: "01:10",
+            endsNextDay: false,
+        });
+        await resolveServiceTime(context, service.id, {
+            start: { kind: "offset", offset: "-04:00" },
+            end: { kind: "offset", offset: "-05:00" },
+        });
+        await reconcileServiceTimeZoneRules({
+            version: "9998b",
+            resolve: (date, time) => ({ date, time, instant: new Date(`${date}T${time}-04:00`), offsets: [] }),
+        });
+        await expect(getService(context, service.id)).resolves.toMatchObject({
+            startTime: "01:50",
+            endTime: "01:10",
+            startsAt: new Date("2027-11-07T05:50Z"),
+            endsAt: null,
+            timeStatus: "pending",
+            pendingTimes: { start: null, end: { reason: "outOfOrder", offsets: [] } },
+        });
+
+        await expect(resolveServiceTime(context, service.id, { end: { kind: "time", time: "02:10" } })).resolves.toMatchObject({
+            timeStatus: "resolved",
+            endsAt: new Date("2027-11-07T07:10Z"),
+        });
     });
 
     it("keeps a confirmed repeated offset while it is still valid under the new rules", async () => {

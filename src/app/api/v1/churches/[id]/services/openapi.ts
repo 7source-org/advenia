@@ -81,7 +81,7 @@ registry.registerPath({
     tags: ["Services"],
     summary: "Resolve a pending Service time",
     description:
-        "A Church administrator selects one of the offered offsets for a repeated hour or supplies a valid replacement time for a skipped hour. Provide start, end or both. The saved instants must leave a valid interval. For series occurrences, the chosen endpoints become exceptions for that date.",
+        "A Church administrator selects one of the offered offsets for a repeated hour or supplies a valid replacement time for a skipped hour or an end time that no longer falls after the start. Provide start, end or both. The saved instants must leave a valid interval. For series occurrences, the chosen endpoints become exceptions for that date.",
     security: authenticated,
     request: {
         params: serviceParams,

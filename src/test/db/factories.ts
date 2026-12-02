@@ -171,3 +171,8 @@ export async function personsWithoutLogin(church: { id: string }, identities: { 
     await db.link.createMany({ data: people.map((person) => ({ personId: person.id, churchId: church.id })) });
     return people;
 }
+
+/** Writes the time columns available to a release before Service rule versions were tracked. */
+export async function writeLegacyServiceStart(id: string, startTime: string, startsAt: Date) {
+    await db.service.update({ where: { id }, data: { startTime, startsAt } });
+}

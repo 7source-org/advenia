@@ -201,7 +201,15 @@ export default async function ServicesPage({ params, searchParams }: Props) {
                                         )}
                                         {end && (
                                             <p className="text-sm text-muted-foreground">
-                                                {t(end.reason === "skipped" ? "endSkipped" : "endRepeated")}
+                                                {t(
+                                                    (
+                                                        {
+                                                            skipped: "endSkipped",
+                                                            repeated: "endRepeated",
+                                                            outOfOrder: "endOutOfOrder",
+                                                        } as const
+                                                    )[end.reason],
+                                                )}
                                             </p>
                                         )}
                                         <ServicePlanSummary ministries={service.ministries} />

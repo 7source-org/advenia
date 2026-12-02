@@ -145,6 +145,8 @@ docker build --target migrate -t app-migrate .   # runs `prisma migrate deploy`
 - Run the `migrate` image as a Job or initContainer before rolling out a new version.
 - On startup with new IANA time zone data, the application recalculates the instants of future Services in their
   stored zones. The calendar flags newly skipped or repeated hours for a Church administrator to confirm.
+  On the first rollout, a repeated hour in a Service created before rule versions were tracked needs confirmation
+  when the stored data cannot prove that an offset was chosen.
 - `docker compose --profile app up -d --build` runs the production image locally, alongside the infrastructure.
 - The image shuts down gracefully on SIGTERM (readiness 503, requests and running jobs finish); give pods a grace
   period above `SHUTDOWN_DRAIN_SECONDS + SHUTDOWN_JOBS_TIMEOUT_SECONDS` (default 25 s).

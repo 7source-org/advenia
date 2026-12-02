@@ -102,7 +102,8 @@ test("updated time zone rules send previously resolved hours to review in the ca
     const church = await createChurchRunBy(request, administrator);
     const api = administrator.context.request;
     const base = `/api/v1/churches/${church.id}`;
-    const localDate = "2027-12-05";
+    const month = `${new Date().getUTCFullYear() + 1}-12`;
+    const localDate = `${month}-05`;
     const page = await administrator.context.newPage();
     try {
         const created = await api.post(`${base}/services`, {
@@ -134,7 +135,7 @@ test("updated time zone rules send previously resolved hours to review in the ca
             pendingTimes: { start: { reason: "repeated", offsets: ["+04:00", "+03:00"] }, end: { reason: "skipped", offsets: [] } },
         });
 
-        await page.goto(`/${church.slug}/services?month=2027-12`);
+        await page.goto(`/${church.slug}/services?month=${month}`);
         await expect(page.getByText("Time pending", { exact: true })).toBeVisible();
         await expect(page.getByText("The start time occurs twice.")).toBeVisible();
         await page.getByRole("button", { name: "Resolve time" }).click();
@@ -145,7 +146,7 @@ test("updated time zone rules send previously resolved hours to review in the ca
         await expect(page.getByText("The start time occurs twice.")).toHaveCount(0);
 
         const partial = await api.get(resource);
-        expect(await partial.json()).toMatchObject({ startsAt: "2027-12-05T06:00:00.000Z", timeStatus: "pending" });
+        expect(await partial.json()).toMatchObject({ startsAt: `${localDate}T06:00:00.000Z`, timeStatus: "pending" });
         const resolved = await api.patch(`${resource}/time`, {
             data: { end: { kind: "time", time: "10:30" } },
             headers: { "If-Match": partial.headers().etag },
@@ -153,8 +154,8 @@ test("updated time zone rules send previously resolved hours to review in the ca
         expect(resolved.status()).toBe(200);
         expect(await resolved.json()).toMatchObject({
             timeStatus: "resolved",
-            startsAt: "2027-12-05T06:00:00.000Z",
-            endsAt: "2027-12-05T07:30:00.000Z",
+            startsAt: `${localDate}T06:00:00.000Z`,
+            endsAt: `${localDate}T07:30:00.000Z`,
         });
         await page.reload();
         await expect(page.getByText("Time pending", { exact: true })).toHaveCount(0);

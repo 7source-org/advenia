@@ -61,12 +61,16 @@ test.describe("Church settings (UI)", () => {
         const api = administrator.context.request;
         const base = `/api/v1/churches/${church.id}`;
         const page = await administrator.context.newPage();
+        const year = new Date().getUTCFullYear() + 1;
+        const secondSunday = 8 + ((7 - new Date(Date.UTC(year, 2, 8)).getUTCDay()) % 7);
+        const month = `${year}-03`;
+        const transition = `${month}-${String(secondSunday).padStart(2, "0")}`;
         try {
             const series = await api.post(`${base}/service-series`, {
                 data: {
                     name: "Sunday worship",
                     weekday: 7,
-                    effectiveStartDate: "2027-03-07",
+                    effectiveStartDate: `${month}-01`,
                     startTime: "02:15",
                     endTime: "04:00",
                     endsNextDay: false,
@@ -74,14 +78,14 @@ test.describe("Church settings (UI)", () => {
             });
             expect(series.status()).toBe(201);
             const oneOff = await api.post(`${base}/services`, {
-                data: { name: "Vigil", localDate: "2027-03-20", startTime: "23:00", endTime: "01:00", endsNextDay: true },
+                data: { name: "Vigil", localDate: `${month}-20`, startTime: "23:00", endTime: "01:00", endsNextDay: true },
             });
             expect(oneOff.status()).toBe(201);
-            await page.goto(`/${church.slug}/services?month=2027-03`);
+            await page.goto(`/${church.slug}/services?month=${month}`);
             const affected = page
                 .getByRole("listitem")
                 .filter({ has: page.getByRole("heading", { name: "Sunday worship", exact: true }) })
-                .filter({ hasText: "March 14, 2027" });
+                .filter({ hasText: `March ${secondSunday}, ${year}` });
             await expect(affected).toContainText("Africa/Nairobi");
 
             await page.goto(`/${church.slug}/settings`);
@@ -92,7 +96,7 @@ test.describe("Church settings (UI)", () => {
             await page.getByRole("button", { name: "Save settings" }).click();
             await expect(page.getByText("Settings saved")).toBeVisible({ timeout: 45_000 });
 
-            await page.goto(`/${church.slug}/services?month=2027-03`);
+            await page.goto(`/${church.slug}/services?month=${month}`);
             await expect(affected).toContainText("America/New_York");
             await expect(affected.getByText("Time pending", { exact: true })).toBeVisible();
             const vigil = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Vigil", exact: true }) });
@@ -106,16 +110,16 @@ test.describe("Church settings (UI)", () => {
             });
             expect(updated.status()).toBe(200);
 
-            const march = await (await api.get(`${base}/services?month=2027-03`)).json();
+            const march = await (await api.get(`${base}/services?month=${month}`)).json();
             expect(march.data).toEqual(
                 expect.arrayContaining([
                     expect.objectContaining({
                         name: "Sunday worship",
-                        localDate: "2027-03-14",
+                        localDate: transition,
                         timeZone: "America/Phoenix",
                         timeStatus: "resolved",
-                        startsAt: "2027-03-14T09:15:00.000Z",
-                        endsAt: "2027-03-14T11:00:00.000Z",
+                        startsAt: `${transition}T09:15:00.000Z`,
+                        endsAt: `${transition}T11:00:00.000Z`,
                     }),
                     expect.objectContaining({ name: "Vigil", timeZone: "Africa/Nairobi" }),
                 ]),

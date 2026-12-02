@@ -20,6 +20,8 @@ export const serviceHoursSelect = {
     timeRulesVersion: true,
     startOffsetChosen: true,
     endOffsetChosen: true,
+    startReviewUntil: true,
+    endTimeOutOfOrder: true,
 } satisfies Prisma.ServiceSelect;
 
 export type StoredServiceHours = Prisma.ServiceGetPayload<{ select: typeof serviceHoursSelect }>;
@@ -51,7 +53,8 @@ export async function updateServiceInstants(tx: Prisma.TransactionClient, church
                 ${change.id}::text, ${change.updatedAt}::timestamp(3), ${change.changed ? nextUpdatedAt(change.updatedAt) : change.updatedAt}::timestamp(3),
                 ${change.timeZone}::text, ${change.startsAt}::timestamp(3), ${change.endsAt}::timestamp(3),
                 ${change.startOffsets}::text[], ${change.endOffsets}::text[],
-                ${change.timeRulesVersion}::text, ${change.startOffsetChosen}::boolean, ${change.endOffsetChosen}::boolean
+                ${change.timeRulesVersion}::text, ${change.startOffsetChosen}::boolean, ${change.endOffsetChosen}::boolean,
+                ${change.startReviewUntil}::timestamp(3), ${change.endTimeOutOfOrder}::boolean
             )`,
         ),
     );
@@ -59,10 +62,11 @@ export async function updateServiceInstants(tx: Prisma.TransactionClient, church
         UPDATE "service" AS s
         SET "timeZone" = v."timeZone", "startsAt" = v."startsAt", "endsAt" = v."endsAt",
             "startOffsets" = v."startOffsets", "endOffsets" = v."endOffsets", "updatedAt" = v."updatedAt",
-            "timeRulesVersion" = v."timeRulesVersion", "startOffsetChosen" = v."startOffsetChosen", "endOffsetChosen" = v."endOffsetChosen"
+            "timeRulesVersion" = v."timeRulesVersion", "startOffsetChosen" = v."startOffsetChosen", "endOffsetChosen" = v."endOffsetChosen",
+            "startReviewUntil" = v."startReviewUntil", "endTimeOutOfOrder" = v."endTimeOutOfOrder", "timeRulesWrittenAt" = v."updatedAt"
         FROM (VALUES ${values}) AS v(
             "id", "previousVersion", "updatedAt", "timeZone", "startsAt", "endsAt", "startOffsets", "endOffsets",
-            "timeRulesVersion", "startOffsetChosen", "endOffsetChosen"
+            "timeRulesVersion", "startOffsetChosen", "endOffsetChosen", "startReviewUntil", "endTimeOutOfOrder"
         )
         WHERE s."churchId" = ${churchId}
           AND s."deletedAt" IS NULL
@@ -84,28 +88,22 @@ function currentEndpoint(next: ReturnType<typeof localHour>, previousInstant: Da
 
 export function recalculatedTimes(row: StoredServiceHours, rules: ServiceTimeZoneRules): ServiceTimeUpdate {
     const { start: startDate, end: endDate } = serviceDates(row);
-    // Legacy rows did not distinguish a confirmed repeated offset from a unique hour. Keep a stored instant
-    // that the initial runtime still offers, then record explicit choices on all subsequent edits.
-    const unversioned = row.timeRulesVersion === null;
-    const start = currentEndpoint(
-        rules.resolve(startDate, row.startTime, row.timeZone),
-        row.startsAt,
-        row.startOffsetChosen || unversioned,
-    );
-    const end = currentEndpoint(rules.resolve(endDate, row.endTime, row.timeZone), row.endsAt, row.endOffsetChosen || unversioned);
-    const instants = serviceInstants(start, end);
+    const start = currentEndpoint(rules.resolve(startDate, row.startTime, row.timeZone), row.startsAt, row.startOffsetChosen);
+    const end = currentEndpoint(rules.resolve(endDate, row.endTime, row.timeZone), row.endsAt, row.endOffsetChosen);
+    const instants = serviceInstants(start, end, row.timeZone);
     const changed =
         instants.startsAt?.getTime() !== row.startsAt?.getTime() ||
         instants.endsAt?.getTime() !== row.endsAt?.getTime() ||
         instants.startOffsets.join(",") !== row.startOffsets.join(",") ||
-        instants.endOffsets.join(",") !== row.endOffsets.join(",");
+        instants.endOffsets.join(",") !== row.endOffsets.join(",") ||
+        instants.endTimeOutOfOrder !== row.endTimeOutOfOrder;
     return {
         id: row.id,
         updatedAt: row.updatedAt,
         timeZone: row.timeZone,
         timeRulesVersion: rules.version,
         startOffsetChosen: start.offsetChosen,
-        endOffsetChosen: end.offsetChosen,
+        endOffsetChosen: end.offsetChosen && !instants.endTimeOutOfOrder,
         changed,
         ...instants,
     };
