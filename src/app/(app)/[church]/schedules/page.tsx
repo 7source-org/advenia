@@ -1,0 +1,147 @@
+import { Temporal } from "@js-temporal/polyfill";
+import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { getFormatter, getTranslations } from "next-intl/server";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { listSchedulesQuery } from "@/features/schedules/schemas";
+import { listSchedules } from "@/features/schedules/service";
+import { ApiError } from "@/lib/api/errors";
+import { can } from "@/lib/auth/permissions";
+import { currentChurch } from "../current-church";
+import { formatServiceHours } from "../services/format-service-hours";
+
+export async function generateMetadata() {
+    const t = await getTranslations("Schedules");
+    return { title: t("title") };
+}
+
+type Props = {
+    params: Promise<{ church: string }>;
+    searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
+
+export default async function SchedulesPage({ params, searchParams }: Props) {
+    const context = await currentChurch((await params).church);
+    if (!can(context, "church:services")) notFound();
+    const search = await searchParams;
+    const query = listSchedulesQuery.catch(listSchedulesQuery.parse({})).parse({ ...search, ministryId: search.ministryId || undefined });
+    const [{ month, data, pagination, ministries }, t, services, format] = await Promise.all([
+        listSchedules(context, query).catch((error: unknown) => {
+            if (error instanceof ApiError && error.status === 403) notFound();
+            throw error;
+        }),
+        getTranslations("Schedules"),
+        getTranslations("Services"),
+        getFormatter(),
+    ]);
+    const href = `/${context.church.slug}/schedules`;
+    const link = (month: string, page = 1) =>
+        `${href}?${new URLSearchParams({ month, page: String(page), ...(query.ministryId && { ministryId: query.ministryId }) })}`;
+    const current = Temporal.PlainYearMonth.from(month);
+    const previous = current.subtract({ months: 1 });
+    const next = current.add({ months: 1 });
+    const date = (localDate: string) => new Date(`${localDate}T00:00:00Z`);
+
+    return (
+        <section className="space-y-4">
+            <h1 className="type-title">{t("title")}</h1>
+            <div className="flex flex-wrap items-end justify-between gap-4">
+                <div className="flex items-center gap-3">
+                    {previous.year > 0 && (
+                        <Link
+                            href={link(previous.toString())}
+                            prefetch={false}
+                            aria-label={services("previousMonth")}
+                            className={buttonVariants({ size: "icon", variant: "outline" })}>
+                            <ChevronLeftIcon />
+                        </Link>
+                    )}
+                    <h2 className="text-lg font-semibold">
+                        {format.dateTime(date(`${month}-01`), { month: "long", year: "numeric", timeZone: "UTC" })}
+                    </h2>
+                    {next.year <= 9999 && (
+                        <Link
+                            href={link(next.toString())}
+                            prefetch={false}
+                            aria-label={services("nextMonth")}
+                            className={buttonVariants({ size: "icon", variant: "outline" })}>
+                            <ChevronRightIcon />
+                        </Link>
+                    )}
+                </div>
+                {ministries.length > 0 && (
+                    <form action={href} className="flex items-end gap-2">
+                        <input type="hidden" name="month" value={month} />
+                        <Field>
+                            <FieldLabel htmlFor="schedule-ministry">{t("ministry")}</FieldLabel>
+                            <select
+                                id="schedule-ministry"
+                                name="ministryId"
+                                defaultValue={query.ministryId ?? ""}
+                                className="h-9 rounded-md border bg-background px-2 text-sm">
+                                <option value="">{t("allMinistries")}</option>
+                                {ministries.map(({ ministryId, name }) => (
+                                    <option key={ministryId} value={ministryId}>
+                                        {name}
+                                    </option>
+                                ))}
+                            </select>
+                        </Field>
+                        <Button type="submit" variant="outline">
+                            {t("filter")}
+                        </Button>
+                    </form>
+                )}
+            </div>
+            {data.length ? (
+                <ul className="divide-y rounded-lg border">
+                    {data.map(({ service, ministries }) => (
+                        <li key={service.id} className="space-y-2 p-4">
+                            <h3 className="font-semibold">{service.name}</h3>
+                            <p className="text-sm text-muted-foreground">
+                                {format.dateTime(date(service.localDate), { dateStyle: "long", timeZone: "UTC" })}
+                                {" · "}
+                                {formatServiceHours(format, services, service)}
+                            </p>
+                            <ul className="divide-y">
+                                {ministries.map(({ ministryId, name, status }) => (
+                                    <li key={ministryId} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                                        <Link
+                                            href={`${href}/${service.id}/${ministryId}?${new URLSearchParams({
+                                                month,
+                                                ...(query.ministryId && { ministryId: query.ministryId }),
+                                            })}`}
+                                            prefetch={false}
+                                            className="font-medium underline underline-offset-4">
+                                            {name}
+                                        </Link>
+                                        <Badge variant="secondary">{t(status)}</Badge>
+                                    </li>
+                                ))}
+                            </ul>
+                        </li>
+                    ))}
+                </ul>
+            ) : (
+                <p className="text-muted-foreground">{t("empty")}</p>
+            )}
+            {(query.page > 1 || query.page * query.pageSize < pagination.total) && (
+                <nav className="flex gap-2" aria-label={t("pagination")}>
+                    {query.page > 1 && (
+                        <Link href={link(month, query.page - 1)} prefetch={false} className={buttonVariants({ variant: "outline" })}>
+                            {t("previousPage")}
+                        </Link>
+                    )}
+                    {query.page * query.pageSize < pagination.total && (
+                        <Link href={link(month, query.page + 1)} prefetch={false} className={buttonVariants({ variant: "outline" })}>
+                            {t("nextPage")}
+                        </Link>
+                    )}
+                </nav>
+            )}
+        </section>
+    );
+}

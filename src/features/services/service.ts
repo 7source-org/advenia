@@ -90,7 +90,7 @@ const serviceScalarSelect = {
     updatedAt: true,
 } satisfies Prisma.ServiceSelect;
 
-const serviceSelect = {
+export const serviceSelect = {
     ...serviceScalarSelect,
     positions: { where: notDeleted, select: servicePositionSelect },
 } satisfies Prisma.ServiceSelect;
@@ -102,7 +102,7 @@ function pendingTime(instant: Date | null, offsets: string[]): Service["pendingT
     return { reason: offsets.length ? "repeated" : "skipped", offsets };
 }
 
-function toService(record: ServiceRow): Service {
+export function toService(record: ServiceRow): Service {
     const {
         startOffsets,
         endOffsets,
@@ -136,7 +136,7 @@ export async function listSelectableServiceMinistries(context: ChurchContext): P
     return loadSelectableMinistries(db, context.church.id);
 }
 
-const serviceWhere = (context: ChurchContext, id: string) => ({ id, churchId: context.church.id, ...notDeleted, pausedAt: null });
+export const serviceWhere = (context: ChurchContext, id: string) => ({ id, churchId: context.church.id, ...notDeleted, pausedAt: null });
 
 async function findService(context: ChurchContext, id: string): Promise<ServiceRow> {
     const where = serviceWhere(context, id);
@@ -570,10 +570,9 @@ export async function deleteService(context: ChurchContext, id: string, expected
     await saveServiceChange(context, current, "delete", { deletedAt: new Date() });
 }
 
-export async function listServices(context: ChurchContext, query: ListServicesQuery): Promise<ServiceMonth> {
+export async function prepareServiceMonth(context: ChurchContext, requestedMonth?: string) {
     authorize(context, "church:services");
-    const today = churchToday(context);
-    const month = query.month ?? today.toPlainYearMonth().toString();
+    const month = requestedMonth ?? churchToday(context).toPlainYearMonth().toString();
     await materializeServiceMonth(context, Temporal.PlainYearMonth.from(month));
     const where = { churchId: context.church.id, ...notDeleted, pausedAt: null, localDate: { gte: `${month}-01`, lte: `${month}-31` } };
     if (
@@ -586,6 +585,11 @@ export async function listServices(context: ChurchContext, query: ListServicesQu
         // During a rolling deployment, old replicas can still create or edit a Service after the startup scan.
         await reconcileChurchServiceTimeZoneRules(context.church.id, { version: runtimeTimeRulesVersion, resolve: localHour }, where);
     }
+    return { month, where };
+}
+
+export async function listServices(context: ChurchContext, query: ListServicesQuery): Promise<ServiceMonth> {
+    const { month, where } = await prepareServiceMonth(context, query.month);
     const [data, grouped] = await db.$transaction(
         [
             db.service.findMany({

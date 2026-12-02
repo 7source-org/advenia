@@ -84,6 +84,7 @@ for (const colorScheme of ["light", "dark"] as const) {
                 `/${church.slug}/webhooks`,
                 `/${church.slug}/webhooks/${endpoint.id}`,
                 `/${church.slug}/services`,
+                `/${church.slug}/schedules`,
                 `/${church.slug}/ministries`,
                 `/${church.slug}/ministries/${ministry.id}`,
                 `/${church.slug}/people`,
@@ -140,6 +141,22 @@ for (const colorScheme of ["light", "dark"] as const) {
                 await confirmation.getByRole("button", { name: "Cancel", exact: true }).click();
                 await expect(confirmation).toBeHidden();
             }
+            const planned = await context.request.post(`/api/v1/churches/${church.id}/services`, {
+                data: {
+                    name: "Choir practice",
+                    localDate: "2028-11-07",
+                    startTime: "18:00",
+                    endTime: "19:00",
+                    endsNextDay: false,
+                    ministries: [{ ministryId: ministry.id, positions: [{ positionId: `implicit:${ministry.id}` }] }],
+                },
+            });
+            expect(planned.status()).toBe(201);
+            const plannedService = await planned.json();
+            await page.goto(`/${church.slug}/schedules/${plannedService.id}/${ministry.id}`);
+            await expect(page.getByRole("heading", { name: "Music" })).toBeVisible();
+            expect(summarize((await scan(page)).violations), "Schedule editor").toEqual([]);
+            await page.goto(`/${church.slug}/services?month=2027-11`);
             const { id: serviceId } = await pending.json();
             expect((await context.request.post(`/api/v1/churches/${church.id}/services/${serviceId}/cancel`)).status()).toBe(200);
             await page.reload();

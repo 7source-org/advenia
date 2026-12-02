@@ -109,6 +109,8 @@
             "SERVICE_SERIES_ALREADY_PAUSED": "This Service series already has an active or scheduled pause.",
             "SERVICE_SERIES_NOT_PAUSED": "This Service series is not paused.",
             "SERVICE_STARTED": "This Service has already started.",
+            "SCHEDULE_PLAN_NOT_FOUND": "This Ministry has no plan at this Service.",
+            "SCHEDULE_SERVICE_UNAVAILABLE": "This Service is no longer open for scheduling.",
             "SERVICE_TIME_ALREADY_RESOLVED": "This time has already been resolved.",
             "INVALID_SERVICE_TIME_CHOICE": "Choose a valid local time or one of the offsets offered for this time.",
             "INVALID_SERVICE_INTERVAL": "The Service must end after it starts.",
@@ -215,6 +217,7 @@
         "instance": "Instance",
         "personal": "Your account",
         "churchServices": "Services",
+        "churchSchedules": "Schedules",
         "churchMinistries": "Ministries",
         "churchPeople": "People",
         "churchPrivacyNotice": "Privacy notice"
@@ -973,6 +976,24 @@
         "archived": "Position archived",
         "actions": "Actions",
         "emptyPage": "No Positions on this page."
+    },
+    "Schedules": {
+        "title": "Schedules",
+        "ministry": "Ministry",
+        "allMinistries": "All ministries",
+        "filter": "Filter",
+        "absent": "No schedule",
+        "draft": "Draft",
+        "empty": "No planned Services for this month.",
+        "pagination": "Schedule pages",
+        "previousPage": "Previous page",
+        "nextPage": "Next page",
+        "back": "Back to Schedules",
+        "implicitPosition": "General",
+        "target": "Coverage target: {count, number}",
+        "targetOverride": "Target override",
+        "saveTarget": "Save target",
+        "saved": "Staffing target saved."
     },
     "Services": {
         "title": "Services",

@@ -9,6 +9,7 @@ import "@/app/api/v1/me/email/openapi";
 import "@/app/api/v1/churches/[id]/webhooks/openapi";
 import "@/app/api/v1/churches/[id]/service-series/openapi";
 import "@/app/api/v1/churches/[id]/services/openapi";
+import "@/app/api/v1/churches/[id]/schedules/openapi";
 import "@/app/api/v1/churches/[id]/ministries/openapi";
 import "@/app/api/v1/churches/[id]/ministries/[ministryId]/leaders/openapi";
 import "@/app/api/v1/churches/[id]/ministries/[ministryId]/people/openapi";

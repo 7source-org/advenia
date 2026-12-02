@@ -325,6 +325,8 @@ model Ministry {
   serviceSeriesPositions ServiceSeriesPosition[]
   servicePositions       ServicePosition[]
 
+  schedules Schedule[]
+
   @@unique([churchId, nameKey], where: raw("\"deletedAt\" IS NULL"))
   @@index([churchId])
   @@map("ministry")
@@ -495,6 +497,8 @@ model Service {
   updatedAt          DateTime                @updatedAt
   positions          ServicePosition[]
 
+  schedules Schedule[]
+
   @@unique([seriesId, originalWeek])
   @@index([churchId, localDate, startTime, id], where: raw("\"deletedAt\" IS NULL"))
   @@index([timeRulesVersion, churchId], where: raw("\"deletedAt\" IS NULL"))
@@ -530,6 +534,25 @@ model ServicePosition {
   @@index([ministryId], where: raw("\"deletedAt\" IS NULL"))
   @@index([positionId], where: raw("\"deletedAt\" IS NULL"))
   @@map("servicePosition")
+}
+
+/// The private staffing plan for a Ministry at one dated Service.
+model Schedule {
+  id              String   @id @default(uuid(7))
+  serviceId       String
+  service         Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  ministryId      String
+  ministry        Ministry @relation(fields: [ministryId], references: [id], onDelete: Cascade)
+  /// Explicit targets keyed by Position id, including the Ministry's implicit Position id.
+  targetOverrides Json     @default("{}")
+  deletedAt       DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([serviceId, ministryId], where: raw("\"deletedAt\" IS NULL"))
+  @@index([serviceId])
+  @@index([ministryId])
+  @@map("schedule")
 }
 
 /// A Ministry leader mark (GLOSSARY.md): this Link leads this Ministry. Ended logically (deleted-at) when removed, when

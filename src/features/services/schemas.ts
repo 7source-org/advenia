@@ -14,7 +14,7 @@ const monthSchema = z.string().regex(/^(?!0000)\d{4}-(?:0[1-9]|1[0-2])$/);
 const localDateSchema = z.iso.date().refine((value) => !value.startsWith("0000"));
 const localTimeSchema = z.iso.time({ precision: -1 });
 
-const coverageTargetSchema = (t: Validation) =>
+export const coverageTargetSchema = (t: Validation) =>
     z
         .number(t("positionCoverageInvalid"))
         .int(t("positionCoverageInvalid"))

@@ -116,8 +116,12 @@ export type ChurchContext = {
  * inactive Link or inactive Church, unless the actor is an Instance administrator) is "not found", never
  * "forbidden", so its existence doesn't leak.
  */
-export async function resolveChurchContext(actor: Actor, where: { slug: string } | { id: string }): Promise<ChurchContext> {
-    const row = await db.church.findFirst({
+export async function resolveChurchContext(
+    actor: Actor,
+    where: { slug: string } | { id: string },
+    client: Prisma.TransactionClient = db,
+): Promise<ChurchContext> {
+    const row = await client.church.findFirst({
         where: { ...where, ...visibleChurches(actor) },
         select: { ...churchSelect, links: { where: activeLinkOf(actor), select: { id: true, personId: true, ...standingSelect } } },
     });

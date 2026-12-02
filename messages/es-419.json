@@ -109,6 +109,8 @@
             "SERVICE_SERIES_ALREADY_PAUSED": "Esta serie de cultos ya tiene una pausa activa o programada.",
             "SERVICE_SERIES_NOT_PAUSED": "Esta serie de cultos no está pausada.",
             "SERVICE_STARTED": "Este culto ya comenzó.",
+            "SCHEDULE_PLAN_NOT_FOUND": "Este ministerio no está en el plan de este culto.",
+            "SCHEDULE_SERVICE_UNAVAILABLE": "Este culto ya no está disponible para programar turnos.",
             "SERVICE_TIME_ALREADY_RESOLVED": "Esta hora ya se resolvió.",
             "INVALID_SERVICE_TIME_CHOICE": "Elige una hora local válida o una de las diferencias respecto de UTC que se ofrecen para esta hora.",
             "INVALID_SERVICE_INTERVAL": "El culto debe terminar después de que empiece.",
@@ -215,6 +217,7 @@
         "instance": "Instalación",
         "personal": "Tu cuenta",
         "churchServices": "Cultos",
+        "churchSchedules": "Turnos",
         "churchMinistries": "Ministerios",
         "churchPeople": "Personas",
         "churchPrivacyNotice": "Aviso de privacidad"
@@ -973,6 +976,24 @@
         "archived": "Función archivada",
         "actions": "Acciones",
         "emptyPage": "No hay funciones en esta página."
+    },
+    "Schedules": {
+        "title": "Turnos",
+        "ministry": "Ministerio",
+        "allMinistries": "Todos los ministerios",
+        "filter": "Filtrar",
+        "absent": "Sin turnos",
+        "draft": "Borrador",
+        "empty": "No hay cultos planificados para este mes.",
+        "pagination": "Páginas de turnos",
+        "previousPage": "Página anterior",
+        "nextPage": "Página siguiente",
+        "back": "Volver a los turnos",
+        "implicitPosition": "General",
+        "target": "Meta de cobertura: {count, number}",
+        "targetOverride": "Meta personalizada",
+        "saveTarget": "Guardar meta",
+        "saved": "Se guardó la meta de cobertura."
     },
     "Services": {
         "title": "Cultos",

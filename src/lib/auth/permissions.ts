@@ -49,6 +49,8 @@ const churchPermissions = {
     "church:settings": ["churchAdministrator", "instanceAdministrator"],
     /** Read a Church's calendar and dated Services */
     "church:services": ["churchAdministrator", "ministryLeader", "instanceAdministrator"],
+    /** Inspect Service coverage in Schedules without local management rights. */
+    "church:inspect-schedules": ["instanceAdministrator"],
     /** Plan the Church's Services */
     "church:manage-services": ["churchAdministrator"],
     /** See the Church's Ministries */
@@ -84,6 +86,8 @@ type ChurchSubject = { churchRoles: readonly ChurchRole[] };
 export type MinistryRole = ChurchRole;
 
 const ministryPermissions = {
+    /** Read and edit private Schedules for this Ministry. */
+    "ministry:manage-schedules": ["churchAdministrator", "ministryLeader"],
     /** Manage explicit Positions: its Church administrators and own leaders */
     "ministry:manage-positions": ["churchAdministrator", "ministryLeader"],
     /** Name and remove the Ministry's leaders (a leader may step down): its Church administrators and its own leaders */

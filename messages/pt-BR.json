@@ -109,6 +109,8 @@
             "SERVICE_SERIES_ALREADY_PAUSED": "Esta série de cultos já tem uma pausa ativa ou agendada.",
             "SERVICE_SERIES_NOT_PAUSED": "Esta série de cultos não está pausada.",
             "SERVICE_STARTED": "Este culto já começou.",
+            "SCHEDULE_PLAN_NOT_FOUND": "Este ministério não está no plano deste culto.",
+            "SCHEDULE_SERVICE_UNAVAILABLE": "Este culto não está disponível para montar escalas.",
             "SERVICE_TIME_ALREADY_RESOLVED": "Este horário já foi resolvido.",
             "INVALID_SERVICE_TIME_CHOICE": "Escolha um horário local válido ou uma das diferenças em relação a UTC oferecidas para este horário.",
             "INVALID_SERVICE_INTERVAL": "O culto deve terminar após o início.",
@@ -215,6 +217,7 @@
         "instance": "Instalação",
         "personal": "Sua conta",
         "churchServices": "Cultos",
+        "churchSchedules": "Escalas",
         "churchMinistries": "Ministérios",
         "churchPeople": "Pessoas",
         "churchPrivacyNotice": "Aviso de privacidade"
@@ -973,6 +976,24 @@
         "archived": "Função arquivada",
         "actions": "Ações",
         "emptyPage": "Nenhuma função nesta página."
+    },
+    "Schedules": {
+        "title": "Escalas",
+        "ministry": "Ministério",
+        "allMinistries": "Todos os ministérios",
+        "filter": "Filtrar",
+        "absent": "Sem escala",
+        "draft": "Rascunho",
+        "empty": "Nenhum culto planejado para este mês.",
+        "pagination": "Páginas de escalas",
+        "previousPage": "Página anterior",
+        "nextPage": "Próxima página",
+        "back": "Voltar às escalas",
+        "implicitPosition": "Geral",
+        "target": "Meta de cobertura: {count, number}",
+        "targetOverride": "Meta personalizada",
+        "saveTarget": "Salvar meta",
+        "saved": "Meta de cobertura salva."
     },
     "Services": {
         "title": "Cultos",
