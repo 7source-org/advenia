@@ -1,11 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { resolveChurchContext } from "@/features/churches/service";
-import { createMinistry, nameMinistryLeader } from "@/features/ministries/service";
-import { createService, createServiceSeries } from "@/features/services/service";
+import { addMinistryPerson, createMinistry, nameMinistryLeader } from "@/features/ministries/service";
+import { createPosition } from "@/features/positions/service";
+import { createService, createServiceSeries, updateService } from "@/features/services/service";
 import { implicitPositionId } from "@/features/services/plan";
-import { administeredChurch, instanceAdministrator, linkLogin, regularLogin } from "@/test/db/factories";
-import { listSchedulesQuery } from "./schemas";
-import { getSchedule, listSchedules, saveCoverage } from "./service";
+import { administeredChurch, instanceAdministrator, linkLogin, personWithoutLogin, regularLogin } from "@/test/db/factories";
+import { listSchedulesQuery, scheduleCandidatesQuery } from "./schemas";
+import {
+    addAssignment,
+    getSchedule,
+    listScheduleCandidates,
+    listSchedules,
+    moveAssignment,
+    removeAssignment,
+    saveCoverage,
+} from "./service";
 
 const month = (value: string, ministryId?: string) => listSchedulesQuery.parse({ month: value, ministryId });
 
@@ -89,5 +98,90 @@ describe("Scheduling a Service", () => {
         const reader = await resolveChurchContext(actor, { id: church.id });
         expect(await getSchedule(reader, key)).toMatchObject({ id: null, status: "absent", canEdit: false });
         await expect(saveCoverage(reader, key, { positionId, targetOverride: 6 })).rejects.toMatchObject({ status: 403 });
+    });
+});
+
+async function rosterFixtures() {
+    const setup = await fixtures();
+    const { context, key, music, service } = setup;
+    const keyboard = await createPosition(context, music.id, { name: "Keyboard", defaultCoverage: 2 });
+    const vocals = await createPosition(context, music.id, { name: "Vocals", defaultCoverage: 1 });
+    await updateService(context, service.id, {
+        ministries: [{ ministryId: music.id, positions: [{ positionId: keyboard.id }, { positionId: vocals.id }] }],
+    });
+    const leader = await regularLogin({ name: "Avery Leader" });
+    await linkLogin(leader.login, setup.church);
+    await nameMinistryLeader(context, music.id, { personId: leader.login.personId });
+    const leaderContext = await resolveChurchContext(leader.actor, { id: setup.church.id });
+    return { ...setup, key, keyboard, vocals, leader, leaderContext };
+}
+
+describe("Staffing a Draft", () => {
+    it("suggests active people serving first and respects the People contact permissions", async () => {
+        const { church, context, leaderContext, key, music } = await rosterFixtures();
+        const serving = await personWithoutLogin(church, { name: "Zoe Music", email: "zoe@example.com" });
+        const guest = await personWithoutLogin(church, { name: "Ana Guest", email: "ana@example.com", guest: true });
+        await personWithoutLogin(church, { name: "Inactive", active: false });
+        const other = await administeredChurch();
+        await personWithoutLogin(other.church, { name: "Other Church" });
+        await addMinistryPerson(context, music.id, { personId: serving.person.id });
+
+        const query = scheduleCandidatesQuery.parse({ pageSize: 2 });
+        const [first, second] = await Promise.all([
+            listScheduleCandidates(leaderContext, key, query),
+            listScheduleCandidates(leaderContext, key, { ...query, page: 2 }),
+        ]);
+        expect(first.data[0]).toMatchObject({ personId: serving.person.id, serving: true, email: "zoe@example.com" });
+        expect(first.data[1]).toMatchObject({ personId: guest.person.id, serving: false });
+        expect(first.data[1]).not.toHaveProperty("email");
+        expect(first.pagination.total).toBe(4);
+        expect(second.data[0]?.name).toBe("Avery Leader");
+
+        const results = await listScheduleCandidates(context, key, scheduleCandidatesQuery.parse({ search: "guest" }));
+        expect(results.data).toMatchObject([{ personId: guest.person.id, email: "ana@example.com" }]);
+    });
+
+    it("creates a Draft on the first assignment, counts coverage and prevents duplicate places", async () => {
+        const { church, context, leaderContext, leader, key, keyboard, vocals } = await rosterFixtures();
+        const guest = await personWithoutLogin(church, { name: "Ana Guest", email: "ana@example.com", guest: true });
+        const inactive = await personWithoutLogin(church, { active: false });
+        const other = await administeredChurch();
+        const outsider = await personWithoutLogin(other.church);
+        for (const personId of [inactive.person.id, outsider.person.id]) {
+            await expect(addAssignment(leaderContext, key, { personId, positionId: keyboard.id })).rejects.toMatchObject({
+                code: "SCHEDULE_PERSON_INELIGIBLE",
+            });
+        }
+        expect((await getSchedule(context, key)).status).toBe("absent");
+        const input = { personId: guest.person.id, positionId: keyboard.id };
+        const concurrent = await Promise.all([addAssignment(leaderContext, key, input), addAssignment(leaderContext, key, input)]);
+        expect(concurrent.map(({ id }) => id)).toEqual([concurrent[0]?.id, concurrent[0]?.id]);
+        const guestAssignment = concurrent[0]!.positions[0]!.assignments[0]!;
+        expect(concurrent[1]!.positions[0]!.assignments.map(({ id }) => id)).toEqual([guestAssignment.id]);
+        expect((await getSchedule(leaderContext, key)).positions[0]).toMatchObject({
+            positionId: keyboard.id,
+            target: 2,
+            vacancies: 1,
+            excess: 0,
+            assignments: [{ id: guestAssignment.id, awaitingConsent: true, person: { name: "Ana Guest" } }],
+        });
+        let draft = await addAssignment(leaderContext, key, { ...input, positionId: vocals.id });
+        expect(draft.positions[1]?.assignments[0]?.person?.personId).toBe(guest.person.id);
+        const self = { personId: leader.login.personId, positionId: vocals.id };
+        draft = await addAssignment(leaderContext, key, self);
+        expect(draft.positions[1]).toMatchObject({ positionId: vocals.id, vacancies: 0, excess: 1 });
+        const selfAssignment = draft.positions[1]!.assignments.find(({ person }) => person?.personId === self.personId)!;
+        await expect(moveAssignment(leaderContext, key, guestAssignment.id, { positionId: vocals.id })).rejects.toMatchObject({
+            code: "SCHEDULE_ASSIGNMENT_DUPLICATE",
+        });
+        draft = await moveAssignment(leaderContext, key, selfAssignment.id, { positionId: keyboard.id }, draft.updatedAt);
+        expect(draft.positions).toMatchObject([
+            { vacancies: 0, excess: 0 },
+            { vacancies: 0, excess: 0 },
+        ]);
+        draft = await removeAssignment(leaderContext, key, selfAssignment.id, draft.updatedAt);
+        expect(draft.positions[0]).toMatchObject({ vacancies: 1, assignments: [{ person: { name: "Ana Guest" } }] });
+        expect(draft.positions[0]!.assignments[0]!.person).not.toHaveProperty("email");
+        expect((await getSchedule(context, key)).positions[0]!.assignments[0]!.person).toMatchObject({ email: "ana@example.com" });
     });
 });

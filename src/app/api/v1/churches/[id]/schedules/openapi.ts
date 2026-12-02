@@ -1,5 +1,16 @@
 import { z } from "zod";
-import { listSchedulesQuery, saveCoverageSchema, scheduleMonthSchema, scheduleParams, scheduleSchema } from "@/features/schedules/schemas";
+import {
+    addAssignmentSchema,
+    moveAssignmentSchema,
+    scheduleAssignmentParams,
+    scheduleCandidatesQuery,
+    scheduleCandidatesSchema,
+    listSchedulesQuery,
+    saveCoverageSchema,
+    scheduleMonthSchema,
+    scheduleParams,
+    scheduleSchema,
+} from "@/features/schedules/schemas";
 import { serviceChurchParams } from "@/features/services/schemas";
 import { ErrorResponseSchema, authenticated, registry } from "@/lib/openapi";
 
@@ -61,4 +72,67 @@ registry.registerPath({
         409: error("Service unavailable or Idempotency-Key in use"),
         412: error("Stale Schedule view"),
     },
+});
+
+const noTranslation = ((key: string) => key) as never;
+const Candidates = scheduleCandidatesSchema.meta({ id: "ScheduleCandidates" });
+const AddAssignment = addAssignmentSchema(noTranslation).meta({ id: "AddScheduleAssignment" });
+const MoveAssignment = moveAssignmentSchema(noTranslation).meta({ id: "MoveScheduleAssignment" });
+const assignmentErrors = {
+    ...common,
+    409: error("Service unavailable, Position occupied by this Person, or Idempotency-Key in use"),
+    412: error("Stale Schedule view"),
+};
+
+registry.registerPath({
+    method: "get",
+    path: `${detail}/candidates`,
+    tags: ["Schedules"],
+    summary: "Find active people to assign to a Position",
+    description:
+        "Searches names in this Church. People who already serve in the Ministry come first. Contacts follow the reader's existing People permissions.",
+    security: authenticated,
+    request: { params: scheduleParams, query: scheduleCandidatesQuery },
+    responses: { 200: json("A page of candidates", Candidates), ...common },
+});
+
+registry.registerPath({
+    method: "post",
+    path: `${detail}/assignments`,
+    tags: ["Schedules"],
+    summary: "Add a Person to a Draft Position",
+    description: "Creates the Draft if absent. Repeating the same assignment keeps one place occupied by this Person.",
+    security: authenticated,
+    request: {
+        params: scheduleParams,
+        headers: versionHeader,
+        body: { content: { "application/json": { schema: AddAssignment } } },
+    },
+    responses: { 201: versioned, ...assignmentErrors },
+});
+
+const assignment = `${detail}/assignments/{assignmentId}`;
+
+registry.registerPath({
+    method: "patch",
+    path: assignment,
+    tags: ["Schedules"],
+    summary: "Move a Draft Assignment to a different Position",
+    security: authenticated,
+    request: {
+        params: scheduleAssignmentParams,
+        headers: versionHeader,
+        body: { content: { "application/json": { schema: MoveAssignment } } },
+    },
+    responses: { 200: versioned, ...assignmentErrors },
+});
+
+registry.registerPath({
+    method: "delete",
+    path: assignment,
+    tags: ["Schedules"],
+    summary: "Remove a Draft Assignment",
+    security: authenticated,
+    request: { params: scheduleAssignmentParams, headers: versionHeader },
+    responses: { 204: { description: "Assignment removed" }, ...assignmentErrors },
 });

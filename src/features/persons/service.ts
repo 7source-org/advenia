@@ -370,12 +370,12 @@ type Visibility = {
 };
 
 /** The reader's visibility in this Church, resolved from the Ministries they lead. */
-async function visibilityOf(context: ChurchContext): Promise<Visibility> {
+async function visibilityOf(context: ChurchContext, tx: Tx = db): Promise<Visibility> {
     const details = can(context, "church:people-details");
     const leaderships =
         details || !context.link
             ? []
-            : await db.ministryLeader.findMany({
+            : await tx.ministryLeader.findMany({
                   where: { linkId: context.link.id, ...notDeleted, ministry: notDeleted },
                   select: { ministryId: true },
               });
@@ -395,7 +395,7 @@ const inLedMinistry = (link: Pick<LinkRow, "ministryPeople" | "ministryLeaders">
     [...link.ministryPeople, ...link.ministryLeaders].some(({ ministry }) => ledMinistryIds.includes(ministry.id));
 
 /** Whether the reader sees this Person's contacts (and language). */
-const seesContacts = (link: LinkRow, visibility: Visibility) =>
+const seesContacts = (link: Pick<LinkRow, "personId" | "ministryPeople" | "ministryLeaders">, visibility: Visibility) =>
     visibility.details || link.personId === visibility.ownPersonId || inLedMinistry(link, visibility);
 
 /** Whether the reader reaches this Person at all: a leader reaches inactive people only from the Ministries they lead. */
@@ -557,6 +557,85 @@ export async function listPersons(context: ChurchContext, query: ListPersonsQuer
         visibility,
     );
     return { data, pagination: { page: query.page, pageSize: query.pageSize, total: count?.total ?? 0 } };
+}
+
+type SchedulePerson = {
+    person: { personId: string; name: string; photo: string | null; email?: string | null; phone?: string | null };
+    awaitingConsent: boolean;
+};
+
+const ministryServing = (ministryId: string) => Prisma.sql`EXISTS (
+    SELECT 1 FROM "ministryPerson" serving WHERE serving."linkId" = l."id"
+    AND serving."ministryId" = ${ministryId} AND serving."deletedAt" IS NULL)`;
+
+/** Select active Church Links with effective names, putting people who serve in the chosen Ministry first. */
+export async function pageOfSchedulePeople(
+    tx: Tx,
+    context: ChurchContext,
+    ministryId: string,
+    query: { search?: string; page: number; pageSize: number },
+) {
+    authorize(context, "church:people");
+    const visibility = await visibilityOf(context, tx);
+    const from = Prisma.sql`${peopleOf(context.church.id, visibility, { search: query.search })} AND l."active"`;
+    const { skip, take } = toPrismaPage(query);
+    const rows = await tx.$queryRaw<{ id: string; serving: boolean }[]>`
+        SELECT l."personId" AS "id", ${ministryServing(ministryId)} AS "serving"
+        ${from} ORDER BY "serving" DESC, ${orderBy("name:asc")} LIMIT ${take} OFFSET ${skip}`;
+    const [count] = await tx.$queryRaw<{ total: number }[]>`SELECT COUNT(*)::int AS "total" ${from}`;
+    const people = await readSchedulePeople(
+        tx,
+        context,
+        rows.map(({ id }) => id),
+        visibility,
+    );
+    return {
+        data: rows.flatMap(({ id, serving }) => {
+            const result = people.get(id);
+            return result ? [{ ...result.person, serving }] : [];
+        }),
+        pagination: { page: query.page, pageSize: query.pageSize, total: count?.total ?? 0 },
+    };
+}
+
+/** Names and permitted contacts for people in a private Schedule; these readers can also see pending consent. */
+export async function schedulePeople(tx: Tx, context: ChurchContext, personIds: readonly string[]) {
+    authorize(context, "church:people");
+    return readSchedulePeople(tx, context, personIds, await visibilityOf(context, tx));
+}
+
+async function readSchedulePeople(tx: Tx, context: ChurchContext, personIds: readonly string[], reader: Visibility) {
+    if (!personIds.length) return new Map<string, SchedulePerson>();
+    const links = await tx.link.findMany({
+        where: { churchId: context.church.id, personId: { in: [...personIds] } },
+        select: {
+            personId: true,
+            consentState: true,
+            ministryPeople: linkSelect.ministryPeople,
+            ministryLeaders: linkSelect.ministryLeaders,
+        },
+    });
+    const identities = await effectiveIdentities(personIds, tx);
+    return new Map(
+        links.flatMap((link) => {
+            const identity = identities.get(link.personId);
+            if (!identity) return [];
+            return [
+                [
+                    link.personId,
+                    {
+                        person: {
+                            personId: identity.personId,
+                            name: identity.name,
+                            photo: photoUrl(context.church.id, identity),
+                            ...(seesContacts(link, reader) && { email: identity.email, phone: identity.phone }),
+                        },
+                        awaitingConsent: context.church.requireConsent && ["notRequested", "pending"].includes(link.consentState),
+                    },
+                ] as const,
+            ];
+        }),
+    );
 }
 
 /** The filters of the list the reader may use: "Login invitation" goes with the details. */

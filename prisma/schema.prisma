@@ -290,6 +290,8 @@ model Link {
   ministryLeaders     MinistryLeader[]
   ministryPeople      MinistryPerson[]
 
+  assignments Assignment[]
+
   @@unique([personId, churchId])
   @@index([churchId])
   @@index([churchId, consentBatchId])
@@ -549,10 +551,31 @@ model Schedule {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
+  assignments Assignment[]
+
   @@unique([serviceId, ministryId], where: raw("\"deletedAt\" IS NULL"))
   @@index([serviceId])
   @@index([ministryId])
   @@map("schedule")
+}
+
+/// One person occupying one Position in a Schedule. Privacy removal can detach the Link.
+model Assignment {
+  id         String   @id @default(uuid(7))
+  scheduleId String
+  schedule   Schedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  linkId     String?
+  link       Link?    @relation(fields: [linkId], references: [id], onDelete: SetNull)
+  /// Explicit Position id or the Ministry's implicit Position id.
+  positionId String
+  deletedAt  DateTime?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([scheduleId, positionId, linkId], where: raw("\"deletedAt\" IS NULL"))
+  @@index([scheduleId])
+  @@index([linkId])
+  @@map("assignment")
 }
 
 /// A Ministry leader mark (GLOSSARY.md): this Link leads this Ministry. Ended logically (deleted-at) when removed, when

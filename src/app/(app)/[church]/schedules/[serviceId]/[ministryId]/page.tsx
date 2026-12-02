@@ -10,6 +10,7 @@ import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../../../current-church";
 import { formatServiceHours } from "../../../services/format-service-hours";
 import { CoverageForm } from "../../coverage-form";
+import { AddPerson, AssignmentControls } from "../../staffing-controls";
 
 type Props = {
     params: Promise<{ church: string; serviceId: string; ministryId: string }>;
@@ -33,6 +34,7 @@ export default async function SchedulePage({ params, searchParams }: Props) {
         searchParams,
     ]);
     const { service, ministry } = schedule;
+    const controls = { churchId: context.church.id, schedule: key.data, version: schedule.updatedAt.toISOString() };
     const query = listSchedulesQuery.catch(listSchedulesQuery.parse({})).parse(search);
     const back = new URLSearchParams({ month: query.month ?? service.localDate.slice(0, 7) });
     if (query.ministryId) back.set("ministryId", query.ministryId);
@@ -57,15 +59,43 @@ export default async function SchedulePage({ params, searchParams }: Props) {
                     <li key={position.positionId} className="space-y-2 p-4">
                         <h2 className="font-semibold">{position.name ?? t("implicitPosition")}</h2>
                         <p>{t("target", { count: position.target })}</p>
-                        {schedule.canEdit && (
-                            <CoverageForm
-                                key={schedule.updatedAt.toISOString()}
-                                churchId={context.church.id}
-                                schedule={key.data}
-                                position={position}
-                                version={schedule.updatedAt.toISOString()}
-                            />
+                        <p className="text-sm text-muted-foreground">
+                            {t("vacancies", { count: position.vacancies })}
+                            {position.excess > 0 && (
+                                <>
+                                    {" · "}
+                                    {t("excess", { count: position.excess })}
+                                </>
+                            )}
+                        </p>
+                        {schedule.canEdit && <CoverageForm key={controls.version} {...controls} position={position} />}
+                        {position.assignments.length > 0 && (
+                            <ul className="divide-y">
+                                {position.assignments.map((assignment) => (
+                                    <li key={assignment.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                                        <div className="min-w-0 break-words">
+                                            <p className="font-medium">{assignment.person?.name ?? t("removedPerson")}</p>
+                                            {assignment.awaitingConsent && <Badge variant="secondary">{t("awaitingConsent")}</Badge>}
+                                            {(assignment.person?.email || assignment.person?.phone) && (
+                                                <p className="text-sm text-muted-foreground">
+                                                    {[assignment.person.email, assignment.person.phone].filter(Boolean).join(" · ")}
+                                                </p>
+                                            )}
+                                        </div>
+                                        {schedule.canEdit && (
+                                            <AssignmentControls
+                                                {...controls}
+                                                assignment={assignment}
+                                                destinations={schedule.positions.filter(
+                                                    ({ positionId }) => positionId !== position.positionId,
+                                                )}
+                                            />
+                                        )}
+                                    </li>
+                                ))}
+                            </ul>
                         )}
+                        {schedule.canEdit && <AddPerson {...controls} positionId={position.positionId} />}
                     </li>
                 ))}
             </ul>

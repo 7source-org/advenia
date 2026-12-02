@@ -1,7 +1,7 @@
 import type { useTranslations } from "next-intl";
 import { z } from "zod";
 import { coverageTargetSchema, listServicesQuery, serviceParams, serviceSchema } from "@/features/services/schemas";
-import { paginatedSchema } from "@/lib/api/pagination";
+import { paginatedSchema, paginationQuery } from "@/lib/api/pagination";
 
 export const scheduleParams = serviceParams.extend({ ministryId: z.uuid() });
 export const scheduleKeySchema = scheduleParams.omit({ id: true });
@@ -18,6 +18,34 @@ export const saveCoverageSchema = (t: ReturnType<typeof useTranslations<"Validat
 export type SaveCoverageInput = z.infer<ReturnType<typeof saveCoverageSchema>>;
 
 export const targetOverridesSchema = z.record(z.string(), z.number().int().positive());
+
+const schedulePersonSchema = z.object({
+    personId: z.uuid(),
+    name: z.string(),
+    email: z.string().nullable().optional(),
+    phone: z.string().nullable().optional(),
+    photo: z.string().nullable(),
+});
+
+export const scheduleCandidatesQuery = paginationQuery.extend({ search: z.string().trim().max(200).optional() });
+export type ScheduleCandidatesQuery = z.infer<typeof scheduleCandidatesQuery>;
+export const scheduleCandidatesSchema = paginatedSchema(schedulePersonSchema.extend({ serving: z.boolean() }));
+export type ScheduleCandidates = z.infer<typeof scheduleCandidatesSchema>;
+
+const assignmentPositionSchema = (t: ReturnType<typeof useTranslations<"Validation">>) =>
+    z.object({ positionId: z.string().trim().min(1, t("servicePlanPositionRequired")) });
+export const moveAssignmentSchema = assignmentPositionSchema;
+export const addAssignmentSchema = (t: ReturnType<typeof useTranslations<"Validation">>) =>
+    assignmentPositionSchema(t).extend({ personId: z.uuid() });
+export type MoveAssignmentInput = z.infer<ReturnType<typeof moveAssignmentSchema>>;
+export type AddAssignmentInput = z.infer<ReturnType<typeof addAssignmentSchema>>;
+export const scheduleAssignmentParams = scheduleParams.extend({ assignmentId: z.uuid() });
+
+const scheduleAssignmentSchema = z.object({
+    id: z.uuid(),
+    person: schedulePersonSchema.nullable(),
+    awaitingConsent: z.boolean(),
+});
 
 const serviceSummarySchema = serviceSchema.pick({
     id: true,
@@ -55,6 +83,9 @@ export const scheduleSchema = z.object({
             name: z.string().nullable(),
             target: z.number().int(),
             targetOverride: z.number().int().nullable(),
+            assignments: z.array(scheduleAssignmentSchema),
+            vacancies: z.number().int().nonnegative(),
+            excess: z.number().int().nonnegative(),
         }),
     ),
 });

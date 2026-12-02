@@ -81,3 +81,89 @@ test("a leader filters the month and creates a private Draft from the Service pl
         await Promise.all([administrator.context.close(), leader.context.close(), unsigned.dispose()]);
     }
 });
+
+test("a Ministry leader staffs a Draft in the browser and changes its roster through the API", async ({ request, browser, baseURL }) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const leader = await newUserContext(browser, baseURL!);
+    const api = administrator.context.request;
+    const base = `/api/v1/churches/${church.id}`;
+    try {
+        const leaderId = await linkToChurch(api, church, leader);
+        const music = await (await api.post(`${base}/ministries`, { data: { name: "Music" } })).json();
+        const positions = `${base}/ministries/${music.id}/positions`;
+        const keyboard = await (await api.post(positions, { data: { name: "Keyboard", defaultCoverage: 2 } })).json();
+        const vocals = await (await api.post(positions, { data: { name: "Vocals", defaultCoverage: 1 } })).json();
+        const guest = await (
+            await api.post(`${base}/persons`, { data: { name: "Ari Guest", email: "ari@example.com", guest: true } })
+        ).json();
+        const newSinger = await api.post(`${base}/persons`, { data: { name: "Zoe Singer", email: "zoe@example.com" } });
+        expect(newSinger.status()).toBe(201);
+        const singer = await newSinger.json();
+        expect((await api.post(`${base}/ministries/${music.id}/people`, { data: { personId: singer.id } })).status()).toBe(201);
+        expect((await api.post(`${base}/ministries/${music.id}/leaders`, { data: { personId: leaderId } })).status()).toBe(201);
+        const service = await (
+            await api.post(`${base}/services`, {
+                data: {
+                    name: "Worship",
+                    localDate: "2028-12-02",
+                    startTime: "10:00",
+                    endTime: "11:00",
+                    endsNextDay: false,
+                    ministries: [{ ministryId: music.id, positions: [{ positionId: keyboard.id }, { positionId: vocals.id }] }],
+                },
+            })
+        ).json();
+        const path = `${base}/schedules/${service.id}/${music.id}`;
+        const leaderApi = leader.context.request;
+        const candidates = await leaderApi.get(`${path}/candidates`);
+        expect(candidates.ok()).toBe(true);
+        expect((await candidates.json()).data[0]).toMatchObject({ personId: singer.id, serving: true });
+        expect((await request.get(`${path}/candidates`)).status()).toBe(403);
+
+        const page = await leader.context.newPage();
+        await page.goto(`/${church.slug}/schedules/${service.id}/${music.id}`);
+        const keys = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Keyboard" }) });
+        await keys.getByRole("button", { name: "Add person" }).click();
+        const picker = page.getByRole("dialog");
+        await picker.getByLabel("Find by name").fill("Ari");
+        await picker.getByRole("button", { name: "Search" }).click();
+        await expect(picker.getByText("ari@example.com")).toHaveCount(0);
+        await picker.getByRole("button", { name: "Add Ari Guest" }).click();
+        await expect(keys.getByText("Ari Guest")).toBeVisible();
+        await expect(keys.getByText("Awaiting consent")).toBeVisible();
+        await expect(keys.getByText("Vacancies: 1")).toBeVisible();
+
+        const fresh = await leaderApi.get(path);
+        const body = await fresh.json();
+        const assignment = body.positions[0].assignments[0];
+        expect(assignment.person).toMatchObject({ personId: guest.id, name: "Ari Guest" });
+        expect(assignment.person).not.toHaveProperty("email");
+        expect((await request.post(`${path}/assignments`, { data: { personId: guest.id, positionId: vocals.id } })).status()).toBe(403);
+        expect(
+            (
+                await leaderApi.patch(`${path}/assignments/${assignment.id}`, {
+                    data: { positionId: vocals.id },
+                    headers: { "If-Match": fresh.headers().etag! },
+                })
+            ).status(),
+        ).toBe(200);
+        await page.reload();
+        const voices = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Vocals" }) });
+        await expect(voices.getByText("Ari Guest")).toBeVisible();
+        await expect(voices.getByText("Vacancies: 0")).toBeVisible();
+        await voices.getByRole("button", { name: "Remove" }).click();
+        await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+        await expect(voices.getByText("Vacancies: 1")).toBeVisible();
+        await expect(voices.getByText("Ari Guest")).toHaveCount(0);
+        expect(await (await leaderApi.get(path)).json()).toMatchObject({
+            status: "draft",
+            positions: [
+                { positionId: keyboard.id, vacancies: 2, assignments: [] },
+                { positionId: vocals.id, vacancies: 1, assignments: [] },
+            ],
+        });
+    } finally {
+        await request.delete(base, { data: { name: church.name } });
+        await Promise.all([administrator.context.close(), leader.context.close()]);
+    }
+});
