@@ -49,6 +49,8 @@ export type AssignmentResponse = z.infer<typeof assignmentResponseSchema>;
 export const respondToAssignmentSchema = z.object({ response: assignmentResponseSchema });
 export type RespondToAssignmentInput = z.infer<typeof respondToAssignmentSchema>;
 
+const localDateValue = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
 const scheduleAssignmentSchema = z.object({
     id: z.uuid(),
     status: assignmentStatusSchema,
@@ -58,6 +60,7 @@ const scheduleAssignmentSchema = z.object({
     isMine: z.boolean(),
     canConfirm: z.boolean(),
     canDecline: z.boolean(),
+    overdue: z.boolean(),
 });
 
 const serviceSummarySchema = serviceSchema.pick({
@@ -142,6 +145,7 @@ export const monthPublishPreviewSchema = z.object({
             assignmentCount: z.number().int().nonnegative(),
             vacancies: z.number().int().nonnegative(),
             excess: z.number().int().nonnegative(),
+            confirmationDeadline: localDateValue.nullable(),
         }),
     ),
     blocked: z.array(
@@ -163,6 +167,7 @@ export const monthPublishResultSchema = z.object({
             scheduleId: z.uuid(),
             serviceId: z.uuid(),
             publishedAt: z.date(),
+            confirmationDeadline: localDateValue.nullable(),
             service: serviceSummarySchema,
         }),
     ),
@@ -173,6 +178,7 @@ export const scheduleSchema = z.object({
     id: z.uuid().nullable(),
     status: scheduleStatusSchema,
     publishedAt: z.date().nullable(),
+    confirmationDeadline: localDateValue.nullable(),
     canEdit: z.boolean(),
     canPublish: z.boolean(),
     publishBlockers: z.array(publishBlockerSchema),
@@ -213,6 +219,8 @@ export const myAssignmentSchema = z.object({
     positionName: z.string().nullable(),
     status: assignmentStatusSchema,
     respondedAt: z.date().nullable(),
+    confirmationDeadline: localDateValue.nullable(),
+    overdue: z.boolean(),
     needsResponse: z.boolean(),
     canConfirm: z.boolean(),
     canDecline: z.boolean(),

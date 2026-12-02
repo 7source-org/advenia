@@ -79,6 +79,7 @@ export default async function ChurchHomePage({ params }: ChurchPageProps) {
                                             {assignment.status === "pending" && !assignment.needsResponse && (
                                                 <Badge variant="outline">{schedules("assignmentPending")}</Badge>
                                             )}
+                                            {assignment.overdue && <Badge variant="destructive">{schedules("assignmentOverdue")}</Badge>}
                                             {assignment.status === "confirmed" && (
                                                 <Badge variant="secondary">{schedules("assignmentConfirmed")}</Badge>
                                             )}
@@ -105,6 +106,16 @@ export default async function ChurchHomePage({ params }: ChurchPageProps) {
                                             {" · "}
                                             {assignment.positionName ?? schedules("implicitPosition")}
                                         </p>
+                                        {assignment.confirmationDeadline && (
+                                            <p className="text-sm text-muted-foreground">
+                                                {schedules("confirmBy", {
+                                                    date: format.dateTime(new Date(`${assignment.confirmationDeadline}T00:00:00Z`), {
+                                                        dateStyle: "long",
+                                                        timeZone: "UTC",
+                                                    }),
+                                                })}
+                                            </p>
+                                        )}
                                     </div>
                                     <AssignmentResponseActions
                                         churchId={church.id}

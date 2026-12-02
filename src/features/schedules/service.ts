@@ -13,6 +13,7 @@ import { audit, auditMany } from "@/lib/audit";
 import { authorize } from "@/lib/auth/authorize";
 import { can, ministryRolesOf } from "@/lib/auth/permissions";
 import { db, notDeleted } from "@/lib/db";
+import { confirmationDeadlineDateOf, isConfirmationOverdue } from "./deadline";
 import { discardSchedules } from "./drafts";
 import {
     type AddAssignmentInput,
@@ -43,6 +44,7 @@ const scheduleSelect = {
     publishedPositions: true,
     publishedFromFingerprint: true,
     publishedAt: true,
+    confirmationDeadlineDate: true,
     updatedAt: true,
     assignments: {
         where: notDeleted,
@@ -226,7 +228,11 @@ function planFor(service: Service, ministryId: string): ServicePlanMinistry {
     return plan;
 }
 
-function scheduleFingerprint(schedule: Schedule): string {
+function projectedConfirmationDeadline(serviceLocalDate: string, confirmationDeadlineDays: number | null): string | null {
+    return confirmationDeadlineDays === null ? null : confirmationDeadlineDateOf(serviceLocalDate, confirmationDeadlineDays);
+}
+
+function scheduleFingerprint(schedule: Schedule, confirmationDeadline: string | null): string {
     return createHash("sha256")
         .update(
             JSON.stringify({
@@ -235,6 +241,7 @@ function scheduleFingerprint(schedule: Schedule): string {
                 ministryId: schedule.ministry.ministryId,
                 updatedAt: schedule.updatedAt.toISOString(),
                 service: schedule.service,
+                confirmationDeadline,
                 planNeedsReview: schedule.planNeedsReview,
                 unresolvedAssignments: schedule.unresolvedAssignments.map(({ positionId, assignments }) => ({
                     positionId,
@@ -264,12 +271,17 @@ async function toSchedule(
         people: Awaited<ReturnType<typeof schedulePeople>>;
         retiredNames: Map<string, string>;
     },
+    inspects = false,
 ): Promise<Schedule> {
     const roster = row?.assignments ?? [];
     const personIds = roster.flatMap(({ link }) => (link ? [link.personId] : []));
     const people = prefetched ? prefetched.people : personIds.length ? await schedulePeople(tx, context, personIds, { manages }) : null;
     const now = new Date();
-    const acceptsResponses = row?.status === "published" && serviceAcceptsResponses(service, now);
+    const isPublished = row?.status === "published";
+    const confirmationDeadline = isPublished ? row.confirmationDeadlineDate : null;
+    const acceptsResponses = isPublished && serviceAcceptsResponses(service, now);
+    const showOverdue = manages || inspects;
+    const scheduleOverdue = isPublished && isConfirmationOverdue(confirmationDeadline, service.timeZone, now);
     const byPosition = new Map<string, Schedule["positions"][number]["assignments"]>();
     for (const { id, status, respondedAt, positionId, linkId, link } of roster) {
         const entry = link && people?.get(link.personId);
@@ -283,6 +295,7 @@ async function toSchedule(
             isMine,
             canConfirm: acceptsResponses && isMine && status === "pending",
             canDecline: acceptsResponses && isMine && (status === "pending" || status === "confirmed"),
+            overdue: showOverdue && isPublished && status === "pending" && scheduleOverdue,
         };
         const position = byPosition.get(positionId);
         if (position) position.push(assignment);
@@ -296,6 +309,7 @@ async function toSchedule(
             id: row.id,
             status: "published",
             publishedAt: row.publishedAt,
+            confirmationDeadline,
             canEdit: false,
             canPublish: false,
             publishBlockers: [],
@@ -347,6 +361,7 @@ async function toSchedule(
         id: row?.id ?? null,
         status: row ? "draft" : "absent",
         publishedAt: null,
+        confirmationDeadline: null,
         canEdit: manages && !service.hasStarted && service.status === "scheduled",
         canPublish: manages && Boolean(row) && publishBlockers.length === 0,
         publishBlockers,
@@ -397,7 +412,7 @@ export async function getSchedule(context: ChurchContext, key: ScheduleKey): Pro
                 throw ApiError.forbidden("Missing permission for this Ministry");
             }
             const visible = row?.status === "published" || manages ? row : null;
-            return toSchedule(tx, context, service, plan, visible, manages);
+            return toSchedule(tx, context, service, plan, visible, manages, undefined, inspects);
         },
         { isolationLevel: "RepeatableRead" },
     );
@@ -621,6 +636,7 @@ type PublishTarget = {
     row: ScheduleRow;
     current: Schedule;
     fingerprint: string;
+    confirmationDeadline: string | null;
 };
 
 /** Publishes one or more eligible Draft Schedules in batch inside an existing locked transaction. */
@@ -637,10 +653,10 @@ async function publishDraftBatch(
     });
 
     const values = Prisma.join(
-        targets.map(({ row, current, fingerprint }) => {
+        targets.map(({ row, current, fingerprint, confirmationDeadline }) => {
             const positions = JSON.stringify(current.positions.map(({ positionId, name, target }) => ({ positionId, name, target })));
             const updatedAt = nextUpdatedAt(current.updatedAt);
-            return Prisma.sql`(${row.id}, ${positions}::jsonb, ${fingerprint}, ${updatedAt}::timestamp(3))`;
+            return Prisma.sql`(${row.id}, ${positions}::jsonb, ${fingerprint}, ${confirmationDeadline}::text, ${updatedAt}::timestamp(3))`;
         }),
     );
     await tx.$executeRaw`UPDATE "schedule" AS s
@@ -649,8 +665,9 @@ async function publishDraftBatch(
             "publishedById" = ${context.actor.userId},
             "publishedPositions" = v."positions",
             "publishedFromFingerprint" = v."fingerprint",
+            "confirmationDeadlineDate" = v."confirmationDeadlineDate",
             "updatedAt" = v."updatedAt"
-        FROM (VALUES ${values}) AS v("id", "positions", "fingerprint", "updatedAt")
+        FROM (VALUES ${values}) AS v("id", "positions", "fingerprint", "confirmationDeadlineDate", "updatedAt")
         WHERE s."id" = v."id" AND s."deletedAt" IS NULL`;
 
     const allPersonIds = [
@@ -663,7 +680,7 @@ async function publishDraftBatch(
     const consentPersonIds = await requestConsentForScheduledPeople(tx, context, allPersonIds);
 
     await auditMany(
-        targets.map(({ row, current }) => {
+        targets.map(({ row, current, confirmationDeadline }) => {
             const assignments = current.positions.flatMap(({ assignments }) => assignments);
             return {
                 action: "schedule.publish",
@@ -675,6 +692,7 @@ async function publishDraftBatch(
                     serviceId: current.service.id,
                     ministryId: current.ministry.ministryId,
                     publishedAt: publishedAt.toISOString(),
+                    confirmationDeadline,
                     assignmentIds: assignments.map(({ id }) => id),
                     personIds: [...new Set(assignments.flatMap(({ person }) => (person ? [person.personId] : [])))],
                     awaitingConsentPersonIds: [
@@ -699,10 +717,11 @@ export async function publishSchedule(context: ChurchContext, key: ScheduleKey, 
                 blockers: current.publishBlockers,
             });
         }
+        const confirmationDeadline = projectedConfirmationDeadline(service.localDate, context.church.confirmationDeadlineDays);
         const { consentPersonIds } = await publishDraftBatch(
             tx,
             context,
-            [{ row: draft, current, fingerprint: scheduleFingerprint(current) }],
+            [{ row: draft, current, fingerprint: scheduleFingerprint(current, confirmationDeadline), confirmationDeadline }],
             new Date(),
         );
         const saved = await tx.schedule.findFirstOrThrow({ where: { id: draft.id, ...notDeleted }, select: scheduleSelect });
@@ -717,6 +736,7 @@ type MonthScheduleEntry = {
     plan: ServicePlanMinistry;
     row: ScheduleRow;
     current: Schedule;
+    confirmationDeadline: string | null;
     fingerprint: string;
 };
 
@@ -725,6 +745,7 @@ async function loadMonthSchedulesForMinistry(
     context: ChurchContext,
     monthWhere: Prisma.ServiceWhereInput,
     ministryId: string,
+    confirmationDeadlineDays: number | null,
 ): Promise<MonthScheduleEntry[]> {
     const rows = await tx.service.findMany({
         where: {
@@ -769,7 +790,18 @@ async function loadMonthSchedulesForMinistry(
     const entries: MonthScheduleEntry[] = [];
     for (const { service, plan, row } of pairs) {
         const current = await toSchedule(tx, context, service, plan, row, true, prefetched);
-        entries.push({ service, plan, row, current, fingerprint: scheduleFingerprint(current) });
+        const confirmationDeadline =
+            row.status === "published"
+                ? row.confirmationDeadlineDate
+                : projectedConfirmationDeadline(service.localDate, confirmationDeadlineDays);
+        entries.push({
+            service,
+            plan,
+            row,
+            current,
+            confirmationDeadline,
+            fingerprint: scheduleFingerprint(current, confirmationDeadline),
+        });
     }
     return entries;
 }
@@ -781,7 +813,7 @@ function buildMonthPublishPreview(
 ): MonthPublishPreview {
     const ready: MonthPublishPreview["ready"] = [];
     const blocked: MonthPublishPreview["blocked"] = [];
-    for (const { row, current, fingerprint } of entries) {
+    for (const { row, current, confirmationDeadline, fingerprint } of entries) {
         if (row.status !== "draft") continue;
         if (current.canPublish) {
             ready.push({
@@ -792,6 +824,7 @@ function buildMonthPublishPreview(
                 assignmentCount: current.positions.reduce((sum, position) => sum + position.assignments.length, 0),
                 vacancies: current.positions.reduce((sum, position) => sum + position.vacancies, 0),
                 excess: current.positions.reduce((sum, position) => sum + position.excess, 0),
+                confirmationDeadline,
             });
         } else {
             blocked.push({
@@ -811,7 +844,11 @@ export async function previewMonthlyPublication(context: ChurchContext, query: M
     return db.$transaction(
         async (tx) => {
             const { ministry } = await requireScheduleManager(tx, context, query.ministryId);
-            const entries = await loadMonthSchedulesForMinistry(tx, context, monthWhere, query.ministryId);
+            const church = await tx.church.findFirstOrThrow({
+                where: { id: context.church.id, ...notDeleted },
+                select: { confirmationDeadlineDays: true },
+            });
+            const entries = await loadMonthSchedulesForMinistry(tx, context, monthWhere, query.ministryId, church.confirmationDeadlineDays);
             return buildMonthPublishPreview(month, ministry, entries);
         },
         { isolationLevel: "RepeatableRead" },
@@ -826,7 +863,13 @@ export async function publishMonthSchedules(context: ChurchContext, input: Publi
         await lockChurch(tx, context.church.id);
         const currentContext = await resolveChurchContext(context.actor, { id: context.church.id }, tx);
         const { ministry } = await requireScheduleManager(tx, currentContext, input.ministryId);
-        const entries = await loadMonthSchedulesForMinistry(tx, currentContext, monthWhere, input.ministryId);
+        const entries = await loadMonthSchedulesForMinistry(
+            tx,
+            currentContext,
+            monthWhere,
+            input.ministryId,
+            currentContext.church.confirmationDeadlineDays,
+        );
         const byScheduleId = new Map(entries.map((entry) => [entry.row.id, entry]));
 
         // Idempotent retry: every selected Schedule was already published from this exact accepted preview fingerprint.
@@ -848,6 +891,7 @@ export async function publishMonthSchedules(context: ChurchContext, input: Publi
                             scheduleId: row.id,
                             serviceId: current.service.id,
                             publishedAt: row.publishedAt!,
+                            confirmationDeadline: row.confirmationDeadlineDate,
                             service: current.service,
                         })),
                 },
@@ -883,10 +927,11 @@ export async function publishMonthSchedules(context: ChurchContext, input: Publi
             result: {
                 month,
                 ministry,
-                published: ordered.map(({ row, current }) => ({
+                published: ordered.map(({ row, current, confirmationDeadline }) => ({
                     scheduleId: row.id,
                     serviceId: current.service.id,
                     publishedAt,
+                    confirmationDeadline,
                     service: current.service,
                 })),
             },
@@ -933,6 +978,7 @@ export async function listMyAssignments(context: ChurchContext, query: MyAssignm
                         schedule: {
                             select: {
                                 publishedPositions: true,
+                                confirmationDeadlineDate: true,
                                 ministry: { select: { id: true, name: true } },
                                 service: { select: serviceSelect },
                             },
@@ -961,6 +1007,7 @@ export async function listMyAssignments(context: ChurchContext, query: MyAssignm
             const accepts = serviceAcceptsResponses(service, now);
             const canConfirm = accepts && row.status === "pending";
             const canDecline = accepts && (row.status === "pending" || row.status === "confirmed");
+            const confirmationDeadline = row.schedule.confirmationDeadlineDate;
             return {
                 id: row.id,
                 scheduleId: row.scheduleId,
@@ -968,6 +1015,8 @@ export async function listMyAssignments(context: ChurchContext, query: MyAssignm
                 positionName,
                 status: row.status,
                 respondedAt: row.respondedAt,
+                confirmationDeadline,
+                overdue: row.status === "pending" && isConfirmationOverdue(confirmationDeadline, service.timeZone, now),
                 needsResponse: canConfirm,
                 canConfirm,
                 canDecline,
@@ -1029,7 +1078,7 @@ export async function respondToAssignment(
         assertServiceAcceptsResponses(service, now);
 
         const targetStatus = input.response === "confirm" ? "confirmed" : "declined";
-        const { manages, ministry } = await resolveMinistryStanding(tx, currentContext, key.ministryId);
+        const { manages, inspects, ministry } = await resolveMinistryStanding(tx, currentContext, key.ministryId);
         const plan = service.ministries.find((entry) => entry.ministryId === key.ministryId) ?? {
             ministryId: ministry.ministryId,
             name: ministry.name,
@@ -1038,7 +1087,7 @@ export async function respondToAssignment(
         };
 
         if (assignment.status === targetStatus) {
-            return toSchedule(tx, currentContext, service, plan, scheduleRow, manages);
+            return toSchedule(tx, currentContext, service, plan, scheduleRow, manages, undefined, inspects);
         }
         if (assignment.status === "declined") {
             throw ApiError.conflict(
@@ -1102,6 +1151,6 @@ export async function respondToAssignment(
         }
 
         const saved = await tx.schedule.findFirstOrThrow({ where: { id: scheduleRow.id, ...notDeleted }, select: scheduleSelect });
-        return toSchedule(tx, currentContext, service, plan, saved, manages);
+        return toSchedule(tx, currentContext, service, plan, saved, manages, undefined, inspects);
     });
 }

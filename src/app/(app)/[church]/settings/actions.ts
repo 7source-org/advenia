@@ -8,6 +8,7 @@ import {
     type ChurchSlugInput,
     churchSettingsSchema,
     churchSlugSchema,
+    confirmationDeadlineInputSchema,
     updateChurchSchema,
 } from "@/features/churches/schemas";
 import { updateChurch, resolveChurchContext } from "@/features/churches/service";
@@ -71,5 +72,14 @@ export async function updateRetentionAction(churchId: string, months: unknown, v
     return runAction(async () => {
         await updateChurch(await requireActor(), churchId, { retentionMonths: retentionMonthsSchema.parse(months) }, new Date(version));
         revalidatePath("/", "layout");
+    });
+}
+
+export async function updateConfirmationDeadlineAction(churchId: string, days: unknown, version: string) {
+    return runAction(async () => {
+        const confirmationDeadlineDays = confirmationDeadlineInputSchema(await getTranslations("Validation")).parse(days);
+        const church = await updateChurch(await requireActor(), churchId, { confirmationDeadlineDays }, new Date(version));
+        revalidatePath("/", "layout");
+        return church;
     });
 }

@@ -803,3 +803,127 @@ test("a Person sees upcoming published Assignments on Home, responds with consen
         await Promise.all([administrator.context.close(), member.context.close(), peer.context.close(), unsigned.dispose()]);
     }
 });
+
+test("a Church administrator configures confirmation deadlines, sees overdue Pending Assignments, and a late response is accepted", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const member = await newUserContext(browser, baseURL!);
+    const peer = await newUserContext(browser, baseURL!);
+    const api = administrator.context.request;
+    const base = `/api/v1/churches/${church.id}`;
+    try {
+        expect((await api.patch(base, { data: { timeZone: "UTC", requireConsent: false } })).status()).toBe(200);
+        const memberPersonId = await linkToChurch(api, church, member);
+        await linkToChurch(api, church, peer);
+
+        // Non-admin cannot change deadline setting; invalid days rejected with 400.
+        expect((await member.context.request.patch(base, { data: { confirmationDeadlineDays: 2 } })).status()).toBe(403);
+        expect((await api.patch(base, { data: { confirmationDeadlineDays: 0 } })).status()).toBe(400);
+
+        // Configure a 5-day confirmation deadline in Church settings UI.
+        const adminPage = await administrator.context.newPage();
+        await adminPage.goto(`/${church.slug}/settings`);
+        await adminPage.getByRole("checkbox", { name: "Set a confirmation deadline for published Schedules" }).click();
+        await adminPage.getByLabel("Days before the Service").fill("5");
+        await adminPage.getByRole("button", { name: "Save deadline" }).click();
+        await expect(adminPage.getByText("Confirmation deadline saved")).toBeVisible();
+        expect((await (await api.get(base)).json()).confirmationDeadlineDays).toBe(5);
+
+        const music = await (await api.post(`${base}/ministries`, { data: { name: "Music" } })).json();
+        const pos = `implicit:${music.id}`;
+
+        // Tomorrow's Service with a 5-day deadline is immediately overdue upon publication while still accepting late responses.
+        const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+        const expectedOverdueDeadline = new Date(Date.now() - 4 * 86_400_000).toISOString().slice(0, 10);
+        const soonService = await (
+            await api.post(`${base}/services`, {
+                data: {
+                    name: "Tomorrow Worship",
+                    localDate: tomorrow,
+                    startTime: "22:00",
+                    endTime: "23:30",
+                    endsNextDay: false,
+                    ministries: [{ ministryId: music.id, positions: [{ positionId: pos }] }],
+                },
+            })
+        ).json();
+        const soonPath = `${base}/schedules/${soonService.id}/${music.id}`;
+        const soonDraft = await (await api.post(`${soonPath}/assignments`, { data: { personId: memberPersonId, positionId: pos } })).json();
+        const soonAssignmentId = soonDraft.positions[0].assignments[0].id as string;
+        const soonPub = await (await api.post(`${soonPath}/publish`)).json();
+        expect(soonPub.confirmationDeadline).toBe(expectedOverdueDeadline);
+        expect(soonPub.positions[0].assignments[0]).toMatchObject({ status: "pending", overdue: true });
+
+        // General peer sees Pending without the manager-only overdue flag.
+        const peerView = await (await peer.context.request.get(soonPath)).json();
+        expect(peerView.confirmationDeadline).toBe(expectedOverdueDeadline);
+        expect(peerView.positions[0].assignments[0]).toMatchObject({ status: "pending", overdue: false });
+
+        // Manager opens published Schedule in browser and sees Confirm by <date>, Pending and Overdue badges.
+        await adminPage.goto(`/${church.slug}/schedules/${soonService.id}/${music.id}`);
+        await expect(adminPage.getByText(/^Confirm by /)).toBeVisible();
+        await expect(adminPage.getByText("Pending", { exact: true })).toBeVisible();
+        await expect(adminPage.getByText("Overdue", { exact: true })).toBeVisible();
+
+        // Update setting to 2 days -> existing announced deadline stays intact; monthly publication uses 2 days.
+        expect((await api.patch(base, { data: { confirmationDeadlineDays: 2 } })).status()).toBe(200);
+        const futureService = await (
+            await api.post(`${base}/services`, {
+                data: {
+                    name: "November Sabbath",
+                    localDate: "2028-11-04",
+                    startTime: "09:00",
+                    endTime: "11:00",
+                    endsNextDay: false,
+                    ministries: [{ ministryId: music.id, positions: [{ positionId: pos }] }],
+                },
+            })
+        ).json();
+        const futurePath = `${base}/schedules/${futureService.id}/${music.id}`;
+        await api.post(`${futurePath}/assignments`, { data: { personId: memberPersonId, positionId: pos } });
+        const preview = await (await api.get(`${base}/schedules/publish-preview?month=2028-11&ministryId=${music.id}`)).json();
+        expect(preview.ready[0].confirmationDeadline).toBe("2028-11-02");
+        const publishedMonth = await (
+            await api.post(`${base}/schedules/publish-month`, {
+                data: {
+                    month: "2028-11",
+                    ministryId: music.id,
+                    selection: [{ scheduleId: preview.ready[0].scheduleId, fingerprint: preview.ready[0].fingerprint }],
+                },
+            })
+        ).json();
+        expect(publishedMonth.published[0].confirmationDeadline).toBe("2028-11-02");
+
+        // Disable the setting in Church settings UI -> existing published deadlines remain intact.
+        await adminPage.goto(`/${church.slug}/settings`);
+        await adminPage.getByRole("checkbox", { name: "Set a confirmation deadline for published Schedules" }).click();
+        await adminPage.getByRole("button", { name: "Save deadline" }).click();
+        await expect(adminPage.getByText("Confirmation deadline saved")).toBeVisible();
+        expect((await (await api.get(base)).json()).confirmationDeadlineDays).toBeNull();
+        expect((await (await api.get(soonPath)).json()).confirmationDeadline).toBe(expectedOverdueDeadline);
+        expect((await (await api.get(futurePath)).json()).confirmationDeadline).toBe("2028-11-02");
+
+        // Assigned person opens Home, sees the overdue Assignment and deadline, and confirms late -> accepted & no longer overdue!
+        const memberPage = await member.context.newPage();
+        await memberPage.goto(`/${church.slug}`);
+        const homeSection = memberPage.getByRole("region", { name: "Your upcoming Assignments" });
+        const tomorrowRow = homeSection.getByRole("listitem").filter({ hasText: "Tomorrow Worship" });
+        await expect(tomorrowRow.getByText(/^Confirm by /)).toBeVisible();
+        await expect(tomorrowRow.getByText("Overdue", { exact: true })).toBeVisible();
+        await tomorrowRow.getByRole("button", { name: "Confirm" }).click();
+        await expect(tomorrowRow.getByText("Confirmed", { exact: true })).toBeVisible();
+        await expect(tomorrowRow.getByText("Overdue", { exact: true })).toHaveCount(0);
+
+        const afterLateConfirm = await (await api.get(soonPath)).json();
+        expect(afterLateConfirm.positions[0].assignments.find(({ id }: { id: string }) => id === soonAssignmentId)).toMatchObject({
+            status: "confirmed",
+            overdue: false,
+        });
+    } finally {
+        await request.delete(base, { data: { name: church.name } });
+        await Promise.all([administrator.context.close(), member.context.close(), peer.context.close()]);
+    }
+});

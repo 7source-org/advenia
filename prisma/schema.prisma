@@ -86,6 +86,8 @@ model Church {
   requireConsent  Boolean           @default(true)
   /// Months to keep inactive Links; null means never
   retentionMonths Int? @default(24)
+  /// Optional confirmation deadline in calendar days before a Service's local start date; null = disabled
+  confirmationDeadlineDays Int?
   /// The Data protection contact (GLOSSARY.md): who answers the Church's people about their data, a person or a
   /// role. All three null until set; name and e-mail are set together, and are required to publish the Privacy
   /// notice's version 1
@@ -567,6 +569,8 @@ model Schedule {
   publishedAt              DateTime?
   /// The login that published it (no foreign key: outlives a deleted login).
   publishedById            String?
+  /// Announced local confirmation deadline date (YYYY-MM-DD in the Service's stored time zone); null = none.
+  confirmationDeadlineDate String?
   deletedAt          DateTime?
   createdAt          DateTime       @default(now())
   updatedAt          DateTime       @updatedAt

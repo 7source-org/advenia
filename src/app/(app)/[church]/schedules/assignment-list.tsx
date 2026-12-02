@@ -36,6 +36,7 @@ export async function AssignmentList({
                             <div className="flex flex-wrap items-center gap-2">
                                 <p className="font-medium">{label}</p>
                                 {assignment.status === "pending" && <Badge variant="outline">{t("assignmentPending")}</Badge>}
+                                {assignment.overdue && <Badge variant="destructive">{t("assignmentOverdue")}</Badge>}
                                 {assignment.status === "confirmed" && <Badge variant="secondary">{t("assignmentConfirmed")}</Badge>}
                                 {assignment.status === "declined" && <Badge variant="destructive">{t("assignmentDeclined")}</Badge>}
                                 {assignment.person && assignment.awaitingConsent && (

@@ -1353,3 +1353,200 @@ describe("Responding to upcoming Assignments", () => {
         });
     });
 });
+
+describe("Confirmation deadlines", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("restricts the confirmation deadline setting to Church administrators and preserves existing announced deadlines on changes", async () => {
+        const { church, context, music, positionId } = await fixtures();
+        await updateChurch(context.actor, church.id, { requireConsent: false });
+
+        const leader = await regularLogin({ name: "Lia Leader" });
+        await linkLogin(leader.login, church);
+        await nameMinistryLeader(context, music.id, { personId: leader.login.personId });
+        const member = await regularLogin({ name: "Marta Member" });
+        await linkLogin(member.login, church);
+        const { actor: instanceActor } = await instanceAdministrator();
+        const { actor: strangerActor } = await regularLogin({ name: "Stranger" });
+
+        // Non-admins are refused; stranger gets 404.
+        await expect(updateChurch(leader.actor, church.id, { confirmationDeadlineDays: 2 })).rejects.toMatchObject({ status: 403 });
+        await expect(updateChurch(member.actor, church.id, { confirmationDeadlineDays: 2 })).rejects.toMatchObject({ status: 403 });
+        await expect(updateChurch(instanceActor, church.id, { confirmationDeadlineDays: 2 })).rejects.toMatchObject({ status: 403 });
+        await expect(updateChurch(strangerActor, church.id, { confirmationDeadlineDays: 2 })).rejects.toMatchObject({ status: 404 });
+
+        // Church administrator enables a 2-day deadline.
+        const enabled = await updateChurch(context.actor, church.id, { confirmationDeadlineDays: 2 });
+        expect(enabled.confirmationDeadlineDays).toBe(2);
+
+        const sabbath1 = await createService(context, {
+            name: "First Sabbath",
+            localDate: "2028-11-04",
+            startTime: "09:00",
+            endTime: "11:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: music.id, positions: [{ positionId }] }],
+        });
+        const sabbath2 = await createService(context, {
+            name: "Second Sabbath",
+            localDate: "2028-11-11",
+            startTime: "19:30",
+            endTime: "21:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: music.id, positions: [{ positionId }] }],
+        });
+        const sabbath3 = await createService(context, {
+            name: "Third Sabbath",
+            localDate: "2028-11-18",
+            startTime: "09:00",
+            endTime: "11:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: music.id, positions: [{ positionId }] }],
+        });
+
+        const key1 = { serviceId: sabbath1.id, ministryId: music.id };
+        const key2 = { serviceId: sabbath2.id, ministryId: music.id };
+        const key3 = { serviceId: sabbath3.id, ministryId: music.id };
+        await addAssignment(context, key1, { personId: member.login.personId, positionId });
+        await addAssignment(context, key2, { personId: member.login.personId, positionId });
+        await addAssignment(context, key3, { personId: member.login.personId, positionId });
+
+        // Publish first Sabbath individually with 2-day deadline -> announced Thursday 2028-11-02.
+        const pub1 = await publishSchedule(context, key1);
+        expect(pub1.confirmationDeadline).toBe("2028-11-02");
+
+        // Change Church setting to 4 days -> first Sabbath keeps 2028-11-02; monthly publication of second uses 4 days (2028-11-07).
+        await updateChurch(context.actor, church.id, { confirmationDeadlineDays: 4 });
+        const preview = await previewMonthlyPublication(context, { month: "2028-11", ministryId: music.id });
+        const ready2 = preview.ready.find(({ serviceId }) => serviceId === sabbath2.id)!;
+        expect(ready2.confirmationDeadline).toBe("2028-11-07");
+
+        const monthPub = await publishMonthSchedules(context, {
+            month: "2028-11",
+            ministryId: music.id,
+            selection: [{ scheduleId: ready2.scheduleId, fingerprint: ready2.fingerprint }],
+        });
+        expect(monthPub.published[0]!.confirmationDeadline).toBe("2028-11-07");
+        expect((await getSchedule(context, key1)).confirmationDeadline).toBe("2028-11-02");
+        expect((await getSchedule(context, key2)).confirmationDeadline).toBe("2028-11-07");
+
+        // Disable the setting -> previously announced deadlines stay intact; third Sabbath publishes with null deadline.
+        await updateChurch(context.actor, church.id, { confirmationDeadlineDays: null });
+        const pub3 = await publishSchedule(context, key3);
+        expect(pub3.confirmationDeadline).toBeNull();
+        expect((await getSchedule(context, key1)).confirmationDeadline).toBe("2028-11-02");
+        expect((await getSchedule(context, key2)).confirmationDeadline).toBe("2028-11-07");
+    });
+
+    it("marks Pending Assignments overdue at local midnight independent of start hour, handles DST and overnight Services, and accepts late responses", async () => {
+        const { church, context, music, positionId, service: overnightService, key: overnightKey } = await fixtures();
+        await updateChurch(context.actor, church.id, { requireConsent: false, confirmationDeadlineDays: 2 });
+
+        const member = await regularLogin({ name: "Late Responder" });
+        await linkLogin(member.login, church);
+        const peer = await regularLogin({ name: "General Viewer" });
+        await linkLogin(peer.login, church);
+
+        // Saturday 2028-11-04 evening service in America/Sao_Paulo (-03:00), 2-day deadline -> 2028-11-02 (Thu).
+        // Overdue boundary: midnight Thu->Fri in America/Sao_Paulo = 2028-11-03T03:00:00.000Z.
+        const saturdayEvening = await createService(context, {
+            name: "Saturday Vesper",
+            localDate: "2028-11-04",
+            startTime: "18:30",
+            endTime: "20:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: music.id, positions: [{ positionId }] }],
+        });
+        const satKey = { serviceId: saturdayEvening.id, ministryId: music.id };
+        const satDraft = await addAssignment(context, satKey, { personId: member.login.personId, positionId });
+        const satAssignmentId = satDraft.positions[0]!.assignments[0]!.id;
+        await publishSchedule(context, satKey);
+
+        // Overnight Watch night (2028-12-31 23:00 -> 2029-01-01 01:00 America/Sao_Paulo), 2-day deadline -> 2028-12-29.
+        await addAssignment(context, overnightKey, { personId: member.login.personId, positionId });
+        const overnightPub = await publishSchedule(context, overnightKey);
+        expect(overnightPub.confirmationDeadline).toBe("2028-12-29");
+        expect(overnightService.endsNextDay).toBe(true);
+
+        // DST transition in America/New_York: fall-back Sunday 2028-11-05 (25-hour day, ends in EST -05:00).
+        // Tuesday 2028-11-07 Service with 2-day deadline -> Sunday 2028-11-05.
+        // Overdue boundary: Monday 2028-11-06 00:00 EST = 2028-11-06T05:00:00.000Z.
+        const ny = await administeredChurch({ timeZone: "America/New_York" });
+        await updateChurch(ny.context.actor, ny.church.id, { requireConsent: false, confirmationDeadlineDays: 2 });
+        const nyMusic = await createMinistry(ny.context, { name: "Music", icon: "users", description: null });
+        const nyPos = implicitPositionId(nyMusic.id);
+        await linkLogin(member.login, ny.church);
+        const dstService = await createService(ny.context, {
+            name: "Midweek Prayer",
+            localDate: "2028-11-07",
+            startTime: "19:00",
+            endTime: "20:30",
+            endsNextDay: false,
+            ministries: [{ ministryId: nyMusic.id, positions: [{ positionId: nyPos }] }],
+        });
+        const dstKey = { serviceId: dstService.id, ministryId: nyMusic.id };
+        await addAssignment(ny.context, dstKey, { personId: member.login.personId, positionId: nyPos });
+        const dstPub = await publishSchedule(ny.context, dstKey);
+        expect(dstPub.confirmationDeadline).toBe("2028-11-05");
+
+        const memberContext = await resolveChurchContext(member.actor, { id: church.id });
+        const peerContext = await resolveChurchContext(peer.actor, { id: church.id });
+
+        vi.useFakeTimers({ toFake: ["Date"] });
+
+        // 1ms before local midnight (Thu 23:59:59.999 BRT): NOT overdue yet.
+        vi.setSystemTime(new Date("2028-11-03T02:59:59.999Z"));
+        expect((await getSchedule(context, satKey)).positions[0]!.assignments[0]).toMatchObject({
+            status: "pending",
+            overdue: false,
+        });
+
+        // At exact local midnight (Fri 00:00:00.000 BRT): overdue for manager, status preserved as pending, hidden from peer!
+        vi.setSystemTime(new Date("2028-11-03T03:00:00.000Z"));
+        expect((await getSchedule(context, satKey)).positions[0]!.assignments[0]).toMatchObject({
+            status: "pending",
+            overdue: true,
+        });
+        expect((await getSchedule(peerContext, satKey)).positions[0]!.assignments[0]).toMatchObject({
+            status: "pending",
+            overdue: false,
+        });
+        const home = await listMyAssignments(memberContext, myAssignmentsQuery.parse({}));
+        const satHome = home.data.find(({ id }) => id === satAssignmentId)!;
+        expect(satHome).toMatchObject({
+            confirmationDeadline: "2028-11-02",
+            status: "pending",
+            overdue: true,
+            canConfirm: true,
+            canDecline: true,
+        });
+
+        // Late confirmation is accepted after the deadline and clears overdue!
+        const confirmed = await respondToAssignment(memberContext, satKey, satAssignmentId, { response: "confirm" });
+        expect(confirmed.positions[0]!.assignments[0]).toMatchObject({ status: "confirmed", overdue: false });
+
+        // DST fall-back boundary check in America/New_York: 1ms before Mon 00:00 EST vs exact Mon 00:00 EST.
+        vi.setSystemTime(new Date("2028-11-06T04:59:59.999Z"));
+        expect((await getSchedule(ny.context, dstKey)).positions[0]!.assignments[0]).toMatchObject({
+            status: "pending",
+            overdue: false,
+        });
+        vi.setSystemTime(new Date("2028-11-06T05:00:00.000Z"));
+        expect((await getSchedule(ny.context, dstKey)).positions[0]!.assignments[0]).toMatchObject({
+            status: "pending",
+            overdue: true,
+        });
+
+        // Overnight Service deadline boundary: Dec 29 23:59:59.999 BRT vs Dec 30 00:00:00.000 BRT.
+        vi.setSystemTime(new Date("2028-12-30T02:59:59.999Z"));
+        expect((await getSchedule(context, overnightKey)).positions[0]!.assignments[0]).toMatchObject({
+            status: "pending",
+            overdue: false,
+        });
+        vi.setSystemTime(new Date("2028-12-30T03:00:00.000Z"));
+        expect((await getSchedule(context, overnightKey)).positions[0]!.assignments[0]).toMatchObject({
+            status: "pending",
+            overdue: true,
+        });
+    });
+});

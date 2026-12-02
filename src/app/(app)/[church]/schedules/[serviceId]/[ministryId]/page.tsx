@@ -72,6 +72,16 @@ export default async function SchedulePage({ params, searchParams }: Props) {
                 {" · "}
                 {formatServiceHours(format, services, service)}
             </p>
+            {schedule.confirmationDeadline && (
+                <p className="text-sm text-muted-foreground">
+                    {t("confirmBy", {
+                        date: format.dateTime(new Date(`${schedule.confirmationDeadline}T00:00:00Z`), {
+                            dateStyle: "long",
+                            timeZone: "UTC",
+                        }),
+                    })}
+                </p>
+            )}
             {schedule.planNeedsReview && (
                 <p role="alert" className="rounded-lg bg-secondary p-3 text-secondary-foreground">
                     {t("planNeedsReview")}

@@ -11,6 +11,7 @@ import { RetentionMismatch } from "../retention-mismatch";
 import { currentChurch } from "../current-church";
 import { ChurchSettingsForm } from "./church-settings-form";
 import { ChurchSlugForm } from "./church-slug-form";
+import { ChurchConfirmationDeadlineSettings } from "./church-confirmation-deadline-settings";
 import { ChurchPrivacySettings } from "./church-privacy-settings";
 
 type ChurchSettingsPageProps = { params: Promise<{ church: string }> };
@@ -52,6 +53,13 @@ export default async function ChurchSettingsPage({ params }: ChurchSettingsPageP
                 church={settings}
                 countries={countryOptions(await getLocale())}
                 detectedTimeZone={isTimeZone(detected) ? detected : null}
+                canEdit={canEdit}
+            />
+            <ChurchConfirmationDeadlineSettings
+                key={`${settings.version}:${church.confirmationDeadlineDays ?? "off"}`}
+                churchId={church.id}
+                version={settings.version}
+                initial={church.confirmationDeadlineDays}
                 canEdit={canEdit}
             />
             {draft && <RetentionMismatch mismatch={draft.retentionMismatch} slug={church.slug} />}

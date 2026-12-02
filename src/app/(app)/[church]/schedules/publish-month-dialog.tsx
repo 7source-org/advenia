@@ -130,30 +130,42 @@ export function PublishMonthDialog({
                                 </h3>
                                 {preview.ready.length > 0 ? (
                                     <ul className="divide-y rounded-md border">
-                                        {preview.ready.map(({ scheduleId, service, assignmentCount, vacancies, excess }) => (
-                                            <li key={scheduleId} className="space-y-0.5 p-3 text-sm">
-                                                <p className="font-medium">{service.name}</p>
-                                                <p className="text-muted-foreground">
-                                                    {format.dateTime(localDateOf(service.localDate), {
-                                                        dateStyle: "medium",
-                                                        timeZone: "UTC",
-                                                    })}
-                                                    {" · "}
-                                                    {formatServiceHours(format, services, service)}
-                                                </p>
-                                                <p className="text-muted-foreground">
-                                                    {t("assignedCount", { count: assignmentCount })}
-                                                    {" · "}
-                                                    {t("vacancies", { count: vacancies })}
-                                                    {excess > 0 && (
-                                                        <>
-                                                            {" · "}
-                                                            {t("excess", { count: excess })}
-                                                        </>
+                                        {preview.ready.map(
+                                            ({ scheduleId, service, assignmentCount, vacancies, excess, confirmationDeadline }) => (
+                                                <li key={scheduleId} className="space-y-0.5 p-3 text-sm">
+                                                    <p className="font-medium">{service.name}</p>
+                                                    <p className="text-muted-foreground">
+                                                        {format.dateTime(localDateOf(service.localDate), {
+                                                            dateStyle: "medium",
+                                                            timeZone: "UTC",
+                                                        })}
+                                                        {" · "}
+                                                        {formatServiceHours(format, services, service)}
+                                                    </p>
+                                                    <p className="text-muted-foreground">
+                                                        {t("assignedCount", { count: assignmentCount })}
+                                                        {" · "}
+                                                        {t("vacancies", { count: vacancies })}
+                                                        {excess > 0 && (
+                                                            <>
+                                                                {" · "}
+                                                                {t("excess", { count: excess })}
+                                                            </>
+                                                        )}
+                                                    </p>
+                                                    {confirmationDeadline && (
+                                                        <p className="text-muted-foreground">
+                                                            {t("confirmBy", {
+                                                                date: format.dateTime(localDateOf(confirmationDeadline), {
+                                                                    dateStyle: "medium",
+                                                                    timeZone: "UTC",
+                                                                }),
+                                                            })}
+                                                        </p>
                                                     )}
-                                                </p>
-                                            </li>
-                                        ))}
+                                                </li>
+                                            ),
+                                        )}
                                     </ul>
                                 ) : (
                                     <p className="text-sm text-muted-foreground">{t("noReadyDrafts")}</p>

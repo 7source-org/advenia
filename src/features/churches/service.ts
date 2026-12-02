@@ -43,6 +43,7 @@ const churchSelect = {
     active: true,
     requireConsent: true,
     retentionMonths: true,
+    confirmationDeadlineDays: true,
     dataProtectionContactName: true,
     dataProtectionContactEmail: true,
     dataProtectionContactPhone: true,

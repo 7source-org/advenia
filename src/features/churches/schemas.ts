@@ -12,6 +12,9 @@ import { SLUG_MAX_LENGTH, isReservedSlug, isValidSlug } from "./slug";
 
 type ValidationT = ReturnType<typeof useTranslations<"Validation">>;
 
+export const CONFIRMATION_DEADLINE_MAX_DAYS = 365;
+export const confirmationDeadlineDaysSchema = z.number().int().min(1).max(CONFIRMATION_DEADLINE_MAX_DAYS).nullable();
+
 export const churchSchema = z.object({
     id: z.string(),
     name: z.string(),
@@ -27,6 +30,8 @@ export const churchSchema = z.object({
     active: z.boolean(),
     requireConsent: z.boolean(),
     retentionMonths: retentionMonthsSchema,
+    /** Optional confirmation deadline in calendar days before a Service's local start date (null: disabled) */
+    confirmationDeadlineDays: confirmationDeadlineDaysSchema,
     /** Who answers its people about their data (null: not set yet; required to publish the Privacy notice) */
     dataProtectionContact: dataProtectionContactSchema.nullable(),
     createdAt: z.date(),
@@ -119,6 +124,14 @@ export const churchSlugSchema = (t: ValidationT) => z.object({ slug: slugSchema(
 
 export type ChurchSlugInput = z.infer<ReturnType<typeof churchSlugSchema>>;
 
+export const confirmationDeadlineInputSchema = (t: ValidationT) =>
+    z
+        .number({ error: t("confirmationDeadlineDaysInvalid") })
+        .int(t("confirmationDeadlineDaysInvalid"))
+        .min(1, t("confirmationDeadlineDaysInvalid"))
+        .max(CONFIRMATION_DEADLINE_MAX_DAYS, t("confirmationDeadlineDaysInvalid"))
+        .nullable();
+
 /**
  * PATCH: only the fields sent change. The settings are the Church administrators'; the slug and `active` are the
  * Instance administrator's.
@@ -132,6 +145,7 @@ export const updateChurchSchema = (t: ValidationT) =>
             active: z.boolean(),
             requireConsent: z.boolean(),
             retentionMonths: retentionMonthsSchema,
+            confirmationDeadlineDays: confirmationDeadlineInputSchema(t),
             /** The Data protection contact, replaced whole (Church administrators); it can be changed, never cleared */
             dataProtectionContact: dataProtectionContactInputSchema(t),
         })
