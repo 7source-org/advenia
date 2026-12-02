@@ -30,6 +30,17 @@ export function localHour(date: Temporal.PlainDate, time: string, zone: string):
     };
 }
 
+export type ServiceInstants = {
+    startsAt: Date | null;
+    endsAt: Date | null;
+    startOffsets: string[];
+    endOffsets: string[];
+};
+
+export function serviceInstants(start: LocalHour, end: LocalHour): ServiceInstants {
+    return { startsAt: start.instant, endsAt: end.instant, startOffsets: start.offsets, endOffsets: end.offsets };
+}
+
 function instantAtOffset({ date, time }: LocalHour, offset: string): Date {
     return new Date(Temporal.Instant.from(`${date}T${time}${offset}`).epochMilliseconds);
 }

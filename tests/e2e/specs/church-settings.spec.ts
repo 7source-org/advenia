@@ -51,6 +51,84 @@ test.describe("Church settings (UI)", () => {
         await context.close();
     });
 
+    test("a new Church time zone changes inherited Services and preserves individually arranged hours", async ({
+        request,
+        browser,
+        baseURL,
+    }) => {
+        const administrator = await newUserContext(browser, baseURL!);
+        const church = await createChurchRunBy(request, administrator);
+        const api = administrator.context.request;
+        const base = `/api/v1/churches/${church.id}`;
+        const page = await administrator.context.newPage();
+        try {
+            const series = await api.post(`${base}/service-series`, {
+                data: {
+                    name: "Sunday worship",
+                    weekday: 7,
+                    effectiveStartDate: "2027-03-07",
+                    startTime: "02:15",
+                    endTime: "04:00",
+                    endsNextDay: false,
+                },
+            });
+            expect(series.status()).toBe(201);
+            const oneOff = await api.post(`${base}/services`, {
+                data: { name: "Vigil", localDate: "2027-03-20", startTime: "23:00", endTime: "01:00", endsNextDay: true },
+            });
+            expect(oneOff.status()).toBe(201);
+            await page.goto(`/${church.slug}/services?month=2027-03`);
+            const affected = page
+                .getByRole("listitem")
+                .filter({ has: page.getByRole("heading", { name: "Sunday worship", exact: true }) })
+                .filter({ hasText: "March 14, 2027" });
+            await expect(affected).toContainText("Africa/Nairobi");
+
+            await page.goto(`/${church.slug}/settings`);
+            await page.getByRole("combobox", { name: "Country" }).fill("United States");
+            await page.getByRole("option", { name: "United States", exact: true }).click();
+            await page.getByRole("combobox", { name: "Time zone" }).fill("New York");
+            await page.getByRole("option", { name: "America/New York" }).click();
+            await page.getByRole("button", { name: "Save settings" }).click();
+            await expect(page.getByText("Settings saved")).toBeVisible({ timeout: 45_000 });
+
+            await page.goto(`/${church.slug}/services?month=2027-03`);
+            await expect(affected).toContainText("America/New_York");
+            await expect(affected.getByText("Time pending", { exact: true })).toBeVisible();
+            const vigil = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Vigil", exact: true }) });
+            await expect(vigil).toContainText("Africa/Nairobi");
+
+            const read = await api.get(base);
+            expect((await read.json()).timeZone).toBe("America/New_York");
+            const updated = await api.patch(base, {
+                headers: { "If-Match": read.headers().etag },
+                data: { timeZone: "America/Phoenix" },
+            });
+            expect(updated.status()).toBe(200);
+
+            const march = await (await api.get(`${base}/services?month=2027-03`)).json();
+            expect(march.data).toEqual(
+                expect.arrayContaining([
+                    expect.objectContaining({
+                        name: "Sunday worship",
+                        localDate: "2027-03-14",
+                        timeZone: "America/Phoenix",
+                        timeStatus: "resolved",
+                        startsAt: "2027-03-14T09:15:00.000Z",
+                        endsAt: "2027-03-14T11:00:00.000Z",
+                    }),
+                    expect.objectContaining({ name: "Vigil", timeZone: "Africa/Nairobi" }),
+                ]),
+            );
+            await page.reload();
+            await expect(affected).toContainText("America/Phoenix");
+            await expect(affected.getByText("Time pending", { exact: true })).toHaveCount(0);
+        } finally {
+            await request.delete(base, { data: { name: church.name } });
+            await administrator.context.close();
+        }
+    });
+
     test("an Instance administrator changes the address, warned that old links stop working", async ({ page, request }) => {
         const id = unique();
         const church = await (await request.post("/api/v1/churches", { data: kenyaChurch(id) })).json();

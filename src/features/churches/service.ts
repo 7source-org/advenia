@@ -9,11 +9,14 @@ import { type FirstAdministrator, emailOf, phoneOf, queueInvitationEmail, regist
 import type { DataProtectionContact, DataProtectionContactInput } from "@/features/privacy/schemas";
 import { contactColumns, contactFromColumns } from "@/features/privacy/contact";
 import { applyRetentionPeriod, afterRemoval, removeChurchLinks } from "@/features/privacy/service";
+import { lockServicePlanning } from "@/features/services/plan";
+import type { Service } from "@/features/services/schemas";
+import { updateInheritedServiceTimeZones } from "@/features/services/service";
 import type { Actor } from "@/lib/auth";
 import { authorize } from "@/lib/auth/authorize";
 import { type ChurchRole, can, churchRolesOf } from "@/lib/auth/permissions";
 import { db, notDeleted } from "@/lib/db";
-import { emitEvent } from "@/lib/webhooks";
+import { emitEvent, emitEvents } from "@/lib/webhooks";
 import {
     type Church,
     type ChurchListItem,
@@ -315,10 +318,15 @@ export async function updateChurch(actor: Actor, id: string, input: UpdateChurch
     const settingsChange = Object.keys(settings).length > 0 || contactFields.length > 0;
     if (!settingsChange && !slugChanges && !activeChanges) return context.church;
 
+    let services: Service[];
     try {
-        await db.$transaction(async (tx) => {
+        services = await db.$transaction(async (tx) => {
+            if (settings.timeZone !== undefined) await lockServicePlanning(tx, id);
             await tx.$queryRaw`SELECT "id" FROM "church" WHERE "id" = ${id} FOR UPDATE`;
-            const previous = await tx.church.findFirstOrThrow({ where: { id, ...notDeleted }, select: { retentionMonths: true } });
+            const previous = await tx.church.findFirstOrThrow({
+                where: { id, ...notDeleted },
+                select: { retentionMonths: true, timeZone: true },
+            });
             const { count } = await tx.church.updateMany({
                 where: { id, ...notDeleted, ...(expectedUpdatedAt && { updatedAt: expectedUpdatedAt }) },
                 data: {
@@ -367,6 +375,9 @@ export async function updateChurch(actor: Actor, id: string, input: UpdateChurch
             }
             // Like its creation, a Church's being in service is the Instance's business (its people can't see it then)
             if (activeChanges) await audit({ ...entry, action: active ? "church.reactivate" : "church.deactivate" }, tx);
+            return settings.timeZone !== undefined && settings.timeZone !== previous.timeZone
+                ? updateInheritedServiceTimeZones(tx, id, settings.timeZone, actor.userId)
+                : [];
         });
     } catch (error) {
         throw isSlugTaken(error) ? slugTaken() : error;
@@ -377,6 +388,7 @@ export async function updateChurch(actor: Actor, id: string, input: UpdateChurch
     // inactive, so church.updated is dropped (no one can change settings while reactivating: its Links are hidden then)
     if (settingsChange || slugChanges) await emitEvent({ churchId: id, type: "church.updated", data: church });
     if (activeChanges) await emitEvent({ churchId: id, type: active ? "church.reactivated" : "church.deactivated", data: church });
+    await emitEvents(services.map((data) => ({ churchId: id, type: "service.updated", data })));
     return church;
 }
 

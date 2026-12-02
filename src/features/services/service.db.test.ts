@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { listAuditLogsQuery } from "@/features/audit/schemas";
 import { listChurchAuditLogs } from "@/features/audit/service";
-import { resolveChurchContext } from "@/features/churches/service";
+import { resolveChurchContext, updateChurch } from "@/features/churches/service";
 import { createMinistry, deleteMinistry, nameMinistryLeader } from "@/features/ministries/service";
 import { archivePosition, createPosition, updatePosition } from "@/features/positions/service";
 import { apiKeyActorFor, administeredChurch, instanceAdministrator, linkLogin, regularLogin } from "@/test/db/factories";
@@ -1625,6 +1625,65 @@ describe("Protecting Ministry deletion when Services still need it", () => {
         expect(rejected).toHaveLength(1);
         expect(rejected[0].reason).toMatchObject({
             code: delResult.status === "fulfilled" ? "SERVICE_PLAN_MINISTRY_INVALID" : "MINISTRY_IN_USE",
+        });
+    });
+});
+
+describe("Changing the Church time zone", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("moves only future inherited hours to the new zone and flags endpoints that need review", async () => {
+        vi.setSystemTime(new Date("2027-03-01T12:00Z"));
+        const { church, context } = await administeredChurch({ timeZone: "UTC" });
+        const series = await createServiceSeries(context, {
+            name: "Sunday worship",
+            weekday: 7,
+            effectiveStartDate: "2027-03-01",
+            startTime: "02:15",
+            endTime: "04:00",
+            endsNextDay: false,
+        });
+        const {
+            data: [past, pending, moved, renamed],
+        } = await listServices(context, month("2027-03"));
+        const exception = await updateService(context, moved.id, { startTime: "03:30" });
+        await updateService(context, renamed.id, { name: "Special Sunday worship" });
+        const oneOff = await createService(context, {
+            name: "Vigil",
+            localDate: "2027-03-20",
+            startTime: "23:00",
+            endTime: "01:00",
+            endsNextDay: true,
+        });
+
+        vi.setSystemTime(new Date("2027-03-08T12:00Z"));
+        const savedChurch = await updateChurch(context.actor, church.id, { timeZone: "America/New_York" }, church.updatedAt);
+        expect(savedChurch.timeZone).toBe("America/New_York");
+
+        // An already-resolved context may still carry the previous setting.
+        const flagged = await getService(context, pending.id);
+        expect(flagged).toMatchObject({
+            timeZone: "America/New_York",
+            localDate: "2027-03-14",
+            startTime: "02:15",
+            endTime: "04:00",
+            startsAt: null,
+            endsAt: new Date("2027-03-14T08:00Z"),
+            pendingTimes: { start: { reason: "skipped", offsets: [] }, end: null },
+        });
+        expect(flagged.updatedAt).not.toEqual(pending.updatedAt);
+        await expect(getService(context, past.id)).resolves.toMatchObject({ timeZone: "UTC", startsAt: past.startsAt });
+        await expect(getService(context, moved.id)).resolves.toEqual(exception);
+        await expect(getService(context, oneOff.id)).resolves.toEqual(oneOff);
+        await expect(getService(context, renamed.id)).resolves.toMatchObject({
+            name: "Special Sunday worship",
+            timeZone: "America/New_York",
+            startsAt: new Date("2027-03-28T06:15Z"),
+        });
+        expect((await listServices(context, month("2027-04"))).data[0]).toMatchObject({
+            seriesId: series.id,
+            timeZone: "America/New_York",
+            startsAt: new Date("2027-04-04T06:15Z"),
         });
     });
 });

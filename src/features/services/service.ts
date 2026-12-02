@@ -8,7 +8,7 @@ import { audit, auditMany } from "@/lib/audit";
 import { authorize } from "@/lib/auth/authorize";
 import { db, notDeleted } from "@/lib/db";
 import { emitEvent, emitEvents } from "@/lib/webhooks";
-import { chosenLocalHour, localHour, requireServiceInterval, serviceDates, serviceStart } from "./local-time";
+import { chosenLocalHour, localHour, requireServiceInterval, serviceDates, serviceInstants, serviceStart } from "./local-time";
 import {
     BASE_REVISION_KEY,
     type ResolvedSeriesPosition,
@@ -49,6 +49,8 @@ import {
     type ServiceExceptionField,
     serviceExceptionFields,
 } from "./schemas";
+
+import { futureServiceHours, hasFutureServiceStart, serviceHoursSelect, updateServiceInstants } from "./time-updates";
 
 const scalarServiceExceptionFields = ["name", "localDate", "startTime", "endTime", "endsNextDay"] as const;
 type ScalarServiceExceptionField = (typeof scalarServiceExceptionFields)[number];
@@ -118,24 +120,87 @@ export async function getService(context: ChurchContext, id: string): Promise<Se
     return toService(await findService(context, id));
 }
 
+async function planningTimeZone(tx: Prisma.TransactionClient, churchId: string) {
+    const church = await tx.church.findFirst({ where: { id: churchId, ...notDeleted }, select: { timeZone: true } });
+    if (!church) throw ApiError.notFound("Church not found", "CHURCH_NOT_FOUND");
+    return church.timeZone;
+}
+
+/** Called as part of changing Church Settings, with the Church's planning lock already held. */
+export async function updateInheritedServiceTimeZones(
+    tx: Prisma.TransactionClient,
+    churchId: string,
+    timeZone: string,
+    userId: string,
+): Promise<Service[]> {
+    const now = new Date();
+    const changed: Service[] = [];
+    let afterId = "";
+    while (true) {
+        const rows = await tx.service.findMany({
+            where: {
+                ...futureServiceHours(now),
+                id: { gt: afterId },
+                churchId,
+                timeZone: { not: timeZone },
+                seriesId: { not: null },
+                // When Schedules exist, also exclude Services with a published Schedule.
+                NOT: { exceptionFields: { hasSome: ["localDate", "startTime", "endTime", "endsNextDay"] } },
+            },
+            select: serviceHoursSelect,
+            orderBy: { id: "asc" },
+            take: MAX_PAGE_SIZE,
+        });
+        const updates = rows
+            .filter((row) => hasFutureServiceStart(row, now))
+            .map((row) => {
+                const dates = serviceDates(row);
+                const start = localHour(dates.start, row.startTime, timeZone);
+                const end = localHour(dates.end, row.endTime, timeZone);
+                return { id: row.id, updatedAt: row.updatedAt, timeZone, ...serviceInstants(start, end) };
+            });
+        await updateServiceInstants(tx, churchId, updates);
+        if (updates.length) {
+            await auditMany(
+                updates.map(({ id }) => ({
+                    action: "service.update",
+                    entity: "service",
+                    entityId: id,
+                    churchId,
+                    userId,
+                    metadata: { fields: ["timeZone"], timeZone },
+                })),
+                tx,
+            );
+            const affected = await tx.service.findMany({
+                where: { id: { in: updates.map(({ id }) => id) }, churchId, ...notDeleted },
+                select: serviceSelect,
+            });
+            changed.push(...affected.map(toService));
+        }
+        if (rows.length < MAX_PAGE_SIZE) return changed;
+        afterId = rows.at(-1)!.id;
+    }
+}
+
 export async function createService(context: ChurchContext, input: CreateServiceInput): Promise<Service> {
     authorize(context, "church:manage-services");
     const { church, actor } = context;
     const { ministries, ...serviceInput } = input;
     const dates = serviceDates(serviceInput);
-    const start = localHour(dates.start, serviceInput.startTime, church.timeZone);
-    const end = localHour(dates.end, serviceInput.endTime, church.timeZone);
-    requireServiceInterval(start, end, church.timeZone);
-
     const created = await db.$transaction(async (tx) => {
         await lockServicePlanning(tx, church.id);
+        const timeZone = await planningTimeZone(tx, church.id);
+        const start = localHour(dates.start, serviceInput.startTime, timeZone);
+        const end = localHour(dates.end, serviceInput.endTime, timeZone);
+        requireServiceInterval(start, end, timeZone);
         const validated = ministries?.length ? await validatePlanInput(tx, church.id, ministries) : [];
         const positions = resolvedSeriesToServicePositions(validated);
         const row = await tx.service.create({
             data: {
                 ...serviceInput,
                 churchId: church.id,
-                timeZone: church.timeZone,
+                timeZone,
                 ...serviceTimes(start, end),
                 ...(positions.length ? { positions: { create: positions } } : {}),
             },
@@ -218,14 +283,7 @@ async function editableService(context: ChurchContext, id: string, expectedUpdat
 }
 
 function serviceTimes(start: ReturnType<typeof localHour>, end: ReturnType<typeof localHour>) {
-    return {
-        startTime: start.time,
-        endTime: end.time,
-        startsAt: start.instant,
-        endsAt: end.instant,
-        startOffsets: start.offsets,
-        endOffsets: end.offsets,
-    };
+    return { startTime: start.time, endTime: end.time, ...serviceInstants(start, end) };
 }
 
 const serviceChangeEvents = {
@@ -386,7 +444,7 @@ export async function listServices(context: ChurchContext, query: ListServicesQu
     authorize(context, "church:services");
     const today = churchToday(context);
     const month = query.month ?? today.toPlainYearMonth().toString();
-    await materializeServiceMonth(context, Temporal.PlainYearMonth.from(month), today);
+    await materializeServiceMonth(context, Temporal.PlainYearMonth.from(month));
     const where = { churchId: context.church.id, ...notDeleted, pausedAt: null, localDate: { gte: `${month}-01`, lte: `${month}-31` } };
     const [data, grouped] = await db.$transaction(
         [
@@ -1105,7 +1163,7 @@ type GeneratedOccurrence = {
 function occurrencesForSeries(
     series: SeriesRow,
     { from, through }: { from: Temporal.PlainDate; through: Temporal.PlainDate },
-    { id: churchId, timeZone }: ChurchContext["church"],
+    { id: churchId, timeZone }: Pick<ChurchContext["church"], "id" | "timeZone">,
     now: number,
 ): GeneratedOccurrence[] {
     const fromDate = from.toString();
@@ -1133,18 +1191,19 @@ function occurrencesForSeries(
     return occurrences;
 }
 
-async function materializeServiceMonth(context: ChurchContext, month: Temporal.PlainYearMonth, today: Temporal.PlainDate) {
+async function materializeServiceMonth(context: ChurchContext, month: Temporal.PlainYearMonth) {
     const { church, actor } = context;
     const monthStart = month.toPlainDate({ day: 1 });
     const through = month.toPlainDate({ day: month.daysInMonth });
-    if (Temporal.PlainDate.compare(through, today) < 0) return;
-
-    const from = Temporal.PlainDate.compare(monthStart, today) < 0 ? today : monthStart;
     const throughDate = through.toString();
     let afterId = "";
     while (true) {
         const { ids, created } = await db.$transaction(async (tx) => {
             await lockServicePlanning(tx, church.id);
+            const timeZone = await planningTimeZone(tx, church.id);
+            const today = Temporal.Now.plainDateISO(timeZone);
+            if (Temporal.PlainDate.compare(through, today) < 0) return { ids: [], created: [] };
+            const from = Temporal.PlainDate.compare(monthStart, today) < 0 ? today : monthStart;
             // Lock the same series rows as edits so a calendar read cannot materialise an obsolete pattern.
             const ids = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "serviceSeries"
                 WHERE "churchId" = ${church.id} AND "deletedAt" IS NULL AND "effectiveStartDate" <= ${throughDate}
@@ -1156,7 +1215,9 @@ async function materializeServiceMonth(context: ChurchContext, month: Temporal.P
                 select: seriesSelect,
             });
             const now = Date.now();
-            const generated = patterns.flatMap((pattern) => occurrencesForSeries(pattern, { from, through }, church, now));
+            const generated = patterns.flatMap((pattern) =>
+                occurrencesForSeries(pattern, { from, through }, { id: church.id, timeZone }, now),
+            );
             if (!generated.length) return { ids, created: [] };
             const positionsByWeek = new Map(
                 generated.map(({ occurrence, positions }) => [`${occurrence.seriesId}:${occurrence.originalWeek}`, positions]),
