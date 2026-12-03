@@ -7,6 +7,23 @@ set -euo pipefail
 
 PORT=3000
 BASE_URL="http://localhost:${PORT}"
+PID_FILE=".next/e2e-server.pid"
+
+# Reclaim an orphaned server from an earlier interrupted run of this script, never a foreign server.
+if [[ -f "${PID_FILE}" ]]; then
+    OLD_PID="$(cat "${PID_FILE}" 2>/dev/null || true)"
+    if [[ -n "${OLD_PID}" ]] && kill -0 "${OLD_PID}" 2>/dev/null; then
+        OLD_CMD="$(ps -o args= -p "${OLD_PID}" 2>/dev/null || true)"
+        if [[ "${OLD_CMD}" == *"next"* ]]; then
+            kill -TERM -- "-${OLD_PID}" 2>/dev/null || kill -TERM "${OLD_PID}" 2>/dev/null || true
+            for _ in $(seq 1 10); do
+                kill -0 "${OLD_PID}" 2>/dev/null || break
+                sleep 0.5
+            done
+        fi
+    fi
+    rm -f "${PID_FILE}"
+fi
 
 # Never take over a server someone else started (another project, or your own `npm run dev`)
 if (echo > "/dev/tcp/127.0.0.1/${PORT}") 2>/dev/null; then
@@ -20,13 +37,17 @@ set -a
 source tests/e2e/server.env
 set +a
 
+# Match CI: apply any committed migrations to the app database before starting the production server.
+npx prisma migrate deploy
+
 npm run build
 
 # Its own process group (setsid): `next start` forks `next-server`, and the whole group is stopped together
 setsid npx next start --port "${PORT}" > .next/e2e-server.log 2>&1 &
 SERVER_PID=$!
+echo "${SERVER_PID}" > "${PID_FILE}"
 # Stopped however the run ends (success, failure, Ctrl+C)
-trap 'kill -TERM -- "-${SERVER_PID}" 2>/dev/null || true; wait "${SERVER_PID}" 2>/dev/null || true' EXIT
+trap 'kill -TERM -- "-${SERVER_PID}" 2>/dev/null || true; wait "${SERVER_PID}" 2>/dev/null || true; rm -f "${PID_FILE}"' EXIT
 
 for _ in $(seq 1 60); do
     curl -fs "${BASE_URL}/api/health" > /dev/null && break

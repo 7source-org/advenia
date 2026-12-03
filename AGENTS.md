@@ -81,48 +81,13 @@ tests/e2e/                  Playwright specs and setup
 
 ## Workflow
 
-Spec-driven, with every skill of [mattpocock/skills](https://github.com/mattpocock/skills) installed unchanged in
-`.agents/skills/` by `npx skills` (read there by Codex and other agents, linked into `.claude/skills/` for Claude Code;
-see `.agents/skills/README.md`). The skills stay byte-identical to upstream: this repo's adaptations are the rules
-below, which take precedence over a skill's own steps.
+Upstream skills in `.agents/skills/` stay byte-identical; this repo's adaptations live in
+[`docs/agents/workflow.md`](docs/agents/workflow.md) and take precedence.
 
-- Plan: `/grill-with-docs` → `/to-spec` → `/to-tickets` in one context window; `/wayfinder` when the effort is too big
-  for one session. Build: `/implement` a **batch** of tickets per fresh session (one ticket, or a few that fit one
-  context window together: usually 2–3 consecutive ones of the same spec). After a session that went wrong: `/retro`.
-- When writing tickets, turn relevant boundary cases into concrete acceptance examples. For business rules,
-  use those examples in the ticket's first service tests against Postgres. Include transitions, concurrent
-  changes and writes by an older version when the ticket affects them.
-- Commit each completed planning deliverable. At the end of a planning stage or a completed or interrupted batch,
-  record the checkpoint in the [local tracker](docs/agents/issue-tracker.md#session-checkpoints).
-- **Batching saves waiting, never quality.** Every ticket in a batch gets exactly what it would get alone: TDD, its
-  service and e2e tests, its criteria met in full, its own commit, every review finding about it fixed. Only the slow
-  whole-suite runs are shared. When the context is getting tight or a ticket grows beyond its estimate, end the batch
-  there and leave the rest for a fresh session rather than cut a corner.
-- `/implement`, in this repo:
-    - note the batch's starting commit (`git rev-parse HEAD`): it is the review's fixed point;
-    - per ticket, in dependency order:
-        - build each layer as `.claude/rules/` says, copying the `users` feature (the reference implementation);
-        - the TDD seam for business rules is the feature's service (`npm run test:db`); end-to-end tests (UI and API)
-          come once the behaviour works, never first;
-        - before its commit: `npm run check`, the service test files it touched, and the e2e specs it touched or
-          could affect (`npx playwright test <specs>`), all green;
-        - commit it on its own (one ticket per commit);
-    - at the end of the batch, start `/code-review` alongside the full service and e2e suites on the same committed
-      batch tip. Give reviewers the starting commit as the base, the batch tip as the end, and every batch ticket
-      as the spec. Keep the code under test at that tip while the suites run. Commit the review fixes and rerun the
-      affected checks before closing the tickets;
-    - close each ticket as `docs/agents/issue-tracker.md` says: tick the criteria met, `Status: done`, a comment naming
-      the commits.
-- `/code-review`, in this repo: the Standards sources always include `CODING_STANDARDS.md`, `AGENTS.md`, `GLOSSARY.md`,
-  `docs/adr/` and every file in `.claude/rules/`; each sub-agent brief ends with "Perform this review directly: do not
-  invoke code-review or spawn additional agents" (guards against the sub-agent recursion bug, upstream issues #530 and
-  #573).
-- Before finishing a task that changed files: `npm run check`; when services changed, also `npm run test:db`; for features, also
-  `npm run test:e2e` (or `npm run test:e2e:prod`, the same suite against a production build: faster, and what the CI
-  runs). The reviewer checks [`CODING_STANDARDS.md`](CODING_STANDARDS.md).
-  GitHub Actions (`.github/workflows/ci.yml`) runs the same gates on every PR — keep them runnable in a clean clone.
-- Formatting is automatic on pre-commit (and after each edit in Claude Code). LF + 4 spaces (2 in YAML and
-  `*.prisma`).
+- When planning (`/grill-with-docs`, `/to-spec`, `/to-tickets`, `/wayfinder`), running `/implement` on a batch, running
+  `/code-review`, or recording a session checkpoint, read [`docs/agents/workflow.md`](docs/agents/workflow.md) first.
+- Before finishing any change, run the verification gates in [`.claude/rules/testing.md`](.claude/rules/testing.md)
+  (matched by `.github/workflows/ci.yml`); the reviewer checks [`CODING_STANDARDS.md`](CODING_STANDARDS.md).
 
 ## Agent skills
 

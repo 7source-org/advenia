@@ -24,7 +24,9 @@ paths:
   model has a nullable `deletedAt`, deleting sets it, and **every read filters `deletedAt: null`** (lists, lookups by
   id, relations used as filters, jobs). A deleted row answers "not found" to everyone, the Instance administrator
   included; there is no restore.
-- Spread `notDeleted` (`@/lib/db`) into those `where`s, writes included.
+- Spread `notDeleted` (`@/lib/db`) into those `where`s, writes included. SQL trigger and helper functions in
+  `prisma/migrations/` must also filter `"deletedAt" IS NULL` on every soft-deletable table (enforced by
+  `src/test/architecture.test.ts`; annotate intentional exceptions with `-- adr-0004: allow-deleted`).
 - Uniqueness holds only among rows not deleted: a partial unique index declared in the schema with
   `@@unique([...], where: raw(...))` (preview feature `partialIndexes`). Look such rows up with `findFirst` +
   `notDeleted`, not `findUnique`.
@@ -51,5 +53,7 @@ serving: every migration must work with both versions (expand → migrate → co
   and drop together); it says so, and the migration still keeps development databases working.
 - Backfills: plain SQL in the migration when simple and fast; otherwise an idempotent script in `prisma/`, run once.
 - Large tables: `CREATE INDEX CONCURRENTLY` in a separate migration (no transaction).
+- Triggers and cross-feature hooks must guard every incompatible lifecycle state of their target (`deletedAt`,
+  `cancelledAt`, pending review) and carry service tests for those negative transitions.
 - Update the seed (`prisma/seed.ts`) when the change needs it, and check `npm run db:reset` still works from scratch.
 - A change that touches the API contract follows the no-breaking-changes rule in `api-first.md`.

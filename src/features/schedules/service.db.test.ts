@@ -134,7 +134,7 @@ describe("Scheduling a Service", () => {
     });
 });
 
-async function rosterFixtures() {
+async function scheduleFixtures() {
     const setup = await fixtures();
     const { context, key, music, service } = setup;
     const keyboard = await createPosition(context, music.id, { name: "Keyboard", defaultCoverage: 2 });
@@ -151,7 +151,7 @@ async function rosterFixtures() {
 
 describe("Staffing a Draft", () => {
     it("suggests active people serving first and respects the People contact permissions", async () => {
-        const { church, context, leaderContext, key, music } = await rosterFixtures();
+        const { church, context, leaderContext, key, music } = await scheduleFixtures();
         const serving = await personWithoutLogin(church, { name: "Zoe Music", email: "zoe@example.com" });
         const guest = await personWithoutLogin(church, { name: "Ana Guest", email: "ana@example.com", guest: true });
         await personWithoutLogin(church, { name: "Inactive", active: false });
@@ -175,7 +175,7 @@ describe("Staffing a Draft", () => {
     });
 
     it("creates a Draft on the first assignment, counts coverage and prevents duplicate places", async () => {
-        const { church, context, leaderContext, leader, key, keyboard, vocals } = await rosterFixtures();
+        const { church, context, leaderContext, leader, key, keyboard, vocals } = await scheduleFixtures();
         const guest = await personWithoutLogin(church, { name: "Ana Guest", email: "ana@example.com", guest: true });
         const inactive = await personWithoutLogin(church, { active: false });
         const other = await administeredChurch();
@@ -221,7 +221,7 @@ describe("Staffing a Draft", () => {
 
 describe("Reviewing and discarding Drafts", () => {
     it("keeps overrides and people while applying inherited changes and retaining removed Position Assignments", async () => {
-        const { context, key, keyboard, vocals } = await rosterFixtures();
+        const { context, key, keyboard, vocals } = await scheduleFixtures();
         const { person } = await personWithoutLogin(context.church, { name: "Casey Singer" });
         await saveCoverage(context, key, { positionId: keyboard.id, targetOverride: 4 });
         const staffed = await addAssignment(context, key, { personId: person.id, positionId: vocals.id });
@@ -253,7 +253,7 @@ describe("Reviewing and discarding Drafts", () => {
     });
 
     it("requires acknowledgement before unlinking a Ministry, and creates a fresh Draft after discard", async () => {
-        const { context, key, welcome, keyboard } = await rosterFixtures();
+        const { context, key, welcome, keyboard } = await scheduleFixtures();
         const { person } = await personWithoutLogin(context.church);
         const draft = await addAssignment(context, key, { personId: person.id, positionId: keyboard.id });
         const nav = [{ ministryId: welcome.id, positions: [{ positionId: implicitPositionId(welcome.id) }] }];
@@ -372,7 +372,7 @@ describe("Freeing future places when a Link ends", () => {
 
     it("frees future places on deactivation while preserving other Churches and past Services, and keeps freed places vacant on reactivation", async () => {
         vi.setSystemTime(new Date("2028-11-01T12:00:00Z"));
-        const { church, context, key, keyboard, vocals } = await rosterFixtures();
+        const { church, context, key, keyboard, vocals } = await scheduleFixtures();
         const pastService = await createService(context, {
             name: "November worship",
             localDate: "2028-11-10",
@@ -432,7 +432,7 @@ describe("Freeing future places when a Link ends", () => {
     });
 
     it("frees future places when consent refusal or revocation deactivates the Link", async () => {
-        const { church, context, key, keyboard, vocals } = await rosterFixtures();
+        const { church, context, key, keyboard, vocals } = await scheduleFixtures();
         await updateChurch(context.actor, church.id, {
             dataProtectionContact: { name: "Privacy desk", email: "privacy@example.com" },
         });
@@ -459,7 +459,7 @@ describe("Freeing future places when a Link ends", () => {
 
     it("frees future places on privacy removal while isolating other Churches and detaching past Assignments", async () => {
         vi.setSystemTime(new Date("2028-11-01T12:00:00Z"));
-        const { church, context, key, keyboard } = await rosterFixtures();
+        const { church, context, key, keyboard } = await scheduleFixtures();
         const pastService = await createService(context, {
             name: "Past worship",
             localDate: "2028-11-10",
@@ -507,7 +507,7 @@ describe("Freeing future places when a Link ends", () => {
     });
 
     it("leaves no active future Assignment when an Assignment write races with deactivation or removal", async () => {
-        const { church, context, key, keyboard, vocals } = await rosterFixtures();
+        const { church, context, key, keyboard, vocals } = await scheduleFixtures();
         const deactivated = await personWithoutLogin(church, { name: "Race Deactivate", email: "race-deactivate@example.com" });
         const removed = await personWithoutLogin(church, { name: "Race Remove", email: "race-remove@example.com" });
         const moving = await personWithoutLogin(church, { name: "Race Move", email: "race-move@example.com" });
@@ -551,7 +551,7 @@ describe("Publishing a Schedule and opening the Church month", () => {
 
     it("enforces publication blockers and allows publishing under-target and over-target Drafts", async () => {
         vi.setSystemTime(new Date("2028-11-01T12:00:00Z"));
-        const { church, context, key, keyboard, vocals } = await rosterFixtures();
+        const { church, context, key, keyboard, vocals } = await scheduleFixtures();
         const alice = await personWithoutLogin(church, { name: "Alice Keys", email: "alice@example.com" });
         const bob = await personWithoutLogin(church, { name: "Bob Vocals", email: "bob@example.com" });
         const carol = await personWithoutLogin(church, { name: "Carol Vocals", email: "carol@example.com" });
@@ -661,7 +661,7 @@ describe("Publishing a Schedule and opening the Church month", () => {
     });
 
     it("moves Assignments to pending, requests consent where applicable, records one publication on retries and races", async () => {
-        const { church, context, key, keyboard, vocals } = await rosterFixtures();
+        const { church, context, key, keyboard, vocals } = await scheduleFixtures();
         await updateChurch(context.actor, church.id, {
             dataProtectionContact: { name: "Privacy desk", email: "privacy@example.com" },
         });
@@ -712,7 +712,7 @@ describe("Publishing a Schedule and opening the Church month", () => {
 
     it("enforces role-scoped visibility, Ministry filtering, contact omission, consent masking and privacy removal", async () => {
         vi.setSystemTime(new Date("2028-11-01T12:00:00Z"));
-        const { church, context, leaderContext, key, music, welcome, keyboard, vocals } = await rosterFixtures();
+        const { church, context, leaderContext, key, music, welcome, keyboard, vocals } = await scheduleFixtures();
         await updateChurch(context.actor, church.id, {
             dataProtectionContact: { name: "Privacy desk", email: "privacy@example.com" },
         });
@@ -1594,7 +1594,7 @@ describe("Editing and removing published Schedules", () => {
     });
 
     it("edits Assignments on a published Schedule, preserves responses on move, requests consent and audits only affected people", async () => {
-        const { church, context, key, keyboard, vocals } = await rosterFixtures();
+        const { church, context, key, keyboard, vocals } = await scheduleFixtures();
         await updateChurch(context.actor, church.id, {
             dataProtectionContact: { name: "Privacy desk", email: "privacy@example.com" },
         });
@@ -1755,7 +1755,7 @@ describe("Editing and removing published Schedules", () => {
     });
 
     it("keeps a published Schedule visible with vacancies at zero active Assignments, allows refilling or removal and unlocks Service changes", async () => {
-        const { church, context, service, key, keyboard, vocals } = await rosterFixtures();
+        const { church, context, service, key, keyboard, vocals } = await scheduleFixtures();
         await updateChurch(context.actor, church.id, { requireConsent: false });
 
         const alice = await regularLogin({ name: "Alice Last" });
@@ -1839,7 +1839,7 @@ describe("Editing and removing published Schedules", () => {
     });
 
     it("serializes edit and response races and blocks manager edits and removals once the Service starts", async () => {
-        const { church, context, key, keyboard, vocals } = await rosterFixtures();
+        const { church, context, key, keyboard, vocals } = await scheduleFixtures();
         await updateChurch(context.actor, church.id, { requireConsent: false });
 
         const alice = await regularLogin({ name: "Alice Racer" });
@@ -1959,7 +1959,7 @@ describe("Editing and removing published Schedules", () => {
 });
 
 it("emits committed published Schedule changes once and leaves Draft edits out of webhooks", async () => {
-    const { church, context, service, key, keyboard, vocals } = await rosterFixtures();
+    const { church, context, service, key, keyboard, vocals } = await scheduleFixtures();
     const webhook = await createWebhookEndpoint(context, {
         url: "https://example.test/schedules",
         description: null,
@@ -2008,7 +2008,7 @@ it("emits committed published Schedule changes once and leaves Draft edits out o
 
 describe("Rescheduling a published Service", () => {
     it("retains the overnight Assignments, resets responses and uses the current deadline", async () => {
-        const { church, context, service, key, keyboard } = await rosterFixtures();
+        const { church, context, service, key, keyboard } = await scheduleFixtures();
         await updateChurch(context.actor, church.id, { requireConsent: false, confirmationDeadlineDays: 2 });
         const alice = await regularLogin();
         const bob = await regularLogin();
@@ -2576,7 +2576,7 @@ describe("Cancelling, reopening and republishing Schedules", () => {
     });
 
     it("keeps published Schedules visible as cancelled with responses suspended, records cancellation metadata, recovers as Drafts and republishes with reset responses", async () => {
-        const { church, context, service, key, keyboard, vocals } = await rosterFixtures();
+        const { church, context, service, key, keyboard, vocals } = await scheduleFixtures();
         await updateChurch(context.actor, church.id, {
             requireConsent: true,
             confirmationDeadlineDays: 2,
@@ -2786,7 +2786,7 @@ describe("Cancelling, reopening and republishing Schedules", () => {
     });
 
     it("keeps the communicated name of a declined Position removed before republication", async () => {
-        const { church, context, service, key, keyboard, vocals } = await rosterFixtures();
+        const { church, context, service, key, keyboard, vocals } = await scheduleFixtures();
         await updateChurch(context.actor, church.id, { requireConsent: false });
         const member = await regularLogin();
         await linkLogin(member.login, church);
@@ -2816,7 +2816,7 @@ describe("Cancelling, reopening and republishing Schedules", () => {
     });
 
     it("preserves publication boundaries and declined names written by the previous app version", async () => {
-        const { church, context, service, key, keyboard, vocals } = await rosterFixtures();
+        const { church, context, service, key, keyboard, vocals } = await scheduleFixtures();
         await updateChurch(context.actor, church.id, { requireConsent: false });
         const declined = await regularLogin();
         const retained = await regularLogin();
@@ -2860,7 +2860,7 @@ describe("Cancelling, reopening and republishing Schedules", () => {
     });
 
     it("enforces Draft publication blockers on a reopened Schedule (empty active roster, Position review, pending time) and started Service rules", async () => {
-        const { church, context, service, key, keyboard, vocals } = await rosterFixtures();
+        const { church, context, service, key, keyboard, vocals } = await scheduleFixtures();
         await updateChurch(context.actor, church.id, { requireConsent: false });
 
         const alice = await regularLogin({ name: "Alice Only" });
@@ -2947,7 +2947,7 @@ describe("Cancelling, reopening and republishing Schedules", () => {
     });
 
     it("serializes Service cancellation concurrent with a response consistently", async () => {
-        const { church, context, service, key, keyboard } = await rosterFixtures();
+        const { church, context, service, key, keyboard } = await scheduleFixtures();
         await updateChurch(context.actor, church.id, { requireConsent: false });
 
         const alice = await regularLogin({ name: "Alice Concurrent" });

@@ -1,0 +1,45 @@
+# Agent workflow
+
+Spec-driven workflow built on [mattpocock/skills](https://github.com/mattpocock/skills), installed unchanged in
+`.agents/skills/` by `npx skills` (linked into `.claude/skills/` for Claude Code; see
+[`.agents/skills/README.md`](../../.agents/skills/README.md)). Skills stay byte-identical to upstream: the rules below
+are this repo's adaptations and take precedence over a skill's own steps.
+
+## Planning and tickets
+
+- Plan: `/grill-with-docs` → `/to-spec` → `/to-tickets` in one context window; use `/wayfinder` when the effort is too
+  big for one session. Build: `/implement` a **batch** of tickets per fresh session (usually 2–3 consecutive ones of
+  the same spec). After a session that went wrong: `/retro`.
+- Turn relevant boundary cases into concrete acceptance examples in every ticket. Use those examples in the ticket's
+  first service tests against Postgres, including transitions, concurrent changes and writes by an older version when
+  the ticket affects them.
+- Commit each completed planning deliverable. At the end of a planning stage or a completed or interrupted batch, record
+  the checkpoint in the [local tracker](issue-tracker.md#session-checkpoints).
+
+## Implementing a batch (`/implement`)
+
+**Batching saves waiting, never quality.** Every ticket in a batch gets TDD, its service and e2e tests, full acceptance
+criteria, its own commit, and every review finding fixed. Only the slow whole-suite runs are shared. When context gets
+tight or a ticket outgrows its estimate, stop the batch there and leave the rest for a fresh session.
+
+1. Note the batch's starting commit (`git rev-parse HEAD`): it is the review's fixed point.
+2. Per ticket, in dependency order:
+    - Build each layer per `.claude/rules/`, copying `users` as the reference implementation.
+    - Use the feature's service (`npm run test:db`) as the TDD seam for business rules; write browser and API e2e tests
+      once the behaviour works, never first.
+    - Before committing, pass `npm run check`, the touched service test files, and the e2e specs touched or affected
+      (`npx playwright test <specs>`).
+    - Commit the ticket on its own (one ticket per commit).
+3. At the end of the batch, run `/code-review` alongside the full service (`npm run test:db`) and production e2e
+   (`npm run test:e2e:prod`) suites on the same committed batch tip. Give reviewers the starting commit as base, the
+   batch tip as end, and every batch ticket as the spec. Keep the working tree at that tip while the suites run.
+4. Commit the review fixes and rerun `npm run check` plus the affected service and e2e checks before closing tickets.
+5. Close each ticket per [issue-tracker.md](issue-tracker.md#when-work-on-a-ticket-is-finished): tick criteria met,
+   set `Status: done`, and append a `## Comments` entry naming the commits. Record the batch checkpoint.
+
+## Code review (`/code-review`)
+
+- The **Standards** sources always include `CODING_STANDARDS.md`, `AGENTS.md`, `GLOSSARY.md`, `docs/adr/` and every
+  file in `.claude/rules/`.
+- End each sub-agent brief with: `"Perform this review directly: do not invoke code-review or spawn additional agents"`
+  (guards against the sub-agent recursion bug, upstream issues #530 and #573).

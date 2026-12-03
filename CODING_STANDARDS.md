@@ -35,6 +35,8 @@ The conventions behind each item are in `.claude/rules/`.
 
 - Queries `select` only the fields they return; lists are paginated; no queries inside loops (N+1).
 - Migrations are safe for a running app (expand → migrate → contract) and their generated SQL was read.
+- Triggers and cross-feature hooks guard every incompatible lifecycle state (`deletedAt`, `cancelledAt`, pending
+  review) and carry service tests for those negative transitions.
 - Mutations are audited.
 
 ## Interface
@@ -49,4 +51,5 @@ The conventions behind each item are in `.claude/rules/`.
 ## Docs
 
 - A change to the architecture updates `AGENTS.md`, `.claude/rules/`, lint and `src/test/architecture.test.ts` with it.
-- Domain terms in code, tests and messages match `GLOSSARY.md`.
+- Domain terms in UI, API, docs and changelogs match `GLOSSARY.md` (hard violation); internal test-variable names
+  are judgement calls.

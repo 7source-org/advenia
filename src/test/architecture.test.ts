@@ -168,4 +168,52 @@ describe("Logical deletion (ADR 0004)", () => {
         expect(sources.filter((file) => /\b(?:delete|deleteMany)\s*:/.test(read(file)))).toEqual([]);
         expect(sources.filter((file) => /\bDELETE\s+FROM\b/i.test(read(file)))).toEqual([]);
     });
+
+    it("SQL trigger and helper functions filter deletedAt IS NULL on every soft-deletable table", () => {
+        const schema = read("prisma/schema.prisma");
+        const softDeletableTables = new Set<string>();
+        for (const match of schema.matchAll(/model\s+(\w+)\s*\{([\s\S]*?)^\}/gm)) {
+            const [, modelName, body] = match;
+            if (!/^\s*deletedAt\s+DateTime\?/m.test(body!)) continue;
+            const mapped = body!.match(/@@map\("([^"]+)"\)/)?.[1];
+            softDeletableTables.add(mapped ?? modelName!);
+        }
+        expect(softDeletableTables.size).toBeGreaterThan(0);
+
+        const migrationsDir = path.join(root, "prisma/migrations");
+        const migrations = readdirSync(migrationsDir, { withFileTypes: true })
+            .filter((entry) => entry.isDirectory() && existsSync(path.join(migrationsDir, entry.name, "migration.sql")))
+            .map((entry) => entry.name)
+            .toSorted();
+
+        const effectiveFunctions = new Map<string, { migration: string; body: string }>();
+        const fnPattern = /CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+"([^"]+)"[\s\S]*?\bAS\s+(\$[A-Za-z0-9_]*\$)([\s\S]*?)\2/gi;
+        const dropPattern = /DROP\s+FUNCTION\s+(?:IF\s+EXISTS\s+)?"([^"]+)"/gi;
+        for (const migration of migrations) {
+            const sql = read(`prisma/migrations/${migration}/migration.sql`);
+            for (const drop of sql.matchAll(dropPattern)) effectiveFunctions.delete(drop[1]!);
+            for (const fn of sql.matchAll(fnPattern)) {
+                effectiveFunctions.set(fn[1]!, { migration, body: fn[3]! });
+            }
+        }
+        expect(effectiveFunctions.size).toBeGreaterThan(0);
+
+        const violations: string[] = [];
+        for (const [name, { migration, body }] of effectiveFunctions) {
+            for (const rawStatement of body.split(";")) {
+                if (/--\s*adr-0004:\s*allow-deleted\b/i.test(rawStatement)) continue;
+                const statement = rawStatement.replace(/--.*$/gm, "");
+                const referenced = new Set<string>();
+                for (const ref of statement.matchAll(/\b(?:FROM|JOIN|UPDATE)\s+(?:public\.)?"([^"]+)"/gi)) {
+                    if (softDeletableTables.has(ref[1]!)) referenced.add(ref[1]!);
+                }
+                if (!referenced.size) continue;
+                const deletedFilters = [...statement.matchAll(/"deletedAt"\s+IS\s+NULL/gi)].length;
+                if (deletedFilters < referenced.size) {
+                    violations.push(`${migration} :: ${name} (${[...referenced].join(", ")})`);
+                }
+            }
+        }
+        expect(violations).toEqual([]);
+    });
 });
