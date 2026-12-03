@@ -836,7 +836,8 @@ model SentReminder {
   notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
   personId       String
   serviceId      String
-  /// `days:<n>` (n days before the Service) or `deadline:<YYYY-MM-DD>` (the day before that confirmation deadline)
+  /// `days:<n>@<startsAt ISO>` (n days before the Service at that start) or `deadline:<YYYY-MM-DD>` (the day before that
+  /// confirmation deadline)
   key            String
   createdAt      DateTime     @default(now())
 

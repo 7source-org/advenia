@@ -1,8 +1,8 @@
-// "Stop reminders" (GLOSSARY.md): every reminder carries a link that turns the Person's reminders off without a login.
+// Stop reminders link (GLOSSARY.md): every reminder carries a link that turns the Person's reminders off without a login.
 // The signed token is the proof; opening the link changes nothing, only confirming does. Essential Notifications
 // cannot be turned off.
 import { personIdOfStopToken } from "@/features/notifications/stop-token";
-import { notificationLocale } from "@/features/notifications/service";
+import { notificationLocale } from "@/features/notifications/send";
 import { effectiveIdentity } from "@/features/persons/service";
 import { ApiError } from "@/lib/api/errors";
 import { audit } from "@/lib/audit";

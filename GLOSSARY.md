@@ -164,8 +164,14 @@ _Avoid_: Alert, message
 
 **Reminder**:
 A Notification sent a set number of days before a Service starts, or before its confirmation deadline, to people on
-it who have not declined, one per Person and Service; a Person may turn reminders off (_lembrete_).
+it who have not declined, one per Person, Service and moment it falls due (each reminder day before the Service's
+current start, and the day before the deadline); a Person may turn reminders off (_lembrete_).
 _Avoid_: Alert, follow-up
+
+**Stop reminders link**:
+The link in every Reminder that turns the Person's reminders off once confirmed, without a Login, as the Person or
+their Guardian; essential Notifications keep coming (_link para parar lembretes_).
+_Avoid_: Unsubscribe link, opt-out
 
 **Response link**:
 The link in a Notification that lets whoever receives it confirm or decline one Assignment without a Login, as the

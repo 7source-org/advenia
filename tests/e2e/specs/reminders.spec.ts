@@ -65,7 +65,7 @@ test("a reminder reaches the Person by e-mail with the Ministry's note, a Respon
         expect(reminder.Text).toMatch(/\/respond\/\S+/);
         expect(reminder.Text).toMatch(/\/stop-reminders\/\S+/);
         const headers = await emailHeaders(reminder.ID);
-        expect(headers["List-Unsubscribe"]?.[0]).toMatch(/^<http.+\/api\/v1\/stop-reminders\/\S+>$/);
+        expect(headers["List-Unsubscribe"]?.[0]).toMatch(/^<http.+\/api\/v1\/stop-reminders\/\S+\/stop>$/);
         expect(headers["List-Unsubscribe-Post"]).toEqual(["List-Unsubscribe=One-Click"]);
 
         // The link opens a page that changes nothing until its button is pressed
@@ -182,13 +182,18 @@ test.describe("stopping reminders", () => {
             expect(read.status()).toBe(200);
             expect(await read.json()).toEqual({ language: "en", person: { name: "Ruth Mwangi" }, receiveReminders: true });
             expect((await (await api.get(`${base}/${ruth.id}`)).json()).receiveReminders).toBe(true);
-            const stopped = await outside.post(path);
+            // A mail client without one-click opens the List-Unsubscribe address: it lands on the page, changing nothing
+            const opened = await outside.get(`${path}/stop`, { maxRedirects: 0 });
+            expect(opened.status()).toBe(303);
+            expect(opened.headers().location).toMatch(new RegExp(`/stop-reminders/${path.split("/").at(-1)}$`));
+            expect((await (await api.get(`${base}/${ruth.id}`)).json()).receiveReminders).toBe(true);
+            const stopped = await outside.post(`${path}/stop`);
             expect(stopped.status()).toBe(200);
             expect((await stopped.json()).receiveReminders).toBe(false);
             expect((await (await api.get(`${base}/${ruth.id}`)).json()).receiveReminders).toBe(false);
 
             // RFC 8058: the mail client posts a form body, which is ignored
-            const oneClick = await outside.post(`/api/v1/stop-reminders/${await stopRemindersToken(peter.id)}`, {
+            const oneClick = await outside.post(`/api/v1/stop-reminders/${await stopRemindersToken(peter.id)}/stop`, {
                 form: { "List-Unsubscribe": "One-Click" },
             });
             expect(oneClick.status()).toBe(200);
@@ -197,7 +202,7 @@ test.describe("stopping reminders", () => {
             const forged = await outside.get(`/api/v1/stop-reminders/${ruth.id}.forged`);
             expect(forged.status()).toBe(404);
             expect((await forged.json()).error.code).toBe("STOP_REMINDERS_LINK_NOT_FOUND");
-            expect((await outside.post(`/api/v1/stop-reminders/${ruth.id}.forged`)).status()).toBe(404);
+            expect((await outside.post(`/api/v1/stop-reminders/${ruth.id}.forged/stop`)).status()).toBe(404);
             expect((await outside.get(path, { headers: { "x-api-key": "not-a-key" } })).status()).toBe(401);
             // A valid API key is refused too: the link answers for its Person, never for an integration
             const keys = await administrator.context.newPage();
@@ -208,7 +213,7 @@ test.describe("stopping reminders", () => {
             const key = await keys.getByLabel("Key", { exact: true }).inputValue();
             for (const refused of [
                 await outside.get(path, { headers: { "x-api-key": key } }),
-                await outside.post(path, { headers: { "x-api-key": key } }),
+                await outside.post(`${path}/stop`, { headers: { "x-api-key": key } }),
             ]) {
                 expect(refused.status()).toBe(403);
                 expect((await refused.json()).error.code).toBe("SESSION_REQUIRED");

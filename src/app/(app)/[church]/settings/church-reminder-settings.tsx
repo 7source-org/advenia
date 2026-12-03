@@ -10,8 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { reminderDaysInputSchema } from "@/features/churches/schemas";
-import { REMINDER_DAYS_MAX, REMINDER_DAYS_MAX_COUNT } from "@/features/notifications/schemas";
+import { REMINDER_DAYS_MAX, REMINDER_DAYS_MAX_COUNT, reminderDaysInputSchema } from "@/features/churches/schemas";
 import { updateReminderDaysAction } from "./actions";
 
 const SLOTS = Array.from({ length: REMINDER_DAYS_MAX_COUNT }, (_, index) => index);

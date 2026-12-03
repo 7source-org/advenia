@@ -100,7 +100,7 @@ describe("Reminders before a Service", () => {
         expect(maria.text).toContain("Awaiting your confirmation");
         expect(maria.text).toMatch(/\/respond\/[\w-]+\.[\w-]+/);
         expect(maria.text).toMatch(/\/stop-reminders\/[\w-]+\.[\w-]+/);
-        expect(maria.headers?.["List-Unsubscribe"]).toMatch(/^<http.+\/api\/v1\/stop-reminders\/[\w-]+\.[\w-]+>$/);
+        expect(maria.headers?.["List-Unsubscribe"]).toMatch(/^<http.+\/api\/v1\/stop-reminders\/[\w-]+\.[\w-]+\/stop>$/);
         expect(maria.headers?.["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");
 
         // Never sent again
@@ -181,6 +181,21 @@ describe("Reminders before a Service", () => {
         expect(await runAt("2028-11-05T12:00:00Z")).toEqual([]);
         await updateChurch(context.actor, church.id, { reminderDays: [] });
         expect(await runAt("2028-11-03T12:30:00Z")).toEqual([]);
+    });
+
+    it("reminds again before the new time of a Service moved after its reminder went out, never twice for one time", async () => {
+        const { context, service } = await publishedService();
+        expect(await runAt("2028-10-28T12:00:00Z")).toHaveLength(2);
+        // Moved a week later: the reminder sent was about the old time; the new time has its own
+        at("2028-10-29T13:00:00Z");
+        await updateService(context, service.id, { localDate: "2028-11-11" });
+        await runAt("2028-10-29T13:10:00Z");
+        expect(await runAt("2028-10-28T12:05:00Z")).toEqual([]);
+        expect((await runAt("2028-11-04T12:00:00Z")).map(({ subject }) => subject)).toEqual([
+            "Central Church: you serve in 7 days",
+            "Central Church: you serve in 7 days",
+        ]);
+        expect(await runAt("2028-11-04T12:01:00Z")).toEqual([]);
     });
 
     it("sends nothing about a Person who declined, was removed, or whose Service was cancelled", async () => {

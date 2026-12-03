@@ -496,8 +496,6 @@ async function declineOutcomes(tx: Tx, rows: readonly AssignmentRow[], recipient
     return outcomes;
 }
 
-export { notificationLocale } from "./send";
-
 /** One Consent or Privacy notice Notification: to whom it goes, where, and the link the e-mail carries. */
 export type PrivacyNotificationInput = {
     personId: string;

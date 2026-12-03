@@ -54,12 +54,16 @@ const candidateSelect = {
 } satisfies Prisma.AssignmentSelect;
 type Candidate = Prisma.AssignmentGetPayload<{ select: typeof candidateSelect }>;
 
-type Church = { id: string; name: string; slug: string; defaultLanguage: string; requireConsent: boolean; reminderDays: number[] };
+/** What reminders need of a Church. */
+type ReminderChurch = { id: string; name: string; slug: string; defaultLanguage: string; requireConsent: boolean; reminderDays: number[] };
 
 /** One reminder: a Person, a Service and the moment it was due for, with the Assignments it lists. */
 type Due = { kind: ReminderKind; key: string; personId: string; serviceId: string; rows: Candidate[]; days?: number; deadline?: string };
 
-/** The local dates around `now` in any time zone, one day beyond each side, as `YYYY-MM-DD`. */
+/**
+ * The dates, as `YYYY-MM-DD`, from `before` days before `now`'s UTC date to `after` days after it: with a day of margin
+ * on each side, they hold the local date of `now` in every time zone (UTC-12 to UTC+14).
+ */
 function datesAround(now: Date, before: number, after: number): string[] {
     const today = Temporal.Instant.fromEpochMilliseconds(now.getTime()).toZonedDateTimeISO("UTC").toPlainDate();
     const dates: string[] = [];
@@ -68,8 +72,8 @@ function datesAround(now: Date, before: number, after: number): string[] {
 }
 
 /**
- * The published Assignments that a reminder may be due for now, in every active Church: not declined, of an active Person who keeps reminders on, in a Service that stands and
- * is still ahead. One query, narrowed in SQL around each reminder day in use (a few hours either side for DST), then
+ * The published Assignments that a reminder may be due for now, in every active Church: not declined, of an active
+ * Person who keeps reminders on, in a Service that stands and is still ahead. One query, narrowed in SQL around each reminder day in use (a few hours either side for DST), then
  * checked exactly per Church.
  */
 async function candidates(reminderDays: readonly number[], now: Date): Promise<Candidate[]> {
@@ -109,7 +113,7 @@ async function candidates(reminderDays: readonly number[], now: Date): Promise<C
  * Position), never one due before they were told nor within 12 hours after (the deadline's: only not before), and never
  * one already sent.
  */
-async function dueReminders(church: Church, rows: readonly Candidate[], now: Date): Promise<Due[]> {
+async function dueReminders(church: ReminderChurch, rows: readonly Candidate[], now: Date): Promise<Due[]> {
     if (!rows.length) return [];
     const toldRows = await db.communicatedAssignment.findMany({
         where: { assignmentId: { in: rows.map(({ id }) => id) } },
@@ -143,7 +147,9 @@ async function dueReminders(church: Church, rows: readonly Candidate[], now: Dat
         const inWindow = (dueAt: number) => dueAt > since && dueAt <= now.getTime();
         for (const days of church.reminderDays) {
             const dueAt = reminderDueAt(service.startsAt, service.timeZone, days).getTime();
-            if (inWindow(dueAt) && dueAt >= toldAt + AFTER_NOTIFICATION_MS) add(row, { kind: "reminder", key: `days:${days}`, days });
+            // Keyed by the Service's start too: a Service moved after its reminder went out is reminded of its new time
+            const key = `days:${days}@${service.startsAt.toISOString()}`;
+            if (inWindow(dueAt) && dueAt >= toldAt + AFTER_NOTIFICATION_MS) add(row, { kind: "reminder", key, days });
         }
         const deadline = schedule.confirmationDeadlineDate;
         if (row.status === "pending" && deadline) {
@@ -179,7 +185,7 @@ function reminded(row: Candidate): NotifiedAssignment {
 }
 
 /** Sends one reminder and records it, under the Person's lock so two dispatchers never both send it. */
-async function sendReminder(church: Church, due: Due): Promise<boolean> {
+async function sendReminder(church: ReminderChurch, due: Due): Promise<boolean> {
     return db.$transaction(async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`notifications:${church.id}:${due.personId}`}))`;
         const sent = await tx.sentReminder.findUnique({

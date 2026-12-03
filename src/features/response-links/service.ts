@@ -1,7 +1,7 @@
 // Response links (GLOSSARY.md): one Assignment of a Notification, confirmed or declined without a login. The signed
 // token is the proof; opening the link changes nothing, only an explicit answer does, through the app's rules.
 import type { Prisma } from "@prisma/client";
-import { notificationLocale } from "@/features/notifications/service";
+import { notificationLocale } from "@/features/notifications/send";
 import { effectiveIdentity, lockChurch } from "@/features/persons/service";
 import { isConfirmationOverdue } from "@/features/schedules/deadline";
 import { answerAssignment, responseUnavailableError } from "@/features/schedules/responses";

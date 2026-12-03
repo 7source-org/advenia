@@ -25,7 +25,7 @@ registry.registerPath({
 
 registry.registerPath({
     method: "post",
-    path: "/api/v1/stop-reminders/{token}",
+    path: "/api/v1/stop-reminders/{token}/stop",
     tags: ["Notifications"],
     summary: 'Stop a Person\'s reminders with a "stop reminders" link',
     description:
@@ -33,4 +33,16 @@ registry.registerPath({
     security: [],
     request: { params },
     responses: { 200: json("Reminders are off", stopRemindersSchema), ...errors },
+});
+
+registry.registerPath({
+    method: "get",
+    path: "/api/v1/stop-reminders/{token}/stop",
+    tags: ["Notifications"],
+    summary: "Open the stop reminders page from a reminder's `List-Unsubscribe` address",
+    description:
+        "For a mail client without one-click unsubscribe, which opens the address in a browser: redirects to the page that asks before stopping. Changes nothing; integrations use the GET and POST above.",
+    security: [],
+    request: { params },
+    responses: { 303: { description: "Redirect to the stop reminders page" }, 429: errors[429] },
 });

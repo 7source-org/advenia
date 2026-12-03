@@ -1,7 +1,6 @@
 import type { useTranslations } from "next-intl";
 import { z } from "zod";
 import { ministryCatalogKeysSchema } from "@/features/ministries/schemas";
-import { REMINDER_DAYS_MAX, REMINDER_DAYS_MAX_COUNT } from "@/features/notifications/schemas";
 import { retentionMonthsSchema, dataProtectionContactInputSchema, dataProtectionContactSchema } from "@/features/privacy/schemas";
 import { locales } from "@/i18n/config";
 import { isCountry } from "@/i18n/countries";
@@ -15,6 +14,10 @@ type ValidationT = ReturnType<typeof useTranslations<"Validation">>;
 
 export const CONFIRMATION_DEADLINE_MAX_DAYS = 365;
 export const confirmationDeadlineDaysSchema = z.number().int().min(1).max(CONFIRMATION_DEADLINE_MAX_DAYS).nullable();
+
+/** Reminder days of a Church: up to 3 distinct whole numbers from 1 to 30 (empty: no reminders). */
+export const REMINDER_DAYS_MAX = 30;
+export const REMINDER_DAYS_MAX_COUNT = 3;
 
 /** Reminder days as stored and shown: distinct, from the earliest reminder (most days before) to the last. */
 export const reminderDaysSchema = z.array(z.number().int().min(1).max(REMINDER_DAYS_MAX)).max(REMINDER_DAYS_MAX_COUNT);

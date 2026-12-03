@@ -31,11 +31,6 @@ export const REMINDER_KINDS = ["reminder", "deadlineReminder"] as const;
 export type ReminderKind = (typeof REMINDER_KINDS)[number];
 export const isReminderKind = (kind: NotificationKind): kind is ReminderKind => (REMINDER_KINDS as readonly string[]).includes(kind);
 
-/** Reminder days of a Church: up to 3 distinct whole numbers from 1 to 30 (empty: no reminders). */
-export const REMINDER_DAYS_MAX = 30;
-export const REMINDER_DAYS_MAX_COUNT = 3;
-export const DEFAULT_REMINDER_DAYS = [7, 1];
-
 /** The Consent and Privacy notice kinds: sent at once, one per Person, never grouped. */
 export const PRIVACY_NOTIFICATION_KINDS = ["consentRequest", "consentConfirmation", "privacyNotice"] as const;
 export type PrivacyNotificationKind = (typeof PRIVACY_NOTIFICATION_KINDS)[number];
