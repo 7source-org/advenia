@@ -140,6 +140,7 @@ describe("Logical deletion (ADR 0004)", () => {
         webhookDelivery: "platform: delivery log retention period; privacy: a removed Person's deliveries in that Church",
         pendingNotification: "platform: a pending change, erased once its Notification is built (ADR 0008)",
         notification: "platform: Delivery log and in-app retention period (90 days)",
+        responseLink: "platform: a Response link, erased a while after its Service ended",
         communicatedAssignment: "platform: what a Person was told, dropped once they are told the Assignment is gone",
     };
     const sources = [...filesUnder("src/features", /\.tsx?$/), ...filesUnder("src/lib", /\.tsx?$/)].filter(

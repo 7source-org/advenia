@@ -817,6 +817,30 @@ model CommunicatedAssignment {
   @@map("communicatedAssignment")
 }
 
+/// A Response link (GLOSSARY.md): lets whoever received a Notification confirm or decline one Assignment without a
+/// login. Its token is signed from the id, never stored. Answers only while the Service has not ended; erased after.
+model ResponseLink {
+  id             String   @id @default(uuid(7))
+  /// The Assignment it answers (no relation: an Assignment removed later shows "no longer applies")
+  assignmentId   String
+  /// The Person the Notification was sent to, whose Assignment it is
+  personId       String
+  /// The Notification that carried it
+  notificationId String
+  /// The publication it was sent for (the Schedule's `publishedAt` then): a later one asks again
+  publishedAt    DateTime
+  /// When the Service ended when it was sent; erased by maintenance a while after
+  expiresAt      DateTime
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([assignmentId])
+  @@index([notificationId])
+  @@index([personId])
+  @@index([expiresAt])
+  @@map("responseLink")
+}
+
 // ── Better Auth ──────────────────────────────────────────────────────────────
 
 model User {

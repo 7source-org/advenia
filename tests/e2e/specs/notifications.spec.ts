@@ -1,4 +1,4 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
+import { type APIRequestContext, type Browser, expect, test } from "@playwright/test";
 import { churchRunByNewLogin, linkToChurch, unique } from "../setup/churches";
 import { waitForEmail } from "../setup/mailpit";
 import { publishAssignments, waitForUnread } from "../setup/notifications";
@@ -189,5 +189,118 @@ test("a decline reaches the Ministry's leader by e-mail and in the bell", async 
         expect(list.data[0]).toMatchObject({ kind: "declines", assignments: [{ change: "declined", person: "Samuel Singer" }] });
     } finally {
         await Promise.all([administrator.context.close(), leader.context.close(), member.context.close()]);
+    }
+});
+
+/** The Response link of each Assignment in an e-mail, in order. */
+const responseLinks = (text: string) =>
+    [...text.matchAll(/https?:\/\/\S+\/respond\/([\w.-]+)/g)].map(([url, token]) => ({ url, token: token! }));
+
+/** A browser with nobody signed in, as a Person opening the link from their e-mail. */
+const signedOut = (browser: Browser, baseURL: string) => browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+
+test("a Person without a login confirms and declines from Response links, and is asked again after a change", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const api = administrator.context.request;
+    const visitor = await signedOut(browser, baseURL!);
+    try {
+        const { base, music, email, services } = await scheduledPerson(api, church, ["2028-11-04", "2028-11-11"]);
+        for (const { id } of services) expect((await api.post(`${base}/schedules/${id}/${music.id}/publish`)).ok()).toBe(true);
+        const message = await waitForEmail(email, { subject: new RegExp(`^${church.name}: your Schedule$`), text: /November 11/ });
+        const [first, second] = responseLinks(message.Text);
+        expect(message.Text).toContain("Confirm or decline");
+
+        // Opening the link shows the Assignment and answers nothing
+        const page = await visitor.newPage();
+        await page.goto(first!.url);
+        await expect(page.getByRole("heading", { level: 1, name: "Your Assignment" })).toBeVisible();
+        await expect(page.getByText("Saturday, November 4")).toBeVisible();
+        await expect(page.getByText("Not answered yet")).toBeVisible();
+        await page.getByRole("button", { name: "Confirm" }).click();
+        await expect(page.getByRole("status")).toHaveText("Thank you! Your Assignment is confirmed.");
+
+        await page.goto(second!.url);
+        await page.getByRole("button", { name: "Decline" }).click();
+        await page.getByRole("alertdialog").getByRole("button", { name: "Decline" }).click();
+        await expect(page.getByRole("status")).toHaveText("Your answer was recorded: you declined this Assignment.");
+
+        // A rescheduled Service: the old link shows the new hours and asks again
+        const moved = await api.patch(`${base}/services/${services[0].id}`, { data: { startTime: "18:00", endTime: "19:30" } });
+        expect(moved.ok()).toBe(true);
+        await page.goto(first!.url);
+        await expect(page.getByText("This Schedule changed after your e-mail was sent.")).toBeVisible();
+        await expect(page.getByText("Not answered yet")).toBeVisible();
+        await page.getByRole("button", { name: "Confirm" }).click();
+        await expect(page.getByRole("status")).toHaveText("Thank you! Your Assignment is confirmed.");
+
+        // A cancelled Service: nothing left to answer
+        expect((await api.post(`${base}/services/${services[1].id}/cancel`)).ok()).toBe(true);
+        await page.goto(second!.url);
+        await expect(page.getByRole("heading", { level: 1, name: "This Assignment no longer applies" })).toBeVisible();
+        await page.goto("/respond/not-a-link");
+        await expect(page.getByText("This link is not valid.")).toBeVisible();
+    } finally {
+        await Promise.all([administrator.context.close(), visitor.close()]);
+    }
+});
+
+test("the API reads and answers a Response link with its token alone", async ({ request, browser, baseURL, playwright }) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const api = administrator.context.request;
+    const outside = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    try {
+        const { base, music, email, services } = await scheduledPerson(api, church, ["2028-11-04"]);
+        expect((await api.post(`${base}/schedules/${services[0].id}/${music.id}/publish`)).ok()).toBe(true);
+        const [link] = responseLinks((await waitForEmail(email, { subject: new RegExp(`^${church.name}: your Schedule$`) })).Text);
+        const path = `/api/v1/response-links/${link!.token}`;
+
+        const read = await outside.get(path);
+        expect(read.status()).toBe(200);
+        const view = await read.json();
+        expect(view).toMatchObject({
+            state: "open",
+            language: "en",
+            person: { name: "Grace Wanjiru" },
+            assignment: { ministry: music.name, status: "pending", outdated: false, canConfirm: true },
+        });
+        expect((await outside.get(path)).status()).toBe(200);
+        expect((await (await outside.get(path)).json()).assignment.status).toBe("pending");
+
+        const confirmed = await outside.post(`${path}/confirm`, { data: { publishedAt: view.assignment.publishedAt } });
+        expect(confirmed.status()).toBe(200);
+        expect((await confirmed.json()).assignment.status).toBe("confirmed");
+        // Replayed: the same answer, no error
+        expect((await (await outside.post(`${path}/confirm`)).json()).assignment.status).toBe("confirmed");
+
+        // An outdated publication is refused until the current one is named
+        expect((await api.patch(`${base}/services/${services[0].id}`, { data: { startTime: "18:00", endTime: "19:30" } })).ok()).toBe(true);
+        const stale = await outside.post(`${path}/decline`);
+        expect(stale.status()).toBe(409);
+        expect((await stale.json()).error.code).toBe("SCHEDULE_PUBLICATION_CHANGED");
+        const current = await (await outside.get(path)).json();
+        expect(current.assignment.outdated).toBe(true);
+        const declined = await outside.post(`${path}/decline`, { data: { publishedAt: current.assignment.publishedAt } });
+        expect((await declined.json()).assignment.status).toBe("declined");
+        const again = await outside.post(`${path}/confirm`, { data: { publishedAt: current.assignment.publishedAt } });
+        expect((await again.json()).error.code).toBe("SCHEDULE_ASSIGNMENT_DECLINED");
+
+        const unknown = await outside.get(`/api/v1/response-links/${link!.token.slice(0, -2)}xx`);
+        expect(unknown.status()).toBe(404);
+        expect((await unknown.json()).error.code).toBe("RESPONSE_LINK_NOT_FOUND");
+        expect((await outside.post(`${path}/confirm`, { data: { publishedAt: "yesterday" } })).status()).toBe(400);
+        expect((await outside.get(path, { headers: { "x-api-key": "not-a-key" } })).status()).toBe(401);
+
+        // A cancelled Service no longer applies
+        expect((await api.post(`${base}/services/${services[0].id}/cancel`)).ok()).toBe(true);
+        expect((await (await outside.get(path)).json()).state).toBe("noLongerApplies");
+        const closed = await outside.post(`${path}/confirm`);
+        expect((await closed.json()).error.code).toBe("RESPONSE_LINK_NO_LONGER_APPLIES");
+    } finally {
+        await administrator.context.close();
+        await outside.dispose();
     }
 });

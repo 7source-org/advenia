@@ -179,7 +179,9 @@
             "SERVICE_PLAN_MINISTRY_INVALID": "Escolha apenas ministérios ativos desta igreja.",
             "SERVICE_PLAN_POSITION_INVALID": "Escolha apenas funções disponíveis deste ministério.",
             "MINISTRY_IN_USE": "Remova este ministério dos cultos futuros e das séries semanais ativas antes de excluí-lo.",
-            "NOTIFICATION_NOT_FOUND": "Notificação não encontrada."
+            "NOTIFICATION_NOT_FOUND": "Notificação não encontrada.",
+            "RESPONSE_LINK_NOT_FOUND": "Este link de resposta não é válido. Use o link do seu e-mail mais recente.",
+            "RESPONSE_LINK_NO_LONGER_APPLIES": "Esta escalação não vale mais: não há nada a responder."
         }
     },
     "SignIn": {
@@ -1687,5 +1689,31 @@
         "from": "{church} · {when}",
         "unread": "Não lida",
         "markAllRead": "Marcar todas como lidas"
+    },
+    "ResponseLink": {
+        "title": "Sua escalação",
+        "intro": "Olá, {name}. A {church} conta com você aqui:",
+        "when": "Quando",
+        "service": "Culto",
+        "role": "Ministério e função",
+        "statusLabel": "Sua resposta:",
+        "status": {
+            "pending": "Ainda sem resposta",
+            "confirmed": "Confirmada",
+            "declined": "Recusada"
+        },
+        "outdated": "Esta escala mudou depois que o seu e-mail foi enviado. Confira os detalhes abaixo antes de responder.",
+        "deadline": "Responda até {date}.",
+        "overdue": "O prazo de confirmação era {date}. Você ainda pode responder até o fim do culto.",
+        "timePending": "Os horários deste culto estão em revisão. Você poderá responder assim que forem confirmados.",
+        "confirm": "Confirmar",
+        "decline": "Recusar",
+        "declineTitle": "Recusar esta escalação?",
+        "declineDescription": "Os líderes do seu ministério serão avisados para encontrar outra pessoa. Se puder servir depois, peça para escalarem você de novo.",
+        "confirmed": "Obrigado! Sua escalação está confirmada.",
+        "declined": "Sua resposta foi registrada: você recusou esta escalação.",
+        "noLongerApplies": "Esta escalação não vale mais",
+        "noLongerAppliesBody": "Ela foi retirada, o culto foi cancelado ou já terminou, ou você não serve mais nesta igreja. Não há nada a responder.",
+        "invalid": "Este link não é válido. Use o link do seu e-mail mais recente."
     }
 }

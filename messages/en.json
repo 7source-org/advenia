@@ -179,7 +179,9 @@
             "SERVICE_PLAN_MINISTRY_INVALID": "Choose only active Ministries of this Church.",
             "SERVICE_PLAN_POSITION_INVALID": "Choose only selectable Positions of this Ministry.",
             "MINISTRY_IN_USE": "Remove this Ministry from future Services and active Service series before deleting it.",
-            "NOTIFICATION_NOT_FOUND": "This Notification was not found."
+            "NOTIFICATION_NOT_FOUND": "This Notification was not found.",
+            "RESPONSE_LINK_NOT_FOUND": "This response link is not valid. Use the link in your latest e-mail.",
+            "RESPONSE_LINK_NO_LONGER_APPLIES": "This Assignment no longer applies: there is nothing to answer."
         }
     },
     "SignIn": {
@@ -1687,5 +1689,31 @@
         "from": "{church} · {when}",
         "unread": "Unread",
         "markAllRead": "Mark all as read"
+    },
+    "ResponseLink": {
+        "title": "Your Assignment",
+        "intro": "Hi {name}. {church} counts on you here:",
+        "when": "When",
+        "service": "Service",
+        "role": "Ministry and Position",
+        "statusLabel": "Your answer:",
+        "status": {
+            "pending": "Not answered yet",
+            "confirmed": "Confirmed",
+            "declined": "Declined"
+        },
+        "outdated": "This Schedule changed after your e-mail was sent. Check the details below before answering.",
+        "deadline": "Please answer by {date}.",
+        "overdue": "The confirmation deadline was {date}. You can still answer until the Service ends.",
+        "timePending": "This Service's hours are under review. You can answer once they are confirmed.",
+        "confirm": "Confirm",
+        "decline": "Decline",
+        "declineTitle": "Decline this Assignment?",
+        "declineDescription": "Your Ministry's leaders will be told so they can find someone else. To serve after all, ask them to assign you again.",
+        "confirmed": "Thank you! Your Assignment is confirmed.",
+        "declined": "Your answer was recorded: you declined this Assignment.",
+        "noLongerApplies": "This Assignment no longer applies",
+        "noLongerAppliesBody": "It was removed, its Service was cancelled or has ended, or you no longer serve at this Church. There is nothing to answer.",
+        "invalid": "This link is not valid. Use the link in your latest e-mail."
     }
 }

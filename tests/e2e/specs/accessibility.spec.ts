@@ -27,6 +27,7 @@ const signedOutPages = [
     "/invitation/invalid",
     "/consent/invalid",
     "/consent-management/invalid",
+    "/respond/invalid",
 ];
 
 for (const colorScheme of ["light", "dark"] as const) {
@@ -330,6 +331,37 @@ for (const colorScheme of ["light", "dark"] as const) {
             expect(summarize((await scan(page)).violations), "notification bell").toEqual([]);
         } finally {
             await Promise.all([administrator.context.close(), member.context.close()]);
+        }
+    });
+}
+
+for (const colorScheme of ["light", "dark"] as const) {
+    test(`a Response link page has no WCAG violations (${colorScheme})`, async ({ request, browser, baseURL }) => {
+        const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+        const api = administrator.context.request;
+        const visitor = await browser.newContext({ baseURL, colorScheme, storageState: { cookies: [], origins: [] } });
+        try {
+            const base = `/api/v1/churches/${church.id}`;
+            const email = `a11y-respond-${unique()}@example.com`;
+            const person = await (await api.post(`${base}/persons`, { data: { name: "Ruth Mwangi", email } })).json();
+            const { services } = await publishAssignments(api, church, person.id, ["2028-11-04"]);
+            const { Text } = await waitForEmail(email);
+            const link = Text.match(/https?:\/\/\S+\/respond\/\S+/)![0];
+            const page = await visitor.newPage();
+            await page.goto(link);
+            await expect(page.getByRole("heading", { level: 1, name: "Your Assignment" })).toBeVisible();
+            expect(summarize((await scan(page)).violations), "Response link").toEqual([]);
+            await page.getByRole("button", { name: "Decline" }).click();
+            await expect(page.getByRole("alertdialog")).toBeVisible();
+            expect(summarize((await scan(page)).violations), "decline dialog").toEqual([]);
+            await page.keyboard.press("Escape");
+
+            expect((await api.post(`${base}/services/${services[0].id}/cancel`)).ok()).toBe(true);
+            await page.reload();
+            await expect(page.getByRole("heading", { level: 1, name: "This Assignment no longer applies" })).toBeVisible();
+            expect(summarize((await scan(page)).violations), "no longer applies").toEqual([]);
+        } finally {
+            await Promise.all([administrator.context.close(), visitor.close()]);
         }
     });
 }

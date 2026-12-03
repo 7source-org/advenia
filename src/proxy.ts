@@ -15,6 +15,7 @@ const PUBLIC_PAGES = [
     "/invitation",
     "/consent",
     "/consent-management",
+    "/respond",
 ];
 const API_DOCS_PATHS = ["/api/docs", "/api-docs"];
 /** A Church's public Privacy notice (`/<slug>/privacy`): anyone reads it, signed in or not. */

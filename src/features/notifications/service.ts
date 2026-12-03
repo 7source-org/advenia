@@ -2,6 +2,7 @@
 // after a quiet window, then delivered per channel by background jobs that record the outcome.
 import type { Prisma } from "@prisma/client";
 import { effectiveIdentity } from "@/features/persons/service";
+import { responseLinkUrl } from "@/features/response-links/token";
 import { isAwaitingConsent } from "@/features/schedules/drafts";
 import { communicatedPositionName } from "@/features/schedules/schemas";
 import { isLocale, type Locale } from "@/i18n/config";
@@ -238,6 +239,23 @@ async function dispatchGroup(churchId: string, personId: string, kind: PendingKi
             select: { id: true },
         });
         await recordTold(tx, personId, notification.id, outcomes, now);
+        // Each Assignment it asks an answer for gets a Response link, tied to the publication it states
+        const answerable = outcomes.flatMap(({ item, told }) =>
+            item && (item.change === "added" || item.change === "changed") && (told?.kind === "create" || told?.kind === "update")
+                ? [told.row]
+                : [],
+        );
+        if (answerable.length) {
+            await tx.responseLink.createMany({
+                data: answerable.map((row) => ({
+                    assignmentId: row.id,
+                    personId,
+                    notificationId: notification.id,
+                    publishedAt: row.schedule.publishedAt!,
+                    expiresAt: row.schedule.service.endsAt!,
+                })),
+            });
+        }
         if (identity.email) {
             const delivery = await tx.notificationDelivery.create({
                 data: { notificationId: notification.id, channel: "email", address: identity.email.toLowerCase() },
@@ -414,7 +432,7 @@ async function declineOutcomes(tx: Tx, rows: readonly AssignmentRow[], recipient
 }
 
 /** The Person's language, else the Church's default, else the Instance's. */
-function notificationLocale(personLanguage: string | null, churchLanguage: string): Locale {
+export function notificationLocale(personLanguage: string | null, churchLanguage: string): Locale {
     if (personLanguage && isLocale(personLanguage)) return personLanguage;
     return isLocale(churchLanguage) ? churchLanguage : env.APP_DEFAULT_LOCALE;
 }
@@ -432,6 +450,7 @@ export async function deliverNotification({ deliveryId }: { deliveryId: string }
             status: true,
             attempts: true,
             address: true,
+            notificationId: true,
             notification: { select: { personId: true, userId: true, kind: true, locale: true, content: true } },
         },
     });
@@ -449,11 +468,19 @@ export async function deliverNotification({ deliveryId }: { deliveryId: string }
         const locale: Locale = isLocale(notification.locale) ? notification.locale : env.APP_DEFAULT_LOCALE;
         const content = notificationContentSchema.parse(notification.content);
         const identity = notification.personId ? await effectiveIdentity(notification.personId) : null;
+        const links = await db.responseLink.findMany({
+            where: { notificationId: delivery.notificationId },
+            select: { id: true, assignmentId: true },
+        });
+        const linkOf = new Map(links.map(({ id, assignmentId }) => [assignmentId, id]));
         const template = notificationKindSchema.parse(notification.kind);
         const { subject, element } = await buildEmail(template, locale, {
             name: identity?.name ?? "",
             church: content.church.name,
-            items: content.assignments,
+            items: content.assignments.map((item) => {
+                const link = linkOf.get(item.assignmentId);
+                return link ? { ...item, responseUrl: responseLinkUrl(link) } : item;
+            }),
             url: notification.userId
                 ? `${env.NEXT_PUBLIC_APP_URL}/${content.church.slug}${template === "declines" ? "/schedules" : ""}`
                 : null,
