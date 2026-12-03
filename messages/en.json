@@ -508,6 +508,14 @@
             "subject": "{church}'s privacy notice changed",
             "body": "Your consent remains valid for the version you agreed to. Read the current notice or manage your consent.",
             "button": "Manage consent"
+        },
+        "assignments": {
+            "subject": "{church}: your Schedule",
+            "heading": "You're on the Schedule",
+            "body": "Hi {name}. {church} published {count, plural, one {an Assignment} other {# Assignments}} for you:",
+            "button": "See my Assignments",
+            "note": "Times are in the Church's time zone.",
+            "footer": "You received this e-mail because you serve at {church}."
         }
     },
     "ForgotPassword": {

@@ -138,6 +138,7 @@ describe("Logical deletion (ADR 0004)", () => {
         idempotencyKey: "platform: expired keys",
         auditLog: "platform: retention period",
         webhookDelivery: "platform: delivery log retention period; privacy: a removed Person's deliveries in that Church",
+        pendingNotification: "platform: a pending change, erased once its Notification is built (ADR 0008)",
     };
     const sources = [...filesUnder("src/features", /\.tsx?$/), ...filesUnder("src/lib", /\.tsx?$/)].filter(
         (file) => !/\.test\.tsx?$/.test(file),

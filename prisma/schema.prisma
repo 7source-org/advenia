@@ -724,6 +724,89 @@ model WebhookDelivery {
   @@map("webhookDelivery")
 }
 
+// ── Notifications (src/features/notifications, ADR 0008) ────────────────────
+
+/// A change a Person must hear about, written in the same transaction as the change (ADR 0008). The dispatcher groups a
+/// Person's pending rows in a Church once their quiet window has passed (`dueAt`), sends the net effect and erases them.
+model PendingNotification {
+  id            String   @id @default(uuid(7))
+  churchId      String
+  /// The Person concerned (no relation: removing the Person erases these rows by it)
+  personId      String
+  /// assignments
+  kind          String
+  /// Assignments the change concerns; their current state is read when the Notification is built
+  assignmentIds String[]
+  /// Earliest moment the group may go out; a newer change for the same Person and Church moves every row's forward
+  dueAt         DateTime
+  createdAt     DateTime @default(now())
+
+  @@index([churchId, personId])
+  @@index([dueAt])
+  @@map("pendingNotification")
+}
+
+/// A Notification (GLOSSARY.md) sent to a Person: what it said, its in-app read state and one delivery per channel.
+/// Expires after 90 days, read or not.
+model Notification {
+  id         String                 @id @default(uuid(7))
+  churchId   String
+  /// The Person it was sent to (no relation: kept out of the Person's own lifecycle)
+  personId   String?
+  /// The login that sees it in the app; null = no in-app copy (a Person without a login)
+  userId     String?
+  /// assignments
+  kind       String
+  /// Language it was written in (en | pt-BR | es-419)
+  locale     String
+  /// What it said, as sent: see `NotificationContent` in the feature's schemas
+  content    Json
+  readAt     DateTime?
+  createdAt  DateTime               @default(now())
+  deliveries NotificationDelivery[]
+
+  @@index([userId, createdAt])
+  @@index([churchId, createdAt])
+  @@index([personId])
+  @@index([createdAt])
+  @@map("notification")
+}
+
+/// One channel of a Notification: e-mail is sent when the SMTP provider accepts it, failed after the last attempt.
+model NotificationDelivery {
+  id             String       @id @default(uuid(7))
+  notificationId String
+  notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  /// email
+  channel        String
+  /// Where it went (lower-cased e-mail)
+  address        String
+  /// pending | sent | failed
+  status         String       @default("pending")
+  attempts       Int          @default(0)
+  error          String?
+  sentAt         DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([notificationId])
+  @@map("notificationDelivery")
+}
+
+/// What a Person was last told about an Assignment, so a later Notification carries only the net change.
+model CommunicatedAssignment {
+  assignmentId   String   @id
+  personId       String
+  startsAt       DateTime
+  endsAt         DateTime
+  positionId     String
+  notificationId String
+  communicatedAt DateTime
+
+  @@index([personId])
+  @@map("communicatedAssignment")
+}
+
 // ── Better Auth ──────────────────────────────────────────────────────────────
 
 model User {

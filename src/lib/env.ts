@@ -82,6 +82,8 @@ const schema = z.object({
     WEBHOOKS_ALLOW_LOCAL_URLS: bool.default(false),
     /** Days of webhook delivery history kept for troubleshooting */
     WEBHOOK_DELIVERY_RETENTION_DAYS: z.coerce.number().int().positive().default(30),
+    /** Seconds a Person's changes wait for more before their Notification goes out (default 10 minutes; tests: a few) */
+    NOTIFICATION_QUIET_WINDOW_SECONDS: z.coerce.number().int().min(0).default(600),
 
     // OpenTelemetry (traces of requests, database queries and fetches). Off unless an OTLP endpoint is set.
     // The exporter also reads the other standard OTEL_* variables (OTEL_EXPORTER_OTLP_HEADERS for API keys...).

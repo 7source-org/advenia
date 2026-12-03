@@ -508,6 +508,14 @@
             "subject": "Cambió el aviso de privacidad de {church}",
             "body": "Tu consentimiento sigue siendo válido para la versión que aceptaste. Lee el aviso actual o administra tu consentimiento.",
             "button": "Administrar consentimiento"
+        },
+        "assignments": {
+            "subject": "{church}: tus asignaciones",
+            "heading": "Tienes nuevas asignaciones",
+            "body": "Hola, {name}. {church} publicó {count, plural, one {una asignación} other {# asignaciones}} para ti:",
+            "button": "Ver mis asignaciones",
+            "note": "Los horarios están en la zona horaria de la iglesia.",
+            "footer": "Recibiste este correo porque sirves en {church}."
         }
     },
     "ForgotPassword": {

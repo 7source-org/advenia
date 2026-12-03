@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { type ChurchContext, resolveChurchContext } from "@/features/churches/service";
+import { recordAssignmentNotifications } from "@/features/notifications/service";
 import { lockChurch, pageOfSchedulePeople, schedulePeople } from "@/features/persons/service";
 import { announceConsentRequests, requestConsentForScheduledPeople } from "@/features/privacy/service";
 import { lockServicePlanning } from "@/features/services/plan";
@@ -900,6 +901,17 @@ async function publishDraftBatch(
         ),
     ];
     const consentPersonIds = await requestConsentForScheduledPeople(tx, context, allPersonIds);
+    await recordAssignmentNotifications(
+        tx,
+        context.church.id,
+        targets.flatMap(({ current }) =>
+            current.positions.flatMap(({ assignments }) =>
+                assignments.flatMap(({ id, person, status }) =>
+                    person && status !== "declined" ? [{ personId: person.personId, assignmentIds: [id] }] : [],
+                ),
+            ),
+        ),
+    );
 
     await auditMany(
         targets.map(({ row, current, confirmationDeadline }) => {

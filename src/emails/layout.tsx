@@ -40,6 +40,9 @@ export const emailStyles = {
     heading: { fontSize: 20, fontWeight: 600, margin: "0 0 16px" },
     text: { fontSize: 14, lineHeight: "22px", margin: "0 0 16px" },
     muted: { color: colors.muted, fontSize: 12, lineHeight: "18px", margin: "16px 0 0" },
+    item: { borderLeft: `3px solid ${colors.border}`, margin: "0 0 12px", padding: "4px 0 4px 12px" },
+    itemTitle: { fontSize: 14, fontWeight: 600, lineHeight: "20px", margin: 0 },
+    itemText: { color: colors.muted, fontSize: 13, lineHeight: "18px", margin: 0 },
     button: {
         backgroundColor: colors.text,
         borderRadius: 6,

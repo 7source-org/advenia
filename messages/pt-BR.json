@@ -508,6 +508,14 @@
             "subject": "O aviso de privacidade de {church} mudou",
             "body": "Seu consentimento continua válido para a versão com a qual você concordou. Leia o aviso atual ou gerencie seu consentimento.",
             "button": "Gerenciar consentimento"
+        },
+        "assignments": {
+            "subject": "{church}: sua escala",
+            "heading": "Você está na escala",
+            "body": "Olá, {name}. A {church} publicou {count, plural, one {uma escalação} other {# escalações}} para você:",
+            "button": "Ver minhas escalações",
+            "note": "Os horários estão no fuso horário da igreja.",
+            "footer": "Você recebeu este e-mail porque serve na {church}."
         }
     },
     "ForgotPassword": {

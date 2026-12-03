@@ -1,7 +1,8 @@
 import type { RetentionWarningReceipt, DataProtectionContact } from "@/features/privacy/schemas";
-import { createTranslator } from "next-intl";
+import { createFormatter, createTranslator } from "next-intl";
 import type { ReactElement } from "react";
 import { ActionEmail } from "@/emails/action-email";
+import { AssignmentsEmail } from "@/emails/assignments-email";
 import type { Locale } from "@/i18n/config";
 import { env } from "@/lib/env";
 
@@ -15,7 +16,20 @@ type PrivacyEmail = {
     contact: DataProtectionContact | null;
 };
 
+/** One Assignment as a Notification states it (dates ISO 8601 UTC, shown in the Church's time zone). */
+export type AssignmentEmailEntry = {
+    service: string;
+    ministry: string;
+    /** null: the Ministry's implicit Position */
+    position: string | null;
+    startsAt: string;
+    endsAt: string;
+    timeZone: string;
+};
+
 export type EmailTemplates = {
+    /** A Notification of new Assignments (a published Schedule) */
+    assignments: { name: string; church: string; items: AssignmentEmailEntry[]; url: string | null };
     "privacy-notice-changed": { church: string; summary: string; url: string; privacyUrl: string; contact: DataProtectionContact | null };
     "retention-warning": {
         church: string;
@@ -54,6 +68,18 @@ async function translator(locale: Locale) {
     return createTranslator({ locale, messages, namespace: "Emails" });
 }
 
+/** "Saturday, November 4 · 09:00–10:30" in the recipient's language and the Church's time zone. */
+export function assignmentWhen(
+    locale: Locale,
+    { startsAt, endsAt, timeZone }: Pick<AssignmentEmailEntry, "startsAt" | "endsAt" | "timeZone">,
+) {
+    const format = createFormatter({ locale, timeZone });
+    const start = new Date(startsAt);
+    const day = format.dateTime(start, { weekday: "long", day: "numeric", month: "long" });
+    const hours = format.dateTimeRange(start, new Date(endsAt), { hour: "2-digit", minute: "2-digit" });
+    return `${day.charAt(0).toLocaleUpperCase(locale)}${day.slice(1)} · ${hours}`;
+}
+
 /** Builds the subject and body of an e-mail in the recipient's language. */
 export async function buildEmail<T extends EmailTemplate>(template: T, locale: Locale, props: EmailTemplates[T]): Promise<Rendered> {
     const t = await translator(locale);
@@ -61,6 +87,28 @@ export async function buildEmail<T extends EmailTemplate>(template: T, locale: L
     const footer = t("footer", { app });
 
     switch (template) {
+        case "assignments": {
+            const { name, church, items, url } = props as EmailTemplates["assignments"];
+            return {
+                subject: t("assignments.subject", { church }),
+                element: (
+                    <AssignmentsEmail
+                        lang={locale}
+                        preview={t("assignments.heading")}
+                        heading={t("assignments.heading")}
+                        intro={t("assignments.body", { name, church, count: items.length })}
+                        items={items.map((item) => ({
+                            when: assignmentWhen(locale, item),
+                            service: item.service,
+                            role: item.position ? `${item.ministry} · ${item.position}` : item.ministry,
+                        }))}
+                        button={url ? { label: t("assignments.button"), url } : undefined}
+                        note={t("assignments.note")}
+                        footer={t("assignments.footer", { church })}
+                    />
+                ),
+            };
+        }
         case "consent-request":
         case "consent-confirmation": {
             const { name, church, url, privacyUrl, contact, minor } = props as PrivacyEmail;

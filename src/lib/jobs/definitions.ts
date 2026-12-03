@@ -12,6 +12,8 @@ export type JobPayloads = {
     "privacy.consent-recipient": { userId: string };
     "maintenance.cleanup": Record<string, never>;
     "webhook.deliver": { deliveryId: string };
+    "notifications.dispatch": Record<string, never>;
+    "notification.deliver": { deliveryId: string };
 };
 
 export type JobName = keyof JobPayloads;
@@ -56,6 +58,24 @@ export const jobDefinitions: { [N in JobName]: JobDefinition<N> } = {
         // Each attempt may wait up to 10s for a slow receiver: never let one endpoint hold the others
         concurrency: 10,
         handler: async () => (await import("@/lib/webhooks")).deliverWebhook,
+    },
+    "notifications.dispatch": {
+        // Every minute: Notifications whose quiet window has passed go out within a minute of it
+        queue: { retryLimit: 2, expireInSeconds: 300 },
+        schedule: "* * * * *",
+        handler: async () => {
+            const { runDueNotifications } = await import("@/features/notifications/service");
+            return async () => void (await runDueNotifications());
+        },
+    },
+    "notification.deliver": {
+        // 7 attempts (MAX_DELIVERY_ATTEMPTS) with backoff; the last one records the delivery as failed
+        queue: { retryLimit: 6, retryDelay: 30, retryBackoff: true, expireInSeconds: 60 },
+        concurrency: 5,
+        handler: async () => {
+            const { deliverNotification } = await import("@/features/notifications/service");
+            return async (data) => void (await deliverNotification(data));
+        },
     },
     "maintenance.cleanup": {
         queue: { retryLimit: 2, expireInSeconds: 600 },
