@@ -11,6 +11,7 @@ import type { EmailJob } from "@/lib/email";
 import {
     type PrivacyNotificationInput,
     discardPendingNotifications,
+    myChurchUrl,
     recordPrivacyNotifications,
     releaseHeldNotifications,
 } from "@/features/notifications/service";
@@ -657,6 +658,25 @@ export function privacyEmailFooter(church: { slug: string; dataProtectionContact
     return { privacyUrl: `${env.NEXT_PUBLIC_APP_URL}/${church.slug}/privacy`, contact: church.dataProtectionContact };
 }
 type PrivacyEmailChurch = Pick<ChurchContext["church"], "name" | "slug" | "defaultLanguage" | "dataProtectionContact">;
+/**
+ * Who a Consent or Privacy notice Notification for a Link goes to and what it opens: a minor's go to their Guardian
+ * (no in-app copy: their Consent is the Guardian's) with the token's page; a login's to "My Churches".
+ */
+function privacyTarget(
+    churchId: string,
+    identity: Pick<EffectiveIdentity, "userId" | "language">,
+    minor: boolean,
+    tokenUrl: () => string,
+): Pick<PrivacyNotificationInput, "userId" | "language" | "recipient" | "minor" | "url"> {
+    const login = identity.userId !== null && !minor;
+    return {
+        userId: login ? identity.userId : null,
+        language: identity.language,
+        recipient: minor ? "guardian" : "person",
+        minor,
+        url: login ? myChurchUrl(churchId) : tokenUrl(),
+    };
+}
 /** A Consent Notification (request or confirmation) for one Link: to its recipient, with the page it opens. */
 function consentNotification({
     kind,
@@ -676,22 +696,19 @@ function consentNotification({
     token: string | null;
     minor?: boolean;
 }): PrivacyNotificationInput {
-    const login = identity.userId !== null && !minor;
     return {
         personId,
         kind,
-        // A minor's Consent is their Guardian's: no in-app copy for the minor's own login
-        userId: login ? identity.userId : null,
-        language: identity.language,
         address: recipient,
-        recipient: minor ? "guardian" : "person",
-        minor,
-        url: login
-            ? `${env.NEXT_PUBLIC_APP_URL}/settings/churches/${churchId}`
-            : `${env.NEXT_PUBLIC_APP_URL}/${kind === "consentRequest" ? "consent" : "consent-management"}/${token}`,
+        ...privacyTarget(
+            churchId,
+            identity,
+            minor,
+            () => `${env.NEXT_PUBLIC_APP_URL}/${kind === "consentRequest" ? "consent" : "consent-management"}/${token}`,
+        ),
     };
 }
-async function queueConsentEmail(link: ConsentLink, token: string | null, kind: "consentRequest" | "consentConfirmation", tx: Tx) {
+async function recordConsentNotification(link: ConsentLink, token: string | null, kind: "consentRequest" | "consentConfirmation", tx: Tx) {
     if (!link.consentRecipient) return;
     const identity = await effectiveIdentity(link.personId, tx);
     if (identity)
@@ -776,7 +793,7 @@ async function writeConsentRequest(
         },
         tx,
     );
-    await queueConsentEmail(
+    await recordConsentNotification(
         updated,
         signedConsentToken({ id: link.id, nonce: request.consentNonce, channel: "email", kind: "request" }),
         "consentRequest",
@@ -996,7 +1013,7 @@ async function answerConsent(actor: Actor | null, token: string, input: ConsentA
         const manageToken = manageNonce
             ? signedConsentToken({ id: link.id, nonce: manageNonce, channel: parsed.channel, kind: "manage" })
             : null;
-        if (give) await queueConsentEmail(updated, manageToken, "consentConfirmation", tx);
+        if (give) await recordConsentNotification(updated, manageToken, "consentConfirmation", tx);
         return { updated, ended, manageToken };
     });
     await announceConsentOutcome(result, give ? "person.updated" : "person.deactivated");
@@ -1616,7 +1633,7 @@ export async function recordInvitationConsent(
 /** A login's confirmation goes to its own e-mail and points to "My Churches", not to a manage link. */
 async function queueLoginConfirmation(tx: Tx, userId: string, link: ConsentLink) {
     const login = await tx.user.findUnique({ where: { id: userId }, select: { email: true } });
-    if (login) await queueConsentEmail({ ...link, consentRecipient: login.email }, null, "consentConfirmation", tx);
+    if (login) await recordConsentNotification({ ...link, consentRecipient: login.email }, null, "consentConfirmation", tx);
 }
 
 /** "My Churches" is the person's own act and view: a signed-in session, never an API key (a leaked key can't answer for them). */
@@ -2073,28 +2090,22 @@ export async function runNoticeChangeMailing(raw: JobPayloads["privacy.notice-ch
                 const minor = link.guardianName !== null;
                 const recipient = minor ? link.guardianEmail : identity.email;
                 if (!recipient) return [];
-                const login = identity.userId !== null && !minor;
-                if (!login && !link.consentManageNonce) return [];
-                const token = login
-                    ? null
-                    : signedConsentToken({
-                          id: link.id,
-                          nonce: link.consentManageNonce!,
-                          channel: link.consentChannel ?? "email",
-                          kind: "manage",
-                      });
+                if (!(identity.userId !== null && !minor) && !link.consentManageNonce) return [];
                 return [
                     {
                         personId: link.personId,
                         kind: "privacyNotice",
-                        userId: login ? identity.userId : null,
-                        language: identity.language,
                         address: recipient,
-                        recipient: minor ? "guardian" : "person",
                         summary: version.summary ?? "",
-                        url: login
-                            ? `${env.NEXT_PUBLIC_APP_URL}/settings/churches/${target.churchId}`
-                            : `${env.NEXT_PUBLIC_APP_URL}/consent-management/${token}`,
+                        ...privacyTarget(target.churchId, identity, minor, () => {
+                            const token = signedConsentToken({
+                                id: link.id,
+                                nonce: link.consentManageNonce!,
+                                channel: link.consentChannel ?? "email",
+                                kind: "manage",
+                            });
+                            return `${env.NEXT_PUBLIC_APP_URL}/consent-management/${token}`;
+                        }),
                     },
                 ];
             });

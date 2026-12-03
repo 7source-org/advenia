@@ -13,8 +13,9 @@ paths:
   against a real Postgres test database (`TEST_DATABASE_URL`, default: `DATABASE_URL`'s database + `_test`, created
   and migrated by `src/test/db/global-setup.ts`). Every test starts from empty tables; build only the rows the rule
   needs with the factories of `src/test/db/factories.ts` (logins, actors) and add new ones there. Assert on returned
-  values, `ApiError` `status`/`code` and state read back through the service; `queuedJobs("email.send")` shows the
-  e-mails and jobs a service enqueued. Never mock the database or Prisma.
+  values, `ApiError` `status`/`code` and state read back through the service; `queuedEmails()` (`src/test/db/emails.ts`)
+  shows every e-mail a service queued, plain ones and Notification deliveries alike, and `queuedJobs(name)` the jobs.
+  Never mock the database or Prisma.
 - Architecture rules: `src/test/architecture.test.ts` — if it fails, fix the code (or change the rule with it).
 - Test-first (`tdd` skill): the seam for business rules is the feature's service function, tested through its exported
   interface with expected values taken from the spec. E2E tests (UI and API) come after the behaviour works, as

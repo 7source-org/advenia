@@ -1,5 +1,6 @@
 // Answering an Assignment (confirm or decline): the one set of rules for the app, the API and Response links.
 import type { Prisma } from "@prisma/client";
+import type { NotificationRecipient } from "@/features/notifications/schemas";
 import { recordDeclineNotifications } from "@/features/notifications/service";
 import type { Service } from "@/features/services/schemas";
 import { nextUpdatedAt } from "@/lib/api/concurrency";
@@ -81,7 +82,7 @@ export async function answerAssignment(
     tx: Tx,
     { churchId, service, schedule, assignment }: AnswerTarget,
     { response, publishedAt }: { response: AssignmentResponse; publishedAt?: string },
-    { userId, via, answeredBy = "person" }: { userId: string | null; via: "app" | "responseLink"; answeredBy?: "person" | "guardian" },
+    { userId, via, answeredBy = "person" }: { userId: string | null; via: "app" | "responseLink"; answeredBy?: NotificationRecipient },
     now = new Date(),
 ): Promise<boolean> {
     assertServiceAcceptsResponses(service, now);

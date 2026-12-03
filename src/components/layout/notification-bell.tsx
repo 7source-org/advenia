@@ -8,7 +8,13 @@ import { useTransition } from "react";
 import { toast } from "sonner";
 import { markAllNotificationsReadAction, markNotificationReadAction } from "@/app/(app)/notifications/actions";
 import { buttonVariants } from "@/components/ui/button";
-import { type AssignmentChange, type NotificationKind, assignmentRole } from "@/features/notifications/schemas";
+import {
+    type AssignmentChange,
+    type NotificationKind,
+    assignmentRole,
+    isPrivacyKind,
+    myChurchPath,
+} from "@/features/notifications/schemas";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -40,21 +46,12 @@ type NotificationBellProps = {
 function presentation(notification: BellNotification, t: ReturnType<typeof useTranslations<"Notifications">>) {
     const { kind, church, assignments } = notification;
     const count = assignments.length;
-    switch (kind) {
-        case "declines":
-            return { title: t("declines", { count }), path: `/${church.slug}/schedules` };
-        case "consentRequest":
-        case "consentConfirmation":
-        case "privacyNotice":
-            return { title: t(kind), path: `/settings/churches/${church.id}` };
-        default:
-            return {
-                title: assignments.every(({ change }) => change === "added")
-                    ? t("assignments", { count })
-                    : t("assignmentsChanged", { count }),
-                path: `/${church.slug}`,
-            };
-    }
+    if (isPrivacyKind(kind)) return { title: t(kind), path: myChurchPath(church.id) };
+    if (kind === "declines") return { title: t("declines", { count }), path: `/${church.slug}/schedules` };
+    return {
+        title: assignments.every(({ change }) => change === "added") ? t("assignments", { count }) : t("assignmentsChanged", { count }),
+        path: `/${church.slug}`,
+    };
 }
 
 /** The person's Notifications across their Churches: unread count, the latest ones, mark as read. */

@@ -9,6 +9,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- People are notified of their Assignments by e-mail and in a bell across their Churches: publications, changes,
+  cancellations and removals, grouped after a quiet window, with Response links to confirm or decline without
+  signing in. Ministry leaders hear of declines. A minor's Notifications are copied to their Guardian, who can answer
+  for them; a Person awaiting Consent hears only the Consent request, then one message with what still applies once
+  they consent. Consent requests, confirmations and Privacy notice changes are Notifications too.
+
 - Changing the announced date or hours of a published Service keeps its Assignments and reopens confirmation with the
   current Church deadline. Time zone rule updates preserve responses whenever the announced hours stay the same.
   Published Schedules warn when hours need review and suspend responses until the hours are resolved.

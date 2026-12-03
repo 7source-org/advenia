@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { resolveChurchContext } from "@/features/churches/service";
+import { nameMinistryLeader } from "@/features/ministries/service";
 import { updatePerson } from "@/features/persons/service";
-import { giveConsent, refuseConsent, revokeConsent } from "@/features/privacy/service";
+import { giveConsent, giveOwnConsent, refuseConsent, revokeConsent } from "@/features/privacy/service";
 import { confirmResponseLink } from "@/features/response-links/service";
-import { addAssignment, publishSchedule, removeAssignment } from "@/features/schedules/service";
+import { addAssignment, publishSchedule, removeAssignment, respondToAssignment } from "@/features/schedules/service";
 import { implicitPositionId } from "@/features/services/plan";
 import { changeServiceStatus } from "@/features/services/service";
 import { db } from "@/lib/db";
@@ -13,6 +15,7 @@ import {
     captureEmails,
     churchWithTwoMinistries,
     dispatchAndDeliver,
+    loginIn,
     serviceFor,
 } from "@/test/db/notifications";
 
@@ -195,5 +198,24 @@ describe("Holding Notifications until Consent", () => {
         expect(released[0]!.text).toContain("Culto cancelado");
         expect(released[0]!.text).toMatch(/4 de novembro/);
         expect(released[0]!.text).not.toMatch(/11 de novembro/);
+    });
+
+    it("still tells a leader awaiting Consent about declines: only their own Assignments are held", async () => {
+        const setup = await churchWithTwoMinistries({ requireConsent: true });
+        const { church, context, music } = setup;
+        const lia = await loginIn(church, "Lia Leader", "lia@example.com");
+        await nameMinistryLeader(context, music.id, { personId: lia.person.id });
+        const rosa = await loginIn(church, "Rosa", "rosa@example.com");
+        await giveOwnConsent(rosa.actor, church.id, { language: "pt-BR", version: 1 });
+        const [placed] = await publishedFor(setup, rosa.person.id, ["2028-11-04"]);
+        at("2028-10-15T12:11:00Z");
+        await dispatchAndDeliver();
+        sent.length = 0;
+
+        const own = await resolveChurchContext(rosa.actor, { id: church.id });
+        await respondToAssignment(own, placed!.key, placed!.assignmentId, { response: "decline" });
+        at("2028-10-15T12:22:00Z");
+        await dispatchAndDeliver();
+        expect(to("lia@example.com").map(({ subject }) => subject)).toEqual(["Central Church: an Assignment was declined"]);
     });
 });

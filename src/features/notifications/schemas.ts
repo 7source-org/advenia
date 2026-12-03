@@ -20,6 +20,11 @@ export type NotificationKind = z.infer<typeof notificationKindSchema>;
 /** The Consent and Privacy notice kinds: sent at once, one per Person, never grouped. */
 export const PRIVACY_NOTIFICATION_KINDS = ["consentRequest", "consentConfirmation", "privacyNotice"] as const;
 export type PrivacyNotificationKind = (typeof PRIVACY_NOTIFICATION_KINDS)[number];
+export const isPrivacyKind = (kind: NotificationKind): kind is PrivacyNotificationKind =>
+    (PRIVACY_NOTIFICATION_KINDS as readonly string[]).includes(kind);
+
+/** Where a person manages their standing in a Church ("My Churches"): Consent and Privacy notice items open it. */
+export const myChurchPath = (churchId: string) => `/settings/churches/${churchId}`;
 
 /** Who a delivery went to: the Person, or a minor's Guardian (a copy, which never counts as reaching the Person). */
 export type NotificationRecipient = "person" | "guardian";

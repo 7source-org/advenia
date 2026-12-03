@@ -26,11 +26,16 @@ import {
     type NotificationRecipient,
     type PrivacyNotificationKind,
     MAX_DELIVERY_ATTEMPTS,
+    isPrivacyKind,
+    myChurchPath,
     notificationContentSchema,
     notificationKindSchema,
 } from "./schemas";
 
 type Tx = Prisma.TransactionClient;
+
+/** The person's own page for a Church ("My Churches"), as a link in an e-mail. */
+export const myChurchUrl = (churchId: string) => `${env.NEXT_PUBLIC_APP_URL}${myChurchPath(churchId)}`;
 
 /** How long a Person's pending changes wait for more before going out (10 minutes): a newer change restarts it. */
 const quietWindowMs = () => env.NOTIFICATION_QUIET_WINDOW_SECONDS * 1000;
@@ -148,7 +153,8 @@ export async function releaseHeldNotifications(tx: Tx, churchId: string, personI
                     schedule: { ...notDeleted, status: "published", service: { ...notDeleted, churchId, endsAt: { gt: now } } },
                 },
                 // What they were told before the hold, even since removed (adr-0004: allow-deleted): they hear what changed
-                { id: { in: told.map(({ assignmentId }) => assignmentId) }, schedule: { service: { churchId } } },
+                // about the Services still ahead
+                { id: { in: told.map(({ assignmentId }) => assignmentId) }, schedule: { service: { churchId, endsAt: { gt: now } } } },
             ],
         },
         select: { id: true },
@@ -252,8 +258,12 @@ async function dispatchGroup(churchId: string, personId: string, kind: PendingKi
         if (!church) return false;
         // A Person awaiting Consent hears only the Consent request: what they would hear is held until they consent
         // (`releaseHeldNotifications`), and dropped if they refuse
-        const consent = await tx.link.findUnique({ where: { personId_churchId: { personId, churchId } }, select: { consentState: true } });
-        if (consent && isAwaitingConsent(church.requireConsent, consent.consentState)) return false;
+        const recipientLink = await tx.link.findUnique({
+            where: { personId_churchId: { personId, churchId } },
+            select: { consentState: true, guardianName: true, guardianEmail: true },
+        });
+        // Their own Assignments only: a leader awaiting Consent still hears of others' declines
+        if (kind !== "declines" && recipientLink && isAwaitingConsent(church.requireConsent, recipientLink.consentState)) return false;
         // Pending changes are erased whatever happens next: what each Person was told is kept per Assignment
         // (CommunicatedAssignment), so whatever is not sent now (a Person awaiting Consent, hours under review) is
         // found again from the Assignments themselves. A deactivated Church takes no changes while it is so; one that
@@ -292,13 +302,11 @@ async function dispatchGroup(churchId: string, personId: string, kind: PendingKi
         });
         await recordTold(tx, personId, notification.id, outcomes, now);
         // A minor's Notification is copied to their Link's Guardian e-mail, in the minor's language; none without one
-        const link = await tx.link.findUnique({
-            where: { personId_churchId: { personId, churchId } },
-            select: { guardianName: true, guardianEmail: true },
-        });
         const recipients = [
             ...(identity.email ? [{ recipient: "person" as const, address: identity.email }] : []),
-            ...(link?.guardianName && link.guardianEmail ? [{ recipient: "guardian" as const, address: link.guardianEmail }] : []),
+            ...(recipientLink?.guardianName && recipientLink.guardianEmail
+                ? [{ recipient: "guardian" as const, address: recipientLink.guardianEmail }]
+                : []),
         ];
         // Each Assignment it asks an answer for gets a Response link per recipient, tied to the publication it states
         const answerable = outcomes.flatMap(({ item, told }) =>
@@ -573,27 +581,23 @@ export async function recordPrivacyNotifications(
             ...(input.summary !== undefined && { summary: input.summary }),
         } satisfies NotificationContent,
     }));
-    // Every Person once per call (a bulk run never lists one twice): their Notification is found by their id
-    const unique = new Set(inputs.map(({ personId }) => personId)).size === inputs.length;
-    const created = unique
-        ? await tx.notification.createManyAndReturn({ data: rows, select: { id: true, personId: true } })
-        : await Promise.all(rows.map((data) => tx.notification.create({ data, select: { id: true, personId: true } })));
+    // Every Person once per call (each caller lists a Person once): their Notification is found by their id
+    const urlOf = new Map(inputs.map(({ personId, url }) => [personId, url]));
+    if (urlOf.size !== inputs.length) throw new Error("A Person is listed twice in one call");
+    const created = await tx.notification.createManyAndReturn({ data: rows, select: { id: true, personId: true } });
     const notificationOf = new Map(created.map(({ id, personId }) => [personId, id]));
     const deliveries = await tx.notificationDelivery.createManyAndReturn({
-        data: inputs.map((input, index) => ({
-            notificationId: unique ? notificationOf.get(input.personId)! : created[index]!.id,
+        data: inputs.map((input) => ({
+            notificationId: notificationOf.get(input.personId)!,
             channel: "email",
             address: input.address.toLowerCase(),
             recipient: input.recipient,
         })),
-        select: { id: true, notificationId: true },
+        select: { id: true, notification: { select: { personId: true } } },
     });
-    const urlOf = new Map(
-        inputs.map((input, index) => [unique ? notificationOf.get(input.personId)! : created[index]!.id, input.url] as const),
-    );
     await enqueueMany(
         "notification.deliver",
-        deliveries.map(({ id, notificationId }) => ({ deliveryId: id, url: urlOf.get(notificationId)! })),
+        deliveries.map(({ id, notification }) => ({ deliveryId: id, url: urlOf.get(notification.personId!)! })),
         transactionJobOptions(tx),
     );
 }
@@ -628,12 +632,12 @@ async function emailOf(delivery: DeliveryRow, url: string | undefined): Promise<
     const name = identity?.name ?? "";
     const church = content.church.name;
     const to = delivery.address;
-    if (kind === "consentRequest" || kind === "consentConfirmation" || kind === "privacyNotice") {
+    if (isPrivacyKind(kind)) {
         const footer = {
             privacyUrl: `${env.NEXT_PUBLIC_APP_URL}/${notification.church.slug}/privacy`,
             contact: contactFromColumns(notification.church),
         };
-        const target = url ?? `${env.NEXT_PUBLIC_APP_URL}/settings/churches/${notification.churchId}`;
+        const target = url ?? myChurchUrl(notification.churchId);
         if (kind === "privacyNotice")
             return {
                 template: "privacy-notice-changed",
