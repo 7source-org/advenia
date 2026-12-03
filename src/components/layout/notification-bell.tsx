@@ -30,6 +30,8 @@ import { cn } from "@/lib/utils";
 export type BellNotification = {
     id: string;
     kind: NotificationKind;
+    /** A reminder: how many days before the Service (null otherwise) */
+    days: number | null;
     church: { id: string; slug: string; name: string };
     assignments: { ministry: string; position: string | null; startsAt: string; timeZone: string; change: AssignmentChange }[];
     read: boolean;
@@ -42,12 +44,14 @@ type NotificationBellProps = {
     notifications: BellNotification[];
 };
 
-/** What a bell item says and where it leads: Consent and Privacy notice items open the Church in "My Churches". */
+/** What a bell item says and where it leads: Consent and Privacy notice items open the Church in "My Churches", the others the Church. */
 function presentation(notification: BellNotification, t: ReturnType<typeof useTranslations<"Notifications">>) {
     const { kind, church, assignments } = notification;
     const count = assignments.length;
     if (isPrivacyKind(kind)) return { title: t(kind), path: myChurchPath(church.id) };
     if (kind === "declines") return { title: t("declines", { count }), path: `/${church.slug}/schedules` };
+    if (kind === "reminder") return { title: t("reminder", { days: notification.days ?? 1 }), path: `/${church.slug}` };
+    if (kind === "deadlineReminder") return { title: t("deadlineReminder"), path: `/${church.slug}` };
     return {
         title: assignments.every(({ change }) => change === "added") ? t("assignments", { count }) : t("assignmentsChanged", { count }),
         path: `/${church.slug}`,

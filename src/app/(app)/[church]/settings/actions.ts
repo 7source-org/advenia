@@ -9,6 +9,7 @@ import {
     churchSettingsSchema,
     churchSlugSchema,
     confirmationDeadlineInputSchema,
+    reminderDaysInputSchema,
     updateChurchSchema,
 } from "@/features/churches/schemas";
 import { updateChurch, resolveChurchContext } from "@/features/churches/service";
@@ -79,6 +80,15 @@ export async function updateConfirmationDeadlineAction(churchId: string, days: u
     return runAction(async () => {
         const confirmationDeadlineDays = confirmationDeadlineInputSchema(await getTranslations("Validation")).parse(days);
         const church = await updateChurch(await requireActor(), churchId, { confirmationDeadlineDays }, new Date(version));
+        revalidatePath("/", "layout");
+        return church;
+    });
+}
+
+export async function updateReminderDaysAction(churchId: string, days: unknown, version: string) {
+    return runAction(async () => {
+        const reminderDays = reminderDaysInputSchema(await getTranslations("Validation")).parse(days);
+        const church = await updateChurch(await requireActor(), churchId, { reminderDays }, new Date(version));
         revalidatePath("/", "layout");
         return church;
     });

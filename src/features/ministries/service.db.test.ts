@@ -185,6 +185,7 @@ describe("Ministries of a Church", () => {
                         description: null,
                         icon: "music",
                         color: "violet",
+                        note: null,
                         createdAt: music.createdAt.toISOString(),
                         updatedAt: music.updatedAt.toISOString(),
                     },
@@ -370,6 +371,7 @@ describe("Catalogue of default Ministries", () => {
                 description: null,
                 icon: "audio-lines",
                 color: "slate",
+                note: null,
                 createdAt: expect.any(Date),
                 updatedAt: expect.any(Date),
             },
@@ -379,6 +381,7 @@ describe("Catalogue of default Ministries", () => {
                 description: null,
                 icon: "music",
                 color: "violet",
+                note: null,
                 createdAt: expect.any(Date),
                 updatedAt: expect.any(Date),
             },
@@ -1097,5 +1100,26 @@ describe("Who serves in a Ministry", () => {
         });
         expect(await candidateNames(context, sound.id, { search: "carla" })).toEqual([]);
         expect(await leaderNames(context, sound.id)).toEqual([]);
+    });
+});
+
+describe("The Ministry note", () => {
+    it("is written by the Ministry's leaders and the Church administrators, up to 300 characters, blank clearing it", async () => {
+        const { church, context, sound, music, ana, bruno } = await churchWithMinistries();
+        await nameMinistryLeader(context, sound.id, { personId: ana.login.personId });
+        const leader = await contextOf(ana, church);
+
+        expect(await updateMinistry(leader, sound.id, changes({ note: "  Arrive 30 minutes early. " }))).toMatchObject({
+            note: "Arrive 30 minutes early.",
+        });
+        expect(await getMinistry(context, sound.id)).toMatchObject({ note: "Arrive 30 minutes early." });
+        // Only the note: the rest of the Ministry is the administrators'
+        await expect(updateMinistry(leader, sound.id, changes({ note: "x", name: "Audio" }))).rejects.toMatchObject({ status: 403 });
+        // Another Ministry's, or by someone who leads none
+        await expect(updateMinistry(leader, music.id, changes({ note: "x" }))).rejects.toMatchObject({ status: 403 });
+        await expect(updateMinistry(bruno.context, sound.id, changes({ note: "x" }))).rejects.toMatchObject({ status: 403 });
+        expect(await updateMinistry(context, music.id, changes({ note: "Bring water." }))).toMatchObject({ note: "Bring water." });
+        expect(await updateMinistry(context, sound.id, changes({ note: " " }))).toMatchObject({ note: null });
+        expect(() => changes({ note: "x".repeat(301) })).toThrow();
     });
 });

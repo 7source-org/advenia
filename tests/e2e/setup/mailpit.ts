@@ -3,11 +3,19 @@ import { MAILPIT_URL } from "./accounts";
 
 type MailpitMessage = { ID: string; Subject: string; Text: string; HTML: string };
 
+/** The headers of a message Mailpit holds, each with its values. */
+export async function emailHeaders(id: string): Promise<Record<string, string[]>> {
+    return (await (await fetch(`${MAILPIT_URL}/api/v1/message/${id}/headers`)).json()) as Record<string, string[]>;
+}
+
 /**
  * Waits for the latest e-mail sent to `to` (e-mails go through the job queue, so they arrive a moment later), with a
  * subject and text matching when given, and returns it with the first link of the text body.
  */
-export async function waitForEmail(to: string, { subject, text }: { subject?: RegExp; text?: RegExp } = {}) {
+export async function waitForEmail(
+    to: string,
+    { subject, text, timeout = 20_000 }: { subject?: RegExp; text?: RegExp; timeout?: number } = {},
+) {
     let message: MailpitMessage | undefined;
 
     await expect
@@ -23,7 +31,7 @@ export async function waitForEmail(to: string, { subject, text }: { subject?: Re
                 }
                 return false;
             },
-            { message: `e-mail to ${to}`, timeout: 20_000, intervals: [500] },
+            { message: `e-mail to ${to}`, timeout, intervals: [500] },
         )
         .toBe(true);
 

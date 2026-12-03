@@ -48,7 +48,10 @@
         "servicePlanPositionRequired": "Elige una función",
         "scheduleSelectionDuplicate": "Cada turno puede aparecer solo una vez en la selección",
         "confirmationDeadlineDaysInvalid": "Ingresa un número entero de días entre 1 y 365",
-        "servicePlanPositionDuplicate": "Cada función solo puede aparecer una vez por ministerio"
+        "servicePlanPositionDuplicate": "Cada función solo puede aparecer una vez por ministerio",
+        "reminderDaysInvalid": "Ingresa números enteros de días entre 1 y 30",
+        "reminderDaysTooMany": "Elige como máximo {max} días de recordatorio",
+        "reminderDaysRepeated": "Cada día de recordatorio solo se puede elegir una vez"
     },
     "Errors": {
         "title": "Algo salió mal",
@@ -544,6 +547,23 @@
             "person": "Rechazada por {person}",
             "button": "Ver las programaciones",
             "footer": "Recibiste este correo porque lideras un ministerio en {church} o lo administras."
+        },
+        "ministryNote": "Nota de {ministry}: {note}",
+        "reminder": {
+            "subject": "{church}: {days, plural, one {sirves mañana} other {sirves en # días}}",
+            "heading": "{days, plural, one {Sirves mañana} other {Sirves en # días}}",
+            "body": "Hola, {name}. Un recordatorio de {count, plural, one {tu asignación} other {tus # asignaciones}} en {church}:",
+            "guardianBody": "Recibes esta copia como responsable de {name}. Un recordatorio de {count, plural, one {su asignación} other {sus # asignaciones}} en {church}:",
+            "pending": "Esperando tu confirmación",
+            "confirmed": "Confirmada",
+            "stop": "Dejar de recibir recordatorios",
+            "footer": "Recibiste este recordatorio porque sirves en {church}. Los mensajes esenciales siguen llegando aunque dejes los recordatorios."
+        },
+        "deadlineReminder": {
+            "subject": "{church}: responde antes del {deadline}",
+            "heading": "Confirma o rechaza",
+            "body": "Hola, {name}. {church} espera tu respuesta hasta el {deadline}:",
+            "guardianBody": "Recibes esta copia como responsable de {name}. {church} espera su respuesta hasta el {deadline}:"
         }
     },
     "ForgotPassword": {
@@ -854,7 +874,15 @@
         "changeSlug": "Cambiar dirección",
         "slugConfirmTitle": "¿Cambiar la dirección a {url}?",
         "slugConfirmDescription": "Todos los enlaces a {url} dejan de funcionar. Su gente necesitará la nueva dirección.",
-        "slugChanged": "Dirección cambiada a {url}"
+        "slugChanged": "Dirección cambiada a {url}",
+        "reminderDaysTitle": "Recordatorios",
+        "reminderDaysDescription": "Quienes están en una escala publicada reciben recordatorios antes de cada culto, a la hora local del culto.",
+        "reminderDaysLabel": "Recordatorio {number} (días antes)",
+        "reminderDaysHint": "Hasta tres números distintos, de 1 a 30. Deja todos los campos vacíos para no enviar recordatorios. Los cambios se aplican a los recordatorios aún no enviados.",
+        "reminderDaysSave": "Guardar recordatorios",
+        "reminderDaysSaved": "Recordatorios guardados",
+        "reminderDaysOff": "Sin recordatorios",
+        "reminderDaysReadOnlyValue": "Recordatorios {days} días antes de cada culto"
     },
     "ChurchAuditLog": {
         "metaTitle": "Auditoría de la iglesia",
@@ -1406,7 +1434,15 @@
         "deleteBlockedSeries": "Series semanales ({count})",
         "deleteBlockedOpenServices": "Abrir cultos",
         "deleteBlockedClose": "Cerrar",
-        "deleteBlockedMore": "+ {count} más"
+        "deleteBlockedMore": "+ {count} más",
+        "noteTitle": "Nota en las notificaciones",
+        "noteDescription": "Aparece en las notificaciones de asignación y en los recordatorios de este ministerio, tal como esté al enviarse cada una.",
+        "noteLabel": "Nota",
+        "notePlaceholder": "Ej.: Llega 30 minutos antes.",
+        "noteHint": "Hasta {max} caracteres. Déjala vacía para no enviar nota.",
+        "noteSave": "Guardar nota",
+        "noteSaved": "Nota guardada",
+        "noNote": "Sin nota."
     },
     "MinistryCatalog": {
         "sound": "Sonido",
@@ -1694,7 +1730,9 @@
         "firstAssignment": "{date} · {ministry}",
         "from": "{church} · {when}",
         "unread": "Sin leer",
-        "markAllRead": "Marcar todas como leídas"
+        "markAllRead": "Marcar todas como leídas",
+        "reminder": "{days, plural, one {Recordatorio: sirves mañana} other {Recordatorio: sirves en # días}}",
+        "deadlineReminder": "Responde antes del plazo"
     },
     "ResponseLink": {
         "title": "Tu asignación",

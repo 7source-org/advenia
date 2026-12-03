@@ -88,6 +88,8 @@ model Church {
   retentionMonths            Int?                   @default(24)
   /// Optional confirmation deadline in calendar days before a Service's local start date; null = disabled
   confirmationDeadlineDays   Int?
+  /// Days before each Service its people are reminded (up to 3 distinct values from 1 to 30; empty = no reminders)
+  reminderDays               Int[]                  @default([7, 1])
   /// The Data protection contact (GLOSSARY.md): who answers the Church's people about their data, a person or a
   /// role. All three null until set; name and e-mail are set together, and are required to publish the Privacy
   /// notice's version 1
@@ -183,27 +185,30 @@ model PrivacyNoticeMailing {
 /// check keeps them null once `userId` is set and requires a name while it is not. A Person without a login belongs
 /// to the Church of its only Link and takes that Church's time zone.
 model Person {
-  id              String       @id @default(uuid(7))
+  id               String       @id @default(uuid(7))
   /// The login (Better Auth user) — no relation: Better Auth owns that model; deleting the login deletes its Person
-  userId          String?      @unique
+  userId           String?      @unique
   /// Trimmed full name (null once there is a login)
-  name            String?
+  name             String?
   /// Lower-cased, not verified (null once there is a login)
-  email           String?
+  email            String?
   /// Storage key of the Person's own photo (null once there is a login: the login's avatar applies)
-  photoKey        String?
+  photoKey         String?
   /// en | pt-BR | es-419; null = the Church's default language (always null once there is a login)
-  language        String?
+  language         String?
   /// E.164
-  phone           String?
-  birthDate       DateTime?    @db.Date
-  createdAt       DateTime     @default(now())
-  updatedAt       DateTime     @updatedAt
-  links           Link[]
+  phone            String?
+  birthDate        DateTime?    @db.Date
+  /// false = no reminders (essential Notifications still arrive); set by the login's person, or a Church
+  /// administrator for a Person without one
+  receiveReminders Boolean      @default(true)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  links            Link[]
   /// The Person's Invitation to a login (at most one)
-  invitation      Invitation?  @relation("InvitationPerson")
+  invitation       Invitation?  @relation("InvitationPerson")
   /// Invitations this Person sent (as a Church administrator)
-  sentInvitations Invitation[] @relation("InvitationInviter")
+  sentInvitations  Invitation[] @relation("InvitationInviter")
 
   @@map("person")
 }
@@ -320,6 +325,8 @@ model Ministry {
   icon                   String
   /// One of the 15 palette keys (MINISTRY_COLORS), each a pair of theme tokens
   color                  String
+  /// Shown in this Ministry's Assignment Notifications and reminders, read when they are sent (up to 300 characters)
+  note                   String?
   /// Set when deleted (ADR 0004): gone for everyone, its name free again
   deletedAt              DateTime?
   createdAt              DateTime                @default(now())
@@ -758,7 +765,7 @@ model Notification {
   personId   String?
   /// The login that sees it in the app; null = no in-app copy (a Person without a login)
   userId     String?
-  /// assignments | declines | consentRequest | consentConfirmation | privacyNotice
+  /// assignments | declines | reminder | deadlineReminder | consentRequest | consentConfirmation | privacyNotice
   kind       String
   /// Language it was written in (en | pt-BR | es-419)
   locale     String
@@ -768,6 +775,7 @@ model Notification {
   createdAt  DateTime               @default(now())
   updatedAt  DateTime               @updatedAt
   deliveries NotificationDelivery[]
+  reminders  SentReminder[]
 
   @@index([userId, createdAt])
   @@index([churchId, createdAt])
@@ -818,6 +826,23 @@ model CommunicatedAssignment {
   @@index([personId])
   @@index([notificationId])
   @@map("communicatedAssignment")
+}
+
+/// A reminder (GLOSSARY.md) that went out: one per Person, Service and due moment (`key`), so it is never sent again.
+/// Erased with its Notification.
+model SentReminder {
+  id             String       @id @default(uuid(7))
+  notificationId String
+  notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  personId       String
+  serviceId      String
+  /// `days:<n>` (n days before the Service) or `deadline:<YYYY-MM-DD>` (the day before that confirmation deadline)
+  key            String
+  createdAt      DateTime     @default(now())
+
+  @@unique([personId, serviceId, key])
+  @@index([notificationId])
+  @@map("sentReminder")
 }
 
 /// A Response link (GLOSSARY.md): lets whoever received a Notification confirm or decline one Assignment without a

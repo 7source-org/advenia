@@ -48,7 +48,10 @@
         "servicePlanPositionRequired": "Escolha uma função",
         "scheduleSelectionDuplicate": "Cada escala pode aparecer apenas uma vez na seleção",
         "confirmationDeadlineDaysInvalid": "Informe um número inteiro de dias de 1 a 365",
-        "servicePlanPositionDuplicate": "Cada função pode aparecer apenas uma vez por ministério"
+        "servicePlanPositionDuplicate": "Cada função pode aparecer apenas uma vez por ministério",
+        "reminderDaysInvalid": "Informe números inteiros de dias de 1 a 30",
+        "reminderDaysTooMany": "Escolha no máximo {max} dias de lembrete",
+        "reminderDaysRepeated": "Cada dia de lembrete só pode ser escolhido uma vez"
     },
     "Errors": {
         "title": "Algo deu errado",
@@ -544,6 +547,23 @@
             "person": "Recusada por {person}",
             "button": "Ver as escalas",
             "footer": "Você recebeu este e-mail porque lidera um ministério em {church} ou a administra."
+        },
+        "ministryNote": "Recado de {ministry}: {note}",
+        "reminder": {
+            "subject": "{church}: {days, plural, one {você serve amanhã} other {você serve em # dias}}",
+            "heading": "{days, plural, one {Você serve amanhã} other {Você serve em # dias}}",
+            "body": "Olá, {name}. Um lembrete {count, plural, one {da sua escalação} other {das suas # escalações}} na {church}:",
+            "guardianBody": "Você está recebendo esta cópia como responsável por {name}. Um lembrete {count, plural, one {da escalação} other {das # escalações}} na {church}:",
+            "pending": "Aguardando sua confirmação",
+            "confirmed": "Confirmado",
+            "stop": "Parar de receber lembretes",
+            "footer": "Você recebeu este lembrete porque serve na {church}. As mensagens essenciais continuam chegando mesmo sem lembretes."
+        },
+        "deadlineReminder": {
+            "subject": "{church}: responda até {deadline}",
+            "heading": "Confirme ou recuse",
+            "body": "Olá, {name}. A {church} aguarda sua resposta até {deadline}:",
+            "guardianBody": "Você está recebendo esta cópia como responsável por {name}. A {church} aguarda a resposta até {deadline}:"
         }
     },
     "ForgotPassword": {
@@ -854,7 +874,15 @@
         "changeSlug": "Alterar endereço",
         "slugConfirmTitle": "Alterar o endereço para {url}?",
         "slugConfirmDescription": "Todo link para {url} deixa de funcionar. As pessoas da igreja vão precisar do novo endereço.",
-        "slugChanged": "Endereço alterado para {url}"
+        "slugChanged": "Endereço alterado para {url}",
+        "reminderDaysTitle": "Lembretes",
+        "reminderDaysDescription": "Quem está numa escala publicada recebe lembretes antes de cada culto, no horário local do culto.",
+        "reminderDaysLabel": "Lembrete {number} (dias antes)",
+        "reminderDaysHint": "Até três números diferentes, de 1 a 30. Deixe todos os campos vazios para não enviar lembretes. As mudanças valem para os lembretes ainda não enviados.",
+        "reminderDaysSave": "Salvar lembretes",
+        "reminderDaysSaved": "Lembretes salvos",
+        "reminderDaysOff": "Sem lembretes",
+        "reminderDaysReadOnlyValue": "Lembretes {days} dias antes de cada culto"
     },
     "ChurchAuditLog": {
         "metaTitle": "Auditoria da igreja",
@@ -1406,7 +1434,15 @@
         "deleteBlockedSeries": "Séries semanais ({count})",
         "deleteBlockedOpenServices": "Abrir cultos",
         "deleteBlockedClose": "Fechar",
-        "deleteBlockedMore": "+ {count} outros"
+        "deleteBlockedMore": "+ {count} outros",
+        "noteTitle": "Recado nas notificações",
+        "noteDescription": "Aparece nas notificações de escalação e nos lembretes deste ministério, como estiver no momento de cada envio.",
+        "noteLabel": "Recado",
+        "notePlaceholder": "Ex.: Chegue 30 minutos antes.",
+        "noteHint": "Até {max} caracteres. Deixe vazio para não enviar recado.",
+        "noteSave": "Salvar recado",
+        "noteSaved": "Recado salvo",
+        "noNote": "Sem recado."
     },
     "MinistryCatalog": {
         "sound": "Sonoplastia",
@@ -1694,7 +1730,9 @@
         "firstAssignment": "{date} · {ministry}",
         "from": "{church} · {when}",
         "unread": "Não lida",
-        "markAllRead": "Marcar todas como lidas"
+        "markAllRead": "Marcar todas como lidas",
+        "reminder": "{days, plural, one {Lembrete: você serve amanhã} other {Lembrete: você serve em # dias}}",
+        "deadlineReminder": "Responda até o prazo"
     },
     "ResponseLink": {
         "title": "Sua escalação",

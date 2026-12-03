@@ -44,6 +44,7 @@ const churchSelect = {
     requireConsent: true,
     retentionMonths: true,
     confirmationDeadlineDays: true,
+    reminderDays: true,
     dataProtectionContactName: true,
     dataProtectionContactEmail: true,
     dataProtectionContactPhone: true,

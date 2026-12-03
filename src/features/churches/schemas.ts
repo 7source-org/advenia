@@ -1,6 +1,7 @@
 import type { useTranslations } from "next-intl";
 import { z } from "zod";
 import { ministryCatalogKeysSchema } from "@/features/ministries/schemas";
+import { REMINDER_DAYS_MAX, REMINDER_DAYS_MAX_COUNT } from "@/features/notifications/schemas";
 import { retentionMonthsSchema, dataProtectionContactInputSchema, dataProtectionContactSchema } from "@/features/privacy/schemas";
 import { locales } from "@/i18n/config";
 import { isCountry } from "@/i18n/countries";
@@ -14,6 +15,24 @@ type ValidationT = ReturnType<typeof useTranslations<"Validation">>;
 
 export const CONFIRMATION_DEADLINE_MAX_DAYS = 365;
 export const confirmationDeadlineDaysSchema = z.number().int().min(1).max(CONFIRMATION_DEADLINE_MAX_DAYS).nullable();
+
+/** Reminder days as stored and shown: distinct, from the earliest reminder (most days before) to the last. */
+export const reminderDaysSchema = z.array(z.number().int().min(1).max(REMINDER_DAYS_MAX)).max(REMINDER_DAYS_MAX_COUNT);
+
+/** Reminder days sent: up to 3 distinct whole numbers from 1 to 30 (empty: no reminders), kept largest first. */
+export const reminderDaysInputSchema = (t: ValidationT) =>
+    z
+        .array(
+            z
+                .number({ error: t("reminderDaysInvalid") })
+                .int(t("reminderDaysInvalid"))
+                .min(1, t("reminderDaysInvalid"))
+                .max(REMINDER_DAYS_MAX, t("reminderDaysInvalid")),
+            { error: t("reminderDaysInvalid") },
+        )
+        .max(REMINDER_DAYS_MAX_COUNT, t("reminderDaysTooMany", { max: REMINDER_DAYS_MAX_COUNT }))
+        .refine((days) => new Set(days).size === days.length, t("reminderDaysRepeated"))
+        .transform((days) => [...days].sort((a, b) => b - a));
 
 export const churchSchema = z.object({
     id: z.string(),
@@ -32,6 +51,8 @@ export const churchSchema = z.object({
     retentionMonths: retentionMonthsSchema,
     /** Optional confirmation deadline in calendar days before a Service's local start date (null: disabled) */
     confirmationDeadlineDays: confirmationDeadlineDaysSchema,
+    /** Days before each Service its people are reminded, largest first (empty: no reminders) */
+    reminderDays: reminderDaysSchema,
     /** Who answers its people about their data (null: not set yet; required to publish the Privacy notice) */
     dataProtectionContact: dataProtectionContactSchema.nullable(),
     createdAt: z.date(),
@@ -146,6 +167,8 @@ export const updateChurchSchema = (t: ValidationT) =>
             requireConsent: z.boolean(),
             retentionMonths: retentionMonthsSchema,
             confirmationDeadlineDays: confirmationDeadlineInputSchema(t),
+            /** Up to 3 distinct whole numbers from 1 to 30; `[]` turns reminders off. Reminders not yet sent follow it */
+            reminderDays: reminderDaysInputSchema(t),
             /** The Data protection contact, replaced whole (Church administrators); it can be changed, never cleared */
             dataProtectionContact: dataProtectionContactInputSchema(t),
         })

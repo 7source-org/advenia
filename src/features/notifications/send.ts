@@ -1,0 +1,93 @@
+// Writing one Notification of a Person in a Church: the in-app copy, a Response link per Assignment it asks an answer
+// for, and one e-mail delivery per recipient (the Person, and a minor's Guardian), queued in the same transaction.
+import type { Prisma } from "@prisma/client";
+import type { EffectiveIdentity } from "@/features/persons/schemas";
+import { isLocale, type Locale } from "@/i18n/config";
+import { env } from "@/lib/env";
+import { enqueueMany, transactionJobOptions } from "@/lib/jobs";
+import type { NotificationContent, NotificationKind } from "./schemas";
+
+type Tx = Prisma.TransactionClient;
+
+/** The Person's language, else the Church's default, else the Instance's. */
+export function notificationLocale(personLanguage: string | null, churchLanguage: string): Locale {
+    if (personLanguage && isLocale(personLanguage)) return personLanguage;
+    return isLocale(churchLanguage) ? churchLanguage : env.APP_DEFAULT_LOCALE;
+}
+
+/** An Assignment a Notification asks the Person to confirm or decline, tied to the publication it states. */
+export type AnswerableAssignment = { id: string; schedule: { publishedAt: Date | null; service: { endsAt: Date | null } } };
+
+/** The notes of the given Ministries, once each, in the order given (blank ones left out). */
+export function ministryNotes(ministries: readonly { name: string; note: string | null }[]): { ministry: string; note: string }[] {
+    const notes = new Map<string, string>();
+    for (const { name, note } of ministries) if (note?.trim() && !notes.has(name)) notes.set(name, note.trim());
+    return [...notes].map(([ministry, note]) => ({ ministry, note }));
+}
+
+/**
+ * Writes a Notification for the Person (in the app when they have a login) and queues its e-mails: to the Person's
+ * address, and a copy to the Link's Guardian e-mail for a minor (none without one). Returns its id.
+ */
+export async function writeNotification(
+    tx: Tx,
+    {
+        churchId,
+        identity,
+        guardian,
+        kind,
+        locale,
+        content,
+        answerable = [],
+    }: {
+        churchId: string;
+        identity: EffectiveIdentity;
+        guardian: { guardianName: string | null; guardianEmail: string | null } | null;
+        kind: NotificationKind;
+        locale: Locale;
+        content: NotificationContent;
+        answerable?: readonly AnswerableAssignment[];
+    },
+): Promise<string> {
+    const { personId } = identity;
+    const notification = await tx.notification.create({
+        data: { churchId, personId, userId: identity.userId, kind, locale, content },
+        select: { id: true },
+    });
+    const recipients = [
+        ...(identity.email ? [{ recipient: "person" as const, address: identity.email }] : []),
+        ...(guardian?.guardianName && guardian.guardianEmail ? [{ recipient: "guardian" as const, address: guardian.guardianEmail }] : []),
+    ];
+    // Each Assignment it asks an answer for gets a Response link per recipient, tied to the publication it states
+    if (answerable.length && recipients.length) {
+        await tx.responseLink.createMany({
+            data: recipients.flatMap(({ recipient }) =>
+                answerable.map((row) => ({
+                    assignmentId: row.id,
+                    personId,
+                    recipient,
+                    notificationId: notification.id,
+                    publishedAt: row.schedule.publishedAt!,
+                    expiresAt: row.schedule.service.endsAt!,
+                })),
+            ),
+        });
+    }
+    if (recipients.length) {
+        const deliveries = await tx.notificationDelivery.createManyAndReturn({
+            data: recipients.map(({ recipient, address }) => ({
+                notificationId: notification.id,
+                channel: "email",
+                address: address.toLowerCase(),
+                recipient,
+            })),
+            select: { id: true },
+        });
+        await enqueueMany(
+            "notification.deliver",
+            deliveries.map(({ id }) => ({ deliveryId: id })),
+            transactionJobOptions(tx),
+        );
+    }
+    return notification.id;
+}

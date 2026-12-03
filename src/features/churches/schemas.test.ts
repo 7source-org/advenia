@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createChurchSchema } from "./schemas";
+import { createChurchSchema, reminderDaysInputSchema } from "./schemas";
 
 // The translator echoes the key, so each assertion names the message the person sees
 const schema = createChurchSchema(((key: string) => key) as never);
@@ -47,5 +47,30 @@ describe("createChurchSchema", () => {
         expect(messagesFor({ ...valid, administratorEmail: "ana" })).toEqual({ administratorEmail: "emailInvalid" });
         const { administratorName: _name, ...withoutName } = valid;
         expect(schema.parse(withoutName)).toEqual(withoutName);
+    });
+});
+
+describe("reminderDaysInputSchema", () => {
+    const days = reminderDaysInputSchema(((key: string) => key) as never);
+    const messageOf = (input: unknown) => {
+        const result = days.safeParse(input);
+        return result.success ? null : result.error.issues[0]!.message;
+    };
+
+    it("keeps up to 3 distinct whole numbers from 1 to 30, largest first; empty turns reminders off", () => {
+        expect(days.parse([1, 7])).toEqual([7, 1]);
+        expect(days.parse([30, 1, 14])).toEqual([30, 14, 1]);
+        expect(days.parse([])).toEqual([]);
+    });
+
+    it.each([
+        [[0], "reminderDaysInvalid"],
+        [[31], "reminderDaysInvalid"],
+        [[1.5], "reminderDaysInvalid"],
+        [[7, 7], "reminderDaysRepeated"],
+        [[1, 2, 3, 4], "reminderDaysTooMany"],
+        [null, "reminderDaysInvalid"],
+    ])("refuses %j (%s)", (input, message) => {
+        expect(messageOf(input)).toBe(message);
     });
 });

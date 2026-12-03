@@ -68,6 +68,7 @@ export type MinistryColor = (typeof MINISTRY_COLORS)[number];
 
 export const MINISTRY_NAME_MAX_LENGTH = 60;
 export const MINISTRY_DESCRIPTION_MAX_LENGTH = 300;
+export const MINISTRY_NOTE_MAX_LENGTH = 300;
 
 export const ministrySchema = z.object({
     id: z.string(),
@@ -78,6 +79,8 @@ export const ministrySchema = z.object({
     icon: z.enum(MINISTRY_ICONS),
     /** A palette key (shown in the app as a pair of theme colours) */
     color: z.enum(MINISTRY_COLORS),
+    /** Shown in this Ministry's Assignment Notifications and reminders ("arrive 30 minutes early"); null = none */
+    note: z.string().nullable(),
     createdAt: z.date(),
     updatedAt: z.date(),
 });
@@ -104,6 +107,11 @@ const ministryFields = (t: ValidationT) => ({
         .nullable(),
     icon: z.enum(MINISTRY_ICONS, t("ministryIconInvalid")),
     color: z.enum(MINISTRY_COLORS, t("ministryColorInvalid")),
+    note: z
+        .string()
+        .trim()
+        .max(MINISTRY_NOTE_MAX_LENGTH, t("maxLength", { max: MINISTRY_NOTE_MAX_LENGTH }))
+        .nullable(),
 });
 
 export const createMinistrySchema = (t: ValidationT) => {
@@ -122,7 +130,10 @@ export type CreateMinistryInput = z.infer<ReturnType<typeof createMinistrySchema
 /** Before parsing (what a form holds / a client sends) */
 export type CreateMinistryFormValues = z.input<ReturnType<typeof createMinistrySchema>>;
 
-/** Only the fields sent change; `description: null` (or blank) clears it. */
+/**
+ * Only the fields sent change; `description: null` (or blank) clears it. The note alone is also its leaders' to
+ * change; every other field is the Church administrators'.
+ */
 export const updateMinistrySchema = (t: ValidationT) => {
     const fields = ministryFields(t);
     return z.object({
@@ -130,8 +141,15 @@ export const updateMinistrySchema = (t: ValidationT) => {
         description: fields.description.transform((value) => value || null).optional(),
         icon: fields.icon.optional(),
         color: fields.color.optional(),
+        /** Up to 300 characters, read when each Notification is sent; null (or blank) clears it */
+        note: fields.note.transform((value) => value || null).optional(),
     });
 };
+
+/** The Ministry note form: its leaders and the Church administrators. */
+export const ministryNoteSchema = (t: ValidationT) => z.object({ note: ministryFields(t).note.transform((value) => value || null) });
+
+export type MinistryNoteInput = z.infer<ReturnType<typeof ministryNoteSchema>>;
 
 export type UpdateMinistryInput = z.infer<ReturnType<typeof updateMinistrySchema>>;
 export type UpdateMinistryFormValues = z.input<ReturnType<typeof updateMinistrySchema>>;

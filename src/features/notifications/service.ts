@@ -4,9 +4,11 @@ import type { Prisma } from "@prisma/client";
 import { effectiveIdentities, effectiveIdentity } from "@/features/persons/service";
 import { contactFromColumns, contactSelect } from "@/features/privacy/contact";
 import { responseLinkUrl } from "@/features/response-links/token";
+import { stopRemindersPostUrl, stopRemindersUrl } from "./stop-token";
 import { isAwaitingConsent } from "@/features/schedules/drafts";
 import { communicatedPositionName } from "@/features/schedules/schemas";
 import { isLocale, type Locale } from "@/i18n/config";
+import { ministryNotes, notificationLocale, writeNotification } from "./send";
 import { db, notDeleted } from "@/lib/db";
 import { type EmailJob, deliverEmail, emailConfigured } from "@/lib/email";
 import { buildEmail } from "@/lib/email/templates";
@@ -27,6 +29,7 @@ import {
     type PrivacyNotificationKind,
     MAX_DELIVERY_ATTEMPTS,
     isPrivacyKind,
+    isReminderKind,
     myChurchPath,
     notificationContentSchema,
     notificationKindSchema,
@@ -215,7 +218,7 @@ const assignmentSelect = {
             deletedAt: true,
             publishedAt: true,
             publishedPositions: true,
-            ministry: { select: { name: true } },
+            ministry: { select: { name: true, note: true } },
             service: {
                 select: { churchId: true, name: true, startsAt: true, endsAt: true, timeZone: true, cancelledAt: true, deletedAt: true },
             },
@@ -287,63 +290,23 @@ async function dispatchGroup(churchId: string, personId: string, kind: PendingKi
 
         const identity = await effectiveIdentity(personId, tx);
         if (!identity) return false;
-        const locale = notificationLocale(identity.language, church.defaultLanguage);
-        const content: NotificationContent = { church: { name: church.name, slug: church.slug }, assignments: items };
-        const notification = await tx.notification.create({
-            data: {
-                churchId,
-                personId,
-                userId: identity.userId,
-                kind: kind === "declines" ? "declines" : "assignments",
-                locale,
-                content,
-            },
-            select: { id: true },
-        });
-        await recordTold(tx, personId, notification.id, outcomes, now);
-        // A minor's Notification is copied to their Link's Guardian e-mail, in the minor's language; none without one
-        const recipients = [
-            ...(identity.email ? [{ recipient: "person" as const, address: identity.email }] : []),
-            ...(recipientLink?.guardianName && recipientLink.guardianEmail
-                ? [{ recipient: "guardian" as const, address: recipientLink.guardianEmail }]
-                : []),
-        ];
-        // Each Assignment it asks an answer for gets a Response link per recipient, tied to the publication it states
+        // Each Assignment it asks an answer for gets a Response link, tied to the publication it states
         const answerable = outcomes.flatMap(({ item, told }) =>
             item && (item.change === "added" || item.change === "changed") && (told?.kind === "create" || told?.kind === "update")
                 ? [told.row]
                 : [],
         );
-        if (answerable.length && recipients.length) {
-            await tx.responseLink.createMany({
-                data: recipients.flatMap(({ recipient }) =>
-                    answerable.map((row) => ({
-                        assignmentId: row.id,
-                        personId,
-                        recipient,
-                        notificationId: notification.id,
-                        publishedAt: row.schedule.publishedAt!,
-                        expiresAt: row.schedule.service.endsAt!,
-                    })),
-                ),
-            });
-        }
-        if (recipients.length) {
-            const deliveries = await tx.notificationDelivery.createManyAndReturn({
-                data: recipients.map(({ recipient, address }) => ({
-                    notificationId: notification.id,
-                    channel: "email",
-                    address: address.toLowerCase(),
-                    recipient,
-                })),
-                select: { id: true },
-            });
-            await enqueueMany(
-                "notification.deliver",
-                deliveries.map(({ id }) => ({ deliveryId: id })),
-                transactionJobOptions(tx),
-            );
-        }
+        const notes = kind === "declines" ? [] : ministryNotes(answerable.map(({ schedule }) => schedule.ministry));
+        const notificationId = await writeNotification(tx, {
+            churchId,
+            identity,
+            guardian: recipientLink,
+            kind: kind === "declines" ? "declines" : "assignments",
+            locale: notificationLocale(identity.language, church.defaultLanguage),
+            content: { church: { name: church.name, slug: church.slug }, assignments: items, ...(notes.length ? { notes } : {}) },
+            answerable,
+        });
+        await recordTold(tx, personId, notificationId, outcomes, now);
         return true;
     });
 }
@@ -533,11 +496,7 @@ async function declineOutcomes(tx: Tx, rows: readonly AssignmentRow[], recipient
     return outcomes;
 }
 
-/** The Person's language, else the Church's default, else the Instance's. */
-export function notificationLocale(personLanguage: string | null, churchLanguage: string): Locale {
-    if (personLanguage && isLocale(personLanguage)) return personLanguage;
-    return isLocale(churchLanguage) ? churchLanguage : env.APP_DEFAULT_LOCALE;
-}
+export { notificationLocale } from "./send";
 
 /** One Consent or Privacy notice Notification: to whom it goes, where, and the link the e-mail carries. */
 export type PrivacyNotificationInput = {
@@ -658,25 +617,44 @@ async function emailOf(delivery: DeliveryRow, url: string | undefined): Promise<
     });
     const linkOf = new Map(links.map(({ id, assignmentId }) => [assignmentId, id]));
     const guardian = delivery.recipient === "guardian";
-    return {
-        template: kind,
-        to,
-        locale,
-        props: {
-            name,
-            church,
-            guardian,
-            items: content.assignments.map((item) => {
-                const link = linkOf.get(item.assignmentId);
-                return link ? { ...item, responseUrl: responseLinkUrl(link) } : item;
-            }),
-            // The app link is the login's own: never in the Guardian's copy
-            url:
-                notification.userId && !guardian
-                    ? `${env.NEXT_PUBLIC_APP_URL}/${content.church.slug}${kind === "declines" ? "/schedules" : ""}`
-                    : null,
-        },
+    const props = {
+        name,
+        church,
+        guardian,
+        items: content.assignments.map((item) => {
+            const link = linkOf.get(item.assignmentId);
+            return link ? { ...item, responseUrl: responseLinkUrl(link) } : item;
+        }),
+        // The app link is the login's own: never in the Guardian's copy
+        url:
+            notification.userId && !guardian
+                ? `${env.NEXT_PUBLIC_APP_URL}/${content.church.slug}${kind === "declines" ? "/schedules" : ""}`
+                : null,
+        ...(content.notes && { notes: content.notes }),
     };
+    if (isReminderKind(kind))
+        return {
+            template: "reminder",
+            to,
+            locale,
+            props: {
+                ...props,
+                ...(content.days !== undefined && { days: content.days }),
+                ...(content.deadline !== undefined && { deadline: content.deadline }),
+                stopUrl: stopRemindersUrl(notification.personId!),
+            },
+        };
+    return { template: kind, to, locale, props };
+}
+
+/**
+ * The headers of a reminder: `List-Unsubscribe` to the one-click "stop reminders" action (RFC 8058), so a mail client
+ * offers it; essential Notifications carry none, since they cannot be turned off.
+ */
+function headersOf(delivery: DeliveryRow): Record<string, string> | undefined {
+    const { kind, personId } = delivery.notification;
+    if (!personId || !isReminderKind(notificationKindSchema.parse(kind))) return undefined;
+    return { "List-Unsubscribe": `<${stopRemindersPostUrl(personId)}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" };
 }
 
 /** The e-mail a queued delivery job sends, as the worker would build it now (null: no such delivery). */
@@ -705,7 +683,7 @@ export async function deliverNotification({ deliveryId, url }: JobPayloads["noti
         if (!emailConfigured()) throw new Error("SMTP is not configured");
         const email = await emailOf(delivery, url);
         const { subject, element } = await buildEmail(email.template, email.locale, email.props as never);
-        await deliverEmail({ to: email.to, locale: email.locale, subject, element });
+        await deliverEmail({ to: email.to, locale: email.locale, subject, element }, headersOf(delivery));
         await db.notificationDelivery.update({ where: { id: deliveryId }, data: { status: "sent", sentAt: new Date(), error: null } });
         return "sent";
     } catch (error) {
@@ -742,6 +720,9 @@ function toMyNotification(row: Prisma.NotificationGetPayload<{ select: typeof my
         church: row.church,
         assignments: content.assignments,
         summary: content.summary ?? null,
+        notes: content.notes ?? [],
+        days: content.days ?? null,
+        deadline: content.deadline ?? null,
         readAt: row.readAt,
         createdAt: row.createdAt,
     };

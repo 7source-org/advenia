@@ -94,6 +94,8 @@ const ministryPermissions = {
     "ministry:manage-positions": ["churchAdministrator", "ministryLeader"],
     /** Name and remove the Ministry's leaders (a leader may step down): its Church administrators and its own leaders */
     "ministry:manage-leaders": ["churchAdministrator", "ministryLeader"],
+    /** Write the note its Assignment Notifications and reminders carry: its Church administrators and leaders */
+    "ministry:edit-note": ["churchAdministrator", "ministryLeader"],
     /** Add and remove who serves in the Ministry (a person serving may leave it, never join): its Church administrators and leaders */
     "ministry:manage-people": ["churchAdministrator", "ministryLeader"],
     /** See the contacts of who serves in the Ministry and who of them is inactive (others see names and photos) */

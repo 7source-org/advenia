@@ -13,6 +13,7 @@ import { ChurchSettingsForm } from "./church-settings-form";
 import { ChurchSlugForm } from "./church-slug-form";
 import { ChurchConfirmationDeadlineSettings } from "./church-confirmation-deadline-settings";
 import { ChurchPrivacySettings } from "./church-privacy-settings";
+import { ChurchReminderSettings } from "./church-reminder-settings";
 
 type ChurchSettingsPageProps = { params: Promise<{ church: string }> };
 
@@ -60,6 +61,13 @@ export default async function ChurchSettingsPage({ params }: ChurchSettingsPageP
                 churchId={church.id}
                 version={settings.version}
                 initial={church.confirmationDeadlineDays}
+                canEdit={canEdit}
+            />
+            <ChurchReminderSettings
+                key={`${settings.version}:${church.reminderDays.join(",")}`}
+                churchId={church.id}
+                version={settings.version}
+                initial={church.reminderDays}
                 canEdit={canEdit}
             />
             {draft && <RetentionMismatch mismatch={draft.retentionMismatch} slug={church.slug} />}

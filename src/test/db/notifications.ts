@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, vi } from "vitest";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
 import { createMinistry } from "@/features/ministries/service";
+import { runDueReminders } from "@/features/notifications/reminders";
 import { deliverNotification, runDueNotifications } from "@/features/notifications/service";
 import { updatePreferences } from "@/features/preferences/service";
 import { publishNotice } from "@/features/privacy/service";
@@ -38,9 +39,10 @@ export const at = (iso: string) => vi.setSystemTime(new Date(iso));
 
 const delivered = new Set<string>();
 
-/** Runs the dispatcher and every delivery it queued that has not run yet, as the worker would. */
+/** Runs the dispatchers (Notifications, then reminders) and every delivery they queued not run yet, as the worker would. */
 export async function dispatchAndDeliver() {
     await runDueNotifications();
+    await runDueReminders();
     const results = [];
     for (const job of await queuedJobs("notification.deliver")) {
         if (delivered.has(job.deliveryId)) continue;

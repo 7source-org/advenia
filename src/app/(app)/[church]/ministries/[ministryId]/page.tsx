@@ -17,6 +17,7 @@ import { currentChurch } from "../../current-church";
 import { RegisterPersonDialog } from "../../people/person-form-dialog";
 import { MinistryTile } from "../ministry-appearance";
 import { LeaderActions } from "./leader-actions";
+import { MinistryNoteSection } from "./ministry-note-section";
 import { PersonPickerDialog } from "./person-picker-dialog";
 import { PositionsSection } from "./positions-section";
 import { ServingActions } from "./serving-actions";
@@ -142,6 +143,14 @@ export default async function MinistryPage(props: MinistryPageProps) {
                     </ul>
                 )}
             </section>
+            <MinistryNoteSection
+                key={ministry.updatedAt.toISOString()}
+                churchId={church.id}
+                ministryId={ministry.id}
+                note={ministry.note}
+                version={ministry.updatedAt.toISOString()}
+                canEdit={can(context, "ministry:edit-note")}
+            />
             <PositionsSection context={context} searchParams={searchParams} />
             <section aria-labelledby="ministry-people" className="flex max-w-2xl flex-col gap-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">

@@ -22,12 +22,16 @@ type AssignmentsEmailProps = {
     intro: string;
     items: AssignmentEmailItem[];
     note?: string;
+    /** The Ministries' notes, each written out ("Note from Music: ...") */
+    notes?: string[];
     button?: { label: string; url: string };
+    /** A reminder's way out: turns reminders off (after a confirmation on the page it opens) */
+    stop?: { label: string; url: string };
     footer: string;
 };
 
 /** A Notification listing the Assignments a change concerns, one block per Assignment. */
-export function AssignmentsEmail({ lang, preview, heading, intro, items, note, button, footer }: AssignmentsEmailProps) {
+export function AssignmentsEmail({ lang, preview, heading, intro, items, note, notes, button, stop, footer }: AssignmentsEmailProps) {
     return (
         <EmailLayout lang={lang} preview={preview} footer={footer}>
             <Heading as="h1" style={emailStyles.heading}>
@@ -48,12 +52,22 @@ export function AssignmentsEmail({ lang, preview, heading, intro, items, note, b
                     )}
                 </Section>
             ))}
+            {notes?.map((text) => (
+                <Text key={text} style={emailStyles.text}>
+                    {text}
+                </Text>
+            ))}
             {button && (
                 <Button href={button.url} style={emailStyles.button}>
                     {button.label}
                 </Button>
             )}
             {note && <Text style={emailStyles.muted}>{note}</Text>}
+            {stop && (
+                <Link href={stop.url} style={emailStyles.link}>
+                    {stop.label}
+                </Link>
+            )}
         </EmailLayout>
     );
 }

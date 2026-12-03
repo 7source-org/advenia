@@ -9,13 +9,32 @@ export const assignmentRole = ({ ministry, position }: { ministry: string; posit
     position ? `${ministry} · ${position}` : ministry;
 
 /**
- * Kinds of Notification: to the assigned Person (`assignments`), to the Ministry's leaders (`declines`), and about the
- * Person's Consent in a Church (`consentRequest`, `consentConfirmation`) or a change to its Privacy notice
- * (`privacyNotice`). Every kind is essential: reminder preferences never hold one back.
+ * Kinds of Notification: to the assigned Person (`assignments`), to the Ministry's leaders (`declines`), reminders before
+ * a Service (`reminder`) and before a confirmation deadline (`deadlineReminder`), and about the Person's Consent in a
+ * Church (`consentRequest`, `consentConfirmation`) or a change to its Privacy notice (`privacyNotice`). Every kind but
+ * the reminders is essential: turning reminders off never holds one back.
  */
-export const NOTIFICATION_KINDS = ["assignments", "declines", "consentRequest", "consentConfirmation", "privacyNotice"] as const;
+export const NOTIFICATION_KINDS = [
+    "assignments",
+    "declines",
+    "reminder",
+    "deadlineReminder",
+    "consentRequest",
+    "consentConfirmation",
+    "privacyNotice",
+] as const;
 export const notificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof notificationKindSchema>;
+
+/** The reminder kinds: the only ones a Person may turn off. */
+export const REMINDER_KINDS = ["reminder", "deadlineReminder"] as const;
+export type ReminderKind = (typeof REMINDER_KINDS)[number];
+export const isReminderKind = (kind: NotificationKind): kind is ReminderKind => (REMINDER_KINDS as readonly string[]).includes(kind);
+
+/** Reminder days of a Church: up to 3 distinct whole numbers from 1 to 30 (empty: no reminders). */
+export const REMINDER_DAYS_MAX = 30;
+export const REMINDER_DAYS_MAX_COUNT = 3;
+export const DEFAULT_REMINDER_DAYS = [7, 1];
 
 /** The Consent and Privacy notice kinds: sent at once, one per Person, never grouped. */
 export const PRIVACY_NOTIFICATION_KINDS = ["consentRequest", "consentConfirmation", "privacyNotice"] as const;
@@ -55,6 +74,8 @@ export const notifiedAssignmentSchema = z
         previous: z.object({ position: z.string().nullable(), startsAt: z.iso.datetime(), endsAt: z.iso.datetime() }).optional(),
         /** `declined`: who declined it */
         person: z.string().optional(),
+        /** Reminders: whether it still awaits the Person's confirmation (`pending`) or was confirmed */
+        status: z.enum(["pending", "confirmed"]).optional(),
     })
     .meta({ id: "NotifiedAssignment" });
 export type NotifiedAssignment = z.infer<typeof notifiedAssignmentSchema>;
@@ -68,6 +89,12 @@ export const notificationContentSchema = z.object({
     minor: z.boolean().optional(),
     /** `privacyNotice`: the Church's summary of what changed */
     summary: z.string().optional(),
+    /** The notes of the Ministries it states (as they read when it was sent) */
+    notes: z.array(z.object({ ministry: z.string(), note: z.string() })).optional(),
+    /** `reminder`: how many days before the Service it was due */
+    days: z.number().int().optional(),
+    /** `deadlineReminder`: the confirmation deadline date (YYYY-MM-DD) it reminds of */
+    deadline: z.string().optional(),
 });
 export type NotificationContent = z.infer<typeof notificationContentSchema>;
 
@@ -87,6 +114,12 @@ export const myNotificationSchema = z
         assignments: z.array(notifiedAssignmentSchema),
         /** `privacyNotice`: the Church's summary of what changed; null otherwise */
         summary: z.string().nullable(),
+        /** The notes of the Ministries it states, as they read when it was sent */
+        notes: z.array(z.object({ ministry: z.string(), note: z.string() })),
+        /** `reminder`: how many days before the Service; null otherwise */
+        days: z.number().int().nullable(),
+        /** `deadlineReminder`: the confirmation deadline date (YYYY-MM-DD); null otherwise */
+        deadline: z.string().nullable(),
         /** null = unread */
         readAt: z.date().nullable(),
         createdAt: z.date(),

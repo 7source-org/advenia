@@ -1,0 +1,131 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
+import { Controller, useForm, useWatch } from "react-hook-form";
+import { toast } from "sonner";
+import { z } from "zod";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { reminderDaysInputSchema } from "@/features/churches/schemas";
+import { REMINDER_DAYS_MAX, REMINDER_DAYS_MAX_COUNT } from "@/features/notifications/schemas";
+import { updateReminderDaysAction } from "./actions";
+
+const SLOTS = Array.from({ length: REMINDER_DAYS_MAX_COUNT }, (_, index) => index);
+
+type FormValues = { days: string[] };
+
+/** The days entered (blank slots left out), as numbers. */
+const enteredDays = (days: readonly string[]) => days.filter((value) => value.trim() !== "").map(Number);
+
+const reminderFormSchema = (t: ReturnType<typeof useTranslations<"Validation">>) =>
+    z.object({ days: z.array(z.string()) }).superRefine(({ days }, ctx) => {
+        const parsed = reminderDaysInputSchema(t).safeParse(enteredDays(days));
+        if (!parsed.success)
+            ctx.addIssue({ code: "custom", path: ["days"], message: parsed.error.issues[0]?.message ?? t("reminderDaysInvalid") });
+    });
+
+/** The Church's reminder days: up to three, each a number of days before the Service; all empty turns reminders off. */
+export function ChurchReminderSettings({
+    churchId,
+    version,
+    initial,
+    canEdit,
+}: {
+    churchId: string;
+    version: string;
+    initial: number[];
+    canEdit: boolean;
+}) {
+    const t = useTranslations("ChurchSettings");
+    const validation = useTranslations("Validation");
+    const router = useRouter();
+    const form = useForm<FormValues>({
+        resolver: zodResolver(reminderFormSchema(validation)),
+        defaultValues: { days: SLOTS.map((index) => (initial[index] === undefined ? "" : String(initial[index]))) },
+    });
+    const days = useWatch({ control: form.control, name: "days" });
+    const isDirty =
+        enteredDays(days)
+            .toSorted((a, b) => b - a)
+            .join(",") !== initial.join(",");
+    const pending = form.formState.isSubmitting;
+    // An error about the days as a whole: react-hook-form keeps it on the array's root
+    const message = form.formState.errors.days?.root?.message ?? form.formState.errors.days?.message;
+    const error = message ? { message } : undefined;
+
+    async function submit(values: FormValues) {
+        const result = await updateReminderDaysAction(churchId, enteredDays(values.days), version);
+        if (!result.ok) {
+            toast.error(result.error);
+            return;
+        }
+        toast.success(t("reminderDaysSaved"));
+        router.refresh();
+    }
+
+    return (
+        <Card className="max-w-xl">
+            <CardHeader>
+                <CardTitle>{t("reminderDaysTitle")}</CardTitle>
+                <CardDescription>{t("reminderDaysDescription")}</CardDescription>
+            </CardHeader>
+            <CardContent>
+                {canEdit ? (
+                    <form onSubmit={form.handleSubmit(submit)} noValidate className="flex flex-col gap-4">
+                        <Field data-invalid={error !== undefined}>
+                            <div className="flex flex-wrap gap-3">
+                                {SLOTS.map((index) => (
+                                    <div key={index} className="flex w-32 flex-col gap-1.5">
+                                        <FieldLabel htmlFor={`reminder-days-${index}`}>
+                                            {t("reminderDaysLabel", { number: index + 1 })}
+                                        </FieldLabel>
+                                        <Controller
+                                            name={`days.${index}`}
+                                            control={form.control}
+                                            render={({ field }) => (
+                                                <Input
+                                                    id={`reminder-days-${index}`}
+                                                    name={field.name}
+                                                    type="number"
+                                                    min={1}
+                                                    max={REMINDER_DAYS_MAX}
+                                                    step={1}
+                                                    value={field.value}
+                                                    onChange={field.onChange}
+                                                    onBlur={field.onBlur}
+                                                    aria-invalid={error !== undefined}
+                                                    aria-describedby="reminder-days-hint"
+                                                    disabled={pending}
+                                                />
+                                            )}
+                                        />
+                                    </div>
+                                ))}
+                            </div>
+                            <FieldError errors={[error]} />
+                        </Field>
+                        <p id="reminder-days-hint" className="text-sm text-muted-foreground">
+                            {t("reminderDaysHint")}
+                        </p>
+                        <div>
+                            <Button type="submit" disabled={pending || !isDirty}>
+                                {pending ? t("saving") : t("reminderDaysSave")}
+                            </Button>
+                        </div>
+                    </form>
+                ) : (
+                    <div className="space-y-2 text-sm">
+                        <p className="font-medium">
+                            {initial.length === 0 ? t("reminderDaysOff") : t("reminderDaysReadOnlyValue", { days: initial.join(", ") })}
+                        </p>
+                        <p className="text-muted-foreground">{t("reminderDaysHint")}</p>
+                    </div>
+                )}
+            </CardContent>
+        </Card>
+    );
+}

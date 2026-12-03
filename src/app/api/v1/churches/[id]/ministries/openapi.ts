@@ -98,7 +98,9 @@ registry.registerPath({
     tags: ["Ministries"],
     summary: "Update a Ministry of the Church",
     description: `Only the fields sent change (\`description: null\` clears it), under the same name rule as creation. Send the
-ETag from GET in \`If-Match\` so the update fails with 412 if someone else changed the Ministry meanwhile.`,
+ETag from GET in \`If-Match\` so the update fails with 412 if someone else changed the Ministry meanwhile. \`note\` (up to 300
+characters, \`null\` clears it) is shown in the Ministry's Assignment Notifications and reminders, read when each is sent;
+sent alone it may also be changed by the Ministry's leaders.`,
     security: authenticated,
     request: {
         params: ministryParams,
@@ -109,7 +111,9 @@ ETag from GET in \`If-Match\` so the update fails with 412 if someone else chang
         200: { ...json("Ministry updated", Ministry), headers: withEtag },
         400: error("Invalid data (blank or too long name, unknown icon or colour) or INVALID_IF_MATCH"),
         ...common,
-        403: error("Not one of the Church's administrators (`church:manage-ministries`), or an API key without the write scope"),
+        403: error(
+            "Not one of the Church's administrators (`church:manage-ministries`; the note alone: nor one of the Ministry's leaders), or an API key without the write scope",
+        ),
         404: notFound("or MINISTRY_NOT_FOUND: no such Ministry in this Church (or it was deleted)"),
         409: error("MINISTRY_NAME_TAKEN: another Ministry of the Church has this name (ignoring case and surrounding spaces)"),
         412: error("STALE_RESOURCE: the Ministry changed since the ETag sent in If-Match"),

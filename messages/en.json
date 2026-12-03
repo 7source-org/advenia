@@ -48,7 +48,10 @@
         "servicePlanPositionRequired": "Choose a Position",
         "scheduleSelectionDuplicate": "Each Schedule can appear only once in the selection",
         "confirmationDeadlineDaysInvalid": "Enter a whole number of days from 1 to 365",
-        "servicePlanPositionDuplicate": "Each Position can only appear once per Ministry"
+        "servicePlanPositionDuplicate": "Each Position can only appear once per Ministry",
+        "reminderDaysInvalid": "Enter whole numbers of days from 1 to 30",
+        "reminderDaysTooMany": "Choose at most {max} reminder days",
+        "reminderDaysRepeated": "Each reminder day can be chosen only once"
     },
     "Errors": {
         "title": "Something went wrong",
@@ -544,6 +547,23 @@
             "person": "Declined by {person}",
             "button": "See the Schedules",
             "footer": "You received this e-mail because you lead a Ministry at {church}, or administer it."
+        },
+        "ministryNote": "Note from {ministry}: {note}",
+        "reminder": {
+            "subject": "{church}: {days, plural, one {you serve tomorrow} other {you serve in # days}}",
+            "heading": "{days, plural, one {You serve tomorrow} other {You serve in # days}}",
+            "body": "Hi {name}. A reminder of {count, plural, one {your Assignment} other {your # Assignments}} at {church}:",
+            "guardianBody": "You are receiving this copy as the Guardian of {name}. A reminder of {count, plural, one {their Assignment} other {their # Assignments}} at {church}:",
+            "pending": "Awaiting your confirmation",
+            "confirmed": "Confirmed",
+            "stop": "Stop receiving reminders",
+            "footer": "You received this reminder because you serve at {church}. Essential messages keep coming even if you stop reminders."
+        },
+        "deadlineReminder": {
+            "subject": "{church}: please answer by {deadline}",
+            "heading": "Please confirm or decline",
+            "body": "Hi {name}. {church} is waiting for your answer by {deadline}:",
+            "guardianBody": "You are receiving this copy as the Guardian of {name}. {church} is waiting for their answer by {deadline}:"
         }
     },
     "ForgotPassword": {
@@ -854,7 +874,15 @@
         "changeSlug": "Change address",
         "slugConfirmTitle": "Change the address to {url}?",
         "slugConfirmDescription": "Every link to {url} stops working. Its people will need the new address.",
-        "slugChanged": "Address changed to {url}"
+        "slugChanged": "Address changed to {url}",
+        "reminderDaysTitle": "Reminders",
+        "reminderDaysDescription": "People on a published Schedule are reminded before each Service, at the Service's local time.",
+        "reminderDaysLabel": "Reminder {number} (days before)",
+        "reminderDaysHint": "Up to three different numbers from 1 to 30. Leave every field empty to send no reminders. Changes apply to reminders not yet sent.",
+        "reminderDaysSave": "Save reminders",
+        "reminderDaysSaved": "Reminders saved",
+        "reminderDaysOff": "No reminders",
+        "reminderDaysReadOnlyValue": "Reminders {days} days before each Service"
     },
     "ChurchAuditLog": {
         "metaTitle": "Church audit log",
@@ -1406,7 +1434,15 @@
         "deleteBlockedSeries": "Weekly Service series ({count})",
         "deleteBlockedOpenServices": "Open Services",
         "deleteBlockedClose": "Close",
-        "deleteBlockedMore": "+ {count} more"
+        "deleteBlockedMore": "+ {count} more",
+        "noteTitle": "Note for Notifications",
+        "noteDescription": "Shown in this Ministry's Assignment Notifications and reminders, as it reads when each one is sent.",
+        "noteLabel": "Note",
+        "notePlaceholder": "e.g. Arrive 30 minutes early.",
+        "noteHint": "Up to {max} characters. Leave it empty for no note.",
+        "noteSave": "Save note",
+        "noteSaved": "Note saved",
+        "noNote": "No note."
     },
     "MinistryCatalog": {
         "sound": "Audio/Visual",
@@ -1694,7 +1730,9 @@
         "firstAssignment": "{date} · {ministry}",
         "from": "{church} · {when}",
         "unread": "Unread",
-        "markAllRead": "Mark all as read"
+        "markAllRead": "Mark all as read",
+        "reminder": "{days, plural, one {Reminder: you serve tomorrow} other {Reminder: you serve in # days}}",
+        "deadlineReminder": "Please answer by the deadline"
     },
     "ResponseLink": {
         "title": "Your Assignment",

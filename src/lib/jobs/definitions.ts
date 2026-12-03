@@ -14,6 +14,7 @@ export type JobPayloads = {
     "maintenance.cleanup": Record<string, never>;
     "webhook.deliver": { deliveryId: string };
     "notifications.dispatch": Record<string, never>;
+    "notifications.reminders": Record<string, never>;
     /** `url`: a Consent link the e-mail carries, a credential kept only in the job, never stored with the delivery */
     "notification.deliver": { deliveryId: string; url?: string };
 };
@@ -68,6 +69,15 @@ export const jobDefinitions: { [N in JobName]: JobDefinition<N> } = {
         handler: async () => {
             const { runDueNotifications } = await import("@/features/notifications/service");
             return async () => void (await runDueNotifications());
+        },
+    },
+    "notifications.reminders": {
+        // Every minute: reminders go out within a minute of falling due (a run that missed one catches it up for 30 min)
+        queue: { retryLimit: 2, expireInSeconds: 300 },
+        schedule: "* * * * *",
+        handler: async () => {
+            const { runDueReminders } = await import("@/features/notifications/reminders");
+            return async () => void (await runDueReminders());
         },
     },
     "notification.deliver": {

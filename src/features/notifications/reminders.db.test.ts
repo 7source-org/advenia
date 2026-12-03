@@ -1,0 +1,234 @@
+import { describe, expect, it } from "vitest";
+import { resolveChurchContext, updateChurch } from "@/features/churches/service";
+import { updateMinistry } from "@/features/ministries/service";
+import { addAssignment, publishSchedule, removeAssignment, respondToAssignment } from "@/features/schedules/service";
+import { implicitPositionId } from "@/features/services/plan";
+import { changeServiceStatus, createService, updateService } from "@/features/services/service";
+import { personWithoutLogin } from "@/test/db/factories";
+import { type NotificationChurch, at, captureEmails, churchWithTwoMinistries, dispatchAndDeliver, loginIn } from "@/test/db/notifications";
+import { listMyNotifications } from "./service";
+import { myNotificationsQuery } from "./schemas";
+
+const { sent } = captureEmails();
+
+/** The e-mails sent so far, their text with the narrow spaces of formatted hours made plain; then forgets them. */
+function take() {
+    const taken = sent.map((email) => ({ ...email, text: email.text.replace(/[\u2009\u202f]/g, " ") }));
+    sent.length = 0;
+    return taken;
+}
+
+/**
+ * Maria (no login, English) and João (a login, English) on the Music Schedule of a Service on `localDate` at
+ * `startTime` (Church's time zone: São Paulo unless set), published at `publishAt` and told 11 minutes later.
+ */
+async function publishedService({
+    setup,
+    localDate = "2028-11-04",
+    startTime = "09:00",
+    endTime = "10:30",
+    publishAt = "2028-10-15T12:00:00Z",
+}: {
+    setup?: NotificationChurch;
+    localDate?: string;
+    startTime?: string;
+    endTime?: string;
+    publishAt?: string;
+} = {}) {
+    const { church, context, music, welcome } = setup ?? (await churchWithTwoMinistries());
+    at(publishAt);
+    const service = await createService(context, {
+        name: "Sabbath worship",
+        localDate,
+        startTime,
+        endTime,
+        endsNextDay: false,
+        ministries: [music.id, welcome.id].map((ministryId) => ({
+            ministryId,
+            positions: [{ positionId: implicitPositionId(ministryId) }],
+        })),
+    });
+    const maria = await personWithoutLogin(church, { name: "Maria", email: "maria@example.com", language: "en" });
+    const joao = await loginIn(church, "João", "joao@example.com");
+    const key = { serviceId: service.id, ministryId: music.id };
+    const positionId = implicitPositionId(music.id);
+    await addAssignment(context, key, { personId: maria.person.id, positionId });
+    await addAssignment(context, key, { personId: joao.person.id, positionId });
+    const published = await publishSchedule(context, key);
+    const assignmentOf = (personId: string) =>
+        published.positions.flatMap(({ assignments }) => assignments).find(({ person }) => person?.personId === personId)!.id;
+    at(new Date(new Date(publishAt).getTime() + 11 * 60_000).toISOString());
+    await dispatchAndDeliver();
+    const told = take();
+    return {
+        told,
+        church,
+        context,
+        music,
+        welcome,
+        service,
+        key,
+        maria,
+        joao,
+        assignments: { maria: assignmentOf(maria.person.id), joao: assignmentOf(joao.person.id) },
+    };
+}
+
+/** Moves the clock and runs the worker, returning the e-mails sent then. */
+async function runAt(iso: string) {
+    at(iso);
+    await dispatchAndDeliver();
+    return take();
+}
+
+describe("Reminders before a Service", () => {
+    it("reminds each Person 7 days and 1 day before, at the Service's local clock time, once each", async () => {
+        // Saturday 2028-11-04 09:00 in São Paulo is 12:00 UTC
+        await publishedService();
+
+        expect(await runAt("2028-10-28T11:59:00Z")).toEqual([]);
+        const sevenDays = await runAt("2028-10-28T12:00:00Z");
+        expect(sevenDays.map(({ to }) => to).toSorted()).toEqual(["joao@example.com", "maria@example.com"]);
+        const maria = sevenDays.find(({ to }) => to === "maria@example.com")!;
+        expect(maria.subject).toBe("Central Church: you serve in 7 days");
+        expect(maria.text).toContain("Saturday, November 4 · 9:00 – 10:30 AM");
+        // A Pending Assignment asks for confirmation, with its Response link and a way to stop reminders
+        expect(maria.text).toContain("Awaiting your confirmation");
+        expect(maria.text).toMatch(/\/respond\/[\w-]+\.[\w-]+/);
+        expect(maria.text).toMatch(/\/stop-reminders\/[\w-]+\.[\w-]+/);
+        expect(maria.headers?.["List-Unsubscribe"]).toMatch(/^<http.+\/api\/v1\/stop-reminders\/[\w-]+\.[\w-]+>$/);
+        expect(maria.headers?.["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");
+
+        // Never sent again
+        expect(await runAt("2028-10-28T12:05:00Z")).toEqual([]);
+        expect(await runAt("2028-11-03T11:59:00Z")).toEqual([]);
+        const oneDay = await runAt("2028-11-03T12:00:00Z");
+        expect(oneDay.map(({ subject }) => subject)).toEqual(["Central Church: you serve tomorrow", "Central Church: you serve tomorrow"]);
+        expect(await runAt("2028-11-03T12:01:00Z")).toEqual([]);
+    });
+
+    it("shows the reminder in the app of a Person with a login", async () => {
+        const { joao } = await publishedService();
+        await runAt("2028-10-28T12:00:00Z");
+        const { data } = await listMyNotifications(joao.actor, myNotificationsQuery.parse({}));
+        expect(data[0]).toMatchObject({ kind: "reminder", days: 7, assignments: [{ ministry: "Music", status: "pending" }] });
+    });
+
+    it("lists a confirmed Assignment without asking again, and every Assignment of the Person in that Service", async () => {
+        const { context, church, service, welcome, joao, key, assignments } = await publishedService();
+        const own = await resolveChurchContext(joao.actor, { id: church.id });
+        await respondToAssignment(own, key, assignments.joao, { response: "confirm" });
+        const welcomeKey = { serviceId: service.id, ministryId: welcome.id };
+        await addAssignment(context, welcomeKey, { personId: joao.person.id, positionId: implicitPositionId(welcome.id) });
+        await publishSchedule(context, welcomeKey);
+        await runAt("2028-10-15T13:00:00Z");
+
+        const [reminder] = (await runAt("2028-10-28T12:00:00Z")).filter(({ to }) => to === "joao@example.com");
+        expect(reminder!.text).toContain("Music");
+        expect(reminder!.text).toContain("Welcome");
+        expect(reminder!.text).toContain("Confirmed");
+        expect(reminder!.text).toContain("Awaiting your confirmation");
+        expect(reminder!.text.match(/\/respond\//g)).toHaveLength(1);
+    });
+
+    it("skips the 7-day reminder of a Person published 3 days before", async () => {
+        await publishedService({ publishAt: "2028-11-01T12:00:00Z" });
+        expect(await runAt("2028-10-28T12:00:00Z")).toEqual([]);
+        expect((await runAt("2028-11-03T12:00:00Z")).map(({ subject }) => subject)).toEqual([
+            "Central Church: you serve tomorrow",
+            "Central Church: you serve tomorrow",
+        ]);
+    });
+
+    it("skips the 1-day reminder of a Person published 30 hours before: it would follow their Notification within 12 hours", async () => {
+        await publishedService({ publishAt: "2028-11-03T06:00:00Z" });
+        expect(await runAt("2028-11-03T12:00:00Z")).toEqual([]);
+        expect(await runAt("2028-11-04T11:00:00Z")).toEqual([]);
+    });
+
+    it("keeps the Service's local clock time across a DST change", async () => {
+        const setup = await churchWithTwoMinistries();
+        await updateChurch(setup.context.actor, setup.church.id, { timeZone: "America/New_York" });
+        const context = await resolveChurchContext(setup.context.actor, { id: setup.church.id });
+        // 19:00 on Wednesday 2028-11-08 is 00:00 UTC on the 9th (EST); New York leaves DST on 2028-11-05, so 19:00 a
+        // week earlier is 23:00 UTC (EDT)
+        await publishedService({ setup: { ...setup, context }, localDate: "2028-11-08", startTime: "19:00", endTime: "20:30" });
+        expect(await runAt("2028-11-01T22:59:00Z")).toEqual([]);
+        const [reminder] = await runAt("2028-11-01T23:00:00Z");
+        expect(reminder!.subject).toBe("Central Church: you serve in 7 days");
+        expect(reminder!.text).toContain("Wednesday, November 8 · 7:00 – 8:30 PM");
+    });
+
+    it("follows a rescheduled Service and the Church's current reminder days", async () => {
+        const { context, church, service } = await publishedService();
+        // Moved two days later: told at 13:10, then reminded 7 days before the new time
+        at("2028-10-15T13:00:00Z");
+        await updateService(context, service.id, { localDate: "2028-11-06" });
+        await runAt("2028-10-15T13:10:00Z");
+        expect(await runAt("2028-10-28T12:00:00Z")).toEqual([]);
+        expect((await runAt("2028-10-30T12:00:00Z")).map(({ subject }) => subject)).toEqual([
+            "Central Church: you serve in 7 days",
+            "Central Church: you serve in 7 days",
+        ]);
+
+        // Changing the days applies to the reminders not yet sent; none turns them off
+        await updateChurch(context.actor, church.id, { reminderDays: [3] });
+        expect(await runAt("2028-11-03T12:00:00Z")).toHaveLength(2);
+        expect(await runAt("2028-11-05T12:00:00Z")).toEqual([]);
+        await updateChurch(context.actor, church.id, { reminderDays: [] });
+        expect(await runAt("2028-11-03T12:30:00Z")).toEqual([]);
+    });
+
+    it("sends nothing about a Person who declined, was removed, or whose Service was cancelled", async () => {
+        const team = await publishedService();
+        const own = await resolveChurchContext(team.joao.actor, { id: team.church.id });
+        await respondToAssignment(own, team.key, team.assignments.joao, { response: "decline" });
+        await removeAssignment(team.context, team.key, team.assignments.maria);
+        await runAt("2028-10-15T13:00:00Z");
+        expect(await runAt("2028-10-28T12:00:00Z")).toEqual([]);
+    });
+
+    it("sends nothing about a cancelled Service", async () => {
+        const { context, service } = await publishedService();
+        at("2028-10-16T12:00:00Z");
+        await changeServiceStatus(context, service.id, "cancel");
+        await runAt("2028-10-16T12:30:00Z");
+        expect(await runAt("2028-10-28T12:00:00Z")).toEqual([]);
+        expect(await runAt("2028-11-03T12:00:00Z")).toEqual([]);
+    });
+
+    it("waits for a change the Person has not been told yet, then reminds of what they were told", async () => {
+        const { context, service } = await publishedService();
+        // Moved one hour later just before the 7-day reminder: the reminder waits for the change's Notification, which
+        // goes out after the quiet window, then the reminder is due 7 days before 10:00, more than 12 hours on
+        at("2028-10-28T11:55:00Z");
+        await updateService(context, service.id, { startTime: "10:00", endTime: "11:30" });
+        expect(await runAt("2028-10-28T12:00:00Z")).toEqual([]);
+        expect((await runAt("2028-10-28T12:05:00Z")).map(({ subject }) => subject)).toEqual([
+            "Central Church: your Schedule changed",
+            "Central Church: your Schedule changed",
+        ]);
+        expect(await runAt("2028-10-28T13:00:00Z")).toEqual([]);
+    });
+});
+
+describe("The Ministry note", () => {
+    it("appears in that Ministry's Assignment Notifications and reminders, as it reads when they are sent", async () => {
+        const setup = await churchWithTwoMinistries();
+        await updateMinistry(setup.context, setup.music.id, { note: "Arrive 30 minutes early." });
+        const { told, context, music } = await publishedService({ setup });
+        expect(told).toHaveLength(2);
+        for (const notification of told) expect(notification.text).toContain("Note from Music: Arrive 30 minutes early.");
+
+        await updateMinistry(context, music.id, { note: "Bring your own stand." });
+        const reminders = await runAt("2028-10-28T12:00:00Z");
+        expect(reminders).toHaveLength(2);
+        for (const reminder of reminders) {
+            expect(reminder.text).toContain("Note from Music: Bring your own stand.");
+            expect(reminder.text).not.toContain("Arrive 30 minutes early.");
+        }
+        // Without a note, nothing is added
+        await updateMinistry(context, music.id, { note: null });
+        expect((await runAt("2028-11-03T12:00:00Z"))[0]!.text).not.toContain("Note from Music");
+    });
+});

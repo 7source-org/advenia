@@ -35,16 +35,33 @@ export type AssignmentEmailEntry = {
     person?: string;
     /** Where its Person confirms or declines without signing in */
     responseUrl?: string;
+    /** Reminders: whether it still awaits the Person's confirmation */
+    status?: "pending" | "confirmed";
 };
 
+/** A Ministry's note, as it read when the Notification was sent. */
+type MinistryNote = { ministry: string; note: string };
+
 /** `name`: the Person it is about; `guardian`: the copy sent to a minor's Guardian, which speaks of the minor. */
-type AssignmentsEmailProps = { name: string; church: string; items: AssignmentEmailEntry[]; url: string | null; guardian?: boolean };
+type AssignmentsEmailProps = {
+    name: string;
+    church: string;
+    items: AssignmentEmailEntry[];
+    url: string | null;
+    guardian?: boolean;
+    notes?: MinistryNote[];
+};
+
+/** A reminder before a Service (`days`) or before a confirmation deadline (`deadline`, YYYY-MM-DD). */
+type ReminderEmailProps = AssignmentsEmailProps & { days?: number; deadline?: string; stopUrl: string };
 
 export type EmailTemplates = {
     /** A Notification of new, changed, removed or cancelled Assignments */
     assignments: AssignmentsEmailProps;
     /** To a Ministry's leaders (or the Church administrators): the Assignments people declined */
     declines: AssignmentsEmailProps;
+    /** A reminder before a Service or a confirmation deadline, with a way to stop reminders */
+    reminder: ReminderEmailProps;
     "privacy-notice-changed": { church: string; summary: string; url: string; privacyUrl: string; contact: DataProtectionContact | null };
     "retention-warning": {
         church: string;
@@ -95,15 +112,60 @@ export function assignmentWhen(
     return `${day.charAt(0).toLocaleUpperCase(locale)}${day.slice(1)} · ${hours}`;
 }
 
+/** "Saturday, November 4": a local calendar date in the recipient's language. */
+function localDay(locale: Locale, date: string) {
+    const day = createFormatter({ locale, timeZone: "UTC" }).dateTime(new Date(`${date}T12:00:00Z`), {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+    });
+    return day;
+}
+
 /** Builds the subject and body of an e-mail in the recipient's language. */
 export async function buildEmail<T extends EmailTemplate>(template: T, locale: Locale, props: EmailTemplates[T]): Promise<Rendered> {
     const t = await translator(locale);
     const app = env.NEXT_PUBLIC_APP_NAME;
     const footer = t("footer", { app });
 
+    const notesOf = (notes: MinistryNote[] | undefined) => notes?.map(({ ministry, note }) => t("ministryNote", { ministry, note }));
+
     switch (template) {
+        case "reminder": {
+            const { name, church, items, url, guardian, notes, days, deadline, stopUrl } = props as EmailTemplates["reminder"];
+            const count = items.length;
+            const deadlineDay = deadline ? localDay(locale, deadline) : "";
+            const subject = deadline
+                ? t("deadlineReminder.subject", { church, deadline: deadlineDay })
+                : t("reminder.subject", { church, days: days ?? 1 });
+            const heading = deadline ? t("deadlineReminder.heading") : t("reminder.heading", { days: days ?? 1 });
+            const key = deadline ? "deadlineReminder" : "reminder";
+            return {
+                subject,
+                element: (
+                    <AssignmentsEmail
+                        lang={locale}
+                        preview={heading}
+                        heading={heading}
+                        intro={t(guardian ? `${key}.guardianBody` : `${key}.body`, { name, church, count, deadline: deadlineDay })}
+                        items={items.map((item) => ({
+                            when: assignmentWhen(locale, item),
+                            service: item.service,
+                            role: assignmentRole(item),
+                            label: item.status ? t(`reminder.${item.status}`) : undefined,
+                            response: item.responseUrl ? { label: t("assignmentChange.respond"), url: item.responseUrl } : undefined,
+                        }))}
+                        notes={notesOf(notes)}
+                        button={url ? { label: t("assignments.button"), url } : undefined}
+                        note={t("assignments.note")}
+                        stop={{ label: t("reminder.stop"), url: stopUrl }}
+                        footer={t("reminder.footer", { church })}
+                    />
+                ),
+            };
+        }
         case "assignments": {
-            const { name, church, items, url, guardian } = props as EmailTemplates["assignments"];
+            const { name, church, items, url, guardian, notes } = props as EmailTemplates["assignments"];
             const onlyNew = items.every(({ change = "added" }) => change === "added");
             const key = onlyNew ? "assignments" : "assignmentsChanged";
             return {
@@ -127,6 +189,7 @@ export async function buildEmail<T extends EmailTemplate>(template: T, locale: L
                                 : undefined,
                             response: item.responseUrl ? { label: t("assignmentChange.respond"), url: item.responseUrl } : undefined,
                         }))}
+                        notes={notesOf(notes)}
                         button={url ? { label: t("assignments.button"), url } : undefined}
                         note={t("assignments.note")}
                         footer={t("assignments.footer", { church })}

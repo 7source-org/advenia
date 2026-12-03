@@ -49,6 +49,7 @@ const ministrySelect = {
     description: true,
     icon: true,
     color: true,
+    note: true,
     createdAt: true,
     updatedAt: true,
 } satisfies Prisma.MinistrySelect;
@@ -178,10 +179,13 @@ export async function createMinistry(context: ChurchContext, input: CreateMinist
     return ministry;
 }
 
+const withoutNote = ({ note: _note, ...rest }: UpdateMinistryInput) => rest;
+
 /** The fields of `input` whose value differs from the Ministry's (those not sent are left out). */
 function changedFields(input: UpdateMinistryInput, current: Ministry): UpdateMinistryInput {
-    const { name, description, icon, color } = input;
+    const { name, description, icon, color, note } = input;
     return {
+        ...(note !== undefined && note !== current.note && { note }),
         ...(name !== undefined && name !== current.name && { name }),
         ...(description !== undefined && description !== current.description && { description }),
         ...(icon !== undefined && icon !== current.icon && { icon }),
@@ -190,8 +194,9 @@ function changedFields(input: UpdateMinistryInput, current: Ministry): UpdateMin
 }
 
 /**
- * Changes only the fields sent, under the same name rule as creation. `expectedUpdatedAt` (from If-Match) makes it fail
- * with 412 when someone else changed the Ministry meanwhile.
+ * Changes only the fields sent, under the same name rule as creation. The note alone may be changed by the Ministry's
+ * leaders too; everything else is the Church administrators'. `expectedUpdatedAt` (from If-Match) makes it fail with
+ * 412 when someone else changed the Ministry meanwhile.
  */
 export async function updateMinistry(
     context: ChurchContext,
@@ -199,7 +204,9 @@ export async function updateMinistry(
     input: UpdateMinistryInput,
     expectedUpdatedAt?: Date,
 ): Promise<Ministry> {
-    authorize(context, "church:manage-ministries");
+    const { note, ...settings } = input;
+    if (note === undefined || Object.values(settings).some((value) => value !== undefined)) authorize(context, "church:manage-ministries");
+    if (note !== undefined) authorize(await resolveMinistryContext(context, id), "ministry:edit-note");
     const { actor, church } = context;
     const current = await getMinistry(context, id);
     // Only what actually changes is written, audited and announced (a whole GET body sent back changes nothing)
@@ -223,7 +230,8 @@ export async function updateMinistry(
                     entity: "ministry",
                     entityId: id,
                     churchId: church.id,
-                    metadata: changed,
+                    // The note is free text the Church writes: whether it changed, never what it says
+                    metadata: { ...withoutNote(changed), ...(changed.note !== undefined && { note: changed.note ? "set" : "cleared" }) },
                 },
                 tx,
             );

@@ -7,6 +7,7 @@ import {
     type AddFromMinistryCatalogFormValues,
     type AddMinistryPersonFormValues,
     type CreateMinistryFormValues,
+    type MinistryNoteInput,
     type MinistryLeader,
     type NameMinistryLeaderFormValues,
     type UpdateMinistryFormValues,
@@ -15,6 +16,7 @@ import {
     createMinistrySchema,
     listLeaderCandidatesQuery,
     listPeopleCandidatesQuery,
+    ministryNoteSchema,
     nameMinistryLeaderSchema,
     updateMinistrySchema,
 } from "@/features/ministries/schemas";
@@ -47,6 +49,16 @@ export async function updateMinistryAction(churchId: string, id: string, input: 
         const context = await resolveChurchContext(await requireActor(), { id: churchId });
         await updateMinistry(context, id, updateMinistrySchema(await getTranslations("Validation")).parse(input), new Date(version));
         revalidatePath(`/${context.church.slug}/ministries`);
+    });
+}
+
+/** The Ministry's note, by its leaders or the Church administrators; `version` as for `updateMinistryAction`. */
+export async function updateMinistryNoteAction(churchId: string, id: string, input: MinistryNoteInput, version: string) {
+    return runAction(async () => {
+        const context = await resolveChurchContext(await requireActor(), { id: churchId });
+        const { note } = ministryNoteSchema(await getTranslations("Validation")).parse(input);
+        await updateMinistry(context, id, { note }, new Date(version));
+        revalidatePath(`/${context.church.slug}/ministries/${id}`);
     });
 }
 

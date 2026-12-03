@@ -173,6 +173,7 @@ test.describe("Churches API", () => {
             requireConsent: true,
             retentionMonths: 24,
             confirmationDeadlineDays: null,
+            reminderDays: [7, 1],
             // Set by its administrators (the Privacy setup card)
             dataProtectionContact: null,
             id: expect.any(String),
