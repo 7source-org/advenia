@@ -46,7 +46,7 @@ export type AssignmentStatus = z.infer<typeof assignmentStatusSchema>;
 
 export const assignmentResponseSchema = z.enum(["confirm", "decline"]);
 export type AssignmentResponse = z.infer<typeof assignmentResponseSchema>;
-export const respondToAssignmentSchema = z.object({ response: assignmentResponseSchema });
+export const respondToAssignmentSchema = z.object({ response: assignmentResponseSchema, publishedAt: z.iso.datetime().optional() });
 export type RespondToAssignmentInput = z.infer<typeof respondToAssignmentSchema>;
 
 const localDateValue = z.iso.date();
@@ -58,6 +58,7 @@ const scheduleAssignmentSchema = z.object({
     person: schedulePersonSchema.nullable(),
     awaitingConsent: z.boolean(),
     isMine: z.boolean(),
+    canManage: z.boolean(),
     canConfirm: z.boolean(),
     canDecline: z.boolean(),
     overdue: z.boolean(),
@@ -186,6 +187,7 @@ export const scheduleSchema = z.object({
     publishedAt: z.date().nullable(),
     confirmationDeadline: localDateValue.nullable(),
     canEdit: z.boolean(),
+    canEditCoverage: z.boolean(),
     canPublish: z.boolean(),
     publishBlockers: z.array(publishBlockerSchema),
     service: serviceSummarySchema,
@@ -206,6 +208,7 @@ export const scheduleSchema = z.object({
             positionId: z.string(),
             name: z.string().nullable(),
             needsReview: z.boolean(),
+            canAssign: z.boolean(),
             target: z.number().int(),
             targetOverride: z.number().int().nullable(),
             assignments: z.array(scheduleAssignmentSchema),
@@ -222,6 +225,7 @@ export type MyAssignmentsQuery = z.infer<typeof myAssignmentsQuery>;
 export const myAssignmentSchema = z.object({
     id: z.uuid(),
     scheduleId: z.uuid(),
+    publishedAt: z.date(),
     positionId: z.string(),
     positionName: z.string().nullable(),
     status: assignmentStatusSchema,

@@ -119,6 +119,7 @@
             "SCHEDULE_NOT_PUBLISHABLE": "Resolve the remaining blockers before publishing this Schedule.",
             "SCHEDULE_ALREADY_PUBLISHED": "This Schedule is already published.",
             "SCHEDULE_PREVIEW_STALE": "The selected Drafts changed since your preview. Review the updated preview before publishing.",
+            "SCHEDULE_PUBLICATION_CHANGED": "This Schedule has a new publication. Refresh it before responding.",
             "SCHEDULE_SERVICE_CANCELLED": "Responses are closed because this Service was cancelled.",
             "SCHEDULE_SERVICE_TIME_PENDING": "Responses are suspended while this Service's hours are under review.",
             "SCHEDULE_SERVICE_ENDED": "This Service has already ended and no longer accepts responses.",
@@ -649,6 +650,15 @@
                 "deleted": "Service deleted",
                 "time_resolved": "a pending Service time was resolved",
                 "created": "a Service was created"
+            },
+            "schedule": {
+                "published": "a Schedule was published or republished",
+                "removed": "a published Schedule was removed"
+            },
+            "assignment": {
+                "added": "an Assignment was added to a published Schedule",
+                "moved": "an Assignment moved to another Position",
+                "removed": "an Assignment was removed from a published Schedule"
             },
             "ministry": {
                 "created": "a Ministry was created",

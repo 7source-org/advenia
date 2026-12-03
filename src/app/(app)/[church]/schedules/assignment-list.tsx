@@ -12,6 +12,7 @@ export async function AssignmentList({
     country,
     churchId,
     scheduleKey,
+    publishedAt,
     controls,
     destinations,
 }: {
@@ -19,7 +20,8 @@ export async function AssignmentList({
     country: string;
     churchId?: string;
     scheduleKey?: ScheduleKey;
-    controls?: ScheduleControls;
+    publishedAt?: string;
+    controls: ScheduleControls;
     destinations: ReadonlyArray<Pick<Position, "positionId" | "name">>;
 }) {
     if (!assignments.length) return null;
@@ -46,16 +48,17 @@ export async function AssignmentList({
                             {contact && <p className="text-sm text-muted-foreground">{contact}</p>}
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
-                            {churchId && scheduleKey && (assignment.canConfirm || assignment.canDecline) && (
+                            {churchId && scheduleKey && publishedAt && (assignment.canConfirm || assignment.canDecline) && (
                                 <AssignmentResponseActions
                                     churchId={churchId}
                                     schedule={scheduleKey}
                                     assignmentId={assignment.id}
+                                    publishedAt={publishedAt}
                                     canConfirm={assignment.canConfirm}
                                     canDecline={assignment.canDecline}
                                 />
                             )}
-                            {controls && assignment.status !== "declined" && (
+                            {assignment.canManage && (
                                 <AssignmentControls
                                     key={`${controls.version}:${destinations.map(({ positionId }) => positionId).join(",")}`}
                                     {...controls}

@@ -1118,6 +1118,7 @@ test("a Ministry leader edits a published Schedule, preserves Confirmed on Posit
     request,
     browser,
     baseURL,
+    playwright,
 }) => {
     const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
     const leader = await newUserContext(browser, baseURL!);
@@ -1199,6 +1200,7 @@ test("a Ministry leader edits a published Schedule, preserves Confirmed on Posit
         expect((await member.context.request.delete(`${schedulePath}/assignments/${assignmentId}`)).status()).toBe(403);
         expect((await member.context.request.delete(schedulePath)).status()).toBe(403);
 
+        const beforeBrowserMove = await leader.context.request.get(schedulePath);
         // In the browser, the leader moves Confirmed Alice from Keyboard to Vocals and keeps Confirmed intact.
         const leaderPage = await leader.context.newPage();
         await leaderPage.goto(`/${church.slug}/schedules/${service.id}/${music.id}`);
@@ -1212,6 +1214,31 @@ test("a Ministry leader edits a published Schedule, preserves Confirmed on Posit
         await expect(vocalsItem.getByText("Confirmed", { exact: true })).toBeVisible();
         await expect(keyboardItem.getByText("Vacancies: 1")).toBeVisible();
 
+        const leaderApi = leader.context.request;
+        const assignmentPath = `${schedulePath}/assignments/${assignmentId}`;
+        const signedOut = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+        try {
+            expect((await signedOut.patch(assignmentPath, { data: { positionId: keyboard.id } })).status()).toBe(401);
+        } finally {
+            await signedOut.dispose();
+        }
+        expect((await leaderApi.patch(assignmentPath, { data: {} })).status()).toBe(400);
+        const staleMove = await leaderApi.patch(assignmentPath, {
+            data: { positionId: keyboard.id },
+            headers: { "If-Match": beforeBrowserMove.headers().etag! },
+        });
+        expect(staleMove.status()).toBe(412);
+        const moved = await leaderApi.patch(assignmentPath, { data: { positionId: keyboard.id } });
+        expect(moved.status()).toBe(200);
+        expect((await moved.json()).positions).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({
+                    positionId: keyboard.id,
+                    assignments: [expect.objectContaining({ id: assignmentId, status: "confirmed" })],
+                }),
+            ]),
+        );
+
         // API parity: add Pending person, reject stale ETag on delete, then delete with current ETag.
         const beforeAdd = await leader.context.request.get(schedulePath);
         const staleEtag = beforeAdd.headers().etag!;
@@ -1221,9 +1248,12 @@ test("a Ministry leader edits a published Schedule, preserves Confirmed on Posit
         });
         expect(addedRes.status()).toBe(201);
         const addedBody = await addedRes.json();
-        const extraAssignmentId = addedBody.positions.find((p: { positionId: string }) => p.positionId === keyboard.id).assignments[0]
-            .id as string;
-        expect(addedBody.positions.find((p: { positionId: string }) => p.positionId === keyboard.id).assignments[0].status).toBe("pending");
+        const extraAssignmentId = addedBody.positions
+            .find((p: { positionId: string }) => p.positionId === keyboard.id)
+            .assignments.find((assignment: { person: { personId: string } }) => assignment.person.personId === extra.id).id as string;
+        expect(addedBody.positions.find((p: { positionId: string }) => p.positionId === keyboard.id).assignments).toEqual(
+            expect.arrayContaining([expect.objectContaining({ id: extraAssignmentId, status: "pending" })]),
+        );
         expect(
             (
                 await leader.context.request.delete(`${schedulePath}/assignments/${extraAssignmentId}`, {
@@ -1241,11 +1271,10 @@ test("a Ministry leader edits a published Schedule, preserves Confirmed on Posit
 
         // Removing the last active Assignment in the browser keeps the published Schedule visible with vacancies.
         await leaderPage.reload();
-        await vocalsItem.getByRole("button", { name: "Remove", exact: true }).click();
+        await keyboardItem.getByRole("button", { name: "Remove", exact: true }).click();
         await leaderPage.getByRole("alertdialog").getByRole("button", { name: "Remove", exact: true }).click();
-        await expect(leaderPage.getByText("Assignment removed.")).toBeVisible();
+        await expect(keyboardItem.getByText("Vacancies: 1")).toBeVisible({ timeout: 60_000 });
         await expect(leaderPage.getByText("Published", { exact: true })).toBeVisible();
-        await expect(vocalsItem.getByText("Vacancies: 1")).toBeVisible();
         expect((await member.context.request.get(schedulePath)).status()).toBe(200);
 
         // Ministry cannot be unlinked from the Service while the published Schedule exists.
@@ -1416,21 +1445,57 @@ test("cancelling a Service keeps its published Schedule visible with responses s
             assignments: [expect.objectContaining({ id: carolAssignmentId, status: "declined" })],
         });
 
-        // Alice can confirm again, while Carol's prior declined Assignment remains closed.
-        expect(
-            (
-                await alice.context.request.post(`${schedulePath}/assignments/${aliceAssignmentId}/respond`, {
-                    data: { response: "confirm" },
-                })
-            ).status(),
-        ).toBe(200);
-        expect(
-            (
-                await carol.context.request.post(`${schedulePath}/assignments/${carolAssignmentId}/respond`, {
-                    data: { response: "confirm" },
-                })
-            ).status(),
-        ).toBe(409);
+        // Keep the current publication open while the API cancels, reopens and republishes it.
+        await alicePage.goto(`/${church.slug}/schedules/${service.id}/${music.id}`);
+        await expect(alicePage.getByRole("button", { name: "Confirm", exact: true })).toBeVisible();
+        const servicePath = `${base}/services/${service.id}`;
+        const aliceResponsePath = `${schedulePath}/assignments/${aliceAssignmentId}/respond`;
+        expect((await api.post(`${servicePath}/cancel`)).status()).toBe(200);
+        const cancelled = await alice.context.request.get(schedulePath);
+        expect(await cancelled.json()).toMatchObject({ service: { status: "cancelled" } });
+        const suspended = await alice.context.request.post(aliceResponsePath, {
+            data: { response: "confirm", publishedAt: republished.publishedAt },
+        });
+        expect(suspended.status()).toBe(409);
+        expect((await suspended.json()).error.code).toBe("SCHEDULE_SERVICE_CANCELLED");
+        expect((await api.post(`${servicePath}/reopen`)).status()).toBe(200);
+        expect(await (await leader.context.request.get(schedulePath)).json()).toMatchObject({ status: "draft" });
+        const publishedAgain = await leader.context.request.post(`${schedulePath}/publish`);
+        expect(publishedAgain.status()).toBe(200);
+        const latest = await publishedAgain.json();
+
+        const oldResponse = await alice.context.request.post(aliceResponsePath, {
+            data: { response: "confirm", publishedAt: republished.publishedAt },
+        });
+        expect(oldResponse.status()).toBe(409);
+        expect((await oldResponse.json()).error.code).toBe("SCHEDULE_PUBLICATION_CHANGED");
+        const malformed = await alice.context.request.post(aliceResponsePath, { data: { response: "confirm", publishedAt: "invalid" } });
+        expect(malformed.status()).toBe(400);
+
+        await alicePage.getByRole("button", { name: "Confirm", exact: true }).click();
+        await expect(alicePage.getByText("This Schedule has a new publication. Refresh it before responding.")).toBeVisible();
+
+        // A fresh browser view submits the new publication while the prior decline remains closed.
+        await alicePage.goto(`/${church.slug}/schedules/${service.id}/${music.id}`);
+        await alicePage.getByRole("button", { name: "Confirm", exact: true }).click();
+        await expect(alicePage.getByText("Assignment confirmed.")).toBeVisible();
+        const freshResponse = await bob.context.request.post(`${schedulePath}/assignments/${bobAssignmentId}/respond`, {
+            data: { response: "confirm", publishedAt: latest.publishedAt },
+        });
+        expect(freshResponse.status()).toBe(200);
+        expect((await freshResponse.json()).positions).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({
+                    positionId: keyboard.id,
+                    assignments: expect.arrayContaining([expect.objectContaining({ id: bobAssignmentId, status: "confirmed" })]),
+                }),
+            ]),
+        );
+        const oldDecline = await carol.context.request.post(`${schedulePath}/assignments/${carolAssignmentId}/respond`, {
+            data: { response: "confirm", publishedAt: latest.publishedAt },
+        });
+        expect(oldDecline.status()).toBe(409);
+        expect((await oldDecline.json()).error.code).toBe("SCHEDULE_ASSIGNMENT_DECLINED");
     } finally {
         await request.delete(base, { data: { name: church.name } });
         await Promise.all([

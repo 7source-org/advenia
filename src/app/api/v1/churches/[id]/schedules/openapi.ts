@@ -205,7 +205,7 @@ registry.registerPath({
     tags: ["Schedules"],
     summary: "Confirm or decline the caller's own published Assignment",
     description:
-        "Allows the assigned Person to confirm or decline while the Service is active, its hours are resolved and it has not ended, including while consent is pending. Declining frees the place immediately and cannot be confirmed again without a new Assignment. Repeating the same response is idempotent.",
+        "Allows the assigned Person to confirm or decline while the Service is active, its hours are resolved and it has not ended, including while consent is pending. Declining frees the place immediately and cannot be confirmed again without a new Assignment. Send the publishedAt value returned by the Schedule or My Assignments. After republication this value is required and a response to a previous publication is rejected. Repeating the same response to the current publication is idempotent.",
     security: authenticated,
     request: {
         params: scheduleAssignmentParams,
@@ -214,7 +214,9 @@ registry.registerPath({
     responses: {
         200: versioned,
         ...common,
-        409: error("Service cancelled, hours pending, Service ended, Assignment already declined or Idempotency-Key in use"),
+        409: error(
+            "Service cancelled, hours pending, Service ended, publication changed, Assignment already declined or Idempotency-Key in use",
+        ),
     },
 });
 

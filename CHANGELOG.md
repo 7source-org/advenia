@@ -9,6 +9,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Ministry leaders and Church administrators can edit or remove published Schedules before a Service begins.
+  Cancelling a Service suspends responses. Reopening it recovers private Drafts, which ask for fresh responses when
+  republished. Declined Assignments keep their original Position name. The API and Church webhooks expose published
+  Schedule changes.
+
 - Church administrators can create one-off Services, including overnight Services. Ministry leaders can read the monthly
   calendar and agenda, and Church administrators can resolve skipped or repeated local times. The Church-scoped Services
   API exposes the same plan and identifies pending start and end times.

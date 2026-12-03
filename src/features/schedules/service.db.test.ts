@@ -1,9 +1,17 @@
+import { Prisma } from "@prisma/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
 import { addMinistryPerson, createMinistry, deleteMinistry, nameMinistryLeader, removeMinistryLeader } from "@/features/ministries/service";
 import { updatePerson } from "@/features/persons/service";
 import { archivePosition, createPosition, updatePosition } from "@/features/positions/service";
-import { giveOwnConsent, publishNotice, refuseOwnConsent, removePerson, revokeOwnConsent } from "@/features/privacy/service";
+import {
+    exportPersonData,
+    giveOwnConsent,
+    publishNotice,
+    refuseOwnConsent,
+    removePerson,
+    revokeOwnConsent,
+} from "@/features/privacy/service";
 import {
     changeServiceStatus,
     createService,
@@ -18,6 +26,8 @@ import {
     updateServiceSeries,
 } from "@/features/services/service";
 import { implicitPositionId } from "@/features/services/plan";
+import { listWebhookDeliveriesQuery } from "@/features/webhooks/schemas";
+import { createWebhookEndpoint, listWebhookDeliveries } from "@/features/webhooks/service";
 import { db } from "@/lib/db";
 import { administeredChurch, instanceAdministrator, linkLogin, personWithoutLogin, queuedJobs, regularLogin } from "@/test/db/factories";
 import { listSchedulesQuery, myAssignmentsQuery, scheduleCandidatesQuery } from "./schemas";
@@ -1538,14 +1548,17 @@ describe("Confirmation deadlines", () => {
             status: "draft",
             positions: [{ assignments: [{ status: "pending", overdue: false }] }],
         });
-        await publishSchedule(context, satKey);
+        const republished = await publishSchedule(context, satKey);
         expect((await getSchedule(context, satKey)).positions[0]!.assignments[0]).toMatchObject({
             status: "pending",
             overdue: true,
         });
 
         // Late confirmation is accepted after the deadline and clears overdue!
-        const confirmed = await respondToAssignment(memberContext, satKey, satAssignmentId, { response: "confirm" });
+        const confirmed = await respondToAssignment(memberContext, satKey, satAssignmentId, {
+            response: "confirm",
+            publishedAt: republished.publishedAt!.toISOString(),
+        });
         expect(confirmed.positions[0]!.assignments[0]).toMatchObject({ status: "confirmed", overdue: false });
 
         // DST fall-back boundary check in America/New_York: 1ms before Mon 00:00 EST vs exact Mon 00:00 EST.
@@ -1944,6 +1957,54 @@ describe("Editing and removing published Schedules", () => {
     });
 });
 
+it("emits committed published Schedule changes once and leaves Draft edits out of webhooks", async () => {
+    const { church, context, service, key, keyboard, vocals } = await rosterFixtures();
+    const webhook = await createWebhookEndpoint(context, {
+        url: "https://example.test/schedules",
+        description: null,
+        events: ["schedule.published", "schedule.removed", "assignment.added", "assignment.moved", "assignment.removed"],
+    });
+    const first = await personWithoutLogin(church);
+    const second = await personWithoutLogin(church);
+    const deliveries = () => listWebhookDeliveries(context, webhook.id, listWebhookDeliveriesQuery.parse({}));
+    await addAssignment(context, key, { personId: first.person.id, positionId: keyboard.id });
+    expect((await deliveries()).data).toEqual([]);
+    await publishSchedule(context, key);
+    const added = await addAssignment(context, key, { personId: second.person.id, positionId: keyboard.id });
+    await addAssignment(context, key, { personId: second.person.id, positionId: keyboard.id });
+    const assignmentId = added.positions[0]!.assignments.find(({ person }) => person?.personId === second.person.id)!.id;
+    await moveAssignment(context, key, assignmentId, { positionId: vocals.id });
+    await moveAssignment(context, key, assignmentId, { positionId: vocals.id });
+    await removeAssignment(context, key, assignmentId);
+    await changeServiceStatus(context, service.id, "cancel");
+    await changeServiceStatus(context, service.id, "reopen");
+    await publishSchedule(context, key);
+    await publishSchedule(context, key);
+    await removeSchedule(context, key);
+    await removeSchedule(context, key);
+
+    const { data } = await deliveries();
+    expect(data.map(({ eventType }) => eventType).sort()).toEqual([
+        "assignment.added",
+        "assignment.moved",
+        "assignment.removed",
+        "schedule.published",
+        "schedule.published",
+        "schedule.removed",
+    ]);
+    const moved = data.find(({ eventType }) => eventType === "assignment.moved")!;
+    expect(moved.payload).toMatchObject({
+        data: { ...key, scheduleId: added.id, assignmentId, fromPositionId: keyboard.id, positionId: vocals.id },
+    });
+    expect(moved.payload).not.toHaveProperty("data.person");
+    expect(data.filter(({ eventType }) => eventType === "schedule.published").map(({ payload }) => payload)).toEqual(
+        expect.arrayContaining([
+            expect.objectContaining({ data: expect.objectContaining({ republished: false }) }),
+            expect.objectContaining({ data: expect.objectContaining({ republished: true }) }),
+        ]),
+    );
+});
+
 describe("Cancelling, reopening and republishing Schedules", () => {
     afterEach(() => {
         vi.useRealTimers();
@@ -2138,14 +2199,99 @@ describe("Cancelling, reopening and republishing Schedules", () => {
         });
         expect((publishAudits[1]!.metadata as { personIds: string[] }).personIds).not.toContain(carol.login.personId);
 
-        // Alice can confirm again on the republished Schedule; Carol still cannot confirm her declined Assignment.
-        await expect(respondToAssignment(aliceContext, key, aliceId, { response: "confirm" })).resolves.toMatchObject({
+        // A response sent before cancellation cannot be replayed against the new publication.
+        await expect(respondToAssignment(aliceContext, key, aliceId, { response: "confirm" })).rejects.toMatchObject({
+            status: 409,
+            code: "SCHEDULE_PUBLICATION_CHANGED",
+        });
+        await expect(
+            respondToAssignment(aliceContext, key, aliceId, { response: "confirm", publishedAt: published.publishedAt!.toISOString() }),
+        ).rejects.toMatchObject({ status: 409, code: "SCHEDULE_PUBLICATION_CHANGED" });
+        await expect(
+            respondToAssignment(aliceContext, key, aliceId, { response: "confirm", publishedAt: republished.publishedAt!.toISOString() }),
+        ).resolves.toMatchObject({
             status: "published",
         });
-        await expect(respondToAssignment(carolContext, key, carolId, { response: "confirm" })).rejects.toMatchObject({
+        await expect(
+            respondToAssignment(carolContext, key, carolId, { response: "confirm", publishedAt: republished.publishedAt!.toISOString() }),
+        ).rejects.toMatchObject({
             status: 409,
             code: "SCHEDULE_ASSIGNMENT_DECLINED",
         });
+    });
+
+    it("keeps the communicated name of a declined Position removed before republication", async () => {
+        const { church, context, service, key, keyboard, vocals } = await rosterFixtures();
+        await updateChurch(context.actor, church.id, { requireConsent: false });
+        const member = await regularLogin();
+        await linkLogin(member.login, church);
+        const memberContext = await resolveChurchContext(member.actor, { id: church.id });
+        const other = await personWithoutLogin(church);
+        await addAssignment(context, key, { personId: member.login.personId, positionId: keyboard.id });
+        await addAssignment(context, key, { personId: other.person.id, positionId: vocals.id });
+        const published = await publishSchedule(context, key);
+        const assignmentId = published.positions.find(({ positionId }) => positionId === keyboard.id)!.assignments[0]!.id;
+        await respondToAssignment(memberContext, key, assignmentId, { response: "decline" });
+        await changeServiceStatus(context, service.id, "cancel");
+        await changeServiceStatus(context, service.id, "reopen");
+        await updateService(context, service.id, {
+            ministries: [{ ministryId: key.ministryId, positions: [{ positionId: vocals.id }] }],
+        });
+
+        const republished = await publishSchedule(context, key);
+        expect(republished.positions.map(({ positionId }) => positionId)).toEqual([vocals.id]);
+        expect((await listMyAssignments(memberContext, myAssignmentsQuery.parse({}))).data).toEqual([
+            expect.objectContaining({ id: assignmentId, status: "declined", positionName: "Keyboard" }),
+        ]);
+        expect(await exportPersonData(context, member.login.personId)).toMatchObject({
+            assignments: [
+                expect.objectContaining({ id: assignmentId, status: "declined", position: { id: keyboard.id, name: "Keyboard" } }),
+            ],
+        });
+    });
+
+    it("preserves publication boundaries and declined names written by the previous app version", async () => {
+        const { church, context, service, key, keyboard, vocals } = await rosterFixtures();
+        await updateChurch(context.actor, church.id, { requireConsent: false });
+        const declined = await regularLogin();
+        const retained = await regularLogin();
+        await linkLogin(declined.login, church);
+        await linkLogin(retained.login, church);
+        const declinedContext = await resolveChurchContext(declined.actor, { id: church.id });
+        const retainedContext = await resolveChurchContext(retained.actor, { id: church.id });
+        await addAssignment(context, key, { personId: declined.login.personId, positionId: keyboard.id });
+        await addAssignment(context, key, { personId: retained.login.personId, positionId: vocals.id });
+        const published = await publishSchedule(context, key);
+        const declinedId = published.positions.find(({ positionId }) => positionId === keyboard.id)!.assignments[0]!.id;
+        const retainedId = published.positions.find(({ positionId }) => positionId === vocals.id)!.assignments[0]!.id;
+
+        // The previous app writes the response and replaces the current snapshot without either new column.
+        await db.assignment.update({ where: { id: declinedId }, data: { status: "declined", respondedAt: new Date() } });
+        await changeServiceStatus(context, service.id, "cancel");
+        await db.$transaction([
+            db.service.update({ where: { id: service.id }, data: { cancelledAt: null } }),
+            db.schedule.update({ where: { id: published.id! }, data: { status: "draft", publishedPositions: Prisma.DbNull } }),
+        ]);
+        await updateService(context, service.id, {
+            ministries: [{ ministryId: key.ministryId, positions: [{ positionId: vocals.id }] }],
+        });
+        await db.schedule.update({
+            where: { id: published.id! },
+            data: {
+                status: "published",
+                publishedAt: published.publishedAt,
+                publishedPositions: [{ positionId: vocals.id, name: vocals.name, target: 1 }],
+            },
+        });
+
+        await expect(respondToAssignment(retainedContext, key, retainedId, { response: "confirm" })).rejects.toMatchObject({
+            status: 409,
+            code: "SCHEDULE_PUBLICATION_CHANGED",
+        });
+        expect((await getSchedule(context, key)).publishedAt!.getTime()).toBeGreaterThan(published.publishedAt!.getTime());
+        expect((await listMyAssignments(declinedContext, myAssignmentsQuery.parse({}))).data).toEqual([
+            expect.objectContaining({ id: declinedId, status: "declined", positionName: "Keyboard" }),
+        ]);
     });
 
     it("enforces Draft publication blockers on a reopened Schedule (empty active roster, Position review, pending time) and started Service rules", async () => {

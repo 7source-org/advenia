@@ -118,6 +118,7 @@ export async function personAssignmentsAcrossChurches(
             positionId: true,
             status: true,
             respondedAt: true,
+            declinedPositionName: true,
             schedule: {
                 select: {
                     publishedPositions: true,
@@ -152,7 +153,7 @@ export async function personAssignmentsAcrossChurches(
     for (const row of rows) {
         if (row.status === "draft") continue;
         const service = row.schedule.service;
-        const positionName = communicatedPositionName(row.schedule.publishedPositions, row.positionId);
+        const positionName = row.declinedPositionName ?? communicatedPositionName(row.schedule.publishedPositions, row.positionId);
         result.get(service.churchId)?.push({
             id: row.id,
             scheduleId: row.scheduleId,

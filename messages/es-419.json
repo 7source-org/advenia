@@ -119,6 +119,7 @@
             "SCHEDULE_NOT_PUBLISHABLE": "Resuelve los bloqueos pendientes antes de publicar este turno.",
             "SCHEDULE_ALREADY_PUBLISHED": "Este turno ya fue publicado.",
             "SCHEDULE_PREVIEW_STALE": "Los borradores seleccionados cambiaron desde la vista previa. Revisa la vista previa actualizada antes de publicar.",
+            "SCHEDULE_PUBLICATION_CHANGED": "Esta programación se volvió a publicar. Actualiza la página antes de responder.",
             "SCHEDULE_SERVICE_CANCELLED": "Las respuestas están cerradas porque este culto fue cancelado.",
             "SCHEDULE_SERVICE_TIME_PENDING": "Las respuestas están suspendidas mientras se revisan los horarios de este culto.",
             "SCHEDULE_SERVICE_ENDED": "Este culto ya terminó y no acepta más respuestas.",
@@ -649,6 +650,15 @@
                 "deleted": "Culto eliminado",
                 "time_resolved": "se resolvió un horario pendiente de un culto",
                 "created": "se creó un culto"
+            },
+            "schedule": {
+                "published": "se publicó o se volvió a publicar una programación",
+                "removed": "se eliminó una programación publicada"
+            },
+            "assignment": {
+                "added": "se agregó una asignación a una programación publicada",
+                "moved": "una asignación cambió de función",
+                "removed": "se eliminó una asignación de una programación publicada"
             },
             "ministry": {
                 "created": "se creó un ministerio",

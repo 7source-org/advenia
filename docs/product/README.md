@@ -35,6 +35,20 @@ Open a Ministry to manage its **Positions** and the usual number of people neede
 the Ministry's own leaders can add, edit and archive them. The Ministry offers **General** whenever it has no active
 explicit Position.
 
+## Published Schedules
+
+Before a Service begins, Church administrators and the Ministry's own leaders can add, move and remove Assignments
+in a published Schedule. Moving someone keeps their response. A Schedule with vacancies remains visible until a
+manager removes it explicitly. Remove its published Schedule before taking the Ministry out of the Service plan.
+
+Cancelling a Service keeps its published Schedules visible and closes responses. Reopening the Service recovers those
+Schedules as private Drafts. On republication the retained Assignments ask for a new confirmation. Declined Assignments
+keep their history and stay out of the active roster.
+
+API clients use the `publishedAt` from the Schedule or **My Assignments** when sending a response. A republished
+Schedule requires this value and rejects a previous publication with `409 SCHEDULE_PUBLICATION_CHANGED`. Church
+webhook subscriptions can track publication, removal and changes to published Assignments by their resource IDs.
+
 ## Visual identity
 
 Advenia has one visual language, kept in this repository:

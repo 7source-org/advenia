@@ -31,6 +31,15 @@ export const WEBHOOK_EVENTS = {
     "service.reopened": "A cancelled Service was reopened (data: Service)",
     "service.deleted": "A dated Service was deleted (data: Service, as it was)",
     "service.time_resolved": "A pending Service endpoint was resolved (data: Service)",
+    "schedule.published":
+        "A Schedule was published or republished (data: { scheduleId, serviceId, ministryId, publishedAt, confirmationDeadline, republished })",
+    "schedule.removed": "A published Schedule was removed (data: { scheduleId, serviceId, ministryId })",
+    "assignment.added":
+        "An Assignment was added to a published Schedule (data: { scheduleId, serviceId, ministryId, assignmentId, positionId })",
+    "assignment.moved":
+        "An Assignment moved to another Position on a published Schedule (data: { scheduleId, serviceId, ministryId, assignmentId, fromPositionId, positionId })",
+    "assignment.removed":
+        "An Assignment was removed from a published Schedule (data: { scheduleId, serviceId, ministryId, assignmentId, positionId })",
     "ministry.created": "A Ministry was created in the Church (data: Ministry)",
     "ministry.updated": "A Ministry's name, description, icon or colour changed (data: Ministry)",
     "ministry.deleted": "A Ministry was deleted: it is gone for everyone (data: Ministry, as it was)",

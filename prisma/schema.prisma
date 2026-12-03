@@ -567,6 +567,8 @@ model Schedule {
   /// Digest of the Draft composition at publication, used for idempotent monthly confirmation retries.
   publishedFromFingerprint String?
   publishedAt              DateTime?
+  /// A response to a republished Schedule must identify the publication the Person saw.
+  requiresPublicationVersion Boolean @default(false)
   /// The login that published it (no foreign key: outlives a deleted login).
   publishedById            String?
   /// Announced local confirmation deadline date (YYYY-MM-DD in the Service's stored time zone); null = none.
@@ -594,6 +596,8 @@ model Assignment {
   positionId  String
   status      AssignmentStatus @default(draft)
   respondedAt DateTime?
+  /// Communicated Position name at the time of refusal, retained across republications.
+  declinedPositionName String?
   deletedAt   DateTime?
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt

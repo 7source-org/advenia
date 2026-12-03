@@ -12,12 +12,14 @@ export function AssignmentResponseActions({
     churchId,
     schedule,
     assignmentId,
+    publishedAt,
     canConfirm,
     canDecline,
 }: {
     churchId: string;
     schedule: ScheduleKey;
     assignmentId: string;
+    publishedAt: string;
     canConfirm: boolean;
     canDecline: boolean;
 }) {
@@ -29,7 +31,7 @@ export function AssignmentResponseActions({
 
     function confirmAssignment() {
         start(async () => {
-            const result = await respondToAssignmentAction(churchId, schedule, assignmentId, "confirm");
+            const result = await respondToAssignmentAction(churchId, schedule, assignmentId, "confirm", publishedAt);
             if (result.ok) toast.success(t("assignmentConfirmedToast"));
             else toast.error(result.error);
         });
@@ -54,7 +56,7 @@ export function AssignmentResponseActions({
                         confirmLabel={t("decline")}
                         destructive
                         onConfirm={async () => {
-                            const result = await respondToAssignmentAction(churchId, schedule, assignmentId, "decline");
+                            const result = await respondToAssignmentAction(churchId, schedule, assignmentId, "decline", publishedAt);
                             if (result.ok) toast.success(t("assignmentDeclinedToast"));
                             else toast.error(result.error);
                         }}

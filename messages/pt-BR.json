@@ -119,6 +119,7 @@
             "SCHEDULE_NOT_PUBLISHABLE": "Resolva as pendências restantes antes de publicar esta escala.",
             "SCHEDULE_ALREADY_PUBLISHED": "Esta escala já foi publicada.",
             "SCHEDULE_PREVIEW_STALE": "Os rascunhos selecionados mudaram desde a pré-visualização. Revise a pré-visualização atualizada antes de publicar.",
+            "SCHEDULE_PUBLICATION_CHANGED": "Esta escala foi republicada. Atualize a página antes de responder.",
             "SCHEDULE_SERVICE_CANCELLED": "As respostas estão encerradas porque este culto foi cancelado.",
             "SCHEDULE_SERVICE_TIME_PENDING": "As respostas estão suspensas enquanto o horário deste culto aguarda revisão.",
             "SCHEDULE_SERVICE_ENDED": "Este culto já terminou e não aceita mais respostas.",
@@ -649,6 +650,15 @@
                 "deleted": "Culto excluído",
                 "time_resolved": "um horário pendente de culto foi resolvido",
                 "created": "um culto foi criado"
+            },
+            "schedule": {
+                "published": "uma escala foi publicada ou republicada",
+                "removed": "uma escala publicada foi removida"
+            },
+            "assignment": {
+                "added": "uma designação foi incluída em uma escala publicada",
+                "moved": "uma designação mudou de função",
+                "removed": "uma designação foi removida de uma escala publicada"
             },
             "ministry": {
                 "created": "um ministério foi criado",

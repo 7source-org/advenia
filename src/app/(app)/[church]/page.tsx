@@ -127,6 +127,7 @@ export default async function ChurchHomePage({ params, searchParams }: ChurchPag
                                             churchId={church.id}
                                             schedule={{ serviceId: assignment.service.id, ministryId: assignment.ministry.ministryId }}
                                             assignmentId={assignment.id}
+                                            publishedAt={assignment.publishedAt.toISOString()}
                                             canConfirm={assignment.canConfirm}
                                             canDecline={assignment.canDecline}
                                         />

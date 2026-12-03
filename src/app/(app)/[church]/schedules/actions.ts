@@ -145,11 +145,17 @@ export async function publishMonthSchedulesAction(churchId: string, input: Publi
     });
 }
 
-export async function respondToAssignmentAction(churchId: string, key: ScheduleKey, assignmentId: string, response: AssignmentResponse) {
+export async function respondToAssignmentAction(
+    churchId: string,
+    key: ScheduleKey,
+    assignmentId: string,
+    response: AssignmentResponse,
+    publishedAt: string,
+) {
     return runAction(async () => {
         const { id, assignmentId: assignment, ...schedule } = scheduleAssignmentParams.parse({ id: churchId, ...key, assignmentId });
         const context = await resolveChurchContext(await requireActor(), { id });
-        const input = respondToAssignmentSchema.parse({ response });
+        const input = respondToAssignmentSchema.parse({ response, publishedAt });
         await respondToAssignment(context, schedule, assignment, input);
         refreshSchedule(context.church.slug, schedule);
     });

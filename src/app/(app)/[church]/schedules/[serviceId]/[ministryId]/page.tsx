@@ -48,7 +48,7 @@ export default async function SchedulePage({ params, searchParams }: Props) {
         schedule: key.data,
         version: schedule.updatedAt.toISOString(),
     };
-    const destinations = schedule.positions.filter(({ needsReview }) => !needsReview).map(({ positionId, name }) => ({ positionId, name }));
+    const destinations = schedule.positions.filter(({ canAssign }) => canAssign).map(({ positionId, name }) => ({ positionId, name }));
     const query = listSchedulesQuery.catch(listSchedulesQuery.parse({})).parse(search);
     const back = new URLSearchParams({ month: query.month ?? service.localDate.slice(0, 7) });
     if (query.ministryId) back.set("ministryId", query.ministryId);
@@ -109,18 +109,17 @@ export default async function SchedulePage({ params, searchParams }: Props) {
                                 </>
                             )}
                         </p>
-                        {schedule.canEdit && schedule.status !== "published" && (
-                            <CoverageForm key={controls.version} {...controls} position={position} />
-                        )}
+                        {schedule.canEditCoverage && <CoverageForm key={controls.version} {...controls} position={position} />}
                         <AssignmentList
                             assignments={position.assignments}
                             country={context.church.country}
                             churchId={context.church.id}
                             scheduleKey={key.data}
-                            controls={schedule.canEdit ? controls : undefined}
+                            publishedAt={schedule.publishedAt?.toISOString()}
+                            controls={controls}
                             destinations={destinations.filter(({ positionId }) => positionId !== position.positionId)}
                         />
-                        {schedule.canEdit && !position.needsReview && <AddPerson {...controls} positionId={position.positionId} />}
+                        {position.canAssign && <AddPerson {...controls} positionId={position.positionId} />}
                     </li>
                 ))}
             </ul>
@@ -135,7 +134,7 @@ export default async function SchedulePage({ params, searchParams }: Props) {
                             <AssignmentList
                                 assignments={assignments}
                                 country={context.church.country}
-                                controls={schedule.canEdit ? controls : undefined}
+                                controls={controls}
                                 destinations={destinations}
                             />
                         </div>
