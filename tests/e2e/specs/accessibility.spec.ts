@@ -3,6 +3,7 @@ import { type Page, expect, test } from "@playwright/test";
 import { churchRunByNewLogin, createChurchRunBy, linkToChurch, unique } from "../setup/churches";
 import { waitForEmail } from "../setup/mailpit";
 import { publishAssignments, waitForUnread } from "../setup/notifications";
+import { stopRemindersToken } from "../setup/reminders";
 import { newUserContext } from "../setup/users";
 
 // Automated WCAG 2.2 AA checks (axe-core) on every screen, light and dark. Automated tools catch roughly a third
@@ -360,6 +361,30 @@ for (const colorScheme of ["light", "dark"] as const) {
             await page.reload();
             await expect(page.getByRole("heading", { level: 1, name: "This Assignment no longer applies" })).toBeVisible();
             expect(summarize((await scan(page)).violations), "no longer applies").toEqual([]);
+        } finally {
+            await Promise.all([administrator.context.close(), visitor.close()]);
+        }
+    });
+
+    test(`the stop reminders page has no WCAG violations (${colorScheme})`, async ({ request, browser, baseURL }) => {
+        const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+        const visitor = await browser.newContext({ baseURL, colorScheme, storageState: { cookies: [], origins: [] } });
+        try {
+            const person = await (
+                await administrator.context.request.post(`/api/v1/churches/${church.id}/persons`, {
+                    data: { name: "Ruth Mwangi", email: `a11y-stop-${unique()}@example.com` },
+                })
+            ).json();
+            const page = await visitor.newPage();
+            await page.goto(`/stop-reminders/${await stopRemindersToken(person.id)}`);
+            await expect(page.getByRole("heading", { level: 1, name: "Stop reminders" })).toBeVisible();
+            expect(summarize((await scan(page)).violations), "stop reminders").toEqual([]);
+            await page.getByRole("button", { name: "Stop reminders" }).click();
+            await expect(page.getByRole("status")).toHaveText(/Reminders are off/);
+            expect(summarize((await scan(page)).violations), "reminders stopped").toEqual([]);
+            await page.goto(`/stop-reminders/${person.id}.forged`);
+            await expect(page.getByText("This link is not valid")).toBeVisible();
+            expect(summarize((await scan(page)).violations), "invalid stop link").toEqual([]);
         } finally {
             await Promise.all([administrator.context.close(), visitor.close()]);
         }

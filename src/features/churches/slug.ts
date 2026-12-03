@@ -27,6 +27,7 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
     "sign-in",
     "sign-out",
     "sign-up",
+    "stop-reminders",
     "two-factor",
     "users",
     "webhooks",

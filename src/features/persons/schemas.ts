@@ -91,8 +91,10 @@ export const personSchema = z.object({
     language: z.enum(locales).nullable().optional(),
     /** Calendar date (YYYY-MM-DD); null = not given */
     birthDate: z.iso.date().nullable().optional(),
-    /** Whether the Person has a login (then name, e-mail, photo and language are theirs to keep) */
+    /** Whether the Person has a login (then name, e-mail, photo, language and reminders are theirs to keep) */
     hasLogin: z.boolean().optional(),
+    /** false = reminders turned off (essential Notifications still arrive) */
+    receiveReminders: z.boolean().optional(),
     /** Whether the Person is one of the Church's administrators */
     churchAdministrator: z.boolean().optional(),
     /** When the Person's login last used this Church; null = never, or no login */
@@ -225,7 +227,7 @@ export type RegisterPersonInput = z.infer<ReturnType<typeof registerPersonSchema
 /**
  * Editing a Person (`PATCH`): only the fields sent change, and null clears one. Every edit keeps a phone or an e-mail
  * (`CONTACT_REQUIRED`). Of a Person with a login only the Link fields (church office, notes, `guest`, `guestFrom`) may
- * be sent: name, contacts, birth date and language are the person's own (`PERSON_HAS_LOGIN`).
+ * be sent: name, contacts, birth date, language and reminders are the person's own (`PERSON_HAS_LOGIN`).
  */
 export const updatePersonSchema = (t: ValidationT) => {
     const shape = registerPersonSchema(t).shape;
@@ -236,6 +238,8 @@ export const updatePersonSchema = (t: ValidationT) => {
         email: shape.email.nullable(),
         birthDate: shape.birthDate.nullable(),
         language: shape.language,
+        /** false turns the Person's reminders off (essential Notifications still arrive); only without a login */
+        receiveReminders: z.boolean().optional(),
         /** Turning it off clears `guestFrom` */
         guest: shape.guest,
         /** Kept only with `guest` */
@@ -347,6 +351,8 @@ export type EffectiveIdentity = {
     photoVersion: string | null;
     /** null = the Church's default language */
     language: Locale | null;
+    /** false = no reminders (essential Notifications still arrive) */
+    receiveReminders: boolean;
     /** Only a login has one: a Person without a login takes the Church's */
     timeZone: string | null;
     /** E.164 */
@@ -466,6 +472,8 @@ export const registerPersonFormSchema = (t: ValidationT) => {
             /** "" = the Church's */
             language: z.union([z.literal(""), z.enum(locales)]),
             guest: z.boolean(),
+            /** Editing a Person without a login: whether they receive reminders */
+            receiveReminders: z.boolean(),
             guestFrom: text(t, GUEST_FROM_MAX_LENGTH),
             churchOffice: text(t, CHURCH_OFFICE_MAX_LENGTH),
             notes: text(t, PERSON_NOTES_MAX_LENGTH),
@@ -526,6 +534,7 @@ export const toUpdatePersonInput = (
         email: orNull(values.email),
         birthDate: orNull(values.birthDate),
         language: values.language || null,
+        receiveReminders: values.receiveReminders,
     }),
     guardian: guardianFromForm(values),
     guest: values.guest,

@@ -13,7 +13,7 @@ import { type PhotoChoice, PhotoField, photoUploadIdOf } from "@/components/phot
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -43,6 +43,7 @@ const empty: RegisterPersonFormValues = {
     birthDate: "",
     language: "",
     guest: false,
+    receiveReminders: true,
     guestFrom: "",
     churchOffice: "",
     notes: "",
@@ -81,6 +82,7 @@ const valuesOf = (person: PersonView, country: string): RegisterPersonFormValues
     birthDate: person.birthDate ?? "",
     language: person.language ?? "",
     guest: person.guest,
+    receiveReminders: person.receiveReminders ?? true,
     guestFrom: person.guestFrom ?? "",
     churchOffice: person.churchOffice ?? "",
     notes: person.notes ?? "",
@@ -381,6 +383,34 @@ function PersonFormDialog({
                                         )}
                                     />
                                 </div>
+                                {person && (
+                                    <Controller
+                                        name="receiveReminders"
+                                        control={form.control}
+                                        render={({ field }) => (
+                                            <Field orientation="horizontal">
+                                                <Checkbox
+                                                    id="person-reminders"
+                                                    aria-labelledby="person-reminders-label"
+                                                    aria-describedby="person-reminders-hint"
+                                                    checked={field.value}
+                                                    onCheckedChange={(checked) => field.onChange(checked === true)}
+                                                />
+                                                <FieldContent>
+                                                    <FieldLabel
+                                                        id="person-reminders-label"
+                                                        htmlFor="person-reminders"
+                                                        className="font-normal">
+                                                        {t("receiveReminders")}
+                                                    </FieldLabel>
+                                                    <FieldDescription id="person-reminders-hint">
+                                                        {t("receiveRemindersHint")}
+                                                    </FieldDescription>
+                                                </FieldContent>
+                                            </Field>
+                                        )}
+                                    />
+                                )}
                             </>
                         )}
                         <Controller

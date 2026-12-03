@@ -166,6 +166,8 @@ registry.registerPath({
 - A Person **with a login** keeps their own name, contacts, birth date, language and photo: only \`churchOffice\`,
   \`notes\`, \`guest\` and \`guestFrom\` may be sent.
 - Changing or clearing the \`email\` of a Person without a login cancels their Invitation, as deactivating does.
+- \`receiveReminders: false\` turns off the reminders of a Person without a login (as they asked), in every Church;
+  essential Notifications still arrive. A login's reminders are their own preference.
 - Turning \`guest\` off clears \`guestFrom\`. An edit that changes nothing changes no version and sends no event.
 - \`active: false\` **deactivates** the Person in this Church (reversible), in one go: their Church administrator role
   and every Ministry leadership end (\`ministry.leader_removed\` for each); the Ministries they serve in and the rest
@@ -194,7 +196,7 @@ ${PHOTO} \`photoUploadId: null\` clears the photo and deletes its file.`,
             "Not one of the Church's administrators (`church:manage-people`; `church:administrators` for `churchAdministrator`), or an API key without the write scope",
         ),
         404: notFound("or PERSON_NOT_FOUND: the Person has no Link in this Church"),
-        409: error(`PERSON_HAS_LOGIN: name, phone, e-mail, birth date, language or photo sent for a Person with a login, theirs to keep.
+        409: error(`PERSON_HAS_LOGIN: name, phone, e-mail, birth date, language, reminders or photo sent for a Person with a login, theirs to keep.
 EMAIL_TAKEN: another Person of the Church has the e-mail (\`details\` as on registration). POSSIBLE_DUPLICATE: other
 Persons of the Church have the new phone; send \`confirmDuplicate: true\` to save anyway. LAST_CHURCH_ADMINISTRATOR: the
 Church's last active administrator can't be deactivated nor lose the role. PERSON_WITHOUT_LOGIN: only a Person with a

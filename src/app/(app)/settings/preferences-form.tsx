@@ -6,8 +6,9 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { Preferences } from "@/features/preferences/schemas";
 import { type Locale, localeNames, locales } from "@/i18n/config";
@@ -31,6 +32,7 @@ export function PreferencesForm({ preferences, timeZones, detectedTimeZone }: Pr
     const [pending, startTransition] = useTransition();
     const [locale, setLocale] = useState<Locale | null>(preferences.locale);
     const [timeZone, setTimeZone] = useState<string | null>(preferences.timeZone);
+    const [receiveReminders, setReceiveReminders] = useState(preferences.receiveReminders);
     // Request time shared by server and client render (set in src/i18n/request.ts), refreshed every minute
     const now = useNow({ updateInterval: 60_000 });
 
@@ -43,7 +45,7 @@ export function PreferencesForm({ preferences, timeZones, detectedTimeZone }: Pr
 
     function save() {
         startTransition(async () => {
-            const result = await savePreferencesAction({ locale, timeZone });
+            const result = await savePreferencesAction({ locale, timeZone, receiveReminders });
             if (!result.ok) {
                 toast.error(result.error);
                 return;
@@ -112,6 +114,22 @@ export function PreferencesForm({ preferences, timeZones, detectedTimeZone }: Pr
                             {" · "}
                             {t("now", { time: format.dateTime(now, { timeStyle: "short", timeZone: effectiveTimeZone }) })}
                         </FieldDescription>
+                    </Field>
+
+                    <Field orientation="horizontal">
+                        <Checkbox
+                            id="settings-reminders"
+                            aria-labelledby="settings-reminders-label"
+                            aria-describedby="settings-reminders-hint"
+                            checked={receiveReminders}
+                            onCheckedChange={(checked) => setReceiveReminders(checked === true)}
+                        />
+                        <FieldContent>
+                            <FieldLabel id="settings-reminders-label" htmlFor="settings-reminders">
+                                {t("receiveReminders")}
+                            </FieldLabel>
+                            <FieldDescription id="settings-reminders-hint">{t("receiveRemindersHint")}</FieldDescription>
+                        </FieldContent>
                     </Field>
 
                     <Field orientation="horizontal">

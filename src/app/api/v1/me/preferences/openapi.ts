@@ -8,8 +8,9 @@ registry.registerPath({
     method: "get",
     path: "/api/v1/me/preferences",
     tags: ["Users"],
-    summary: "Display preferences of the current user (language and time zone)",
-    description: "null means the user follows the default in `defaults`.",
+    summary: "Preferences of the current user (language, time zone and reminders)",
+    description:
+        "null means the user follows the default in `defaults`. `receiveReminders: false` stops reminders before Services and confirmation deadlines; essential Notifications still arrive.",
     security: authenticated,
     responses: {
         200: { description: "Preferences", content: { "application/json": { schema: Preferences } } },
@@ -21,8 +22,9 @@ registry.registerPath({
     method: "patch",
     path: "/api/v1/me/preferences",
     tags: ["Users"],
-    summary: "Change display preferences",
-    description: "Only the fields sent are changed. Send `null` to go back to the default.",
+    summary: "Change preferences",
+    description:
+        "Only the fields sent are changed. Send `null` to go back to the default. `receiveReminders` turns reminders on or off (Instance-wide, every Church); essential Notifications cannot be turned off.",
     security: authenticated,
     request: { body: { content: { "application/json": { schema: updatePreferencesSchema } } } },
     responses: {

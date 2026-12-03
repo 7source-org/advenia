@@ -158,6 +158,7 @@ const personSelect = {
     phone: true,
     birthDate: true,
     photoKey: true,
+    receiveReminders: true,
 } satisfies Prisma.PersonSelect;
 
 const loginSelect = { id: true, name: true, email: true, image: true, locale: true, timeZone: true } satisfies Prisma.UserSelect;
@@ -178,6 +179,7 @@ const toIdentity = (person: PersonRow, login: LoginRow | undefined): EffectiveId
         photo: login ? login.image : null,
         photoVersion: login ? storedAvatarVersion(login.id, login.image) : person.photoKey && photoVersionOf(person.photoKey),
         language: isLocale(language) ? language : null,
+        receiveReminders: person.receiveReminders,
         timeZone: login?.timeZone ?? null,
         phone: person.phone,
         birthDate: person.birthDate,
@@ -430,6 +432,7 @@ const toPerson = (link: LinkRow, identity: EffectiveIdentity, invitation: Invita
     ...(visibility.details && {
         birthDate: identity.birthDate?.toISOString().slice(0, 10) ?? null,
         hasLogin: identity.userId !== null,
+        receiveReminders: identity.receiveReminders,
         churchAdministrator: link.churchAdministrator,
         lastUsedAt: link.lastUsedAt,
         ...(visibility.notes && { removalDate: removalDateOf(link, link.church.retentionMonths) }),
@@ -1441,7 +1444,7 @@ export async function registerPerson(context: ChurchContext, input: RegisterPers
 // ── Editing ──────────────────────────────────────────────────────────────────
 
 /** The identity fields of a Person: its own while there is no login, theirs to keep once there is. */
-const IDENTITY_FIELDS = ["name", "phone", "email", "birthDate", "language", "photoUploadId"] as const;
+const IDENTITY_FIELDS = ["name", "phone", "email", "birthDate", "language", "receiveReminders", "photoUploadId"] as const;
 
 const editSelect = {
     id: true,
@@ -1456,7 +1459,17 @@ const editSelect = {
     notes: true,
     updatedAt: true,
     person: {
-        select: { userId: true, name: true, phone: true, email: true, birthDate: true, language: true, photoKey: true, updatedAt: true },
+        select: {
+            userId: true,
+            name: true,
+            phone: true,
+            email: true,
+            birthDate: true,
+            language: true,
+            receiveReminders: true,
+            photoKey: true,
+            updatedAt: true,
+        },
     },
 } satisfies Prisma.LinkSelect;
 
@@ -1513,7 +1526,7 @@ export async function updatePerson(
             const identitySent = IDENTITY_FIELDS.some((field) => input[field] !== undefined);
             if (identitySent && current.person.userId) {
                 throw ApiError.conflict(
-                    "Name, contacts, birth date, language and photo of a Person with a login are their own",
+                    "Name, contacts, birth date, language, reminders and photo of a Person with a login are their own",
                     "PERSON_HAS_LOGIN",
                 );
             }
@@ -1526,6 +1539,7 @@ export async function updatePerson(
                 ...(input.email !== undefined && { email: emailOf(input.email) }),
                 ...(input.birthDate !== undefined && { birthDate: birthDateOf(input.birthDate ?? undefined, church.timeZone) }),
                 ...(input.language !== undefined && { language: input.language }),
+                ...(input.receiveReminders !== undefined && { receiveReminders: input.receiveReminders }),
             });
             const guardian =
                 input.guardian !== undefined

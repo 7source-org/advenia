@@ -23,6 +23,7 @@ import "@/app/api/v1/me/export/openapi";
 import "@/app/api/v1/me/sessions/openapi";
 import "@/app/api/v1/me/notifications/openapi";
 import "@/app/api/v1/response-links/openapi";
+import "@/app/api/v1/stop-reminders/openapi";
 import "@/app/api/v1/uploads/openapi";
 
 import "@/app/api/v1/consent/openapi";

@@ -184,7 +184,8 @@
             "MINISTRY_IN_USE": "Quita este ministerio de los cultos futuros y de las series semanales activas antes de eliminarlo.",
             "NOTIFICATION_NOT_FOUND": "No se encontró la notificación.",
             "RESPONSE_LINK_NOT_FOUND": "Este enlace de respuesta no es válido. Usa el enlace de tu correo más reciente.",
-            "RESPONSE_LINK_NO_LONGER_APPLIES": "Esta asignación ya no aplica: no hay nada que responder."
+            "RESPONSE_LINK_NO_LONGER_APPLIES": "Esta asignación ya no aplica: no hay nada que responder.",
+            "STOP_REMINDERS_LINK_NOT_FOUND": "Este enlace para dejar los recordatorios no es válido"
         }
     },
     "SignIn": {
@@ -441,7 +442,9 @@
         "emailChangeTakenLater": "Tu correo no cambió: otra persona de una de tus iglesias ahora usa esa dirección. Habla con su administrador.",
         "emailChangeLinkInvalid": "Tu correo no cambió: el enlace no es válido o expiró. Pide uno nuevo.",
         "myChurches": "Mis iglesias",
-        "printExport": "Imprimir mis datos"
+        "printExport": "Imprimir mis datos",
+        "receiveReminders": "Recibir recordatorios",
+        "receiveRemindersHint": "Antes de cada culto en que sirves y antes de los plazos de confirmación, en todas las iglesias. Los mensajes esenciales, como asignaciones nuevas o modificadas y cancelaciones, siempre llegan."
     },
     "Emails": {
         "footer": "Recibiste este correo por tu cuenta en {app}.",
@@ -1053,7 +1056,9 @@
         "guardianEmail": "Correo del responsable",
         "guardianHint": "El contacto de la persona es opcional. El responsable necesita teléfono o correo.",
         "removalOn": "Eliminación el {date}",
-        "willBeRemoved": "Se eliminará el {date}"
+        "willBeRemoved": "Se eliminará el {date}",
+        "receiveReminders": "Recibe recordatorios",
+        "receiveRemindersHint": "Antes de los cultos y de los plazos de confirmación. Desactívalo cuando la persona lo pida; los mensajes esenciales siguen llegando."
     },
     "ChurchBanner": {
         "label": "Vista de solo lectura",
@@ -1760,5 +1765,13 @@
         "noLongerApplies": "Esta asignación ya no aplica",
         "noLongerAppliesBody": "Se retiró, el culto se canceló o ya terminó, o ya no sirves en esta iglesia. No hay nada que responder.",
         "invalid": "Este enlace no es válido. Usa el enlace de tu correo más reciente."
+    },
+    "StopReminders": {
+        "title": "Dejar los recordatorios",
+        "intro": "Hola, {name}. ¿Quieres dejar de recibir recordatorios antes de los cultos y de los plazos de confirmación?",
+        "essential": "Seguirás recibiendo los mensajes esenciales: asignaciones nuevas o modificadas, cancelaciones, remociones, consentimiento y cambios en el aviso de privacidad.",
+        "confirm": "Dejar los recordatorios",
+        "stopped": "Los recordatorios están desactivados. Puedes volver a activarlos en tus preferencias o pedírselo a tu iglesia.",
+        "invalid": "Este enlace no es válido. Usa el enlace de tu recordatorio más reciente."
     }
 }

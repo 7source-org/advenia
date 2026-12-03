@@ -184,7 +184,8 @@
             "MINISTRY_IN_USE": "Remove this Ministry from future Services and active Service series before deleting it.",
             "NOTIFICATION_NOT_FOUND": "This Notification was not found.",
             "RESPONSE_LINK_NOT_FOUND": "This response link is not valid. Use the link in your latest e-mail.",
-            "RESPONSE_LINK_NO_LONGER_APPLIES": "This Assignment no longer applies: there is nothing to answer."
+            "RESPONSE_LINK_NO_LONGER_APPLIES": "This Assignment no longer applies: there is nothing to answer.",
+            "STOP_REMINDERS_LINK_NOT_FOUND": "This link to stop reminders is not valid"
         }
     },
     "SignIn": {
@@ -441,7 +442,9 @@
         "emailChangeTakenLater": "Your e-mail wasn't changed: another person of one of your Churches now uses that address. Talk to its administrator.",
         "emailChangeLinkInvalid": "Your e-mail wasn't changed: the link is invalid or has expired. Ask for a new one.",
         "myChurches": "My Churches",
-        "printExport": "Print my data"
+        "printExport": "Print my data",
+        "receiveReminders": "Receive reminders",
+        "receiveRemindersHint": "Before each Service you serve in and before confirmation deadlines, in every Church. Essential messages, such as new or changed Assignments and cancellations, always arrive."
     },
     "Emails": {
         "footer": "You received this e-mail because of your account at {app}.",
@@ -1053,7 +1056,9 @@
         "guardianEmail": "Guardian’s e-mail",
         "guardianHint": "Their own contact is optional. The Guardian needs a phone or an e-mail.",
         "removalOn": "Removal on {date}",
-        "willBeRemoved": "Will be removed on {date}"
+        "willBeRemoved": "Will be removed on {date}",
+        "receiveReminders": "Receives reminders",
+        "receiveRemindersHint": "Before Services and confirmation deadlines. Turn off when the person asks; essential messages still arrive."
     },
     "ChurchBanner": {
         "label": "Read-only view",
@@ -1760,5 +1765,13 @@
         "noLongerApplies": "This Assignment no longer applies",
         "noLongerAppliesBody": "It was removed, its Service was cancelled or has ended, or you no longer serve at this Church. There is nothing to answer.",
         "invalid": "This link is not valid. Use the link in your latest e-mail."
+    },
+    "StopReminders": {
+        "title": "Stop reminders",
+        "intro": "Hi {name}. Do you want to stop receiving reminders before Services and confirmation deadlines?",
+        "essential": "You will still receive essential messages: new or changed Assignments, cancellations, removals, consent and privacy notice changes.",
+        "confirm": "Stop reminders",
+        "stopped": "Reminders are off. You can turn them back on in your preferences, or ask your Church.",
+        "invalid": "This link is not valid. Use the link in your most recent reminder."
     }
 }

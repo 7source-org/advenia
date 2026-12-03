@@ -4,10 +4,14 @@ import { updateMinistry } from "@/features/ministries/service";
 import { addAssignment, publishSchedule, removeAssignment, respondToAssignment } from "@/features/schedules/service";
 import { implicitPositionId } from "@/features/services/plan";
 import { changeServiceStatus, createService, updateService } from "@/features/services/service";
-import { personWithoutLogin } from "@/test/db/factories";
+import { updatePerson } from "@/features/persons/service";
+import { getPreferences, updatePreferences } from "@/features/preferences/service";
+import { confirmStopReminders, getStopReminders } from "@/features/stop-reminders/service";
+import { apiKeyActorFor, personWithoutLogin } from "@/test/db/factories";
 import { type NotificationChurch, at, captureEmails, churchWithTwoMinistries, dispatchAndDeliver, loginIn } from "@/test/db/notifications";
 import { listMyNotifications } from "./service";
 import { myNotificationsQuery } from "./schemas";
+import { stopRemindersToken } from "./stop-token";
 
 const { sent } = captureEmails();
 
@@ -230,5 +234,110 @@ describe("The Ministry note", () => {
         // Without a note, nothing is added
         await updateMinistry(context, music.id, { note: null });
         expect((await runAt("2028-11-03T12:00:00Z"))[0]!.text).not.toContain("Note from Music");
+    });
+});
+
+/** A Church with a 2-day confirmation deadline and no reminders before Services, in the given time zone. */
+async function churchWithDeadline(timeZone = "America/Sao_Paulo") {
+    const setup = await churchWithTwoMinistries();
+    await updateChurch(setup.context.actor, setup.church.id, { timeZone, confirmationDeadlineDays: 2, reminderDays: [] });
+    return { ...setup, context: await resolveChurchContext(setup.context.actor, { id: setup.church.id }) };
+}
+
+describe("The confirmation deadline reminder", () => {
+    it("reminds Pending Assignments at 09:00 local on the day before the deadline date, also past local midnight", async () => {
+        // A Service at 00:30 on Saturday 2028-11-04: its deadline date is Thursday 2028-11-02, reminded on Wednesday the
+        // 1st at 09:00 in São Paulo (12:00 UTC)
+        await publishedService({ setup: await churchWithDeadline(), startTime: "00:30", endTime: "02:00" });
+        expect(await runAt("2028-11-01T11:59:00Z")).toEqual([]);
+        const reminders = await runAt("2028-11-01T12:00:00Z");
+        expect(reminders.map(({ to }) => to).toSorted()).toEqual(["joao@example.com", "maria@example.com"]);
+        const maria = reminders.find(({ to }) => to === "maria@example.com")!;
+        expect(maria.subject).toBe("Central Church: please answer by Thursday, November 2");
+        expect(maria.text).toContain("Awaiting your confirmation");
+        expect(maria.text).toMatch(/\/respond\//);
+        expect(maria.text).toMatch(/\/stop-reminders\//);
+        expect(await runAt("2028-11-01T12:30:00Z")).toEqual([]);
+    });
+
+    it("finds the day before the deadline in a time zone a day ahead of UTC", async () => {
+        // Kiritimati is UTC+14: 09:00 on Wednesday 2028-11-01 is 19:00 UTC on Tuesday the 31st
+        await publishedService({ setup: await churchWithDeadline("Pacific/Kiritimati") });
+        expect(await runAt("2028-10-31T18:59:00Z")).toEqual([]);
+        expect(await runAt("2028-10-31T19:00:00Z")).toHaveLength(2);
+    });
+
+    it("is skipped when already past at communication, and dropped once answered", async () => {
+        const late = await publishedService({ setup: await churchWithDeadline(), publishAt: "2028-11-01T13:00:00Z" });
+        expect(await runAt("2028-11-01T13:30:00Z")).toEqual([]);
+        expect(await runAt("2028-11-02T12:00:00Z")).toEqual([]);
+        expect(late.told).toHaveLength(2);
+    });
+
+    it("is not sent once the Person answered", async () => {
+        const { church, key, joao, assignments } = await publishedService({ setup: await churchWithDeadline() });
+        const own = await resolveChurchContext(joao.actor, { id: church.id });
+        await respondToAssignment(own, key, assignments.joao, { response: "confirm" });
+        expect((await runAt("2028-11-01T12:00:00Z")).map(({ to }) => to)).toEqual(["maria@example.com"]);
+    });
+});
+
+describe("Turning reminders off", () => {
+    it("stops a Person's reminders, from their preferences or by a Church administrator, never essential Notifications", async () => {
+        const { context, service, maria, joao } = await publishedService();
+        await updatePreferences(joao.actor, { receiveReminders: false });
+        expect(await getPreferences(joao.actor)).toMatchObject({ receiveReminders: false });
+        // A Person without a login: their Church administrator does it for them
+        expect(await updatePerson(context, maria.person.id, { receiveReminders: false })).toMatchObject({ receiveReminders: false });
+        // A login's reminders are the person's own choice
+        await expect(updatePerson(context, joao.person.id, { receiveReminders: true })).rejects.toMatchObject({
+            status: 409,
+            code: "PERSON_HAS_LOGIN",
+        });
+        expect(await runAt("2028-10-28T12:00:00Z")).toEqual([]);
+
+        // A change still reaches both
+        at("2028-10-29T12:00:00Z");
+        await updateService(context, service.id, { startTime: "10:00", endTime: "11:30" });
+        expect((await runAt("2028-10-29T12:10:00Z")).map(({ subject }) => subject)).toEqual([
+            "Central Church: your Schedule changed",
+            "Central Church: your Schedule changed",
+        ]);
+
+        // Turned back on, the reminders not yet sent follow
+        await updatePreferences(joao.actor, { receiveReminders: true });
+        expect((await runAt("2028-11-03T13:00:00Z")).map(({ to }) => to)).toEqual(["joao@example.com"]);
+    });
+
+    it("stops them from the link every reminder carries: opening it changes nothing, confirming does", async () => {
+        const { maria } = await publishedService();
+        const [reminder] = (await runAt("2028-10-28T12:00:00Z")).filter(({ to }) => to === "maria@example.com");
+        const token = reminder!.text.match(/\/stop-reminders\/([\w-]+\.[\w-]+)/)![1]!;
+
+        expect(await getStopReminders(null, token)).toEqual({ language: "en", person: { name: "Maria" }, receiveReminders: true });
+        expect(await getStopReminders(null, token)).toMatchObject({ receiveReminders: true });
+        expect(await confirmStopReminders(null, token)).toEqual({ language: "en", person: { name: "Maria" }, receiveReminders: false });
+        // Already off: unchanged
+        expect(await confirmStopReminders(null, token)).toMatchObject({ receiveReminders: false });
+        expect((await runAt("2028-11-03T12:00:00Z")).map(({ to }) => to)).toEqual(["joao@example.com"]);
+        expect(maria.person.id).toBe(token.split(".")[0]);
+    });
+
+    it("refuses an altered or unknown token, and an API key", async () => {
+        const { maria, joao } = await publishedService();
+        const token = stopRemindersToken(maria.person.id);
+        await expect(getStopReminders(null, `${maria.person.id}.forged`)).rejects.toMatchObject({
+            status: 404,
+            code: "STOP_REMINDERS_LINK_NOT_FOUND",
+        });
+        await expect(confirmStopReminders(null, stopRemindersToken("00000000-0000-7000-8000-000000000000"))).rejects.toMatchObject({
+            status: 404,
+        });
+        const { db } = await import("@/lib/db");
+        const login = await db.person.findUniqueOrThrow({ where: { id: joao.person.id }, select: { userId: true } });
+        await expect(confirmStopReminders(apiKeyActorFor({ id: login.userId! }), token)).rejects.toMatchObject({
+            status: 403,
+            code: "SESSION_REQUIRED",
+        });
     });
 });

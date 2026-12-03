@@ -184,7 +184,8 @@
             "MINISTRY_IN_USE": "Remova este ministério dos cultos futuros e das séries semanais ativas antes de excluí-lo.",
             "NOTIFICATION_NOT_FOUND": "Notificação não encontrada.",
             "RESPONSE_LINK_NOT_FOUND": "Este link de resposta não é válido. Use o link do seu e-mail mais recente.",
-            "RESPONSE_LINK_NO_LONGER_APPLIES": "Esta escalação não vale mais: não há nada a responder."
+            "RESPONSE_LINK_NO_LONGER_APPLIES": "Esta escalação não vale mais: não há nada a responder.",
+            "STOP_REMINDERS_LINK_NOT_FOUND": "Este link para parar lembretes não é válido"
         }
     },
     "SignIn": {
@@ -441,7 +442,9 @@
         "emailChangeTakenLater": "Seu e-mail não foi alterado: outra pessoa de uma das suas igrejas agora usa esse endereço. Fale com o administrador dela.",
         "emailChangeLinkInvalid": "Seu e-mail não foi alterado: o link é inválido ou expirou. Peça um novo.",
         "myChurches": "Minhas igrejas",
-        "printExport": "Imprimir meus dados"
+        "printExport": "Imprimir meus dados",
+        "receiveReminders": "Receber lembretes",
+        "receiveRemindersHint": "Antes de cada culto em que você serve e antes dos prazos de confirmação, em todas as igrejas. As mensagens essenciais, como escalações novas ou alteradas e cancelamentos, sempre chegam."
     },
     "Emails": {
         "footer": "Você recebeu este e-mail por causa da sua conta no {app}.",
@@ -1053,7 +1056,9 @@
         "guardianEmail": "E-mail do responsável",
         "guardianHint": "O contato da pessoa é opcional. O responsável precisa de telefone ou e-mail.",
         "removalOn": "Remoção em {date}",
-        "willBeRemoved": "Será removida em {date}"
+        "willBeRemoved": "Será removida em {date}",
+        "receiveReminders": "Recebe lembretes",
+        "receiveRemindersHint": "Antes dos cultos e dos prazos de confirmação. Desligue quando a pessoa pedir; as mensagens essenciais continuam chegando."
     },
     "ChurchBanner": {
         "label": "Visualização somente leitura",
@@ -1760,5 +1765,13 @@
         "noLongerApplies": "Esta escalação não vale mais",
         "noLongerAppliesBody": "Ela foi retirada, o culto foi cancelado ou já terminou, ou você não serve mais nesta igreja. Não há nada a responder.",
         "invalid": "Este link não é válido. Use o link do seu e-mail mais recente."
+    },
+    "StopReminders": {
+        "title": "Parar lembretes",
+        "intro": "Olá, {name}. Você quer parar de receber lembretes antes dos cultos e dos prazos de confirmação?",
+        "essential": "Você continuará recebendo as mensagens essenciais: escalações novas ou alteradas, cancelamentos, remoções, consentimento e mudanças no aviso de privacidade.",
+        "confirm": "Parar lembretes",
+        "stopped": "Os lembretes foram desligados. Você pode ligá-los de novo nas suas preferências ou pedir à sua igreja.",
+        "invalid": "Este link não é válido. Use o link do seu lembrete mais recente."
     }
 }

@@ -131,6 +131,7 @@ describe("effective identity", () => {
             // The version of the login's picture, for the Church's photo route
             photoVersion: "42",
             language: "es-419",
+            receiveReminders: true,
             timeZone: "Africa/Nairobi",
             phone: "+5511999990000",
             birthDate: new Date("1990-05-17"),
@@ -234,6 +235,7 @@ describe("registerPerson", () => {
             language: null,
             birthDate: null,
             hasLogin: false,
+            receiveReminders: true,
             churchAdministrator: false,
             lastUsedAt: null,
             deactivatedAt: null,
