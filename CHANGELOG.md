@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- Changing the announced date or hours of a published Service keeps its roster and reopens confirmation with the
+- Changing the announced date or hours of a published Service keeps its Assignments and reopens confirmation with the
   current Church deadline. Time zone rule updates preserve responses whenever the announced hours stay the same.
   Published Schedules warn when hours need review and suspend responses until the hours are resolved.
 

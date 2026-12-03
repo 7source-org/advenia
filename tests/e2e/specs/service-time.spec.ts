@@ -104,16 +104,16 @@ test("published Schedules keep responses while Service hours are reviewed and re
 }) => {
     const administrator = await newUserContext(browser, baseURL!);
     const church = await createChurchRunBy(request, administrator);
-    const member = await newUserContext(browser, baseURL!);
+    const person = await newUserContext(browser, baseURL!);
     const api = administrator.context.request;
-    const memberApi = member.context.request;
+    const personApi = person.context.request;
     const base = `/api/v1/churches/${church.id}`;
     const month = `${new Date().getUTCFullYear() + 1}-12`;
     const localDate = `${month}-05`;
     const page = await administrator.context.newPage();
     try {
         expect((await api.patch(base, { data: { requireConsent: false, confirmationDeadlineDays: 2 } })).status()).toBe(200);
-        const memberId = await linkToChurch(api, church, member);
+        const personId = await linkToChurch(api, church, person);
         const ministry = await (await api.post(`${base}/ministries`, { data: { name: "Music" } })).json();
         const position = await (
             await api.post(`${base}/ministries/${ministry.id}/positions`, {
@@ -136,14 +136,14 @@ test("published Schedules keep responses while Service hours are reviewed and re
         const resource = `${base}/services/${service.id}`;
 
         const schedulePath = `${base}/schedules/${service.id}/${ministry.id}`;
-        const draft = await api.post(`${schedulePath}/assignments`, { data: { personId: memberId, positionId: position.id } });
+        const draft = await api.post(`${schedulePath}/assignments`, { data: { personId, positionId: position.id } });
         expect(draft.status()).toBe(201);
         const assignmentId = (await draft.json()).positions[0].assignments[0].id;
         const publication = await api.post(`${schedulePath}/publish`);
         expect(publication.status()).toBe(200);
         const publishedAt = (await publication.json()).publishedAt;
         const responsePath = `${schedulePath}/assignments/${assignmentId}/respond`;
-        expect((await memberApi.post(responsePath, { data: { response: "confirm", publishedAt } })).status()).toBe(200);
+        expect((await personApi.post(responsePath, { data: { response: "confirm", publishedAt } })).status()).toBe(200);
 
         // Exercise the startup reconciliation service against a deterministic replacement for this Church's rules.
         await execFileAsync(process.execPath, [
@@ -166,7 +166,7 @@ test("published Schedules keep responses while Service hours are reviewed and re
             pendingTimes: { start: { reason: "repeated", offsets: ["+04:00", "+03:00"] }, end: { reason: "skipped", offsets: [] } },
         });
 
-        const schedule = await memberApi.get(schedulePath);
+        const schedule = await personApi.get(schedulePath);
         expect(schedule.status()).toBe(200);
         expect(await schedule.json()).toMatchObject({
             status: "published",
@@ -175,15 +175,15 @@ test("published Schedules keep responses while Service hours are reviewed and re
             service: { timeStatus: "pending" },
             positions: [{ assignments: [{ status: "confirmed", id: assignmentId, canDecline: false }] }],
         });
-        const suspended = await memberApi.post(responsePath, { data: { response: "decline", publishedAt } });
+        const suspended = await personApi.post(responsePath, { data: { response: "decline", publishedAt } });
         expect(suspended.status()).toBe(409);
         expect((await suspended.json()).error.code).toBe("SCHEDULE_SERVICE_TIME_PENDING");
-        const memberPage = await member.context.newPage();
+        const personPage = await person.context.newPage();
         const detail = `/${church.slug}/schedules/${service.id}/${ministry.id}`;
-        await memberPage.goto(detail);
-        await expect(memberPage.getByRole("alert").filter({ hasText: "Responses are suspended." })).toBeVisible();
-        await expect(memberPage.getByText("Confirmed", { exact: true })).toBeVisible();
-        await expect(memberPage.getByRole("button", { name: "Decline", exact: true })).toHaveCount(0);
+        await personPage.goto(detail);
+        await expect(personPage.getByRole("alert").filter({ hasText: "Responses are suspended." })).toBeVisible();
+        await expect(personPage.getByText("Confirmed", { exact: true })).toBeVisible();
+        await expect(personPage.getByRole("button", { name: "Decline", exact: true })).toHaveCount(0);
 
         await page.goto(`/${church.slug}/services?month=${month}`);
         await expect(page.getByText("Time pending", { exact: true })).toBeVisible();
@@ -197,7 +197,7 @@ test("published Schedules keep responses while Service hours are reviewed and re
 
         const partial = await api.get(resource);
         expect(await partial.json()).toMatchObject({ startsAt: `${localDate}T06:00:00.000Z`, timeStatus: "pending" });
-        expect(await (await memberApi.get(schedulePath)).json()).toMatchObject({
+        expect(await (await personApi.get(schedulePath)).json()).toMatchObject({
             publishedAt,
             service: { timeStatus: "pending" },
             positions: [{ assignments: [{ status: "confirmed" }] }],
@@ -214,21 +214,21 @@ test("published Schedules keep responses while Service hours are reviewed and re
         });
         await page.reload();
         await expect(page.getByText("Time pending", { exact: true })).toHaveCount(0);
-        const recovered = await (await memberApi.get(schedulePath)).json();
+        const recovered = await (await personApi.get(schedulePath)).json();
         expect(recovered).toMatchObject({
             service: { timeStatus: "resolved", endTime: "10:30" },
             positions: [{ assignments: [{ status: "pending", id: assignmentId, canConfirm: true }] }],
         });
         expect(recovered.publishedAt).not.toBe(publishedAt);
-        const stale = await memberApi.post(responsePath, { data: { response: "confirm", publishedAt } });
+        const stale = await personApi.post(responsePath, { data: { response: "confirm", publishedAt } });
         expect(stale.status()).toBe(409);
         expect((await stale.json()).error.code).toBe("SCHEDULE_PUBLICATION_CHANGED");
-        await memberPage.reload();
-        await expect(memberPage.getByText("Responses are suspended.", { exact: false })).toHaveCount(0);
-        await memberPage.getByRole("button", { name: "Confirm", exact: true }).click();
-        await expect(memberPage.getByText("Confirmed", { exact: true })).toBeVisible();
+        await personPage.reload();
+        await expect(personPage.getByText("Responses are suspended.", { exact: false })).toHaveCount(0);
+        await personPage.getByRole("button", { name: "Confirm", exact: true }).click();
+        await expect(personPage.getByText("Confirmed", { exact: true })).toBeVisible();
     } finally {
         await request.delete(base, { data: { name: church.name } });
-        await Promise.all([administrator.context.close(), member.context.close()]);
+        await Promise.all([administrator.context.close(), person.context.close()]);
     }
 });

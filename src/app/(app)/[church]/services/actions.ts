@@ -35,6 +35,12 @@ import { recordVersionSchema } from "@/lib/api/concurrency";
 import { runAction } from "@/lib/action";
 import { requireActor } from "@/lib/auth";
 
+function refreshServicePaths(slug: string) {
+    revalidatePath(`/${slug}`);
+    revalidatePath(`/${slug}/services`);
+    revalidatePath(`/${slug}/schedules`);
+}
+
 export async function createServiceAction(churchId: string, input: CreateServiceInput) {
     return runAction(async () => {
         const context = await resolveChurchContext(await requireActor(), { id: z.uuid().parse(churchId) });
@@ -49,9 +55,7 @@ export async function resolveServiceTimeAction(churchId: string, id: string, inp
         const context = await resolveChurchContext(await requireActor(), { id: z.uuid().parse(churchId) });
         const choices = resolveServiceTimeSchema(await getTranslations("Validation")).parse(input);
         const service = await resolveServiceTime(context, z.uuid().parse(id), choices, recordVersionSchema.parse(version));
-        revalidatePath(`/${context.church.slug}`);
-        revalidatePath(`/${context.church.slug}/services`);
-        revalidatePath(`/${context.church.slug}/schedules`);
+        refreshServicePaths(context.church.slug);
         return service.timeStatus;
     });
 }
@@ -61,9 +65,7 @@ export async function updateServiceAction(churchId: string, id: string, input: U
         const context = await resolveChurchContext(await requireActor(), { id: z.uuid().parse(churchId) });
         const changes = updateServiceSchema(await getTranslations("Validation")).parse(input);
         const service = await updateService(context, z.uuid().parse(id), changes, recordVersionSchema.parse(version));
-        revalidatePath(`/${context.church.slug}`);
-        revalidatePath(`/${context.church.slug}/services`);
-        revalidatePath(`/${context.church.slug}/schedules`);
+        refreshServicePaths(context.church.slug);
         return service.localDate;
     });
 }
@@ -76,9 +78,7 @@ export async function changeServiceLifecycleAction(churchId: string, id: string,
         const change = z.enum(["cancel", "reopen", "delete"]).parse(action);
         if (change === "delete") await deleteService(context, serviceId, expected);
         else await changeServiceStatus(context, serviceId, change, expected);
-        revalidatePath(`/${context.church.slug}`);
-        revalidatePath(`/${context.church.slug}/services`);
-        revalidatePath(`/${context.church.slug}/schedules`);
+        refreshServicePaths(context.church.slug);
     });
 }
 

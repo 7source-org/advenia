@@ -1508,14 +1508,18 @@ test("cancelling a Service keeps its published Schedule visible with responses s
     }
 });
 
-test("rescheduling a published overnight Service keeps its roster and asks for fresh responses", async ({ request, browser, baseURL }) => {
+test("rescheduling a published overnight Service keeps its Assignments and asks for fresh responses", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
     const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
-    const member = await newUserContext(browser, baseURL!);
+    const person = await newUserContext(browser, baseURL!);
     const api = administrator.context.request;
     const base = `/api/v1/churches/${church.id}`;
     try {
         expect((await api.patch(base, { data: { requireConsent: false, confirmationDeadlineDays: 2 } })).status()).toBe(200);
-        const personId = await linkToChurch(api, church, member);
+        const personId = await linkToChurch(api, church, person);
         const ministry = await (await api.post(`${base}/ministries`, { data: { name: "Music" } })).json();
         const position = await (
             await api.post(`${base}/ministries/${ministry.id}/positions`, {
@@ -1543,8 +1547,8 @@ test("rescheduling a published overnight Service keeps its roster and asks for f
         expect(publication.status()).toBe(200);
         const publishedAt = (await publication.json()).publishedAt;
         const responsePath = `${schedulePath}/assignments/${assignmentId}/respond`;
-        const memberApi = member.context.request;
-        expect((await memberApi.post(responsePath, { data: { response: "confirm", publishedAt } })).status()).toBe(200);
+        const personApi = person.context.request;
+        expect((await personApi.post(responsePath, { data: { response: "confirm", publishedAt } })).status()).toBe(200);
         expect((await api.patch(base, { data: { confirmationDeadlineDays: 4 } })).status()).toBe(200);
 
         const rescheduled = await api.patch(servicePath, {
@@ -1553,24 +1557,24 @@ test("rescheduling a published overnight Service keeps its roster and asks for f
         });
         expect(rescheduled.status()).toBe(200);
         expect(await rescheduled.json()).toMatchObject({ localDate: "2028-12-23", endTime: "02:00", endsNextDay: true });
-        const current = await (await memberApi.get(schedulePath)).json();
+        const current = await (await personApi.get(schedulePath)).json();
         expect(current).toMatchObject({
             status: "published",
             confirmationDeadline: "2028-12-19",
             positions: [{ assignments: [{ id: assignmentId, status: "pending" }] }],
         });
-        const stale = await memberApi.post(responsePath, { data: { response: "confirm", publishedAt } });
+        const stale = await personApi.post(responsePath, { data: { response: "confirm", publishedAt } });
         expect(stale.status()).toBe(409);
         expect((await stale.json()).error.code).toBe("SCHEDULE_PUBLICATION_CHANGED");
 
-        const memberPage = await member.context.newPage();
-        await memberPage.goto(`/${church.slug}`);
-        const assignment = memberPage.getByRole("listitem").filter({ has: memberPage.getByRole("link", { name: "Overnight Worship" }) });
+        const personPage = await person.context.newPage();
+        await personPage.goto(`/${church.slug}`);
+        const assignment = personPage.getByRole("listitem").filter({ has: personPage.getByRole("link", { name: "Overnight Worship" }) });
         await expect(assignment.getByText("Confirm by December 19, 2028")).toBeVisible();
         await expect(assignment).toContainText("December 23");
         await assignment.getByRole("button", { name: "Confirm", exact: true }).click();
         await expect(assignment.getByText("Confirmed", { exact: true })).toBeVisible();
-        expect(await (await memberApi.get(schedulePath)).json()).toMatchObject({
+        expect(await (await personApi.get(schedulePath)).json()).toMatchObject({
             positions: [{ assignments: [{ id: assignmentId, status: "confirmed" }] }],
         });
 
@@ -1582,16 +1586,16 @@ test("rescheduling a published overnight Service keeps its roster and asks for f
         await dialog.getByLabel("End time").fill("03:00");
         await dialog.getByRole("button", { name: "Save changes" }).click();
         await expect(dialog).toBeHidden();
-        const changedAgain = await (await memberApi.get(schedulePath)).json();
+        const changedAgain = await (await personApi.get(schedulePath)).json();
         expect(changedAgain).toMatchObject({
             service: { endTime: "03:00" },
             positions: [{ assignments: [{ id: assignmentId, status: "pending" }] }],
         });
-        const replied = await memberApi.post(responsePath, { data: { response: "confirm", publishedAt: changedAgain.publishedAt } });
+        const replied = await personApi.post(responsePath, { data: { response: "confirm", publishedAt: changedAgain.publishedAt } });
         expect(replied.status()).toBe(200);
         expect(await replied.json()).toMatchObject({ positions: [{ assignments: [{ id: assignmentId, status: "confirmed" }] }] });
     } finally {
         await request.delete(base, { data: { name: church.name } });
-        await Promise.all([administrator.context.close(), member.context.close()]);
+        await Promise.all([administrator.context.close(), person.context.close()]);
     }
 });

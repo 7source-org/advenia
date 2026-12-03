@@ -885,6 +885,7 @@ async function publishDraftBatch(
             "publishedPositions" = v."positions",
             "publishedFromFingerprint" = v."fingerprint",
             "confirmationDeadlineDate" = v."confirmationDeadlineDate",
+            "pendingRescheduleFrom" = NULL,
             "updatedAt" = v."updatedAt"
         FROM (VALUES ${values}) AS v("id", "positions", "fingerprint", "confirmationDeadlineDate", "updatedAt")
         WHERE s."id" = v."id" AND s."deletedAt" IS NULL`;

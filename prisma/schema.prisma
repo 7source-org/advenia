@@ -573,6 +573,8 @@ model Schedule {
   publishedById            String?
   /// Announced local confirmation deadline date (YYYY-MM-DD in the Service's stored time zone); null = none.
   confirmationDeadlineDate String?
+  /// Announced Service hours prior to a reschedule that left hours pending, cleared once resolved and announced.
+  pendingRescheduleFrom    Json?
   deletedAt          DateTime?
   createdAt          DateTime       @default(now())
   updatedAt          DateTime       @updatedAt

@@ -183,6 +183,7 @@ export async function reopenPublishedSchedulesAsDrafts(
             publishedPositions: Prisma.DbNull,
             publishedFromFingerprint: null,
             confirmationDeadlineDate: null,
+            pendingRescheduleFrom: Prisma.DbNull,
             updatedAt,
         },
     });
