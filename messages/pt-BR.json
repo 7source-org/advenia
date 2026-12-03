@@ -517,6 +517,28 @@
             "button": "Ver minhas escalações",
             "note": "Os horários estão no fuso horário da igreja.",
             "footer": "Você recebeu este e-mail porque serve na {church}."
+        },
+        "assignmentsChanged": {
+            "subject": "{church}: sua escala mudou",
+            "heading": "Sua escala mudou",
+            "body": "Olá, {name}. A {church} alterou {count, plural, one {uma escalação sua} other {# escalações suas}}:"
+        },
+        "assignmentChange": {
+            "added": "Nova escalação",
+            "changed": "Alterada",
+            "removed": "Retirada da escala",
+            "cancelled": "Culto cancelado",
+            "declined": "Recusada",
+            "before": "Antes: {when} · {role}",
+            "respond": "Confirmar ou recusar"
+        },
+        "declines": {
+            "subject": "{church}: {count, plural, one {uma escalação foi recusada} other {# escalações foram recusadas}}",
+            "heading": "{count, plural, one {Uma escalação foi recusada} other {# escalações foram recusadas}}",
+            "body": "Olá, {name}. Em {church}, {count, plural, one {esta escalação foi recusada} other {estas escalações foram recusadas}}:",
+            "person": "Recusada por {person}",
+            "button": "Ver as escalas",
+            "footer": "Você recebeu este e-mail porque lidera um ministério em {church} ou a administra."
         }
     },
     "ForgotPassword": {
@@ -1659,6 +1681,8 @@
         "title": "Notificações",
         "empty": "Nenhuma notificação por enquanto.",
         "assignments": "{count, plural, one {Nova escalação} other {# novas escalações}}",
+        "assignmentsChanged": "{count, plural, one {Escalação alterada} other {# escalações alteradas}}",
+        "declines": "{count, plural, one {Escalação recusada} other {# escalações recusadas}}",
         "firstAssignment": "{date} · {ministry}",
         "from": "{church} · {when}",
         "unread": "Não lida",

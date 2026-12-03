@@ -4,10 +4,10 @@ import { MAILPIT_URL } from "./accounts";
 type MailpitMessage = { ID: string; Subject: string; Text: string; HTML: string };
 
 /**
- * Waits for the latest e-mail sent to `to` (e-mails go through the job queue, so they arrive a moment later)
- * and returns it with the first link of the text body.
+ * Waits for the latest e-mail sent to `to` (e-mails go through the job queue, so they arrive a moment later), with a
+ * subject and text matching when given, and returns it with the first link of the text body.
  */
-export async function waitForEmail(to: string, { subject }: { subject?: RegExp } = {}) {
+export async function waitForEmail(to: string, { subject, text }: { subject?: RegExp; text?: RegExp } = {}) {
     let message: MailpitMessage | undefined;
 
     await expect
@@ -15,10 +15,13 @@ export async function waitForEmail(to: string, { subject }: { subject?: RegExp }
             async () => {
                 const search = await fetch(`${MAILPIT_URL}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`);
                 const { messages } = (await search.json()) as { messages: { ID: string; Subject: string }[] };
-                const match = messages.find((candidate) => !subject || subject.test(candidate.Subject));
-                if (!match) return false;
-                message = (await (await fetch(`${MAILPIT_URL}/api/v1/message/${match.ID}`)).json()) as MailpitMessage;
-                return true;
+                for (const candidate of messages.filter(({ Subject }) => !subject || subject.test(Subject))) {
+                    const full = (await (await fetch(`${MAILPIT_URL}/api/v1/message/${candidate.ID}`)).json()) as MailpitMessage;
+                    if (text && !text.test(full.Text)) continue;
+                    message = full;
+                    return true;
+                }
+                return false;
             },
             { message: `e-mail to ${to}`, timeout: 20_000, intervals: [500] },
         )

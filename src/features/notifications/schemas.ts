@@ -8,10 +8,18 @@ export const MAX_DELIVERY_ATTEMPTS = 7;
 export const assignmentRole = ({ ministry, position }: { ministry: string; position: string | null }) =>
     position ? `${ministry} · ${position}` : ministry;
 
-/** Kinds of Notification this slice sends; later slices add theirs. */
-export const NOTIFICATION_KINDS = ["assignments"] as const;
+/** Kinds of Notification: to the assigned Person (`assignments`), to the Ministry's leaders (`declines`). */
+export const NOTIFICATION_KINDS = ["assignments", "declines"] as const;
 export const notificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof notificationKindSchema>;
+
+/**
+ * What happened to an Assignment, against what its Person was last told: new to them, changed (Position, hours, or a new
+ * confirmation asked), removed from the Schedule (or the Schedule removed), its Service cancelled, or declined (to
+ * the Ministry's leaders).
+ */
+export const ASSIGNMENT_CHANGES = ["added", "changed", "removed", "cancelled", "declined"] as const;
+export type AssignmentChange = (typeof ASSIGNMENT_CHANGES)[number];
 
 /** One Assignment as a Notification stated it: the Service's name and hours, its Ministry and Position. */
 export const notifiedAssignmentSchema = z
@@ -25,6 +33,12 @@ export const notifiedAssignmentSchema = z
         endsAt: z.iso.datetime(),
         /** IANA time zone the hours are shown in (the Service's) */
         timeZone: z.string(),
+        /** What happened to it (earlier Notifications only stated new Assignments) */
+        change: z.enum(ASSIGNMENT_CHANGES).default("added"),
+        /** `changed`: the Position and hours told before */
+        previous: z.object({ position: z.string().nullable(), startsAt: z.iso.datetime(), endsAt: z.iso.datetime() }).optional(),
+        /** `declined`: who declined it */
+        person: z.string().optional(),
     })
     .meta({ id: "NotifiedAssignment" });
 export type NotifiedAssignment = z.infer<typeof notifiedAssignmentSchema>;

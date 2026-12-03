@@ -1,4 +1,4 @@
-import { Button, Heading, Section, Text } from "@react-email/components";
+import { Button, Heading, Link, Section, Text } from "@react-email/components";
 import { EmailLayout, emailStyles } from "./layout";
 
 export type AssignmentEmailItem = {
@@ -7,6 +7,12 @@ export type AssignmentEmailItem = {
     service: string;
     /** "Ministry · Position" */
     role: string;
+    /** What happened to it ("Changed", "Service cancelled"...); none in a Notification of new Assignments only */
+    label?: string;
+    /** What it was before ("Before: ...") */
+    before?: string;
+    /** Confirm or decline it without signing in */
+    response?: { label: string; url: string };
 };
 
 type AssignmentsEmailProps = {
@@ -30,9 +36,16 @@ export function AssignmentsEmail({ lang, preview, heading, intro, items, note, b
             <Text style={emailStyles.text}>{intro}</Text>
             {items.map((item, index) => (
                 <Section key={`${item.when}-${item.role}-${index}`} style={emailStyles.item}>
+                    {item.label && <Text style={emailStyles.itemLabel}>{item.label}</Text>}
                     <Text style={emailStyles.itemTitle}>{item.when}</Text>
                     <Text style={emailStyles.itemText}>{item.service}</Text>
                     <Text style={emailStyles.itemText}>{item.role}</Text>
+                    {item.before && <Text style={emailStyles.muted}>{item.before}</Text>}
+                    {item.response && (
+                        <Link href={item.response.url} style={emailStyles.link}>
+                            {item.response.label}
+                        </Link>
+                    )}
                 </Section>
             ))}
             {button && (

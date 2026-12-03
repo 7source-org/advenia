@@ -29,10 +29,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ]);
     const notifications = {
         unread,
-        latest: latest.data.map(({ id, church, assignments, readAt, createdAt }) => ({
+        latest: latest.data.map(({ id, kind, church, assignments, readAt, createdAt }) => ({
             id,
+            kind,
             church: { slug: church.slug, name: church.name },
-            assignments: assignments.map(({ ministry, position, startsAt, timeZone }) => ({ ministry, position, startsAt, timeZone })),
+            assignments: assignments.map(({ ministry, position, startsAt, timeZone, change }) => ({
+                ministry,
+                position,
+                startsAt,
+                timeZone,
+                change,
+            })),
             read: readAt !== null,
             createdAt: createdAt.toISOString(),
         })),

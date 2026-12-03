@@ -63,6 +63,33 @@ test("publishing a month e-mails each scheduled Person once, listing every Assig
     }
 });
 
+test("an edit and a cancellation of published Schedules reach the Person by e-mail", async ({ request, browser, baseURL }) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const api = administrator.context.request;
+    try {
+        const { base, music, email, services } = await scheduledPerson(api, church, ["2028-11-04", "2028-11-11"]);
+        const paths = services.map(({ id }) => `${base}/schedules/${id}/${music.id}`);
+        for (const path of paths) expect((await api.post(`${path}/publish`)).ok()).toBe(true);
+        await waitForEmail(email, { subject: new RegExp(`^${church.name}: your Schedule$`), text: /November 11/ });
+
+        // An edit goes out after the quiet window, as the net change
+        const schedule = await (await api.get(paths[0]!)).json();
+        const [assignment] = schedule.positions.flatMap(({ assignments }: { assignments: { id: string }[] }) => assignments);
+        expect((await api.delete(`${paths[0]}/assignments/${assignment.id}`)).status()).toBe(204);
+        const changed = new RegExp(`^${church.name}: your Schedule changed$`);
+        const removal = await waitForEmail(email, { subject: changed, text: /Removed from the Schedule/ });
+        expect(removal.Text).toContain("Saturday, November 4");
+
+        // A cancellation goes out at once
+        expect((await api.post(`${base}/services/${services[1].id}/cancel`)).ok()).toBe(true);
+        const cancellation = await waitForEmail(email, { subject: changed, text: /Service cancelled/ });
+        expect(cancellation.Text).toContain("Saturday, November 11");
+        expect(cancellation.Text).not.toContain("November 4");
+    } finally {
+        await administrator.context.close();
+    }
+});
+
 test("the bell gathers a person's Notifications from two Churches and marks them as read", async ({
     request,
     browser,

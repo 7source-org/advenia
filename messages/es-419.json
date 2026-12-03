@@ -517,6 +517,28 @@
             "button": "Ver mis asignaciones",
             "note": "Los horarios están en la zona horaria de la iglesia.",
             "footer": "Recibiste este correo porque sirves en {church}."
+        },
+        "assignmentsChanged": {
+            "subject": "{church}: tus asignaciones cambiaron",
+            "heading": "Tus asignaciones cambiaron",
+            "body": "Hola, {name}. {church} cambió {count, plural, one {una de tus asignaciones} other {# de tus asignaciones}}:"
+        },
+        "assignmentChange": {
+            "added": "Nueva asignación",
+            "changed": "Cambiada",
+            "removed": "Retirada de la programación",
+            "cancelled": "Culto cancelado",
+            "declined": "Rechazada",
+            "before": "Antes: {when} · {role}",
+            "respond": "Confirmar o rechazar"
+        },
+        "declines": {
+            "subject": "{church}: {count, plural, one {se rechazó una asignación} other {se rechazaron # asignaciones}}",
+            "heading": "{count, plural, one {Se rechazó una asignación} other {Se rechazaron # asignaciones}}",
+            "body": "Hola, {name}. En {church}, {count, plural, one {se rechazó esta asignación} other {se rechazaron estas asignaciones}}:",
+            "person": "Rechazada por {person}",
+            "button": "Ver las programaciones",
+            "footer": "Recibiste este correo porque lideras un ministerio en {church} o lo administras."
         }
     },
     "ForgotPassword": {
@@ -1659,6 +1681,8 @@
         "title": "Notificaciones",
         "empty": "Aún no tienes notificaciones.",
         "assignments": "{count, plural, one {Nueva asignación} other {# nuevas asignaciones}}",
+        "assignmentsChanged": "{count, plural, one {Asignación cambiada} other {# asignaciones cambiadas}}",
+        "declines": "{count, plural, one {Asignación rechazada} other {# asignaciones rechazadas}}",
         "firstAssignment": "{date} · {ministry}",
         "from": "{church} · {when}",
         "unread": "Sin leer",

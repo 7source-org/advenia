@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { type ChurchContext, resolveChurchContext } from "@/features/churches/service";
-import { recordAssignmentNotifications } from "@/features/notifications/service";
+import { recordAssignmentNotifications, recordCancellationNotifications } from "@/features/notifications/service";
 import { lockChurch, pageOfSchedulePeople, schedulePeople } from "@/features/persons/service";
 import { announceConsentRequests, requestConsentForScheduledPeople } from "@/features/privacy/service";
 import { lockServicePlanning } from "@/features/services/plan";
@@ -23,7 +23,7 @@ import { can, ministryRolesOf } from "@/lib/auth/permissions";
 import { db, notDeleted } from "@/lib/db";
 import { emitEvent, emitEvents, type WebhookEvent } from "@/lib/webhooks";
 import { confirmationDeadlineDateOf, isConfirmationOverdue } from "./deadline";
-import { activeAssignmentAuditMetadata, discardSchedules, isAwaitingConsent } from "./drafts";
+import { activeAssignmentAuditMetadata, discardSchedules, isAwaitingConsent, notifiedPersonsOf } from "./drafts";
 import {
     type AddAssignmentInput,
     type ListSchedulesQuery,
@@ -642,6 +642,8 @@ export async function addAssignment(
                 linkId === link.id && positionId === input.positionId && assignmentStatus !== "declined",
         )!;
         const consentPersonIds = isPublished ? await requestConsentForScheduledPeople(tx, context, [input.personId]) : [];
+        if (isPublished)
+            await recordAssignmentNotifications(tx, context.church.id, [{ personId: input.personId, assignmentIds: [assignment.id] }]);
         await auditScheduleChange(
             state,
             "assignment",
@@ -711,6 +713,7 @@ export async function moveAssignment(
         }
         await tx.assignment.update({ where: { id, scheduleId: schedule.id, ...notDeleted }, data: { positionId } });
         const isPublished = schedule.status === "published";
+        if (isPublished) await recordAssignmentNotifications(tx, context.church.id, notifiedPersonsOf([assignment]));
         await auditScheduleChange(
             state,
             "assignment",
@@ -756,6 +759,7 @@ export async function removeAssignment(context: ChurchContext, key: ScheduleKey,
         });
         if (!count) throw assignmentNotFound();
         const isPublished = schedule.status === "published";
+        if (isPublished) await recordAssignmentNotifications(tx, context.church.id, notifiedPersonsOf([assignment]));
         await auditScheduleChange(
             state,
             "assignment",
@@ -819,6 +823,7 @@ export async function removeSchedule(context: ChurchContext, key: ScheduleKey, e
                 await tx.assignment.updateMany({ where: { scheduleId: schedule.id, ...notDeleted }, data: { deletedAt } });
                 await tx.schedule.updateMany({ where: { id: schedule.id, ...notDeleted }, data: { deletedAt } });
                 const active = schedule.assignments.filter(({ status }) => status !== "declined");
+                await recordCancellationNotifications(tx, context.church.id, notifiedPersonsOf(active));
                 await audit(
                     {
                         action: "schedule.remove",

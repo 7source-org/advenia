@@ -1,6 +1,7 @@
 // Service-lifecycle hooks for Schedules (Draft discard, published-Schedule protection, cancellation and reopening).
 import { Prisma } from "@prisma/client";
 import type { ChurchContext } from "@/features/churches/service";
+import { recordCancellationNotifications } from "@/features/notifications/service";
 import { nextUpdatedAt } from "@/lib/api/concurrency";
 import { ApiError } from "@/lib/api/errors";
 import { auditMany } from "@/lib/audit";
@@ -103,8 +104,14 @@ export async function requireDraftConfirmation(
     await discardSchedules(tx, context, unlinked);
 }
 
+/** The Persons to notify about these Assignments, each with theirs (Assignments without a Link have nobody). */
+export function notifiedPersonsOf(assignments: readonly { id: string; link: { personId: string } | null }[]) {
+    return assignments.flatMap(({ id, link }) => (link ? [{ personId: link.personId, assignmentIds: [id] }] : []));
+}
+
 /**
- * Records notification-ready audit metadata for each published Schedule on a newly cancelled Service.
+ * Tells the Persons of the Service's published Schedules at once (their Notifications) and records notification-ready audit metadata for each
+ * published Schedule on a newly cancelled Service.
  * Draft Schedules stay untouched and generate no Assignment notifications.
  */
 export async function recordCancelledPublishedSchedules(
@@ -147,6 +154,7 @@ export async function recordCancelledPublishedSchedules(
         })),
         tx,
     );
+    await recordCancellationNotifications(tx, context.church.id, notifiedPersonsOf(schedules.flatMap(({ assignments }) => assignments)));
 }
 
 /**

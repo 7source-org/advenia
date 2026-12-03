@@ -43,6 +43,15 @@ export const emailStyles = {
     item: { borderLeft: `3px solid ${colors.border}`, margin: "0 0 12px", padding: "4px 0 4px 12px" },
     itemTitle: { fontSize: 14, fontWeight: 600, lineHeight: "20px", margin: 0 },
     itemText: { color: colors.muted, fontSize: 13, lineHeight: "18px", margin: 0 },
+    itemLabel: {
+        fontSize: 12,
+        fontWeight: 600,
+        letterSpacing: "0.02em",
+        lineHeight: "18px",
+        margin: 0,
+        textTransform: "uppercase" as const,
+    },
+    link: { color: colors.text, display: "inline-block", fontSize: 13, fontWeight: 600, margin: "6px 0 0", textDecoration: "underline" },
     button: {
         backgroundColor: colors.text,
         borderRadius: 6,

@@ -15,6 +15,7 @@ import type { Actor } from "@/lib/auth";
 import { ApiError } from "@/lib/api/errors";
 import { type Paginated, toPrismaPage } from "@/lib/api/pagination";
 import {
+    type AssignmentChange,
     type MyNotification,
     type MyNotificationsQuery,
     type NotificationContent,
@@ -34,57 +35,104 @@ const STALLED_DELIVERY_MS = 2 * 60 * 60_000;
 const DISPATCH_BATCH = 200;
 
 /**
- * Records, in the transaction of the change, that these Persons must hear about these Assignments (ADR 0008). Opens
- * each Person's quiet window in the Church, or restarts it when one is open.
+ * What a pending change asks for: `assignments` (published, edited or rescheduled: the net effect after the quiet
+ * window), `cancellation` (a cancelled Service or removed Schedule: at once) and `declines` (to the Ministry's leaders,
+ * after the quiet window).
  */
-export async function recordAssignmentNotifications(
-    tx: Tx,
-    churchId: string,
-    entries: readonly { personId: string; assignmentIds: readonly string[] }[],
-    now = new Date(),
-): Promise<void> {
-    const byPerson = new Map<string, Set<string>>();
+type PendingKind = "assignments" | "cancellation" | "declines";
+type PendingEntry = { personId: string; assignmentIds: readonly string[] };
+
+function byPerson(entries: readonly PendingEntry[]) {
+    const grouped = new Map<string, Set<string>>();
     for (const { personId, assignmentIds } of entries) {
         if (!assignmentIds.length) continue;
-        const ids = byPerson.get(personId) ?? new Set<string>();
+        const ids = grouped.get(personId) ?? new Set<string>();
         for (const id of assignmentIds) ids.add(id);
-        byPerson.set(personId, ids);
+        grouped.set(personId, ids);
     }
-    if (!byPerson.size) return;
-    const dueAt = new Date(now.getTime() + quietWindowMs());
-    const personIds = [...byPerson.keys()];
-    await tx.pendingNotification.updateMany({ where: { churchId, personId: { in: personIds } }, data: { dueAt } });
+    return grouped;
+}
+
+async function recordPending(tx: Tx, churchId: string, kind: PendingKind, entries: readonly PendingEntry[], now: Date) {
+    const grouped = byPerson(entries);
+    if (!grouped.size) return;
+    const personIds = [...grouped.keys()];
+    const dueAt = kind === "cancellation" ? now : new Date(now.getTime() + quietWindowMs());
+    if (kind === "cancellation") {
+        // A cancellation supersedes the edits still waiting about the same Assignments
+        const waiting = await tx.pendingNotification.findMany({
+            where: { churchId, personId: { in: personIds }, kind: "assignments" },
+            select: { id: true, personId: true, assignmentIds: true },
+        });
+        for (const row of waiting) {
+            const cancelled = grouped.get(row.personId)!;
+            const remaining = row.assignmentIds.filter((id) => !cancelled.has(id));
+            if (remaining.length === row.assignmentIds.length) continue;
+            if (remaining.length) await tx.pendingNotification.update({ where: { id: row.id }, data: { assignmentIds: remaining } });
+            else await tx.pendingNotification.delete({ where: { id: row.id } });
+        }
+    } else {
+        await tx.pendingNotification.updateMany({ where: { churchId, personId: { in: personIds }, kind }, data: { dueAt } });
+    }
     await tx.pendingNotification.createMany({
-        data: personIds.map((personId) => ({
-            churchId,
-            personId,
-            kind: "assignments",
-            assignmentIds: [...byPerson.get(personId)!],
-            dueAt,
-        })),
+        data: personIds.map((personId) => ({ churchId, personId, kind, assignmentIds: [...grouped.get(personId)!], dueAt })),
     });
     // Runs when the window closes; the every-minute run catches up if this one is lost
     await enqueue("notifications.dispatch", {}, { ...transactionJobOptions(tx), startAfter: dueAt });
 }
 
 /**
- * Job handler (every minute): sends every Person whose quiet window has passed one Notification with the net effect
- * of their pending changes, and erases those changes. Returns how many Notifications it created.
+ * Records, in the transaction of the change, that these Persons must hear about these Assignments (ADR 0008): a
+ * publication, an edit to a published Schedule or a reschedule. Opens each Person's quiet window in the Church, or
+ * restarts it when one is open; what goes out is the net effect against what each Person was last told.
+ */
+export async function recordAssignmentNotifications(tx: Tx, churchId: string, entries: readonly PendingEntry[], now = new Date()) {
+    await recordPending(tx, churchId, "assignments", entries, now);
+}
+
+/**
+ * Records that these Persons must hear at once that these Assignments are gone (their Service cancelled or their
+ * Schedule removed), dropping the edits still waiting about them.
+ */
+export async function recordCancellationNotifications(tx: Tx, churchId: string, entries: readonly PendingEntry[], now = new Date()) {
+    await recordPending(tx, churchId, "cancellation", entries, now);
+}
+
+/** Records that these leaders (or Church administrators) must hear that this Assignment was declined. */
+export async function recordDeclineNotifications(
+    tx: Tx,
+    churchId: string,
+    recipientPersonIds: readonly string[],
+    assignmentId: string,
+    now = new Date(),
+) {
+    await recordPending(
+        tx,
+        churchId,
+        "declines",
+        recipientPersonIds.map((personId) => ({ personId, assignmentIds: [assignmentId] })),
+        now,
+    );
+}
+
+/**
+ * Job handler (every minute): sends every Person whose quiet window has passed one Notification per kind with the net
+ * effect of their pending changes, and erases those changes. Returns how many Notifications it created.
  */
 export async function runDueNotifications(now = new Date()): Promise<number> {
     const groups = await db.pendingNotification.groupBy({
-        by: ["churchId", "personId"],
+        by: ["churchId", "personId", "kind"],
         having: { dueAt: { _max: { lte: now } } },
-        orderBy: [{ churchId: "asc" }, { personId: "asc" }],
+        orderBy: [{ churchId: "asc" }, { personId: "asc" }, { kind: "asc" }],
         take: DISPATCH_BATCH,
     });
     let created = 0;
-    for (const { churchId, personId } of groups) {
+    for (const { churchId, personId, kind } of groups) {
         // One group failing (it is retried next run) never holds back the others
         try {
-            if (await dispatchGroup(churchId, personId, now)) created += 1;
+            if (await dispatchGroup(churchId, personId, kind as PendingKind, now)) created += 1;
         } catch (error) {
-            logger.error({ err: error, churchId, personId }, "notification dispatch failed");
+            logger.error({ err: error, churchId, personId, kind }, "notification dispatch failed");
         }
     }
     await failStalledDeliveries(now);
@@ -101,24 +149,50 @@ async function failStalledDeliveries(now: Date) {
 
 const assignmentSelect = {
     id: true,
+    scheduleId: true,
     positionId: true,
     status: true,
-    link: { select: { consentState: true } },
+    deletedAt: true,
+    declinedPositionName: true,
+    link: { select: { personId: true, churchId: true, active: true, consentState: true } },
     schedule: {
         select: {
+            status: true,
+            deletedAt: true,
+            publishedAt: true,
             publishedPositions: true,
             ministry: { select: { name: true } },
-            service: { select: { name: true, startsAt: true, endsAt: true, timeZone: true } },
+            service: {
+                select: { churchId: true, name: true, startsAt: true, endsAt: true, timeZone: true, cancelledAt: true, deletedAt: true },
+            },
         },
     },
 } satisfies Prisma.AssignmentSelect;
+type AssignmentRow = Prisma.AssignmentGetPayload<{ select: typeof assignmentSelect }>;
+type Told = Prisma.CommunicatedAssignmentGetPayload<object>;
+type Church = { name: string; slug: string; defaultLanguage: string; requireConsent: boolean };
 
-async function dispatchGroup(churchId: string, personId: string, now: Date): Promise<boolean> {
+/** What is decided for one Assignment: the line of the Notification and how what the Person was told changes. */
+type Outcome = {
+    /** null: nothing to say (an Assignment removed and added back as it was) */
+    item: NotifiedAssignment | null;
+    told:
+        | { kind: "create"; row: AssignmentRow }
+        | { kind: "update"; id: string; row: AssignmentRow }
+        | { kind: "delete"; id: string }
+        /** The record follows the Assignment that took the told one's place, unchanged */
+        | { kind: "move"; id: string; assignmentId: string }
+        | null;
+};
+
+async function dispatchGroup(churchId: string, personId: string, kind: PendingKind, now: Date): Promise<boolean> {
     return db.$transaction(async (tx) => {
-        // Serialises dispatchers and a change extending the window: the rows are read and erased under this lock
+        // Serialises every dispatcher of this Person in the Church (each reads and writes what they were told) and a
+        // change extending the window: the rows are read and erased under this lock
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`notifications:${churchId}:${personId}`}))`;
         const locked = await tx.$queryRaw<{ id: string; dueAt: Date; assignmentIds: string[] }[]>`
             SELECT "id", "dueAt", "assignmentIds" FROM "pendingNotification"
-            WHERE "churchId" = ${churchId} AND "personId" = ${personId}
+            WHERE "churchId" = ${churchId} AND "personId" = ${personId} AND "kind" = ${kind}
             FOR UPDATE`;
         if (!locked.length || locked.some(({ dueAt }) => dueAt.getTime() > now.getTime())) return false;
         await tx.pendingNotification.deleteMany({ where: { id: { in: locked.map(({ id }) => id) } } });
@@ -129,59 +203,41 @@ async function dispatchGroup(churchId: string, personId: string, now: Date): Pro
         });
         if (!church) return false;
         // Pending changes are erased whatever happens next: what each Person was told is kept per Assignment
-        // (CommunicatedAssignment), so whatever is not sent now (a Person awaiting Consent) is found again from the
-        // Assignments themselves. A deactivated Church takes no changes while it is so; one that was deactivated during
-        // the quiet window announces nothing.
+        // (CommunicatedAssignment), so whatever is not sent now (a Person awaiting Consent, hours under review) is
+        // found again from the Assignments themselves. A deactivated Church takes no changes while it is so; one that
+        // was deactivated during the quiet window announces nothing.
         const assignmentIds = [...new Set(locked.flatMap(({ assignmentIds }) => assignmentIds))];
-        const assignments = await tx.assignment.findMany({
-            where: {
-                id: { in: assignmentIds },
-                ...notDeleted,
-                status: { not: "declined" },
-                link: { personId, churchId, active: true },
-                schedule: {
-                    ...notDeleted,
-                    status: "published",
-                    service: { ...notDeleted, churchId, cancelledAt: null, endsAt: { gt: now }, startsAt: { not: null } },
-                },
-            },
+        const rows = await tx.assignment.findMany({
+            where: { id: { in: assignmentIds }, schedule: { service: { churchId } } },
             select: assignmentSelect,
         });
-        // A Person awaiting Consent hears only the Consent request; their Assignments stay untold until they consent
-        const eligible = assignments.filter(({ link }) => link && !isAwaitingConsent(church.requireConsent, link.consentState));
-        const told = new Set(
-            (
-                await tx.communicatedAssignment.findMany({
-                    where: { assignmentId: { in: eligible.map(({ id }) => id) } },
-                    select: { assignmentId: true },
-                })
-            ).map(({ assignmentId }) => assignmentId),
-        );
-        const added = eligible.filter(({ id }) => !told.has(id)).map(toNotified);
-        if (!added.length) return false;
-        added.sort((a, b) => a.startsAt.localeCompare(b.startsAt) || a.ministry.localeCompare(b.ministry));
+        const outcomes =
+            kind === "declines"
+                ? await declineOutcomes(tx, rows, personId)
+                : await assignmentOutcomes(tx, church, rows, personId, kind === "cancellation", now);
+        const items = outcomes.flatMap(({ item }) => (item ? [item] : []));
+        if (!items.length) {
+            await recordTold(tx, personId, null, outcomes, now);
+            return false;
+        }
+        items.sort((a, b) => a.startsAt.localeCompare(b.startsAt) || a.ministry.localeCompare(b.ministry));
 
         const identity = await effectiveIdentity(personId, tx);
         if (!identity) return false;
         const locale = notificationLocale(identity.language, church.defaultLanguage);
-        const content: NotificationContent = { church: { name: church.name, slug: church.slug }, assignments: added };
+        const content: NotificationContent = { church: { name: church.name, slug: church.slug }, assignments: items };
         const notification = await tx.notification.create({
-            data: { churchId, personId, userId: identity.userId, kind: "assignments", locale, content },
+            data: {
+                churchId,
+                personId,
+                userId: identity.userId,
+                kind: kind === "declines" ? "declines" : "assignments",
+                locale,
+                content,
+            },
             select: { id: true },
         });
-        const byId = new Map(eligible.map((assignment) => [assignment.id, assignment]));
-        await tx.communicatedAssignment.createMany({
-            data: added.map(({ assignmentId, startsAt, endsAt }) => ({
-                assignmentId,
-                personId,
-                startsAt: new Date(startsAt),
-                endsAt: new Date(endsAt),
-                positionId: byId.get(assignmentId)!.positionId,
-                status: byId.get(assignmentId)!.status,
-                notificationId: notification.id,
-                communicatedAt: now,
-            })),
-        });
+        await recordTold(tx, personId, notification.id, outcomes, now);
         if (identity.email) {
             const delivery = await tx.notificationDelivery.create({
                 data: { notificationId: notification.id, channel: "email", address: identity.email.toLowerCase() },
@@ -193,17 +249,168 @@ async function dispatchGroup(churchId: string, personId: string, now: Date): Pro
     });
 }
 
-function toNotified(assignment: Prisma.AssignmentGetPayload<{ select: typeof assignmentSelect }>): NotifiedAssignment {
-    const { schedule } = assignment;
+/** Writes what the Person was told by this Notification, Assignment by Assignment. */
+async function recordTold(tx: Tx, personId: string, notificationId: string | null, outcomes: readonly Outcome[], now: Date) {
+    const state = (row: AssignmentRow, notificationId: string) => ({
+        assignmentId: row.id,
+        startsAt: row.schedule.service.startsAt!,
+        endsAt: row.schedule.service.endsAt!,
+        positionId: row.positionId,
+        status: row.status,
+        notificationId,
+        communicatedAt: now,
+    });
+    for (const { told } of outcomes) {
+        if (told?.kind === "delete") await tx.communicatedAssignment.delete({ where: { id: told.id } });
+        if (told?.kind === "move")
+            await tx.communicatedAssignment.update({ where: { id: told.id }, data: { assignmentId: told.assignmentId } });
+    }
+    if (!notificationId) return;
+    for (const { told } of outcomes) {
+        if (told?.kind === "update")
+            await tx.communicatedAssignment.update({ where: { id: told.id }, data: state(told.row, notificationId) });
+    }
+    const created = outcomes.flatMap(({ told }) => (told?.kind === "create" ? [{ ...state(told.row, notificationId), personId }] : []));
+    if (created.length) await tx.communicatedAssignment.createMany({ data: created });
+}
+
+/** Whether the Person may hear about this Assignment as it stands now. */
+function announceable(row: AssignmentRow, personId: string, church: Church, now: Date): boolean {
+    const { schedule, link } = row;
+    const { service } = schedule;
+    return (
+        !row.deletedAt &&
+        row.status !== "declined" &&
+        link !== null &&
+        link.personId === personId &&
+        link.active &&
+        // A Person awaiting Consent hears only the Consent request; their Assignments stay untold until they consent
+        !isAwaitingConsent(church.requireConsent, link.consentState) &&
+        !schedule.deletedAt &&
+        schedule.status === "published" &&
+        !service.deletedAt &&
+        !service.cancelledAt &&
+        service.startsAt !== null &&
+        service.endsAt !== null &&
+        service.endsAt.getTime() > now.getTime()
+    );
+}
+
+/** The Assignment as it stands, in a Notification's words. */
+function stated(row: AssignmentRow, change: AssignmentChange, told?: Told): NotifiedAssignment {
+    const { schedule } = row;
+    const { service } = schedule;
+    const startsAt = (told?.startsAt ?? service.startsAt)!;
+    const endsAt = (told?.endsAt ?? service.endsAt)!;
     return {
-        assignmentId: assignment.id,
-        service: schedule.service.name,
+        assignmentId: row.id,
+        service: service.name,
         ministry: schedule.ministry.name,
-        position: communicatedPositionName(schedule.publishedPositions, assignment.positionId),
-        startsAt: schedule.service.startsAt!.toISOString(),
-        endsAt: schedule.service.endsAt!.toISOString(),
-        timeZone: schedule.service.timeZone,
+        position: communicatedPositionName(schedule.publishedPositions, told?.positionId ?? row.positionId),
+        startsAt: startsAt.toISOString(),
+        endsAt: endsAt.toISOString(),
+        timeZone: service.timeZone,
+        change,
     };
+}
+
+/** Whether what the Person was told differs from the Assignment now: hours, Position or a new confirmation asked. */
+function differs(told: Told, row: AssignmentRow): boolean {
+    const { service } = row.schedule;
+    return (
+        told.startsAt.getTime() !== service.startsAt!.getTime() ||
+        told.endsAt.getTime() !== service.endsAt!.getTime() ||
+        told.positionId !== row.positionId ||
+        (told.status === "confirmed" && row.status === "pending")
+    );
+}
+
+function changedItem(told: Told, row: AssignmentRow): NotifiedAssignment {
+    const before = stated(row, "changed", told);
+    return {
+        ...stated(row, "changed"),
+        previous: { position: before.position, startsAt: before.startsAt, endsAt: before.endsAt },
+    };
+}
+
+/**
+ * The net effect of a Person's pending changes against what they were last told. A told Assignment that is gone is
+ * removed, unless another of theirs in the same Schedule took its place (removed and added back): that one is compared
+ * instead. With `cancellation`, a told Assignment whose Service was cancelled or whose Schedule was removed is gone.
+ */
+async function assignmentOutcomes(
+    tx: Tx,
+    church: Church,
+    rows: readonly AssignmentRow[],
+    personId: string,
+    cancellation: boolean,
+    now: Date,
+): Promise<Outcome[]> {
+    const toldRows = await tx.communicatedAssignment.findMany({ where: { personId, assignmentId: { in: rows.map(({ id }) => id) } } });
+    const toldOf = new Map(toldRows.map((told) => [told.assignmentId, told]));
+    const outcomes: Outcome[] = [];
+
+    if (cancellation) {
+        for (const row of rows) {
+            const told = toldOf.get(row.id);
+            const { schedule } = row;
+            const cancelled = schedule.service.cancelledAt !== null;
+            // Reopened before this went out: the republication tells them again
+            if (!told || !(cancelled || row.deletedAt || schedule.deletedAt)) continue;
+            outcomes.push({ item: stated(row, cancelled ? "cancelled" : "removed", told), told: { kind: "delete", id: told.id } });
+        }
+        return outcomes;
+    }
+
+    const current = rows.filter((row) => announceable(row, personId, church, now));
+    const untold = current.filter(({ id }) => !toldOf.has(id));
+    const paired = new Set<string>();
+    for (const row of rows) {
+        const told = toldOf.get(row.id);
+        if (!told) continue;
+        if (current.includes(row)) {
+            if (differs(told, row)) outcomes.push({ item: changedItem(told, row), told: { kind: "update", id: told.id, row } });
+            continue;
+        }
+        const gone = (row.deletedAt || row.schedule.deletedAt) && row.status !== "declined";
+        if (!gone) continue;
+        const replacement =
+            untold.find((other) => !paired.has(other.id) && other.scheduleId === row.scheduleId && other.positionId === told.positionId) ??
+            untold.find((other) => !paired.has(other.id) && other.scheduleId === row.scheduleId);
+        if (replacement) {
+            paired.add(replacement.id);
+            outcomes.push(
+                differs(told, replacement)
+                    ? { item: changedItem(told, replacement), told: { kind: "update", id: told.id, row: replacement } }
+                    : { item: null, told: { kind: "move", id: told.id, assignmentId: replacement.id } },
+            );
+            continue;
+        }
+        outcomes.push({ item: stated(row, "removed", told), told: { kind: "delete", id: told.id } });
+    }
+    for (const row of untold) {
+        if (!paired.has(row.id)) outcomes.push({ item: stated(row, "added"), told: { kind: "create", row } });
+    }
+    return outcomes;
+}
+
+/** The declines a leader hears about: still declined, by someone else, in a Service that still stands. */
+async function declineOutcomes(tx: Tx, rows: readonly AssignmentRow[], recipientId: string): Promise<Outcome[]> {
+    const outcomes: Outcome[] = [];
+    for (const row of rows) {
+        const { link, schedule } = row;
+        const { service } = schedule;
+        if (row.deletedAt || row.status !== "declined" || !link || link.personId === recipientId) continue;
+        if (schedule.deletedAt || service.deletedAt || service.cancelledAt || !service.startsAt || !service.endsAt) continue;
+        const decliner = await effectiveIdentity(link.personId, tx);
+        if (!decliner) continue;
+        const item = stated(row, "declined");
+        outcomes.push({
+            item: { ...item, position: row.declinedPositionName ?? item.position, person: decliner.name },
+            told: null,
+        });
+    }
+    return outcomes;
 }
 
 /** The Person's language, else the Church's default, else the Instance's. */
@@ -242,11 +449,14 @@ export async function deliverNotification({ deliveryId }: { deliveryId: string }
         const locale: Locale = isLocale(notification.locale) ? notification.locale : env.APP_DEFAULT_LOCALE;
         const content = notificationContentSchema.parse(notification.content);
         const identity = notification.personId ? await effectiveIdentity(notification.personId) : null;
-        const { subject, element } = await buildEmail("assignments", locale, {
+        const template = notificationKindSchema.parse(notification.kind);
+        const { subject, element } = await buildEmail(template, locale, {
             name: identity?.name ?? "",
             church: content.church.name,
             items: content.assignments,
-            url: notification.userId ? `${env.NEXT_PUBLIC_APP_URL}/${content.church.slug}` : null,
+            url: notification.userId
+                ? `${env.NEXT_PUBLIC_APP_URL}/${content.church.slug}${template === "declines" ? "/schedules" : ""}`
+                : null,
         });
         await deliverEmail({ to: delivery.address, locale, subject, element });
         await db.notificationDelivery.update({ where: { id: deliveryId }, data: { status: "sent", sentAt: new Date(), error: null } });

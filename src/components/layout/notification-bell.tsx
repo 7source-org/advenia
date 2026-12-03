@@ -8,7 +8,7 @@ import { useTransition } from "react";
 import { toast } from "sonner";
 import { markAllNotificationsReadAction, markNotificationReadAction } from "@/app/(app)/notifications/actions";
 import { buttonVariants } from "@/components/ui/button";
-import { assignmentRole } from "@/features/notifications/schemas";
+import { type AssignmentChange, type NotificationKind, assignmentRole } from "@/features/notifications/schemas";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -23,8 +23,9 @@ import { cn } from "@/lib/utils";
 /** A Notification as the bell shows it (plain data from the shell's server component). */
 export type BellNotification = {
     id: string;
+    kind: NotificationKind;
     church: { slug: string; name: string };
-    assignments: { ministry: string; position: string | null; startsAt: string; timeZone: string }[];
+    assignments: { ministry: string; position: string | null; startsAt: string; timeZone: string; change: AssignmentChange }[];
     read: boolean;
     createdAt: string;
 };
@@ -42,13 +43,13 @@ export function NotificationBell({ unread, notifications }: NotificationBellProp
     const router = useRouter();
     const [pending, startTransition] = useTransition();
 
-    const open = (notification: BellNotification) =>
+    const open = (notification: BellNotification, path: string) =>
         startTransition(async () => {
             if (!notification.read) {
                 const result = await markNotificationReadAction(notification.id);
                 if (!result.ok) toast.error(result.error);
             }
-            router.push(`/${notification.church.slug}`);
+            router.push(path);
         });
     const markAll = () =>
         startTransition(async () => {
@@ -83,21 +84,30 @@ export function NotificationBell({ unread, notifications }: NotificationBellProp
                     <DropdownMenuGroup>
                         {notifications.map((notification) => {
                             const [first] = notification.assignments;
+                            const count = notification.assignments.length;
+                            const title =
+                                notification.kind === "declines"
+                                    ? t("declines", { count })
+                                    : notification.assignments.every(({ change }) => change === "added")
+                                      ? t("assignments", { count })
+                                      : t("assignmentsChanged", { count });
+                            const path =
+                                notification.kind === "declines"
+                                    ? `/${notification.church.slug}/schedules`
+                                    : `/${notification.church.slug}`;
                             return (
                                 <DropdownMenuItem
                                     key={notification.id}
                                     disabled={pending}
                                     className={cn("flex flex-col items-start gap-0.5", !notification.read && "bg-secondary")}
-                                    render={<Link href={`/${notification.church.slug}`} prefetch={false} />}
+                                    render={<Link href={path} prefetch={false} />}
                                     onClick={(event) => {
                                         event.preventDefault();
-                                        open(notification);
+                                        open(notification, path);
                                     }}>
                                     <span className="flex w-full items-center gap-2">
                                         {!notification.read && <span className="size-2 shrink-0 rounded-full bg-primary" aria-hidden />}
-                                        <span className={cn("text-sm", !notification.read && "font-semibold")}>
-                                            {t("assignments", { count: notification.assignments.length })}
-                                        </span>
+                                        <span className={cn("text-sm", !notification.read && "font-semibold")}>{title}</span>
                                         {!notification.read && <span className="sr-only">{t("unread")}</span>}
                                     </span>
                                     {first && (

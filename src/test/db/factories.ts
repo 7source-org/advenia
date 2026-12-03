@@ -131,6 +131,7 @@ export type PersonOverrides = Partial<{
     guestFrom: string | null;
     churchOffice: string | null;
     notes: string | null;
+    language: string | null;
 }>;
 
 /** A Person without a login, registered in a Church (its Person and active Link), as `registerPerson` leaves it. */
@@ -138,7 +139,12 @@ export async function personWithoutLogin(church: { id: string }, overrides: Pers
     sequence += 1;
     const { active = true, guest = false, guestFrom = null, churchOffice = null, notes = null, ...identity } = overrides;
     const person = await db.person.create({
-        data: { name: identity.name ?? `Person ${sequence}`, email: identity.email ?? null, phone: identity.phone ?? null },
+        data: {
+            name: identity.name ?? `Person ${sequence}`,
+            email: identity.email ?? null,
+            phone: identity.phone ?? null,
+            language: identity.language ?? null,
+        },
     });
     const link = await db.link.create({
         data: { personId: person.id, churchId: church.id, active, guest, guestFrom, churchOffice, notes, ...inactiveSince(active) },

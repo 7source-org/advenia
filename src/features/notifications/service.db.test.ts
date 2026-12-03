@@ -1,13 +1,16 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { resolveChurchContext, updateChurch } from "@/features/churches/service";
-import { createMinistry } from "@/features/ministries/service";
+import { describe, expect, it } from "vitest";
 import { updatePreferences } from "@/features/preferences/service";
-import { publishNotice } from "@/features/privacy/service";
 import { addAssignment, publishMonthSchedules, previewMonthlyPublication, publishSchedule } from "@/features/schedules/service";
 import { implicitPositionId } from "@/features/services/plan";
-import { createService } from "@/features/services/service";
-import { type SentEmail, setEmailTransport } from "@/lib/email";
-import { administeredChurch, deactivateChurchRow, linkLogin, personWithoutLogin, queuedJobs, regularLogin } from "@/test/db/factories";
+import { deactivateChurchRow, linkLogin, personWithoutLogin, queuedJobs, regularLogin } from "@/test/db/factories";
+import {
+    type NotificationChurch,
+    at,
+    captureEmails,
+    churchWithTwoMinistries,
+    dispatchAndDeliver,
+    serviceFor,
+} from "@/test/db/notifications";
 import { myNotificationsQuery } from "./schemas";
 import {
     countUnreadNotifications,
@@ -19,65 +22,7 @@ import {
     runDueNotifications,
 } from "./service";
 
-const sent: SentEmail[] = [];
-let failing = false;
-
-beforeEach(() => {
-    sent.length = 0;
-    failing = false;
-    setEmailTransport({
-        async sendMail(mail) {
-            if (failing) throw new Error("SMTP 554 mailbox unavailable");
-            sent.push(mail);
-            return { messageId: `<${sent.length}@test>` };
-        },
-    });
-});
-afterEach(() => {
-    setEmailTransport(undefined);
-    vi.useRealTimers();
-});
-
-const at = (iso: string) => vi.setSystemTime(new Date(iso));
-
-/** Runs the dispatcher and every delivery it queued, as the worker would. */
-async function dispatchAndDeliver() {
-    await runDueNotifications();
-    const results = [];
-    for (const job of await queuedJobs("notification.deliver")) results.push(await deliverNotification(job).catch(() => "retry"));
-    return results;
-}
-
-async function churchWithTwoMinistries({ requireConsent = false } = {}) {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    at("2028-10-15T12:00:00Z");
-    const { church, context } = await administeredChurch({ name: "Central Church" });
-    await updateChurch(context.actor, church.id, {
-        requireConsent,
-        dataProtectionContact: { name: "Privacy desk", email: "privacy@example.com" },
-    });
-    if (requireConsent) await publishNotice(context, {});
-    const refreshed = await resolveChurchContext(context.actor, { id: church.id });
-    const music = await createMinistry(refreshed, { name: "Music", icon: "users", description: null });
-    const welcome = await createMinistry(refreshed, { name: "Welcome", icon: "users", description: null });
-    return { church, context: refreshed, music, welcome };
-}
-
-async function serviceFor(
-    context: Awaited<ReturnType<typeof churchWithTwoMinistries>>["context"],
-    ministryIds: string[],
-    localDate: string,
-    name = `Worship ${localDate}`,
-) {
-    return createService(context, {
-        name,
-        localDate,
-        startTime: "09:00",
-        endTime: "10:30",
-        endsNextDay: false,
-        ministries: ministryIds.map((ministryId) => ({ ministryId, positions: [{ positionId: implicitPositionId(ministryId) }] })),
-    });
-}
+const { sent, failing: transport } = captureEmails();
 
 describe("Notifying a published Schedule", () => {
     it("sends one e-mail per Person after the quiet window, listing every Assignment the publications gave them", async () => {
@@ -192,7 +137,7 @@ describe("Notifying a published Schedule", () => {
         await runDueNotifications();
         const [job] = await queuedJobs("notification.deliver");
 
-        failing = true;
+        transport.on = true;
         const outcomes: string[] = [];
         for (let attempt = 0; attempt < 7; attempt += 1) {
             outcomes.push(await deliverNotification(job!).catch((error: Error) => `retry: ${error.message}`));
@@ -200,7 +145,7 @@ describe("Notifying a published Schedule", () => {
         expect(outcomes.slice(0, 6).every((outcome) => outcome.startsWith("retry"))).toBe(true);
         expect(outcomes[6]).toBe("failed");
         // A later retry of the same job is a no-op
-        failing = false;
+        transport.on = false;
         expect(await deliverNotification(job!)).toBe("skipped");
         expect(sent).toHaveLength(0);
     });
@@ -217,13 +162,13 @@ describe("Lost deliveries", () => {
         at("2028-10-15T12:11:00Z");
         await runDueNotifications();
         const [job] = await queuedJobs("notification.deliver");
-        failing = true;
+        transport.on = true;
         await expect(deliverNotification(job!)).rejects.toThrow("will be retried");
 
         // Its retries never ran: an hour later it is still pending, two hours later it failed
         at("2028-10-15T13:12:00Z");
         await runDueNotifications();
-        failing = false;
+        transport.on = false;
         at("2028-10-15T13:12:30Z");
         const { db } = await import("@/lib/db");
         expect(await db.notificationDelivery.findFirst({ select: { status: true } })).toEqual({ status: "pending" });
@@ -239,11 +184,7 @@ describe("Lost deliveries", () => {
 });
 
 describe("In-app Notifications", () => {
-    async function publishedIn(
-        context: Awaited<ReturnType<typeof churchWithTwoMinistries>>["context"],
-        ministryId: string,
-        personId: string,
-    ) {
+    async function publishedIn(context: NotificationChurch["context"], ministryId: string, personId: string) {
         const service = await serviceFor(context, [ministryId], "2028-11-04");
         const key = { serviceId: service.id, ministryId };
         await addAssignment(context, key, { personId, positionId: implicitPositionId(ministryId) });

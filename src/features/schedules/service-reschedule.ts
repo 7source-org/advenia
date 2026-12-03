@@ -1,11 +1,12 @@
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import type { ChurchContext } from "@/features/churches/service";
+import { recordAssignmentNotifications } from "@/features/notifications/service";
 import type { Service } from "@/features/services/schemas";
 import { auditMany } from "@/lib/audit";
 import { notDeleted } from "@/lib/db";
 import type { WebhookEvent } from "@/lib/webhooks";
-import { activeAssignmentAuditMetadata } from "./drafts";
+import { activeAssignmentAuditMetadata, notifiedPersonsOf } from "./drafts";
 
 const announcedHoursSchema = z.object({
     localDate: z.string(),
@@ -103,5 +104,7 @@ export async function recordPublishedServiceReschedule(
         })),
         tx,
     );
+    // Everyone who did not decline is Pending again: they hear the new hours after the quiet window
+    await recordAssignmentNotifications(tx, context.church.id, notifiedPersonsOf(schedules.flatMap(({ assignments }) => assignments)));
     return changes.map(({ data }) => ({ churchId: context.church.id, type: "schedule.rescheduled", data }));
 }

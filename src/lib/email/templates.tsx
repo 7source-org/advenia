@@ -3,7 +3,7 @@ import { createFormatter, createTranslator } from "next-intl";
 import type { ReactElement } from "react";
 import { ActionEmail } from "@/emails/action-email";
 import { AssignmentsEmail } from "@/emails/assignments-email";
-import { assignmentRole } from "@/features/notifications/schemas";
+import { type AssignmentChange, assignmentRole } from "@/features/notifications/schemas";
 import type { Locale } from "@/i18n/config";
 import { env } from "@/lib/env";
 
@@ -26,11 +26,21 @@ export type AssignmentEmailEntry = {
     startsAt: string;
     endsAt: string;
     timeZone: string;
+    /** What happened to it (default: new) */
+    change?: AssignmentChange;
+    /** `changed`: the Position and hours told before */
+    previous?: { position: string | null; startsAt: string; endsAt: string };
+    /** `declined`: who declined it */
+    person?: string;
+    /** Where its Person confirms or declines without signing in */
+    responseUrl?: string;
 };
 
 export type EmailTemplates = {
-    /** A Notification of new Assignments (a published Schedule) */
+    /** A Notification of new, changed, removed or cancelled Assignments */
     assignments: { name: string; church: string; items: AssignmentEmailEntry[]; url: string | null };
+    /** To a Ministry's leaders (or the Church administrators): the Assignments people declined */
+    declines: { name: string; church: string; items: AssignmentEmailEntry[]; url: string | null };
     "privacy-notice-changed": { church: string; summary: string; url: string; privacyUrl: string; contact: DataProtectionContact | null };
     "retention-warning": {
         church: string;
@@ -90,22 +100,55 @@ export async function buildEmail<T extends EmailTemplate>(template: T, locale: L
     switch (template) {
         case "assignments": {
             const { name, church, items, url } = props as EmailTemplates["assignments"];
+            const onlyNew = items.every(({ change = "added" }) => change === "added");
+            const key = onlyNew ? "assignments" : "assignmentsChanged";
             return {
-                subject: t("assignments.subject", { church }),
+                subject: t(`${key}.subject`, { church }),
                 element: (
                     <AssignmentsEmail
                         lang={locale}
-                        preview={t("assignments.heading")}
-                        heading={t("assignments.heading")}
-                        intro={t("assignments.body", { name, church, count: items.length })}
+                        preview={t(`${key}.heading`)}
+                        heading={t(`${key}.heading`)}
+                        intro={t(`${key}.body`, { name, church, count: items.length })}
                         items={items.map((item) => ({
                             when: assignmentWhen(locale, item),
                             service: item.service,
                             role: assignmentRole(item),
+                            label: onlyNew ? undefined : t(`assignmentChange.${item.change ?? "added"}`),
+                            before: item.previous
+                                ? t("assignmentChange.before", {
+                                      when: assignmentWhen(locale, { ...item, ...item.previous }),
+                                      role: assignmentRole({ ministry: item.ministry, position: item.previous.position }),
+                                  })
+                                : undefined,
+                            response: item.responseUrl ? { label: t("assignmentChange.respond"), url: item.responseUrl } : undefined,
                         }))}
                         button={url ? { label: t("assignments.button"), url } : undefined}
                         note={t("assignments.note")}
                         footer={t("assignments.footer", { church })}
+                    />
+                ),
+            };
+        }
+        case "declines": {
+            const { name, church, items, url } = props as EmailTemplates["declines"];
+            return {
+                subject: t("declines.subject", { church, count: items.length }),
+                element: (
+                    <AssignmentsEmail
+                        lang={locale}
+                        preview={t("declines.heading", { count: items.length })}
+                        heading={t("declines.heading", { count: items.length })}
+                        intro={t("declines.body", { name, church, count: items.length })}
+                        items={items.map((item) => ({
+                            when: assignmentWhen(locale, item),
+                            service: item.service,
+                            role: assignmentRole(item),
+                            label: t("declines.person", { person: item.person ?? "" }),
+                        }))}
+                        button={url ? { label: t("declines.button"), url } : undefined}
+                        note={t("assignments.note")}
+                        footer={t("declines.footer", { church })}
                     />
                 ),
             };
