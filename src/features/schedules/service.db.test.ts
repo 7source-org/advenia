@@ -1,3 +1,4 @@
+import { queuedEmails } from "@/test/db/emails";
 import { Prisma } from "@prisma/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
@@ -30,7 +31,7 @@ import { implicitPositionId } from "@/features/services/plan";
 import { listWebhookDeliveriesQuery } from "@/features/webhooks/schemas";
 import { createWebhookEndpoint, listWebhookDeliveries } from "@/features/webhooks/service";
 import { db } from "@/lib/db";
-import { administeredChurch, instanceAdministrator, linkLogin, personWithoutLogin, queuedJobs, regularLogin } from "@/test/db/factories";
+import { administeredChurch, instanceAdministrator, linkLogin, personWithoutLogin, regularLogin } from "@/test/db/factories";
 import { listSchedulesQuery, myAssignmentsQuery, scheduleCandidatesQuery } from "./schemas";
 import {
     addAssignment,
@@ -705,7 +706,7 @@ describe("Publishing a Schedule and opening the Church month", () => {
         expect(JSON.stringify(logs[0]?.metadata)).not.toContain("awaiting@example.com");
 
         // Consent request sent once for the awaiting person and not for the consented person.
-        const consentEmails = (await queuedJobs("email.send")).filter((job) => job.template === "consent-request");
+        const consentEmails = (await queuedEmails()).filter((job) => job.template === "consent-request");
         expect(consentEmails).toHaveLength(1);
         expect(consentEmails[0]?.to).toBe("awaiting@example.com");
     });
@@ -1089,7 +1090,7 @@ describe("Previewing and publishing ready monthly Drafts", () => {
         // Exactly 3 schedule.publish audit logs (1 per Schedule) and 1 consent request for Pat Player (deduplicated across the batch!).
         const logs = await db.auditLog.findMany({ where: { churchId: church.id, action: "schedule.publish" } });
         expect(logs).toHaveLength(3);
-        const consentEmails = (await queuedJobs("email.send")).filter((job) => job.template === "consent-request");
+        const consentEmails = (await queuedEmails()).filter((job) => job.template === "consent-request");
         expect(consentEmails).toHaveLength(1);
     });
 });
@@ -1655,7 +1656,7 @@ describe("Editing and removing published Schedules", () => {
             .find(({ positionId }) => positionId === keyboard.id)!
             .assignments.find(({ person }) => person?.personId === carol.person.id)!;
         expect(carolAssignment).toMatchObject({ status: "pending", awaitingConsent: true });
-        expect(await queuedJobs("email.send")).toEqual(
+        expect(await queuedEmails()).toEqual(
             expect.arrayContaining([expect.objectContaining({ template: "consent-request", to: "carol-pub@example.com" })]),
         );
 

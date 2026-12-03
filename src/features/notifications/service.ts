@@ -2,17 +2,19 @@
 // after a quiet window, then delivered per channel by background jobs that record the outcome.
 import type { Prisma } from "@prisma/client";
 import { effectiveIdentities, effectiveIdentity } from "@/features/persons/service";
+import { contactFromColumns, contactSelect } from "@/features/privacy/contact";
 import { responseLinkUrl } from "@/features/response-links/token";
 import { isAwaitingConsent } from "@/features/schedules/drafts";
 import { communicatedPositionName } from "@/features/schedules/schemas";
 import { isLocale, type Locale } from "@/i18n/config";
 import { db, notDeleted } from "@/lib/db";
-import { deliverEmail, emailConfigured } from "@/lib/email";
+import { type EmailJob, deliverEmail, emailConfigured } from "@/lib/email";
 import { buildEmail } from "@/lib/email/templates";
 import { env } from "@/lib/env";
-import { enqueue, transactionJobOptions } from "@/lib/jobs";
+import { enqueue, enqueueMany, transactionJobOptions } from "@/lib/jobs";
 import { logger } from "@/lib/logger";
 import type { Actor } from "@/lib/auth";
+import type { JobPayloads } from "@/lib/jobs/definitions";
 import { ApiError } from "@/lib/api/errors";
 import { type Paginated, toPrismaPage } from "@/lib/api/pagination";
 import {
@@ -21,6 +23,8 @@ import {
     type MyNotificationsQuery,
     type NotificationContent,
     type NotifiedAssignment,
+    type NotificationRecipient,
+    type PrivacyNotificationKind,
     MAX_DELIVERY_ATTEMPTS,
     notificationContentSchema,
     notificationKindSchema,
@@ -456,23 +460,158 @@ export function notificationLocale(personLanguage: string | null, churchLanguage
     return isLocale(churchLanguage) ? churchLanguage : env.APP_DEFAULT_LOCALE;
 }
 
+/** One Consent or Privacy notice Notification: to whom it goes, where, and the link the e-mail carries. */
+export type PrivacyNotificationInput = {
+    personId: string;
+    kind: PrivacyNotificationKind;
+    /** The login that sees it in the app; null: none (no login, or a minor, whose Guardian holds their Consent) */
+    userId: string | null;
+    /** The Person's own language, if any */
+    language: string | null;
+    /** The e-mail it goes to: the Person's, or a minor's Guardian's */
+    address: string;
+    recipient: NotificationRecipient;
+    /** The page the e-mail opens (a Consent link carries its token: it stays in the delivery job, never stored) */
+    url: string;
+    minor?: boolean;
+    /** `privacyNotice`: the Church's summary of what changed */
+    summary?: string;
+};
+
+/**
+ * Records, in the transaction of the change, the Consent requests, consent confirmations and Privacy notice changes
+ * of a Church: one Notification per Person, sent at once, in the app for a login and by e-mail with its delivery
+ * recorded. Recipients and links are the caller's, unchanged.
+ */
+export async function recordPrivacyNotifications(
+    tx: Tx,
+    church: { id: string; name: string; slug: string; defaultLanguage: string },
+    inputs: readonly PrivacyNotificationInput[],
+) {
+    if (!inputs.length) return;
+    const rows = inputs.map((input) => ({
+        churchId: church.id,
+        personId: input.personId,
+        userId: input.userId,
+        kind: input.kind,
+        locale: notificationLocale(input.language, church.defaultLanguage),
+        content: {
+            church: { name: church.name, slug: church.slug },
+            assignments: [],
+            ...(input.minor !== undefined && { minor: input.minor }),
+            ...(input.summary !== undefined && { summary: input.summary }),
+        } satisfies NotificationContent,
+    }));
+    // Every Person once per call (a bulk run never lists one twice): their Notification is found by their id
+    const unique = new Set(inputs.map(({ personId }) => personId)).size === inputs.length;
+    const created = unique
+        ? await tx.notification.createManyAndReturn({ data: rows, select: { id: true, personId: true } })
+        : await Promise.all(rows.map((data) => tx.notification.create({ data, select: { id: true, personId: true } })));
+    const notificationOf = new Map(created.map(({ id, personId }) => [personId, id]));
+    const deliveries = await tx.notificationDelivery.createManyAndReturn({
+        data: inputs.map((input, index) => ({
+            notificationId: unique ? notificationOf.get(input.personId)! : created[index]!.id,
+            channel: "email",
+            address: input.address.toLowerCase(),
+            recipient: input.recipient,
+        })),
+        select: { id: true, notificationId: true },
+    });
+    const urlOf = new Map(
+        inputs.map((input, index) => [unique ? notificationOf.get(input.personId)! : created[index]!.id, input.url] as const),
+    );
+    await enqueueMany(
+        "notification.deliver",
+        deliveries.map(({ id, notificationId }) => ({ deliveryId: id, url: urlOf.get(notificationId)! })),
+        transactionJobOptions(tx),
+    );
+}
+
+const deliverySelect = {
+    status: true,
+    attempts: true,
+    address: true,
+    recipient: true,
+    notificationId: true,
+    notification: {
+        select: {
+            churchId: true,
+            personId: true,
+            userId: true,
+            kind: true,
+            locale: true,
+            content: true,
+            church: { select: { slug: true, ...contactSelect } },
+        },
+    },
+} satisfies Prisma.NotificationDeliverySelect;
+type DeliveryRow = Prisma.NotificationDeliveryGetPayload<{ select: typeof deliverySelect }>;
+
+/** The e-mail of one delivery, as it goes out now: its template, address, language and texts. */
+async function emailOf(delivery: DeliveryRow, url: string | undefined): Promise<EmailJob> {
+    const { notification } = delivery;
+    const locale: Locale = isLocale(notification.locale) ? notification.locale : env.APP_DEFAULT_LOCALE;
+    const content = notificationContentSchema.parse(notification.content);
+    const kind = notificationKindSchema.parse(notification.kind);
+    const identity = notification.personId ? await effectiveIdentity(notification.personId) : null;
+    const name = identity?.name ?? "";
+    const church = content.church.name;
+    const to = delivery.address;
+    if (kind === "consentRequest" || kind === "consentConfirmation" || kind === "privacyNotice") {
+        const footer = {
+            privacyUrl: `${env.NEXT_PUBLIC_APP_URL}/${notification.church.slug}/privacy`,
+            contact: contactFromColumns(notification.church),
+        };
+        const target = url ?? `${env.NEXT_PUBLIC_APP_URL}/settings/churches/${notification.churchId}`;
+        if (kind === "privacyNotice")
+            return {
+                template: "privacy-notice-changed",
+                to,
+                locale,
+                props: { church, summary: content.summary ?? "", url: target, ...footer },
+            };
+        return {
+            template: kind === "consentRequest" ? "consent-request" : "consent-confirmation",
+            to,
+            locale,
+            props: { name, minor: content.minor ?? false, church, url: target, ...footer },
+        };
+    }
+    const links = await db.responseLink.findMany({
+        where: { notificationId: delivery.notificationId, recipient: delivery.recipient },
+        select: { id: true, assignmentId: true },
+    });
+    const linkOf = new Map(links.map(({ id, assignmentId }) => [assignmentId, id]));
+    return {
+        template: kind,
+        to,
+        locale,
+        props: {
+            name,
+            church,
+            items: content.assignments.map((item) => {
+                const link = linkOf.get(item.assignmentId);
+                return link ? { ...item, responseUrl: responseLinkUrl(link) } : item;
+            }),
+            url: notification.userId ? `${env.NEXT_PUBLIC_APP_URL}/${content.church.slug}${kind === "declines" ? "/schedules" : ""}` : null,
+        },
+    };
+}
+
+/** The e-mail a queued delivery job sends, as the worker would build it now (null: no such delivery). */
+export async function notificationEmailOf({ deliveryId, url }: JobPayloads["notification.deliver"]): Promise<EmailJob | null> {
+    const delivery = await db.notificationDelivery.findUnique({ where: { id: deliveryId }, select: deliverySelect });
+    return delivery ? emailOf(delivery, url) : null;
+}
+
 export type DeliveryOutcome = "sent" | "failed" | "skipped";
 
 /**
  * Job handler: sends one channel of a Notification. A provider error is rethrown for the queue to retry, until the
  * last attempt records the delivery as failed with that error. A delivery no longer pending is skipped (idempotent).
  */
-export async function deliverNotification({ deliveryId }: { deliveryId: string }): Promise<DeliveryOutcome> {
-    const delivery = await db.notificationDelivery.findUnique({
-        where: { id: deliveryId },
-        select: {
-            status: true,
-            attempts: true,
-            address: true,
-            notificationId: true,
-            notification: { select: { personId: true, userId: true, kind: true, locale: true, content: true } },
-        },
-    });
+export async function deliverNotification({ deliveryId, url }: JobPayloads["notification.deliver"]): Promise<DeliveryOutcome> {
+    const delivery = await db.notificationDelivery.findUnique({ where: { id: deliveryId }, select: deliverySelect });
     if (!delivery || delivery.status !== "pending") return "skipped";
     // Counted before anything else can fail, so the last attempt is always the one that records the failure
     const attempt = delivery.attempts + 1;
@@ -483,28 +622,9 @@ export async function deliverNotification({ deliveryId }: { deliveryId: string }
     if (!claimed.count) return "skipped";
     try {
         if (!emailConfigured()) throw new Error("SMTP is not configured");
-        const { notification } = delivery;
-        const locale: Locale = isLocale(notification.locale) ? notification.locale : env.APP_DEFAULT_LOCALE;
-        const content = notificationContentSchema.parse(notification.content);
-        const identity = notification.personId ? await effectiveIdentity(notification.personId) : null;
-        const links = await db.responseLink.findMany({
-            where: { notificationId: delivery.notificationId },
-            select: { id: true, assignmentId: true },
-        });
-        const linkOf = new Map(links.map(({ id, assignmentId }) => [assignmentId, id]));
-        const template = notificationKindSchema.parse(notification.kind);
-        const { subject, element } = await buildEmail(template, locale, {
-            name: identity?.name ?? "",
-            church: content.church.name,
-            items: content.assignments.map((item) => {
-                const link = linkOf.get(item.assignmentId);
-                return link ? { ...item, responseUrl: responseLinkUrl(link) } : item;
-            }),
-            url: notification.userId
-                ? `${env.NEXT_PUBLIC_APP_URL}/${content.church.slug}${template === "declines" ? "/schedules" : ""}`
-                : null,
-        });
-        await deliverEmail({ to: delivery.address, locale, subject, element });
+        const email = await emailOf(delivery, url);
+        const { subject, element } = await buildEmail(email.template, email.locale, email.props as never);
+        await deliverEmail({ to: email.to, locale: email.locale, subject, element });
         await db.notificationDelivery.update({ where: { id: deliveryId }, data: { status: "sent", sentAt: new Date(), error: null } });
         return "sent";
     } catch (error) {
@@ -534,11 +654,13 @@ const myNotificationSelect = {
 } satisfies Prisma.NotificationSelect;
 
 function toMyNotification(row: Prisma.NotificationGetPayload<{ select: typeof myNotificationSelect }>): MyNotification {
+    const content = notificationContentSchema.parse(row.content);
     return {
         id: row.id,
         kind: notificationKindSchema.parse(row.kind),
         church: row.church,
-        assignments: notificationContentSchema.parse(row.content).assignments,
+        assignments: content.assignments,
+        summary: content.summary ?? null,
         readAt: row.readAt,
         createdAt: row.createdAt,
     };

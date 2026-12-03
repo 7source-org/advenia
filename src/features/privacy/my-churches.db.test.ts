@@ -1,7 +1,8 @@
+import { queuedEmails } from "@/test/db/emails";
 import { expect, it } from "vitest";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
 import { getPerson, updatePerson } from "@/features/persons/service";
-import { apiKeyActorFor, createChurchRow, linkLogin, regularLogin, queuedJobs } from "@/test/db/factories";
+import { apiKeyActorFor, createChurchRow, linkLogin, regularLogin } from "@/test/db/factories";
 import {
     listMyChurches,
     getMyChurch,
@@ -92,7 +93,7 @@ it("protects minors, the last active administrator, and every self-service opera
 it("a former minor answers in My Churches while the Guardian's token remains valid until that answer", async () => {
     const { own, context, church } = await setup();
     await updatePerson(context, own.login.personId, { guardian: { name: "Guardian", email: "guardian@example.com" } });
-    const request = (await queuedJobs("email.send")).find((job) => job.template === "consent-request")!;
+    const request = (await queuedEmails()).find((job) => job.template === "consent-request")!;
     const { manageToken } = await giveConsent(null, request.props.url.split("/").at(-1)!, {
         language: "en",
         version: 1,

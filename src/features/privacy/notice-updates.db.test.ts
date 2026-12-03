@@ -1,3 +1,4 @@
+import { queuedEmails } from "@/test/db/emails";
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { createChurchRow, regularLogin, linkLogin, queuedJobs, personsWithoutLogin } from "@/test/db/factories";
@@ -51,7 +52,7 @@ describe("new Privacy notice versions", () => {
         await registerPerson(context, { name: "Pending", email: "pending@example.com" });
         await publishNotice(context, { summary: "A clearer explanation" });
         for (const mailing of await queuedJobs("privacy.notice-changed")) await runNoticeChangeMailing(mailing);
-        const jobs = (await queuedJobs("email.send")).filter((job) => job.template === "privacy-notice-changed");
+        const jobs = (await queuedEmails()).filter((job) => job.template === "privacy-notice-changed");
         expect(jobs.map((job) => job.to).sort()).toEqual([admin.login.email, "adult@example.com", "guardian@example.com"].sort());
         expect(jobs.find((job) => job.to === "adult@example.com")).toMatchObject({
             locale: "es-419",
@@ -111,12 +112,12 @@ it("publishes before fan-out and resumes delivery without duplicating a page", a
     await publishNotice(context, {});
     await giveOwnConsent(admin.actor, church.id, { language: "pt-BR", version: 1 });
     await publishNotice(context, { summary: "Clarified the notice" });
-    expect((await queuedJobs("email.send")).filter((job) => job.template === "privacy-notice-changed")).toHaveLength(0);
+    expect((await queuedEmails()).filter((job) => job.template === "privacy-notice-changed")).toHaveLength(0);
     const jobs = await queuedJobs("privacy.notice-changed");
     expect(jobs).toHaveLength(1);
     await runNoticeChangeMailing(jobs[0]!);
     await runNoticeChangeMailing(jobs[0]!);
-    expect((await queuedJobs("email.send")).filter((job) => job.template === "privacy-notice-changed")).toHaveLength(1);
+    expect((await queuedEmails()).filter((job) => job.template === "privacy-notice-changed")).toHaveLength(1);
 });
 
 it("resumes large notice mailings in bounded pages and refuses repeated publication spam", async () => {
@@ -141,10 +142,10 @@ it("resumes large notice mailings in bounded pages and refuses repeated publicat
     await publishNotice(context, { summary: "A clearer notice" });
     const [first] = await queuedJobs("privacy.notice-changed");
     await runNoticeChangeMailing(first!);
-    expect((await queuedJobs("email.send")).filter((job) => job.template === "privacy-notice-changed")).toHaveLength(100);
+    expect((await queuedEmails()).filter((job) => job.template === "privacy-notice-changed")).toHaveLength(100);
     await runNoticeChangeMailing(first!);
     for (const job of await queuedJobs("privacy.notice-changed")) await runNoticeChangeMailing(job);
-    const emails = (await queuedJobs("email.send")).filter((job) => job.template === "privacy-notice-changed");
+    const emails = (await queuedEmails()).filter((job) => job.template === "privacy-notice-changed");
     expect(emails).toHaveLength(120);
     expect(new Set(emails.map((job) => job.to)).size).toBe(120);
     for (let number = 3; number <= 6; number++) await publishNotice(context, { summary: `Revision ${number}` });

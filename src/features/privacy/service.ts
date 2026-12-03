@@ -7,7 +7,8 @@ import { z } from "zod";
 import { type Actor, sessionActor } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { consumeRateLimit } from "@/lib/rate-limit";
-import { type EmailJob, queueEmail } from "@/lib/email";
+import type { EmailJob } from "@/lib/email";
+import { type PrivacyNotificationInput, recordPrivacyNotifications } from "@/features/notifications/service";
 import { endLinkLeaderships, announceEndedLeaderships } from "@/features/ministries/service";
 import { freeFutureAssignmentsForLinks, personAssignmentsAcrossChurches } from "@/features/schedules/links";
 import { consentOf, consentSelect, consentRequestExpiresAt, consentRequestExpired } from "./consent-state";
@@ -651,62 +652,55 @@ export function privacyEmailFooter(church: { slug: string; dataProtectionContact
     return { privacyUrl: `${env.NEXT_PUBLIC_APP_URL}/${church.slug}/privacy`, contact: church.dataProtectionContact };
 }
 type PrivacyEmailChurch = Pick<ChurchContext["church"], "name" | "slug" | "defaultLanguage" | "dataProtectionContact">;
-const emailChurchOf = (church: ConsentLink["church"]): PrivacyEmailChurch => ({
-    name: church.name,
-    slug: church.slug,
-    defaultLanguage: isLocale(church.defaultLanguage) ? church.defaultLanguage : env.APP_DEFAULT_LOCALE,
-    dataProtectionContact: contactFromColumns(church),
-});
-function consentEmailJob({
-    template,
-    church,
+/** A Consent Notification (request or confirmation) for one Link: to its recipient, with the page it opens. */
+function consentNotification({
+    kind,
+    churchId,
+    personId,
     identity,
     recipient,
     token,
     minor = false,
-    loginChurchId,
 }: {
-    minor?: boolean;
-    loginChurchId?: string;
-    template: "consent-request" | "consent-confirmation";
-    church: PrivacyEmailChurch;
-    identity: Pick<EffectiveIdentity, "name" | "language">;
+    kind: "consentRequest" | "consentConfirmation";
+    churchId: string;
+    personId: string;
+    identity: Pick<EffectiveIdentity, "userId" | "language">;
     recipient: string;
     /** null only for a login's own confirmation, which links to "My Churches" instead */
     token: string | null;
-}): EmailJob {
+    minor?: boolean;
+}): PrivacyNotificationInput {
+    const login = identity.userId !== null && !minor;
     return {
-        template,
-        to: recipient,
-        locale: minor ? church.defaultLanguage : (identity.language ?? church.defaultLanguage),
-        props: {
-            name: identity.name,
-            minor,
-            church: church.name,
-            url:
-                loginChurchId && !minor
-                    ? `${env.NEXT_PUBLIC_APP_URL}/settings/churches/${loginChurchId}`
-                    : `${env.NEXT_PUBLIC_APP_URL}/${template === "consent-request" ? "consent" : "consent-management"}/${token}`,
-            ...privacyEmailFooter(church),
-        },
+        personId,
+        kind,
+        // A minor's Consent is their Guardian's: no in-app copy for the minor's own login
+        userId: login ? identity.userId : null,
+        language: identity.language,
+        address: recipient,
+        recipient: minor ? "guardian" : "person",
+        minor,
+        url: login
+            ? `${env.NEXT_PUBLIC_APP_URL}/settings/churches/${churchId}`
+            : `${env.NEXT_PUBLIC_APP_URL}/${kind === "consentRequest" ? "consent" : "consent-management"}/${token}`,
     };
 }
-async function queueConsentEmail(link: ConsentLink, token: string | null, template: "consent-request" | "consent-confirmation", tx?: Tx) {
+async function queueConsentEmail(link: ConsentLink, token: string | null, kind: "consentRequest" | "consentConfirmation", tx: Tx) {
     if (!link.consentRecipient) return;
     const identity = await effectiveIdentity(link.personId, tx);
     if (identity)
-        await queueEmail(
-            consentEmailJob({
-                template,
-                church: emailChurchOf(link.church),
+        await recordPrivacyNotifications(tx, link.church, [
+            consentNotification({
+                kind,
+                churchId: link.churchId,
+                personId: link.personId,
                 identity,
                 recipient: link.consentRecipient,
                 token,
                 minor: link.guardianName !== null,
-                loginChurchId: link.person.userId ? link.churchId : undefined,
             }),
-            tx,
-        );
+        ]);
 }
 function newConsentRequest(consentSentAt = new Date()) {
     return { consentNonce: randomBytes(24).toString("hex"), consentSentAt, consentExpiresAt: consentRequestExpiresAt(consentSentAt) };
@@ -780,7 +774,7 @@ async function writeConsentRequest(
     await queueConsentEmail(
         updated,
         signedConsentToken({ id: link.id, nonce: request.consentNonce, channel: "email", kind: "request" }),
-        "consent-request",
+        "consentRequest",
         tx,
     );
     return updated;
@@ -901,20 +895,20 @@ export async function requestConsentForScheduledPeople(tx: Tx, context: ChurchCo
         })),
         tx,
     );
-    await enqueueMany(
-        "email.send",
+    await recordPrivacyNotifications(
+        tx,
+        church,
         records.map((row) =>
-            consentEmailJob({
-                template: "consent-request",
-                church: emailChurchOf(church),
+            consentNotification({
+                kind: "consentRequest",
+                churchId: church.id,
+                personId: row.personId,
                 identity: row.identity,
                 minor: row.guardianName !== null,
-                loginChurchId: row.identity.userId ? church.id : undefined,
                 recipient: row.email,
                 token: signedConsentToken({ id: row.id, nonce: row.request.consentNonce, kind: "request", channel: "email" }),
             }),
         ),
-        transactionJobOptions(tx),
     );
     return records.map((row) => row.personId);
 }
@@ -995,7 +989,7 @@ async function answerConsent(actor: Actor | null, token: string, input: ConsentA
         const manageToken = manageNonce
             ? signedConsentToken({ id: link.id, nonce: manageNonce, channel: parsed.channel, kind: "manage" })
             : null;
-        if (give) await queueConsentEmail(updated, manageToken, "consent-confirmation", tx);
+        if (give) await queueConsentEmail(updated, manageToken, "consentConfirmation", tx);
         return { updated, ended, manageToken };
     });
     await announceConsentOutcome(result, give ? "person.updated" : "person.deactivated");
@@ -1283,20 +1277,20 @@ export async function runConsentRequests(raw: unknown): Promise<void> {
                 })),
                 tx,
             );
-            await enqueueMany(
-                "email.send",
+            await recordPrivacyNotifications(
+                tx,
+                currentChurch,
                 records.map((row) =>
-                    consentEmailJob({
-                        template: "consent-request",
-                        church: emailChurchOf(currentChurch),
+                    consentNotification({
+                        kind: "consentRequest",
+                        churchId: currentChurch.id,
+                        personId: row.personId,
                         identity: row.identity,
                         minor: row.guardianName !== null,
-                        loginChurchId: row.identity.userId ? currentChurch.id : undefined,
                         recipient: row.email,
                         token: signedConsentToken({ id: row.id, nonce: row.request.consentNonce, kind: "request", channel: "email" }),
                     }),
                 ),
-                transactionJobOptions(tx),
             );
         }
         await tx.link.updateMany({
@@ -1613,7 +1607,7 @@ export async function recordInvitationConsent(
 /** A login's confirmation goes to its own e-mail and points to "My Churches", not to a manage link. */
 async function queueLoginConfirmation(tx: Tx, userId: string, link: ConsentLink) {
     const login = await tx.user.findUnique({ where: { id: userId }, select: { email: true } });
-    if (login) await queueConsentEmail({ ...link, consentRecipient: login.email }, null, "consent-confirmation", tx);
+    if (login) await queueConsentEmail({ ...link, consentRecipient: login.email }, null, "consentConfirmation", tx);
 }
 
 /** "My Churches" is the person's own act and view: a signed-in session, never an API key (a leaked key can't answer for them). */
@@ -2031,16 +2025,10 @@ export async function runNoticeChangeMailing(raw: JobPayloads["privacy.notice-ch
                 select: { cursor: true, number: true, complete: true },
             });
             if (mailing.complete) return;
-            const current = await tx.church.findFirstOrThrow({
+            const church = await tx.church.findFirstOrThrow({
                 where: { id: target.churchId, ...notDeleted },
-                select: { name: true, slug: true, defaultLanguage: true, ...contactSelect },
+                select: { id: true, name: true, slug: true, defaultLanguage: true },
             });
-            const church: PrivacyEmailChurch = {
-                name: current.name,
-                slug: current.slug,
-                defaultLanguage: isLocale(current.defaultLanguage) ? current.defaultLanguage : env.APP_DEFAULT_LOCALE,
-                dataProtectionContact: contactFromColumns(current),
-            };
             const version = await tx.privacyNoticeVersion.findUniqueOrThrow({
                 where: { churchId_number: { churchId: target.churchId, number: mailing.number } },
                 select: { summary: true },
@@ -2068,7 +2056,7 @@ export async function runNoticeChangeMailing(raw: JobPayloads["privacy.notice-ch
                 links.map((link) => link.personId),
                 tx,
             );
-            const jobs = links.flatMap((link): EmailJob[] => {
+            const notifications = links.flatMap((link): PrivacyNotificationInput[] => {
                 const identity = identities.get(link.personId);
                 if (!identity) return [];
                 const minor = link.guardianName !== null;
@@ -2086,21 +2074,20 @@ export async function runNoticeChangeMailing(raw: JobPayloads["privacy.notice-ch
                       });
                 return [
                     {
-                        template: "privacy-notice-changed",
-                        to: recipient,
-                        locale: minor ? church.defaultLanguage : (identity.language ?? church.defaultLanguage),
-                        props: {
-                            church: church.name,
-                            summary: version.summary ?? "",
-                            url: login
-                                ? `${env.NEXT_PUBLIC_APP_URL}/settings/churches/${target.churchId}`
-                                : `${env.NEXT_PUBLIC_APP_URL}/consent-management/${token}`,
-                            ...privacyEmailFooter(church),
-                        },
+                        personId: link.personId,
+                        kind: "privacyNotice",
+                        userId: login ? identity.userId : null,
+                        language: identity.language,
+                        address: recipient,
+                        recipient: minor ? "guardian" : "person",
+                        summary: version.summary ?? "",
+                        url: login
+                            ? `${env.NEXT_PUBLIC_APP_URL}/settings/churches/${target.churchId}`
+                            : `${env.NEXT_PUBLIC_APP_URL}/consent-management/${token}`,
                     },
                 ];
             });
-            await enqueueMany("email.send", jobs, transactionJobOptions(tx));
+            await recordPrivacyNotifications(tx, church, notifications);
             await tx.privacyNoticeMailing.update({
                 where: { id: mailingId },
                 data: { cursor: links.at(-1)?.id ?? mailing.cursor, complete: links.length < 100 },

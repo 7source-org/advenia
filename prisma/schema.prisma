@@ -758,7 +758,7 @@ model Notification {
   personId   String?
   /// The login that sees it in the app; null = no in-app copy (a Person without a login)
   userId     String?
-  /// assignments
+  /// assignments | declines | consentRequest | consentConfirmation | privacyNotice
   kind       String
   /// Language it was written in (en | pt-BR | es-419)
   locale     String
@@ -785,6 +785,9 @@ model NotificationDelivery {
   channel        String
   /// Where it went (lower-cased e-mail)
   address        String
+  /// Who it went to: the Person (person) or, for a minor, the Link's Guardian (guardian), whose copy never counts as
+  /// reaching the Person
+  recipient      String       @default("person")
   /// pending | sent | failed
   status         String       @default("pending")
   attempts       Int          @default(0)
@@ -825,6 +828,8 @@ model ResponseLink {
   assignmentId   String
   /// The Person the Notification was sent to, whose Assignment it is
   personId       String
+  /// Who received it: the Person (person) or a minor's Guardian (guardian), whose answer is recorded as theirs
+  recipient      String   @default("person")
   /// The Notification that carried it
   notificationId String
   /// The publication it was sent for (the Schedule's `publishedAt` then): a later one asks again

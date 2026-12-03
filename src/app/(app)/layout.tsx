@@ -32,7 +32,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         latest: latest.data.map(({ id, kind, church, assignments, readAt, createdAt }) => ({
             id,
             kind,
-            church: { slug: church.slug, name: church.name },
+            church: { id: church.id, slug: church.slug, name: church.name },
             assignments: assignments.map(({ ministry, position, startsAt, timeZone, change }) => ({
                 ministry,
                 position,

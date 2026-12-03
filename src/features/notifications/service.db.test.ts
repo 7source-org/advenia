@@ -110,8 +110,11 @@ describe("Notifying a published Schedule", () => {
         await publishSchedule(context, key);
 
         at("2028-10-15T12:11:00Z");
-        expect(await dispatchAndDeliver()).toEqual([]);
-        expect(sent.filter(({ subject }) => !/consent|consentimento/i.test(subject))).toHaveLength(0);
+        // Only the Consent request the publication triggered goes out
+        expect(await dispatchAndDeliver()).toEqual(["sent"]);
+        expect(sent.map(({ to, subject }) => ({ to, subject }))).toEqual([
+            { to: "awaiting@example.com", subject: "Central Church: seu consentimento" },
+        ]);
     });
 
     it("drafts and a refused publication notify nobody", async () => {

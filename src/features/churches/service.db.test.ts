@@ -1,3 +1,4 @@
+import { queuedEmails } from "@/test/db/emails";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { listAuditLogsQuery } from "@/features/audit/schemas";
 import { listAuditLogs, listChurchAuditLogs } from "@/features/audit/service";
@@ -248,7 +249,7 @@ describe("getChurch and resolveChurchContext", () => {
 describe("createChurch names the first Church administrator", () => {
     /** The first administrator's Invitation token, from the link of the e-mail queued last. */
     async function invitationToken() {
-        const url = (await queuedJobs("email.send")).at(-1)!.props.url as string;
+        const url = (await queuedEmails()).at(-1)!.props.url as string;
         return url.slice(url.lastIndexOf("/") + 1);
     }
 
@@ -276,7 +277,7 @@ describe("createChurch names the first Church administrator", () => {
             }),
         ]);
         // One neutral e-mail, whether or not the address has a login, in the Church's language
-        const emails = await queuedJobs("email.send");
+        const emails = await queuedEmails();
         expect(emails).toEqual([expect.objectContaining({ template: "church-invite", to: "ana@example.com", locale: "pt-BR" })]);
         expect(emails[0]?.props).toMatchObject({ name: "Ana Souza", church: "IASD Central", inviter: "Instance Admin" });
     });
@@ -328,7 +329,7 @@ describe("createChurch names the first Church administrator", () => {
         expect(await peopleOf(actor, church.id)).toEqual([
             expect.objectContaining({ id: login.personId, churchAdministrator: true, invitation: null }),
         ]);
-        expect(await queuedJobs("email.send")).toEqual([]);
+        expect(await queuedEmails()).toEqual([]);
         const entries = await listChurchAuditLogs(context, listAuditLogsQuery.parse({ action: "church.administrator-self-name" }));
         expect(entries.data).toEqual([expect.objectContaining({ entityId: login.personId })]);
     });
@@ -363,7 +364,7 @@ describe("createChurch names the first Church administrator", () => {
 
         expect(results.map((result) => result.status).sort()).toEqual(["fulfilled", "rejected"]);
         expect(await db.person.count({ where: { userId: null } })).toBe(1);
-        expect(await queuedJobs("email.send")).toHaveLength(1);
+        expect(await queuedEmails()).toHaveLength(1);
     });
 
     it("creates nothing when the slug is taken, not even the first administrator's Person", async () => {
@@ -374,7 +375,7 @@ describe("createChurch names the first Church administrator", () => {
         });
 
         expect(await db.person.count({ where: { email: "other@example.com" } })).toBe(0);
-        expect(await queuedJobs("email.send")).toHaveLength(1);
+        expect(await queuedEmails()).toHaveLength(1);
     });
 });
 

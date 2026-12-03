@@ -1,10 +1,11 @@
+import { queuedEmails } from "@/test/db/emails";
 import { describe, expect, it, vi, afterEach } from "vitest";
 import nodemailer, { type SendMailOptions } from "nodemailer";
 import type SMTPTransport from "nodemailer/lib/smtp-transport";
 import { env } from "@/lib/env";
 import { sendEmail } from "@/lib/email";
 import { db } from "@/lib/db";
-import { createChurchRow, regularLogin, linkLogin, personWithoutLogin, queuedJobs } from "@/test/db/factories";
+import { createChurchRow, regularLogin, linkLogin, personWithoutLogin } from "@/test/db/factories";
 import { listPersonsQuery, personCountsQuery } from "@/features/persons/schemas";
 import { getPerson, updatePerson, listPersons, countPersons } from "@/features/persons/service";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
@@ -18,7 +19,7 @@ async function churchWithAdministrator() {
 }
 
 async function acknowledgeWarnings() {
-    for (const job of await queuedJobs("email.send")) {
+    for (const job of await queuedEmails()) {
         if (job.template === "retention-warning") await confirmRetentionWarning(job.props.warning);
     }
 }
@@ -35,10 +36,10 @@ describe("inactive Link retention", () => {
         await runRetention();
         await acknowledgeWarnings();
         expect((await getPerson(context, person.id)).removalDate).toEqual(new Date("2026-01-31T12:00:00Z"));
-        expect((await queuedJobs("email.send")).filter((job) => job.template === "retention-warning")).toHaveLength(1);
+        expect((await queuedEmails()).filter((job) => job.template === "retention-warning")).toHaveLength(1);
         await runRetention();
         await acknowledgeWarnings();
-        expect((await queuedJobs("email.send")).filter((job) => job.template === "retention-warning")).toHaveLength(1);
+        expect((await queuedEmails()).filter((job) => job.template === "retention-warning")).toHaveLength(1);
         vi.setSystemTime(new Date("2026-01-31T11:59:59Z"));
         await runRetention();
         await acknowledgeWarnings();
@@ -96,7 +97,7 @@ describe("changing inactive Link retention", () => {
         await db.church.update({ where: { id: church.id }, data: { active: false } });
         await runRetention();
         await acknowledgeWarnings();
-        expect((await queuedJobs("email.send")).filter((job) => job.template === "retention-warning")).toHaveLength(1);
+        expect((await queuedEmails()).filter((job) => job.template === "retention-warning")).toHaveLength(1);
         expect((await getPerson(context, inactive.person.id)).removalDate).not.toBeNull();
         expect((await getPerson(context, active.person.id)).removalDate).toBeNull();
     });
@@ -173,14 +174,14 @@ describe("retention warning recipients", () => {
         });
         await runRetention();
         await acknowledgeWarnings();
-        const jobs = (await queuedJobs("email.send")).filter((job) => job.template === "retention-warning");
+        const jobs = (await queuedEmails()).filter((job) => job.template === "retention-warning");
         expect(jobs).toHaveLength(2);
         expect(jobs.find((job) => job.to === admin.login.email)).toMatchObject({ locale: "es-419", props: { count: 2 } });
         expect(jobs.find((job) => job.to === secondAdmin.login.email)).toMatchObject({ locale: "pt-BR", props: { count: 2 } });
         expect(JSON.stringify(jobs)).not.toContain("Private Name");
         await runRetention();
         await acknowledgeWarnings();
-        expect((await queuedJobs("email.send")).filter((job) => job.template === "retention-warning")).toHaveLength(2);
+        expect((await queuedEmails()).filter((job) => job.template === "retention-warning")).toHaveLength(2);
     });
 });
 
@@ -208,7 +209,7 @@ it("keeps overdue people safe after SMTP failure and starts the clock only after
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2030-01-01T12:00:00Z"));
     await runRetention();
-    const jobs = (await queuedJobs("email.send")).filter((job) => job.template === "retention-warning");
+    const jobs = (await queuedEmails()).filter((job) => job.template === "retention-warning");
     expect(jobs).toHaveLength(2);
     await expect(sendEmail(jobs[0]!)).rejects.toThrow("SMTP");
     expect((await getPerson(context, person.id)).removalDate).toBeNull();
@@ -216,7 +217,7 @@ it("keeps overdue people safe after SMTP failure and starts the clock only after
     vi.setSystemTime(new Date("2030-02-01T12:00:00Z"));
     await runRetention();
     expect((await getPerson(context, person.id)).removalDate).toBeNull();
-    const retried = (await queuedJobs("email.send")).filter((job) => job.template === "retention-warning");
+    const retried = (await queuedEmails()).filter((job) => job.template === "retention-warning");
     expect(retried).toHaveLength(3);
     expect(retried.at(-1)!.to).toBe(jobs[1]!.to);
     await expect(sendEmail(jobs[0]!)).resolves.toBeUndefined();
@@ -247,7 +248,7 @@ it("requires delivery proof for legacy queued dates and ignores receipts cancell
     });
     await runRetention();
     expect((await getPerson(context, person.id)).removalDate).toBeNull();
-    const [warning] = (await queuedJobs("email.send")).filter((job) => job.template === "retention-warning");
+    const [warning] = (await queuedEmails()).filter((job) => job.template === "retention-warning");
     // An older running application may still write its queue timestamp during an expand migration.
     await db.link.update({ where: { id: link.id }, data: { retentionWarnedAt: new Date("2020-01-02T00:00:00Z") } });
     await runRetention();
@@ -265,7 +266,7 @@ it("starts retention only when the SMTP boundary accepts its warning", async () 
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2031-01-01T12:00:00Z"));
     await runRetention();
-    const [warning] = (await queuedJobs("email.send")).filter((job) => job.template === "retention-warning");
+    const [warning] = (await queuedEmails()).filter((job) => job.template === "retention-warning");
     const transport = nodemailer.createTransport({ host: "smtp.example.invalid", port: 25 });
     const smtp = vi.fn<(options: SendMailOptions) => Promise<SMTPTransport.SentMessageInfo>>();
     const sending = vi.spyOn(transport, "sendMail").mockImplementation(smtp);
@@ -306,7 +307,7 @@ it("replaces a deleted pending administrator with the current administrator befo
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2032-01-01T12:00:00Z"));
     await runRetention();
-    const original = (await queuedJobs("email.send")).filter((job) => job.template === "retention-warning");
+    const original = (await queuedEmails()).filter((job) => job.template === "retention-warning");
     await confirmRetentionWarning(original.find((job) => job.to === admin.login.email)!.props.warning);
     await db.$transaction(async (tx) => {
         await removeLoginPerson(tx, leaving.login.id);
@@ -319,7 +320,7 @@ it("replaces a deleted pending administrator with the current administrator befo
     await confirmRetentionWarning(obsolete.props.warning);
     expect((await getPerson(context, person.id)).removalDate).toBeNull();
     await runRetention();
-    const warnings = (await queuedJobs("email.send")).filter((job) => job.template === "retention-warning");
+    const warnings = (await queuedEmails()).filter((job) => job.template === "retention-warning");
     expect(warnings).toHaveLength(3);
     const renewed = warnings.find((job) => job.to === replacement.login.email)!;
     expect(renewed).toBeDefined();

@@ -1,6 +1,7 @@
+import { queuedEmails } from "@/test/db/emails";
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { createChurchRow, createLogin, instanceAdministrator, linkLogin, queuedJobs, regularLogin } from "@/test/db/factories";
+import { createChurchRow, createLogin, instanceAdministrator, linkLogin, regularLogin } from "@/test/db/factories";
 import { listUsersQuery } from "./schemas";
 import { getUser, inviteUser, listUsers, updateUser } from "./service";
 
@@ -50,7 +51,7 @@ describe("inviteUser", () => {
         const user = await inviteUser(actor, { name: "Elisa", email: "Elisa@Example.com", role: "user", locale: "pt-BR" });
 
         expect(user).toMatchObject({ name: "Elisa", email: "elisa@example.com", role: "user", active: true });
-        const emails = await queuedJobs("email.send");
+        const emails = await queuedEmails();
         expect(emails).toHaveLength(1);
         expect(emails[0]).toMatchObject({ template: "invite", to: "elisa@example.com", locale: "pt-BR" });
         expect(emails[0]?.props).toMatchObject({ name: "Elisa", inviter: "Ana Admin" });
@@ -64,7 +65,7 @@ describe("inviteUser", () => {
             status: 409,
             code: "EMAIL_TAKEN",
         });
-        expect(await queuedJobs("email.send")).toEqual([]);
+        expect(await queuedEmails()).toEqual([]);
     });
 });
 
@@ -115,6 +116,6 @@ describe("instance level only", () => {
         await expect(inviteUser(actor, { name: "Fábio", email: "fabio@example.com", role: "user" })).rejects.toMatchObject({ status: 403 });
         await expect(updateUser(actor, other.id, { role: "admin" })).rejects.toMatchObject({ status: 403 });
         await expect(updateUser(actor, other.id, { active: false })).rejects.toMatchObject({ status: 403 });
-        expect(await queuedJobs("email.send")).toEqual([]);
+        expect(await queuedEmails()).toEqual([]);
     });
 });

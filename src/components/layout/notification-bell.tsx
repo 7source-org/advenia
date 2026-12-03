@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils";
 export type BellNotification = {
     id: string;
     kind: NotificationKind;
-    church: { slug: string; name: string };
+    church: { id: string; slug: string; name: string };
     assignments: { ministry: string; position: string | null; startsAt: string; timeZone: string; change: AssignmentChange }[];
     read: boolean;
     createdAt: string;
@@ -35,6 +35,27 @@ type NotificationBellProps = {
     /** The most recent Notifications, newest first */
     notifications: BellNotification[];
 };
+
+/** What a bell item says and where it leads: Consent and Privacy notice items open the Church in "My Churches". */
+function presentation(notification: BellNotification, t: ReturnType<typeof useTranslations<"Notifications">>) {
+    const { kind, church, assignments } = notification;
+    const count = assignments.length;
+    switch (kind) {
+        case "declines":
+            return { title: t("declines", { count }), path: `/${church.slug}/schedules` };
+        case "consentRequest":
+        case "consentConfirmation":
+        case "privacyNotice":
+            return { title: t(kind), path: `/settings/churches/${church.id}` };
+        default:
+            return {
+                title: assignments.every(({ change }) => change === "added")
+                    ? t("assignments", { count })
+                    : t("assignmentsChanged", { count }),
+                path: `/${church.slug}`,
+            };
+    }
+}
 
 /** The person's Notifications across their Churches: unread count, the latest ones, mark as read. */
 export function NotificationBell({ unread, notifications }: NotificationBellProps) {
@@ -84,17 +105,7 @@ export function NotificationBell({ unread, notifications }: NotificationBellProp
                     <DropdownMenuGroup>
                         {notifications.map((notification) => {
                             const [first] = notification.assignments;
-                            const count = notification.assignments.length;
-                            const title =
-                                notification.kind === "declines"
-                                    ? t("declines", { count })
-                                    : notification.assignments.every(({ change }) => change === "added")
-                                      ? t("assignments", { count })
-                                      : t("assignmentsChanged", { count });
-                            const path =
-                                notification.kind === "declines"
-                                    ? `/${notification.church.slug}/schedules`
-                                    : `/${notification.church.slug}`;
+                            const { title, path } = presentation(notification, t);
                             return (
                                 <DropdownMenuItem
                                     key={notification.id}

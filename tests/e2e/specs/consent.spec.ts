@@ -395,3 +395,33 @@ test("A logged-in person reads and answers the Church Home prompt; API consent b
         beforeChurch.administrator.context.close(),
     ]);
 });
+
+test("A login's consent confirmation reaches the bell, the API and its e-mail", async ({ request, browser, baseURL }) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const member = await newUserContext(browser, baseURL!);
+    try {
+        // Linked before the Privacy notice exists: their consent is still to be given
+        await linkToChurch(administrator.context.request, church, member);
+        const api = administrator.context.request;
+        await api.patch(`/api/v1/churches/${church.id}`, {
+            data: { dataProtectionContact: { name: "Privacy desk", email: "privacy@example.com" } },
+        });
+        expect((await api.post(`/api/v1/churches/${church.id}/privacy-notice/publish`, { data: {} })).ok()).toBe(true);
+        const own = member.context.request;
+        expect((await own.post(`/api/v1/me/churches/${church.id}/consent/give`, { data: { version: 1, language: "en" } })).ok()).toBe(true);
+
+        const confirmation = await waitForEmail(member.user.email, { subject: /consent recorded/ });
+        expect(confirmation.link).toContain(`/settings/churches/${church.id}`);
+        await expect
+            .poll(async () => (await (await own.get("/api/v1/me/notifications")).json()).data.map(({ kind }: { kind: string }) => kind))
+            .toContain("consentConfirmation");
+
+        const page = await member.context.newPage();
+        await page.goto("/settings");
+        await page.getByRole("button", { name: /^Notifications, \d+ unread$/ }).click();
+        await page.getByRole("menuitem", { name: /Consent recorded/ }).click();
+        await expect(page).toHaveURL(new RegExp(`/settings/churches/${church.id}$`));
+    } finally {
+        await Promise.all([administrator.context.close(), member.context.close()]);
+    }
+});

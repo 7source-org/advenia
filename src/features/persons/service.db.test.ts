@@ -1,3 +1,4 @@
+import { queuedEmails } from "@/test/db/emails";
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { deleteAccount } from "@/features/account/service";
@@ -36,7 +37,6 @@ import {
     instanceAdministrator,
     linkLogin,
     personWithoutLogin,
-    queuedJobs,
     regularLogin,
     signedInLogin,
 } from "@/test/db/factories";
@@ -1580,7 +1580,7 @@ describe("Invitations", () => {
         await sendInvitation(context, davi.id, {});
         await sendInvitation(context, grace.id, {});
 
-        const emails = await queuedJobs("email.send");
+        const emails = await queuedEmails();
         expect(emails).toEqual([
             {
                 template: "church-invite",
@@ -1607,7 +1607,7 @@ describe("Invitations", () => {
 
         await expect(sendInvitation(context, davi.id, {})).resolves.toMatchObject({ state: "pending" });
 
-        const [email] = await queuedJobs("email.send");
+        const [email] = await queuedEmails();
         expect(email).toEqual({
             template: "church-invite",
             to: "davi@example.com",
@@ -1637,7 +1637,7 @@ describe("Invitations", () => {
         await failure(sendInvitation(context, phoneOnly.id, {}), 409, "EMAIL_REQUIRED");
         await failure(sendInvitation(context, inactive.id, {}), 409, "PERSON_INACTIVE");
         await failure(sendInvitation(context, stranger.id, {}), 404, "PERSON_NOT_FOUND");
-        expect(await queuedJobs("email.send")).toEqual([]);
+        expect(await queuedEmails()).toEqual([]);
         expect((await getPerson(context, davi.id)).invitation).toBeNull();
     });
 
@@ -1664,7 +1664,7 @@ describe("Invitations", () => {
 
         const second = await sendInvitation(context, davi.id, { asChurchAdministrator: true });
 
-        const [old, current] = (await queuedJobs("email.send")).map(({ props }) => tokenOf((props as { url: string }).url));
+        const [old, current] = (await queuedEmails()).map(({ props }) => tokenOf((props as { url: string }).url));
         expect(old).not.toBe(current);
         const rows = await db.invitation.findMany({ where: { personId: davi.id }, select: { tokenHash: true } });
         expect(rows).toEqual([{ tokenHash: hashOf(current!) }]);
@@ -1744,7 +1744,7 @@ describe("Invitations", () => {
         for (let sent = 0; sent < 30; sent += 1) await sendInvitation(context, davi.id, {});
 
         await failure(sendInvitation(context, davi.id, {}), 429, "TOO_MANY_REQUESTS");
-        expect(await queuedJobs("email.send")).toHaveLength(30);
+        expect(await queuedEmails()).toHaveLength(30);
         // Another administrator has a budget of their own
         const bruno = await regularLogin();
         await linkLogin(bruno.login, context.church, { churchAdministrator: true });
@@ -1758,7 +1758,7 @@ describe("Invitations", () => {
         const davi = await register(context, { email: "davi@example.com", invite: true, inviteAsChurchAdministrator: true });
 
         expect(davi.invitation).toMatchObject({ state: "pending", asChurchAdministrator: true });
-        expect(await queuedJobs("email.send")).toEqual([expect.objectContaining({ template: "church-invite", to: "davi@example.com" })]);
+        expect(await queuedEmails()).toEqual([expect.objectContaining({ template: "church-invite", to: "davi@example.com" })]);
         expect((await invitationEntries(context, davi.id)).map(({ action }) => action)).toEqual(["person.invite"]);
     });
 
@@ -1768,7 +1768,7 @@ describe("Invitations", () => {
         await failure(register(context, { invite: true }), 409, "EMAIL_REQUIRED");
 
         expect(await db.person.count({ where: { userId: null } })).toBe(0);
-        expect(await queuedJobs("email.send")).toEqual([]);
+        expect(await queuedEmails()).toEqual([]);
     });
 
     it("is listed behind the Login invitation filter, with its count", async () => {
@@ -1790,7 +1790,7 @@ describe("an Invitation's link", () => {
         const setup = await churchWithAdministrator({ name: "IASD Central", defaultLanguage: "pt-BR" });
         const davi = await register(setup.context, { name: "Davi Lima", email: "davi@example.com", ...input });
         await sendInvitation(setup.context, davi.id, { asChurchAdministrator });
-        const emails = await queuedJobs("email.send");
+        const emails = await queuedEmails();
         const url = emails.at(-1)!.props.url as string;
         return { ...setup, davi, token: url.slice(url.lastIndexOf("/") + 1) };
     }
@@ -1823,7 +1823,7 @@ describe("an Invitation's link", () => {
         // Resent: the old link dies, the new one works until cancelled
         await sendInvitation(context, davi.id, {});
         await failure(getInvitationByToken(token), 404, "INVITATION_NOT_FOUND");
-        const url = (await queuedJobs("email.send")).at(-1)!.props.url as string;
+        const url = (await queuedEmails()).at(-1)!.props.url as string;
         const resent = url.slice(url.lastIndexOf("/") + 1);
         expect(await getInvitationByToken(resent)).toMatchObject({ name: "Davi Lima" });
         await cancelInvitation(context, davi.id);
@@ -1877,7 +1877,7 @@ describe("an Invitation's link", () => {
         const davi = await register(setup.context, { email: "davi@example.com", language: "es-419", photoUploadId: upload.id });
         const { photoKey } = await db.person.findUniqueOrThrow({ where: { id: davi.id } });
         await sendInvitation(setup.context, davi.id, {});
-        const url = (await queuedJobs("email.send"))[0]!.props.url as string;
+        const url = (await queuedEmails())[0]!.props.url as string;
 
         const { user } = await acceptInvitation(null, url.slice(url.lastIndexOf("/") + 1), { password: "a-long-password" });
 
@@ -1989,7 +1989,7 @@ describe("an Invitation's link, when the e-mail already has a login", () => {
             photoUploadId: upload.id,
         });
         await sendInvitation(setup.context, davi.id, { asChurchAdministrator });
-        const url = (await queuedJobs("email.send")).at(-1)!.props.url as string;
+        const url = (await queuedEmails()).at(-1)!.props.url as string;
         const own = await regularLogin({ name: "Davi Lima", email: "davi@example.com" });
         const ownPersonId = await personIdOfLogin(own.login.id);
         await db.person.update({ where: { id: ownPersonId }, data: { phone: "+5511977776666", birthDate: new Date("1990-05-17") } });
@@ -2217,7 +2217,7 @@ describe("updateMyProfile", () => {
             [{ eventType: "person.updated", name: "Bruno Lima" }],
             [],
         ]);
-        expect(await queuedJobs("email.send")).toEqual([]);
+        expect(await queuedEmails()).toEqual([]);
     });
 });
 
@@ -2233,7 +2233,7 @@ describe("requestEmailChange", () => {
     /** Follows the link of an e-mail as a browser would; the link alone says whose e-mail changes. */
     const follow = (url: string) => auth.handler(new Request(url));
 
-    const emailsTo = async (to: string) => (await queuedJobs("email.send")).filter((job) => job.to === to);
+    const emailsTo = async (to: string) => (await queuedEmails()).filter((job) => job.to === to);
 
     it("is confirmed from the old address, then verified from the new one, and only then changes", async () => {
         const { own } = await signedInServing();
@@ -2277,7 +2277,7 @@ describe("requestEmailChange", () => {
         const error = await failure(requestEmailChange(own.actor, { email: "maria@example.com" }, own.headers), 409, "EMAIL_TAKEN");
         expect(error.details).toEqual({ church: "IASD Central" });
         await failure(requestEmailChange(own.actor, { email: "carla@example.com" }, own.headers), 409, "EMAIL_TAKEN");
-        expect(await queuedJobs("email.send")).toEqual([]);
+        expect(await queuedEmails()).toEqual([]);
     });
 
     it("answers the same for an address used only in other Churches or by a login elsewhere", async () => {
@@ -2313,7 +2313,7 @@ describe("requestEmailChange", () => {
             403,
             "SESSION_REQUIRED",
         );
-        expect(await queuedJobs("email.send")).toEqual([]);
+        expect(await queuedEmails()).toEqual([]);
     });
 
     it("can't be done, nor the name changed, through Better Auth's own endpoints", async () => {
@@ -2330,13 +2330,13 @@ describe("requestEmailChange", () => {
         expect((await post("/change-email", { newEmail: "bruno.new@example.com" })).status).toBe(404);
         expect((await post("/update-user", { name: "Someone Else" })).status).toBe(404);
         expect(await getCurrentUser(own.actor)).toMatchObject({ name: "Bruno", email: "bruno@example.com" });
-        expect(await queuedJobs("email.send")).toEqual([]);
+        expect(await queuedEmails()).toEqual([]);
     });
 
     it("refuses the current address", async () => {
         const { own } = await signedInServing();
         await failure(requestEmailChange(own.actor, { email: "Bruno@example.com" }, own.headers), 400, "EMAIL_UNCHANGED");
-        expect(await queuedJobs("email.send")).toEqual([]);
+        expect(await queuedEmails()).toEqual([]);
     });
 
     it("is audited without the addresses, and the change tells the webhooks of the person's Churches", async () => {

@@ -1,7 +1,8 @@
+import { queuedEmails } from "@/test/db/emails";
 import { expect, it } from "vitest";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
 import { getPerson, registerPerson, updatePerson } from "@/features/persons/service";
-import { apiKeyActorFor, createChurchRow, linkLogin, queuedJobs, regularLogin } from "@/test/db/factories";
+import { apiKeyActorFor, createChurchRow, linkLogin, regularLogin } from "@/test/db/factories";
 import {
     getConsentManagement,
     getManagedData,
@@ -25,7 +26,7 @@ async function setup(guardian = false) {
         notes: "Their Church notes",
         ...(guardian && { guardian: { name: "Guardian", email: "guardian@example.com" } }),
     });
-    const request = (await queuedJobs("email.send")).find((job) => job.template === "consent-request")!;
+    const request = (await queuedEmails()).find((job) => job.template === "consent-request")!;
     const { manageToken } = await giveConsent(null, request.props.url.split("/").at(-1)!, {
         language: "en",
         version: 1,
@@ -93,7 +94,7 @@ it("preserves the Guardian's token during renewal until the former minor answers
     await updatePerson(context, person.id, { guardian: null });
     await updatePerson(context, person.id, { email: "new@example.com" });
     expect((await getConsentManagement(null, manageToken)).consent.givenBy).toBe("guardian");
-    const request = (await queuedJobs("email.send")).filter((job) => job.template === "consent-request").at(-1)!;
+    const request = (await queuedEmails()).filter((job) => job.template === "consent-request").at(-1)!;
     await giveConsent(null, request.props.url.split("/").at(-1)!, { language: "en", version: 1 });
     await expect(getConsentManagement(null, manageToken)).rejects.toMatchObject({ status: 404 });
 });
@@ -101,7 +102,7 @@ it("preserves the Guardian's token during renewal until the former minor answers
 it("a former minor's refusal invalidates the Guardian's existing token", async () => {
     const { context, person, manageToken } = await setup(true);
     await updatePerson(context, person.id, { guardian: null });
-    const request = (await queuedJobs("email.send")).filter((job) => job.template === "consent-request").at(-1)!;
+    const request = (await queuedEmails()).filter((job) => job.template === "consent-request").at(-1)!;
     await refuseConsent(null, request.props.url.split("/").at(-1)!, { language: "en", version: 1 });
     await expect(getConsentManagement(null, manageToken)).rejects.toMatchObject({ code: "CONSENT_LINK_NOT_FOUND" });
 });

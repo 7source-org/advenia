@@ -8,10 +8,21 @@ export const MAX_DELIVERY_ATTEMPTS = 7;
 export const assignmentRole = ({ ministry, position }: { ministry: string; position: string | null }) =>
     position ? `${ministry} · ${position}` : ministry;
 
-/** Kinds of Notification: to the assigned Person (`assignments`), to the Ministry's leaders (`declines`). */
-export const NOTIFICATION_KINDS = ["assignments", "declines"] as const;
+/**
+ * Kinds of Notification: to the assigned Person (`assignments`), to the Ministry's leaders (`declines`), and about the
+ * Person's Consent in a Church (`consentRequest`, `consentConfirmation`) or a change to its Privacy notice
+ * (`privacyNotice`). Every kind is essential: reminder preferences never hold one back.
+ */
+export const NOTIFICATION_KINDS = ["assignments", "declines", "consentRequest", "consentConfirmation", "privacyNotice"] as const;
 export const notificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof notificationKindSchema>;
+
+/** The Consent and Privacy notice kinds: sent at once, one per Person, never grouped. */
+export const PRIVACY_NOTIFICATION_KINDS = ["consentRequest", "consentConfirmation", "privacyNotice"] as const;
+export type PrivacyNotificationKind = (typeof PRIVACY_NOTIFICATION_KINDS)[number];
+
+/** Who a delivery went to: the Person, or a minor's Guardian (a copy, which never counts as reaching the Person). */
+export type NotificationRecipient = "person" | "guardian";
 
 /**
  * What happened to an Assignment, against what its Person was last told: new to them, changed (Position, hours, or a new
@@ -46,7 +57,12 @@ export type NotifiedAssignment = z.infer<typeof notifiedAssignmentSchema>;
 /** What a Notification said, as stored with it (`Notification.content`). */
 export const notificationContentSchema = z.object({
     church: z.object({ name: z.string(), slug: z.string() }),
-    assignments: z.array(notifiedAssignmentSchema),
+    /** None in the Consent and Privacy notice kinds */
+    assignments: z.array(notifiedAssignmentSchema).default([]),
+    /** Consent kinds: the Person is a minor, whose Guardian holds their Consent */
+    minor: z.boolean().optional(),
+    /** `privacyNotice`: the Church's summary of what changed */
+    summary: z.string().optional(),
 });
 export type NotificationContent = z.infer<typeof notificationContentSchema>;
 
@@ -62,8 +78,10 @@ export const myNotificationSchema = z
         id: z.string(),
         kind: notificationKindSchema,
         church: z.object({ id: z.string(), slug: z.string(), name: z.string() }),
-        /** The Assignments it stated, as it stated them */
+        /** The Assignments it stated, as it stated them (none in the Consent and Privacy notice kinds) */
         assignments: z.array(notifiedAssignmentSchema),
+        /** `privacyNotice`: the Church's summary of what changed; null otherwise */
+        summary: z.string().nullable(),
         /** null = unread */
         readAt: z.date().nullable(),
         createdAt: z.date(),

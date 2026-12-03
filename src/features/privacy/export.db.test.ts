@@ -1,3 +1,4 @@
+import { queuedEmails } from "@/test/db/emails";
 import { listAuditLogsQuery } from "@/features/audit/schemas";
 import { listChurchAuditLogs } from "@/features/audit/service";
 import { afterEach, expect, it, vi } from "vitest";
@@ -8,7 +9,7 @@ import { createPosition } from "@/features/positions/service";
 import { addAssignment, getSchedule, publishSchedule, respondToAssignment } from "@/features/schedules/service";
 import { implicitPositionId } from "@/features/services/plan";
 import { createService } from "@/features/services/service";
-import { apiKeyActorFor, instanceAdministrator, createChurchRow, linkLogin, regularLogin, queuedJobs } from "@/test/db/factories";
+import { apiKeyActorFor, instanceAdministrator, createChurchRow, linkLogin, regularLogin } from "@/test/db/factories";
 import { exportOwnChurchData, exportPersonData, getMyChurch, leaveChurch, removePerson } from "./service";
 
 afterEach(() => vi.useRealTimers());
@@ -152,7 +153,7 @@ it("keeps the Church's pre-login history after merging an Invitation into an exi
     const login = await regularLogin({ name: "Login-owned identity" });
     const registered = await registerPerson(context, { name: "Before the login", email: login.login.email, notes: "Local record" });
     await sendInvitation(context, registered.id, {});
-    const invitation = (await queuedJobs("email.send")).find((job) => job.template === "church-invite")!;
+    const invitation = (await queuedEmails()).find((job) => job.template === "church-invite")!;
     await acceptInvitation(login.actor, invitation.props.url.split("/").at(-1)!, {});
     const data = await exportPersonData(context, login.login.personId);
     expect(data.identity.name).toBe("Login-owned identity");

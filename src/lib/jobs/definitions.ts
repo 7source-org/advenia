@@ -14,7 +14,8 @@ export type JobPayloads = {
     "maintenance.cleanup": Record<string, never>;
     "webhook.deliver": { deliveryId: string };
     "notifications.dispatch": Record<string, never>;
-    "notification.deliver": { deliveryId: string };
+    /** `url`: a Consent link the e-mail carries, a credential kept only in the job, never stored with the delivery */
+    "notification.deliver": { deliveryId: string; url?: string };
 };
 
 export type JobName = keyof JobPayloads;

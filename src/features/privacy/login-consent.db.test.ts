@@ -1,3 +1,4 @@
+import { queuedEmails } from "@/test/db/emails";
 import { expect, it } from "vitest";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
 import {
@@ -8,7 +9,7 @@ import {
     updatePerson,
     sendInvitation,
 } from "@/features/persons/service";
-import { apiKeyActorFor, createChurchRow, linkLogin, queuedJobs, regularLogin } from "@/test/db/factories";
+import { apiKeyActorFor, createChurchRow, linkLogin, regularLogin } from "@/test/db/factories";
 import { giveOwnConsent, refuseOwnConsent, getOwnConsentPrompt, publishNotice, giveConsent, getConsentManagement } from "./service";
 
 async function setup(published = true) {
@@ -24,7 +25,7 @@ async function setup(published = true) {
 it("shows the notice on the Invitation and accepting records consent in the same Church", async () => {
     const { context } = await setup();
     const person = await registerPerson(context, { name: "Invitee", email: "invitee@example.com", invite: true });
-    const job = (await queuedJobs("email.send")).find((job) => job.template === "church-invite")!;
+    const job = (await queuedEmails()).find((job) => job.template === "church-invite")!;
     const token = job.props.url.split("/").at(-1)!;
     expect(await getInvitationByToken(token)).toMatchObject({ notice: { version: 1, dataProtectionContact: { name: "Privacy desk" } } });
     await acceptInvitation(null, token, { password: "a-long-password" });
@@ -66,10 +67,10 @@ it("existing logins accept into their own identity and receive My Churches inste
     const { context, church } = await setup();
     const own = await regularLogin({ email: "existing@example.com" });
     await registerPerson(context, { name: "Church name", email: own.login.email, invite: true });
-    const job = (await queuedJobs("email.send")).find((job) => job.template === "church-invite")!;
+    const job = (await queuedEmails()).find((job) => job.template === "church-invite")!;
     await acceptInvitation(own.actor, job.props.url.split("/").at(-1)!, {});
     expect((await getPerson(context, own.login.personId)).consent).toMatchObject({ state: "given", channel: "invitation" });
-    const confirmation = (await queuedJobs("email.send")).find((job) => job.template === "consent-confirmation")!;
+    const confirmation = (await queuedEmails()).find((job) => job.template === "consent-confirmation")!;
     expect(confirmation.props.url).toContain(`/settings/churches/${church.id}`);
 });
 
@@ -77,7 +78,7 @@ it("acceptance before publication, a minor and already-given consent preserve th
     const { context } = await setup(false);
     const before = await registerPerson(context, { name: "Before notice", email: "before@example.com", invite: true });
     const inviteToken = async () =>
-        (await queuedJobs("email.send"))
+        (await queuedEmails())
             .filter((job) => job.template === "church-invite")
             .at(-1)!
             .props.url.split("/")
@@ -93,16 +94,14 @@ it("acceptance before publication, a minor and already-given consent preserve th
     });
     await acceptInvitation(null, await inviteToken(), { password: "a-long-password" });
     expect((await getPerson(context, child.id)).consent).toMatchObject({ state: "pending", givenBy: null });
-    const consentJob = (await queuedJobs("email.send")).find(
-        (job) => job.template === "consent-request" && job.to === "guardian@example.com",
-    );
+    const consentJob = (await queuedEmails()).find((job) => job.template === "consent-request" && job.to === "guardian@example.com");
     expect(consentJob).toBeDefined();
 });
 
 it("a stale Invitation notice cannot become consent to a different version", async () => {
     const { context } = await setup();
     const person = await registerPerson(context, { name: "Stale reader", email: "stale@example.com", invite: true });
-    const job = (await queuedJobs("email.send")).find((job) => job.template === "church-invite")!;
+    const job = (await queuedEmails()).find((job) => job.template === "church-invite")!;
     await publishNotice(context, { summary: "Changed text" });
     await expect(
         acceptInvitation(null, job.props.url.split("/").at(-1)!, { password: "a-long-password", consent: { version: 1, language: "en" } }),
@@ -113,11 +112,11 @@ it("a stale Invitation notice cannot become consent to a different version", asy
 it("taking a login preserves already-given proof but invalidates the adult's old private manage link", async () => {
     const { context } = await setup();
     const person = await registerPerson(context, { name: "Already consented", email: "already@example.com" });
-    const request = (await queuedJobs("email.send")).find((job) => job.template === "consent-request")!;
+    const request = (await queuedEmails()).find((job) => job.template === "consent-request")!;
     const { manageToken } = await giveConsent(null, request.props.url.split("/").at(-1)!, { version: 1, language: "en" });
     if (!manageToken) throw new Error("Manage token missing");
     await sendInvitation(context, person.id, {});
-    const invitation = (await queuedJobs("email.send")).find((job) => job.template === "church-invite")!;
+    const invitation = (await queuedEmails()).find((job) => job.template === "church-invite")!;
     await acceptInvitation(null, invitation.props.url.split("/").at(-1)!, { password: "a-long-password" });
     expect((await getPerson(context, person.id)).consent).toMatchObject({ state: "given", channel: "email" });
     await expect(getConsentManagement(null, manageToken)).rejects.toMatchObject({ code: "CONSENT_LINK_NOT_FOUND" });
