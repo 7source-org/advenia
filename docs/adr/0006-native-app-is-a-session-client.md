@@ -19,7 +19,9 @@ versions and enabled sign-in methods. The logo is always Advenia's: an Instance 
   and an acceptance that creates a login returns a session the app can use.
 - `/api/v1` never breaks from 1.0.0 on (already a rule, and the app comes after it): an app release must work against Instances of different versions, and reads
   the versions from `GET /api/v1/instance` to warn when an Instance is too old.
-- Required of Notifications: push to the app, with a device registered per session and dropped when the session ends.
+- Required of Notifications once the app exists: push to the app, with a device registered per session and dropped
+  when the session ends. Until then in-app Notifications are read through `/api/v1` (list, unread count, mark as
+  read); push and device registration arrive with the app project, which also picks the push provider.
 
 ## Considered Options
 

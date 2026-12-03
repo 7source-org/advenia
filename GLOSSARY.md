@@ -156,11 +156,23 @@ A Person passing their Assignment to another Person of the same Ministry who was
 _Avoid_: Transfer, substitution, replacement
 
 **Notification**:
-A message Advenia sends a Person about their Assignments, swaps or consent, delivered at once to every channel they
-have on: e-mail, WhatsApp, and in the app for people with a login (_notificação_).
+A message Advenia sends a Person about their Assignments, swaps, consent or the Church's Privacy notice, delivered at
+once to every channel they have on: e-mail, WhatsApp, and in the app for people with a login; one Notification covers
+everything a single change did to that Person. Invitations and messages about the Login itself are not Notifications
+(_notificação_).
 _Avoid_: Alert, message
 
 **Reminder**:
 A Notification sent a set number of days before a Service starts, or before its confirmation deadline, to people on
-it who have not declined; a Person may turn reminders off (_lembrete_).
+it who have not declined, one per Person and Service; a Person may turn reminders off (_lembrete_).
 _Avoid_: Alert, follow-up
+
+**Response link**:
+The link in a Notification that lets whoever receives it confirm or decline one Assignment without a Login, as the
+Person or their Guardian, until the Service ends (_link de resposta_).
+_Avoid_: Magic link, token, confirmation link
+
+**Delivery log**:
+The Church's record of each Notification it sent, per channel, with whether it went out, kept for 90 days
+(_registro de envios_).
+_Avoid_: Notification log, history
