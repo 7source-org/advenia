@@ -1694,6 +1694,7 @@
         "title": "Tu asignación",
         "intro": "Hola, {name}. {church} cuenta contigo aquí:",
         "when": "Cuándo",
+        "whenUnderReview": "{day} · {start}–{end}",
         "service": "Culto",
         "role": "Ministerio y función",
         "statusLabel": "Tu respuesta:",

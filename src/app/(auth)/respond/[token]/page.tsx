@@ -1,31 +1,48 @@
 import type { Metadata } from "next";
+import { cache } from "react";
 import { NextIntlClientProvider } from "next-intl";
 import { getFormatter, getTranslations } from "next-intl/server";
 import type { ResponseLink } from "@/features/response-links/schemas";
 import type { Locale } from "@/i18n/config";
+import { messagesFor } from "@/i18n/messages";
+import { assignmentWhen } from "@/lib/email/templates";
 import { getResponseLink } from "@/features/response-links/service";
 import { ApiError } from "@/lib/api/errors";
 import { ResponseCard } from "./response-card";
 
-export async function generateMetadata(): Promise<Metadata> {
-    return { title: (await getTranslations("ResponseLink"))("title"), robots: { index: false, follow: false }, referrer: "no-referrer" };
+/** The Response link of the token, or null when it is not valid; read once per request (metadata and page). */
+const viewOf = cache(async (token: string): Promise<ResponseLink | null> => {
+    try {
+        return await getResponseLink(null, token);
+    } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return null;
+        throw error;
+    }
+});
+
+export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
+    const view = await viewOf((await params).token);
+    const t = view ? await getTranslations({ locale: view.language, namespace: "ResponseLink" }) : await getTranslations("ResponseLink");
+    return { title: t("title"), robots: { index: false, follow: false }, referrer: "no-referrer" };
 }
 
 /** "Saturday, November 4 · 09:00–10:30" in the Service's time zone, or its announced local hours while under review. */
 async function whenOf(assignment: NonNullable<ResponseLink["assignment"]>, locale: Locale) {
-    const format = await getFormatter({ locale });
     const { startsAt, endsAt, timeZone } = assignment;
-    const day = format.dateTime(startsAt ?? new Date(`${assignment.localDate}T12:00:00Z`), {
+    if (startsAt && endsAt) return assignmentWhen(locale, { startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString(), timeZone });
+    const format = await getFormatter({ locale });
+    const day = format.dateTime(new Date(`${assignment.localDate}T12:00:00Z`), {
         weekday: "long",
         day: "numeric",
         month: "long",
-        timeZone: startsAt ? timeZone : "UTC",
+        timeZone: "UTC",
     });
-    const hours =
-        startsAt && endsAt
-            ? format.dateTimeRange(startsAt, endsAt, { hour: "2-digit", minute: "2-digit", timeZone })
-            : `${assignment.startTime}–${assignment.endTime}`;
-    return `${day.charAt(0).toLocaleUpperCase(locale)}${day.slice(1)} · ${hours}`;
+    const t = await getTranslations({ locale, namespace: "ResponseLink" });
+    return t("whenUnderReview", {
+        day: `${day.charAt(0).toLocaleUpperCase(locale)}${day.slice(1)}`,
+        start: assignment.startTime,
+        end: assignment.endTime,
+    });
 }
 
 async function deadlineOf(date: string | null, locale: Locale) {
@@ -37,12 +54,7 @@ async function deadlineOf(date: string | null, locale: Locale) {
 /** A Response link: shows the Assignment in its Person's language; only the Confirm or Decline button answers. */
 export default async function RespondPage({ params }: { params: Promise<{ token: string }> }) {
     const { token } = await params;
-    let view: ResponseLink | null = null;
-    try {
-        view = await getResponseLink(null, token);
-    } catch (error) {
-        if (!(error instanceof ApiError) || error.status !== 404) throw error;
-    }
+    const view = await viewOf(token);
     if (!view) {
         const t = await getTranslations("ResponseLink");
         return (
@@ -53,7 +65,7 @@ export default async function RespondPage({ params }: { params: Promise<{ token:
         );
     }
     const locale = view.language;
-    const messages = (await import(`../../../../../messages/${locale}.json`)).default;
+    const messages = await messagesFor(locale);
     return (
         <div lang={locale}>
             <NextIntlClientProvider locale={locale} messages={messages}>

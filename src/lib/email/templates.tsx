@@ -6,6 +6,7 @@ import { AssignmentsEmail } from "@/emails/assignments-email";
 import { type AssignmentChange, assignmentRole } from "@/features/notifications/schemas";
 import type { Locale } from "@/i18n/config";
 import { env } from "@/lib/env";
+import { messagesFor } from "@/i18n/messages";
 
 /** Props of each template. Add a template here + its texts in the "Emails" namespace of every locale. */
 type PrivacyEmail = {
@@ -75,7 +76,7 @@ export type EmailTemplate = keyof EmailTemplates;
 type Rendered = { subject: string; element: ReactElement };
 
 async function translator(locale: Locale) {
-    const messages = (await import(`../../../messages/${locale}.json`)).default;
+    const messages = await messagesFor(locale);
     return createTranslator({ locale, messages, namespace: "Emails" });
 }
 

@@ -38,6 +38,7 @@ import {
     type UpdateMinistryInput,
     ministrySchema,
 } from "./schemas";
+import { messagesFor } from "@/i18n/messages";
 
 // Business rules of the ministries feature: a Church's Ministries. Seen by everyone linked to the Church (and the
 // Instance administrator), kept by its Church administrators.
@@ -298,7 +299,7 @@ export async function deleteMinistry(context: ChurchContext, id: string): Promis
 
 /** The default Ministries, in catalogue order, named in a language (`MinistryCatalog` in `messages/<locale>.json`). */
 export async function ministryCatalogIn(locale: Locale): Promise<Omit<MinistryCatalogEntry, "available">[]> {
-    const messages = (await import(`../../../messages/${locale}.json`)).default;
+    const messages = await messagesFor(locale);
     const t = createTranslator({ locale, messages, namespace: "MinistryCatalog" });
     return MINISTRY_CATALOG_KEYS.map((key) => ({ key, name: t(key), ...MINISTRY_CATALOG[key] }));
 }

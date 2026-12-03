@@ -6,7 +6,9 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { assignmentRole } from "@/features/notifications/schemas";
 import type { ResponseLink } from "@/features/response-links/schemas";
+import type { AssignmentResponse } from "@/features/schedules/schemas";
 import { answerResponseLinkAction } from "./actions";
 
 type ResponseCardProps = {
@@ -40,7 +42,7 @@ export function ResponseCard({ token, initial, when, deadline }: ResponseCardPro
         );
     }
 
-    const answer = async (response: "confirm" | "decline") => {
+    const answer = async (response: AssignmentResponse) => {
         const result = await answerResponseLinkAction(token, response, { publishedAt: assignment.publishedAt.toISOString() });
         if (!result.ok) {
             toast.error(result.error);
@@ -49,7 +51,7 @@ export function ResponseCard({ token, initial, when, deadline }: ResponseCardPro
         setView(result.data);
         setAnswered(result.data.assignment?.status === "declined" ? "declined" : "confirmed");
     };
-    const role = assignment.position ? `${assignment.ministry} · ${assignment.position}` : assignment.ministry;
+    const role = assignmentRole(assignment);
 
     return (
         <Card className="w-full">

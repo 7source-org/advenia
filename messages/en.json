@@ -1694,6 +1694,7 @@
         "title": "Your Assignment",
         "intro": "Hi {name}. {church} counts on you here:",
         "when": "When",
+        "whenUnderReview": "{day} · {start}–{end}",
         "service": "Service",
         "role": "Ministry and Position",
         "statusLabel": "Your answer:",

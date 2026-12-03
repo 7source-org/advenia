@@ -9,6 +9,7 @@ import { REQUEST_PATH_HEADER } from "@/lib/request-id";
 import { LOCALE_COOKIE, isLocale } from "./config";
 import { resolveLocale, resolveTimeZone } from "./resolve";
 import { TIME_ZONE_COOKIE } from "./time-zone";
+import { messagesFor } from "./messages";
 
 /** Default language of the Church of the page's path, when the user can see that Church (null: none). */
 async function churchLanguage(session: Session, path: string | null): Promise<string | null> {
@@ -49,6 +50,6 @@ export default getRequestConfig(async () => {
         }),
         // Same "now" on server and client render (relative times, clocks) — avoids hydration mismatches
         now: new Date(),
-        messages: (await import(`../../messages/${locale}.json`)).default,
+        messages: await messagesFor(locale),
     };
 });

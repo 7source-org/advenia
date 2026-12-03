@@ -7,7 +7,7 @@ import { changeServiceStatus, resolveServiceTime, updateService } from "@/featur
 import { db } from "@/lib/db";
 import { apiKeyActorFor, deactivateLink, personWithoutLogin } from "@/test/db/factories";
 import { at, captureEmails, churchWithTwoMinistries, dispatchAndDeliver, loginIn, serviceFor } from "@/test/db/notifications";
-import { confirmResponseLink, declineResponseLink, getResponseLink } from "./service";
+import { confirmResponseLink, declineResponseLink, expireResponseLinks, getResponseLink } from "./service";
 
 const { sent } = captureEmails();
 
@@ -202,5 +202,26 @@ describe("Answering from a Response link", () => {
         const [token] = tokensIn(sent[0]!.text);
         expect((await getResponseLink(null, token!)).language).toBe("es-419");
         expect((await declineResponseLink(null, token!, {})).assignment?.status).toBe("declined");
+    });
+});
+
+describe("Expiring Response links", () => {
+    it("erases a link 30 days after its Service ends, and follows a Service rescheduled later", async () => {
+        const ended = await mariaWithLink();
+        const moved = await mariaWithLink();
+        at("2028-10-20T12:00:00Z");
+        await updateService(moved.context, moved.service.id, { localDate: "2028-12-30" });
+
+        at("2028-12-03T12:00:00Z");
+        expect(await expireResponseLinks()).toBe(0);
+        at("2028-12-05T12:00:00Z");
+        // 30 days after 2028-11-04: the first link goes; the second follows its Service to 2028-12-30
+        expect(await expireResponseLinks()).toBe(1);
+        await expect(getResponseLink(null, ended.token)).rejects.toMatchObject({ status: 404 });
+        expect((await getResponseLink(null, moved.token)).assignment?.localDate).toBe("2028-12-30");
+
+        at("2029-01-30T12:00:00Z");
+        expect(await expireResponseLinks()).toBe(1);
+        await expect(getResponseLink(null, moved.token)).rejects.toMatchObject({ status: 404 });
     });
 });

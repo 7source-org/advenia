@@ -26,7 +26,9 @@ paths:
   included; there is no restore.
 - Spread `notDeleted` (`@/lib/db`) into those `where`s, writes included. SQL trigger and helper functions in
   `prisma/migrations/` must also filter `"deletedAt" IS NULL` on every soft-deletable table (enforced by
-  `src/test/architecture.test.ts`; annotate intentional exceptions with `-- adr-0004: allow-deleted`).
+  `src/test/architecture.test.ts`; annotate intentional exceptions with `-- adr-0004: allow-deleted`). A service read
+  that must see deleted rows to tell what is gone (an Assignment someone was told about, now removed) carries the same
+  `adr-0004: allow-deleted` note in a comment and checks `deletedAt` itself.
 - Uniqueness holds only among rows not deleted: a partial unique index declared in the schema with
   `@@unique([...], where: raw(...))` (preview feature `partialIndexes`). Look such rows up with `findFirst` +
   `notDeleted`, not `findUnique`.

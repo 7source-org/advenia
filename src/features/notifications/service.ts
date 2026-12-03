@@ -1,7 +1,7 @@
 // Notifications (GLOSSARY.md): written with the change that causes them (ADR 0008), grouped per Person and Church
 // after a quiet window, then delivered per channel by background jobs that record the outcome.
 import type { Prisma } from "@prisma/client";
-import { effectiveIdentity } from "@/features/persons/service";
+import { effectiveIdentities, effectiveIdentity } from "@/features/persons/service";
 import { responseLinkUrl } from "@/features/response-links/token";
 import { isAwaitingConsent } from "@/features/schedules/drafts";
 import { communicatedPositionName } from "@/features/schedules/schemas";
@@ -65,13 +65,16 @@ async function recordPending(tx: Tx, churchId: string, kind: PendingKind, entrie
             where: { churchId, personId: { in: personIds }, kind: "assignments" },
             select: { id: true, personId: true, assignmentIds: true },
         });
+        const emptied: string[] = [];
         for (const row of waiting) {
             const cancelled = grouped.get(row.personId)!;
             const remaining = row.assignmentIds.filter((id) => !cancelled.has(id));
             if (remaining.length === row.assignmentIds.length) continue;
+            // Each row keeps its own remaining ids: one statement per Person whose window is still open
             if (remaining.length) await tx.pendingNotification.update({ where: { id: row.id }, data: { assignmentIds: remaining } });
-            else await tx.pendingNotification.delete({ where: { id: row.id } });
+            else emptied.push(row.id);
         }
+        if (emptied.length) await tx.pendingNotification.deleteMany({ where: { id: { in: emptied } } });
     } else {
         await tx.pendingNotification.updateMany({ where: { churchId, personId: { in: personIds }, kind }, data: { dueAt } });
     }
@@ -208,6 +211,7 @@ async function dispatchGroup(churchId: string, personId: string, kind: PendingKi
         // found again from the Assignments themselves. A deactivated Church takes no changes while it is so; one that
         // was deactivated during the quiet window announces nothing.
         const assignmentIds = [...new Set(locked.flatMap(({ assignmentIds }) => assignmentIds))];
+        // Deleted Assignments too, on purpose (adr-0004: allow-deleted): a Person told about one hears it was removed
         const rows = await tx.assignment.findMany({
             where: { id: { in: assignmentIds }, schedule: { service: { churchId } } },
             select: assignmentSelect,
@@ -278,8 +282,10 @@ async function recordTold(tx: Tx, personId: string, notificationId: string | nul
         notificationId,
         communicatedAt: now,
     });
+    const deleted = outcomes.flatMap(({ told }) => (told?.kind === "delete" ? [told.id] : []));
+    if (deleted.length) await tx.communicatedAssignment.deleteMany({ where: { id: { in: deleted } } });
+    // Moves and updates write each row's own values: one statement per row, a handful per Notification
     for (const { told } of outcomes) {
-        if (told?.kind === "delete") await tx.communicatedAssignment.delete({ where: { id: told.id } });
         if (told?.kind === "move")
             await tx.communicatedAssignment.update({ where: { id: told.id }, data: { assignmentId: told.assignmentId } });
     }
@@ -414,13 +420,26 @@ async function assignmentOutcomes(
 
 /** The declines a leader hears about: still declined, by someone else, in a Service that still stands. */
 async function declineOutcomes(tx: Tx, rows: readonly AssignmentRow[], recipientId: string): Promise<Outcome[]> {
+    const standing = rows.filter(({ deletedAt, status, link, schedule: { deletedAt: scheduleDeletedAt, service } }) =>
+        Boolean(
+            !deletedAt &&
+            status === "declined" &&
+            link &&
+            link.personId !== recipientId &&
+            !scheduleDeletedAt &&
+            !service.deletedAt &&
+            !service.cancelledAt &&
+            service.startsAt &&
+            service.endsAt,
+        ),
+    );
+    const decliners = await effectiveIdentities(
+        standing.map(({ link }) => link!.personId),
+        tx,
+    );
     const outcomes: Outcome[] = [];
-    for (const row of rows) {
-        const { link, schedule } = row;
-        const { service } = schedule;
-        if (row.deletedAt || row.status !== "declined" || !link || link.personId === recipientId) continue;
-        if (schedule.deletedAt || service.deletedAt || service.cancelledAt || !service.startsAt || !service.endsAt) continue;
-        const decliner = await effectiveIdentity(link.personId, tx);
+    for (const row of standing) {
+        const decliner = decliners.get(row.link!.personId);
         if (!decliner) continue;
         const item = stated(row, "declined");
         outcomes.push({

@@ -5,12 +5,12 @@ import { notificationLocale } from "@/features/notifications/service";
 import { effectiveIdentity, lockChurch } from "@/features/persons/service";
 import { isConfirmationOverdue } from "@/features/schedules/deadline";
 import { answerAssignment, responseUnavailableError } from "@/features/schedules/responses";
-import { communicatedPositionName } from "@/features/schedules/schemas";
+import { type AssignmentResponse, communicatedPositionName } from "@/features/schedules/schemas";
 import { lockServicePlanning } from "@/features/services/plan";
 import { reconcileServiceHoursIfOutdated, serviceSelect, toService } from "@/features/services/service";
 import { ApiError } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { db, notDeleted } from "@/lib/db";
 import type { ResponseLink, ResponseLinkAnswer } from "./schemas";
 import { responseLinkIdOf } from "./token";
 
@@ -67,7 +67,7 @@ async function held(token: string, tx: Tx = db) {
         ? await tx.responseLink.findUnique({ where: { id }, select: { personId: true, assignmentId: true, publishedAt: true } })
         : null;
     if (!link) throw linkNotFound();
-    const assignment = await tx.assignment.findUnique({ where: { id: link.assignmentId }, select: assignmentSelect });
+    const assignment = await tx.assignment.findFirst({ where: { id: link.assignmentId, ...notDeleted }, select: assignmentSelect });
     return { link, assignment };
 }
 type Held = Awaited<ReturnType<typeof held>>;
@@ -137,7 +137,7 @@ export async function getResponseLink(actor: Actor | null, token: string): Promi
     return viewOf(await held(token), new Date());
 }
 
-async function answer(actor: Actor | null, token: string, input: ResponseLinkAnswer, response: "confirm" | "decline") {
+async function answer(actor: Actor | null, token: string, input: ResponseLinkAnswer, response: AssignmentResponse) {
     refuseApiKey(actor);
     const found = await held(token);
     await reconcile(found);
@@ -183,8 +183,35 @@ export async function declineResponseLink(actor: Actor | null, token: string, in
     return answer(actor, token, input, "decline");
 }
 
-/** Maintenance: erases the Response links of Services that ended long ago. Returns how many. */
+/**
+ * Maintenance: erases the Response links of Services that ended long ago. A link whose Service was rescheduled later
+ * than when it was sent moves its expiry to the Service's end instead, so an older e-mail keeps working until then.
+ * Returns how many were erased.
+ */
 export async function expireResponseLinks(now = new Date()): Promise<number> {
-    const { count } = await db.responseLink.deleteMany({ where: { expiresAt: { lt: new Date(now.getTime() - KEPT_AFTER_SERVICE_MS) } } });
+    const cutoff = new Date(now.getTime() - KEPT_AFTER_SERVICE_MS);
+    const candidates = await db.responseLink.findMany({ where: { expiresAt: { lt: cutoff } }, select: { id: true, assignmentId: true } });
+    if (!candidates.length) return 0;
+    const standing = await db.assignment.findMany({
+        where: {
+            id: { in: [...new Set(candidates.map(({ assignmentId }) => assignmentId))] },
+            ...notDeleted,
+            // A Service under review (no end yet) keeps its links until its hours are known
+            schedule: { ...notDeleted, service: { ...notDeleted, cancelledAt: null, OR: [{ endsAt: { gte: cutoff } }, { endsAt: null }] } },
+        },
+        select: { id: true, schedule: { select: { service: { select: { endsAt: true } } } } },
+    });
+    const endsAt = new Map(standing.map(({ id, schedule }) => [id, schedule.service.endsAt]));
+    const [kept, erased] = [
+        candidates.filter(({ assignmentId }) => endsAt.has(assignmentId)),
+        candidates.filter(({ assignmentId }) => !endsAt.has(assignmentId)),
+    ];
+    // Each Service has its own end: one statement per rescheduled Service still ahead, rare and few
+    for (const [assignmentId, expiresAt] of endsAt) {
+        if (!expiresAt) continue;
+        const ids = kept.filter((link) => link.assignmentId === assignmentId).map(({ id }) => id);
+        await db.responseLink.updateMany({ where: { id: { in: ids } }, data: { expiresAt } });
+    }
+    const { count } = await db.responseLink.deleteMany({ where: { id: { in: erased.map(({ id }) => id) } } });
     return count;
 }

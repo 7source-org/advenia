@@ -1694,6 +1694,7 @@
         "title": "Sua escalação",
         "intro": "Olá, {name}. A {church} conta com você aqui:",
         "when": "Quando",
+        "whenUnderReview": "{day} · {start}–{end}",
         "service": "Culto",
         "role": "Ministério e função",
         "statusLabel": "Sua resposta:",

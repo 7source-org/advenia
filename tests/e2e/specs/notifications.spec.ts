@@ -293,6 +293,20 @@ test("the API reads and answers a Response link with its token alone", async ({ 
         expect((await unknown.json()).error.code).toBe("RESPONSE_LINK_NOT_FOUND");
         expect((await outside.post(`${path}/confirm`, { data: { publishedAt: "yesterday" } })).status()).toBe(400);
         expect((await outside.get(path, { headers: { "x-api-key": "not-a-key" } })).status()).toBe(401);
+        // A valid API key is refused too: a Response link answers for its Person, never for an integration
+        const keys = await administrator.context.newPage();
+        await keys.goto("/api-keys");
+        await keys.getByRole("button", { name: "New API key" }).click();
+        await keys.getByLabel("Name").fill(`Response links ${Date.now()}`);
+        await keys.getByRole("button", { name: "Create key" }).click();
+        const key = await keys.getByLabel("Key", { exact: true }).inputValue();
+        for (const refused of [
+            await outside.get(path, { headers: { "x-api-key": key } }),
+            await outside.post(`${path}/confirm`, { headers: { "x-api-key": key } }),
+        ]) {
+            expect(refused.status()).toBe(403);
+            expect((await refused.json()).error.code).toBe("SESSION_REQUIRED");
+        }
 
         // A cancelled Service no longer applies
         expect((await api.post(`${base}/services/${services[0].id}/cancel`)).ok()).toBe(true);

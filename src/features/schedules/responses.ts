@@ -6,7 +6,7 @@ import { nextUpdatedAt } from "@/lib/api/concurrency";
 import { ApiError } from "@/lib/api/errors";
 import { audit } from "@/lib/audit";
 import { notDeleted } from "@/lib/db";
-import { communicatedPositionName } from "./schemas";
+import { type AssignmentResponse, communicatedPositionName } from "./schemas";
 
 type Tx = Prisma.TransactionClient;
 
@@ -80,7 +80,7 @@ export type AnswerTarget = {
 export async function answerAssignment(
     tx: Tx,
     { churchId, service, schedule, assignment }: AnswerTarget,
-    { response, publishedAt }: { response: "confirm" | "decline"; publishedAt?: string },
+    { response, publishedAt }: { response: AssignmentResponse; publishedAt?: string },
     { userId, via }: { userId: string | null; via: "app" | "responseLink" },
     now = new Date(),
 ): Promise<boolean> {
