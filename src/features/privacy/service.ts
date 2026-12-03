@@ -8,7 +8,12 @@ import { type Actor, sessionActor } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import type { EmailJob } from "@/lib/email";
-import { type PrivacyNotificationInput, recordPrivacyNotifications } from "@/features/notifications/service";
+import {
+    type PrivacyNotificationInput,
+    discardPendingNotifications,
+    recordPrivacyNotifications,
+    releaseHeldNotifications,
+} from "@/features/notifications/service";
 import { endLinkLeaderships, announceEndedLeaderships } from "@/features/ministries/service";
 import { freeFutureAssignmentsForLinks, personAssignmentsAcrossChurches } from "@/features/schedules/links";
 import { consentOf, consentSelect, consentRequestExpiresAt, consentRequestExpired } from "./consent-state";
@@ -971,7 +976,9 @@ async function answerConsent(actor: Actor | null, token: string, input: ConsentA
             select: consentLinkSelect,
         });
         const ended = give ? [] : await endLinkLeaderships(tx, { id: link.id, personId: link.personId, churchId: link.churchId }, null);
-        if (!give) {
+        if (give) await releaseHeldNotifications(tx, link.churchId, link.personId);
+        else {
+            await discardPendingNotifications(tx, link.churchId, link.personId);
             await freeFutureAssignmentsForLinks(tx, [link.id], "linkDeactivated", null);
             await tx.invitation.deleteMany({ where: { personId: link.personId, churchId: link.churchId } });
         }
@@ -1520,6 +1527,7 @@ async function revokeLinkConsent(tx: Tx, link: ConsentLink, userId: string | nul
         select: consentLinkSelect,
     });
     const ended = await endLinkLeaderships(tx, link, userId);
+    await discardPendingNotifications(tx, link.churchId, link.personId);
     await freeFutureAssignmentsForLinks(tx, [link.id], "linkDeactivated", userId);
     await tx.invitation.deleteMany({ where: { churchId: link.churchId, personId: link.personId } });
     await audit(
@@ -1601,6 +1609,7 @@ export async function recordInvitationConsent(
         },
         tx,
     );
+    await releaseHeldNotifications(tx, churchId, personId);
     await queueLoginConfirmation(tx, userId, updated);
 }
 
@@ -1675,7 +1684,9 @@ async function answerOwnConsent(actor: Actor, churchId: string, input: ConsentAn
             select: consentLinkSelect,
         });
         const ended = give ? [] : await endLinkLeaderships(tx, link, actor.userId);
-        if (!give) {
+        if (give) await releaseHeldNotifications(tx, churchId, link.personId);
+        else {
+            await discardPendingNotifications(tx, churchId, link.personId);
             await freeFutureAssignmentsForLinks(tx, [link.id], "linkDeactivated", actor.userId);
             await tx.invitation.deleteMany({ where: { churchId, personId: link.personId } });
         }

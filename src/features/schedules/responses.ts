@@ -81,7 +81,7 @@ export async function answerAssignment(
     tx: Tx,
     { churchId, service, schedule, assignment }: AnswerTarget,
     { response, publishedAt }: { response: AssignmentResponse; publishedAt?: string },
-    { userId, via }: { userId: string | null; via: "app" | "responseLink" },
+    { userId, via, answeredBy = "person" }: { userId: string | null; via: "app" | "responseLink"; answeredBy?: "person" | "guardian" },
     now = new Date(),
 ): Promise<boolean> {
     assertServiceAcceptsResponses(service, now);
@@ -126,7 +126,7 @@ export async function answerAssignment(
                 personId: assignment.personId,
                 previousStatus: assignment.status,
                 respondedAt: now.toISOString(),
-                ...(via === "responseLink" && { via }),
+                ...(via === "responseLink" && { via, answeredBy }),
                 ...(recipients ?? {}),
             },
         },

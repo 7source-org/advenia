@@ -516,6 +516,7 @@
             "subject": "{church}: tus asignaciones",
             "heading": "Tienes nuevas asignaciones",
             "body": "Hola, {name}. {church} publicó {count, plural, one {una asignación} other {# asignaciones}} para ti:",
+            "guardianBody": "Recibes esta copia como responsable de {name}. {church} publicó {count, plural, one {una asignación} other {# asignaciones}}:",
             "button": "Ver mis asignaciones",
             "note": "Los horarios están en la zona horaria de la iglesia.",
             "footer": "Recibiste este correo porque sirves en {church}."
@@ -523,7 +524,8 @@
         "assignmentsChanged": {
             "subject": "{church}: tus asignaciones cambiaron",
             "heading": "Tus asignaciones cambiaron",
-            "body": "Hola, {name}. {church} cambió {count, plural, one {una de tus asignaciones} other {# de tus asignaciones}}:"
+            "body": "Hola, {name}. {church} cambió {count, plural, one {una de tus asignaciones} other {# de tus asignaciones}}:",
+            "guardianBody": "Recibes esta copia como responsable de {name}. {church} cambió {count, plural, one {una asignación} other {# asignaciones}}:"
         },
         "assignmentChange": {
             "added": "Nueva asignación",
@@ -538,6 +540,7 @@
             "subject": "{church}: {count, plural, one {se rechazó una asignación} other {se rechazaron # asignaciones}}",
             "heading": "{count, plural, one {Se rechazó una asignación} other {Se rechazaron # asignaciones}}",
             "body": "Hola, {name}. En {church}, {count, plural, one {se rechazó esta asignación} other {se rechazaron estas asignaciones}}:",
+            "guardianBody": "Recibes esta copia como responsable de {name}. En {church}, {count, plural, one {esta asignación fue rechazada} other {estas asignaciones fueron rechazadas}}:",
             "person": "Rechazada por {person}",
             "button": "Ver las programaciones",
             "footer": "Recibiste este correo porque lideras un ministerio en {church} o lo administras."

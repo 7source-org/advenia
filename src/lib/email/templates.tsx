@@ -37,11 +37,14 @@ export type AssignmentEmailEntry = {
     responseUrl?: string;
 };
 
+/** `name`: the Person it is about; `guardian`: the copy sent to a minor's Guardian, which speaks of the minor. */
+type AssignmentsEmailProps = { name: string; church: string; items: AssignmentEmailEntry[]; url: string | null; guardian?: boolean };
+
 export type EmailTemplates = {
     /** A Notification of new, changed, removed or cancelled Assignments */
-    assignments: { name: string; church: string; items: AssignmentEmailEntry[]; url: string | null };
+    assignments: AssignmentsEmailProps;
     /** To a Ministry's leaders (or the Church administrators): the Assignments people declined */
-    declines: { name: string; church: string; items: AssignmentEmailEntry[]; url: string | null };
+    declines: AssignmentsEmailProps;
     "privacy-notice-changed": { church: string; summary: string; url: string; privacyUrl: string; contact: DataProtectionContact | null };
     "retention-warning": {
         church: string;
@@ -100,7 +103,7 @@ export async function buildEmail<T extends EmailTemplate>(template: T, locale: L
 
     switch (template) {
         case "assignments": {
-            const { name, church, items, url } = props as EmailTemplates["assignments"];
+            const { name, church, items, url, guardian } = props as EmailTemplates["assignments"];
             const onlyNew = items.every(({ change = "added" }) => change === "added");
             const key = onlyNew ? "assignments" : "assignmentsChanged";
             return {
@@ -110,7 +113,7 @@ export async function buildEmail<T extends EmailTemplate>(template: T, locale: L
                         lang={locale}
                         preview={t(`${key}.heading`)}
                         heading={t(`${key}.heading`)}
-                        intro={t(`${key}.body`, { name, church, count: items.length })}
+                        intro={t(guardian ? `${key}.guardianBody` : `${key}.body`, { name, church, count: items.length })}
                         items={items.map((item) => ({
                             when: assignmentWhen(locale, item),
                             service: item.service,
@@ -132,7 +135,7 @@ export async function buildEmail<T extends EmailTemplate>(template: T, locale: L
             };
         }
         case "declines": {
-            const { name, church, items, url } = props as EmailTemplates["declines"];
+            const { name, church, items, url, guardian } = props as EmailTemplates["declines"];
             return {
                 subject: t("declines.subject", { church, count: items.length }),
                 element: (
@@ -140,7 +143,7 @@ export async function buildEmail<T extends EmailTemplate>(template: T, locale: L
                         lang={locale}
                         preview={t("declines.heading", { count: items.length })}
                         heading={t("declines.heading", { count: items.length })}
-                        intro={t("declines.body", { name, church, count: items.length })}
+                        intro={t(guardian ? "declines.guardianBody" : "declines.body", { name, church, count: items.length })}
                         items={items.map((item) => ({
                             when: assignmentWhen(locale, item),
                             service: item.service,

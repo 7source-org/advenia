@@ -516,6 +516,7 @@
             "subject": "{church}: your Schedule",
             "heading": "You're on the Schedule",
             "body": "Hi {name}. {church} published {count, plural, one {an Assignment} other {# Assignments}} for you:",
+            "guardianBody": "You are receiving this copy as the Guardian of {name}. {church} published {count, plural, one {an Assignment} other {# Assignments}} for them:",
             "button": "See my Assignments",
             "note": "Times are in the Church's time zone.",
             "footer": "You received this e-mail because you serve at {church}."
@@ -523,7 +524,8 @@
         "assignmentsChanged": {
             "subject": "{church}: your Schedule changed",
             "heading": "Your Schedule changed",
-            "body": "Hi {name}. {church} changed {count, plural, one {an Assignment} other {# Assignments}} of yours:"
+            "body": "Hi {name}. {church} changed {count, plural, one {an Assignment} other {# Assignments}} of yours:",
+            "guardianBody": "You are receiving this copy as the Guardian of {name}. {church} changed {count, plural, one {an Assignment} other {# Assignments}} of theirs:"
         },
         "assignmentChange": {
             "added": "New Assignment",
@@ -538,6 +540,7 @@
             "subject": "{church}: {count, plural, one {an Assignment was declined} other {# Assignments were declined}}",
             "heading": "{count, plural, one {An Assignment was declined} other {# Assignments were declined}}",
             "body": "Hi {name}. At {church}, {count, plural, one {this Assignment was declined} other {these Assignments were declined}}:",
+            "guardianBody": "You are receiving this copy as the Guardian of {name}. At {church}, {count, plural, one {this Assignment was declined} other {these Assignments were declined}}:",
             "person": "Declined by {person}",
             "button": "See the Schedules",
             "footer": "You received this e-mail because you lead a Ministry at {church}, or administer it."

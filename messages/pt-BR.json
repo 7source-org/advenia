@@ -516,6 +516,7 @@
             "subject": "{church}: sua escala",
             "heading": "Você está na escala",
             "body": "Olá, {name}. A {church} publicou {count, plural, one {uma escalação} other {# escalações}} para você:",
+            "guardianBody": "Você está recebendo esta cópia como responsável por {name}. A {church} publicou {count, plural, one {uma escalação} other {# escalações}}:",
             "button": "Ver minhas escalações",
             "note": "Os horários estão no fuso horário da igreja.",
             "footer": "Você recebeu este e-mail porque serve na {church}."
@@ -523,7 +524,8 @@
         "assignmentsChanged": {
             "subject": "{church}: sua escala mudou",
             "heading": "Sua escala mudou",
-            "body": "Olá, {name}. A {church} alterou {count, plural, one {uma escalação sua} other {# escalações suas}}:"
+            "body": "Olá, {name}. A {church} alterou {count, plural, one {uma escalação sua} other {# escalações suas}}:",
+            "guardianBody": "Você está recebendo esta cópia como responsável por {name}. A {church} alterou {count, plural, one {uma escalação} other {# escalações}}:"
         },
         "assignmentChange": {
             "added": "Nova escalação",
@@ -538,6 +540,7 @@
             "subject": "{church}: {count, plural, one {uma escalação foi recusada} other {# escalações foram recusadas}}",
             "heading": "{count, plural, one {Uma escalação foi recusada} other {# escalações foram recusadas}}",
             "body": "Olá, {name}. Em {church}, {count, plural, one {esta escalação foi recusada} other {estas escalações foram recusadas}}:",
+            "guardianBody": "Você está recebendo esta cópia como responsável por {name}. Em {church}, {count, plural, one {esta escalação foi recusada} other {estas escalações foram recusadas}}:",
             "person": "Recusada por {person}",
             "button": "Ver as escalas",
             "footer": "Você recebeu este e-mail porque lidera um ministério em {church} ou a administra."

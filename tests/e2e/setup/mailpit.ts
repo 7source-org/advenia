@@ -30,3 +30,10 @@ export async function waitForEmail(to: string, { subject, text }: { subject?: Re
     const link = message!.Text.match(/https?:\/\/\S+/)?.[0];
     return { ...message!, link };
 }
+
+/** How many e-mails sent to `to` have a subject matching `subject`, now (for asserting one was not sent). */
+export async function countEmails(to: string, subject: RegExp) {
+    const search = await fetch(`${MAILPIT_URL}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`);
+    const { messages } = (await search.json()) as { messages: { Subject: string }[] };
+    return messages.filter(({ Subject }) => subject.test(Subject)).length;
+}

@@ -1,6 +1,6 @@
 import { type APIRequestContext, type Browser, expect, test } from "@playwright/test";
 import { churchRunByNewLogin, linkToChurch, unique } from "../setup/churches";
-import { waitForEmail } from "../setup/mailpit";
+import { countEmails, waitForEmail } from "../setup/mailpit";
 import { publishAssignments, waitForUnread } from "../setup/notifications";
 import { newUserContext } from "../setup/users";
 
@@ -316,5 +316,46 @@ test("the API reads and answers a Response link with its token alone", async ({ 
     } finally {
         await administrator.context.close();
         await outside.dispose();
+    }
+});
+
+test("a Person awaiting Consent hears only the Consent request, then one message with their Assignments once they consent", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const api = administrator.context.request;
+    const visitor = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    try {
+        const { base, music, email, services } = await scheduledPerson(api, church, ["2028-11-04"]);
+        expect(
+            (
+                await api.patch(base, {
+                    data: { requireConsent: true, dataProtectionContact: { name: "Privacy desk", email: "privacy@example.com" } },
+                })
+            ).ok(),
+        ).toBe(true);
+        expect((await api.post(`${base}/privacy-notice/publish`, { data: {} })).ok()).toBe(true);
+        expect((await api.post(`${base}/schedules/${services[0].id}/${music.id}/publish`)).ok()).toBe(true);
+
+        const consentRequest = await waitForEmail(email, { subject: /your consent/ });
+        const schedule = new RegExp(`^${church.name}: your Schedule$`);
+        // Past the quiet window (3 s in tests) and the dispatch that follows it: still nothing but the Consent request
+        await new Promise((resolve) => setTimeout(resolve, 8_000));
+        expect(await countEmails(email, schedule)).toBe(0);
+
+        const page = await visitor.newPage();
+        await page.goto(consentRequest.link!);
+        await page.getByRole("button", { name: "Consent", exact: true }).click();
+        await expect(page.getByText("Your consent was recorded.", { exact: true })).toBeVisible();
+
+        const release = await waitForEmail(email, { subject: schedule });
+        expect(release.Text).toContain("Saturday, November 4");
+        expect(release.Text).toContain(music.name);
+        expect(release.Text).toMatch(/\/respond\//);
+        expect(await countEmails(email, schedule)).toBe(1);
+    } finally {
+        await Promise.all([administrator.context.close(), visitor.close()]);
     }
 });

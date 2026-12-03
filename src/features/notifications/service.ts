@@ -58,11 +58,18 @@ function byPerson(entries: readonly PendingEntry[]) {
     return grouped;
 }
 
-async function recordPending(tx: Tx, churchId: string, kind: PendingKind, entries: readonly PendingEntry[], now: Date) {
+async function recordPending(
+    tx: Tx,
+    churchId: string,
+    kind: PendingKind,
+    entries: readonly PendingEntry[],
+    now: Date,
+    { immediate = kind === "cancellation" } = {},
+) {
     const grouped = byPerson(entries);
     if (!grouped.size) return;
     const personIds = [...grouped.keys()];
-    const dueAt = kind === "cancellation" ? now : new Date(now.getTime() + quietWindowMs());
+    const dueAt = immediate ? now : new Date(now.getTime() + quietWindowMs());
     if (kind === "cancellation") {
         // A cancellation supersedes the edits still waiting about the same Assignments
         const waiting = await tx.pendingNotification.findMany({
@@ -121,6 +128,39 @@ export async function recordDeclineNotifications(
         recipientPersonIds.map((personId) => ({ personId, assignmentIds: [assignmentId] })),
         now,
     );
+}
+
+/**
+ * On Consent given in a Church that requires it: what was held while the Person was awaiting it goes out at once, as
+ * one Notification with their published Assignments that still apply (the net effect against what they were told
+ * before, if anything). Called in the transaction that records the Consent.
+ */
+export async function releaseHeldNotifications(tx: Tx, churchId: string, personId: string, now = new Date()) {
+    const church = await tx.church.findFirst({ where: { id: churchId, ...notDeleted }, select: { requireConsent: true } });
+    if (!church?.requireConsent) return;
+    const told = await tx.communicatedAssignment.findMany({ where: { personId }, select: { assignmentId: true } });
+    const assignments = await tx.assignment.findMany({
+        where: {
+            OR: [
+                {
+                    ...notDeleted,
+                    link: { personId, churchId },
+                    schedule: { ...notDeleted, status: "published", service: { ...notDeleted, churchId, endsAt: { gt: now } } },
+                },
+                // What they were told before the hold, even since removed (adr-0004: allow-deleted): they hear what changed
+                { id: { in: told.map(({ assignmentId }) => assignmentId) }, schedule: { service: { churchId } } },
+            ],
+        },
+        select: { id: true },
+    });
+    await recordPending(tx, churchId, "assignments", [{ personId, assignmentIds: assignments.map(({ id }) => id) }], now, {
+        immediate: true,
+    });
+}
+
+/** On Consent refused or revoked: the Person's changes still waiting in the Church are dropped, never sent. */
+export async function discardPendingNotifications(tx: Tx, churchId: string, personId: string) {
+    await tx.pendingNotification.deleteMany({ where: { churchId, personId } });
 }
 
 /**
@@ -210,6 +250,10 @@ async function dispatchGroup(churchId: string, personId: string, kind: PendingKi
             select: { name: true, slug: true, defaultLanguage: true, requireConsent: true },
         });
         if (!church) return false;
+        // A Person awaiting Consent hears only the Consent request: what they would hear is held until they consent
+        // (`releaseHeldNotifications`), and dropped if they refuse
+        const consent = await tx.link.findUnique({ where: { personId_churchId: { personId, churchId } }, select: { consentState: true } });
+        if (consent && isAwaitingConsent(church.requireConsent, consent.consentState)) return false;
         // Pending changes are erased whatever happens next: what each Person was told is kept per Assignment
         // (CommunicatedAssignment), so whatever is not sent now (a Person awaiting Consent, hours under review) is
         // found again from the Assignments themselves. A deactivated Church takes no changes while it is so; one that
@@ -247,29 +291,50 @@ async function dispatchGroup(churchId: string, personId: string, kind: PendingKi
             select: { id: true },
         });
         await recordTold(tx, personId, notification.id, outcomes, now);
-        // Each Assignment it asks an answer for gets a Response link, tied to the publication it states
+        // A minor's Notification is copied to their Link's Guardian e-mail, in the minor's language; none without one
+        const link = await tx.link.findUnique({
+            where: { personId_churchId: { personId, churchId } },
+            select: { guardianName: true, guardianEmail: true },
+        });
+        const recipients = [
+            ...(identity.email ? [{ recipient: "person" as const, address: identity.email }] : []),
+            ...(link?.guardianName && link.guardianEmail ? [{ recipient: "guardian" as const, address: link.guardianEmail }] : []),
+        ];
+        // Each Assignment it asks an answer for gets a Response link per recipient, tied to the publication it states
         const answerable = outcomes.flatMap(({ item, told }) =>
             item && (item.change === "added" || item.change === "changed") && (told?.kind === "create" || told?.kind === "update")
                 ? [told.row]
                 : [],
         );
-        if (answerable.length) {
+        if (answerable.length && recipients.length) {
             await tx.responseLink.createMany({
-                data: answerable.map((row) => ({
-                    assignmentId: row.id,
-                    personId,
-                    notificationId: notification.id,
-                    publishedAt: row.schedule.publishedAt!,
-                    expiresAt: row.schedule.service.endsAt!,
-                })),
+                data: recipients.flatMap(({ recipient }) =>
+                    answerable.map((row) => ({
+                        assignmentId: row.id,
+                        personId,
+                        recipient,
+                        notificationId: notification.id,
+                        publishedAt: row.schedule.publishedAt!,
+                        expiresAt: row.schedule.service.endsAt!,
+                    })),
+                ),
             });
         }
-        if (identity.email) {
-            const delivery = await tx.notificationDelivery.create({
-                data: { notificationId: notification.id, channel: "email", address: identity.email.toLowerCase() },
+        if (recipients.length) {
+            const deliveries = await tx.notificationDelivery.createManyAndReturn({
+                data: recipients.map(({ recipient, address }) => ({
+                    notificationId: notification.id,
+                    channel: "email",
+                    address: address.toLowerCase(),
+                    recipient,
+                })),
                 select: { id: true },
             });
-            await enqueue("notification.deliver", { deliveryId: delivery.id }, transactionJobOptions(tx));
+            await enqueueMany(
+                "notification.deliver",
+                deliveries.map(({ id }) => ({ deliveryId: id })),
+                transactionJobOptions(tx),
+            );
         }
         return true;
     });
@@ -400,7 +465,13 @@ async function assignmentOutcomes(
             if (differs(told, row)) outcomes.push({ item: changedItem(told, row), told: { kind: "update", id: told.id, row } });
             continue;
         }
-        const gone = (row.deletedAt || row.schedule.deletedAt) && row.status !== "declined";
+        // Its Service cancelled since they were told (a cancellation held while they awaited Consent)
+        const { schedule } = row;
+        if (schedule.service.cancelledAt && !row.deletedAt && !schedule.deletedAt && row.status !== "declined") {
+            outcomes.push({ item: stated(row, "cancelled", told), told: { kind: "delete", id: told.id } });
+            continue;
+        }
+        const gone = (row.deletedAt || schedule.deletedAt) && row.status !== "declined";
         if (!gone) continue;
         const replacement =
             untold.find((other) => !paired.has(other.id) && other.scheduleId === row.scheduleId && other.positionId === told.positionId) ??
@@ -582,6 +653,7 @@ async function emailOf(delivery: DeliveryRow, url: string | undefined): Promise<
         select: { id: true, assignmentId: true },
     });
     const linkOf = new Map(links.map(({ id, assignmentId }) => [assignmentId, id]));
+    const guardian = delivery.recipient === "guardian";
     return {
         template: kind,
         to,
@@ -589,11 +661,16 @@ async function emailOf(delivery: DeliveryRow, url: string | undefined): Promise<
         props: {
             name,
             church,
+            guardian,
             items: content.assignments.map((item) => {
                 const link = linkOf.get(item.assignmentId);
                 return link ? { ...item, responseUrl: responseLinkUrl(link) } : item;
             }),
-            url: notification.userId ? `${env.NEXT_PUBLIC_APP_URL}/${content.church.slug}${kind === "declines" ? "/schedules" : ""}` : null,
+            // The app link is the login's own: never in the Guardian's copy
+            url:
+                notification.userId && !guardian
+                    ? `${env.NEXT_PUBLIC_APP_URL}/${content.church.slug}${kind === "declines" ? "/schedules" : ""}`
+                    : null,
         },
     };
 }

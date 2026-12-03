@@ -64,7 +64,10 @@ const assignmentSelect = {
 async function held(token: string, tx: Tx = db) {
     const id = responseLinkIdOf(token);
     const link = id
-        ? await tx.responseLink.findUnique({ where: { id }, select: { personId: true, assignmentId: true, publishedAt: true } })
+        ? await tx.responseLink.findUnique({
+              where: { id },
+              select: { personId: true, assignmentId: true, publishedAt: true, recipient: true },
+          })
         : null;
     if (!link) throw linkNotFound();
     const assignment = await tx.assignment.findFirst({ where: { id: link.assignmentId, ...notDeleted }, select: assignmentSelect });
@@ -166,7 +169,8 @@ async function answer(actor: Actor | null, token: string, input: ResponseLinkAns
             },
             // Without a publication named, the answer is for the one the link was sent for
             { response, publishedAt: input.publishedAt ?? locked.link.publishedAt.toISOString() },
-            { userId: null, via: "responseLink" },
+            // A Guardian's copy answers for the minor: recorded as the Guardian's answer
+            { userId: null, via: "responseLink", answeredBy: locked.link.recipient === "guardian" ? "guardian" : "person" },
             now,
         );
     });
