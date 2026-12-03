@@ -23,6 +23,7 @@ import { can, ministryRolesOf } from "@/lib/auth/permissions";
 import { db, notDeleted } from "@/lib/db";
 import { emitEvent, emitEvents, type WebhookEvent } from "@/lib/webhooks";
 import { confirmationDeadlineDateOf, isConfirmationOverdue } from "./deadline";
+import { answerAssignment, serviceAcceptsResponses } from "./responses";
 import { activeAssignmentAuditMetadata, discardSchedules, isAwaitingConsent, notifiedPersonsOf } from "./drafts";
 import {
     type AddAssignmentInput,
@@ -83,28 +84,6 @@ const declinedAssignmentImmutable = () =>
 
 function serviceSummary({ id, name, localDate, startTime, endTime, endsNextDay, timeZone, status, timeStatus, hasStarted }: Service) {
     return { id, name, localDate, startTime, endTime, endsNextDay, timeZone, status, timeStatus, hasStarted };
-}
-
-function responseUnavailableError(service: Pick<Service, "status" | "timeStatus" | "endsAt">, now = new Date()): ApiError | null {
-    if (service.status === "cancelled") {
-        return ApiError.conflict("Responses are closed because this Service was cancelled", "SCHEDULE_SERVICE_CANCELLED");
-    }
-    if (service.timeStatus !== "resolved" || service.endsAt === null) {
-        return ApiError.conflict("Responses are suspended while this Service's hours are under review", "SCHEDULE_SERVICE_TIME_PENDING");
-    }
-    if (service.endsAt.getTime() <= now.getTime()) {
-        return ApiError.conflict("This Service has already ended and no longer accepts responses", "SCHEDULE_SERVICE_ENDED");
-    }
-    return null;
-}
-
-function serviceAcceptsResponses(service: Pick<Service, "status" | "timeStatus" | "endsAt">, now = new Date()): boolean {
-    return responseUnavailableError(service, now) === null;
-}
-
-function assertServiceAcceptsResponses(service: Pick<Service, "status" | "timeStatus" | "endsAt">, now = new Date()) {
-    const error = responseUnavailableError(service, now);
-    if (error) throw error;
 }
 
 export function publishBlockersOf({
@@ -1317,27 +1296,6 @@ export async function listMyAssignments(context: ChurchContext, query: MyAssignm
     };
 }
 
-async function declineRecipientsOf(tx: Tx, churchId: string, ministryId: string) {
-    const leaders = await tx.ministryLeader.findMany({
-        where: { ministryId, ...notDeleted, link: { churchId, active: true } },
-        select: { link: { select: { personId: true } } },
-        orderBy: { id: "asc" },
-    });
-    const leaderIds = [...new Set(leaders.map(({ link }) => link.personId))];
-    if (leaderIds.length) {
-        return { recipientRole: "ministryLeaders" as const, recipientPersonIds: leaderIds };
-    }
-    const admins = await tx.link.findMany({
-        where: { churchId, active: true, churchAdministrator: true },
-        select: { personId: true },
-        orderBy: { id: "asc" },
-    });
-    return {
-        recipientRole: "churchAdministrators" as const,
-        recipientPersonIds: [...new Set(admins.map(({ personId }) => personId))],
-    };
-}
-
 export async function respondToAssignment(
     context: ChurchContext,
     key: ScheduleKey,
@@ -1364,16 +1322,7 @@ export async function respondToAssignment(
         }
         const service = toService(serviceRow);
         const now = new Date();
-        assertServiceAcceptsResponses(service, now);
-        if (
-            input.publishedAt
-                ? Date.parse(input.publishedAt) !== scheduleRow.publishedAt?.getTime()
-                : scheduleRow.requiresPublicationVersion
-        ) {
-            throw ApiError.conflict("This Schedule has a new publication. Refresh it before responding", "SCHEDULE_PUBLICATION_CHANGED");
-        }
 
-        const targetStatus = input.response === "confirm" ? "confirmed" : "declined";
         const { manages, inspects, ministry } = await resolveMinistryStanding(tx, currentContext, key.ministryId);
         const plan = service.ministries.find((entry) => entry.ministryId === key.ministryId) ?? {
             ministryId: ministry.ministryId,
@@ -1381,54 +1330,18 @@ export async function respondToAssignment(
             needsReview: false,
             positions: [],
         };
-
-        if (assignment.status === targetStatus) {
-            return toSchedule(tx, currentContext, service, plan, scheduleRow, { manages, inspects });
-        }
-        if (assignment.status === "declined") {
-            throw ApiError.conflict(
-                "This Assignment was declined. Ask a Ministry leader to assign you again",
-                "SCHEDULE_ASSIGNMENT_DECLINED",
-            );
-        }
-
-        const updatedAt = nextUpdatedAt(new Date(Math.max(service.updatedAt.getTime(), scheduleRow.updatedAt.getTime())));
-        await tx.assignment.update({
-            where: { id: assignment.id, scheduleId: scheduleRow.id, ...notDeleted },
-            data: {
-                status: targetStatus,
-                respondedAt: now,
-                declinedPositionName:
-                    targetStatus === "declined" ? communicatedPositionName(scheduleRow.publishedPositions, assignment.positionId) : null,
-            },
-        });
-        await tx.schedule.update({
-            where: { id: scheduleRow.id, ...notDeleted },
-            data: { updatedAt },
-        });
-
-        const recipients = targetStatus === "declined" ? await declineRecipientsOf(tx, currentContext.church.id, key.ministryId) : null;
-        await audit(
-            {
-                action: targetStatus === "confirmed" ? "assignment.confirm" : "assignment.decline",
-                entity: "assignment",
-                entityId: assignment.id,
-                userId: currentContext.actor.userId,
-                churchId: currentContext.church.id,
-                metadata: {
-                    serviceId: key.serviceId,
-                    ministryId: key.ministryId,
-                    scheduleId: scheduleRow.id,
-                    positionId: assignment.positionId,
-                    personId: currentContext.link.personId,
-                    previousStatus: assignment.status,
-                    respondedAt: now.toISOString(),
-                    ...(recipients ?? {}),
-                },
-            },
+        await answerAssignment(
             tx,
+            {
+                churchId: currentContext.church.id,
+                service,
+                schedule: { ...scheduleRow, ...key },
+                assignment: { ...assignment, personId: currentContext.link.personId },
+            },
+            input,
+            { userId: currentContext.actor.userId, via: "app" },
+            now,
         );
-
         const saved = await tx.schedule.findFirstOrThrow({ where: { id: scheduleRow.id, ...notDeleted }, select: scheduleSelect });
         return toSchedule(tx, currentContext, service, plan, saved, { manages, inspects });
     });

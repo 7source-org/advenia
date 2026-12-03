@@ -4,11 +4,12 @@ import { afterEach, beforeEach, vi } from "vitest";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
 import { createMinistry } from "@/features/ministries/service";
 import { deliverNotification, runDueNotifications } from "@/features/notifications/service";
+import { updatePreferences } from "@/features/preferences/service";
 import { publishNotice } from "@/features/privacy/service";
 import { implicitPositionId } from "@/features/services/plan";
 import { createService } from "@/features/services/service";
 import { type SentEmail, setEmailTransport } from "@/lib/email";
-import { administeredChurch, queuedJobs } from "./factories";
+import { administeredChurch, linkLogin, queuedJobs, regularLogin } from "./factories";
 
 /** E-mails the provider accepted, in order; `failing.on` makes it refuse them. Call once per test file. */
 export function captureEmails() {
@@ -86,4 +87,12 @@ export async function serviceFor(
             positions: (positions?.[ministryId] ?? [implicitPositionId(ministryId)]).map((positionId) => ({ positionId })),
         })),
     });
+}
+
+/** A login linked to the Church, writing in English: its Person id (as `personWithoutLogin`'s `person`) and actor. */
+export async function loginIn(church: { id: string }, name: string, email: string) {
+    const { login, actor } = await regularLogin({ name, email });
+    await linkLogin(login, church);
+    await updatePreferences(actor, { locale: "en" });
+    return { person: { id: login.personId }, actor };
 }

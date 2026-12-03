@@ -160,3 +160,34 @@ test("the bell gathers a person's Notifications from two Churches and marks them
         await unsigned.dispose();
     }
 });
+
+test("a decline reaches the Ministry's leader by e-mail and in the bell", async ({ request, browser, baseURL }) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const leader = await newUserContext(browser, baseURL!, {}, "Lydia Leader");
+    const member = await newUserContext(browser, baseURL!, {}, "Samuel Singer");
+    const api = administrator.context.request;
+    try {
+        const leaderId = await linkToChurch(api, church, leader);
+        const memberId = await linkToChurch(api, church, member);
+        const { ministry, services } = await publishAssignments(api, church, memberId, ["2028-11-04"]);
+        const base = `/api/v1/churches/${church.id}`;
+        expect((await api.post(`${base}/ministries/${ministry.id}/leaders`, { data: { personId: leaderId } })).status()).toBe(201);
+        const path = `${base}/schedules/${services[0].id}/${ministry.id}`;
+        const schedule = await (await api.get(path)).json();
+        const [assignment] = schedule.positions.flatMap(({ assignments }: { assignments: { id: string }[] }) => assignments);
+        const declined = await member.context.request.post(`${path}/assignments/${assignment.id}/respond`, {
+            data: { response: "decline", publishedAt: schedule.publishedAt },
+        });
+        expect(declined.status()).toBe(200);
+
+        const message = await waitForEmail(leader.user.email, { subject: new RegExp(`^${church.name}: an Assignment was declined$`) });
+        expect(message.Text).toContain("Declined by Samuel Singer");
+        expect(message.Text).toContain(ministry.name);
+        expect(message.Text).toContain(`/${church.slug}/schedules`);
+        await waitForUnread(leader.context.request, 1);
+        const list = await (await leader.context.request.get("/api/v1/me/notifications")).json();
+        expect(list.data[0]).toMatchObject({ kind: "declines", assignments: [{ change: "declined", person: "Samuel Singer" }] });
+    } finally {
+        await Promise.all([administrator.context.close(), leader.context.close(), member.context.close()]);
+    }
+});

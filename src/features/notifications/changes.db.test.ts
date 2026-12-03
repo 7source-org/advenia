@@ -10,14 +10,14 @@ import {
     respondToAssignment,
 } from "@/features/schedules/service";
 import { changeServiceStatus, resolveServiceTime, updateService } from "@/features/services/service";
-import { updatePreferences } from "@/features/preferences/service";
-import { linkLogin, personWithoutLogin, regularLogin } from "@/test/db/factories";
+import { personWithoutLogin } from "@/test/db/factories";
 import {
     type NotificationChurch,
     at,
     captureEmails,
     churchWithTwoMinistries,
     dispatchAndDeliver,
+    loginIn,
     serviceFor,
 } from "@/test/db/notifications";
 
@@ -182,8 +182,11 @@ describe("Rescheduling a published Service", () => {
     it("tells its Persons who did not decline the new date and hours", async () => {
         const team = await publishedTeam();
         const { context, service } = team;
-        // João declines: he hears nothing more about this Service
+        // João declines: he hears nothing more about this Service (the decline goes to the administrators)
         await joaoResponds(team, "decline");
+        at("2028-10-15T12:30:00Z");
+        await dispatchAndDeliver();
+        sent.length = 0;
 
         at("2028-10-15T13:00:00Z");
         await updateService(context, service.id, { localDate: "2028-11-05", startTime: "18:00", endTime: "19:30" });
@@ -214,14 +217,6 @@ describe("Rescheduling a published Service", () => {
         expect(to("maria@example.com")[0]!.text).toContain("Sunday, November 5 · 1:30 – 3:00 AM");
     });
 });
-
-/** A login linked to the Church, writing in English, shaped like `personWithoutLogin`'s result plus its actor. */
-async function loginIn(church: { id: string }, name: string, email: string) {
-    const { login, actor } = await regularLogin({ name, email });
-    await linkLogin(login, church);
-    await updatePreferences(actor, { locale: "en" });
-    return { person: { id: login.personId }, actor };
-}
 
 /** João answers his Assignment in the app. */
 async function joaoResponds(team: Awaited<ReturnType<typeof publishedTeam>>, response: "confirm" | "decline") {
