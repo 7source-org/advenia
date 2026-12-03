@@ -732,7 +732,7 @@ model WebhookDelivery {
 model PendingNotification {
   id            String   @id @default(uuid(7))
   churchId      String
-  /// The Person concerned (no relation: removing the Person erases these rows by it)
+  /// The Person concerned (no relation: a pending change outlives nothing, it is erased within minutes)
   personId      String
   /// assignments
   kind          String
@@ -741,6 +741,7 @@ model PendingNotification {
   /// Earliest moment the group may go out; a newer change for the same Person and Church moves every row's forward
   dueAt         DateTime
   createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   @@index([churchId, personId])
   @@index([dueAt])
@@ -765,6 +766,7 @@ model Notification {
   content    Json
   readAt     DateTime?
   createdAt  DateTime               @default(now())
+  updatedAt  DateTime               @updatedAt
   deliveries NotificationDelivery[]
 
   @@index([userId, createdAt])
@@ -797,15 +799,21 @@ model NotificationDelivery {
 
 /// What a Person was last told about an Assignment, so a later Notification carries only the net change.
 model CommunicatedAssignment {
-  assignmentId   String   @id
+  id             String   @id @default(uuid(7))
+  assignmentId   String   @unique
   personId       String
   startsAt       DateTime
   endsAt         DateTime
   positionId     String
+  /// The Assignment's status as told (pending | confirmed)
+  status         String
   notificationId String
   communicatedAt DateTime
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   @@index([personId])
+  @@index([notificationId])
   @@map("communicatedAssignment")
 }
 

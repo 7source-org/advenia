@@ -1,6 +1,13 @@
 import { z } from "zod";
 import { paginatedSchema, paginationQuery } from "@/lib/api/pagination";
 
+/** E-mail attempts before a delivery is recorded as failed: the first try and the queue's retries. */
+export const MAX_DELIVERY_ATTEMPTS = 7;
+
+/** "Ministry · Position", or the Ministry alone for its implicit Position: how a Notification names a place. */
+export const assignmentRole = ({ ministry, position }: { ministry: string; position: string | null }) =>
+    position ? `${ministry} · ${position}` : ministry;
+
 /** Kinds of Notification this slice sends; later slices add theirs. */
 export const NOTIFICATION_KINDS = ["assignments"] as const;
 export const notificationKindSchema = z.enum(NOTIFICATION_KINDS);

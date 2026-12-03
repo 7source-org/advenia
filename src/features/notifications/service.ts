@@ -10,6 +10,7 @@ import { deliverEmail, emailConfigured } from "@/lib/email";
 import { buildEmail } from "@/lib/email/templates";
 import { env } from "@/lib/env";
 import { enqueue, transactionJobOptions } from "@/lib/jobs";
+import { logger } from "@/lib/logger";
 import type { Actor } from "@/lib/auth";
 import { ApiError } from "@/lib/api/errors";
 import { type Paginated, toPrismaPage } from "@/lib/api/pagination";
@@ -18,6 +19,7 @@ import {
     type MyNotificationsQuery,
     type NotificationContent,
     type NotifiedAssignment,
+    MAX_DELIVERY_ATTEMPTS,
     notificationContentSchema,
     notificationKindSchema,
 } from "./schemas";
@@ -26,8 +28,8 @@ type Tx = Prisma.TransactionClient;
 
 /** How long a Person's pending changes wait for more before going out (10 minutes): a newer change restarts it. */
 const quietWindowMs = () => env.NOTIFICATION_QUIET_WINDOW_SECONDS * 1000;
-/** E-mail attempts before a delivery is recorded as failed (the queue's retry limit plus the first try). */
-export const MAX_DELIVERY_ATTEMPTS = 7;
+/** A delivery still pending this long after its last attempt was lost (expired job, crashed worker): it failed. */
+const STALLED_DELIVERY_MS = 2 * 60 * 60_000;
 /** Groups handled per dispatcher run; the next run (every minute) takes the rest. */
 const DISPATCH_BATCH = 200;
 
@@ -78,14 +80,29 @@ export async function runDueNotifications(now = new Date()): Promise<number> {
     });
     let created = 0;
     for (const { churchId, personId } of groups) {
-        if (await dispatchGroup(churchId, personId, now)) created += 1;
+        // One group failing (it is retried next run) never holds back the others
+        try {
+            if (await dispatchGroup(churchId, personId, now)) created += 1;
+        } catch (error) {
+            logger.error({ err: error, churchId, personId }, "notification dispatch failed");
+        }
     }
+    await failStalledDeliveries(now);
     return created;
+}
+
+/** Records as failed the deliveries whose job was lost before their last attempt could record an outcome. */
+async function failStalledDeliveries(now: Date) {
+    await db.notificationDelivery.updateMany({
+        where: { status: "pending", attempts: { gt: 0 }, updatedAt: { lt: new Date(now.getTime() - STALLED_DELIVERY_MS) } },
+        data: { status: "failed", error: "The delivery did not complete" },
+    });
 }
 
 const assignmentSelect = {
     id: true,
     positionId: true,
+    status: true,
     link: { select: { consentState: true } },
     schedule: {
         select: {
@@ -111,6 +128,10 @@ async function dispatchGroup(churchId: string, personId: string, now: Date): Pro
             select: { name: true, slug: true, defaultLanguage: true, requireConsent: true },
         });
         if (!church) return false;
+        // Pending changes are erased whatever happens next: what each Person was told is kept per Assignment
+        // (CommunicatedAssignment), so whatever is not sent now (a Person awaiting Consent) is found again from the
+        // Assignments themselves. A deactivated Church takes no changes while it is so; one that was deactivated during
+        // the quiet window announces nothing.
         const assignmentIds = [...new Set(locked.flatMap(({ assignmentIds }) => assignmentIds))];
         const assignments = await tx.assignment.findMany({
             where: {
@@ -142,25 +163,24 @@ async function dispatchGroup(churchId: string, personId: string, now: Date): Pro
 
         const identity = await effectiveIdentity(personId, tx);
         if (!identity) return false;
-        const locale = recipientLocale(identity.language, church.defaultLanguage);
+        const locale = notificationLocale(identity.language, church.defaultLanguage);
         const content: NotificationContent = { church: { name: church.name, slug: church.slug }, assignments: added };
         const notification = await tx.notification.create({
             data: { churchId, personId, userId: identity.userId, kind: "assignments", locale, content },
             select: { id: true },
         });
+        const byId = new Map(eligible.map((assignment) => [assignment.id, assignment]));
         await tx.communicatedAssignment.createMany({
-            data: added.map(({ assignmentId, startsAt, endsAt }) => {
-                const assignment = eligible.find(({ id }) => id === assignmentId)!;
-                return {
-                    assignmentId,
-                    personId,
-                    startsAt: new Date(startsAt),
-                    endsAt: new Date(endsAt),
-                    positionId: assignment.positionId,
-                    notificationId: notification.id,
-                    communicatedAt: now,
-                };
-            }),
+            data: added.map(({ assignmentId, startsAt, endsAt }) => ({
+                assignmentId,
+                personId,
+                startsAt: new Date(startsAt),
+                endsAt: new Date(endsAt),
+                positionId: byId.get(assignmentId)!.positionId,
+                status: byId.get(assignmentId)!.status,
+                notificationId: notification.id,
+                communicatedAt: now,
+            })),
         });
         if (identity.email) {
             const delivery = await tx.notificationDelivery.create({
@@ -187,7 +207,7 @@ function toNotified(assignment: Prisma.AssignmentGetPayload<{ select: typeof ass
 }
 
 /** The Person's language, else the Church's default, else the Instance's. */
-function recipientLocale(personLanguage: string | null, churchLanguage: string): Locale {
+function notificationLocale(personLanguage: string | null, churchLanguage: string): Locale {
     if (personLanguage && isLocale(personLanguage)) return personLanguage;
     return isLocale(churchLanguage) ? churchLanguage : env.APP_DEFAULT_LOCALE;
 }
@@ -209,6 +229,7 @@ export async function deliverNotification({ deliveryId }: { deliveryId: string }
         },
     });
     if (!delivery || delivery.status !== "pending") return "skipped";
+    // Counted before anything else can fail, so the last attempt is always the one that records the failure
     const attempt = delivery.attempts + 1;
     const claimed = await db.notificationDelivery.updateMany({
         where: { id: deliveryId, status: "pending", attempts: delivery.attempts },
@@ -235,7 +256,9 @@ export async function deliverNotification({ deliveryId }: { deliveryId: string }
         const last = attempt >= MAX_DELIVERY_ATTEMPTS;
         await db.notificationDelivery.update({ where: { id: deliveryId }, data: { error: message, ...(last && { status: "failed" }) } });
         if (last) return "failed";
-        throw error;
+        // The provider's message may quote the address: it stays in the delivery, never in the job's logs (no cause)
+        // eslint-disable-next-line preserve-caught-error -- the cause would carry the address into the logs
+        throw new Error("The e-mail provider did not accept the Notification; it will be retried");
     }
 }
 

@@ -82,6 +82,12 @@ test("the bell gathers a person's Notifications from two Churches and marks them
         const api = member.context.request;
         await waitForUnread(api, 2);
 
+        // An individual publication e-mails the login too, with a link into the Church
+        const message = await waitForEmail(member.user.email, { subject: new RegExp(`^${first.church.name}: your Schedule$`) });
+        expect(message.Text).toContain("Hi Esther Akinyi");
+        expect(message.Text).toContain("Saturday, November 4");
+        expect(message.Text).toContain(`/${first.church.slug}`);
+
         // API: list, count, one read, all read; another person's id is not found; signed out is refused
         const list = await (await api.get("/api/v1/me/notifications")).json();
         expect(list.pagination.total).toBe(2);

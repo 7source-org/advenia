@@ -206,6 +206,38 @@ describe("Notifying a published Schedule", () => {
     });
 });
 
+describe("Lost deliveries", () => {
+    it("records as failed a delivery whose job was lost before its last attempt", async () => {
+        const { church, context, music } = await churchWithTwoMinistries();
+        const maria = await personWithoutLogin(church, { name: "Maria", email: "maria@example.com" });
+        const service = await serviceFor(context, [music.id], "2028-11-04");
+        const key = { serviceId: service.id, ministryId: music.id };
+        await addAssignment(context, key, { personId: maria.person.id, positionId: implicitPositionId(music.id) });
+        await publishSchedule(context, key);
+        at("2028-10-15T12:11:00Z");
+        await runDueNotifications();
+        const [job] = await queuedJobs("notification.deliver");
+        failing = true;
+        await expect(deliverNotification(job!)).rejects.toThrow("will be retried");
+
+        // Its retries never ran: an hour later it is still pending, two hours later it failed
+        at("2028-10-15T13:12:00Z");
+        await runDueNotifications();
+        failing = false;
+        at("2028-10-15T13:12:30Z");
+        const { db } = await import("@/lib/db");
+        expect(await db.notificationDelivery.findFirst({ select: { status: true } })).toEqual({ status: "pending" });
+        at("2028-10-15T14:13:00Z");
+        await runDueNotifications();
+        expect(await db.notificationDelivery.findFirst({ select: { status: true, error: true } })).toEqual({
+            status: "failed",
+            error: "The delivery did not complete",
+        });
+        expect(await deliverNotification(job!)).toBe("skipped");
+        expect(sent).toHaveLength(0);
+    });
+});
+
 describe("In-app Notifications", () => {
     async function publishedIn(
         context: Awaited<ReturnType<typeof churchWithTwoMinistries>>["context"],

@@ -1,4 +1,5 @@
 import type { Queue } from "pg-boss";
+import { MAX_DELIVERY_ATTEMPTS } from "@/features/notifications/schemas";
 import type { EmailJob } from "@/lib/email";
 
 // Registry of every background job: payload type, queue policy (retries, timeouts) and optional cron schedule.
@@ -69,8 +70,8 @@ export const jobDefinitions: { [N in JobName]: JobDefinition<N> } = {
         },
     },
     "notification.deliver": {
-        // 7 attempts (MAX_DELIVERY_ATTEMPTS) with backoff; the last one records the delivery as failed
-        queue: { retryLimit: 6, retryDelay: 30, retryBackoff: true, expireInSeconds: 60 },
+        // MAX_DELIVERY_ATTEMPTS attempts with backoff; the last one records the delivery as failed
+        queue: { retryLimit: MAX_DELIVERY_ATTEMPTS - 1, retryDelay: 30, retryBackoff: true, expireInSeconds: 60 },
         concurrency: 5,
         handler: async () => {
             const { deliverNotification } = await import("@/features/notifications/service");

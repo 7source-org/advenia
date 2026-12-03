@@ -3,6 +3,7 @@ import { createFormatter, createTranslator } from "next-intl";
 import type { ReactElement } from "react";
 import { ActionEmail } from "@/emails/action-email";
 import { AssignmentsEmail } from "@/emails/assignments-email";
+import { assignmentRole } from "@/features/notifications/schemas";
 import type { Locale } from "@/i18n/config";
 import { env } from "@/lib/env";
 
@@ -100,7 +101,7 @@ export async function buildEmail<T extends EmailTemplate>(template: T, locale: L
                         items={items.map((item) => ({
                             when: assignmentWhen(locale, item),
                             service: item.service,
-                            role: item.position ? `${item.ministry} · ${item.position}` : item.ministry,
+                            role: assignmentRole(item),
                         }))}
                         button={url ? { label: t("assignments.button"), url } : undefined}
                         note={t("assignments.note")}

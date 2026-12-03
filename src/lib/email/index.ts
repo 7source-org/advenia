@@ -77,10 +77,8 @@ export async function sendEmail(job: EmailJob) {
         if (job.template === "retention-warning") throw new Error("SMTP is required to deliver retention warnings");
         return;
     }
-    const [html, text] = await Promise.all([render(element), render(element, { plainText: true })]);
-    const info = await (globalForEmail.override ?? transport()).sendMail({ from: env.EMAIL_FROM, to: job.to, subject, html, text });
+    await deliverEmail({ to: job.to, locale: job.locale, subject, element });
     if (job.template === "retention-warning") {
         await (await import("@/features/privacy/service")).confirmRetentionWarning(job.props.warning);
     }
-    logger.info({ template: job.template, messageId: info.messageId }, "e-mail sent");
 }

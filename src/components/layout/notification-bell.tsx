@@ -8,6 +8,7 @@ import { useTransition } from "react";
 import { toast } from "sonner";
 import { markAllNotificationsReadAction, markNotificationReadAction } from "@/app/(app)/notifications/actions";
 import { buttonVariants } from "@/components/ui/button";
+import { assignmentRole } from "@/features/notifications/schemas";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -108,7 +109,7 @@ export function NotificationBell({ unread, notifications }: NotificationBellProp
                                                     month: "short",
                                                     timeZone: first.timeZone,
                                                 }),
-                                                ministry: first.position ? `${first.ministry} · ${first.position}` : first.ministry,
+                                                ministry: assignmentRole(first),
                                             })}
                                         </span>
                                     )}
