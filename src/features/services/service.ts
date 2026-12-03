@@ -147,16 +147,20 @@ export async function listSelectableServiceMinistries(context: ChurchContext): P
 
 export const serviceWhere = (context: ChurchContext, id: string) => ({ id, churchId: context.church.id, ...notDeleted, pausedAt: null });
 
-export async function reconcileServiceIfOutdated(context: ChurchContext, id: string): Promise<void> {
+export async function reconcileServiceHoursIfOutdated(churchId: string, scope: Prisma.ServiceWhereInput): Promise<void> {
     if (!runtimeTimeRulesVersion) return;
     const outdated = await db.service.findFirst({
-        where: { AND: [serviceWhere(context, id), outdatedServiceHours(new Date(), runtimeTimeRulesVersion)] },
+        where: { churchId, AND: [scope, outdatedServiceHours(new Date(), runtimeTimeRulesVersion)] },
         select: { id: true },
     });
     if (outdated) {
         // A legacy replica can write after this replica's startup scan during a rolling deployment.
-        await reconcileChurchServiceTimeZoneRules(context.church.id, { version: runtimeTimeRulesVersion, resolve: localHour }, { id });
+        await reconcileChurchServiceTimeZoneRules(churchId, { version: runtimeTimeRulesVersion, resolve: localHour }, scope);
     }
+}
+
+export async function reconcileServiceIfOutdated(context: ChurchContext, id: string): Promise<void> {
+    await reconcileServiceHoursIfOutdated(context.church.id, { id, pausedAt: null });
 }
 
 async function findService(context: ChurchContext, id: string): Promise<ServiceRow> {
@@ -621,16 +625,7 @@ export async function prepareServiceMonth(context: ChurchContext, requestedMonth
         await materializeServiceMonth(context, Temporal.PlainYearMonth.from(month));
     }
     const where = { churchId: context.church.id, ...notDeleted, pausedAt: null, localDate: { gte: `${month}-01`, lte: `${month}-31` } };
-    if (
-        runtimeTimeRulesVersion &&
-        (await db.service.findFirst({
-            where: { AND: [where, outdatedServiceHours(new Date(), runtimeTimeRulesVersion)] },
-            select: { id: true },
-        }))
-    ) {
-        // During a rolling deployment, old replicas can still create or edit a Service after the startup scan.
-        await reconcileChurchServiceTimeZoneRules(context.church.id, { version: runtimeTimeRulesVersion, resolve: localHour }, where);
-    }
+    await reconcileServiceHoursIfOutdated(context.church.id, where);
     return { month, where };
 }
 

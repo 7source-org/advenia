@@ -1067,6 +1067,7 @@
         "removedPerson": "Pessoa removida",
         "vacancies": "Vagas: {count, number}",
         "excess": "Acima da meta: {count, number}",
+        "timePendingScheduleNotice": "Os horários deste culto estão em revisão. As respostas estão suspensas.",
         "cancelledScheduleNotice": "Este culto foi cancelado. As respostas estão encerradas.",
         "planNeedsReview": "Um administrador da igreja precisa revisar o planejamento deste culto.",
         "positionsToReview": "Funções a revisar",

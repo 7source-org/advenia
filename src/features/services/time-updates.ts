@@ -96,6 +96,7 @@ export function recalculatedTimes(row: StoredServiceHours, rules: ServiceTimeZon
         instants.endsAt?.getTime() !== row.endsAt?.getTime() ||
         instants.startOffsets.join(",") !== row.startOffsets.join(",") ||
         instants.endOffsets.join(",") !== row.endOffsets.join(",") ||
+        instants.startReviewUntil?.getTime() !== row.startReviewUntil?.getTime() ||
         instants.endTimeOutOfOrder !== row.endTimeOutOfOrder;
     return {
         id: row.id,

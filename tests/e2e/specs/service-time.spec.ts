@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { expect, test } from "@playwright/test";
-import { createChurchRunBy } from "../setup/churches";
+import { createChurchRunBy, linkToChurch } from "../setup/churches";
 import { newUserContext } from "../setup/users";
 
 const execFileAsync = promisify(execFile);
@@ -97,22 +97,53 @@ test("the Services API exposes a skipped endpoint and accepts a valid replacemen
     }
 });
 
-test("updated time zone rules send previously resolved hours to review in the calendar and API", async ({ request, browser, baseURL }) => {
+test("published Schedules keep responses while Service hours are reviewed and request new responses for a replacement hour", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
     const administrator = await newUserContext(browser, baseURL!);
     const church = await createChurchRunBy(request, administrator);
+    const member = await newUserContext(browser, baseURL!);
     const api = administrator.context.request;
+    const memberApi = member.context.request;
     const base = `/api/v1/churches/${church.id}`;
     const month = `${new Date().getUTCFullYear() + 1}-12`;
     const localDate = `${month}-05`;
     const page = await administrator.context.newPage();
     try {
+        expect((await api.patch(base, { data: { requireConsent: false, confirmationDeadlineDays: 2 } })).status()).toBe(200);
+        const memberId = await linkToChurch(api, church, member);
+        const ministry = await (await api.post(`${base}/ministries`, { data: { name: "Music" } })).json();
+        const position = await (
+            await api.post(`${base}/ministries/${ministry.id}/positions`, {
+                data: { name: "Vocals", defaultCoverage: 1 },
+            })
+        ).json();
         const created = await api.post(`${base}/services`, {
-            data: { name: "Early worship", localDate, startTime: "09:00", endTime: "10:00", endsNextDay: false },
+            data: {
+                name: "Early worship",
+                localDate,
+                startTime: "09:00",
+                endTime: "10:00",
+                endsNextDay: false,
+                ministries: [{ ministryId: ministry.id, positions: [{ positionId: position.id }] }],
+            },
         });
         expect(created.status()).toBe(201);
         const service = await created.json();
         expect(service.timeStatus).toBe("resolved");
         const resource = `${base}/services/${service.id}`;
+
+        const schedulePath = `${base}/schedules/${service.id}/${ministry.id}`;
+        const draft = await api.post(`${schedulePath}/assignments`, { data: { personId: memberId, positionId: position.id } });
+        expect(draft.status()).toBe(201);
+        const assignmentId = (await draft.json()).positions[0].assignments[0].id;
+        const publication = await api.post(`${schedulePath}/publish`);
+        expect(publication.status()).toBe(200);
+        const publishedAt = (await publication.json()).publishedAt;
+        const responsePath = `${schedulePath}/assignments/${assignmentId}/respond`;
+        expect((await memberApi.post(responsePath, { data: { response: "confirm", publishedAt } })).status()).toBe(200);
 
         // Exercise the startup reconciliation service against a deterministic replacement for this Church's rules.
         await execFileAsync(process.execPath, [
@@ -135,6 +166,25 @@ test("updated time zone rules send previously resolved hours to review in the ca
             pendingTimes: { start: { reason: "repeated", offsets: ["+04:00", "+03:00"] }, end: { reason: "skipped", offsets: [] } },
         });
 
+        const schedule = await memberApi.get(schedulePath);
+        expect(schedule.status()).toBe(200);
+        expect(await schedule.json()).toMatchObject({
+            status: "published",
+            publishedAt,
+            confirmationDeadline: `${month}-03`,
+            service: { timeStatus: "pending" },
+            positions: [{ assignments: [{ status: "confirmed", id: assignmentId, canDecline: false }] }],
+        });
+        const suspended = await memberApi.post(responsePath, { data: { response: "decline", publishedAt } });
+        expect(suspended.status()).toBe(409);
+        expect((await suspended.json()).error.code).toBe("SCHEDULE_SERVICE_TIME_PENDING");
+        const memberPage = await member.context.newPage();
+        const detail = `/${church.slug}/schedules/${service.id}/${ministry.id}`;
+        await memberPage.goto(detail);
+        await expect(memberPage.getByRole("alert").filter({ hasText: "Responses are suspended." })).toBeVisible();
+        await expect(memberPage.getByText("Confirmed", { exact: true })).toBeVisible();
+        await expect(memberPage.getByRole("button", { name: "Decline", exact: true })).toHaveCount(0);
+
         await page.goto(`/${church.slug}/services?month=${month}`);
         await expect(page.getByText("Time pending", { exact: true })).toBeVisible();
         await expect(page.getByText("The start time occurs twice.")).toBeVisible();
@@ -147,6 +197,11 @@ test("updated time zone rules send previously resolved hours to review in the ca
 
         const partial = await api.get(resource);
         expect(await partial.json()).toMatchObject({ startsAt: `${localDate}T06:00:00.000Z`, timeStatus: "pending" });
+        expect(await (await memberApi.get(schedulePath)).json()).toMatchObject({
+            publishedAt,
+            service: { timeStatus: "pending" },
+            positions: [{ assignments: [{ status: "confirmed" }] }],
+        });
         const resolved = await api.patch(`${resource}/time`, {
             data: { end: { kind: "time", time: "10:30" } },
             headers: { "If-Match": partial.headers().etag },
@@ -159,8 +214,21 @@ test("updated time zone rules send previously resolved hours to review in the ca
         });
         await page.reload();
         await expect(page.getByText("Time pending", { exact: true })).toHaveCount(0);
+        const recovered = await (await memberApi.get(schedulePath)).json();
+        expect(recovered).toMatchObject({
+            service: { timeStatus: "resolved", endTime: "10:30" },
+            positions: [{ assignments: [{ status: "pending", id: assignmentId, canConfirm: true }] }],
+        });
+        expect(recovered.publishedAt).not.toBe(publishedAt);
+        const stale = await memberApi.post(responsePath, { data: { response: "confirm", publishedAt } });
+        expect(stale.status()).toBe(409);
+        expect((await stale.json()).error.code).toBe("SCHEDULE_PUBLICATION_CHANGED");
+        await memberPage.reload();
+        await expect(memberPage.getByText("Responses are suspended.", { exact: false })).toHaveCount(0);
+        await memberPage.getByRole("button", { name: "Confirm", exact: true }).click();
+        await expect(memberPage.getByText("Confirmed", { exact: true })).toBeVisible();
     } finally {
         await request.delete(base, { data: { name: church.name } });
-        await administrator.context.close();
+        await Promise.all([administrator.context.close(), member.context.close()]);
     }
 });

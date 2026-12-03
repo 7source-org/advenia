@@ -87,6 +87,11 @@ export default async function SchedulePage({ params, searchParams }: Props) {
                     {t("cancelledScheduleNotice")}
                 </p>
             )}
+            {schedule.status === "published" && service.status === "scheduled" && service.timeStatus === "pending" && (
+                <p role="alert" className="rounded-lg bg-secondary p-3 text-secondary-foreground">
+                    {t("timePendingScheduleNotice")}
+                </p>
+            )}
             {schedule.planNeedsReview && (
                 <p role="alert" className="rounded-lg bg-secondary p-3 text-secondary-foreground">
                     {t("planNeedsReview")}

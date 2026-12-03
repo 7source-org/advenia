@@ -25,6 +25,7 @@ import {
     updateService,
     updateServiceSeries,
 } from "@/features/services/service";
+import { localHour } from "@/features/services/local-time";
 import { implicitPositionId } from "@/features/services/plan";
 import { listWebhookDeliveriesQuery } from "@/features/webhooks/schemas";
 import { createWebhookEndpoint, listWebhookDeliveries } from "@/features/webhooks/service";
@@ -2149,6 +2150,189 @@ describe("Rescheduling a published Service", () => {
         const historical = await getSchedule(context, key);
         expect(historical.publishedAt).toEqual(changedByPrevious.publishedAt);
         expect(historical.positions[0]!.assignments[0]).toMatchObject({ id: assignmentId, status: "confirmed" });
+    });
+});
+
+describe("Reconciling time zone rules with published Schedules", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("refreshes upcoming Assignments before Home exposes stale hours and response actions", async () => {
+        const { church, context } = await administeredChurch({ timeZone: "America/New_York" });
+        await updateChurch(context.actor, church.id, { requireConsent: false, confirmationDeadlineDays: 2 });
+        const ministry = await createMinistry(context, { name: "Music", icon: "users", description: null });
+        const positionId = implicitPositionId(ministry.id);
+        const unresolved = await createService(context, {
+            name: "Autumn worship",
+            localDate: "2028-11-05",
+            startTime: "01:30",
+            endTime: "03:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: ministry.id, positions: [{ positionId }] }],
+        });
+        const service = await resolveServiceTime(context, unresolved.id, { start: { kind: "offset", offset: "-04:00" } });
+        const key = { serviceId: service.id, ministryId: ministry.id };
+        const member = await regularLogin();
+        await linkLogin(member.login, church);
+        const memberContext = await resolveChurchContext(member.actor, { id: church.id });
+        await addAssignment(context, key, { personId: member.login.personId, positionId });
+        const published = await publishSchedule(context, key);
+        const assignmentId = published.positions[0]!.assignments[0]!.id;
+        await respondToAssignment(memberContext, key, assignmentId, { response: "confirm" });
+
+        // A previous runtime treated this announced hour as unique and wrote after the startup scan.
+        await db.service.update({
+            where: { id: service.id },
+            data: { timeRulesVersion: "2000a", startOffsetChosen: false },
+        });
+
+        const home = await listMyAssignments(memberContext, myAssignmentsQuery.parse({}));
+        expect(home.data).toMatchObject([
+            {
+                id: assignmentId,
+                status: "confirmed",
+                publishedAt: published.publishedAt,
+                confirmationDeadline: "2028-11-03",
+                canDecline: false,
+                service: { timeStatus: "pending" },
+            },
+        ]);
+        await expect(respondToAssignment(memberContext, key, assignmentId, { response: "decline" })).rejects.toMatchObject({
+            status: 409,
+            code: "SCHEDULE_SERVICE_TIME_PENDING",
+        });
+        await resolveServiceTime(context, service.id, { start: { kind: "offset", offset: "-05:00" } });
+        const recovered = await listMyAssignments(memberContext, myAssignmentsQuery.parse({}));
+        expect(recovered.data).toMatchObject([
+            {
+                id: assignmentId,
+                status: "confirmed",
+                publishedAt: published.publishedAt,
+                confirmationDeadline: "2028-11-03",
+                canDecline: true,
+                service: { timeStatus: "resolved" },
+            },
+        ]);
+    });
+    it("keeps the announced deadline and responses while the reconciled end moves the response cutoff", async () => {
+        const { church, context, service, key, positionId } = await fixtures();
+        await updateChurch(context.actor, church.id, { requireConsent: false, confirmationDeadlineDays: 2 });
+        const member = await regularLogin();
+        await linkLogin(member.login, church);
+        const memberContext = await resolveChurchContext(member.actor, { id: church.id });
+        await addAssignment(context, key, { personId: member.login.personId, positionId });
+        const published = await publishSchedule(context, key);
+        const assignmentId = published.positions[0]!.assignments[0]!.id;
+        const confirmed = await respondToAssignment(memberContext, key, assignmentId, { response: "confirm" });
+        await updateChurch(context.actor, church.id, { confirmationDeadlineDays: 4 });
+        const rules = {
+            version: "9998a",
+            resolve: (date: Parameters<typeof localHour>[0], time: string, zone: string) => {
+                const hour = localHour(date, time, zone);
+                return { ...hour, instant: hour.instant && new Date(hour.instant.getTime() + 3_600_000) };
+            },
+        };
+        await Promise.all([reconcileChurchServiceTimeZoneRules(church.id, rules), reconcileChurchServiceTimeZoneRules(church.id, rules)]);
+        expect(await getService(context, service.id)).toMatchObject({
+            localDate: "2028-12-31",
+            startTime: "23:00",
+            endTime: "01:00",
+            endsNextDay: true,
+            startsAt: new Date("2029-01-01T03:00:00Z"),
+            endsAt: new Date("2029-01-01T05:00:00Z"),
+        });
+        expect(await getSchedule(context, key)).toMatchObject({
+            publishedAt: published.publishedAt,
+            confirmationDeadline: "2028-12-29",
+            positions: [
+                {
+                    assignments: [
+                        {
+                            id: assignmentId,
+                            status: "confirmed",
+                            respondedAt: confirmed.positions[0]!.assignments[0]!.respondedAt,
+                        },
+                    ],
+                },
+            ],
+        });
+
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(new Date("2029-01-01T04:59:59.999Z"));
+        expect((await listMyAssignments(memberContext, myAssignmentsQuery.parse({}))).data[0]).toMatchObject({
+            id: assignmentId,
+            canDecline: true,
+            service: { hasStarted: true },
+        });
+        await respondToAssignment(memberContext, key, assignmentId, { response: "decline" });
+        vi.setSystemTime(new Date("2029-01-01T05:00:00Z"));
+        expect((await listMyAssignments(memberContext, myAssignmentsQuery.parse({}))).data).toEqual([]);
+        await expect(respondToAssignment(memberContext, key, assignmentId, { response: "decline" })).rejects.toMatchObject({
+            code: "SCHEDULE_SERVICE_ENDED",
+        });
+    });
+
+    it("retains confirmation through an interrupted reconciliation and resets it only for a replacement hour", async () => {
+        const { church, context, service, key, positionId } = await fixtures();
+        await updateChurch(context.actor, church.id, { requireConsent: false, confirmationDeadlineDays: 2 });
+        const member = await regularLogin();
+        await linkLogin(member.login, church);
+        const memberContext = await resolveChurchContext(member.actor, { id: church.id });
+        await addAssignment(context, key, { personId: member.login.personId, positionId });
+        const published = await publishSchedule(context, key);
+        const assignmentId = published.positions[0]!.assignments[0]!.id;
+        await respondToAssignment(memberContext, key, assignmentId, { response: "confirm" });
+        await updateChurch(context.actor, church.id, { confirmationDeadlineDays: 4 });
+
+        const rules = {
+            version: "9998a",
+            resolve: (date: Parameters<typeof localHour>[0], time: string, zone: string) => {
+                const hour = localHour(date, time, zone);
+                return time === "01:00" ? { ...hour, instant: null } : hour;
+            },
+        };
+        await expect(
+            reconcileChurchServiceTimeZoneRules(church.id, {
+                ...rules,
+                resolve: (date, time, zone) => {
+                    if (time === "01:00") throw new Error("Interrupted time rules");
+                    return rules.resolve(date, time, zone);
+                },
+            }),
+        ).rejects.toThrow("Interrupted time rules");
+        expect(await getSchedule(context, key)).toMatchObject({
+            publishedAt: published.publishedAt,
+            service: { timeStatus: "resolved" },
+        });
+        await reconcileChurchServiceTimeZoneRules(church.id, rules);
+        await reconcileChurchServiceTimeZoneRules(church.id, rules);
+        const pending = await getSchedule(memberContext, key);
+        expect(pending).toMatchObject({
+            status: "published",
+            publishedAt: published.publishedAt,
+            confirmationDeadline: "2028-12-29",
+            service: { timeStatus: "pending" },
+            positions: [{ assignments: [{ id: assignmentId, status: "confirmed", canDecline: false }] }],
+        });
+        await expect(respondToAssignment(memberContext, key, assignmentId, { response: "decline" })).rejects.toMatchObject({
+            code: "SCHEDULE_SERVICE_TIME_PENDING",
+        });
+        await resolveServiceTime(context, service.id, { end: { kind: "time", time: "02:30" } });
+        const recovered = await getSchedule(memberContext, key);
+        expect(recovered).toMatchObject({
+            confirmationDeadline: "2028-12-27",
+            service: { timeStatus: "resolved", endTime: "02:30" },
+            positions: [{ assignments: [{ status: "pending", id: assignmentId, canConfirm: true, respondedAt: null }] }],
+        });
+        await expect(
+            respondToAssignment(memberContext, key, assignmentId, {
+                response: "confirm",
+                publishedAt: published.publishedAt!.toISOString(),
+            }),
+        ).rejects.toMatchObject({ code: "SCHEDULE_PUBLICATION_CHANGED" });
+        await respondToAssignment(memberContext, key, assignmentId, {
+            response: "confirm",
+            publishedAt: recovered.publishedAt!.toISOString(),
+        });
     });
 });
 

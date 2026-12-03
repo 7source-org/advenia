@@ -1067,6 +1067,7 @@
         "removedPerson": "Removed person",
         "vacancies": "Vacancies: {count, number}",
         "excess": "Above target: {count, number}",
+        "timePendingScheduleNotice": "This Service’s hours are under review. Responses are suspended.",
         "cancelledScheduleNotice": "This Service was cancelled. Responses are closed.",
         "planNeedsReview": "The Service plan needs review by a Church administrator.",
         "positionsToReview": "Positions to review",

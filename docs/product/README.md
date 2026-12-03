@@ -45,9 +45,19 @@ Cancelling a Service keeps its published Schedules visible and closes responses.
 Schedules as private Drafts. On republication the retained Assignments ask for a new confirmation. Declined Assignments
 keep their history and stay out of the active roster.
 
-API clients use the `publishedAt` from the Schedule or **My Assignments** when sending a response. A republished
-Schedule requires this value and rejects a previous publication with `409 SCHEDULE_PUBLICATION_CHANGED`. Church
-webhook subscriptions can track publication, removal and changes to published Assignments by their resource IDs.
+If the announced local date or hours change, the Schedule stays published with the same people. Anyone who was
+pending or confirmed can respond again, using the Church's current deadline setting. Renaming the Service leaves
+responses and the announced deadline in place.
+
+A time zone rule update can move the actual start or end while keeping the announced local hours. Existing
+responses and the announced deadline are preserved. When hours need review, the Schedule shows a warning and
+suspends responses. Resolving the same hours restores responses under the usual cutoff. Choosing a replacement
+local hour asks affected people to respond again.
+
+API clients use the `publishedAt` from the Schedule or **My Assignments** when sending a response. A
+republication or a change to the announced local date or hours requires the current value. An earlier publication
+returns `409 SCHEDULE_PUBLICATION_CHANGED`. Church webhooks can track publication, removal, rescheduling and
+changes to published Assignments by their resource IDs.
 
 ## Visual identity
 

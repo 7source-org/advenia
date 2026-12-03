@@ -5,7 +5,14 @@ import { lockChurch, pageOfSchedulePeople, schedulePeople } from "@/features/per
 import { announceConsentRequests, requestConsentForScheduledPeople } from "@/features/privacy/service";
 import { lockServicePlanning } from "@/features/services/plan";
 import type { Service, ServicePlanMinistry } from "@/features/services/schemas";
-import { prepareServiceMonth, reconcileServiceIfOutdated, serviceSelect, serviceWhere, toService } from "@/features/services/service";
+import {
+    prepareServiceMonth,
+    reconcileServiceHoursIfOutdated,
+    reconcileServiceIfOutdated,
+    serviceSelect,
+    serviceWhere,
+    toService,
+} from "@/features/services/service";
 import { nextUpdatedAt } from "@/lib/api/concurrency";
 import { ApiError } from "@/lib/api/errors";
 import { toPrismaPage } from "@/lib/api/pagination";
@@ -1180,6 +1187,17 @@ export async function listMyAssignments(context: ChurchContext, query: MyAssignm
         return { data: [], pendingCount: 0, pagination: { page: query.page, pageSize: query.pageSize, total: 0 } };
     }
     const linkId = context.link.id;
+    await reconcileServiceHoursIfOutdated(context.church.id, {
+        pausedAt: null,
+        schedules: {
+            some: {
+                ...notDeleted,
+                status: "published",
+                ministry: notDeleted,
+                assignments: { some: { linkId, ...notDeleted } },
+            },
+        },
+    });
     const now = new Date();
     const where: Prisma.AssignmentWhereInput = {
         ...notDeleted,
@@ -1192,7 +1210,7 @@ export async function listMyAssignments(context: ChurchContext, query: MyAssignm
                 churchId: context.church.id,
                 ...notDeleted,
                 pausedAt: null,
-                OR: [{ endsAt: { gt: now } }, { endsAt: null, OR: [{ startReviewUntil: { gt: now } }, { startsAt: { gt: now } }] }],
+                OR: [{ endsAt: { gt: now } }, { startReviewUntil: { gt: now } }, { endsAt: null, startsAt: { gt: now } }],
             },
         },
     };

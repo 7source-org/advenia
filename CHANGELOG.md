@@ -9,6 +9,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Changing the announced date or hours of a published Service keeps its roster and reopens confirmation with the
+  current Church deadline. Time zone rule updates preserve responses whenever the announced hours stay the same.
+  Published Schedules warn when hours need review and suspend responses until the hours are resolved.
+
 - Ministry leaders and Church administrators can edit or remove published Schedules before a Service begins.
   Cancelling a Service suspends responses. Reopening it recovers private Drafts, which ask for fresh responses when
   republished. Declined Assignments keep their original Position name. The API and Church webhooks expose published
