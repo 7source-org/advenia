@@ -1,4 +1,5 @@
 import { deleteExpiredIdempotencyKeys } from "@/lib/api/idempotency";
+import { expireNotifications } from "@/features/notifications/service";
 import { deleteOrphanPhotos } from "@/features/persons/service";
 import { deleteStaleUploads } from "@/features/uploads/service";
 import { deleteOldAuditLogs } from "@/lib/audit";
@@ -13,6 +14,7 @@ export async function cleanup() {
         "audit-logs": deleteOldAuditLogs,
         uploads: deleteStaleUploads,
         "person-photos": deleteOrphanPhotos,
+        notifications: () => expireNotifications(),
     };
 
     for (const [name, task] of Object.entries(tasks)) {

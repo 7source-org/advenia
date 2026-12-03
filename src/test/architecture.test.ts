@@ -139,6 +139,7 @@ describe("Logical deletion (ADR 0004)", () => {
         auditLog: "platform: retention period",
         webhookDelivery: "platform: delivery log retention period; privacy: a removed Person's deliveries in that Church",
         pendingNotification: "platform: a pending change, erased once its Notification is built (ADR 0008)",
+        notification: "platform: Delivery log and in-app retention period (90 days)",
     };
     const sources = [...filesUnder("src/features", /\.tsx?$/), ...filesUnder("src/lib", /\.tsx?$/)].filter(
         (file) => !/\.test\.tsx?$/.test(file),

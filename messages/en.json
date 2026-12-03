@@ -178,7 +178,8 @@
             "CHANGE_SUMMARY_REQUIRED": "Describe what changed in one to 300 characters before publishing.",
             "SERVICE_PLAN_MINISTRY_INVALID": "Choose only active Ministries of this Church.",
             "SERVICE_PLAN_POSITION_INVALID": "Choose only selectable Positions of this Ministry.",
-            "MINISTRY_IN_USE": "Remove this Ministry from future Services and active Service series before deleting it."
+            "MINISTRY_IN_USE": "Remove this Ministry from future Services and active Service series before deleting it.",
+            "NOTIFICATION_NOT_FOUND": "This Notification was not found."
         }
     },
     "SignIn": {
@@ -1651,5 +1652,16 @@
         "typeName": "Type {church} exactly as shown.",
         "left": "You left this Church. Its data about you was removed.",
         "revoked": "Your consent was revoked. Your Link is inactive and your data stays until removal."
+    },
+    "Notifications": {
+        "bell": "Notifications",
+        "bellUnread": "{count, plural, one {Notifications, # unread} other {Notifications, # unread}}",
+        "title": "Notifications",
+        "empty": "No Notifications yet.",
+        "assignments": "{count, plural, one {New Assignment} other {# new Assignments}}",
+        "firstAssignment": "{date} · {ministry}",
+        "from": "{church} · {when}",
+        "unread": "Unread",
+        "markAllRead": "Mark all as read"
     }
 }

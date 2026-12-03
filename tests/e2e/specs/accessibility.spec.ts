@@ -1,7 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { type Page, expect, test } from "@playwright/test";
-import { churchRunByNewLogin, createChurchRunBy, unique } from "../setup/churches";
+import { churchRunByNewLogin, createChurchRunBy, linkToChurch, unique } from "../setup/churches";
 import { waitForEmail } from "../setup/mailpit";
+import { publishAssignments, waitForUnread } from "../setup/notifications";
 import { newUserContext } from "../setup/users";
 
 // Automated WCAG 2.2 AA checks (axe-core) on every screen, light and dark. Automated tools catch roughly a third
@@ -311,5 +312,24 @@ for (const colorScheme of ["light", "dark"] as const) {
                 });
             }
         });
+    });
+}
+
+for (const colorScheme of ["light", "dark"] as const) {
+    test(`the open notification bell has no WCAG violations (${colorScheme})`, async ({ request, browser, baseURL }) => {
+        const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+        const member = await newUserContext(browser, baseURL!, { colorScheme });
+        try {
+            const personId = await linkToChurch(administrator.context.request, church, member);
+            await publishAssignments(administrator.context.request, church, personId, ["2028-11-04"]);
+            await waitForUnread(member.context.request, 1);
+            const page = await member.context.newPage();
+            await page.goto("/settings");
+            await page.getByRole("button", { name: "Notifications, 1 unread" }).click();
+            await expect(page.getByRole("menu")).toBeVisible();
+            expect(summarize((await scan(page)).violations), "notification bell").toEqual([]);
+        } finally {
+            await Promise.all([administrator.context.close(), member.context.close()]);
+        }
     });
 }

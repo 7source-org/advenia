@@ -178,7 +178,8 @@
             "CHANGE_SUMMARY_REQUIRED": "Descreva o que mudou em até 300 caracteres antes de publicar.",
             "SERVICE_PLAN_MINISTRY_INVALID": "Escolha apenas ministérios ativos desta igreja.",
             "SERVICE_PLAN_POSITION_INVALID": "Escolha apenas funções disponíveis deste ministério.",
-            "MINISTRY_IN_USE": "Remova este ministério dos cultos futuros e das séries semanais ativas antes de excluí-lo."
+            "MINISTRY_IN_USE": "Remova este ministério dos cultos futuros e das séries semanais ativas antes de excluí-lo.",
+            "NOTIFICATION_NOT_FOUND": "Notificação não encontrada."
         }
     },
     "SignIn": {
@@ -1651,5 +1652,16 @@
         "typeName": "Digite {church} exatamente como aparece.",
         "left": "Você saiu desta igreja. Os dados dela sobre você foram removidos.",
         "revoked": "Seu consentimento foi revogado. Seu vínculo está inativo e os dados ficam até a remoção."
+    },
+    "Notifications": {
+        "bell": "Notificações",
+        "bellUnread": "{count, plural, one {Notificações, # não lida} other {Notificações, # não lidas}}",
+        "title": "Notificações",
+        "empty": "Nenhuma notificação por enquanto.",
+        "assignments": "{count, plural, one {Nova escalação} other {# novas escalações}}",
+        "firstAssignment": "{date} · {ministry}",
+        "from": "{church} · {when}",
+        "unread": "Não lida",
+        "markAllRead": "Marcar todas como lidas"
     }
 }

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { paginatedSchema, paginationQuery } from "@/lib/api/pagination";
 
 /** Kinds of Notification this slice sends; later slices add theirs. */
 export const NOTIFICATION_KINDS = ["assignments"] as const;
@@ -27,3 +28,28 @@ export const notificationContentSchema = z.object({
     assignments: z.array(notifiedAssignmentSchema),
 });
 export type NotificationContent = z.infer<typeof notificationContentSchema>;
+
+/** Query of the signed-in person's Notifications: a page, optionally only the unread ones. */
+export const myNotificationsQuery = paginationQuery.extend({
+    unread: z.stringbool().optional(),
+});
+export type MyNotificationsQuery = z.infer<typeof myNotificationsQuery>;
+
+/** One of the signed-in person's Notifications in the app, from any of their Churches. */
+export const myNotificationSchema = z
+    .object({
+        id: z.string(),
+        kind: notificationKindSchema,
+        church: z.object({ id: z.string(), slug: z.string(), name: z.string() }),
+        /** The Assignments it stated, as it stated them */
+        assignments: z.array(notifiedAssignmentSchema),
+        /** null = unread */
+        readAt: z.date().nullable(),
+        createdAt: z.date(),
+    })
+    .meta({ id: "MyNotification" });
+export type MyNotification = z.infer<typeof myNotificationSchema>;
+
+export const myNotificationsPageSchema = paginatedSchema(myNotificationSchema);
+export const unreadNotificationsSchema = z.object({ unread: z.number().int() }).meta({ id: "UnreadNotifications" });
+export const markedNotificationsSchema = z.object({ updated: z.number().int() }).meta({ id: "MarkedNotifications" });

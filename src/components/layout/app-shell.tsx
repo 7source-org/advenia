@@ -5,6 +5,7 @@ import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/s
 import { AppSidebar } from "./app-sidebar";
 import type { ChurchRole } from "@/lib/auth/permissions";
 import { ChurchSwitcher } from "./church-switcher";
+import { type BellNotification, NotificationBell } from "./notification-bell";
 import type { SessionUser } from "./user-menu";
 
 /** One of the person's own Churches, with their roles in it as its Church context resolves them (the menu shows them). */
@@ -18,6 +19,8 @@ type AppShellProps = {
     visitingChurchRoles: readonly ChurchRole[];
     /** Whether the switcher links to the Church list (Instance administrator) */
     showChurchList: boolean;
+    /** The bell: unread count and the latest Notifications across the person's Churches */
+    notifications: { unread: number; latest: BellNotification[] };
     children: React.ReactNode;
 };
 
@@ -26,7 +29,7 @@ type AppShellProps = {
  * To use a different layout in a project (top navigation, no sidebar...), replace this component —
  * e.g. start from a shadcn block (`npx shadcn@latest add sidebar-07`) — and keep its props.
  */
-export function AppShell({ user, churches, visitingChurchRoles, showChurchList, children }: AppShellProps) {
+export function AppShell({ user, churches, visitingChurchRoles, showChurchList, notifications, children }: AppShellProps) {
     return (
         <SidebarProvider>
             <AppSidebar user={user} churches={churches} visitingChurchRoles={visitingChurchRoles} />
@@ -36,6 +39,7 @@ export function AppShell({ user, churches, visitingChurchRoles, showChurchList, 
                     <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
                     <ChurchSwitcher churches={churches} showChurchList={showChurchList} />
                     <div className="ml-auto flex items-center gap-1">
+                        <NotificationBell unread={notifications.unread} notifications={notifications.latest} />
                         <LocaleSwitcher />
                         <ThemeToggle />
                     </div>

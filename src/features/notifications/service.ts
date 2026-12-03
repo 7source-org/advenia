@@ -10,7 +10,17 @@ import { deliverEmail, emailConfigured } from "@/lib/email";
 import { buildEmail } from "@/lib/email/templates";
 import { env } from "@/lib/env";
 import { enqueue, transactionJobOptions } from "@/lib/jobs";
-import { type NotificationContent, type NotifiedAssignment, notificationContentSchema } from "./schemas";
+import type { Actor } from "@/lib/auth";
+import { ApiError } from "@/lib/api/errors";
+import { type Paginated, toPrismaPage } from "@/lib/api/pagination";
+import {
+    type MyNotification,
+    type MyNotificationsQuery,
+    type NotificationContent,
+    type NotifiedAssignment,
+    notificationContentSchema,
+    notificationKindSchema,
+} from "./schemas";
 
 type Tx = Prisma.TransactionClient;
 
@@ -227,4 +237,75 @@ export async function deliverNotification({ deliveryId }: { deliveryId: string }
         if (last) return "failed";
         throw error;
     }
+}
+
+/** How long a Notification is kept, read or not (its in-app copy and its Delivery log entries). */
+export const NOTIFICATION_RETENTION_DAYS = 90;
+
+/** The person's own in-app Notifications: theirs by login, in Churches that are not deleted or deactivated. */
+const mine = (actor: Actor) => ({ userId: actor.userId, church: { ...notDeleted, active: true } }) satisfies Prisma.NotificationWhereInput;
+
+const myNotificationSelect = {
+    id: true,
+    kind: true,
+    content: true,
+    readAt: true,
+    createdAt: true,
+    church: { select: { id: true, slug: true, name: true } },
+} satisfies Prisma.NotificationSelect;
+
+function toMyNotification(row: Prisma.NotificationGetPayload<{ select: typeof myNotificationSelect }>): MyNotification {
+    return {
+        id: row.id,
+        kind: notificationKindSchema.parse(row.kind),
+        church: row.church,
+        assignments: notificationContentSchema.parse(row.content).assignments,
+        readAt: row.readAt,
+        createdAt: row.createdAt,
+    };
+}
+
+/** A page of the signed-in person's Notifications across their Churches, newest first. */
+export async function listMyNotifications(actor: Actor, query: MyNotificationsQuery): Promise<Paginated<MyNotification>> {
+    const where: Prisma.NotificationWhereInput = {
+        ...mine(actor),
+        ...(query.unread !== undefined && { readAt: query.unread ? null : { not: null } }),
+    };
+    const [rows, total] = await Promise.all([
+        db.notification.findMany({
+            where,
+            select: myNotificationSelect,
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            ...toPrismaPage(query),
+        }),
+        db.notification.count({ where }),
+    ]);
+    return { data: rows.map(toMyNotification), pagination: { page: query.page, pageSize: query.pageSize, total } };
+}
+
+/** How many of the signed-in person's Notifications are unread (the bell's count). */
+export async function countUnreadNotifications(actor: Actor): Promise<{ unread: number }> {
+    return { unread: await db.notification.count({ where: { ...mine(actor), readAt: null } }) };
+}
+
+/** Marks one of the signed-in person's Notifications as read (already read: unchanged). */
+export async function markNotificationRead(actor: Actor, id: string): Promise<MyNotification> {
+    const where = { ...mine(actor), id };
+    await db.notification.updateMany({ where: { ...where, readAt: null }, data: { readAt: new Date() } });
+    const row = await db.notification.findFirst({ where, select: myNotificationSelect });
+    if (!row) throw ApiError.notFound("Notification not found", "NOTIFICATION_NOT_FOUND");
+    return toMyNotification(row);
+}
+
+/** Marks every unread Notification of the signed-in person as read. */
+export async function markAllNotificationsRead(actor: Actor): Promise<{ updated: number }> {
+    const { count } = await db.notification.updateMany({ where: { ...mine(actor), readAt: null }, data: { readAt: new Date() } });
+    return { updated: count };
+}
+
+/** Maintenance: erases Notifications older than the retention period, with their deliveries. Returns how many. */
+export async function expireNotifications(now = new Date()): Promise<number> {
+    const before = new Date(now.getTime() - NOTIFICATION_RETENTION_DAYS * 24 * 60 * 60_000);
+    const { count } = await db.notification.deleteMany({ where: { createdAt: { lt: before } } });
+    return count;
 }

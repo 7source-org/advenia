@@ -1,6 +1,8 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
-import { churchRunByNewLogin, unique } from "../setup/churches";
+import { churchRunByNewLogin, linkToChurch, unique } from "../setup/churches";
 import { waitForEmail } from "../setup/mailpit";
+import { publishAssignments, waitForUnread } from "../setup/notifications";
+import { newUserContext } from "../setup/users";
 
 /** A Church without Require consent, a Ministry and one Person without a login assigned to `dates` Services. */
 async function scheduledPerson(api: APIRequestContext, church: { id: string }, dates: string[]) {
@@ -58,5 +60,70 @@ test("publishing a month e-mails each scheduled Person once, listing every Assig
         expect(message.Text).not.toContain(`/${church.slug}`);
     } finally {
         await administrator.context.close();
+    }
+});
+
+test("the bell gathers a person's Notifications from two Churches and marks them as read", async ({
+    request,
+    browser,
+    baseURL,
+    playwright,
+}) => {
+    const first = await churchRunByNewLogin(request, browser, baseURL!);
+    const second = await churchRunByNewLogin(request, browser, baseURL!);
+    const member = await newUserContext(browser, baseURL!, {}, "Esther Akinyi");
+    const outsider = await newUserContext(browser, baseURL!);
+    const unsigned = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    try {
+        for (const { church, administrator } of [first, second]) {
+            const personId = await linkToChurch(administrator.context.request, church, member);
+            await publishAssignments(administrator.context.request, church, personId, ["2028-11-04"]);
+        }
+        const api = member.context.request;
+        await waitForUnread(api, 2);
+
+        // API: list, count, one read, all read; another person's id is not found; signed out is refused
+        const list = await (await api.get("/api/v1/me/notifications")).json();
+        expect(list.pagination.total).toBe(2);
+        expect(list.data.map(({ church }: { church: { id: string } }) => church.id).toSorted()).toEqual(
+            [first.church.id, second.church.id].toSorted(),
+        );
+        expect(list.data[0]).toMatchObject({ kind: "assignments", readAt: null, assignments: [{ service: "Sabbath 2028-11-04" }] });
+        expect((await unsigned.get("/api/v1/me/notifications")).status()).toBe(401);
+        expect((await api.get("/api/v1/me/notifications?unread=maybe")).status()).toBe(400);
+        const notFound = await outsider.context.request.post(`/api/v1/me/notifications/${list.data[0].id}/read`);
+        expect(notFound.status()).toBe(404);
+        expect((await notFound.json()).error.code).toBe("NOTIFICATION_NOT_FOUND");
+        const read = await api.post(`/api/v1/me/notifications/${list.data[0].id}/read`);
+        expect(read.status()).toBe(200);
+        expect((await read.json()).readAt).not.toBeNull();
+        await waitForUnread(api, 1);
+        expect((await (await api.get("/api/v1/me/notifications?unread=true")).json()).data).toHaveLength(1);
+
+        // Browser: the bell shows the unread one, opens it in its Church, then marks all as read
+        const page = await member.context.newPage();
+        await page.goto("/settings");
+        const bell = page.getByRole("button", { name: "Notifications, 1 unread" });
+        await bell.click();
+        const menu = page.getByRole("menu");
+        await expect(menu.getByText(first.church.name).or(menu.getByText(second.church.name)).first()).toBeVisible();
+        await expect(menu.getByRole("menuitem", { name: /New Assignment/ })).toHaveCount(2);
+        await menu.getByRole("menuitem", { name: "Mark all as read" }).click();
+        await expect(page.getByRole("button", { name: "Notifications", exact: true })).toBeVisible();
+        await waitForUnread(api, 0);
+        expect(await (await api.post("/api/v1/me/notifications/read-all")).json()).toEqual({ updated: 0 });
+
+        await page.getByRole("button", { name: "Notifications", exact: true }).click();
+        const unreadChurch = list.data[1].church as { slug: string; name: string };
+        await page.getByRole("menuitem", { name: new RegExp(unreadChurch.name) }).click();
+        await expect(page).toHaveURL(new RegExp(`/${unreadChurch.slug}$`));
+    } finally {
+        await Promise.all([
+            first.administrator.context.close(),
+            second.administrator.context.close(),
+            member.context.close(),
+            outsider.context.close(),
+        ]);
+        await unsigned.dispose();
     }
 });

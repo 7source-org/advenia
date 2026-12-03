@@ -69,25 +69,25 @@ model IdempotencyKey {
 
 /// A local congregation: the unit whose data the Instance keeps apart from every other Church's (GLOSSARY.md).
 model Church {
-  id              String            @id @default(uuid(7))
-  name            String
+  id                         String                 @id @default(uuid(7))
+  name                       String
   /// In every Church-scoped UI path (`/<slug>`, ADR 0001): unique among Churches not deleted, never a reserved
   /// top-level segment
-  slug            String
+  slug                       String
   /// IANA time zone of the Church's Services
-  timeZone        String
+  timeZone                   String
   /// ISO 3166-1 alpha-2 — defaults and display only, never a rule (ADR 0003)
-  country         String
+  country                    String
   /// Locale used when a person has no language preference (en | pt-BR | es-419)
-  defaultLanguage String
+  defaultLanguage            String
   /// false = deactivated by the Instance administrator: hidden from its people, data intact
-  active          Boolean           @default(true)
+  active                     Boolean                @default(true)
   /// Automatically request consent on registration; turning it on sends nothing
-  requireConsent  Boolean           @default(true)
+  requireConsent             Boolean                @default(true)
   /// Months to keep inactive Links; null means never
-  retentionMonths Int? @default(24)
+  retentionMonths            Int?                   @default(24)
   /// Optional confirmation deadline in calendar days before a Service's local start date; null = disabled
-  confirmationDeadlineDays Int?
+  confirmationDeadlineDays   Int?
   /// The Data protection contact (GLOSSARY.md): who answers the Church's people about their data, a person or a
   /// role. All three null until set; name and e-mail are set together, and are required to publish the Privacy
   /// notice's version 1
@@ -97,19 +97,20 @@ model Church {
   /// E.164, optional
   dataProtectionContactPhone String?
   /// Set when deleted (ADR 0004): gone for everyone, the Instance administrator included, its rows kept
-  deletedAt       DateTime?
-  createdAt       DateTime          @default(now())
-  updatedAt       DateTime          @updatedAt
-  links           Link[]
-  auditLogs       AuditLog[]
-  webhooks        WebhookEndpoint[]
-  ministries      Ministry[]
-  services        Service[]
-  serviceSeries   ServiceSeries[]
-  invitations     Invitation[]
-  privacyNoticeDraft    PrivacyNoticeDraft?
-  privacyNoticeVersions PrivacyNoticeVersion[]
-  privacyNoticeMailings PrivacyNoticeMailing[]
+  deletedAt                  DateTime?
+  createdAt                  DateTime               @default(now())
+  updatedAt                  DateTime               @updatedAt
+  links                      Link[]
+  auditLogs                  AuditLog[]
+  webhooks                   WebhookEndpoint[]
+  ministries                 Ministry[]
+  services                   Service[]
+  serviceSeries              ServiceSeries[]
+  invitations                Invitation[]
+  privacyNoticeDraft         PrivacyNoticeDraft?
+  privacyNoticeVersions      PrivacyNoticeVersion[]
+  privacyNoticeMailings      PrivacyNoticeMailing[]
+  notifications              Notification[]
 
   @@unique([slug], where: raw("\"deletedAt\" IS NULL"))
   @@index([name])
@@ -162,12 +163,12 @@ model PrivacyNoticeVersion {
 
 /// Platform progress for one notice's bounded, resumable mailing. Only opaque cursor ids, never recipient data.
 model PrivacyNoticeMailing {
-  id String @id @default(uuid(7))
-  churchId String
-  church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
-  number Int
-  cursor String?
-  complete Boolean @default(false)
+  id        String   @id @default(uuid(7))
+  churchId  String
+  church    Church   @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  number    Int
+  cursor    String?
+  complete  Boolean  @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -239,58 +240,58 @@ model Invitation {
 /// and what the Church keeps about the Person (church office, notes, the Guest mark). A database check keeps "where
 /// from" null unless the Guest mark is on.
 model Link {
-  id                  String           @id @default(uuid(7))
-  personId            String
-  person              Person           @relation(fields: [personId], references: [id], onDelete: Cascade)
-  churchId            String
-  church              Church           @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  id                         String           @id @default(uuid(7))
+  personId                   String
+  person                     Person           @relation(fields: [personId], references: [id], onDelete: Cascade)
+  churchId                   String
+  church                     Church           @relation(fields: [churchId], references: [id], onDelete: Cascade)
   /// false = deactivated in this Church: the person loses access to it only, and holds no role there
-  active              Boolean          @default(true)
+  active                     Boolean          @default(true)
   /// When the Link was last deactivated; null while active (reactivating clears it). A database check keeps it and
   /// its cause both set or both null
-  deactivatedAt       DateTime?
+  deactivatedAt              DateTime?
   /// Why: administrator | consentRefused | consentRevoked (DEACTIVATION_CAUSES); null while active
-  deactivationCause   String?
+  deactivationCause          String?
   /// Set only when every recipient has received the queued warning
-  retentionWarnedAt DateTime?
-  retentionWarningId String?
-  retentionWarningQueuedAt DateTime?
+  retentionWarnedAt          DateTime?
+  retentionWarningId         String?
+  retentionWarningQueuedAt   DateTime?
   /// Current administrator Login ids required by this warning batch, including acknowledged recipients
-  retentionWarningRecipients String[] @default([])
+  retentionWarningRecipients String[]         @default([])
   /// Required administrator Login ids whose delivery has not succeeded yet
-  retentionWarningPending String[] @default([])
+  retentionWarningPending    String[]         @default([])
   /// Stored states: notRequested | pending | given | refused | revoked; expiry is derived
-  guardianName        String?
-  guardianPhone       String?
-  guardianEmail       String?
-  consentState        String           @default("notRequested")
-  consentDate         DateTime?
-  consentVersion      Int?
-  consentLanguage     String?
-  consentGivenBy      String?
-  consentChannel      String?
-  consentRecipient    String?
-  consentSentAt       DateTime?
-  consentExpiresAt    DateTime?
-  consentNonce        String?
-  consentManageNonce  String?
+  guardianName               String?
+  guardianPhone              String?
+  guardianEmail              String?
+  consentState               String           @default("notRequested")
+  consentDate                DateTime?
+  consentVersion             Int?
+  consentLanguage            String?
+  consentGivenBy             String?
+  consentChannel             String?
+  consentRecipient           String?
+  consentSentAt              DateTime?
+  consentExpiresAt           DateTime?
+  consentNonce               String?
+  consentManageNonce         String?
   /// Private snapshot marker for bounded background consent jobs; cleared after the batch is processed
-  consentBatchId      String?
-  churchAdministrator Boolean          @default(false)
+  consentBatchId             String?
+  churchAdministrator        Boolean          @default(false)
   /// Free text (elder, deaconess, treasurer...) that grants nothing; max 100
-  churchOffice        String?
+  churchOffice               String?
   /// Private to the Church's administrators (the person can see them); max 1000
-  notes               String?
+  notes                      String?
   /// A Guest: someone from another church or place (a visiting preacher, a singer)
-  guest               Boolean          @default(false)
+  guest                      Boolean          @default(false)
   /// Where a Guest comes from; max 100, null unless `guest`
-  guestFrom           String?
+  guestFrom                  String?
   /// Last time the login opened this Church: it lands on the most recent one after signing in
-  lastUsedAt          DateTime?
-  createdAt           DateTime         @default(now())
-  updatedAt           DateTime         @updatedAt
-  ministryLeaders     MinistryLeader[]
-  ministryPeople      MinistryPerson[]
+  lastUsedAt                 DateTime?
+  createdAt                  DateTime         @default(now())
+  updatedAt                  DateTime         @updatedAt
+  ministryLeaders            MinistryLeader[]
+  ministryPeople             MinistryPerson[]
 
   assignments Assignment[]
 
@@ -307,22 +308,22 @@ model Link {
 
 /// A group of people in a Church who serve in its Services, such as sound or reception (GLOSSARY.md).
 model Ministry {
-  id          String           @id @default(uuid(7))
-  churchId    String
-  church      Church           @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  id                     String                  @id @default(uuid(7))
+  churchId               String
+  church                 Church                  @relation(fields: [churchId], references: [id], onDelete: Cascade)
   /// Trimmed, as shown
-  name        String
+  name                   String
   /// The name as compared (trimmed, lower-cased): unique per Church among Ministries not deleted
-  nameKey     String
-  description String?
+  nameKey                String
+  description            String?
   /// One of the curated `lucide` icon keys (MINISTRY_ICONS, src/features/ministries/schemas.ts)
-  icon        String
+  icon                   String
   /// One of the 15 palette keys (MINISTRY_COLORS), each a pair of theme tokens
-  color       String
+  color                  String
   /// Set when deleted (ADR 0004): gone for everyone, its name free again
-  deletedAt   DateTime?
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
+  deletedAt              DateTime?
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
   leaders                MinistryLeader[]
   people                 MinistryPerson[]
   positions              Position[]
@@ -350,8 +351,8 @@ model Position {
   serviceSeriesPositions ServiceSeriesPosition[]
   servicePositions       ServicePosition[]
 
-  @@index([ministryId])
   @@unique([ministryId, nameKey], where: raw("\"archivedAt\" IS NULL"))
+  @@index([ministryId])
   @@map("position")
 }
 
@@ -489,7 +490,7 @@ model Service {
   /// Last instant at which a pending start can be reviewed under the rules that produced it.
   startReviewUntil   DateTime?
   /// A rules change left two uniquely resolved endpoints in reverse order.
-  endTimeOutOfOrder  Boolean @default(false)
+  endTimeOutOfOrder  Boolean                 @default(false)
   /// Whether the administrator confirmed a UTC offset for a repeated local hour.
   startOffsetChosen  Boolean                 @default(false)
   endOffsetChosen    Boolean                 @default(false)
@@ -554,30 +555,30 @@ enum AssignmentStatus {
 
 /// The staffing plan for a Ministry at one dated Service.
 model Schedule {
-  id                 String         @id @default(uuid(7))
-  serviceId          String
-  service            Service        @relation(fields: [serviceId], references: [id], onDelete: Cascade)
-  ministryId         String
-  ministry           Ministry       @relation(fields: [ministryId], references: [id], onDelete: Cascade)
-  status             ScheduleStatus @default(draft)
+  id                         String         @id @default(uuid(7))
+  serviceId                  String
+  service                    Service        @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  ministryId                 String
+  ministry                   Ministry       @relation(fields: [ministryId], references: [id], onDelete: Cascade)
+  status                     ScheduleStatus @default(draft)
   /// Explicit targets keyed by Position id, including the Ministry's implicit Position id.
-  targetOverrides    Json           @default("{}")
+  targetOverrides            Json           @default("{}")
   /// Snapshot of communicated Positions ([{ positionId, name, target }]) captured on publication.
-  publishedPositions       Json?
+  publishedPositions         Json?
   /// Digest of the Draft composition at publication, used for idempotent monthly confirmation retries.
-  publishedFromFingerprint String?
-  publishedAt              DateTime?
+  publishedFromFingerprint   String?
+  publishedAt                DateTime?
   /// A response to a republished Schedule must identify the publication the Person saw.
-  requiresPublicationVersion Boolean @default(false)
+  requiresPublicationVersion Boolean        @default(false)
   /// The login that published it (no foreign key: outlives a deleted login).
-  publishedById            String?
+  publishedById              String?
   /// Announced local confirmation deadline date (YYYY-MM-DD in the Service's stored time zone); null = none.
-  confirmationDeadlineDate String?
+  confirmationDeadlineDate   String?
   /// Announced Service hours prior to a reschedule that left hours pending, cleared once resolved and announced.
-  pendingRescheduleFrom    Json?
-  deletedAt          DateTime?
-  createdAt          DateTime       @default(now())
-  updatedAt          DateTime       @updatedAt
+  pendingRescheduleFrom      Json?
+  deletedAt                  DateTime?
+  createdAt                  DateTime       @default(now())
+  updatedAt                  DateTime       @updatedAt
 
   assignments Assignment[]
 
@@ -589,20 +590,20 @@ model Schedule {
 
 /// One person occupying one Position in a Schedule. Privacy removal can detach the Link.
 model Assignment {
-  id          String           @id @default(uuid(7))
-  scheduleId  String
-  schedule    Schedule         @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
-  linkId      String?
-  link        Link?            @relation(fields: [linkId], references: [id], onDelete: SetNull)
+  id                   String           @id @default(uuid(7))
+  scheduleId           String
+  schedule             Schedule         @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  linkId               String?
+  link                 Link?            @relation(fields: [linkId], references: [id], onDelete: SetNull)
   /// Explicit Position id or the Ministry's implicit Position id.
-  positionId  String
-  status      AssignmentStatus @default(draft)
-  respondedAt DateTime?
+  positionId           String
+  status               AssignmentStatus @default(draft)
+  respondedAt          DateTime?
   /// Communicated Position name at the time of refusal, retained across republications.
   declinedPositionName String?
-  deletedAt   DateTime?
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
+  deletedAt            DateTime?
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
 
   @@unique([scheduleId, positionId, linkId], where: raw("\"deletedAt\" IS NULL AND \"status\" <> 'declined'"))
   @@index([scheduleId])
@@ -751,6 +752,7 @@ model PendingNotification {
 model Notification {
   id         String                 @id @default(uuid(7))
   churchId   String
+  church     Church                 @relation(fields: [churchId], references: [id], onDelete: Cascade)
   /// The Person it was sent to (no relation: kept out of the Person's own lifecycle)
   personId   String?
   /// The login that sees it in the app; null = no in-app copy (a Person without a login)

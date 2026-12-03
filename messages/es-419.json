@@ -178,7 +178,8 @@
             "CHANGE_SUMMARY_REQUIRED": "Describe qué cambió en un máximo de 300 caracteres antes de publicar.",
             "SERVICE_PLAN_MINISTRY_INVALID": "Elige solo ministerios activos de esta iglesia.",
             "SERVICE_PLAN_POSITION_INVALID": "Elige solo funciones disponibles de este ministerio.",
-            "MINISTRY_IN_USE": "Quita este ministerio de los cultos futuros y de las series semanales activas antes de eliminarlo."
+            "MINISTRY_IN_USE": "Quita este ministerio de los cultos futuros y de las series semanales activas antes de eliminarlo.",
+            "NOTIFICATION_NOT_FOUND": "No se encontró la notificación."
         }
     },
     "SignIn": {
@@ -1651,5 +1652,16 @@
         "typeName": "Escribe {church} exactamente como aparece.",
         "left": "Saliste de esta iglesia. Sus datos sobre ti se eliminaron.",
         "revoked": "Tu consentimiento fue revocado. Tu vínculo está inactivo y los datos quedan hasta su eliminación."
+    },
+    "Notifications": {
+        "bell": "Notificaciones",
+        "bellUnread": "{count, plural, one {Notificaciones, # sin leer} other {Notificaciones, # sin leer}}",
+        "title": "Notificaciones",
+        "empty": "Aún no tienes notificaciones.",
+        "assignments": "{count, plural, one {Nueva asignación} other {# nuevas asignaciones}}",
+        "firstAssignment": "{date} · {ministry}",
+        "from": "{church} · {when}",
+        "unread": "Sin leer",
+        "markAllRead": "Marcar todas como leídas"
     }
 }

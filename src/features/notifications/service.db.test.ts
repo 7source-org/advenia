@@ -7,8 +7,17 @@ import { addAssignment, publishMonthSchedules, previewMonthlyPublication, publis
 import { implicitPositionId } from "@/features/services/plan";
 import { createService } from "@/features/services/service";
 import { type SentEmail, setEmailTransport } from "@/lib/email";
-import { administeredChurch, linkLogin, personWithoutLogin, queuedJobs, regularLogin } from "@/test/db/factories";
-import { deliverNotification, runDueNotifications } from "./service";
+import { administeredChurch, deactivateChurchRow, linkLogin, personWithoutLogin, queuedJobs, regularLogin } from "@/test/db/factories";
+import { myNotificationsQuery } from "./schemas";
+import {
+    countUnreadNotifications,
+    deliverNotification,
+    expireNotifications,
+    listMyNotifications,
+    markAllNotificationsRead,
+    markNotificationRead,
+    runDueNotifications,
+} from "./service";
 
 const sent: SentEmail[] = [];
 let failing = false;
@@ -194,5 +203,98 @@ describe("Notifying a published Schedule", () => {
         failing = false;
         expect(await deliverNotification(job!)).toBe("skipped");
         expect(sent).toHaveLength(0);
+    });
+});
+
+describe("In-app Notifications", () => {
+    async function publishedIn(
+        context: Awaited<ReturnType<typeof churchWithTwoMinistries>>["context"],
+        ministryId: string,
+        personId: string,
+    ) {
+        const service = await serviceFor(context, [ministryId], "2028-11-04");
+        const key = { serviceId: service.id, ministryId };
+        await addAssignment(context, key, { personId, positionId: implicitPositionId(ministryId) });
+        await publishSchedule(context, key);
+    }
+
+    it("lists a login's Notifications across Churches, newest first, and marks them as read", async () => {
+        const first = await churchWithTwoMinistries();
+        const second = await churchWithTwoMinistries();
+        const lucas = await regularLogin({ name: "Lucas", email: "lucas@example.com" });
+        await linkLogin(lucas.login, first.church);
+        await linkLogin(lucas.login, second.church);
+        const other = await regularLogin({ name: "Other", email: "other@example.com" });
+
+        await publishedIn(first.context, first.music.id, lucas.login.personId);
+        at("2028-10-15T12:11:00Z");
+        await runDueNotifications();
+        await publishedIn(second.context, second.welcome.id, lucas.login.personId);
+        at("2028-10-15T12:22:00Z");
+        await runDueNotifications();
+
+        const page = await listMyNotifications(lucas.actor, myNotificationsQuery.parse({}));
+        expect(page.pagination.total).toBe(2);
+        expect(page.data.map(({ church }) => church.slug)).toEqual([second.church.slug, first.church.slug]);
+        expect(page.data[0]).toMatchObject({
+            kind: "assignments",
+            readAt: null,
+            church: { id: second.church.id, name: second.church.name },
+            assignments: [{ ministry: "Welcome", position: null, service: "Worship 2028-11-04", timeZone: "America/Sao_Paulo" }],
+        });
+        expect(await countUnreadNotifications(lucas.actor)).toEqual({ unread: 2 });
+        expect(await listMyNotifications(other.actor, myNotificationsQuery.parse({}))).toMatchObject({
+            data: [],
+            pagination: { total: 0 },
+        });
+
+        await expect(markNotificationRead(other.actor, page.data[0]!.id)).rejects.toMatchObject({
+            status: 404,
+            code: "NOTIFICATION_NOT_FOUND",
+        });
+        const read = await markNotificationRead(lucas.actor, page.data[0]!.id);
+        expect(read.readAt).not.toBeNull();
+        expect(await countUnreadNotifications(lucas.actor)).toEqual({ unread: 1 });
+        expect((await listMyNotifications(lucas.actor, myNotificationsQuery.parse({ unread: "true" }))).data).toHaveLength(1);
+        expect(await markAllNotificationsRead(lucas.actor)).toEqual({ updated: 1 });
+        expect(await countUnreadNotifications(lucas.actor)).toEqual({ unread: 0 });
+    });
+
+    it("keeps no in-app copy for a Person without a login, and hides a deactivated Church's", async () => {
+        const { church, context, music } = await churchWithTwoMinistries();
+        const maria = await personWithoutLogin(church, { name: "Maria", email: "maria@example.com" });
+        const lucas = await regularLogin({ name: "Lucas", email: "lucas@example.com" });
+        await linkLogin(lucas.login, church);
+        const service = await serviceFor(context, [music.id], "2028-11-04");
+        const key = { serviceId: service.id, ministryId: music.id };
+        for (const personId of [maria.person.id, lucas.login.personId]) {
+            await addAssignment(context, key, { personId, positionId: implicitPositionId(music.id) });
+        }
+        await publishSchedule(context, key);
+        at("2028-10-15T12:11:00Z");
+        expect(await runDueNotifications()).toBe(2);
+        expect(await countUnreadNotifications(lucas.actor)).toEqual({ unread: 1 });
+
+        await deactivateChurchRow(church);
+        expect(await countUnreadNotifications(lucas.actor)).toEqual({ unread: 0 });
+        expect((await listMyNotifications(lucas.actor, myNotificationsQuery.parse({}))).data).toEqual([]);
+    });
+
+    it("deletes Notifications 90 days after they were created, read or not", async () => {
+        const { church, context, music } = await churchWithTwoMinistries();
+        const lucas = await regularLogin({ name: "Lucas", email: "lucas@example.com" });
+        await linkLogin(lucas.login, church);
+        const service = await serviceFor(context, [music.id], "2028-11-04");
+        const key = { serviceId: service.id, ministryId: music.id };
+        await addAssignment(context, key, { personId: lucas.login.personId, positionId: implicitPositionId(music.id) });
+        await publishSchedule(context, key);
+        at("2028-10-15T12:11:00Z");
+        await runDueNotifications();
+
+        at("2029-01-13T12:10:00Z");
+        expect(await expireNotifications()).toBe(0);
+        at("2029-01-13T12:12:00Z");
+        expect(await expireNotifications()).toBe(1);
+        expect(await countUnreadNotifications(lucas.actor)).toEqual({ unread: 0 });
     });
 });
