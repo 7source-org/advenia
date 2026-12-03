@@ -2005,6 +2005,153 @@ it("emits committed published Schedule changes once and leaves Draft edits out o
     );
 });
 
+describe("Rescheduling a published Service", () => {
+    it("retains the overnight roster, resets responses and uses the current deadline", async () => {
+        const { church, context, service, key, keyboard } = await rosterFixtures();
+        await updateChurch(context.actor, church.id, { requireConsent: false, confirmationDeadlineDays: 2 });
+        const alice = await regularLogin();
+        const bob = await regularLogin();
+        const carol = await regularLogin();
+        for (const { login } of [alice, bob, carol]) {
+            await linkLogin(login, church);
+            await addAssignment(context, key, { personId: login.personId, positionId: keyboard.id });
+        }
+        const aliceContext = await resolveChurchContext(alice.actor, { id: church.id });
+        const carolContext = await resolveChurchContext(carol.actor, { id: church.id });
+        const published = await publishSchedule(context, key);
+        const assignments = published.positions[0]!.assignments;
+        const webhook = await createWebhookEndpoint(context, {
+            url: "https://example.test/schedules",
+            description: null,
+            events: ["schedule.rescheduled"],
+        });
+        const aliceId = assignments[0]!.id;
+        const carolId = assignments[2]!.id;
+        await respondToAssignment(aliceContext, key, aliceId, { response: "confirm" });
+        await respondToAssignment(carolContext, key, carolId, { response: "decline" });
+
+        await updateChurch(context.actor, church.id, { confirmationDeadlineDays: 4 });
+        await updateService(context, service.id, { name: "New name only" });
+        const renamed = await getSchedule(context, key);
+        expect(renamed.publishedAt).toEqual(published.publishedAt);
+        expect(renamed.confirmationDeadline).toBe("2028-12-29");
+        expect(renamed.positions[0]!.assignments[0]).toMatchObject({ id: aliceId, status: "confirmed" });
+
+        const updated = await updateService(context, service.id, { localDate: "2029-01-03", startTime: "22:00", endTime: "02:00" });
+        expect(updated).toMatchObject({
+            localDate: "2029-01-03",
+            startTime: "22:00",
+            endTime: "02:00",
+            endsNextDay: true,
+            endsAt: new Date("2029-01-04T05:00:00Z"),
+        });
+        const rescheduled = await getSchedule(context, key);
+        expect(rescheduled).toMatchObject({
+            id: published.id,
+            status: "published",
+            confirmationDeadline: "2028-12-30",
+            positions: [
+                {
+                    assignments: [
+                        { id: aliceId, status: "pending", respondedAt: null },
+                        { id: assignments[1]!.id, status: "pending" },
+                        { id: carolId, status: "declined", respondedAt: expect.any(Date) },
+                    ],
+                },
+                { assignments: [] },
+            ],
+        });
+        expect(rescheduled.publishedAt!.getTime()).toBeGreaterThan(published.publishedAt!.getTime());
+        expect((await listMyAssignments(aliceContext, myAssignmentsQuery.parse({}))).data[0]).toMatchObject({
+            id: aliceId,
+            canConfirm: true,
+            confirmationDeadline: "2028-12-30",
+            service: { localDate: "2029-01-03", startTime: "22:00", endTime: "02:00" },
+        });
+        await expect(
+            respondToAssignment(aliceContext, key, aliceId, { response: "confirm", publishedAt: published.publishedAt!.toISOString() }),
+        ).rejects.toMatchObject({ code: "SCHEDULE_PUBLICATION_CHANGED" });
+        await respondToAssignment(aliceContext, key, aliceId, {
+            response: "confirm",
+            publishedAt: rescheduled.publishedAt!.toISOString(),
+        });
+        await updateService(context, service.id, { localDate: "2029-01-03", startTime: "22:00", endTime: "02:00" });
+        const retried = await getSchedule(context, key);
+        expect(retried.publishedAt).toEqual(rescheduled.publishedAt);
+        expect(retried.positions[0]!.assignments[0]).toMatchObject({ id: aliceId, status: "confirmed" });
+        const audit = await db.auditLog.findMany({ where: { entityId: published.id!, action: "schedule.reschedule" } });
+        expect(audit).toHaveLength(1);
+        expect(audit[0]!.metadata).toMatchObject({
+            assignmentIds: expect.arrayContaining([aliceId, assignments[1]!.id]),
+            personIds: expect.arrayContaining([alice.login.personId, bob.login.personId]),
+            confirmationDeadline: "2028-12-30",
+        });
+        expect(audit[0]!.metadata).not.toHaveProperty("personIds", expect.arrayContaining([carol.login.personId]));
+        const { data } = await listWebhookDeliveries(context, webhook.id, listWebhookDeliveriesQuery.parse({}));
+        expect(data).toMatchObject([
+            {
+                eventType: "schedule.rescheduled",
+                payload: {
+                    data: { scheduleId: published.id, from: { localDate: "2028-12-31" }, to: { localDate: "2029-01-03" } },
+                },
+            },
+        ]);
+    });
+
+    it("serializes a change of hours with responses and protects updates by the previous app", async () => {
+        const { church, context, service, key, positionId } = await fixtures();
+        await updateChurch(context.actor, church.id, { requireConsent: false });
+        const member = await regularLogin();
+        await linkLogin(member.login, church);
+        const memberContext = await resolveChurchContext(member.actor, { id: church.id });
+        await addAssignment(context, key, { personId: member.login.personId, positionId });
+        const published = await publishSchedule(context, key);
+        const assignmentId = published.positions[0]!.assignments[0]!.id;
+
+        const [edit, response] = await Promise.allSettled([
+            updateService(context, service.id, { endTime: "02:00" }),
+            respondToAssignment(memberContext, key, assignmentId, {
+                response: "confirm",
+                publishedAt: published.publishedAt!.toISOString(),
+            }),
+        ]);
+        expect(edit.status).toBe("fulfilled");
+        const reply = response.status === "rejected" ? response.reason?.code : response.status;
+        expect(["fulfilled", "SCHEDULE_PUBLICATION_CHANGED"]).toContain(reply);
+        const changed = await getSchedule(context, key);
+        expect(changed.positions[0]!.assignments[0]).toMatchObject({ id: assignmentId, status: "pending", respondedAt: null });
+        await respondToAssignment(memberContext, key, assignmentId, {
+            response: "confirm",
+            publishedAt: changed.publishedAt!.toISOString(),
+        });
+
+        // A previous app wrote the Service's announced hours directly, without updating its Schedules.
+        await db.service.update({
+            where: { id: service.id },
+            data: { endTime: "03:00", endsAt: new Date("2029-01-01T06:00:00Z") },
+        });
+        const changedByPrevious = await getSchedule(context, key);
+        expect(changedByPrevious.publishedAt!.getTime()).toBeGreaterThan(changed.publishedAt!.getTime());
+        expect(changedByPrevious.positions[0]!.assignments[0]).toMatchObject({ id: assignmentId, status: "pending", respondedAt: null });
+        await expect(respondToAssignment(memberContext, key, assignmentId, { response: "confirm" })).rejects.toMatchObject({
+            code: "SCHEDULE_PUBLICATION_CHANGED",
+        });
+
+        await respondToAssignment(memberContext, key, assignmentId, {
+            response: "confirm",
+            publishedAt: changedByPrevious.publishedAt!.toISOString(),
+        });
+        // Historical imports can correct the date without asking people to respond again.
+        await db.service.update({
+            where: { id: service.id },
+            data: { localDate: "2020-01-01", startsAt: new Date("2020-01-02T02:00:00Z"), endsAt: new Date("2020-01-02T06:00:00Z") },
+        });
+        const historical = await getSchedule(context, key);
+        expect(historical.publishedAt).toEqual(changedByPrevious.publishedAt);
+        expect(historical.positions[0]!.assignments[0]).toMatchObject({ id: assignmentId, status: "confirmed" });
+    });
+});
+
 describe("Cancelling, reopening and republishing Schedules", () => {
     afterEach(() => {
         vi.useRealTimers();

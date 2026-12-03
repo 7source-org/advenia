@@ -49,7 +49,9 @@ export async function resolveServiceTimeAction(churchId: string, id: string, inp
         const context = await resolveChurchContext(await requireActor(), { id: z.uuid().parse(churchId) });
         const choices = resolveServiceTimeSchema(await getTranslations("Validation")).parse(input);
         const service = await resolveServiceTime(context, z.uuid().parse(id), choices, recordVersionSchema.parse(version));
+        revalidatePath(`/${context.church.slug}`);
         revalidatePath(`/${context.church.slug}/services`);
+        revalidatePath(`/${context.church.slug}/schedules`);
         return service.timeStatus;
     });
 }
@@ -59,7 +61,9 @@ export async function updateServiceAction(churchId: string, id: string, input: U
         const context = await resolveChurchContext(await requireActor(), { id: z.uuid().parse(churchId) });
         const changes = updateServiceSchema(await getTranslations("Validation")).parse(input);
         const service = await updateService(context, z.uuid().parse(id), changes, recordVersionSchema.parse(version));
+        revalidatePath(`/${context.church.slug}`);
         revalidatePath(`/${context.church.slug}/services`);
+        revalidatePath(`/${context.church.slug}/schedules`);
         return service.localDate;
     });
 }

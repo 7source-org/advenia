@@ -653,6 +653,7 @@
             },
             "schedule": {
                 "published": "a Schedule was published or republished",
+                "rescheduled": "a published Schedule needs fresh responses because the announced Service time changed",
                 "removed": "a published Schedule was removed"
             },
             "assignment": {

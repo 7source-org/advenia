@@ -81,7 +81,7 @@ registry.registerPath({
     tags: ["Services"],
     summary: "Resolve a pending Service time",
     description:
-        "A Church administrator selects one of the offered offsets for a repeated hour or supplies a valid replacement time for a skipped hour or an end time that no longer falls after the start. Provide start, end or both. The saved instants must leave a valid interval. For series occurrences, the chosen endpoints become exceptions for that date.",
+        "A Church administrator selects one of the offered offsets for a repeated hour or supplies a valid replacement time for a skipped hour or an end time that no longer falls after the start. Provide start, end or both. The saved instants must leave a valid interval. For series occurrences, the chosen endpoints become exceptions for that date. Choosing an offset preserves published responses. Replacing an announced local hour refreshes the affected published Schedules.",
     security: authenticated,
     request: {
         params: serviceParams,
@@ -110,7 +110,7 @@ registry.registerPath({
     tags: ["Services"],
     summary: "Edit a future Service",
     description:
-        "Editing an occurrence records the changed fields (including ministries) as exceptions. Moving the date keeps the occurrence's original week in its series. Each included Ministry in the plan supplies starting targets for its future Schedule; removing a Ministry updates the plan (when a Draft exists, the request returns a conflict with details.draftIds. Confirm the removal by sending those ids in discardDraftIds with the requested changes).",
+        "Editing an occurrence records the changed fields (including ministries) as exceptions. Moving the date keeps the occurrence's original week in its series. Each included Ministry in the plan supplies starting targets for its future Schedule; removing a Ministry updates the plan (when a Draft exists, the request returns a conflict with details.draftIds. Confirm the removal by sending those ids in discardDraftIds with the requested changes). Changing the announced local date or hours of a published Service keeps its Assignments and asks the retained people to respond again with the current Church deadline.",
     security: authenticated,
     request: { params: serviceParams, headers: versionHeader, body: { content: { "application/json": { schema: UpdateService } } } },
     responses: {

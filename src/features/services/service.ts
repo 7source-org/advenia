@@ -8,6 +8,7 @@ import {
     reopenPublishedSchedulesAsDrafts,
     requireDraftConfirmation,
 } from "@/features/schedules/drafts";
+import { recordPublishedServiceReschedule } from "@/features/schedules/service-reschedule";
 import { nextUpdatedAt } from "@/lib/api/concurrency";
 import { ApiError } from "@/lib/api/errors";
 import { MAX_PAGE_SIZE, type PaginationQuery, toPrismaPage } from "@/lib/api/pagination";
@@ -442,7 +443,7 @@ async function saveServiceChange(
     metadata?: Prisma.InputJsonObject,
 ): Promise<Service> {
     const { church, actor } = context;
-    const saved = await db.$transaction(async (tx) => {
+    const { row: saved, events } = await db.$transaction(async (tx) => {
         await lockServicePlanning(tx, church.id);
         requireFutureStart(current);
         const [updated] = await tx.service.updateManyAndReturn({
@@ -457,10 +458,11 @@ async function saveServiceChange(
             { action: `service.${action}`, entity: "service", entityId: row.id, userId: actor.userId, churchId: church.id, metadata },
             tx,
         );
-        return row;
+        const events = action === "resolve-time" ? await recordPublishedServiceReschedule(tx, context, current, row) : [];
+        return { row, events };
     });
     const service = toService(saved);
-    await emitEvent({ churchId: church.id, type: serviceChangeEvents[action], data: service });
+    await emitEvents([{ churchId: church.id, type: serviceChangeEvents[action], data: service }, ...events]);
     return service;
 }
 
@@ -516,7 +518,7 @@ export async function updateService(
     const { startChanged, endChanged, times } = resolveChangedHours(current, plan);
     requireFutureStart({ ...plan, ...times, timeZone: current.timeZone });
 
-    const saved = await db.$transaction(async (tx) => {
+    const { row: saved, events } = await db.$transaction(async (tx) => {
         await lockServicePlanning(tx, church.id);
         requireFutureStart(current);
         let nextPositions: ResolvedServicePosition[] | null = null;
@@ -563,10 +565,11 @@ export async function updateService(
             },
             tx,
         );
-        return row;
+        const events = await recordPublishedServiceReschedule(tx, context, current, row);
+        return { row, events };
     });
     const service = toService(saved);
-    await emitEvent({ churchId: church.id, type: "service.updated", data: service });
+    await emitEvents([{ churchId: church.id, type: "service.updated", data: service }, ...events]);
     return service;
 }
 

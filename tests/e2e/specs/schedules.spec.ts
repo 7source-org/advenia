@@ -1507,3 +1507,91 @@ test("cancelling a Service keeps its published Schedule visible with responses s
         ]);
     }
 });
+
+test("rescheduling a published overnight Service keeps its roster and asks for fresh responses", async ({ request, browser, baseURL }) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const member = await newUserContext(browser, baseURL!);
+    const api = administrator.context.request;
+    const base = `/api/v1/churches/${church.id}`;
+    try {
+        expect((await api.patch(base, { data: { requireConsent: false, confirmationDeadlineDays: 2 } })).status()).toBe(200);
+        const personId = await linkToChurch(api, church, member);
+        const ministry = await (await api.post(`${base}/ministries`, { data: { name: "Music" } })).json();
+        const position = await (
+            await api.post(`${base}/ministries/${ministry.id}/positions`, {
+                data: { name: "Vocals", defaultCoverage: 1 },
+            })
+        ).json();
+        const created = await api.post(`${base}/services`, {
+            data: {
+                name: "Overnight Worship",
+                localDate: "2028-12-20",
+                startTime: "22:00",
+                endTime: "01:00",
+                endsNextDay: true,
+                ministries: [{ ministryId: ministry.id, positions: [{ positionId: position.id }] }],
+            },
+        });
+        expect(created.status()).toBe(201);
+        const service = await created.json();
+        const servicePath = `${base}/services/${service.id}`;
+        const schedulePath = `${base}/schedules/${service.id}/${ministry.id}`;
+        const draft = await api.post(`${schedulePath}/assignments`, { data: { personId, positionId: position.id } });
+        expect(draft.status()).toBe(201);
+        const assignmentId = (await draft.json()).positions[0].assignments[0].id;
+        const publication = await api.post(`${schedulePath}/publish`);
+        expect(publication.status()).toBe(200);
+        const publishedAt = (await publication.json()).publishedAt;
+        const responsePath = `${schedulePath}/assignments/${assignmentId}/respond`;
+        const memberApi = member.context.request;
+        expect((await memberApi.post(responsePath, { data: { response: "confirm", publishedAt } })).status()).toBe(200);
+        expect((await api.patch(base, { data: { confirmationDeadlineDays: 4 } })).status()).toBe(200);
+
+        const rescheduled = await api.patch(servicePath, {
+            data: { localDate: "2028-12-23", endTime: "02:00" },
+            headers: { "If-Match": created.headers().etag },
+        });
+        expect(rescheduled.status()).toBe(200);
+        expect(await rescheduled.json()).toMatchObject({ localDate: "2028-12-23", endTime: "02:00", endsNextDay: true });
+        const current = await (await memberApi.get(schedulePath)).json();
+        expect(current).toMatchObject({
+            status: "published",
+            confirmationDeadline: "2028-12-19",
+            positions: [{ assignments: [{ id: assignmentId, status: "pending" }] }],
+        });
+        const stale = await memberApi.post(responsePath, { data: { response: "confirm", publishedAt } });
+        expect(stale.status()).toBe(409);
+        expect((await stale.json()).error.code).toBe("SCHEDULE_PUBLICATION_CHANGED");
+
+        const memberPage = await member.context.newPage();
+        await memberPage.goto(`/${church.slug}`);
+        const assignment = memberPage.getByRole("listitem").filter({ has: memberPage.getByRole("link", { name: "Overnight Worship" }) });
+        await expect(assignment.getByText("Confirm by December 19, 2028")).toBeVisible();
+        await expect(assignment).toContainText("December 23");
+        await assignment.getByRole("button", { name: "Confirm", exact: true }).click();
+        await expect(assignment.getByText("Confirmed", { exact: true })).toBeVisible();
+        expect(await (await memberApi.get(schedulePath)).json()).toMatchObject({
+            positions: [{ assignments: [{ id: assignmentId, status: "confirmed" }] }],
+        });
+
+        const adminPage = await administrator.context.newPage();
+        await adminPage.goto(`/${church.slug}/services?month=2028-12`);
+        const row = adminPage.getByRole("listitem").filter({ has: adminPage.getByRole("heading", { name: "Overnight Worship" }) });
+        await row.getByRole("button", { name: "Edit", exact: true }).click();
+        const dialog = adminPage.getByRole("dialog", { name: "Edit Overnight Worship" });
+        await dialog.getByLabel("End time").fill("03:00");
+        await dialog.getByRole("button", { name: "Save changes" }).click();
+        await expect(dialog).toBeHidden();
+        const changedAgain = await (await memberApi.get(schedulePath)).json();
+        expect(changedAgain).toMatchObject({
+            service: { endTime: "03:00" },
+            positions: [{ assignments: [{ id: assignmentId, status: "pending" }] }],
+        });
+        const replied = await memberApi.post(responsePath, { data: { response: "confirm", publishedAt: changedAgain.publishedAt } });
+        expect(replied.status()).toBe(200);
+        expect(await replied.json()).toMatchObject({ positions: [{ assignments: [{ id: assignmentId, status: "confirmed" }] }] });
+    } finally {
+        await request.delete(base, { data: { name: church.name } });
+        await Promise.all([administrator.context.close(), member.context.close()]);
+    }
+});

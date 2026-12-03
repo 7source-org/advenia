@@ -33,6 +33,8 @@ export const WEBHOOK_EVENTS = {
     "service.time_resolved": "A pending Service endpoint was resolved (data: Service)",
     "schedule.published":
         "A Schedule was published or republished (data: { scheduleId, serviceId, ministryId, publishedAt, confirmationDeadline, republished })",
+    "schedule.rescheduled":
+        "A published Schedule needs fresh responses after announced Service hours changed (data: { scheduleId, serviceId, ministryId, from, to, publishedAt, confirmationDeadline })",
     "schedule.removed": "A published Schedule was removed (data: { scheduleId, serviceId, ministryId })",
     "assignment.added":
         "An Assignment was added to a published Schedule (data: { scheduleId, serviceId, ministryId, assignmentId, positionId })",

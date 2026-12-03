@@ -653,6 +653,7 @@
             },
             "schedule": {
                 "published": "se publicó o se volvió a publicar una programación",
+                "rescheduled": "una programación publicada requiere nuevas respuestas porque cambió el horario anunciado del culto",
                 "removed": "se eliminó una programación publicada"
             },
             "assignment": {

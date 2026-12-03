@@ -653,6 +653,7 @@
             },
             "schedule": {
                 "published": "uma escala foi publicada ou republicada",
+                "rescheduled": "uma escala publicada precisa de novas respostas porque o horário anunciado do culto mudou",
                 "removed": "uma escala publicada foi removida"
             },
             "assignment": {
