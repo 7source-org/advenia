@@ -86,6 +86,12 @@ test("an administrator resends a not-notified Assignment after fixing the e-mail
         await page.getByRole("combobox", { name: "Status" }).click();
         await page.getByRole("option", { name: "Every status" }).click();
         await expect(page).not.toHaveURL(/status=/);
+        await page.getByLabel("From", { exact: true }).fill("2099-01-01");
+        await expect(page).toHaveURL(/from=2099-01-01/);
+        await expect(page.getByText("Nothing was sent in this period.")).toBeVisible();
+        await page.getByLabel("From", { exact: true }).fill("");
+        await expect(page).not.toHaveURL(/from=/);
+        await expect(page.getByRole("row").filter({ hasText: email })).toHaveCount(1);
         await page.getByRole("combobox", { name: "Ministry" }).click();
         await page.getByRole("option", { name: ministry.name }).click();
         await expect(page).toHaveURL(new RegExp(`ministryId=${ministry.id}`));

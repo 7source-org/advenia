@@ -226,7 +226,7 @@ registry.registerPath({
     tags: ["Schedules", "Notifications"],
     summary: "Resend an Assignment's Notification to its Person",
     description:
-        "Sends the Person at once, without the quiet window, one Notification with the Assignment as it stands now (by e-mail, to a minor's Guardian too, and in the app for a login), and records it as what they were last told: once its e-mail is accepted the Assignment's `notNotified` marker clears. Correcting a contact never resends by itself: call this after fixing it. The Ministry's leaders and the Church administrators (`canResend` on the Assignment). Returns the Schedule.",
+        "Sends the Person at once, without the quiet window, one Notification with the Assignment as it stands now (by e-mail, to a minor's Guardian too, and in the app for a login), and records it as what they were last told: the Assignment's `notNotified` marker clears once that Notification has an e-mail to the Person queued or sent (it returns if every attempt fails). Correcting a contact never resends by itself: call this after fixing it. The Ministry's leaders and the Church administrators (`canResend` on the Assignment). Returns the Schedule.",
     security: authenticated,
     request: { params: scheduleAssignmentParams },
     responses: {

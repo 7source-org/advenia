@@ -20,17 +20,15 @@ export async function generateMetadata(): Promise<Metadata> {
     return { title: t("metaTitle") };
 }
 
-/** The screen's filters, from the URL: the period as local dates of the Church, inclusive. */
-const filtersSchema = z
-    .object({
-        from: z.iso.date().optional(),
-        to: z.iso.date().optional(),
-        status: z.enum(DELIVERY_STATUSES).optional(),
-        ministryId: z.uuid().optional(),
-        page: z.coerce.number().int().positive().optional(),
-        pageSize: z.coerce.number().int().positive().max(100).optional(),
-    })
-    .catch({});
+/** The screen's filters, from the URL: the period as local dates of the Church, inclusive; an invalid one is ignored. */
+const filtersSchema = z.object({
+    from: z.iso.date().optional().catch(undefined),
+    to: z.iso.date().optional().catch(undefined),
+    status: z.enum(DELIVERY_STATUSES).optional().catch(undefined),
+    ministryId: z.uuid().optional().catch(undefined),
+    page: z.coerce.number().int().positive().optional().catch(undefined),
+    pageSize: z.coerce.number().int().positive().max(100).optional().catch(undefined),
+});
 
 /** The start of a local date in the Church's time zone, as an instant. */
 const startOf = (date: string, timeZone: string) =>

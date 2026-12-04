@@ -72,7 +72,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 /** The same readable block is used on screen and on paper; no private metadata or request tokens enter the view. */
 export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
     const t = useTranslations("PrivacyExport");
-    const log = useTranslations("DeliveryLog");
+    const deliveryLog = useTranslations("DeliveryLog");
     const people = useTranslations("People");
     const consent = useTranslations("Consent");
     const schedules = useTranslations("Schedules");
@@ -270,7 +270,7 @@ export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
                         {data.notifications.map((notification) => (
                             <li key={notification.id} className="space-y-1 text-sm">
                                 <p>{date(notification.createdAt)}</p>
-                                <p className="font-medium">{log(`kinds.${notification.kind}`)}</p>
+                                <p className="font-medium">{deliveryLog(`kinds.${notification.kind}`)}</p>
                                 {notification.assignments.map((item) => (
                                     <p key={`${item.assignmentId}:${item.change}`}>
                                         {item.service}
@@ -289,8 +289,8 @@ export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
                                         {notification.deliveries.map((delivery, index) => (
                                             <li key={index}>
                                                 {t(delivery.recipient === "guardian" ? "deliveryToGuardian" : "delivery", {
-                                                    channel: log(`channels.${delivery.channel}`),
-                                                    status: log(`statuses.${delivery.status}`),
+                                                    channel: deliveryLog(`channels.${delivery.channel}`),
+                                                    status: deliveryLog(`statuses.${delivery.status}`),
                                                 })}
                                                 {delivery.address && ` · ${delivery.address}`}
                                                 {delivery.error && ` · ${delivery.error}`}

@@ -255,7 +255,7 @@ type Outcome = {
 };
 
 /** The rows a Notification states, by its items. */
-const rowsStated = (rows: readonly AssignmentRow[], items: readonly NotifiedAssignment[]) => {
+const statedRows = (rows: readonly AssignmentRow[], items: readonly NotifiedAssignment[]) => {
     const stated = new Set(items.map(({ assignmentId }) => assignmentId));
     return rows.filter(({ id }) => stated.has(id));
 };
@@ -322,7 +322,7 @@ async function dispatchGroup(churchId: string, personId: string, kind: PendingKi
             kind: kind === "declines" ? "declines" : "assignments",
             locale: notificationLocale(identity.language, church.defaultLanguage),
             content: { church: { name: church.name, slug: church.slug }, assignments: items, ...(notes.length ? { notes } : {}) },
-            ministryIds: rowsStated(rows, items).map(({ schedule }) => schedule.ministryId),
+            ministryIds: statedRows(rows, items).map(({ schedule }) => schedule.ministryId),
             answerable,
         });
         await recordTold(tx, personId, notificationId, outcomes, now);
@@ -882,19 +882,23 @@ async function resendTo(tx: Tx, churchId: string, personId: string, assignmentId
     return current.length;
 }
 
+/** Resending sends e-mails at once: one budget per actor, whichever way they resend. */
+const consumeResend = (context: ChurchContext) =>
+    consumeRateLimit(`notification-resend:${context.actor.userId}`, { points: 60, duration: 3600 });
+
 /**
  * Resends the Notification of one published Assignment of the Church to its Person, as the Assignment stands now (`409
  * NOTHING_TO_RESEND` when it no longer applies: declined, removed, its Service ended or cancelled, its Person awaiting
  * Consent). The caller checked the actor may manage the Assignment's Ministry; audited as `notification.resend`.
  */
 export async function resendAssignment(tx: Tx, context: ChurchContext, assignmentId: string, now = new Date()): Promise<void> {
-    await consumeRateLimit(`notification-resend:${context.actor.userId}`, { points: 60, duration: 3600 });
+    await consumeResend(context);
     const row = await tx.assignment.findFirst({
         where: { id: assignmentId, ...notDeleted, schedule: { ...notDeleted, service: { churchId: context.church.id } } },
         select: { link: { select: { personId: true } } },
     });
     if (!row?.link) throw nothingToResend();
-    await resendTo(tx, context.church.id, row.link.personId, [assignmentId], now);
+    const count = await resendTo(tx, context.church.id, row.link.personId, [assignmentId], now);
     await audit(
         {
             action: "notification.resend",
@@ -902,6 +906,7 @@ export async function resendAssignment(tx: Tx, context: ChurchContext, assignmen
             entity: "assignment",
             entityId: assignmentId,
             churchId: context.church.id,
+            metadata: { assignments: count },
         },
         tx,
     );
@@ -931,6 +936,15 @@ async function logScope(context: ChurchContext) {
         ...(led && { ministryIds: { hasSome: led }, kind: { notIn: [...PRIVACY_NOTIFICATION_KINDS] } }),
     };
     return { everything, led: led ? new Set(led) : null, where, resends: can(context, "church:resend-notifications") };
+}
+
+/** A delivery's channel, status and recipient as the contracts state them. */
+function deliveryFacts(row: { channel: string; status: string; recipient: string }) {
+    return {
+        channel: row.channel === "inApp" ? ("inApp" as const) : ("email" as const),
+        status: row.status === "sent" ? ("sent" as const) : row.status === "failed" ? ("failed" as const) : ("pending" as const),
+        recipient: row.recipient === "guardian" ? ("guardian" as const) : ("person" as const),
+    };
 }
 
 const logEntrySelect = {
@@ -993,17 +1007,18 @@ export async function listDeliveryLog(context: ChurchContext, query: DeliveryLog
         data: rows.map(({ notification, ...row }) => {
             const kind = notificationKindSchema.parse(notification.kind);
             const content = notificationContentSchema.parse(notification.content);
+            const facts = deliveryFacts(row);
             return {
                 id: row.id,
                 notificationId: notification.id,
                 kind,
-                channel: row.channel === "inApp" ? "inApp" : "email",
-                status: row.status === "sent" ? "sent" : row.status === "failed" ? "failed" : "pending",
+                channel: facts.channel,
+                status: facts.status,
                 error: row.error,
                 recipient: {
                     personId: notification.personId,
                     name: notification.personId ? (names.get(notification.personId) ?? null) : null,
-                    kind: row.recipient === "guardian" ? "guardian" : "person",
+                    kind: facts.recipient,
                     address: scope.everything ? row.address : null,
                 },
                 ministries: notification.ministryIds
@@ -1038,17 +1053,17 @@ export async function resendDeliveryLogEntry(context: ChurchContext, deliveryId:
     if (!isResendableKind(notificationKindSchema.parse(notification.kind)) || !personId) {
         throw ApiError.conflict("This entry is not about its recipient's Assignments", "NOT_RESENDABLE");
     }
-    await consumeRateLimit(`notification-resend:${context.actor.userId}`, { points: 60, duration: 3600 });
-    const stated = notificationContentSchema.parse(notification.content).assignments.map(({ assignmentId }) => assignmentId);
+    await consumeResend(context);
+    const statedIds = notificationContentSchema.parse(notification.content).assignments.map(({ assignmentId }) => assignmentId);
     // A leader resends only their Ministries' Assignments (removed ones too, to be left out: adr-0004: allow-deleted)
     const allowed = scope.led
         ? (
               await db.assignment.findMany({
-                  where: { id: { in: stated }, schedule: { ministryId: { in: [...scope.led] } } },
+                  where: { id: { in: statedIds }, schedule: { ministryId: { in: [...scope.led] } } },
                   select: { id: true },
               })
           ).map(({ id }) => id)
-        : stated;
+        : statedIds;
     const resent = await db.$transaction(async (tx) => {
         const count = await resendTo(tx, context.church.id, personId, allowed, now);
         await audit(
@@ -1115,26 +1130,27 @@ export async function eraseRemovedFromNotifications(tx: Tx, removed: readonly Re
     await anonymiseDecliner(tx, removed);
 }
 
-/** The leaders' Notifications that named a removed Person as a decliner read "Removed person" (`person: null`). */
+/**
+ * The leaders' Notifications that named a removed Person as a decliner read "Removed person" (`person: null`): one
+ * statement for every Church, each item keeping its place.
+ */
 async function anonymiseDecliner(tx: Tx, removed: readonly RemovedFromNotifications[]) {
-    for (const { churchId, assignmentIds } of removed) {
-        if (!assignmentIds.length) continue;
-        const rows = await tx.$queryRaw<{ id: string; content: Prisma.JsonValue }[]>`
-            SELECT "id", "content" FROM "notification"
-            WHERE "churchId" = ${churchId} AND "kind" = 'declines'
-              AND EXISTS (
-                  SELECT 1 FROM jsonb_array_elements("content"->'assignments') AS item
-                  WHERE item->>'assignmentId' = ANY(${[...assignmentIds]}::TEXT[])
-              )
-            FOR UPDATE`;
-        const declined = new Set(assignmentIds);
-        // Each row keeps its own content: one statement per Notification naming them
-        for (const row of rows) {
-            const content = notificationContentSchema.parse(row.content);
-            const assignments = content.assignments.map((item) => (declined.has(item.assignmentId) ? { ...item, person: null } : item));
-            await tx.notification.update({ where: { id: row.id }, data: { content: { ...content, assignments } }, select: { id: true } });
-        }
-    }
+    const assignmentIds = [...new Set(removed.flatMap(({ assignmentIds }) => assignmentIds))];
+    if (!assignmentIds.length) return;
+    const churchIds = [...new Set(removed.map(({ churchId }) => churchId))];
+    await tx.$executeRaw`
+        UPDATE "notification" SET "content" = jsonb_set("content", '{assignments}', (
+            SELECT jsonb_agg(
+                CASE WHEN item->>'assignmentId' = ANY(${assignmentIds}::TEXT[]) THEN item || '{"person": null}'::JSONB ELSE item END
+                ORDER BY position
+            )
+            FROM jsonb_array_elements("content"->'assignments') WITH ORDINALITY AS items(item, position)
+        ))
+        WHERE "churchId" = ANY(${churchIds}::TEXT[]) AND "kind" = 'declines'
+          AND EXISTS (
+              SELECT 1 FROM jsonb_array_elements("content"->'assignments') AS item
+              WHERE item->>'assignmentId' = ANY(${assignmentIds}::TEXT[])
+          )`;
 }
 
 /**
@@ -1173,10 +1189,8 @@ export async function personNotificationsAcrossChurches(
             assignments: content.assignments,
             summary: content.summary ?? null,
             deliveries: row.deliveries.map((delivery) => ({
-                channel: delivery.channel === "inApp" ? "inApp" : "email",
-                recipient: delivery.recipient === "guardian" ? "guardian" : "person",
+                ...deliveryFacts(delivery),
                 address: delivery.address,
-                status: delivery.status === "sent" ? "sent" : delivery.status === "failed" ? "failed" : "pending",
                 error: delivery.error,
                 createdAt: delivery.createdAt,
                 sentAt: delivery.sentAt,

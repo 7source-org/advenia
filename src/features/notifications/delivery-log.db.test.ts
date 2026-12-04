@@ -130,6 +130,8 @@ describe("Delivery log", () => {
         expect((await log(setup.context, { ministryId: setup.music.id })).pagination.total).toBe(1);
         expect((await log(setup.context, { from: "2028-10-16T00:00:00Z" })).pagination.total).toBe(0);
         expect((await log(setup.context, { to: "2028-10-16T00:00:00Z" })).pagination.total).toBe(3);
+        expect((await log(setup.context, { from: "2028-10-15T00:00:00Z", to: "2028-10-15T12:00:00Z" })).pagination.total).toBe(0);
+        expect((await log(setup.context, { from: "2028-10-15T12:00:00Z", to: "2028-10-15T13:00:00Z" })).pagination.total).toBe(3);
     });
 
     it("shows a Ministry leader only the entries involving their Ministry, other Ministries' Assignments hidden", async () => {
