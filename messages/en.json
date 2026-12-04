@@ -552,6 +552,7 @@
             "body": "Hi {name}. At {church}, {count, plural, one {this Assignment was declined} other {these Assignments were declined}}:",
             "guardianBody": "You are receiving this copy as the Guardian of {name}. At {church}, {count, plural, one {this Assignment was declined} other {these Assignments were declined}}:",
             "person": "Declined by {person}",
+            "removedPerson": "Removed person",
             "button": "See the Schedules",
             "footer": "You received this e-mail because you lead a Ministry at {church}, or administer it."
         },
@@ -1697,7 +1698,12 @@
             "administrator": "Church administrator",
             "consentRefused": "Consent refused",
             "consentRevoked": "Consent revoked"
-        }
+        },
+        "notifications": "Notifications",
+        "emptyNotifications": "No Notifications in the last 90 days.",
+        "noChannel": "Not delivered by any channel",
+        "delivery": "{channel}: {status}",
+        "deliveryToGuardian": "{channel} to the Guardian: {status}"
     },
     "ConsentManagement": {
         "title": "Manage consent",

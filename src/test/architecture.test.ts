@@ -138,10 +138,12 @@ describe("Logical deletion (ADR 0004)", () => {
         idempotencyKey: "platform: expired keys",
         auditLog: "platform: retention period",
         webhookDelivery: "platform: delivery log retention period; privacy: a removed Person's deliveries in that Church",
-        pendingNotification: "platform: a pending change, erased once its Notification is built (ADR 0008)",
+        pendingNotification: "platform: a pending change, erased once its Notification is built (ADR 0008); privacy: a removed Person's",
         notification: "platform: Delivery log and in-app retention period (90 days)",
-        responseLink: "platform: a Response link, erased a while after its Service ended",
-        communicatedAssignment: "platform: what a Person was told, dropped once they are told the Assignment is gone",
+        responseLink: "platform: a Response link, erased a while after its Service ended; privacy: a removed Person's",
+        communicatedAssignment:
+            "platform: what a Person was told, dropped once they are told the Assignment is gone; privacy: a removed Person's",
+        sentReminder: "privacy: a removed Person's reminder records in that Church (their Notifications stay, anonymised)",
     };
     const sources = [...filesUnder("src/features", /\.tsx?$/), ...filesUnder("src/lib", /\.tsx?$/)].filter(
         (file) => !/\.test\.tsx?$/.test(file),

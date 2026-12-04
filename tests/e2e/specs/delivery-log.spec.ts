@@ -160,3 +160,44 @@ test("API: the Delivery log and resend follow each role, with API keys and error
         await administrator.context.close();
     }
 });
+
+test("exports a Person's Notifications with their deliveries, and Removal leaves only a removed person in the log", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const api = administrator.context.request;
+    try {
+        const { base, ministry, person, path } = await unreachedPerson(api, church);
+        const email = `amara-${unique()}@example.com`;
+        expect((await api.patch(`${base}/persons/${person.id}`, { data: { email } })).ok()).toBe(true);
+        const [assignment] = await assignmentsOf(api, path);
+        expect((await api.post(`${path}/assignments/${assignment!.id}/resend`)).ok()).toBe(true);
+        await waitForEmail(email, { subject: new RegExp(`^${church.name}: your Schedule$`) });
+
+        // The Church's export about the Person: both Notifications, the second one's e-mail
+        const exported = await (await api.get(`${base}/persons/${person.id}/export`)).json();
+        expect(exported.notifications).toHaveLength(2);
+        const deliveries = exported.notifications.flatMap(({ deliveries }: { deliveries: unknown[] }) => deliveries);
+        expect(deliveries).toEqual([expect.objectContaining({ channel: "email", recipient: "person", address: email })]);
+
+        const page = await administrator.context.newPage();
+        await page.goto(`/${church.slug}/people/${person.id}/export`);
+        const section = page.getByRole("region", { name: "Notifications", exact: true });
+        await expect(section).toContainText(ministry.name);
+        await expect(section).toContainText(email);
+        await expect(section).toContainText("Not delivered by any channel");
+
+        // Removal: the log keeps the entries as a removed person, without the address
+        const removed = await api.delete(`${base}/persons/${person.id}`, { data: { confirmation: "Amara Okafor" } });
+        expect(removed.status()).toBe(204);
+        const log = await (await api.get(`${base}/delivery-log`)).json();
+        expect(log.data).toEqual([expect.objectContaining({ recipient: { personId: null, name: null, kind: "person", address: null } })]);
+        await page.goto(`/${church.slug}/delivery-log`);
+        await expect(page.getByRole("row").filter({ hasText: "Removed person" })).toHaveCount(1);
+        await expect(page.getByText(email)).toHaveCount(0);
+    } finally {
+        await administrator.context.close();
+    }
+});

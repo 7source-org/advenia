@@ -67,8 +67,8 @@ export const notifiedAssignmentSchema = z
         change: z.enum(ASSIGNMENT_CHANGES).default("added"),
         /** `changed`: the Position and hours told before */
         previous: z.object({ position: z.string().nullable(), startsAt: z.iso.datetime(), endsAt: z.iso.datetime() }).optional(),
-        /** `declined`: who declined it */
-        person: z.string().optional(),
+        /** `declined`: who declined it; null once they were removed from the Church ("Removed person") */
+        person: z.string().nullable().optional(),
         /** Reminders: whether it still awaits the Person's confirmation (`pending`) or was confirmed */
         status: z.enum(["pending", "confirmed"]).optional(),
     })
@@ -191,3 +191,31 @@ export const resendResultSchema = z
     .object({ resent: z.number().int().describe("How many Assignments the new Notification states") })
     .meta({ id: "ResendResult" });
 export type ResendResult = z.infer<typeof resendResultSchema>;
+
+/** One Notification a Person was sent, as their data exports hold it: what it said and how each channel went. */
+export const personNotificationExportSchema = z
+    .object({
+        id: z.string(),
+        kind: notificationKindSchema,
+        createdAt: z.date(),
+        /** Read in the app (false without a login) */
+        read: z.boolean(),
+        /** The Assignments it stated, as it stated them */
+        assignments: z.array(notifiedAssignmentSchema),
+        /** `privacyNotice`: the Church's summary of what changed */
+        summary: z.string().nullable(),
+        /** One per channel and recipient (none: it reached no channel) */
+        deliveries: z.array(
+            z.object({
+                channel: z.enum(NOTIFICATION_CHANNELS),
+                recipient: z.enum(["person", "guardian"]),
+                address: z.string().nullable(),
+                status: z.enum(DELIVERY_STATUSES),
+                error: z.string().nullable(),
+                createdAt: z.date(),
+                sentAt: z.date().nullable(),
+            }),
+        ),
+    })
+    .meta({ id: "PersonNotificationExport" });
+export type PersonNotificationExport = z.infer<typeof personNotificationExportSchema>;

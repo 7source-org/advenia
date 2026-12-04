@@ -552,6 +552,7 @@
             "body": "Olá, {name}. Em {church}, {count, plural, one {esta escalação foi recusada} other {estas escalações foram recusadas}}:",
             "guardianBody": "Você está recebendo esta cópia como responsável por {name}. Em {church}, {count, plural, one {esta escalação foi recusada} other {estas escalações foram recusadas}}:",
             "person": "Recusada por {person}",
+            "removedPerson": "Pessoa removida",
             "button": "Ver as escalas",
             "footer": "Você recebeu este e-mail porque lidera um ministério em {church} ou a administra."
         },
@@ -1697,7 +1698,12 @@
             "administrator": "Administrador da Igreja",
             "consentRefused": "Consentimento recusado",
             "consentRevoked": "Consentimento revogado"
-        }
+        },
+        "notifications": "Notificações",
+        "emptyNotifications": "Nenhuma notificação nos últimos 90 dias.",
+        "noChannel": "Não entregue por nenhum canal",
+        "delivery": "{channel}: {status}",
+        "deliveryToGuardian": "{channel} ao responsável: {status}"
     },
     "ConsentManagement": {
         "title": "Gerenciar consentimento",

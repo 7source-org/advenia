@@ -552,6 +552,7 @@
             "body": "Hola, {name}. En {church}, {count, plural, one {se rechazó esta asignación} other {se rechazaron estas asignaciones}}:",
             "guardianBody": "Recibes esta copia como responsable de {name}. En {church}, {count, plural, one {esta asignación fue rechazada} other {estas asignaciones fueron rechazadas}}:",
             "person": "Rechazada por {person}",
+            "removedPerson": "Persona eliminada",
             "button": "Ver las programaciones",
             "footer": "Recibiste este correo porque lideras un ministerio en {church} o lo administras."
         },
@@ -1697,7 +1698,12 @@
             "administrator": "Administrador de la Iglesia",
             "consentRefused": "Consentimiento rechazado",
             "consentRevoked": "Consentimiento revocado"
-        }
+        },
+        "notifications": "Notificaciones",
+        "emptyNotifications": "Ninguna notificación en los últimos 90 días.",
+        "noChannel": "No entregada por ningún canal",
+        "delivery": "{channel}: {status}",
+        "deliveryToGuardian": "{channel} al responsable: {status}"
     },
     "ConsentManagement": {
         "title": "Administrar consentimiento",

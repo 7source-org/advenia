@@ -31,6 +31,7 @@ import {
     type MyNotification,
     type ResendResult,
     type MyNotificationsQuery,
+    type PersonNotificationExport,
     type NotificationContent,
     type NotifiedAssignment,
     type NotificationRecipient,
@@ -1074,4 +1075,113 @@ export async function deliveryLogMinistries(context: ChurchContext): Promise<{ i
         select: { id: true, name: true },
         orderBy: [{ nameKey: "asc" }, { id: "asc" }],
     });
+}
+
+// ── Privacy: Removal and exports ─────────────────────────────────────────────
+
+/** A Link being removed: its Person, its Church and every Assignment it held (removed ones too). */
+export type RemovedFromNotifications = { personId: string; churchId: string; assignmentIds: readonly string[] };
+
+/**
+ * Removal of Links, in their transaction (before the Links go): the Person's pending Notifications, Response links,
+ * what they were told and their reminder records in that Church are erased; their Notifications stay for the
+ * Delivery log as a removed person's (no Person, no login, no address), and an e-mail still waiting never goes out.
+ * Other Persons' Notifications that named them (a leader's declines) read "Removed person". Under each Person's
+ * Notifications lock, so a dispatcher finishing now is either seen here or finds nothing left to send.
+ */
+export async function eraseRemovedFromNotifications(tx: Tx, removed: readonly RemovedFromNotifications[]): Promise<void> {
+    for (const { personId, churchId } of removed) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`notifications:${churchId}:${personId}`}))`;
+    }
+    const pairs = removed.map(({ personId, churchId }) => ({ personId, churchId }));
+    if (!pairs.length) return;
+    await tx.pendingNotification.deleteMany({ where: { OR: pairs } });
+    const notifications = await tx.notification.findMany({ where: { OR: pairs }, select: { id: true } });
+    const notificationIds = notifications.map(({ id }) => id);
+    const assignmentIds = removed.flatMap(({ assignmentIds }) => assignmentIds);
+    await tx.responseLink.deleteMany({
+        where: { OR: [{ notificationId: { in: notificationIds } }, { assignmentId: { in: assignmentIds } }] },
+    });
+    await tx.sentReminder.deleteMany({ where: { notificationId: { in: notificationIds } } });
+    await tx.communicatedAssignment.deleteMany({
+        where: { OR: [{ notificationId: { in: notificationIds } }, { assignmentId: { in: assignmentIds } }] },
+    });
+    await tx.notificationDelivery.updateMany({
+        where: { notificationId: { in: notificationIds }, status: "pending" },
+        data: { status: "failed", error: "The person was removed before it went out" },
+    });
+    await tx.notificationDelivery.updateMany({ where: { notificationId: { in: notificationIds } }, data: { address: null } });
+    await tx.notification.updateMany({ where: { id: { in: notificationIds } }, data: { personId: null, userId: null, readAt: null } });
+    await anonymiseDecliner(tx, removed);
+}
+
+/** The leaders' Notifications that named a removed Person as a decliner read "Removed person" (`person: null`). */
+async function anonymiseDecliner(tx: Tx, removed: readonly RemovedFromNotifications[]) {
+    for (const { churchId, assignmentIds } of removed) {
+        if (!assignmentIds.length) continue;
+        const rows = await tx.$queryRaw<{ id: string; content: Prisma.JsonValue }[]>`
+            SELECT "id", "content" FROM "notification"
+            WHERE "churchId" = ${churchId} AND "kind" = 'declines'
+              AND EXISTS (
+                  SELECT 1 FROM jsonb_array_elements("content"->'assignments') AS item
+                  WHERE item->>'assignmentId' = ANY(${[...assignmentIds]}::TEXT[])
+              )
+            FOR UPDATE`;
+        const declined = new Set(assignmentIds);
+        // Each row keeps its own content: one statement per Notification naming them
+        for (const row of rows) {
+            const content = notificationContentSchema.parse(row.content);
+            const assignments = content.assignments.map((item) => (declined.has(item.assignmentId) ? { ...item, person: null } : item));
+            await tx.notification.update({ where: { id: row.id }, data: { content: { ...content, assignments } }, select: { id: true } });
+        }
+    }
+}
+
+/**
+ * The Notifications a Person was sent in these Churches, newest first, with each channel's delivery (time, address,
+ * status, error): for the Person's own export and the Church's export about them.
+ */
+export async function personNotificationsAcrossChurches(
+    churchIds: readonly string[],
+    personId: string,
+): Promise<Map<string, PersonNotificationExport[]>> {
+    const result = new Map<string, PersonNotificationExport[]>(churchIds.map((churchId) => [churchId, []]));
+    if (!churchIds.length) return result;
+    const rows = await db.notification.findMany({
+        where: { personId, churchId: { in: [...churchIds] } },
+        select: {
+            id: true,
+            churchId: true,
+            kind: true,
+            content: true,
+            readAt: true,
+            createdAt: true,
+            deliveries: {
+                select: { channel: true, recipient: true, address: true, status: true, error: true, createdAt: true, sentAt: true },
+                orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+            },
+        },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    });
+    for (const row of rows) {
+        const content = notificationContentSchema.parse(row.content);
+        result.get(row.churchId)?.push({
+            id: row.id,
+            kind: notificationKindSchema.parse(row.kind),
+            createdAt: row.createdAt,
+            read: row.readAt !== null,
+            assignments: content.assignments,
+            summary: content.summary ?? null,
+            deliveries: row.deliveries.map((delivery) => ({
+                channel: delivery.channel === "inApp" ? "inApp" : "email",
+                recipient: delivery.recipient === "guardian" ? "guardian" : "person",
+                address: delivery.address,
+                status: delivery.status === "sent" ? "sent" : delivery.status === "failed" ? "failed" : "pending",
+                error: delivery.error,
+                createdAt: delivery.createdAt,
+                sentAt: delivery.sentAt,
+            })),
+        });
+    }
+    return result;
 }

@@ -1,3 +1,4 @@
+import { personNotificationExportSchema } from "@/features/notifications/schemas";
 import type { useTranslations } from "next-intl";
 import { z } from "zod";
 import { locales } from "@/i18n/config";
@@ -305,6 +306,8 @@ export const churchDataBlockSchema = z
             .nullable(),
         notes: z.string().nullable(),
         history: z.array(personPrivacyHistorySchema),
+        /** The Notifications the Church sent them in the last 90 days, with each channel's delivery */
+        notifications: z.array(personNotificationExportSchema),
     })
     .meta({ id: "ChurchDataBlock" });
 export type ChurchDataBlock = z.infer<typeof churchDataBlockSchema>;

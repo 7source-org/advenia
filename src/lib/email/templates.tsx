@@ -31,8 +31,8 @@ export type AssignmentEmailEntry = {
     change?: AssignmentChange;
     /** `changed`: the Position and hours told before */
     previous?: { position: string | null; startsAt: string; endsAt: string };
-    /** `declined`: who declined it */
-    person?: string;
+    /** `declined`: who declined it; null once removed from the Church */
+    person?: string | null;
     /** Where its Person confirms or declines without signing in */
     responseUrl?: string;
     /** Reminders: whether it still awaits the Person's confirmation */
@@ -211,7 +211,7 @@ export async function buildEmail<T extends EmailTemplate>(template: T, locale: L
                             when: assignmentWhen(locale, item),
                             service: item.service,
                             role: assignmentRole(item),
-                            label: t("declines.person", { person: item.person ?? "" }),
+                            label: t("declines.person", { person: item.person ?? t("declines.removedPerson") }),
                         }))}
                         button={url ? { label: t("declines.button"), url } : undefined}
                         note={t("assignments.note")}

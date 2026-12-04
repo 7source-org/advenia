@@ -219,6 +219,9 @@ keeping their record, deactivate them instead (\`PATCH\` with \`active: false\`)
   A Person **with a login** keeps their login and their other Churches.
 - The Church's webhook deliveries naming the Person are deleted, and \`person.removed\` (\`{ personId, churchId }\`)
   tells its integrations to erase what they hold about them. The marks that fall send no events of their own.
+- Their Notifications in the Church leave the app, their pending ones and Response links are erased, and an e-mail
+  still waiting never goes out. The Delivery log keeps their entries as "Removed person", without the address, and
+  leaders' decline Notifications that named them read "Removed person" (\`person: null\`).
 - The audit history stays, without personal data: entries about the Person show "Removed person". The removal is
   recorded as \`link.remove\` with the reason \`administrator\`.
 - The Person is not found in the Church from then on (404 everywhere).

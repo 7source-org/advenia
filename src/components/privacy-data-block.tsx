@@ -1,6 +1,7 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type ReactNode, useId } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { formatServiceHours } from "@/components/format-service-hours";
+import { assignmentRole } from "@/features/notifications/schemas";
 import { consentChannelKind, type ChurchDataBlock } from "@/features/privacy/schemas";
 import { localeNames } from "@/i18n/config";
 
@@ -57,9 +58,12 @@ function Facts({ rows }: { rows: [string, ReactNode][] }) {
     );
 }
 function Section({ title, children }: { title: string; children: ReactNode }) {
+    const id = useId();
     return (
-        <section className="space-y-3 border-t pt-5">
-            <h2 className="text-lg font-semibold">{title}</h2>
+        <section className="space-y-3 border-t pt-5" aria-labelledby={id}>
+            <h2 id={id} className="text-lg font-semibold">
+                {title}
+            </h2>
             {children}
         </section>
     );
@@ -68,6 +72,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 /** The same readable block is used on screen and on paper; no private metadata or request tokens enter the view. */
 export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
     const t = useTranslations("PrivacyExport");
+    const log = useTranslations("DeliveryLog");
     const people = useTranslations("People");
     const consent = useTranslations("Consent");
     const schedules = useTranslations("Schedules");
@@ -257,6 +262,49 @@ export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
                     </ol>
                 ) : (
                     <p>{t("emptyHistory")}</p>
+                )}
+            </Section>
+            <Section title={t("notifications")}>
+                {data.notifications.length ? (
+                    <ol className="space-y-4">
+                        {data.notifications.map((notification) => (
+                            <li key={notification.id} className="space-y-1 text-sm">
+                                <p>{date(notification.createdAt)}</p>
+                                <p className="font-medium">{log(`kinds.${notification.kind}`)}</p>
+                                {notification.assignments.map((item) => (
+                                    <p key={`${item.assignmentId}:${item.change}`}>
+                                        {item.service}
+                                        {" · "}
+                                        {format.dateTime(new Date(item.startsAt), { dateStyle: "long", timeZone: item.timeZone })}
+                                        {" · "}
+                                        {assignmentRole({
+                                            ministry: item.ministry,
+                                            position: item.position ?? schedules("implicitPosition"),
+                                        })}
+                                    </p>
+                                ))}
+                                {notification.summary && <p className="whitespace-pre-line">{notification.summary}</p>}
+                                {notification.deliveries.length ? (
+                                    <ul className="text-muted-foreground">
+                                        {notification.deliveries.map((delivery, index) => (
+                                            <li key={index}>
+                                                {t(delivery.recipient === "guardian" ? "deliveryToGuardian" : "delivery", {
+                                                    channel: log(`channels.${delivery.channel}`),
+                                                    status: log(`statuses.${delivery.status}`),
+                                                })}
+                                                {delivery.address && ` · ${delivery.address}`}
+                                                {delivery.error && ` · ${delivery.error}`}
+                                            </li>
+                                        ))}
+                                    </ul>
+                                ) : (
+                                    <p className="text-muted-foreground">{t("noChannel")}</p>
+                                )}
+                            </li>
+                        ))}
+                    </ol>
+                ) : (
+                    <p>{t("emptyNotifications")}</p>
                 )}
             </Section>
         </div>

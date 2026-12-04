@@ -11,6 +11,8 @@ import type { EmailJob } from "@/lib/email";
 import {
     type PrivacyNotificationInput,
     discardPendingNotifications,
+    eraseRemovedFromNotifications,
+    personNotificationsAcrossChurches,
     myChurchUrl,
     recordPrivacyNotifications,
     releaseHeldNotifications,
@@ -111,6 +113,16 @@ export async function removeLinks(
     });
     if (links.length !== pairs.length) throw personNotFound();
     const linkIds = links.map(({ id }) => id);
+    // Every Assignment each Link held, removed ones too (adr-0004: allow-deleted): the Notifications that name them
+    const held = await tx.assignment.findMany({ where: { linkId: { in: linkIds } }, select: { id: true, linkId: true } });
+    await eraseRemovedFromNotifications(
+        tx,
+        links.map(({ id, personId, churchId }) => ({
+            personId,
+            churchId,
+            assignmentIds: held.filter(({ linkId }) => linkId === id).map(({ id: assignmentId }) => assignmentId),
+        })),
+    );
 
     await freeFutureAssignmentsForLinks(tx, linkIds, "linkRemoved", actorUserId);
     await tx.ministryPerson.deleteMany({ where: { linkId: { in: linkIds } } });
@@ -1389,7 +1401,7 @@ async function buildChurchDataBlock(churchId: string, personId: string): Promise
 }
 async function buildChurchDataBlocks(churchIds: readonly string[], personId: string): Promise<ChurchDataBlock[]> {
     if (!churchIds.length) return [];
-    const [churches, persons, assignments, histories] = await Promise.all([
+    const [churches, persons, assignments, histories, notifications] = await Promise.all([
         db.church.findMany({
             where: { id: { in: [...churchIds] }, ...notDeleted },
             select: { id: true, name: true, slug: true },
@@ -1398,6 +1410,7 @@ async function buildChurchDataBlocks(churchIds: readonly string[], personId: str
         personAcrossChurchesForPrivacy(churchIds, personId),
         personAssignmentsAcrossChurches(churchIds, personId),
         personPrivacyHistories(churchIds, personId),
+        personNotificationsAcrossChurches(churchIds, personId),
     ]);
     return churches.flatMap((church) => {
         const person = persons.get(church.id);
@@ -1433,6 +1446,7 @@ async function buildChurchDataBlocks(churchIds: readonly string[], personId: str
                 invitation: person.invitation,
                 notes: person.notes,
                 history: histories.get(church.id) ?? [],
+                notifications: notifications.get(church.id) ?? [],
             }),
         ];
     });

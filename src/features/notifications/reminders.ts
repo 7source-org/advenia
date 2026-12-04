@@ -194,6 +194,12 @@ async function sendReminder(church: ReminderChurch, due: Due): Promise<boolean> 
             select: { id: true },
         });
         if (sent) return false;
+        // Removed from the Church since the reminders were worked out: nothing goes out
+        const link = await tx.link.findUnique({
+            where: { personId_churchId: { personId: due.personId, churchId: church.id } },
+            select: { active: true },
+        });
+        if (!link?.active) return false;
         const identity = await effectiveIdentity(due.personId, tx);
         if (!identity) return false;
         const rows = [...due.rows].sort((a, b) => a.schedule.ministry.name.localeCompare(b.schedule.ministry.name));
