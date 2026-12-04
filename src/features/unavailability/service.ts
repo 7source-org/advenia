@@ -9,6 +9,7 @@ import type { Actor } from "@/lib/auth";
 import { authorize } from "@/lib/auth/authorize";
 import { can } from "@/lib/auth/permissions";
 import { db, notDeleted } from "@/lib/db";
+import { isTimeZone } from "@/i18n/time-zone";
 import { env } from "@/lib/env";
 import {
     type CreateUnavailabilityInput,
@@ -48,7 +49,8 @@ const dbDate = (value: string) => new Date(`${value}T00:00:00Z`);
 /** Today's date in the actor's time zone (their preference, else the Instance default). */
 async function actorToday(actor: Actor): Promise<string> {
     const login = await db.user.findUnique({ where: { id: actor.userId }, select: { timeZone: true } });
-    return new Intl.DateTimeFormat("en-CA", { timeZone: login?.timeZone ?? env.APP_DEFAULT_TIMEZONE }).format(new Date());
+    const timeZone = login?.timeZone && isTimeZone(login.timeZone) ? login.timeZone : env.APP_DEFAULT_TIMEZONE;
+    return new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date());
 }
 
 const PROBLEM_MESSAGES = {
@@ -120,7 +122,7 @@ function auditOf(
     actor: Actor,
     action: "create" | "update" | "delete",
     row: Pick<UnavailabilityRow, "id" | "linkId" | "link">,
-    metadata: { kind?: string; fields?: string[] } = {},
+    metadata: { fields?: string[] } = {},
 ) {
     const linkId = row.linkId ?? undefined;
     const entry = { ...(linkId && { linkId }), ...metadata };
@@ -155,7 +157,7 @@ async function insert(
             data: { ...owner, ...storable(fieldsOf(input), today), reason: input.reason ?? null },
             select: unavailabilitySelect,
         });
-        await audit(auditOf(actor, "create", created, { kind: created.kind }), tx);
+        await audit(auditOf(actor, "create", created), tx);
         return created;
     });
 }
@@ -174,7 +176,8 @@ async function change(
     const before = { kind: current.kind, startDate: dateOf(current.startDate), endDate: current.endDate && dateOf(current.endDate) };
     const merged: UnavailabilityFields = {
         kind: input.kind ?? current.kind,
-        startDate: input.startDate !== undefined ? input.startDate : before.startDate,
+        // A weekly one's start is the day it was recorded, never a date the person chose: turning it into dates needs one
+        startDate: input.startDate !== undefined ? input.startDate : before.kind === "weekly" ? null : before.startDate,
         endDate: input.endDate !== undefined ? input.endDate : before.endDate,
         weekday: input.weekday !== undefined ? input.weekday : current.weekday,
         startTime: input.startTime !== undefined ? input.startTime : current.startTime,
@@ -307,7 +310,7 @@ async function accessTo(context: ChurchContext, link: PersonLink): Promise<Acces
     ]);
     if (serves) return { reason: true, write: true };
     if (assigned) return { reason: true, write: false };
-    throw ApiError.forbidden("Only the leaders of this person's Ministries see their Unavailability", "FORBIDDEN");
+    throw ApiError.forbidden("Only the leaders of this person's Ministries see their Unavailability", "UNAVAILABILITY_HIDDEN");
 }
 
 /** The Person's Link in this Church with the reader's access to it, or a 404 when they aren't one of its people. */
@@ -371,7 +374,11 @@ export async function getChurchUnavailability(context: ChurchContext, personId: 
 
 /** A write on the Church's: by those who record for the person, on an active Link (awaiting Consent included). */
 function assertMayWrite({ link, access }: { link: PersonLink; access: Access }, row?: UnavailabilityRow) {
-    if (!access.write) throw ApiError.forbidden("Only the Church's administrators and the person's Ministry leaders record it");
+    if (!access.write)
+        throw ApiError.forbidden(
+            "Only the Church's administrators and the person's Ministry leaders record it",
+            "UNAVAILABILITY_RECORD_FORBIDDEN",
+        );
     if (row && row.linkId === null)
         throw ApiError.forbidden("Only the person changes their own Unavailability", "UNAVAILABILITY_PERSON_OWNED");
     if (!link.active) throw ApiError.conflict("This person is inactive in the Church: reactivate them first", "PERSON_INACTIVE");

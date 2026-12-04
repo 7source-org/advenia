@@ -282,7 +282,7 @@ describe("Auditing a Church's", () => {
                 action: "unavailability.create",
                 churchId: church.id,
                 entityId: recorded.id,
-                metadata: { linkId: pat.link.id, kind: "dates" },
+                metadata: { linkId: pat.link.id },
             },
             {
                 action: "unavailability.update",

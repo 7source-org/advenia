@@ -203,7 +203,9 @@
             "UNAVAILABILITY_HOURS_ORDER": "O horário de fim precisa ser depois do início, no mesmo dia.",
             "UNAVAILABILITY_ENDED": "Este período já terminou. Escolha um último dia a partir de hoje.",
             "UNAVAILABILITY_NOT_FOUND": "Esta indisponibilidade não existe mais. Recarregue a página.",
-            "UNAVAILABILITY_PERSON_OWNED": "Só a pessoa altera a indisponibilidade que ela declarou."
+            "UNAVAILABILITY_PERSON_OWNED": "Só a pessoa altera a indisponibilidade que ela declarou.",
+            "UNAVAILABILITY_HIDDEN": "Só os administradores da igreja e os líderes que trabalham com esta pessoa veem as indisponibilidades dela.",
+            "UNAVAILABILITY_RECORD_FORBIDDEN": "Só os administradores da igreja e os líderes dos ministérios desta pessoa registram indisponibilidades para ela."
         }
     },
     "SignIn": {
@@ -1892,8 +1894,8 @@
         "onlyPersonEdits": "Só a pessoa edita",
         "period": "{period} · {hours}",
         "range": "De {start} a {end}",
-        "weekly": "Toda {weekday}",
-        "weeklyUntil": "Toda {weekday} até {end}",
+        "weekly": "Toda semana, {weekday}",
+        "weeklyUntil": "Toda semana, {weekday}, até {end}",
         "hours": "{start}–{end}",
         "allDay": "Dia inteiro",
         "tabIntro": "O que a igreja registra vale só aqui. O que a pessoa declara vale em todas as igrejas dela, e só ela altera.",
@@ -1903,6 +1905,6 @@
         "scopeOwnForLeader": "Declarada pela pessoa",
         "recordTitle": "Quando {name} não pode servir?",
         "churchFormNote": "Registrada pela igreja: vale só em {church}. Nada é recusado e ninguém é avisado.",
-        "reasonSeenByLeaders": "{name}, os líderes dos ministérios dela e os administradores da igreja vão ver."
+        "reasonSeenByLeaders": "{name}, os líderes dos ministérios em que serve ou das escalas em que aparece e os administradores da igreja vão ver."
     }
 }

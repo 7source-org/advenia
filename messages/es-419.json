@@ -203,7 +203,9 @@
             "UNAVAILABILITY_HOURS_ORDER": "La hora de fin debe ser después de la de inicio, el mismo día.",
             "UNAVAILABILITY_ENDED": "Este período ya terminó. Elige un último día desde hoy.",
             "UNAVAILABILITY_NOT_FOUND": "Esta indisponibilidad ya no existe. Recarga la página.",
-            "UNAVAILABILITY_PERSON_OWNED": "Solo la persona cambia la indisponibilidad que declaró."
+            "UNAVAILABILITY_PERSON_OWNED": "Solo la persona cambia la indisponibilidad que declaró.",
+            "UNAVAILABILITY_HIDDEN": "Solo los administradores de la iglesia y los líderes que trabajan con esta persona ven sus indisponibilidades.",
+            "UNAVAILABILITY_RECORD_FORBIDDEN": "Solo los administradores de la iglesia y los líderes de los ministerios de esta persona registran su indisponibilidad."
         }
     },
     "SignIn": {
@@ -1903,6 +1905,6 @@
         "scopeOwnForLeader": "Declarada por la persona",
         "recordTitle": "¿Cuándo no puede servir {name}?",
         "churchFormNote": "Registrada por la iglesia: vale solo en {church}. No se rechaza nada y no se avisa a nadie.",
-        "reasonSeenByLeaders": "{name}, los líderes de sus ministerios y los administradores de la iglesia lo verán."
+        "reasonSeenByLeaders": "{name}, los líderes de sus ministerios o de las escalas en que aparece y los administradores de la iglesia lo verán."
     }
 }

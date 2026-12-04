@@ -203,7 +203,9 @@
             "UNAVAILABILITY_HOURS_ORDER": "The end time must be after the start time, on the same day.",
             "UNAVAILABILITY_ENDED": "This period has already ended. Choose a last day from today on.",
             "UNAVAILABILITY_NOT_FOUND": "This Unavailability no longer exists. Reload the page.",
-            "UNAVAILABILITY_PERSON_OWNED": "Only the person changes the Unavailability they declared."
+            "UNAVAILABILITY_PERSON_OWNED": "Only the person changes the Unavailability they declared.",
+            "UNAVAILABILITY_HIDDEN": "Only the Church's administrators and the leaders who work with this person see their Unavailability.",
+            "UNAVAILABILITY_RECORD_FORBIDDEN": "Only the Church's administrators and the leaders of this person's Ministries record their Unavailability."
         }
     },
     "SignIn": {
@@ -1903,6 +1905,6 @@
         "scopeOwnForLeader": "Declared by the person",
         "recordTitle": "When can't {name} serve?",
         "churchFormNote": "Recorded by the Church: it holds only in {church}. Nothing is declined and nobody is told.",
-        "reasonSeenByLeaders": "{name}, the leaders of their Ministries and the Church's administrators will see it."
+        "reasonSeenByLeaders": "{name}, the leaders of their Ministries or of a Schedule that assigns them, and the Church's administrators will see it."
     }
 }

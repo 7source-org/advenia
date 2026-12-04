@@ -12,7 +12,9 @@ export type UnavailabilityKind = (typeof UNAVAILABILITY_KINDS)[number];
 
 export const REASON_MAX_LENGTH = 200;
 
-const localDateSchema = z.iso.date().refine((value) => !value.startsWith("0000"));
+/** A calendar date (YYYY-MM-DD), year 0000 excluded (Postgres has none) */
+const realDate = (value: string) => !value.startsWith("0000");
+const localDateSchema = z.iso.date().refine(realDate);
 const localTimeSchema = z.iso.time({ precision: -1 });
 
 /** Where an Unavailability holds: the person's own (every Church where their Link is active) or one Church's. */
@@ -99,11 +101,8 @@ const PROBLEM_MESSAGES = {
 
 const fieldSchemas = (t: Validation) => ({
     kind: z.enum(UNAVAILABILITY_KINDS),
-    startDate: z.iso.date(t("dateInvalid")).refine((value) => !value.startsWith("0000"), t("dateInvalid")),
-    endDate: z.iso
-        .date(t("dateInvalid"))
-        .refine((value) => !value.startsWith("0000"), t("dateInvalid"))
-        .nullable(),
+    startDate: z.iso.date(t("dateInvalid")).refine(realDate, t("dateInvalid")),
+    endDate: z.iso.date(t("dateInvalid")).refine(realDate, t("dateInvalid")).nullable(),
     weekday: z.number(t("unavailabilityWeekdayRequired")).int().min(0).max(6).nullable(),
     startTime: z.iso.time({ precision: -1, error: t("unavailabilityTimeInvalid") }).nullable(),
     endTime: z.iso.time({ precision: -1, error: t("unavailabilityTimeInvalid") }).nullable(),

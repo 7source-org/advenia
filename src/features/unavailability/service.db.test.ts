@@ -165,6 +165,18 @@ describe("Editing and deleting my own", () => {
         });
     });
 
+    it("asks for the first day when a weekly one turns into dates", async () => {
+        const { actor } = await regularLogin();
+        const weekly = await createMyUnavailability(actor, input({ kind: "weekly", weekday: 3 }));
+
+        await expect(updateMyUnavailability(actor, weekly.id, changes({ kind: "dates" }))).rejects.toMatchObject({
+            status: 400,
+            code: "UNAVAILABILITY_START_DATE_REQUIRED",
+        });
+        const dates = await updateMyUnavailability(actor, weekly.id, changes({ kind: "dates", startDate: "2028-11-20" }));
+        expect(dates).toMatchObject({ kind: "dates", startDate: "2028-11-20", endDate: null, weekday: null });
+    });
+
     it("erases one when deleted", async () => {
         const { actor } = await regularLogin();
         const range = await createMyUnavailability(actor, input({ kind: "dates", startDate: "2028-11-10" }));
@@ -210,7 +222,7 @@ describe("Editing and deleting my own", () => {
                 churchId: null,
                 entity: "unavailability",
                 entityId: range.id,
-                metadata: { kind: "dates" },
+                metadata: null,
             },
             {
                 action: "unavailability.update",
