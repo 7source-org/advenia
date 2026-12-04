@@ -5,6 +5,7 @@ import { cancelInvitation, registerPerson, sendInvitation, updateMyProfile, upda
 import { addAssignment, publishSchedule, respondToAssignment } from "@/features/schedules/service";
 import { implicitPositionId } from "@/features/services/plan";
 import { createService } from "@/features/services/service";
+import { createMyUnavailability, deleteMyUnavailability, updateMyUnavailability } from "@/features/unavailability/service";
 import { updateUser } from "@/features/users/service";
 import { db } from "@/lib/db";
 import { createChurchRow, instanceAdministrator, linkLogin, regularLogin } from "@/test/db/factories";
@@ -36,6 +37,12 @@ const PERSONAL = {
     contactName: "Lucimar Fagundes",
     contactEmail: "lucimar.fagundes@example.com",
     contactPhone: "+5511944332211",
+    unavailabilityReason: "Sessão de quimioterapia",
+    unavailabilityNewReason: "Consulta no oncologista",
+    unavailabilityStart: "2099-05-14",
+    unavailabilityEnd: "2099-05-21",
+    unavailabilityFrom: "18:45",
+    unavailabilityUntil: "20:15",
 };
 
 describe("audit metadata", () => {
@@ -106,6 +113,20 @@ describe("audit metadata", () => {
         await respondToAssignment(otavioContext, scheduleKey, assignmentId, { response: "confirm" });
         await respondToAssignment(otavioContext, scheduleKey, assignmentId, { response: "decline" });
 
+        // Their own Unavailability, declared, changed and deleted
+        const away = await createMyUnavailability(otavio.actor, {
+            kind: "dates",
+            startDate: PERSONAL.unavailabilityStart,
+            reason: PERSONAL.unavailabilityReason,
+        });
+        await updateMyUnavailability(otavio.actor, away.id, {
+            endDate: PERSONAL.unavailabilityEnd,
+            startTime: PERSONAL.unavailabilityFrom,
+            endTime: PERSONAL.unavailabilityUntil,
+            reason: PERSONAL.unavailabilityNewReason,
+        });
+        await deleteMyUnavailability(otavio.actor, away.id);
+
         await updateUser((await instanceAdministrator()).actor, otavio.login.id, { role: "admin", active: false });
         await removePerson(context, otavio.login.personId, { confirmation: PERSONAL.loginNewName });
 
@@ -117,7 +138,15 @@ describe("audit metadata", () => {
 
         const entries = await db.auditLog.findMany({ select: { action: true, metadata: true } });
         expect(entries.map(({ action }) => action)).toEqual(
-            expect.arrayContaining(["person.create", "user.update", "link.remove", "church.dataProtectionContact.update"]),
+            expect.arrayContaining([
+                "person.create",
+                "user.update",
+                "link.remove",
+                "church.dataProtectionContact.update",
+                "unavailability.create",
+                "unavailability.update",
+                "unavailability.delete",
+            ]),
         );
         const leaks = entries.flatMap(({ action, metadata }) => {
             const text = JSON.stringify(metadata ?? null).toLowerCase();

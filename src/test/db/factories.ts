@@ -182,3 +182,40 @@ export async function personsWithoutLogin(church: { id: string }, identities: { 
 export async function writeLegacyServiceStart(id: string, startTime: string, startsAt: Date) {
     await db.service.update({ where: { id }, data: { startTime, startsAt } });
 }
+
+/**
+ * An Unavailability written straight to the database (past ones included, which the service refuses): the person's own
+ * when given `personId`, a Church's when given `linkId`. All day unless hours are given.
+ */
+export const unavailabilityRow = (
+    owner: { personId: string } | { linkId: string },
+    {
+        kind = "dates",
+        startDate,
+        endDate = null,
+        weekday = null,
+        startTime = null,
+        endTime = null,
+        reason = null,
+    }: {
+        kind?: "dates" | "weekly";
+        startDate: string;
+        endDate?: string | null;
+        weekday?: number | null;
+        startTime?: string | null;
+        endTime?: string | null;
+        reason?: string | null;
+    },
+) =>
+    db.unavailability.create({
+        data: {
+            ...owner,
+            kind,
+            startDate: new Date(`${startDate}T00:00:00Z`),
+            endDate: endDate === null ? null : new Date(`${endDate}T00:00:00Z`),
+            weekday,
+            startTime,
+            endTime,
+            reason,
+        },
+    });

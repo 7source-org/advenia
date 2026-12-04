@@ -319,6 +319,26 @@ for (const colorScheme of ["light", "dark"] as const) {
 }
 
 for (const colorScheme of ["light", "dark"] as const) {
+    test(`the Unavailability card and form have no WCAG violations (${colorScheme})`, async ({ browser, baseURL }) => {
+        const { context } = await newUserContext(browser, baseURL!, { colorScheme });
+        try {
+            const api = context.request;
+            await api.post("/api/v1/me/unavailabilities", { data: { kind: "dates", startDate: "2030-03-14", reason: "Personal reason" } });
+            await api.post("/api/v1/me/unavailabilities", { data: { kind: "weekly", weekday: 3, startTime: "19:00", endTime: "21:00" } });
+            const page = await context.newPage();
+            await page.goto("/settings");
+            await expect(page.getByText("Every Wednesday · 7:00 PM–9:00 PM")).toBeVisible();
+            expect(summarize((await scan(page)).violations), "Unavailability card").toEqual([]);
+            await page.getByRole("button", { name: "Edit Every Wednesday · 7:00 PM–9:00 PM" }).click();
+            await expect(page.getByRole("dialog", { name: "Edit Unavailability" })).toBeVisible();
+            expect(summarize((await scan(page)).violations), "Unavailability form").toEqual([]);
+        } finally {
+            await context.close();
+        }
+    });
+}
+
+for (const colorScheme of ["light", "dark"] as const) {
     test(`the open notification bell has no WCAG violations (${colorScheme})`, async ({ request, browser, baseURL }) => {
         const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
         const member = await newUserContext(browser, baseURL!, { colorScheme });

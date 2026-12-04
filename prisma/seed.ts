@@ -161,6 +161,46 @@ async function seedDemoChurches() {
     // After the serving marks, so the active Link left in "No Ministry" stays there
     for (const church of churches) await seedDemoInactive(church);
     await seedDemoPrivacy(churches[0]!);
+    await seedDemoUnavailabilities();
+}
+
+/** A plain date `days` from today (UTC), as an Unavailability stores it. */
+const daysFromToday = (days: number) => {
+    const date = new Date();
+    date.setUTCHours(0, 0, 0, 0);
+    date.setUTCDate(date.getUTCDate() + days);
+    return date;
+};
+
+/**
+ * Demo Unavailabilities (once): the first sample users' own, one of each shape (a range, one day within hours, a
+ * weekday that repeats all day and one within hours), relative to today so they are never past.
+ */
+async function seedDemoUnavailabilities() {
+    const persons = await db.person.findMany({
+        where: { userId: { in: ["sample-user-1", "sample-user-2", "sample-user-3", "sample-user-4"] } },
+        select: { id: true },
+        orderBy: { userId: "asc" },
+    });
+    if (persons.length < 4 || (await db.unavailability.count({ where: { personId: { in: persons.map(({ id }) => id) } } }))) return;
+    const [first, second, third, fourth] = persons.map(({ id }) => id) as [string, string, string, string];
+    const { count } = await db.unavailability.createMany({
+        data: [
+            { personId: first, kind: "dates", startDate: daysFromToday(10), endDate: daysFromToday(17), reason: "Viagem em família" },
+            { personId: second, kind: "dates", startDate: daysFromToday(5), startTime: "18:00", endTime: "22:00", reason: "Plantão" },
+            { personId: third, kind: "weekly", weekday: 3, startDate: daysFromToday(0), reason: "Faculdade à noite" },
+            {
+                personId: fourth,
+                kind: "weekly",
+                weekday: 6,
+                startDate: daysFromToday(0),
+                endDate: daysFromToday(60),
+                startTime: "08:00",
+                endTime: "12:00",
+            },
+        ],
+    });
+    logger.info({ unavailabilities: count }, "demo unavailabilities");
 }
 
 /**

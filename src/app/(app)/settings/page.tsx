@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { getMyProfile } from "@/features/persons/service";
 import { getPreferences } from "@/features/preferences/service";
 import { listSessions } from "@/features/sessions/service";
+import { churchesWhereMineHold, listMyUnavailabilities } from "@/features/unavailability/service";
 import { TIME_ZONE_COOKIE, isTimeZone, listTimeZones } from "@/i18n/time-zone";
 import { getSession, requireActor } from "@/lib/auth";
 import { AccountData } from "./account-data";
@@ -12,6 +13,7 @@ import { PreferencesForm } from "./preferences-form";
 import { ProfileCard } from "./profile-card";
 import { SessionsCard } from "./sessions-card";
 import { TwoFactorCard } from "./two-factor-card";
+import { UnavailabilityCard } from "./unavailability-card";
 
 export async function generateMetadata(): Promise<Metadata> {
     const t = await getTranslations("Settings");
@@ -21,7 +23,14 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ error?: string | string[] }> }) {
     const t = await getTranslations("Settings");
     const actor = await requireActor();
-    const [preferences, sessions, profile] = await Promise.all([getPreferences(actor), listSessions(actor), getMyProfile(actor)]);
+    const [preferences, sessions, profile, unavailabilities, churches] = await Promise.all([
+        getPreferences(actor),
+        listSessions(actor),
+        getMyProfile(actor),
+        // Past ones are erased daily and a person keeps a handful: the first page is all of them
+        listMyUnavailabilities(actor, { page: 1, pageSize: 100 }),
+        churchesWhereMineHold(actor),
+    ]);
     // An e-mail change link lands back here, with Better Auth's or our error when it couldn't complete
     const { error } = await searchParams;
     const session = await getSession();
@@ -34,6 +43,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 <p className="text-muted-foreground">{t("description")}</p>
             </div>
             <ProfileCard profile={profile} emailChangeError={typeof error === "string" ? error : null} />
+            <UnavailabilityCard unavailabilities={unavailabilities.data} churches={churches.map(({ name }) => name)} />
             <PreferencesForm
                 preferences={preferences}
                 timeZones={listTimeZones()}

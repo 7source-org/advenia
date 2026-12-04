@@ -11,7 +11,10 @@ import { requestEmailChange, updateMyProfile } from "@/features/persons/service"
 import { revokeOtherSessions, revokeSession } from "@/features/sessions/service";
 import { type UpdatePreferencesInput, updatePreferencesSchema } from "@/features/preferences/schemas";
 import { updatePreferences } from "@/features/preferences/service";
+import { type UnavailabilityFormOutput, updateUnavailabilitySchema, createUnavailabilitySchema } from "@/features/unavailability/schemas";
+import { createMyUnavailability, deleteMyUnavailability, updateMyUnavailability } from "@/features/unavailability/service";
 import { runAction } from "@/lib/action";
+import { recordVersionSchema } from "@/lib/api/concurrency";
 import { requireActor } from "@/lib/auth";
 
 export async function savePreferencesAction(input: UpdatePreferencesInput) {
@@ -80,5 +83,30 @@ export async function revokeOtherSessionsAction() {
         const result = await revokeOtherSessions(await requireActor());
         revalidatePath("/settings");
         return result;
+    });
+}
+
+export async function createMyUnavailabilityAction(input: UnavailabilityFormOutput) {
+    return runAction(async () => {
+        const actor = await requireActor();
+        await createMyUnavailability(actor, createUnavailabilitySchema(await getTranslations("Validation")).parse(input));
+        revalidatePath("/settings");
+    });
+}
+
+/** Replaces every field of one of the person's own or a Church's for them; `version` is the row's `updatedAt` (ISO). */
+export async function updateMyUnavailabilityAction(id: string, input: UnavailabilityFormOutput, version: string) {
+    return runAction(async () => {
+        const actor = await requireActor();
+        const changes = updateUnavailabilitySchema(await getTranslations("Validation")).parse(input);
+        await updateMyUnavailability(actor, id, changes, recordVersionSchema.parse(version));
+        revalidatePath("/settings");
+    });
+}
+
+export async function deleteMyUnavailabilityAction(id: string, version: string) {
+    return runAction(async () => {
+        await deleteMyUnavailability(await requireActor(), id, recordVersionSchema.parse(version));
+        revalidatePath("/settings");
     });
 }

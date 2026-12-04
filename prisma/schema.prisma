@@ -185,9 +185,9 @@ model PrivacyNoticeMailing {
 /// check keeps them null once `userId` is set and requires a name while it is not. A Person without a login belongs
 /// to the Church of its only Link and takes that Church's time zone.
 model Person {
-  id               String       @id @default(uuid(7))
+  id               String           @id @default(uuid(7))
   /// The login (Better Auth user) — no relation: Better Auth owns that model; deleting the login deletes its Person
-  userId           String?      @unique
+  userId           String?          @unique
   /// Trimmed full name (null once there is a login)
   name             String?
   /// Lower-cased, not verified (null once there is a login)
@@ -198,17 +198,19 @@ model Person {
   language         String?
   /// E.164
   phone            String?
-  birthDate        DateTime?    @db.Date
+  birthDate        DateTime?        @db.Date
   /// false = no reminders (essential Notifications still arrive); set by the login's person, or a Church
   /// administrator for a Person without one
-  receiveReminders Boolean      @default(true)
-  createdAt        DateTime     @default(now())
-  updatedAt        DateTime     @updatedAt
+  receiveReminders Boolean          @default(true)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
   links            Link[]
   /// The Person's Invitation to a login (at most one)
-  invitation       Invitation?  @relation("InvitationPerson")
+  invitation       Invitation?      @relation("InvitationPerson")
   /// Invitations this Person sent (as a Church administrator)
-  sentInvitations  Invitation[] @relation("InvitationInviter")
+  sentInvitations  Invitation[]     @relation("InvitationInviter")
+  /// The person's own Unavailabilities (only a Person with a login has any)
+  unavailabilities Unavailability[]
 
   @@map("person")
 }
@@ -298,7 +300,9 @@ model Link {
   ministryLeaders            MinistryLeader[]
   ministryPeople             MinistryPerson[]
 
-  assignments Assignment[]
+  assignments      Assignment[]
+  /// The Unavailabilities this Church recorded for the Person
+  unavailabilities Unavailability[]
 
   @@unique([personId, churchId])
   @@index([churchId])
@@ -659,6 +663,46 @@ model MinistryPerson {
   @@map("ministryPerson")
 }
 
+// ── Unavailability (src/features/unavailability) ─────────────────────────────
+
+enum UnavailabilityKind {
+  dates
+  weekly
+}
+
+/// A time a person cannot serve (GLOSSARY.md). Owned in exactly one way (a database check keeps one set): the
+/// person's own (`personId`, a Person with a login), holding in every Church where their Link is active, or a Church's
+/// (`linkId`), holding only in that Church while the Link is active. Not logically deleted (ADR 0004, as amended):
+/// deleting erases the row, and the maintenance job erases those whose end date is past.
+model Unavailability {
+  id        String             @id @default(uuid(7))
+  /// The person's own: their Person (which has a login)
+  personId  String?
+  person    Person?            @relation(fields: [personId], references: [id], onDelete: Cascade)
+  /// A Church's: the Link it was recorded on
+  linkId    String?
+  link      Link?              @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  kind      UnavailabilityKind
+  /// `dates`: the first day; `weekly`: the day it was recorded, from which it holds
+  startDate DateTime           @db.Date
+  /// The last day (inclusive); null: one day (`dates`) or open-ended (`weekly`). Never before `startDate`
+  endDate   DateTime?          @db.Date
+  /// `weekly` only: 0–6, Sunday first
+  weekday   Int?
+  /// Local wall-clock `HH:mm`, both or neither (neither = all day); the end after the start on the same day
+  startTime String?
+  endTime   String?
+  /// Trimmed, at most 200 characters
+  reason    String?
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+
+  @@index([personId])
+  @@index([linkId])
+  @@index([endDate])
+  @@map("unavailability")
+}
+
 // ── Uploads (src/features/uploads) ───────────────────────────────────────────
 
 /// A file uploaded through the application to the private bucket. An app attaches it to its own entity with
@@ -758,26 +802,26 @@ model PendingNotification {
 /// A Notification (GLOSSARY.md) sent to a Person: what it said, its in-app read state and one delivery per channel.
 /// Expires after 90 days, read or not.
 model Notification {
-  id         String                 @id @default(uuid(7))
-  churchId   String
-  church     Church                 @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  id          String                 @id @default(uuid(7))
+  churchId    String
+  church      Church                 @relation(fields: [churchId], references: [id], onDelete: Cascade)
   /// The Person it was sent to (no relation: kept out of the Person's own lifecycle)
-  personId   String?
+  personId    String?
   /// The login that sees it in the app; null = no in-app copy (a Person without a login)
-  userId     String?
+  userId      String?
   /// assignments | declines | reminder | deadlineReminder | consentRequest | consentConfirmation | privacyNotice
-  kind       String
+  kind        String
   /// Language it was written in (en | pt-BR | es-419)
-  locale     String
+  locale      String
   /// What it said, as sent: see `NotificationContent` in the feature's schemas
-  content    Json
+  content     Json
   /// The Ministries of the Assignments it states (the Delivery log's Ministry filter and a leader's view)
-  ministryIds String[] @default([])
-  readAt     DateTime?
-  createdAt  DateTime               @default(now())
-  updatedAt  DateTime               @updatedAt
-  deliveries NotificationDelivery[]
-  reminders  SentReminder[]
+  ministryIds String[]               @default([])
+  readAt      DateTime?
+  createdAt   DateTime               @default(now())
+  updatedAt   DateTime               @updatedAt
+  deliveries  NotificationDelivery[]
+  reminders   SentReminder[]
 
   @@index([userId, createdAt])
   @@index([churchId, createdAt])

@@ -2,6 +2,7 @@ import { deleteExpiredIdempotencyKeys } from "@/lib/api/idempotency";
 import { expireNotifications } from "@/features/notifications/service";
 import { deleteOrphanPhotos } from "@/features/persons/service";
 import { expireResponseLinks } from "@/features/response-links/service";
+import { expireUnavailabilities } from "@/features/unavailability/service";
 import { deleteStaleUploads } from "@/features/uploads/service";
 import { deleteOldAuditLogs } from "@/lib/audit";
 import { logger } from "@/lib/logger";
@@ -17,6 +18,7 @@ export async function cleanup() {
         "person-photos": deleteOrphanPhotos,
         notifications: () => expireNotifications(),
         "response-links": () => expireResponseLinks(),
+        unavailabilities: expireUnavailabilities,
     };
 
     for (const [name, task] of Object.entries(tasks)) {

@@ -143,6 +143,7 @@ describe("Logical deletion (ADR 0004)", () => {
         responseLink: "platform: a Response link, erased a while after its Service ended; privacy: a removed Person's",
         communicatedAssignment:
             "platform: what a Person was told, dropped once they are told the Assignment is gone; privacy: a removed Person's",
+        unavailability: "privacy (ADR 0004, as amended): deleted, expired once past, or removed with its Person or Link",
         sentReminder: "privacy: a removed Person's reminder records in that Church (their Notifications stay, anonymised)",
     };
     const sources = [...filesUnder("src/features", /\.tsx?$/), ...filesUnder("src/lib", /\.tsx?$/)].filter(

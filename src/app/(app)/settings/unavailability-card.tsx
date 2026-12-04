@@ -1,0 +1,76 @@
+"use client";
+
+import { PlusIcon } from "lucide-react";
+import { useFormatter, useTranslations } from "next-intl";
+import { useState } from "react";
+import { toast } from "sonner";
+import { UnavailabilityFormDialog } from "@/components/unavailability/unavailability-form-dialog";
+import { UnavailabilityList } from "@/components/unavailability/unavailability-list";
+import { Button } from "@/components/ui/button";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import type { Unavailability, UnavailabilityFormOutput } from "@/features/unavailability/schemas";
+import { createMyUnavailabilityAction, deleteMyUnavailabilityAction, updateMyUnavailabilityAction } from "./actions";
+
+type UnavailabilityCardProps = {
+    unavailabilities: Unavailability[];
+    /** The Churches where the person's own hold now: their leaders and administrators read the reason */
+    churches: string[];
+};
+
+/** Settings → "When I can't serve": the person's own Unavailabilities and those a Church recorded for them. */
+export function UnavailabilityCard({ unavailabilities, churches }: UnavailabilityCardProps) {
+    const t = useTranslations("Unavailability");
+    const format = useFormatter();
+    const [editing, setEditing] = useState<Unavailability | "new" | null>(null);
+    const initial = editing === "new" ? undefined : (editing ?? undefined);
+    // A Church's one is read there only; the person's own in every Church where they serve
+    const audience = initial?.church
+        ? t("reasonSeenByChurch", { church: initial.church.name })
+        : churches.length
+          ? t("reasonSeenBy", { churches: format.list(churches, { type: "conjunction" }) })
+          : t("reasonSeenByNone");
+
+    async function save(values: UnavailabilityFormOutput) {
+        const result = initial
+            ? await updateMyUnavailabilityAction(initial.id, values, initial.updatedAt.toISOString())
+            : await createMyUnavailabilityAction(values);
+        if (!result.ok) {
+            toast.error(result.error);
+            return false;
+        }
+        toast.success(t("saved"));
+        return true;
+    }
+
+    async function remove(unavailability: Unavailability) {
+        const result = await deleteMyUnavailabilityAction(unavailability.id, unavailability.updatedAt.toISOString());
+        if (result.ok) toast.success(t("deleted"));
+        else toast.error(result.error);
+    }
+
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle>{t("title")}</CardTitle>
+                <CardDescription>{t("description")}</CardDescription>
+                <CardAction>
+                    <Button onClick={() => setEditing("new")}>
+                        <PlusIcon aria-hidden /> {t("add")}
+                    </Button>
+                </CardAction>
+            </CardHeader>
+            <CardContent>
+                <UnavailabilityList unavailabilities={unavailabilities} ownBadge={t("scopeOwn")} onEdit={setEditing} onDelete={remove} />
+            </CardContent>
+            <UnavailabilityFormDialog
+                open={editing !== null}
+                onOpenChange={(open) => !open && setEditing(null)}
+                title={initial ? t("editTitle") : t("newTitle")}
+                description={initial?.church ? t("churchRecordedNote", { church: initial.church.name }) : undefined}
+                reasonAudience={audience}
+                initial={initial}
+                onSave={save}
+            />
+        </Card>
+    );
+}
