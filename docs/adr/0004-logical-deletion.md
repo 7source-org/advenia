@@ -23,3 +23,5 @@ Invitation to a login: an offer, not domain data, erased once accepted or cancel
   only among rows not deleted.
 - The original week of an occurrence is an identity within its Service series. Deleting an occurrence keeps
   that identity occupied so month generation cannot recreate it.
+- An Unavailability is a second privacy exception. It is erased, never marked deleted, when someone deletes it and
+  when its end date passes, because its reason may be sensitive and a past one serves no scheduling purpose.
