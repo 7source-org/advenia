@@ -11,7 +11,7 @@ export type ConflictDetails = Record<string, Unavailability>;
 
 /**
  * The Conflicts of an Assignment or a candidate, one line each: a warning that never blocks. The period and reason come
- * from the Unavailability when the reader may read it.
+ * from the Unavailability when the reader may read it; another Assignment is named by its Ministry and Service only.
  */
 export function ConflictList({ conflicts, details }: { conflicts: readonly Conflict[]; details: ConflictDetails }) {
     const t = useTranslations("Schedules.conflicts");
@@ -21,6 +21,14 @@ export function ConflictList({ conflicts, details }: { conflicts: readonly Confl
     return (
         <ul className="space-y-1 text-sm">
             {conflicts.map((conflict) => {
+                if (conflict.kind === "assigned") {
+                    return (
+                        <li key={conflict.assignmentId} className="flex items-start gap-1.5">
+                            <TriangleAlertIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />
+                            <span>{t("assigned", { ministry: conflict.ministryName, service: conflict.serviceName })}</span>
+                        </li>
+                    );
+                }
                 const detail = details[conflict.unavailabilityId];
                 return (
                     <li key={conflict.unavailabilityId} className="flex items-start gap-1.5">

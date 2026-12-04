@@ -1210,8 +1210,10 @@
         "unavailableBadge": "No disponible",
         "conflicts": {
             "unavailable": "No disponible en ese horario",
-            "unavailableDuring": "No disponible: {period}"
-        }
+            "unavailableDuring": "No disponible: {period}",
+            "assigned": "También está asignado en {ministry}, {service}"
+        },
+        "assignedBadge": "Asignado en otro lugar"
     },
     "Services": {
         "title": "Cultos",

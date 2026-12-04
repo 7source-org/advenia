@@ -1210,8 +1210,10 @@
         "unavailableBadge": "Unavailable",
         "conflicts": {
             "unavailable": "Unavailable then",
-            "unavailableDuring": "Unavailable: {period}"
-        }
+            "unavailableDuring": "Unavailable: {period}",
+            "assigned": "Also serving in {ministry}, {service}"
+        },
+        "assignedBadge": "Serving elsewhere"
     },
     "Services": {
         "title": "Services",

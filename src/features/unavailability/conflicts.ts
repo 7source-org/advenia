@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import type { Service } from "@/features/services/schemas";
+import { notDeleted } from "@/lib/db";
 
 // Conflicts (GLOSSARY.md): computed on every read, never stored, and nobody is told. The Schedules service calls these
 // when it builds its representations. Everything here compares local wall-clock intervals ("YYYY-MM-DDTHH:mm" strings,
@@ -14,6 +15,16 @@ export type ConflictService = Pick<
 >;
 
 export type UnavailableConflict = { kind: "unavailable"; unavailabilityId: string };
+
+/** Another Assignment of the same person in an overlapping Service: its Ministry and Service, never its Position. */
+export type AssignedConflict = {
+    kind: "assigned";
+    assignmentId: string;
+    ministryId: string;
+    ministryName: string;
+    serviceId: string;
+    serviceName: string;
+};
 
 /** An Unavailability as Conflicts read it: its period, never its reason. */
 export type HoldingUnavailability = {
@@ -31,6 +42,7 @@ type LocalInterval = readonly [start: string, end: string];
 const DAY = 24 * 60 * 60 * 1000;
 const dateOf = (value: Date) => value.toISOString().slice(0, 10);
 const nextDate = (date: string) => dateOf(new Date(Date.parse(`${date}T00:00:00Z`) + DAY));
+const previousDate = (date: string) => dateOf(new Date(Date.parse(`${date}T00:00:00Z`) - DAY));
 const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
 
 /** Half-open: touching ends (a window ending at 21:00 and a Service starting at 21:00) do not overlap. */
@@ -138,3 +150,95 @@ export async function unavailabilitiesHolding(
     }
     return result;
 }
+
+/** An Assignment that holds a place: what an `assigned` Conflict names, and the Service it is in. */
+export type HeldAssignment = {
+    id: string;
+    ministryId: string;
+    ministryName: string;
+    service: ConflictService & { name: string };
+};
+
+/**
+ * The Draft, Pending and Confirmed Assignments of each active Link of a Church (or of `linkIds`), by Link id, in Services that are not
+ * cancelled and may overlap a Service dated `from` to `to` (one ending after midnight included). `publishedOnly` keeps
+ * those of published Schedules (the person's own view never shows another Ministry's Draft).
+ */
+export async function assignmentsHeld(
+    tx: Tx,
+    {
+        churchId,
+        linkIds,
+        from,
+        to,
+        publishedOnly = false,
+    }: { churchId: string; linkIds?: readonly string[]; from: string; to: string; publishedOnly?: boolean },
+): Promise<Map<string, HeldAssignment[]>> {
+    const result = new Map<string, HeldAssignment[]>();
+    if (linkIds && !linkIds.length) return result;
+    const rows = await tx.assignment.findMany({
+        where: {
+            ...notDeleted,
+            status: { not: "declined" },
+            ...(linkIds && { linkId: { in: [...linkIds] } }),
+            link: { churchId, active: true },
+            schedule: {
+                ...notDeleted,
+                ...(publishedOnly && { status: "published" }),
+                ministry: notDeleted,
+                service: { churchId, ...notDeleted, cancelledAt: null, pausedAt: null, localDate: { gte: previousDate(from), lte: to } },
+            },
+        },
+        select: {
+            id: true,
+            linkId: true,
+            schedule: {
+                select: {
+                    ministry: { select: { id: true, name: true } },
+                    service: {
+                        select: {
+                            id: true,
+                            name: true,
+                            localDate: true,
+                            startTime: true,
+                            endTime: true,
+                            endsNextDay: true,
+                            startsAt: true,
+                            endsAt: true,
+                        },
+                    },
+                },
+            },
+        },
+        orderBy: [{ schedule: { service: { localDate: "asc" } } }, { schedule: { service: { startTime: "asc" } } }, { id: "asc" }],
+    });
+    for (const { id, linkId, schedule } of rows) {
+        const { service, ministry } = schedule;
+        const held: HeldAssignment = {
+            id,
+            ministryId: ministry.id,
+            ministryName: ministry.name,
+            service: { ...service, status: "scheduled", timeStatus: service.startsAt && service.endsAt ? "resolved" : "pending" },
+        };
+        const list = result.get(linkId!);
+        if (list) list.push(held);
+        else result.set(linkId!, [held]);
+    }
+    return result;
+}
+
+/**
+ * The `assigned` Conflicts at a Service of one person's held Assignments, but `except` (the Assignment being read):
+ * those in Services still live whose local intervals overlap it (back-to-back Services do not).
+ */
+export const assignedAt = (held: readonly HeldAssignment[], service: ConflictService, now: Date, except?: string): AssignedConflict[] =>
+    held
+        .filter(({ id, service: other }) => id !== except && isLive(other, now) && overlaps(intervalOf(other), intervalOf(service)))
+        .map(({ id, ministryId, ministryName, service: other }) => ({
+            kind: "assigned",
+            assignmentId: id,
+            ministryId,
+            ministryName,
+            serviceId: other.id,
+            serviceName: other.name,
+        }));

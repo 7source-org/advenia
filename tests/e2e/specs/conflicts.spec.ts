@@ -75,7 +75,11 @@ test("a leader sees who is unavailable in the picker and the editor, and a membe
             expect.objectContaining({
                 personId: pat.id,
                 state: "unavailable",
-                conflicts: [{ kind: "unavailable", unavailabilityId: unavailability.id }],
+                // Already assigned here as well: the picker says so too
+                conflicts: [
+                    { kind: "unavailable", unavailabilityId: unavailability.id },
+                    expect.objectContaining({ kind: "assigned", serviceId: service.id, ministryId: sound.id }),
+                ],
             }),
         ]);
         expect((await member.context.request.get(`${path}/candidates`)).status()).toBe(403);
@@ -92,5 +96,80 @@ test("a leader sees who is unavailable in the picker and the editor, and a membe
     } finally {
         await request.delete(base, { data: { name: church.name } });
         await Promise.all([administrator.context.close(), leader.context.close(), member.context.close()]);
+    }
+});
+
+test("a leader sees a double booking in another Ministry by its Ministry and Service, in the picker, the editor and the API", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const leader = await newUserContext(browser, baseURL!);
+    const api = administrator.context.request;
+    const base = `/api/v1/churches/${church.id}`;
+    try {
+        const leaderId = await linkToChurch(api, church, leader);
+        const sound = await (await api.post(`${base}/ministries`, { data: { name: "Sound" } })).json();
+        const music = await (await api.post(`${base}/ministries`, { data: { name: "Music" } })).json();
+        expect((await api.post(`${base}/ministries/${sound.id}/leaders`, { data: { personId: leaderId } })).status()).toBe(201);
+        const kim = await (await api.post(`${base}/persons`, { data: { name: "Kim Twice", phone: "+254712345693" } })).json();
+        const service = async (name: string, startTime: string, endTime: string, ministry: { id: string }) =>
+            (
+                await api.post(`${base}/services`, {
+                    data: {
+                        name,
+                        localDate: "2030-03-16",
+                        startTime,
+                        endTime,
+                        endsNextDay: false,
+                        ministries: [{ ministryId: ministry.id, positions: [{ positionId: `implicit:${ministry.id}` }] }],
+                    },
+                })
+            ).json();
+        const worship = await service("Sabbath worship", "09:00", "11:00", sound);
+        const choir = await service("Choir rehearsal", "10:30", "11:30", music);
+        // Music's Draft, not yet published, already counts for Sound's leader
+        const musicDraft = await api.post(`${base}/schedules/${choir.id}/${music.id}/assignments`, {
+            data: { personId: kim.id, positionId: `implicit:${music.id}` },
+        });
+        expect(musicDraft.status()).toBe(201);
+        const choirAssignment = (await musicDraft.json()).positions[0].assignments[0];
+
+        const page = await leader.context.newPage();
+        await page.goto(`/${church.slug}/schedules/${worship.id}/${sound.id}`);
+        await page.getByRole("button", { name: "Add person" }).click();
+        const picker = page.getByRole("dialog", { name: "Add person" });
+        const kimRow = picker.getByRole("listitem").filter({ hasText: "Kim Twice" }).last();
+        await expect(kimRow.getByText("Serving elsewhere")).toBeVisible();
+        await expect(kimRow.getByText("Also serving in Music, Choir rehearsal")).toBeVisible();
+        await picker.getByRole("button", { name: "Add Kim Twice" }).click();
+        await expect(picker).toBeHidden();
+        await expect(page.getByRole("main").getByText("Also serving in Music, Choir rehearsal")).toBeVisible();
+
+        // API parity: each Assignment points at the other, by Ministry and Service, never the Position
+        const schedule = await (await leader.context.request.get(`${base}/schedules/${worship.id}/${sound.id}`)).json();
+        const worshipAssignment = schedule.positions[0].assignments[0];
+        expect(worshipAssignment.conflicts).toEqual([
+            {
+                kind: "assigned",
+                assignmentId: choirAssignment.id,
+                ministryId: music.id,
+                ministryName: "Music",
+                serviceId: choir.id,
+                serviceName: "Choir rehearsal",
+            },
+        ]);
+        const fromMusic = await (await api.get(`${base}/schedules/${choir.id}/${music.id}`)).json();
+        expect(fromMusic.positions[0].assignments[0].conflicts).toEqual([
+            expect.objectContaining({ kind: "assigned", assignmentId: worshipAssignment.id, ministryId: sound.id, serviceId: worship.id }),
+        ]);
+        const candidates = await (
+            await leader.context.request.get(`${base}/schedules/${worship.id}/${sound.id}/candidates?search=Kim`)
+        ).json();
+        expect(candidates.data[0]).toMatchObject({ personId: kim.id, state: "assigned" });
+    } finally {
+        await request.delete(base, { data: { name: church.name } });
+        await Promise.all([administrator.context.close(), leader.context.close()]);
     }
 });

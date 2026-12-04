@@ -53,6 +53,9 @@ export async function AssignmentList({
                                 {assignment.conflicts?.some(({ kind }) => kind === "unavailable") && (
                                     <Badge variant="destructive">{t("unavailableBadge")}</Badge>
                                 )}
+                                {assignment.conflicts?.some(({ kind }) => kind === "assigned") && (
+                                    <Badge variant="destructive">{t("assignedBadge")}</Badge>
+                                )}
                             </div>
                             {contact && <p className="text-sm text-muted-foreground">{contact}</p>}
                             {assignment.conflicts && <ConflictList conflicts={assignment.conflicts} details={details} />}

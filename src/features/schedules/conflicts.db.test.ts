@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveChurchContext } from "@/features/churches/service";
 import { addMinistryPerson, createMinistry, nameMinistryLeader } from "@/features/ministries/service";
-import { changeServiceStatus, createService } from "@/features/services/service";
+import { createPosition } from "@/features/positions/service";
+import { changeServiceStatus, createService, updateService } from "@/features/services/service";
 import { implicitPositionId } from "@/features/services/plan";
 import {
     administeredChurch,
@@ -230,5 +231,213 @@ describe("Candidates in the picker", () => {
         // Unavailable people come after every available one, across pages too
         const states = candidates.data.map(({ state }) => state);
         expect(states.indexOf("unavailable")).toBe(states.length - 2);
+    });
+});
+
+describe("Double bookings", () => {
+    it("marks two Assignments of one person in the same Service, each pointing at the other, naming only Ministry and Service", async () => {
+        const { context, sound, lee, leader } = await fixtures();
+        const mixer = await createPosition(context, sound.id, { name: "Mixer", defaultCoverage: 1 });
+        const lights = await createPosition(context, sound.id, { name: "Lights", defaultCoverage: 1 });
+        const service = await createService(context, {
+            name: "Sabbath worship",
+            localDate: "2028-11-18",
+            startTime: "09:00",
+            endTime: "12:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: sound.id, positions: [{ positionId: mixer.id }, { positionId: lights.id }] }],
+        });
+        const key = { serviceId: service.id, ministryId: sound.id };
+        await addAssignment(context, key, { personId: lee.login.personId, positionId: mixer.id });
+        const schedule = await addAssignment(context, key, { personId: lee.login.personId, positionId: lights.id });
+        const [onMixer, onLights] = schedule.positions.map(({ assignments }) => assignments[0]!);
+        const other = (assignmentId: string) => ({
+            kind: "assigned",
+            assignmentId,
+            ministryId: sound.id,
+            ministryName: "Sound",
+            serviceId: service.id,
+            serviceName: "Sabbath worship",
+        });
+        expect(onMixer!.conflicts).toEqual([other(onLights!.id)]);
+        expect(onLights!.conflicts).toEqual([other(onMixer!.id)]);
+        expect((await getSchedule(leader, key)).positions.map(({ assignments }) => assignments[0]!.conflicts)).toEqual([
+            [other(onLights!.id)],
+            [other(onMixer!.id)],
+        ]);
+    });
+
+    it("marks overlapping Services across Ministries, not back-to-back ones, another Ministry's Draft included", async () => {
+        const { church, context, sound, lee, leader } = await fixtures();
+        const music = await createMinistry(context, { name: "Music", description: null, icon: "music", color: "green" });
+        const mia = await regularLogin({ name: "Mia Music" });
+        await linkLogin(mia.login, church);
+        await nameMinistryLeader(context, music.id, { personId: mia.login.personId });
+        const musicLeader = await resolveChurchContext(mia.actor, { id: church.id });
+        const plan = (ministryId: string) => ({ ministryId, positions: [{ positionId: implicitPositionId(ministryId) }] });
+        const at = (name: string, startTime: string, endTime: string, ministryId: string) =>
+            createService(context, {
+                name,
+                localDate: "2028-11-18",
+                startTime,
+                endTime,
+                endsNextDay: false,
+                ministries: [plan(ministryId)],
+            });
+        const [early, next, overlapping] = await Promise.all([
+            at("Early", "09:00", "10:00", sound.id),
+            at("Next", "10:00", "11:00", sound.id),
+            at("Choir", "09:30", "10:30", music.id),
+        ]);
+        const assign = async (serviceId: string, ministryId: string) =>
+            (
+                await addAssignment(
+                    context,
+                    { serviceId, ministryId },
+                    { personId: lee.login.personId, positionId: implicitPositionId(ministryId) },
+                )
+            ).positions[0]!.assignments[0]!;
+        const onEarly = await assign(early.id, sound.id);
+        const onNext = await assign(next.id, sound.id);
+        const onChoir = await assign(overlapping.id, music.id);
+        const pointing = (assignment: { id: string }, ministry: { id: string; name: string }, service: { id: string; name: string }) => ({
+            kind: "assigned",
+            assignmentId: assignment.id,
+            ministryId: ministry.id,
+            ministryName: ministry.name,
+            serviceId: service.id,
+            serviceName: service.name,
+        });
+        // Sound's leader sees Music's Draft by its Ministry and Service only; Early and Next touch at 10:00 and don't overlap
+        const read = async (reader: typeof leader, serviceId: string, ministryId: string) =>
+            (await getSchedule(reader, { serviceId, ministryId })).positions[0]!.assignments[0]!.conflicts;
+        expect(await read(leader, early.id, sound.id)).toEqual([pointing(onChoir, music, overlapping)]);
+        expect(await read(leader, next.id, sound.id)).toEqual([pointing(onChoir, music, overlapping)]);
+        expect(await read(musicLeader, overlapping.id, music.id)).toEqual([pointing(onEarly, sound, early), pointing(onNext, sound, next)]);
+        // Music's leader reading Sound's Schedule (once published) sees no mark at all
+        await publishSchedule(context, { serviceId: early.id, ministryId: sound.id });
+        expect(await read(musicLeader, early.id, sound.id)).toBeUndefined();
+    });
+
+    it("raises nothing from Declined Assignments, cancelled or ended Services, or another Church, and shows both kinds together", async () => {
+        const { church, context, sound, lee, leader, service } = await fixtures();
+        const plan = [{ ministryId: sound.id, positions: [{ positionId: implicitPositionId(sound.id) }] }];
+        const create = (name: string, localDate: string, startTime: string, endTime: string) =>
+            createService(context, { name, localDate, startTime, endTime, endsNextDay: false, ministries: plan });
+        const positionId = implicitPositionId(sound.id);
+        const assign = async (serviceId: string) =>
+            (await addAssignment(context, { serviceId, ministryId: sound.id }, { personId: lee.login.personId, positionId })).positions[0]!
+                .assignments[0]!;
+        const main = await service("2028-11-18", "09:00", "11:00");
+        const onMain = await assign(main.id);
+        // Declined
+        const declinedService = await create("Declined", "2028-11-18", "10:00", "12:00");
+        await assign(declinedService.id);
+        await publishSchedule(context, { serviceId: declinedService.id, ministryId: sound.id });
+        const leeContext = await resolveChurchContext(lee.actor, { id: church.id });
+        const declinedSchedule = await getSchedule(leeContext, { serviceId: declinedService.id, ministryId: sound.id });
+        await respondToAssignment(
+            leeContext,
+            { serviceId: declinedService.id, ministryId: sound.id },
+            declinedSchedule.positions[0]!.assignments[0]!.id,
+            {
+                response: "decline",
+            },
+        );
+        // Cancelled
+        const cancelled = await create("Cancelled", "2028-11-18", "10:00", "12:00");
+        await assign(cancelled.id);
+        await changeServiceStatus(context, cancelled.id, "cancel");
+        // Another Church: Lee's Assignment there is on another Link
+        const { church: other, context: otherAdmin } = await administeredChurch();
+        await linkLogin(lee.login, other);
+        const otherMinistry = await createMinistry(otherAdmin, { name: "Sound", description: null, icon: "audio-lines", color: "blue" });
+        const elsewhere = await createService(otherAdmin, {
+            name: "Elsewhere",
+            localDate: "2028-11-18",
+            startTime: "09:00",
+            endTime: "11:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: otherMinistry.id, positions: [{ positionId: implicitPositionId(otherMinistry.id) }] }],
+        });
+        await addAssignment(
+            otherAdmin,
+            { serviceId: elsewhere.id, ministryId: otherMinistry.id },
+            {
+                personId: lee.login.personId,
+                positionId: implicitPositionId(otherMinistry.id),
+            },
+        );
+        const key = { serviceId: main.id, ministryId: sound.id };
+        expect((await getSchedule(leader, key)).positions[0]!.assignments[0]!.conflicts).toEqual([]);
+
+        // Unavailable and assigned at once: both kinds, the Unavailability first
+        const away = await unavailabilityRow({ personId: lee.login.personId }, { startDate: "2028-11-18" });
+        const overlapping = await create("Overlapping", "2028-11-18", "10:30", "11:30");
+        const onOverlapping = await assign(overlapping.id);
+        expect((await getSchedule(leader, key)).positions[0]!.assignments[0]!.conflicts).toEqual([
+            { kind: "unavailable", unavailabilityId: away.id },
+            expect.objectContaining({ kind: "assigned", assignmentId: onOverlapping.id, serviceId: overlapping.id }),
+        ]);
+
+        // Rescheduling moves the marks silently
+        await updateService(context, overlapping.id, { startTime: "11:00", endTime: "12:00" });
+        expect((await getSchedule(leader, key)).positions[0]!.assignments[0]!.conflicts).toEqual([
+            { kind: "unavailable", unavailabilityId: away.id },
+        ]);
+        // An earlier Service that has ended raises nothing on one still going on
+        const before = await create("Before", "2028-11-18", "08:00", "09:30");
+        await assign(before.id);
+        expect((await getSchedule(leader, key)).positions[0]!.assignments[0]!.conflicts).toHaveLength(2);
+        vi.setSystemTime(new Date("2028-11-18T12:45:00Z"));
+        expect((await getSchedule(leader, key)).positions[0]!.assignments[0]!.conflicts).toEqual([
+            { kind: "unavailable", unavailabilityId: away.id },
+        ]);
+        expect(onMain.conflicts).toEqual([]);
+    });
+});
+
+describe("Assigned candidates", () => {
+    it("gives the assigned state with the other Ministry and Service, both kinds when both apply, after everyone available", async () => {
+        const { church, context, sound, lee, leader, service } = await fixtures();
+        const music = await createMinistry(context, { name: "Music", description: null, icon: "music", color: "green" });
+        const kai = await regularLogin({ name: "Kai Both" });
+        await linkLogin(kai.login, church);
+        const choir = await createService(context, {
+            name: "Choir",
+            localDate: "2028-11-15",
+            startTime: "19:30",
+            endTime: "20:30",
+            endsNextDay: false,
+            ministries: [{ ministryId: music.id, positions: [{ positionId: implicitPositionId(music.id) }] }],
+        });
+        const choirKey = { serviceId: choir.id, ministryId: music.id };
+        const positionId = implicitPositionId(music.id);
+        await addAssignment(context, choirKey, { personId: lee.login.personId, positionId });
+        const choirSchedule = await addAssignment(context, choirKey, { personId: kai.login.personId, positionId });
+        const [onLee, onKai] = choirSchedule.positions[0]!.assignments;
+        const away = await unavailabilityRow({ personId: kai.login.personId }, { startDate: "2028-11-15" });
+        const { id: serviceId } = await service("2028-11-15", "19:00", "20:00");
+        const assigned = (assignmentId: string) => ({
+            kind: "assigned",
+            assignmentId,
+            ministryId: music.id,
+            ministryName: "Music",
+            serviceId: choir.id,
+            serviceName: "Choir",
+        });
+        const candidates = await listScheduleCandidates(leader, { serviceId, ministryId: sound.id }, scheduleCandidatesQuery.parse({}));
+        const byName = new Map(candidates.data.map((candidate) => [candidate.name, candidate]));
+        expect(byName.get("Lee Login")).toMatchObject({ state: "assigned", conflicts: [assigned(onLee!.id)] });
+        expect(byName.get("Kai Both")).toMatchObject({
+            state: "unavailable",
+            conflicts: [{ kind: "unavailable", unavailabilityId: away.id }, assigned(onKai!.id)],
+        });
+        expect(
+            candidates.data
+                .slice(-2)
+                .map(({ name }) => name)
+                .sort(),
+        ).toEqual(["Kai Both", "Lee Login"]);
     });
 });

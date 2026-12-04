@@ -170,8 +170,9 @@ async function seedDemoChurches() {
 }
 
 /**
- * A demo Service in the first demo Church (once) whose Draft Schedule assigns the first sample user while their family
- * trip makes them unavailable (an Unavailability Conflict), built through the services as its administrator would.
+ * A demo Service in the first demo Church (once) whose Draft Schedules, in two Ministries, both assign the first sample
+ * user while their family trip makes them unavailable: an Unavailability Conflict and a double booking, built through
+ * the services as its administrator would.
  */
 async function seedDemoConflicts(church: { id: string }) {
     const name = "Culto com conflitos (demo)";
@@ -180,15 +181,14 @@ async function seedDemoConflicts(church: { id: string }) {
         db.user.findUnique({ where: { id: "sample-user-1" }, select: { id: true, role: true } }),
         db.person.findUnique({ where: { userId: "sample-user-1" }, select: { id: true } }),
     ]);
-    const [ministry] = await db.ministry.findMany({
+    const ministries = await db.ministry.findMany({
         where: { churchId: church.id, ...notDeleted },
         select: { id: true },
         orderBy: [{ nameKey: "asc" }, { id: "asc" }],
-        take: 1,
+        take: 2,
     });
-    if (!admin || !first || !ministry) return;
+    if (!admin || !first || ministries.length < 2) return;
     const context = await resolveChurchContext(sessionActor(admin), { id: church.id });
-    const positionId = implicitPositionId(ministry.id);
     const service = await createService(context, {
         name,
         // Within the first sample user's family trip (from 10 to 17 days from today)
@@ -196,9 +196,11 @@ async function seedDemoConflicts(church: { id: string }) {
         startTime: "19:00",
         endTime: "21:00",
         endsNextDay: false,
-        ministries: [{ ministryId: ministry.id, positions: [{ positionId }] }],
+        ministries: ministries.map(({ id }) => ({ ministryId: id, positions: [{ positionId: implicitPositionId(id) }] })),
     });
-    await addAssignment(context, { serviceId: service.id, ministryId: ministry.id }, { personId: first.id, positionId });
+    for (const { id } of ministries) {
+        await addAssignment(context, { serviceId: service.id, ministryId: id }, { personId: first.id, positionId: implicitPositionId(id) });
+    }
     logger.info({ churchId: church.id, serviceId: service.id }, "demo conflicts");
 }
 

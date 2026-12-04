@@ -26,7 +26,7 @@ import { audit, auditMany } from "@/lib/audit";
 import { authorize } from "@/lib/auth/authorize";
 import { can, ministryRolesOf } from "@/lib/auth/permissions";
 import { db, notDeleted } from "@/lib/db";
-import { isLive, unavailabilitiesHolding, unavailableAt } from "@/features/unavailability/conflicts";
+import { assignedAt, assignmentsHeld, isLive, unavailabilitiesHolding, unavailableAt } from "@/features/unavailability/conflicts";
 import { emitEvent, emitEvents, type WebhookEvent } from "@/lib/webhooks";
 import { confirmationDeadlineDateOf, isConfirmationOverdue } from "./deadline";
 import { answerAssignment, serviceAcceptsResponses } from "./responses";
@@ -297,9 +297,18 @@ async function assignmentConflicts(
         (earliest, { service }) => (service.localDate < earliest ? service.localDate : earliest),
         live[0]!.service.localDate,
     );
-    const holding = await unavailabilitiesHolding(tx, { churchId, linkIds, from });
+    const to = live.reduce((latest, { service }) => (service.localDate > latest ? service.localDate : latest), from);
+    const [holding, held] = await Promise.all([
+        unavailabilitiesHolding(tx, { churchId, linkIds, from }),
+        assignmentsHeld(tx, { churchId, linkIds, from, to }),
+    ]);
     for (const { service, roster } of live) {
-        for (const { id, linkId } of roster) result.set(id, unavailableAt(holding.get(linkId!)?.unavailabilities ?? [], service));
+        for (const { id, linkId } of roster) {
+            result.set(id, [
+                ...unavailableAt(holding.get(linkId!)?.unavailabilities ?? [], service),
+                ...assignedAt(held.get(linkId!) ?? [], service, now, id),
+            ]);
+        }
     }
     return result;
 }
@@ -498,10 +507,15 @@ export async function listScheduleCandidates(
             const { service } = await loadServicePlan(tx, context, key);
             // Each person's state for this Service, computed for the whole Church so the unavailable go last on every page
             const byPerson = new Map<string, Conflict[]>();
-            if (isLive(service, new Date())) {
-                const holding = await unavailabilitiesHolding(tx, { churchId: context.church.id, from: service.localDate });
-                for (const { personId, unavailabilities } of holding.values()) {
-                    const conflicts = unavailableAt(unavailabilities, service);
+            const now = new Date();
+            if (isLive(service, now)) {
+                const churchId = context.church.id;
+                const [holding, held] = await Promise.all([
+                    unavailabilitiesHolding(tx, { churchId, from: service.localDate }),
+                    assignmentsHeld(tx, { churchId, from: service.localDate, to: service.localDate }),
+                ]);
+                for (const [linkId, { personId, unavailabilities }] of holding) {
+                    const conflicts = [...unavailableAt(unavailabilities, service), ...assignedAt(held.get(linkId) ?? [], service, now)];
                     if (conflicts.length) byPerson.set(personId, conflicts);
                 }
             }
@@ -510,7 +524,13 @@ export async function listScheduleCandidates(
                 ...page,
                 data: page.data.map((person) => {
                     const conflicts = byPerson.get(person.personId) ?? [];
-                    return { ...person, state: conflicts.length ? ("unavailable" as const) : ("available" as const), conflicts };
+                    // Unavailable outweighs assigned elsewhere; the conflicts list shows both
+                    const state = conflicts.some(({ kind }) => kind === "unavailable")
+                        ? ("unavailable" as const)
+                        : conflicts.length
+                          ? ("assigned" as const)
+                          : ("available" as const);
+                    return { ...person, state, conflicts };
                 }),
             };
         },

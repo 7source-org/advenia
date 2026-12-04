@@ -28,11 +28,26 @@ const schedulePersonSchema = z.object({
 });
 
 /**
- * A Conflict on an Assignment or a candidate (GLOSSARY.md): the person is unavailable then. Warns, never blocks; the
- * period and reason stay on the Unavailability resource, under its permissions.
+ * A Conflict on an Assignment or a candidate (GLOSSARY.md): the person is unavailable then, or already assigned in an
+ * overlapping Service of the same Church. Warns, never blocks; the period and reason stay on the Unavailability
+ * resource, under its permissions.
  */
 export const conflictSchema = z
-    .discriminatedUnion("kind", [z.object({ kind: z.literal("unavailable"), unavailabilityId: z.uuid() })])
+    .discriminatedUnion("kind", [
+        z.object({ kind: z.literal("unavailable"), unavailabilityId: z.uuid() }),
+        z
+            .object({
+                kind: z.literal("assigned"),
+                assignmentId: z.uuid(),
+                ministryId: z.uuid(),
+                ministryName: z.string(),
+                serviceId: z.uuid(),
+                serviceName: z.string(),
+            })
+            .meta({
+                description: "Another Assignment of the person in an overlapping Service: its Ministry and Service, never its Position",
+            }),
+    ])
     .meta({ id: "Conflict" });
 export type Conflict = z.infer<typeof conflictSchema>;
 
@@ -43,12 +58,13 @@ const conflictsSchema = z.array(conflictSchema).optional().meta({
 
 export const scheduleCandidatesQuery = paginationQuery.extend({ search: z.string().trim().max(200).optional() });
 export type ScheduleCandidatesQuery = z.infer<typeof scheduleCandidatesQuery>;
-export const CANDIDATE_STATES = ["available", "unavailable"] as const;
+export const CANDIDATE_STATES = ["available", "unavailable", "assigned"] as const;
 export const scheduleCandidatesSchema = paginatedSchema(
     schedulePersonSchema.extend({
         serving: z.boolean(),
         state: z.enum(CANDIDATE_STATES).meta({
-            description: "The person's state for this Service: `available` people come first, then those serving, then by name",
+            description:
+                "The person's state for this Service (`unavailable` when both apply; `conflicts` lists every one): `available` people come first, then those serving, then by name",
         }),
         /** Why they are not available: the same Conflicts an Assignment carries */
         conflicts: z.array(conflictSchema),
