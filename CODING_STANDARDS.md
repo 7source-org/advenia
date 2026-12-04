@@ -33,7 +33,7 @@ The conventions behind each item are in `.claude/rules/`.
 
 ## Data
 
-- Queries `select` only the fields they return; lists are paginated; no queries inside loops (N+1).
+- Queries `select` only the fields they return; lists are paginated; no queries inside loops (N+1; `advenia/no-query-in-loop` lints Prisma calls, and the reviewer judges the reason on each disable).
 - Migrations are safe for a running app (expand → migrate → contract) and their generated SQL was read.
 - Triggers and cross-feature hooks guard every incompatible lifecycle state (`deletedAt`, `cancelledAt`, pending
   review) and carry service tests for those negative transitions.

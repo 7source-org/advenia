@@ -1982,6 +1982,7 @@ export async function runRetention(): Promise<void> {
     const now = new Date();
     let cursor: string | undefined;
     for (;;) {
+        // eslint-disable-next-line advenia/no-query-in-loop -- one page of Churches at a time
         const churches = await db.church.findMany({
             where: { ...notDeleted, ...(cursor && { id: { gt: cursor } }) },
             select: { id: true },
@@ -1991,6 +1992,7 @@ export async function runRetention(): Promise<void> {
         if (!churches.length) break;
         for (const church of churches) {
             try {
+                // eslint-disable-next-line advenia/no-query-in-loop -- one transaction per Church: a failure never holds back the others
                 await db.$transaction(async (tx) => {
                     await lockChurch(tx, church.id);
                     const current = await tx.church.findFirst({
@@ -2001,6 +2003,7 @@ export async function runRetention(): Promise<void> {
                 });
                 let linkCursor: string | undefined;
                 for (;;) {
+                    // eslint-disable-next-line advenia/no-query-in-loop -- one page of Links at a time
                     const links = await db.link.findMany({
                         where: {
                             churchId: church.id,
@@ -2015,6 +2018,7 @@ export async function runRetention(): Promise<void> {
                     if (!links.length) break;
                     for (const candidate of links) {
                         try {
+                            // eslint-disable-next-line advenia/no-query-in-loop -- one transaction per Link: a failed removal never blocks another
                             const removals = await db.$transaction(async (tx) => {
                                 await lockChurch(tx, church.id);
                                 const current = await tx.church.findFirst({

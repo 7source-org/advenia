@@ -789,10 +789,8 @@ export async function addServingMarks(
     const link = await tx.link.findUniqueOrThrow({ where: { personId_churchId: { personId, churchId: church.id } }, select: { id: true } });
     const found = await tx.ministry.count({ where: { id: { in: unique }, churchId: church.id, ...notDeleted } });
     if (found !== unique.length) throw ministryNotFound();
-    for (const ministryId of unique) {
-        await tx.ministryPerson.create({ data: { ministryId, linkId: link.id }, select: { id: true } });
-        await auditServing(tx, context, "ministry.person-add", { personId, ministryId });
-    }
+    await tx.ministryPerson.createMany({ data: unique.map((ministryId) => ({ ministryId, linkId: link.id })) });
+    for (const ministryId of unique) await auditServing(tx, context, "ministry.person-add", { personId, ministryId });
     return unique;
 }
 

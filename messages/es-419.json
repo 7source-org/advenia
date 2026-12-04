@@ -5,7 +5,8 @@
         "pleaseWait": "Espera un momento...",
         "tryAgain": "Intentar de nuevo",
         "backHome": "Volver al inicio",
-        "showOptions": "Mostrar opciones"
+        "showOptions": "Mostrar opciones",
+        "toasts": "Avisos"
     },
     "Validation": {
         "emailInvalid": "Ingresa un correo electrónico válido",

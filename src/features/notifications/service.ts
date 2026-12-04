@@ -101,6 +101,7 @@ async function recordPending(
             const remaining = row.assignmentIds.filter((id) => !cancelled.has(id));
             if (remaining.length === row.assignmentIds.length) continue;
             // Each row keeps its own remaining ids: one statement per Person whose window is still open
+            // eslint-disable-next-line advenia/no-query-in-loop -- each row keeps its own remaining ids
             if (remaining.length) await tx.pendingNotification.update({ where: { id: row.id }, data: { assignmentIds: remaining } });
             else emptied.push(row.id);
         }
@@ -346,11 +347,13 @@ async function recordTold(tx: Tx, personId: string, notificationId: string | nul
     // Moves and updates write each row's own values: one statement per row, a handful per Notification
     for (const { told } of outcomes) {
         if (told?.kind === "move")
+            // eslint-disable-next-line advenia/no-query-in-loop -- each row moves to its own Assignment
             await tx.communicatedAssignment.update({ where: { id: told.id }, data: { assignmentId: told.assignmentId } });
     }
     if (!notificationId) return;
     for (const { told } of outcomes) {
         if (told?.kind === "update")
+            // eslint-disable-next-line advenia/no-query-in-loop -- each row records its own values
             await tx.communicatedAssignment.update({ where: { id: told.id }, data: state(told.row, notificationId) });
     }
     const created = outcomes.flatMap(({ told }) => (told?.kind === "create" ? [{ ...state(told.row, notificationId), personId }] : []));
@@ -1106,6 +1109,7 @@ export type RemovedFromNotifications = { personId: string; churchId: string; ass
  */
 export async function eraseRemovedFromNotifications(tx: Tx, removed: readonly RemovedFromNotifications[]): Promise<void> {
     for (const { personId, churchId } of removed) {
+        // eslint-disable-next-line advenia/no-query-in-loop -- one lock per Person
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`notifications:${churchId}:${personId}`}))`;
     }
     const pairs = removed.map(({ personId, churchId }) => ({ personId, churchId }));

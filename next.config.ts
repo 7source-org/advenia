@@ -17,6 +17,9 @@ const nextConfig: NextConfig = {
     // Emits .next/standalone with only what is needed to run in a container (Docker/Kubernetes).
     output: "standalone",
     poweredByHeader: false,
+    // `next build` checks the app's types only: a test still red never blocks a production build (`npm run typecheck`
+    // checks the tests).
+    typescript: { tsconfigPath: "tsconfig.build.json" },
     // `next dev` only: serve dev assets and the HMR socket to any host, so it works behind a remote proxy (code-server's
     // port domains, a tunnel). Next.js has no "allow all" switch and rejects a bare `*`/`**`; `**.*` matches any host
     // with a dot (localhost is always allowed). Production builds ignore this option.

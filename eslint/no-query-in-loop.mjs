@@ -1,0 +1,42 @@
+/**
+ * A Prisma call (`tx.model.op(...)`, `db.$queryRaw\`…\``) awaited in a loop of the same function runs once per item:
+ * CODING_STANDARDS.md's "no queries inside loops". Pagination and per-item isolation disable it with their reason.
+ *
+ * @type {import("eslint").Rule.RuleModule}
+ */
+export const noQueryInLoop = {
+    meta: {
+        type: "problem",
+        messages: {
+            query: "A query awaited inside a loop runs once per item (N+1): read or write the set in one statement, or disable this line with the reason rows go one at a time.",
+        },
+    },
+    create(context) {
+        const isClient = (node) => node?.type === "Identifier" && (node.name === "tx" || node.name === "db");
+        const isQuery = (node) =>
+            (node.type === "CallExpression" &&
+                node.callee.type === "MemberExpression" &&
+                (isClient(node.callee.object) ||
+                    (node.callee.object.type === "MemberExpression" && isClient(node.callee.object.object)))) ||
+            (node.type === "TaggedTemplateExpression" && node.tag.type === "MemberExpression" && isClient(node.tag.object));
+        // The part of each loop that runs once per iteration
+        const repeated = {
+            ForStatement: (loop, child) => child === loop.body || child === loop.test || child === loop.update,
+            ForOfStatement: (loop, child) => child === loop.body,
+            ForInStatement: (loop, child) => child === loop.body,
+            WhileStatement: () => true,
+            DoWhileStatement: () => true,
+        };
+        return {
+            AwaitExpression(node) {
+                if (!isQuery(node.argument)) return;
+                let child = node;
+                for (const ancestor of context.sourceCode.getAncestors(node).reverse()) {
+                    if (ancestor.type.includes("Function")) return;
+                    if (repeated[ancestor.type]?.(ancestor, child)) return context.report({ node, messageId: "query" });
+                    child = ancestor;
+                }
+            },
+        };
+    },
+};

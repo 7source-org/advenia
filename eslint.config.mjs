@@ -10,6 +10,7 @@ import vitest from "@vitest/eslint-plugin";
 import nextConfig from "eslint-config-next";
 import prettier from "eslint-config-prettier";
 import globals from "globals";
+import { noQueryInLoop } from "./eslint/no-query-in-loop.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -134,6 +135,13 @@ const config = [
                 { object: "process", property: "env", message: "Use `env` from @/lib/env (validated at startup)." },
             ],
         },
+    },
+    {
+        // services and jobs read and write sets of rows in one statement (CODING_STANDARDS.md, Data)
+        files: ["src/features/**/*.ts", "src/lib/**/*.ts"],
+        ignores: ["src/**/*.test.ts"],
+        plugins: { advenia: { rules: { "no-query-in-loop": noQueryInLoop } } },
+        rules: { "advenia/no-query-in-loop": "error" },
     },
     {
         // pages, actions, routes and components never touch the database — they call a service

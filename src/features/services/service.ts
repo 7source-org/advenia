@@ -217,6 +217,7 @@ export async function updateInheritedServiceTimeZones(
     const changed: Service[] = [];
     let afterId = "";
     while (true) {
+        // eslint-disable-next-line advenia/no-query-in-loop -- one page at a time
         const rows = await tx.service.findMany({
             where: {
                 ...futureServiceHours(now),
@@ -266,6 +267,7 @@ export async function reconcileServiceTimeZoneRules(
     if (!rules) return;
     let afterId = "";
     while (true) {
+        // eslint-disable-next-line advenia/no-query-in-loop -- one page of Churches at a time
         const churches = await db.church.findMany({
             where: {
                 ...notDeleted,
@@ -297,6 +299,7 @@ export async function reconcileChurchServiceTimeZoneRules(
 ): Promise<void> {
     let afterId = "";
     while (true) {
+        // eslint-disable-next-line advenia/no-query-in-loop -- one page per transaction
         const result = await db.$transaction(async (tx) => {
             await lockServicePlanning(tx, churchId);
             const now = new Date();
@@ -1420,6 +1423,7 @@ async function materializeServiceMonth(context: ChurchContext, month: Temporal.P
     const throughDate = through.toString();
     let afterId = "";
     while (true) {
+        // eslint-disable-next-line advenia/no-query-in-loop -- one page per transaction
         const { ids, created } = await db.$transaction(async (tx) => {
             await lockServicePlanning(tx, church.id);
             const timeZone = await planningTimeZone(tx, church.id);

@@ -9,7 +9,7 @@ paths:
 
 - Unit (Vitest) next to the code: `file.test.ts(x)`, explicit imports from `vitest`. Components with translations:
   `renderWithIntl` from `@/test/render`. Mock `next/navigation` and `@/lib/auth/client` as in `sign-in-form.test.tsx`.
-- Service tests (Vitest, `npm run test:db`): `service.db.test.ts` next to the service, calling its exported functions
+- Service tests (Vitest, `npm run test:db`; some files: `npx vitest run --project db <paths>`): `service.db.test.ts` next to the service, calling its exported functions
   against a real Postgres test database (`TEST_DATABASE_URL`, default: `DATABASE_URL`'s database + `_test`, created
   and migrated by `src/test/db/global-setup.ts`). Every test starts from empty tables; build only the rows the rule
   needs with the factories of `src/test/db/factories.ts` (logins, actors) and add new ones there. Assert on returned

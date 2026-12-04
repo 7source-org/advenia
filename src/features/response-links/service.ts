@@ -214,6 +214,7 @@ export async function expireResponseLinks(now = new Date()): Promise<number> {
     for (const [assignmentId, expiresAt] of endsAt) {
         if (!expiresAt) continue;
         const ids = kept.filter((link) => link.assignmentId === assignmentId).map(({ id }) => id);
+        // eslint-disable-next-line advenia/no-query-in-loop -- one statement per rescheduled Service's end, rare and few
         await db.responseLink.updateMany({ where: { id: { in: ids } }, data: { expiresAt } });
     }
     const { count } = await db.responseLink.deleteMany({ where: { id: { in: erased.map(({ id }) => id) } } });

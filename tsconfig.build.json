@@ -1,0 +1,13 @@
+{
+    "extends": "./tsconfig.json",
+    "exclude": [
+        "node_modules",
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "src/test",
+        "tests",
+        "vitest.config.mts",
+        "vitest.setup.ts",
+        "playwright.config.ts"
+    ]
+}

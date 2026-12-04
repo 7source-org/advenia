@@ -29,7 +29,8 @@ tight or a ticket outgrows its estimate, stop the batch there and leave the rest
       once the behaviour works, never first.
     - Before committing, pass `npm run check`, the touched service test files, and the e2e specs touched or affected
       (`npx playwright test <specs>`).
-    - Commit the ticket on its own (one ticket per commit).
+    - Commit the ticket on its own (one ticket per commit). An acceptance criterion met another way than its wording
+      says goes into the ticket's `## Comments` in that commit, with the reason, so the spec review reads a decision.
 3. At the end of the batch, run `/code-review` alongside the full service (`npm run test:db`) and production e2e
    (`npm run test:e2e:prod`) suites on the same committed batch tip. Give reviewers the starting commit as base, the
    batch tip as end, and every batch ticket as the spec. Keep the working tree at that tip while the suites run.
