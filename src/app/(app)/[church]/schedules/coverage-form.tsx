@@ -32,7 +32,7 @@ export function CoverageForm({ churchId, schedule, position, version }: Props) {
     }
 
     return (
-        <form className="flex flex-wrap items-end gap-2" onSubmit={form.handleSubmit(submit)} noValidate>
+        <form method="post" className="flex flex-wrap items-end gap-2" onSubmit={form.handleSubmit(submit)} noValidate>
             <Controller
                 name="targetOverride"
                 control={form.control}

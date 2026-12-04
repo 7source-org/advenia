@@ -55,7 +55,7 @@ export function PauseServiceSeriesDialog({
             }}>
             <DialogTrigger render={<Button variant="outline" />}>{t("pauseSeries")}</DialogTrigger>
             <DialogContent>
-                <form onSubmit={form.handleSubmit(submit)} noValidate className="grid gap-4">
+                <form method="post" onSubmit={form.handleSubmit(submit)} noValidate className="grid gap-4">
                     <DialogHeader>
                         <DialogTitle>{t("pauseSeriesTitle", { name: series.name })}</DialogTitle>
                         <DialogDescription>{t("pauseSeriesDescription")}</DialogDescription>
@@ -121,7 +121,7 @@ export function ResumeServiceSeriesDialog({
             }}>
             <DialogTrigger render={<Button variant="outline" />}>{t("resumeSeries")}</DialogTrigger>
             <DialogContent>
-                <form onSubmit={form.handleSubmit(submit)} noValidate className="grid gap-4">
+                <form method="post" onSubmit={form.handleSubmit(submit)} noValidate className="grid gap-4">
                     <DialogHeader>
                         <DialogTitle>{t("resumeSeriesTitle", { name: series.name })}</DialogTitle>
                         <DialogDescription>{t("resumeSeriesDescription")}</DialogDescription>

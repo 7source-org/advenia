@@ -46,7 +46,7 @@ export function ChangePasswordForm() {
                 <CardDescription>{t("passwordDescription")}</CardDescription>
             </CardHeader>
             <CardContent>
-                <form onSubmit={form.handleSubmit(onSubmit)} noValidate>
+                <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate>
                     <FieldGroup>
                         {fields.map(({ name, autoComplete }) => (
                             <Controller

@@ -46,7 +46,7 @@ export function InviteUserDialog() {
                 <UserPlusIcon /> {t("invite")}
             </DialogTrigger>
             <DialogContent>
-                <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="grid gap-4">
+                <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate className="grid gap-4">
                     <DialogHeader>
                         <DialogTitle>{t("invite")}</DialogTitle>
                         <DialogDescription>{t("inviteDescription")}</DialogDescription>

@@ -76,7 +76,7 @@ export function CreateChurchDialog({ countries, detectedTimeZone, appUrl, minist
                 <PlusIcon /> {label}
             </DialogTrigger>
             <DialogContent className="max-h-[90dvh] overflow-y-auto">
-                <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="grid gap-4">
+                <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate className="grid gap-4">
                     <DialogHeader>
                         <DialogTitle>{t("create")}</DialogTitle>
                         <DialogDescription>{t("createDescription")}</DialogDescription>

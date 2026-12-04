@@ -57,7 +57,7 @@ export function MinistryNoteSection({
                 <p className="text-sm text-muted-foreground">{t("noteDescription")}</p>
             </div>
             {canEdit ? (
-                <form onSubmit={form.handleSubmit(submit)} noValidate className="flex flex-col gap-3">
+                <form method="post" onSubmit={form.handleSubmit(submit)} noValidate className="flex flex-col gap-3">
                     <Controller
                         name="note"
                         control={form.control}

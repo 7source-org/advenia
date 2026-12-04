@@ -50,7 +50,7 @@ export function PositionDialog({ churchId, ministryId, current }: Props) {
                 {current ? t("edit") : t("new")}
             </DialogTrigger>
             <DialogContent>
-                <form onSubmit={form.handleSubmit(submit)} noValidate className="grid gap-4">
+                <form method="post" onSubmit={form.handleSubmit(submit)} noValidate className="grid gap-4">
                     <DialogHeader>
                         <DialogTitle>{t(current ? "edit" : "new")}</DialogTitle>
                         <DialogDescription>{t("formDescription")}</DialogDescription>

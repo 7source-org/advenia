@@ -64,6 +64,7 @@ export function TypedConfirmDialog({
         <Dialog open={open} onOpenChange={change}>
             <DialogContent>
                 <form
+                    method="post"
                     noValidate
                     className="grid gap-4"
                     onSubmit={(event) => {

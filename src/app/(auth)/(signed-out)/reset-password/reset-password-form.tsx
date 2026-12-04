@@ -49,7 +49,7 @@ export function ResetPasswordForm({ token, invite }: { token: string | null; inv
                         {t("requestNew")}
                     </Link>
                 ) : (
-                    <form onSubmit={form.handleSubmit(onSubmit)} noValidate>
+                    <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate>
                         <FieldGroup>
                             {fields.map(({ name, labelKey }) => (
                                 <Controller

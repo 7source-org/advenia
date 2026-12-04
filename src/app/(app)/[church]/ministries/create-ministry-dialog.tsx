@@ -54,7 +54,7 @@ export function CreateMinistryDialog({ churchId, suggestedColor, label }: Create
             </DialogTrigger>
             <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
                 <FormProvider {...form}>
-                    <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="grid gap-4">
+                    <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate className="grid gap-4">
                         <DialogHeader>
                             <DialogTitle>{t("new")}</DialogTitle>
                             <DialogDescription>{t("newDescription")}</DialogDescription>

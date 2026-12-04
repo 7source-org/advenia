@@ -102,7 +102,7 @@ export function ServiceDialog({
                 {t(service ? "edit" : "new")}
             </DialogTrigger>
             <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
-                <form onSubmit={form.handleSubmit((values) => submit(values))} noValidate className="grid gap-4">
+                <form method="post" onSubmit={form.handleSubmit((values) => submit(values))} noValidate className="grid gap-4">
                     <DialogHeader>
                         <DialogTitle>{service ? t("editTitle", { name: service.name }) : t("new")}</DialogTitle>
                         <DialogDescription>

@@ -223,3 +223,23 @@ describe("Logical deletion (ADR 0004)", () => {
         expect(violations).toEqual([]);
     });
 });
+
+describe("Forms submitted by JavaScript", () => {
+    // A form submitted before the page hydrates (slow network, slow first compile) falls back to a native submission,
+    // which is a GET when no method is given: every field, a password included, lands in the URL, the browser history
+    // and the server logs. A form driven by onSubmit therefore declares method="post".
+    const forms = filesUnder("src", /\.tsx$/).flatMap((file) =>
+        [...read(file).matchAll(/<form\b((?:[^>]|=>)*)>/g)].map((match) => ({ file, attributes: match[1] })),
+    );
+
+    it("finds forms submitted by JavaScript", () => {
+        expect(forms.filter(({ attributes }) => /\bonSubmit=/.test(attributes)).length).toBeGreaterThan(0);
+    });
+
+    it('every form with onSubmit declares method="post"', () => {
+        const violations = forms
+            .filter(({ attributes }) => /\bonSubmit=/.test(attributes) && !/\bmethod="post"/.test(attributes))
+            .map(({ file }) => file);
+        expect(violations).toEqual([]);
+    });
+});

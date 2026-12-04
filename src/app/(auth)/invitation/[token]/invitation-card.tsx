@@ -175,7 +175,7 @@ export function InvitationCard({ token, invitation, signedInAs, signedInAsInvite
                             </>
                         )
                     ) : (
-                        <form onSubmit={form.handleSubmit(accept)} noValidate>
+                        <form method="post" onSubmit={form.handleSubmit(accept)} noValidate>
                             <FieldGroup>
                                 {fields.map(({ name, labelKey }) => (
                                     <Controller

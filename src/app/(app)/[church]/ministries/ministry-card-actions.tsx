@@ -214,7 +214,7 @@ function EditMinistryDialog({ churchId, ministry, open, onOpenChange }: EditMini
         <Dialog open={open} onOpenChange={handleOpenChange}>
             <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
                 <FormProvider {...form}>
-                    <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="grid gap-4">
+                    <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate className="grid gap-4">
                         <DialogHeader>
                             <DialogTitle>{t("editTitle")}</DialogTitle>
                             <DialogDescription>{t("editDescription")}</DialogDescription>

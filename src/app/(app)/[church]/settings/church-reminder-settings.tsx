@@ -74,7 +74,7 @@ export function ChurchReminderSettings({
             </CardHeader>
             <CardContent>
                 {canEdit ? (
-                    <form onSubmit={form.handleSubmit(submit)} noValidate className="flex flex-col gap-4">
+                    <form method="post" onSubmit={form.handleSubmit(submit)} noValidate className="flex flex-col gap-4">
                         <Field data-invalid={error !== undefined}>
                             <div className="flex flex-wrap gap-3">
                                 {SLOTS.map((index) => (

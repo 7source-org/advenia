@@ -45,7 +45,7 @@ export function ResolveTimeDialog({ churchId, service }: Props) {
         <Dialog open={open} onOpenChange={handleOpenChange}>
             <DialogTrigger render={<Button size="sm" variant="outline" />}>{t("resolveTime")}</DialogTrigger>
             <DialogContent>
-                <form onSubmit={form.handleSubmit(submit)} noValidate className="grid gap-4">
+                <form method="post" onSubmit={form.handleSubmit(submit)} noValidate className="grid gap-4">
                     <DialogHeader>
                         <DialogTitle>{t("resolveTitle", { name: service.name })}</DialogTitle>
                         <DialogDescription>{t("resolveDescription", { timeZone: service.timeZone })}</DialogDescription>

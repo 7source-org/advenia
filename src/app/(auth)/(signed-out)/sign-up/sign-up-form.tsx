@@ -55,7 +55,7 @@ export function SignUpForm({ requireVerification }: { requireVerification: boole
                 <CardDescription>{t("description")}</CardDescription>
             </CardHeader>
             <CardContent>
-                <form onSubmit={form.handleSubmit(onSubmit)} noValidate>
+                <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate>
                     <FieldGroup>
                         {fields.map(({ name, type, autoComplete }) => (
                             <Controller

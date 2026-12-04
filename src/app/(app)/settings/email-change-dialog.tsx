@@ -65,7 +65,7 @@ export function EmailChangeDialog({ email, error }: { email: string; error: stri
                                 </DialogFooter>
                             </>
                         ) : (
-                            <form onSubmit={form.handleSubmit(submit)} noValidate className="grid gap-4">
+                            <form method="post" onSubmit={form.handleSubmit(submit)} noValidate className="grid gap-4">
                                 <DialogHeader>
                                     <DialogTitle>{t("changeEmailTitle")}</DialogTitle>
                                     <DialogDescription>{t("changeEmailDescription", { email })}</DialogDescription>

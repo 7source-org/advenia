@@ -95,7 +95,7 @@ function EditableChurchSettings({ church, countries, detectedTimeZone }: Omit<Ch
 
     return (
         <Card className="max-w-xl">
-            <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="flex flex-col gap-6">
+            <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate className="flex flex-col gap-6">
                 <CardHeader>
                     <CardTitle>{t("settingsTitle")}</CardTitle>
                 </CardHeader>

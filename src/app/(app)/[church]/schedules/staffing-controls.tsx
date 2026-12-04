@@ -157,7 +157,7 @@ export function AssignmentControls({
     return (
         <div className="flex flex-wrap items-end gap-2">
             {items.length > 0 && (
-                <form className="flex flex-wrap items-end gap-2" onSubmit={form.handleSubmit(move)} noValidate>
+                <form method="post" className="flex flex-wrap items-end gap-2" onSubmit={form.handleSubmit(move)} noValidate>
                     <Controller
                         name="positionId"
                         control={form.control}

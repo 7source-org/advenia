@@ -248,7 +248,7 @@ function PersonFormDialog({
                 </DialogTrigger>
             )}
             <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
-                <form onSubmit={form.handleSubmit((values) => save(values))} noValidate className="grid gap-4">
+                <form method="post" onSubmit={form.handleSubmit((values) => save(values))} noValidate className="grid gap-4">
                     <DialogHeader>
                         <DialogTitle>{person ? t("editTitle", { name: person.name }) : t("register")}</DialogTitle>
                         <DialogDescription>

@@ -65,7 +65,7 @@ export function SignInForm({ signUpEnabled, socialProviders }: SignInFormProps) 
                 <CardDescription>{t("description")}</CardDescription>
             </CardHeader>
             <CardContent>
-                <form onSubmit={form.handleSubmit(onSubmit)} noValidate>
+                <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate>
                     <FieldGroup>
                         <Controller
                             name="email"

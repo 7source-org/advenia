@@ -74,7 +74,7 @@ export function CreateWebhookDialog({ churchId }: { churchId: string }) {
                         </DialogFooter>
                     </>
                 ) : (
-                    <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="grid gap-4">
+                    <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate className="grid gap-4">
                         <DialogHeader>
                             <DialogTitle>{t("new")}</DialogTitle>
                             <DialogDescription>{t("newDescription")}</DialogDescription>

@@ -170,7 +170,7 @@ export function ServiceSeriesDialog({
                 {t("newSeries")}
             </DialogTrigger>
             <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
-                <form onSubmit={form.handleSubmit(submit)} noValidate className="grid gap-4">
+                <form method="post" onSubmit={form.handleSubmit(submit)} noValidate className="grid gap-4">
                     <DialogHeader>
                         <DialogTitle>{t("newSeries")}</DialogTitle>
                         <DialogDescription>{t("createDescription", { timeZone })}</DialogDescription>
@@ -294,7 +294,7 @@ export function EditServiceSeriesDialog({
             }}>
             <DialogTrigger render={<Button variant="outline" />}>{t("edit")}</DialogTrigger>
             <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
-                <form onSubmit={form.handleSubmit((values) => submit(values))} noValidate className="grid gap-4">
+                <form method="post" onSubmit={form.handleSubmit((values) => submit(values))} noValidate className="grid gap-4">
                     <DialogHeader>
                         <DialogTitle>{t("editSeriesTitle", { name: series.name })}</DialogTitle>
                         <DialogDescription>{t("editSeriesDescription", { timeZone })}</DialogDescription>

@@ -64,7 +64,7 @@ export function ProfileCard({ profile, emailChangeError }: { profile: MyProfile;
             </CardHeader>
             <CardContent className="grid gap-6">
                 <ProfilePicture user={profile} />
-                <form onSubmit={form.handleSubmit(save)} noValidate className="grid gap-4">
+                <form method="post" onSubmit={form.handleSubmit(save)} noValidate className="grid gap-4">
                     <FieldGroup>
                         <Controller
                             name="name"

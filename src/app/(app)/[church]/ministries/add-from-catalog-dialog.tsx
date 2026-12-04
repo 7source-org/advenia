@@ -54,7 +54,7 @@ export function AddFromCatalogDialog({ churchId, available }: AddFromCatalogDial
                 <LibraryBigIcon /> {t("addFromCatalog")}
             </DialogTrigger>
             <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
-                <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="grid gap-4">
+                <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate className="grid gap-4">
                     <DialogHeader>
                         <DialogTitle>{t("addFromCatalogTitle")}</DialogTitle>
                         <DialogDescription>{t("addFromCatalogDescription")}</DialogDescription>

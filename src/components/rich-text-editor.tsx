@@ -200,7 +200,7 @@ function LinkButton({ editor, active, disabled }: { editor: Editor; active: bool
             </Button>
             <Dialog open={open} onOpenChange={setOpen}>
                 <DialogContent className="sm:max-w-md">
-                    <form onSubmit={save} className="flex flex-col gap-4">
+                    <form method="post" onSubmit={save} className="flex flex-col gap-4">
                         <DialogHeader>
                             <DialogTitle>{t("linkTitle")}</DialogTitle>
                             <DialogDescription>{t("linkDescription")}</DialogDescription>

@@ -19,6 +19,9 @@ paths:
   `<Button render={<Link />}>`: it is announced as a button). `Select` and `Combobox` take `items`. Missing a component: `npx shadcn@latest add <name>` (answer "no" to overwriting
   `button.tsx`: `yes n | npx shadcn@latest add <name>`). Don't edit `src/components/ui` except for commented fixes.
   `shadcn add` may append CSS variables to `globals.css`: move theme values to `theme.css`.
+- A `<form>` submitted by JavaScript (`onSubmit`) declares `method="post"`: submitted before the page hydrates (slow
+  network, slow first compile), a form with no method falls back to a native GET that puts every field, passwords
+  included, in the URL, the history and the server logs. Enforced by the architecture test.
 - Building blocks: forms = react-hook-form + `zodResolver` + `Controller` + `Field`/`FieldLabel`/`FieldError`
   (models: `sign-in-form.tsx`, `create-api-key-dialog.tsx`); feedback = `toast` (sonner); destructive action =
   `ConfirmDialog`; lists = `DataTable` (`serverPagination` + `serverSort` for service-paginated lists, as in

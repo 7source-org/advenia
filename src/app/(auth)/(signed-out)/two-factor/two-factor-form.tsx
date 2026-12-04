@@ -47,7 +47,7 @@ export function TwoFactorForm() {
                 <CardDescription>{useBackupCode ? t("backupDescription") : t("description")}</CardDescription>
             </CardHeader>
             <CardContent>
-                <form onSubmit={onSubmit}>
+                <form method="post" onSubmit={onSubmit}>
                     <FieldGroup>
                         <Field>
                             <FieldLabel htmlFor="code">{useBackupCode ? t("backupCode") : t("code")}</FieldLabel>

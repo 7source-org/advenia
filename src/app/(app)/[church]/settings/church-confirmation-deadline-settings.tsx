@@ -82,7 +82,7 @@ export function ChurchConfirmationDeadlineSettings({
             </CardHeader>
             <CardContent>
                 {canEdit ? (
-                    <form onSubmit={form.handleSubmit(submit)} noValidate className="flex flex-col gap-4">
+                    <form method="post" onSubmit={form.handleSubmit(submit)} noValidate className="flex flex-col gap-4">
                         <Controller
                             name="enabled"
                             control={form.control}

@@ -89,7 +89,7 @@ export function ChurchActions({ church }: ChurchActionsProps) {
             />
             <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
                 <DialogContent>
-                    <form onSubmit={form.handleSubmit(remove)} noValidate className="grid gap-4">
+                    <form method="post" onSubmit={form.handleSubmit(remove)} noValidate className="grid gap-4">
                         <DialogHeader>
                             <DialogTitle>{t("deleteTitle", { name: church.name })}</DialogTitle>
                             <DialogDescription>{t("deleteDescription")}</DialogDescription>

@@ -107,7 +107,7 @@ export function TwoFactorCard({ enabled }: { enabled: boolean }) {
             <Dialog open={step.name !== "idle"} onOpenChange={(open) => !open && !pending && close()}>
                 <DialogContent>
                     {step.name === "password" && (
-                        <form onSubmit={submitPassword} className="grid gap-4">
+                        <form method="post" onSubmit={submitPassword} className="grid gap-4">
                             <DialogHeader>
                                 <DialogTitle>{t("confirmPasswordTitle")}</DialogTitle>
                                 <DialogDescription>{t("confirmPasswordDescription")}</DialogDescription>
@@ -133,7 +133,7 @@ export function TwoFactorCard({ enabled }: { enabled: boolean }) {
                     )}
 
                     {step.name === "scan" && (
-                        <form onSubmit={confirmCode} className="grid gap-4">
+                        <form method="post" onSubmit={confirmCode} className="grid gap-4">
                             <DialogHeader>
                                 <DialogTitle>{t("scanTitle")}</DialogTitle>
                                 <DialogDescription>{t("scanDescription")}</DialogDescription>
