@@ -26,6 +26,7 @@ import { audit, auditMany } from "@/lib/audit";
 import { authorize } from "@/lib/auth/authorize";
 import { can, ministryRolesOf } from "@/lib/auth/permissions";
 import { db, notDeleted } from "@/lib/db";
+import { isLive, unavailabilitiesHolding, unavailableAt } from "@/features/unavailability/conflicts";
 import { emitEvent, emitEvents, type WebhookEvent } from "@/lib/webhooks";
 import { confirmationDeadlineDateOf, isConfirmationOverdue } from "./deadline";
 import { answerAssignment, serviceAcceptsResponses } from "./responses";
@@ -46,6 +47,7 @@ import {
     type Schedule,
     type ScheduleCandidates,
     type ScheduleCandidatesQuery,
+    type Conflict,
     type ScheduleKey,
     type ScheduleMonth,
     communicatedPositionName,
@@ -271,8 +273,36 @@ type ScheduleViewOptions = {
     prefetched?: {
         people: Awaited<ReturnType<typeof schedulePeople>>;
         retiredNames: Map<string, string>;
+        conflicts: Map<string, Conflict[]>;
     };
 };
+
+/**
+ * The Conflicts of each Assignment, by its id, in Services still live: Draft, Pending and Confirmed Assignments receive
+ * them, Declined ones never do. Recomputed on every read.
+ */
+async function assignmentConflicts(
+    tx: Tx,
+    churchId: string,
+    entries: readonly { service: Service; roster: ScheduleRow["assignments"] }[],
+): Promise<Map<string, Conflict[]>> {
+    const result = new Map<string, Conflict[]>();
+    const now = new Date();
+    const live = entries
+        .filter(({ service }) => isLive(service, now))
+        .map(({ service, roster }) => ({ service, roster: roster.filter(({ status, linkId }) => status !== "declined" && linkId) }));
+    const linkIds = [...new Set(live.flatMap(({ roster }) => roster.map(({ linkId }) => linkId!)))];
+    if (!linkIds.length) return result;
+    const from = live.reduce(
+        (earliest, { service }) => (service.localDate < earliest ? service.localDate : earliest),
+        live[0]!.service.localDate,
+    );
+    const holding = await unavailabilitiesHolding(tx, { churchId, linkIds, from });
+    for (const { service, roster } of live) {
+        for (const { id, linkId } of roster) result.set(id, unavailableAt(holding.get(linkId!)?.unavailabilities ?? [], service));
+    }
+    return result;
+}
 
 async function toSchedule(
     tx: Tx,
@@ -291,6 +321,9 @@ async function toSchedule(
     const acceptsResponses = isPublished && serviceAcceptsResponses(service, now);
     const canEdit = manages && !service.hasStarted && service.status === "scheduled";
     const showOverdue = manages || inspects;
+    // Only the Schedule's managers and the Instance administrator see the mark; a mere reader sees nothing at all
+    const conflicts =
+        manages || inspects ? (prefetched?.conflicts ?? (await assignmentConflicts(tx, context.church.id, [{ service, roster }]))) : null;
     const scheduleOverdue = acceptsResponses && isConfirmationOverdue(confirmationDeadline, service.timeZone, now);
     const byPosition = new Map<string, Schedule["positions"][number]["assignments"]>();
     const notNotified =
@@ -316,6 +349,7 @@ async function toSchedule(
             overdue: showOverdue && isPublished && status === "pending" && scheduleOverdue,
             notNotified: notNotified.has(id),
             canResend: manages && acceptsResponses && status !== "declined" && Boolean(entry) && !entry?.awaitingConsent,
+            ...(conflicts && { conflicts: conflicts.get(id) ?? [] }),
         };
         const position = byPosition.get(positionId);
         if (position) position.push(assignment);
@@ -461,8 +495,24 @@ export async function listScheduleCandidates(
     return db.$transaction(
         async (tx) => {
             await requireScheduleManager(tx, context, key.ministryId);
-            await loadServicePlan(tx, context, key);
-            return pageOfSchedulePeople(tx, context, key.ministryId, query);
+            const { service } = await loadServicePlan(tx, context, key);
+            // Each person's state for this Service, computed for the whole Church so the unavailable go last on every page
+            const byPerson = new Map<string, Conflict[]>();
+            if (isLive(service, new Date())) {
+                const holding = await unavailabilitiesHolding(tx, { churchId: context.church.id, from: service.localDate });
+                for (const { personId, unavailabilities } of holding.values()) {
+                    const conflicts = unavailableAt(unavailabilities, service);
+                    if (conflicts.length) byPerson.set(personId, conflicts);
+                }
+            }
+            const page = await pageOfSchedulePeople(tx, context, key.ministryId, query, [...byPerson.keys()]);
+            return {
+                ...page,
+                data: page.data.map((person) => {
+                    const conflicts = byPerson.get(person.personId) ?? [];
+                    return { ...person, state: conflicts.length ? ("unavailable" as const) : ("available" as const), conflicts };
+                }),
+            };
         },
         { isolationLevel: "RepeatableRead" },
     );
@@ -1030,7 +1080,12 @@ async function loadMonthSchedulesForMinistry(
           })
         : [];
     const retiredNames = new Map(retired.map(({ id, name }) => [id, name]));
-    const prefetched = { people, retiredNames };
+    const conflicts = await assignmentConflicts(
+        tx,
+        context.church.id,
+        pairs.map(({ service, row }) => ({ service, roster: row.assignments })),
+    );
+    const prefetched = { people, retiredNames, conflicts };
 
     const entries: MonthScheduleEntry[] = [];
     for (const { service, plan, row } of pairs) {

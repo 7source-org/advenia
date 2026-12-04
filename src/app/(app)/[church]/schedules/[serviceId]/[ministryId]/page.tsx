@@ -12,6 +12,7 @@ import { formatServiceHours } from "../../../services/format-service-hours";
 import { CoverageForm } from "../../coverage-form";
 import { AddPerson } from "../../staffing-controls";
 import { AssignmentList } from "../../assignment-list";
+import { conflictDetails } from "../../conflict-details";
 import { DiscardDraftButton, RemoveScheduleButton } from "../../discard-draft-button";
 import { PublishScheduleButton } from "../../publish-schedule-button";
 
@@ -42,6 +43,12 @@ export default async function SchedulePage({ params, searchParams }: Props) {
         searchParams,
     ]);
     const { service, ministry } = schedule;
+    const details = await conflictDetails(
+        context,
+        [...schedule.positions, ...schedule.unresolvedAssignments].flatMap(({ assignments }) =>
+            assignments.flatMap(({ conflicts }) => conflicts ?? []),
+        ),
+    );
     const controls = {
         churchId: context.church.id,
         country: context.church.country,
@@ -123,6 +130,7 @@ export default async function SchedulePage({ params, searchParams }: Props) {
                             publishedAt={schedule.publishedAt?.toISOString()}
                             controls={controls}
                             destinations={destinations.filter(({ positionId }) => positionId !== position.positionId)}
+                            details={details}
                         />
                         {position.canAssign && <AddPerson {...controls} positionId={position.positionId} />}
                     </li>
@@ -141,6 +149,7 @@ export default async function SchedulePage({ params, searchParams }: Props) {
                                 country={context.church.country}
                                 controls={controls}
                                 destinations={destinations}
+                                details={details}
                             />
                         </div>
                     ))}

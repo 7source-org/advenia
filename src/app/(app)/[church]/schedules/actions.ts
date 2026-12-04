@@ -34,6 +34,7 @@ import {
     respondToAssignment,
     saveCoverage,
 } from "@/features/schedules/service";
+import { conflictDetails } from "./conflict-details";
 import { serviceChurchParams } from "@/features/services/schemas";
 import { runAction } from "@/lib/action";
 import { recordVersionSchema } from "@/lib/api/concurrency";
@@ -60,7 +61,14 @@ export async function searchSchedulePeopleAction(churchId: string, key: Schedule
     return runAction(async () => {
         const { id, ...schedule } = scheduleParams.parse({ id: churchId, ...key });
         const context = await resolveChurchContext(await requireActor(), { id });
-        return listScheduleCandidates(context, schedule, scheduleCandidatesQuery.parse({ search, page }));
+        const candidates = await listScheduleCandidates(context, schedule, scheduleCandidatesQuery.parse({ search, page }));
+        return {
+            candidates,
+            details: await conflictDetails(
+                context,
+                candidates.data.flatMap(({ conflicts }) => conflicts),
+            ),
+        };
     });
 }
 

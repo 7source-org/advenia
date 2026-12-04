@@ -158,6 +158,10 @@ for (const colorScheme of ["light", "dark"] as const) {
             });
             expect(planned.status()).toBe(201);
             const plannedService = await planned.json();
+            // Unavailable that day: the picker and the editor show the Conflict
+            expect(
+                (await context.request.post("/api/v1/me/unavailabilities", { data: { kind: "dates", startDate: "2028-11-07" } })).status(),
+            ).toBe(201);
             await page.goto(`/${church.slug}/schedules/${plannedService.id}/${ministry.id}`);
             await expect(page.getByRole("heading", { name: "Music" })).toBeVisible();
             expect(summarize((await scan(page)).violations), "Schedule editor").toEqual([]);
@@ -185,6 +189,8 @@ for (const colorScheme of ["light", "dark"] as const) {
                 ).status(),
             ).toBe(201);
             await page.reload();
+            await expect(page.getByText(/^Unavailable: /)).toBeVisible();
+            expect(summarize((await scan(page)).violations), "Schedule editor with a Conflict").toEqual([]);
             await page.getByRole("button", { name: "Publish Schedule" }).click();
             const publishConfirm = page.getByRole("alertdialog");
             await expect(publishConfirm).toBeVisible();

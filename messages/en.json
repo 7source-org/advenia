@@ -1142,7 +1142,7 @@
         "saveTarget": "Save target",
         "saved": "Coverage target saved.",
         "addPerson": "Add person",
-        "suggestionOrder": "People already serving in this Ministry appear first.",
+        "suggestionOrder": "Available people come first, then those already serving in this Ministry.",
         "searchPeople": "Find by name",
         "search": "Search",
         "serving": "Serves in this Ministry",
@@ -1205,7 +1205,13 @@
         "resendFor": "Resend to {name}",
         "resendTitle": "Resend the Notification?",
         "resendDescription": "{name} receives this Assignment again now, as it stands, by e-mail and in the app. Fix their e-mail first if it was wrong.",
-        "resentToast": "Notification resent"
+        "resentToast": "Notification resent",
+        "available": "Available",
+        "unavailableBadge": "Unavailable",
+        "conflicts": {
+            "unavailable": "Unavailable then",
+            "unavailableDuring": "Unavailable: {period}"
+        }
     },
     "Services": {
         "title": "Services",

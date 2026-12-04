@@ -23,6 +23,7 @@ import {
     deleteMyUnavailability,
     listChurchUnavailabilities,
     listMyUnavailabilities,
+    readConflictUnavailabilities,
     updateChurchUnavailability,
     updateMyUnavailability,
 } from "./service";
@@ -316,5 +317,38 @@ describe("The people list", () => {
         // On an inactive Link the person's own no longer count; the Church's is kept, as the tab lists it
         await updatePerson(context, lee.login.personId, { active: false });
         expect(await getPerson(context, lee.login.personId)).toMatchObject({ unavailabilityCount: 1 });
+    });
+});
+
+describe("Reading the Unavailabilities behind Conflicts", () => {
+    it("returns those the reader may see in this Church, by id, under the same rule, and leaves out the rest", async () => {
+        const { church, context, pat, lee, soundLeader, musicLeader, member, instance } = await fixtures();
+        const recorded = await createChurchUnavailability(
+            context,
+            pat.person.id,
+            input({ kind: "dates", startDate: "2028-11-12", reason: "Surgery" }),
+        );
+        const own = await createMyUnavailability(lee.actor, input({ kind: "weekly", weekday: 3, reason: "Class" }));
+        const { context: elsewhere } = await administeredChurch();
+        const stranger = await personWithoutLogin(church, { name: "Sky Stranger" });
+        const hidden = await createChurchUnavailability(context, stranger.person.id, input({ kind: "dates", startDate: "2028-11-12" }));
+        const ids = [recorded.id, own.id, hidden.id];
+
+        expect((await readConflictUnavailabilities(context, ids)).map(({ id, reason }) => [id, reason])).toEqual([
+            [recorded.id, "Surgery"],
+            [own.id, "Class"],
+            [hidden.id, null],
+        ]);
+        // Sound's leader sees Pat's and Lee's (people of Sound), not the stranger's
+        expect((await readConflictUnavailabilities(soundLeader, ids)).map(({ id, reason }) => [id, reason])).toEqual([
+            [recorded.id, "Surgery"],
+            [own.id, "Class"],
+        ]);
+        const forInstance = await readConflictUnavailabilities(instance, ids);
+        expect(forInstance.map(({ id }) => id)).toEqual(ids);
+        expect(forInstance.every((unavailability) => !("reason" in unavailability))).toBe(true);
+        expect(await readConflictUnavailabilities(musicLeader, ids)).toEqual([]);
+        await expect(readConflictUnavailabilities(member, ids)).rejects.toMatchObject({ status: 403 });
+        expect(await readConflictUnavailabilities(elsewhere, ids)).toEqual([]);
     });
 });

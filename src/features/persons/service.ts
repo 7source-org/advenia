@@ -581,12 +581,16 @@ const ministryServing = (ministryId: string) => Prisma.sql`EXISTS (
     SELECT 1 FROM "ministryPerson" serving WHERE serving."linkId" = l."id"
     AND serving."ministryId" = ${ministryId} AND serving."deletedAt" IS NULL)`;
 
-/** Select active Church Links with effective names, putting people who serve in the chosen Ministry first. */
+/**
+ * Select active Church Links with effective names: everyone but the people in `last` first (the Schedules service puts
+ * those in Conflict there), then people who serve in the chosen Ministry, then by name.
+ */
 export async function pageOfSchedulePeople(
     tx: Tx,
     context: ChurchContext,
     ministryId: string,
     query: { search?: string; page: number; pageSize: number },
+    last: readonly string[] = [],
 ) {
     authorize(context, "church:people");
     const visibility = await visibilityOf(context, tx);
@@ -594,7 +598,8 @@ export async function pageOfSchedulePeople(
     const { skip, take } = toPrismaPage(query);
     const rows = await tx.$queryRaw<{ id: string; serving: boolean }[]>`
         SELECT l."personId" AS "id", ${ministryServing(ministryId)} AS "serving"
-        ${from} ORDER BY "serving" DESC, ${orderBy("name:asc")} LIMIT ${take} OFFSET ${skip}`;
+        ${from} ORDER BY (l."personId" = ANY(${[...last]}::text[])) ASC, "serving" DESC, ${orderBy("name:asc")}
+        LIMIT ${take} OFFSET ${skip}`;
     const [count] = await tx.$queryRaw<{ total: number }[]>`SELECT COUNT(*)::int AS "total" ${from}`;
     const people = await readSchedulePeople(
         tx,

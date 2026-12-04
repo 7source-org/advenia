@@ -1142,7 +1142,7 @@
         "saveTarget": "Salvar meta",
         "saved": "Meta de cobertura salva.",
         "addPerson": "Adicionar pessoa",
-        "suggestionOrder": "Quem já serve neste ministério aparece primeiro.",
+        "suggestionOrder": "Quem está disponível aparece primeiro, depois quem já serve neste ministério.",
         "searchPeople": "Buscar por nome",
         "search": "Buscar",
         "serving": "Serve neste ministério",
@@ -1205,7 +1205,13 @@
         "resendFor": "Reenviar para {name}",
         "resendTitle": "Reenviar a notificação?",
         "resendDescription": "{name} recebe esta escalação de novo agora, como está, por e-mail e no app. Corrija o e-mail antes, se estava errado.",
-        "resentToast": "Notificação reenviada"
+        "resentToast": "Notificação reenviada",
+        "available": "Disponível",
+        "unavailableBadge": "Indisponível",
+        "conflicts": {
+            "unavailable": "Indisponível nesse horário",
+            "unavailableDuring": "Indisponível: {period}"
+        }
     },
     "Services": {
         "title": "Cultos",

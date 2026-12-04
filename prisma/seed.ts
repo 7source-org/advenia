@@ -8,12 +8,16 @@ import { suggestSlug } from "@/features/churches/slug";
 import { MINISTRY_CATALOG_KEYS } from "@/features/ministries/schemas";
 import { addCatalogMinistries } from "@/features/ministries/service";
 import { INVITATION_DAYS } from "@/features/persons/schemas";
+import { resolveChurchContext } from "@/features/churches/service";
 import { createLoginPerson, hashInvitationToken } from "@/features/persons/service";
+import { addAssignment } from "@/features/schedules/service";
+import { implicitPositionId } from "@/features/services/plan";
+import { createService } from "@/features/services/service";
 import { sanitizeNoticeHtml } from "@/features/privacy/notice-html";
 import { readyTextFor } from "@/features/privacy/ready-texts";
 import { DEFAULT_RETENTION_MONTHS, noticeTextsSchema } from "@/features/privacy/schemas";
 import { isLocale } from "@/i18n/config";
-import { auth } from "@/lib/auth";
+import { auth, sessionActor } from "@/lib/auth";
 import { db, notDeleted } from "@/lib/db";
 import { logger } from "@/lib/logger";
 
@@ -162,6 +166,40 @@ async function seedDemoChurches() {
     for (const church of churches) await seedDemoInactive(church);
     await seedDemoPrivacy(churches[0]!);
     await seedDemoUnavailabilities(churches[0]!);
+    await seedDemoConflicts(churches[0]!);
+}
+
+/**
+ * A demo Service in the first demo Church (once) whose Draft Schedule assigns the first sample user while their family
+ * trip makes them unavailable (an Unavailability Conflict), built through the services as its administrator would.
+ */
+async function seedDemoConflicts(church: { id: string }) {
+    const name = "Culto com conflitos (demo)";
+    if (await db.service.count({ where: { churchId: church.id, name, ...notDeleted } })) return;
+    const [admin, first] = await Promise.all([
+        db.user.findUnique({ where: { id: "sample-user-1" }, select: { id: true, role: true } }),
+        db.person.findUnique({ where: { userId: "sample-user-1" }, select: { id: true } }),
+    ]);
+    const [ministry] = await db.ministry.findMany({
+        where: { churchId: church.id, ...notDeleted },
+        select: { id: true },
+        orderBy: [{ nameKey: "asc" }, { id: "asc" }],
+        take: 1,
+    });
+    if (!admin || !first || !ministry) return;
+    const context = await resolveChurchContext(sessionActor(admin), { id: church.id });
+    const positionId = implicitPositionId(ministry.id);
+    const service = await createService(context, {
+        name,
+        // Within the first sample user's family trip (from 10 to 17 days from today)
+        localDate: daysFromToday(12).toISOString().slice(0, 10),
+        startTime: "19:00",
+        endTime: "21:00",
+        endsNextDay: false,
+        ministries: [{ ministryId: ministry.id, positions: [{ positionId }] }],
+    });
+    await addAssignment(context, { serviceId: service.id, ministryId: ministry.id }, { personId: first.id, positionId });
+    logger.info({ churchId: church.id, serviceId: service.id }, "demo conflicts");
 }
 
 /** A plain date `days` from today (UTC), as an Unavailability stores it. */

@@ -27,9 +27,33 @@ const schedulePersonSchema = z.object({
     photo: z.string().nullable(),
 });
 
+/**
+ * A Conflict on an Assignment or a candidate (GLOSSARY.md): the person is unavailable then. Warns, never blocks; the
+ * period and reason stay on the Unavailability resource, under its permissions.
+ */
+export const conflictSchema = z
+    .discriminatedUnion("kind", [z.object({ kind: z.literal("unavailable"), unavailabilityId: z.uuid() })])
+    .meta({ id: "Conflict" });
+export type Conflict = z.infer<typeof conflictSchema>;
+
+const conflictsSchema = z.array(conflictSchema).optional().meta({
+    description:
+        "Present only for readers who may see the mark (the Schedule's managers and the Instance administrator), omitted for everyone else; empty when there is none",
+});
+
 export const scheduleCandidatesQuery = paginationQuery.extend({ search: z.string().trim().max(200).optional() });
 export type ScheduleCandidatesQuery = z.infer<typeof scheduleCandidatesQuery>;
-export const scheduleCandidatesSchema = paginatedSchema(schedulePersonSchema.extend({ serving: z.boolean() }));
+export const CANDIDATE_STATES = ["available", "unavailable"] as const;
+export const scheduleCandidatesSchema = paginatedSchema(
+    schedulePersonSchema.extend({
+        serving: z.boolean(),
+        state: z.enum(CANDIDATE_STATES).meta({
+            description: "The person's state for this Service: `available` people come first, then those serving, then by name",
+        }),
+        /** Why they are not available: the same Conflicts an Assignment carries */
+        conflicts: z.array(conflictSchema),
+    }),
+);
 export type ScheduleCandidates = z.infer<typeof scheduleCandidatesSchema>;
 
 const assignmentPositionSchema = (t: ReturnType<typeof useTranslations<"Validation">>) =>
@@ -69,6 +93,7 @@ const scheduleAssignmentSchema = z.object({
     notNotified: z.boolean(),
     /** The caller may resend its Notification now (`POST .../assignments/{assignmentId}/resend`) */
     canResend: z.boolean(),
+    conflicts: conflictsSchema,
 });
 
 const serviceSummarySchema = serviceSchema.pick({

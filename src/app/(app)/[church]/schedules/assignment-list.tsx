@@ -2,6 +2,7 @@ import { getTranslations } from "next-intl/server";
 import { Badge } from "@/components/ui/badge";
 import type { Schedule, ScheduleKey } from "@/features/schedules/schemas";
 import { AssignmentResponseActions } from "./assignment-response-actions";
+import { ConflictList, type ConflictDetails } from "./conflict-list";
 import { formatPersonContact } from "./format-contact";
 import { ResendAssignmentButton } from "./resend-assignment-button";
 import { AssignmentControls, type ScheduleControls } from "./staffing-controls";
@@ -16,6 +17,7 @@ export async function AssignmentList({
     publishedAt,
     controls,
     destinations,
+    details = {},
 }: {
     assignments: Position["assignments"];
     country: string;
@@ -24,6 +26,8 @@ export async function AssignmentList({
     publishedAt?: string;
     controls: ScheduleControls;
     destinations: ReadonlyArray<Pick<Position, "positionId" | "name">>;
+    /** The period and reason behind the Conflicts the reader may read */
+    details?: ConflictDetails;
 }) {
     if (!assignments.length) return null;
     const t = await getTranslations("Schedules");
@@ -46,8 +50,12 @@ export async function AssignmentList({
                                 {assignment.person && assignment.awaitingConsent && (
                                     <Badge variant="secondary">{t("awaitingConsent")}</Badge>
                                 )}
+                                {assignment.conflicts?.some(({ kind }) => kind === "unavailable") && (
+                                    <Badge variant="destructive">{t("unavailableBadge")}</Badge>
+                                )}
                             </div>
                             {contact && <p className="text-sm text-muted-foreground">{contact}</p>}
+                            {assignment.conflicts && <ConflictList conflicts={assignment.conflicts} details={details} />}
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
                             {churchId && scheduleKey && publishedAt && (assignment.canConfirm || assignment.canDecline) && (

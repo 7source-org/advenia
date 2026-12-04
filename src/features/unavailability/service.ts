@@ -353,6 +353,51 @@ export async function listChurchUnavailabilities(
     };
 }
 
+/**
+ * The Unavailabilities behind the Conflicts a reader sees, by id, in the order asked: those holding in this Church (on an
+ * active Link) whose person the reader may see under the same rule as the Person dialog, the reason omitted where they
+ * may not read it. The rest are left out: the reader then sees the Conflict's kind alone.
+ */
+export async function readConflictUnavailabilities(context: ChurchContext, ids: readonly string[]): Promise<Unavailability[]> {
+    authorize(context, "church:unavailability");
+    if (!ids.length) return [];
+    const churchId = context.church.id;
+    const rows = await db.unavailability.findMany({
+        where: {
+            id: { in: [...new Set(ids)] },
+            OR: [{ link: { churchId, active: true } }, { person: { links: { some: { churchId, active: true } } } }],
+        },
+        select: unavailabilitySelect,
+    });
+    const links = await db.link.findMany({
+        where: {
+            churchId,
+            active: true,
+            OR: [
+                { id: { in: rows.flatMap(({ linkId }) => (linkId ? [linkId] : [])) } },
+                { personId: { in: rows.flatMap(({ personId }) => (personId ? [personId] : [])) } },
+            ],
+        },
+        select: { id: true, personId: true, active: true },
+    });
+    const reaches = new Map<string, { link: PersonLink; access: Access } | null>();
+    for (const link of links) {
+        const access = await accessTo(context, link).catch((error: unknown) => {
+            if (error instanceof ApiError && error.status === 403) return null;
+            throw error;
+        });
+        reaches.set(link.id, access && { link, access });
+    }
+    const byId = new Map(
+        rows.flatMap((row) => {
+            const link = links.find(({ id, personId }) => id === row.linkId || personId === row.personId);
+            const reach = link && reaches.get(link.id);
+            return reach ? [[row.id, toUnavailability(row, churchReading(row, reach))] as const] : [];
+        }),
+    );
+    return ids.flatMap((id) => byId.get(id) ?? []);
+}
+
 /** Whether the reader records the Church's for the Person now (who records for them, on an active Link). */
 export async function mayRecordUnavailability(context: ChurchContext, personId: string): Promise<boolean> {
     if (!can(context, "church:record-unavailability")) return false;

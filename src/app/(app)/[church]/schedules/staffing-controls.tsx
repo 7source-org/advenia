@@ -21,6 +21,7 @@ import {
     moveAssignmentSchema,
 } from "@/features/schedules/schemas";
 import { addAssignmentAction, moveAssignmentAction, removeAssignmentAction, searchSchedulePeopleAction } from "./actions";
+import { ConflictList, type ConflictDetails } from "./conflict-list";
 import { formatPersonContact } from "./format-contact";
 
 export type ScheduleControls = { churchId: string; country: string; schedule: ScheduleKey; version: string };
@@ -34,13 +35,15 @@ export function AddPerson({ churchId, country, schedule, positionId, version }: 
     const [pending, startTransition] = useTransition();
     const [term, setTerm] = useState("");
     const [candidates, setCandidates] = useState<ScheduleCandidates | null>(null);
+    const [details, setDetails] = useState<ConflictDetails>({});
 
     function search(value: string, page = 1) {
         setTerm(value);
         startTransition(async () => {
             const result = await searchSchedulePeopleAction(churchId, schedule, value, page);
-            if (result.ok) setCandidates(result.data);
-            else toast.error(result.error);
+            if (!result.ok) return void toast.error(result.error);
+            setCandidates(result.data.candidates);
+            setDetails(result.data.details);
         });
     }
 
@@ -89,10 +92,17 @@ export function AddPerson({ churchId, country, schedule, positionId, version }: 
                                         <li key={person.personId} className="flex items-center gap-2 py-2">
                                             <UserAvatar user={{ name: person.name, image: person.photo }} className="size-7" />
                                             <div className="min-w-0 flex-1 break-words">
-                                                <p>
-                                                    {person.name} {person.serving && <Badge variant="secondary">{t("serving")}</Badge>}
+                                                <p className="flex flex-wrap items-center gap-1">
+                                                    <span>{person.name}</span>
+                                                    {person.state === "available" ? (
+                                                        <Badge variant="outline">{t("available")}</Badge>
+                                                    ) : (
+                                                        <Badge variant="destructive">{t("unavailableBadge")}</Badge>
+                                                    )}
+                                                    {person.serving && <Badge variant="secondary">{t("serving")}</Badge>}
                                                 </p>
                                                 {contact && <p className="text-sm text-muted-foreground">{contact}</p>}
+                                                <ConflictList conflicts={person.conflicts} details={details} />
                                             </div>
                                             <Button
                                                 type="button"
