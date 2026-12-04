@@ -1,9 +1,13 @@
 import type { Prisma } from "@prisma/client";
-import { personIdOfLogin } from "@/features/persons/service";
+import type { ChurchContext } from "@/features/churches/service";
+import { personIdOfLogin, personNotFound } from "@/features/persons/service";
 import { type Paginated, toPrismaPage } from "@/lib/api/pagination";
+import { nextUpdatedAt } from "@/lib/api/concurrency";
 import { ApiError } from "@/lib/api/errors";
 import { audit } from "@/lib/audit";
 import type { Actor } from "@/lib/auth";
+import { authorize } from "@/lib/auth/authorize";
+import { can } from "@/lib/auth/permissions";
 import { db, notDeleted } from "@/lib/db";
 import { env } from "@/lib/env";
 import {
@@ -31,9 +35,12 @@ const unavailabilitySelect = {
     reason: true,
     createdAt: true,
     updatedAt: true,
+    link: { select: { churchId: true, church: { select: { name: true } } } },
 } satisfies Prisma.UnavailabilitySelect;
 
 type UnavailabilityRow = Prisma.UnavailabilityGetPayload<{ select: typeof unavailabilitySelect }>;
+
+const ORDER = [{ startDate: "asc" }, { id: "asc" }] satisfies Prisma.UnavailabilityOrderByWithRelationInput[];
 
 const dateOf = (value: Date) => value.toISOString().slice(0, 10);
 const dbDate = (value: string) => new Date(`${value}T00:00:00Z`);
@@ -64,7 +71,7 @@ const fieldsOf = (input: CreateUnavailabilityInput): UnavailabilityFields => ({
 /**
  * The Unavailability as it will be stored, or a 400 when it doesn't hold together or has already ended (its end date,
  * or a one-day range's day, before today in the actor's time zone). A weekly one holds from `today` when it becomes
- * weekly; otherwise it keeps the day it was recorded (`previousStart`).
+ * weekly; otherwise it keeps the day it was recorded.
  */
 function storable(fields: UnavailabilityFields, today: string, previous?: { kind: string; startDate: string }) {
     const problem = unavailabilityProblem(fields);
@@ -83,67 +90,171 @@ function storable(fields: UnavailabilityFields, today: string, previous?: { kind
     };
 }
 
-const toUnavailability = (row: UnavailabilityRow): Unavailability => ({
+/** What the reader may do with one: read its reason, edit and delete it. */
+type Reading = { reason: boolean; editable: boolean };
+
+const toUnavailability = (row: UnavailabilityRow, { reason, editable }: Reading): Unavailability => ({
     id: row.id,
-    scope: "own",
-    church: null,
+    scope: row.link ? "church" : "own",
+    church: row.link && { id: row.link.churchId, name: row.link.church.name },
     kind: row.kind,
     startDate: dateOf(row.startDate),
     endDate: row.endDate && dateOf(row.endDate),
     weekday: row.weekday,
     startTime: row.startTime,
     endTime: row.endTime,
-    reason: row.reason,
-    editable: true,
+    // Omitted, never null, for a reader who may not read it (the Instance administrator)
+    ...(reason && { reason: row.reason }),
+    editable,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
 });
 
-export async function listMyUnavailabilities(actor: Actor, query: ListUnavailabilitiesQuery): Promise<Paginated<Unavailability>> {
-    const personId = await personIdOfLogin(actor.userId);
-    const where = { personId } satisfies Prisma.UnavailabilityWhereInput;
-    const [rows, total] = await Promise.all([
-        db.unavailability.findMany({
-            where,
+const notFound = () => ApiError.notFound("This Unavailability doesn't exist", "UNAVAILABILITY_NOT_FOUND");
+
+/**
+ * Audited with ids and field names only, never dates, hours or the reason. A Church's is audited in that Church (with
+ * its Link); the person's own is an account act (no Church).
+ */
+function auditOf(
+    actor: Actor,
+    action: "create" | "update" | "delete",
+    row: Pick<UnavailabilityRow, "id" | "linkId" | "link">,
+    metadata: { kind?: string; fields?: string[] } = {},
+) {
+    const linkId = row.linkId ?? undefined;
+    const entry = { ...(linkId && { linkId }), ...metadata };
+    return {
+        action: `unavailability.${action}`,
+        userId: actor.userId,
+        entity: "unavailability",
+        entityId: row.id,
+        ...(row.link && { churchId: row.link.churchId }),
+        ...(Object.keys(entry).length > 0 && { metadata: entry }),
+    };
+}
+
+const WRITTEN_FIELDS = ["kind", "startDate", "endDate", "weekday", "startTime", "endTime", "reason"] as const;
+
+/** The fields whose stored value differs, in a fixed order. */
+const changedFields = (before: UnavailabilityRow, after: Pick<UnavailabilityRow, (typeof WRITTEN_FIELDS)[number]>) =>
+    WRITTEN_FIELDS.filter((field) => {
+        const [a, b] = [before[field], after[field]];
+        return a instanceof Date || b instanceof Date ? a?.valueOf() !== b?.valueOf() : a !== b;
+    });
+
+/** Records one for its owner: the person (their own) or a Link (a Church's). */
+async function insert(
+    actor: Actor,
+    owner: { personId: string } | { linkId: string },
+    input: CreateUnavailabilityInput,
+): Promise<UnavailabilityRow> {
+    const today = await actorToday(actor);
+    return db.$transaction(async (tx) => {
+        const created = await tx.unavailability.create({
+            data: { ...owner, ...storable(fieldsOf(input), today), reason: input.reason ?? null },
             select: unavailabilitySelect,
-            orderBy: [{ startDate: "asc" }, { id: "asc" }],
-            ...toPrismaPage(query),
-        }),
+        });
+        await audit(auditOf(actor, "create", created, { kind: created.kind }), tx);
+        return created;
+    });
+}
+
+/**
+ * Applies the fields sent over the current ones (`null` clears) and checks the result as a new one is checked.
+ * `expectedUpdatedAt` (If-Match) makes it fail with 412 when the row changed meanwhile.
+ */
+async function change(
+    actor: Actor,
+    current: UnavailabilityRow,
+    input: UpdateUnavailabilityInput,
+    expectedUpdatedAt?: Date,
+): Promise<UnavailabilityRow> {
+    const today = await actorToday(actor);
+    const before = { kind: current.kind, startDate: dateOf(current.startDate), endDate: current.endDate && dateOf(current.endDate) };
+    const merged: UnavailabilityFields = {
+        kind: input.kind ?? current.kind,
+        startDate: input.startDate !== undefined ? input.startDate : before.startDate,
+        endDate: input.endDate !== undefined ? input.endDate : before.endDate,
+        weekday: input.weekday !== undefined ? input.weekday : current.weekday,
+        startTime: input.startTime !== undefined ? input.startTime : current.startTime,
+        endTime: input.endTime !== undefined ? input.endTime : current.endTime,
+    };
+    const next = { ...storable(merged, today, before), reason: input.reason !== undefined ? input.reason : current.reason };
+    const fields = changedFields(current, next);
+    return db.$transaction(async (tx) => {
+        const { count } = await tx.unavailability.updateMany({
+            where: { id: current.id, updatedAt: expectedUpdatedAt ?? current.updatedAt },
+            // Consecutive versions stay distinct within one millisecond, so a stale If-Match can't match
+            data: { ...next, updatedAt: nextUpdatedAt(current.updatedAt) },
+        });
+        if (!count) throw ApiError.preconditionFailed();
+        await audit(auditOf(actor, "update", current, { fields }), tx);
+        return tx.unavailability.findUniqueOrThrow({ where: { id: current.id }, select: unavailabilitySelect });
+    });
+}
+
+/** Erases one (no history kept: ADR 0004, as amended). */
+async function erase(actor: Actor, current: UnavailabilityRow, expectedUpdatedAt?: Date): Promise<void> {
+    await db.$transaction(async (tx) => {
+        const { count } = await tx.unavailability.deleteMany({
+            where: { id: current.id, updatedAt: expectedUpdatedAt ?? current.updatedAt },
+        });
+        if (!count) throw ApiError.preconditionFailed();
+        await audit(auditOf(actor, "delete", current), tx);
+    });
+}
+
+// ── The person's: their own and those a Church recorded for them ─────────────
+
+/**
+ * Every Unavailability that applies to the person: their own, and those a Church recorded on a Link of theirs that is
+ * active (on an inactive Link one applies nowhere, kept until the Link is reactivated) in an active Church.
+ */
+const appliesToMe = (personId: string): Prisma.UnavailabilityWhereInput => ({
+    OR: [{ personId }, { link: { personId, active: true, church: { active: true, ...notDeleted } } }],
+});
+
+/** The person edits all of theirs, the Church's included (with no offer to decline). */
+const mine: Reading = { reason: true, editable: true };
+
+export async function listMyUnavailabilities(actor: Actor, query: ListUnavailabilitiesQuery): Promise<Paginated<Unavailability>> {
+    const where = appliesToMe(await personIdOfLogin(actor.userId));
+    const [rows, total] = await Promise.all([
+        db.unavailability.findMany({ where, select: unavailabilitySelect, orderBy: ORDER, ...toPrismaPage(query) }),
         db.unavailability.count({ where }),
     ]);
-    return { data: rows.map(toUnavailability), pagination: { page: query.page, pageSize: query.pageSize, total } };
+    return { data: rows.map((row) => toUnavailability(row, mine)), pagination: { page: query.page, pageSize: query.pageSize, total } };
+}
+
+/** One that applies to the actor, or a 404 (another person's is never theirs to see). */
+async function myRow(actor: Actor, id: string): Promise<UnavailabilityRow> {
+    const personId = await personIdOfLogin(actor.userId);
+    const row = await db.unavailability.findFirst({ where: { id, ...appliesToMe(personId) }, select: unavailabilitySelect });
+    if (!row) throw notFound();
+    return row;
+}
+
+export async function getMyUnavailability(actor: Actor, id: string): Promise<Unavailability> {
+    return toUnavailability(await myRow(actor, id), mine);
 }
 
 export async function createMyUnavailability(actor: Actor, input: CreateUnavailabilityInput): Promise<Unavailability> {
-    const [personId, today] = await Promise.all([personIdOfLogin(actor.userId), actorToday(actor)]);
-    const row = await db.$transaction(async (tx) => {
-        const created = await tx.unavailability.create({
-            data: { personId, ...storable(fieldsOf(input), today), reason: input.reason ?? null },
-            select: unavailabilitySelect,
-        });
-        await audit(ownAudit(actor, "create", created.id, { kind: created.kind }), tx);
-        return created;
-    });
-    return toUnavailability(row);
+    const personId = await personIdOfLogin(actor.userId);
+    return toUnavailability(await insert(actor, { personId }, input), mine);
 }
 
-const notFound = () => ApiError.notFound("This Unavailability doesn't exist", "UNAVAILABILITY_NOT_FOUND");
+export async function updateMyUnavailability(
+    actor: Actor,
+    id: string,
+    input: UpdateUnavailabilityInput,
+    expectedUpdatedAt?: Date,
+): Promise<Unavailability> {
+    return toUnavailability(await change(actor, await myRow(actor, id), input, expectedUpdatedAt), mine);
+}
 
-/** An act on the person's own Unavailability is an account act (no Church). Ids and field names only, never values. */
-const ownAudit = (actor: Actor, action: "create" | "update" | "delete", id: string, metadata?: { kind?: string; fields?: string[] }) => ({
-    action: `unavailability.${action}`,
-    userId: actor.userId,
-    entity: "unavailability",
-    entityId: id,
-    ...(metadata && { metadata }),
-});
-
-/** One of the actor's own, or a 404 (another person's is never theirs to see). */
-async function ownRow(actor: Actor, id: string): Promise<UnavailabilityRow> {
-    const personId = await personIdOfLogin(actor.userId);
-    const row = await db.unavailability.findFirst({ where: { id, personId }, select: unavailabilitySelect });
-    if (!row) throw notFound();
-    return row;
+export async function deleteMyUnavailability(actor: Actor, id: string, expectedUpdatedAt?: Date): Promise<void> {
+    await erase(actor, await myRow(actor, id), expectedUpdatedAt);
 }
 
 /** The Churches where the actor's own Unavailabilities hold now (active Links of active Churches), by name. */
@@ -156,64 +267,153 @@ export async function churchesWhereMineHold(actor: Actor): Promise<{ id: string;
     return links.map(({ church }) => church);
 }
 
-export async function getMyUnavailability(actor: Actor, id: string): Promise<Unavailability> {
-    return toUnavailability(await ownRow(actor, id));
-}
+// ── A Church's, from the Person dialog ───────────────────────────────────────
 
-const WRITTEN_FIELDS = ["kind", "startDate", "endDate", "weekday", "startTime", "endTime", "reason"] as const;
+type PersonLink = { id: string; personId: string; active: boolean };
 
-/** The fields whose stored value differs, in a fixed order. */
-const changedFields = (
-    before: UnavailabilityRow,
-    after: Omit<UnavailabilityRow, "id" | "personId" | "linkId" | "createdAt" | "updatedAt">,
-) =>
-    WRITTEN_FIELDS.filter((field) => {
-        const [a, b] = [before[field], after[field]];
-        return a instanceof Date || b instanceof Date ? a?.valueOf() !== b?.valueOf() : a !== b;
-    });
+/** What the reader may do with one Person's Unavailabilities in this Church. */
+type Access = { reason: boolean; write: boolean };
 
 /**
- * Applies the fields sent over the current ones (`null` clears) and checks the result as a new one is checked.
- * `expectedUpdatedAt` (If-Match) makes it fail with 412 when the row changed meanwhile.
+ * Who sees a Person's Unavailabilities in a Church, and who records the Church's: its administrators (all); the Instance
+ * administrator (the periods, without reasons); the person themselves (from Settings, read here); a Ministry leader
+ * for the people serving in or leading a Ministry they lead (records them), and for anyone a Schedule of such a
+ * Ministry assigns (reads only). Anyone else gets a 403.
  */
-export async function updateMyUnavailability(
-    actor: Actor,
+async function accessTo(context: ChurchContext, link: PersonLink): Promise<Access> {
+    if (can(context, "church:manage-unavailability")) return { reason: true, write: true };
+    if (!can(context, "church:unavailability-reasons")) return { reason: false, write: false };
+    if (context.link?.personId === link.personId) return { reason: true, write: false };
+    const led = context.link
+        ? await db.ministryLeader.findMany({
+              where: { linkId: context.link.id, ...notDeleted, ministry: notDeleted },
+              select: { ministryId: true },
+          })
+        : [];
+    const ministryId = { in: led.map((leadership) => leadership.ministryId) };
+    const [serves, assigned] = await Promise.all([
+        db.link.count({
+            where: {
+                id: link.id,
+                OR: [
+                    { ministryPeople: { some: { ministryId, ...notDeleted } } },
+                    { ministryLeaders: { some: { ministryId, ...notDeleted } } },
+                ],
+            },
+        }),
+        db.assignment.count({
+            where: { linkId: link.id, ...notDeleted, status: { not: "declined" }, schedule: { ministryId, ...notDeleted } },
+        }),
+    ]);
+    if (serves) return { reason: true, write: true };
+    if (assigned) return { reason: true, write: false };
+    throw ApiError.forbidden("Only the leaders of this person's Ministries see their Unavailability", "FORBIDDEN");
+}
+
+/** The Person's Link in this Church with the reader's access to it, or a 404 when they aren't one of its people. */
+async function personInChurch(context: ChurchContext, personId: string): Promise<{ link: PersonLink; access: Access }> {
+    authorize(context, "church:unavailability");
+    const link = await db.link.findUnique({
+        where: { personId_churchId: { personId, churchId: context.church.id } },
+        select: { id: true, personId: true, active: true },
+    });
+    if (!link) throw personNotFound();
+    return { link, access: await accessTo(context, link) };
+}
+
+/** What holds for the Person in this Church: the Church's (kept on an inactive Link too) and their own while active. */
+const inChurch = (link: PersonLink): Prisma.UnavailabilityWhereInput => ({
+    OR: [{ linkId: link.id }, ...(link.active ? [{ personId: link.personId }] : [])],
+});
+
+const churchReading = (row: UnavailabilityRow, { link, access }: { link: PersonLink; access: Access }): Reading => ({
+    reason: access.reason,
+    // The person's own are only theirs to change; a Church's only while the Link is active
+    editable: access.write && row.linkId !== null && link.active,
+});
+
+/** Every Unavailability the reader may see that holds for the Person in this Church, the person's own read-only. */
+export async function listChurchUnavailabilities(
+    context: ChurchContext,
+    personId: string,
+    query: ListUnavailabilitiesQuery,
+): Promise<Paginated<Unavailability>> {
+    const reach = await personInChurch(context, personId);
+    const where = inChurch(reach.link);
+    const [rows, total] = await Promise.all([
+        db.unavailability.findMany({ where, select: unavailabilitySelect, orderBy: ORDER, ...toPrismaPage(query) }),
+        db.unavailability.count({ where }),
+    ]);
+    return {
+        data: rows.map((row) => toUnavailability(row, churchReading(row, reach))),
+        pagination: { page: query.page, pageSize: query.pageSize, total },
+    };
+}
+
+/** Whether the reader records the Church's for the Person now (who records for them, on an active Link). */
+export async function mayRecordUnavailability(context: ChurchContext, personId: string): Promise<boolean> {
+    if (!can(context, "church:record-unavailability")) return false;
+    const { link, access } = await personInChurch(context, personId);
+    return access.write && link.active;
+}
+
+async function churchRow(context: ChurchContext, personId: string, id: string) {
+    const reach = await personInChurch(context, personId);
+    const row = await db.unavailability.findFirst({ where: { id, ...inChurch(reach.link) }, select: unavailabilitySelect });
+    if (!row) throw notFound();
+    return { reach, row };
+}
+
+export async function getChurchUnavailability(context: ChurchContext, personId: string, id: string): Promise<Unavailability> {
+    const { reach, row } = await churchRow(context, personId, id);
+    return toUnavailability(row, churchReading(row, reach));
+}
+
+/** A write on the Church's: by those who record for the person, on an active Link (awaiting Consent included). */
+function assertMayWrite({ link, access }: { link: PersonLink; access: Access }, row?: UnavailabilityRow) {
+    if (!access.write) throw ApiError.forbidden("Only the Church's administrators and the person's Ministry leaders record it");
+    if (row && row.linkId === null)
+        throw ApiError.forbidden("Only the person changes their own Unavailability", "UNAVAILABILITY_PERSON_OWNED");
+    if (!link.active) throw ApiError.conflict("This person is inactive in the Church: reactivate them first", "PERSON_INACTIVE");
+}
+
+/** Records one for the Person that holds only in this Church. Nothing is declined and nobody is told. */
+export async function createChurchUnavailability(
+    context: ChurchContext,
+    personId: string,
+    input: CreateUnavailabilityInput,
+): Promise<Unavailability> {
+    authorize(context, "church:record-unavailability");
+    const reach = await personInChurch(context, personId);
+    assertMayWrite(reach);
+    const row = await insert(context.actor, { linkId: reach.link.id }, input);
+    return toUnavailability(row, churchReading(row, reach));
+}
+
+export async function updateChurchUnavailability(
+    context: ChurchContext,
+    personId: string,
     id: string,
     input: UpdateUnavailabilityInput,
     expectedUpdatedAt?: Date,
 ): Promise<Unavailability> {
-    const [current, today] = await Promise.all([ownRow(actor, id), actorToday(actor)]);
-    const before = toUnavailability(current);
-    const merged: UnavailabilityFields = {
-        kind: input.kind ?? before.kind,
-        startDate: input.startDate !== undefined ? input.startDate : before.startDate,
-        endDate: input.endDate !== undefined ? input.endDate : before.endDate,
-        weekday: input.weekday !== undefined ? input.weekday : before.weekday,
-        startTime: input.startTime !== undefined ? input.startTime : before.startTime,
-        endTime: input.endTime !== undefined ? input.endTime : before.endTime,
-    };
-    const next = { ...storable(merged, today, before), reason: input.reason !== undefined ? input.reason : before.reason };
-    const fields = changedFields(current, next);
-    const row = await db.$transaction(async (tx) => {
-        const { count } = await tx.unavailability.updateMany({
-            where: { id, updatedAt: expectedUpdatedAt ?? current.updatedAt },
-            data: next,
-        });
-        if (!count) throw ApiError.preconditionFailed();
-        await audit(ownAudit(actor, "update", id, { fields }), tx);
-        return tx.unavailability.findUniqueOrThrow({ where: { id }, select: unavailabilitySelect });
-    });
-    return toUnavailability(row);
+    authorize(context, "church:record-unavailability");
+    const { reach, row } = await churchRow(context, personId, id);
+    assertMayWrite(reach, row);
+    const changed = await change(context.actor, row, input, expectedUpdatedAt);
+    return toUnavailability(changed, churchReading(changed, reach));
 }
 
-/** Erases one (no history kept: ADR 0004, as amended). */
-export async function deleteMyUnavailability(actor: Actor, id: string, expectedUpdatedAt?: Date): Promise<void> {
-    const current = await ownRow(actor, id);
-    await db.$transaction(async (tx) => {
-        const { count } = await tx.unavailability.deleteMany({ where: { id, updatedAt: expectedUpdatedAt ?? current.updatedAt } });
-        if (!count) throw ApiError.preconditionFailed();
-        await audit(ownAudit(actor, "delete", id), tx);
-    });
+export async function deleteChurchUnavailability(
+    context: ChurchContext,
+    personId: string,
+    id: string,
+    expectedUpdatedAt?: Date,
+): Promise<void> {
+    authorize(context, "church:record-unavailability");
+    const { reach, row } = await churchRow(context, personId, id);
+    assertMayWrite(reach, row);
+    await erase(context.actor, row, expectedUpdatedAt);
 }
 
 /**

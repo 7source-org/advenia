@@ -13,6 +13,7 @@ import { EditPersonDialog, type MinistryOption } from "./person-form-dialog";
 import { MinistriesTab } from "./person-ministries";
 import { PersonConsent } from "./person-consent";
 import { AccessTab, PrivacyTab } from "./person-standing";
+import { type PersonUnavailabilities, UnavailabilityTab } from "./person-unavailability";
 import { type PersonTab, type PersonView, peopleHref } from "./person-view";
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
@@ -88,7 +89,10 @@ type PersonDialogProps = {
     person: PersonView | null;
     tab: PersonTab;
     churchId: string;
+    churchName: string;
     country: string;
+    /** The Person's Unavailabilities; null: the viewer may not see them (no tab) */
+    unavailabilities: PersonUnavailabilities | null;
     /** Whether the viewer edits the Person (the Church's administrators) */
     canManage: boolean;
     canRequestConsent: boolean;
@@ -108,7 +112,9 @@ export function PersonDialog({
     person,
     tab,
     churchId,
+    churchName,
     country,
+    unavailabilities,
     canManage,
     canRequestConsent,
     canWriteNotes,
@@ -123,6 +129,7 @@ export function PersonDialog({
     const tabs = {
         data: true,
         ministries: true,
+        unavailability: unavailabilities !== null,
         privacy: person?.consent !== undefined,
         access: person?.hasLogin !== undefined,
     } satisfies Record<PersonTab, boolean>;
@@ -158,6 +165,7 @@ export function PersonDialog({
                             <TabsList aria-label={t("personTabs", { name: person.name })}>
                                 <TabsTrigger value="data">{t("tabData")}</TabsTrigger>
                                 <TabsTrigger value="ministries">{t("tabMinistries")}</TabsTrigger>
+                                {unavailabilities && <TabsTrigger value="unavailability">{t("tabUnavailability")}</TabsTrigger>}
                                 {tabs.privacy && <TabsTrigger value="privacy">{t("tabPrivacy")}</TabsTrigger>}
                                 {tabs.access && <TabsTrigger value="access">{t("tabAccess")}</TabsTrigger>}
                             </TabsList>
@@ -167,6 +175,16 @@ export function PersonDialog({
                             <TabsContent value="ministries" className="pt-4">
                                 <MinistriesTab churchId={churchId} person={person} manageable={manageableMinistries} />
                             </TabsContent>
+                            {unavailabilities && (
+                                <TabsContent value="unavailability" className="pt-4">
+                                    <UnavailabilityTab
+                                        churchId={churchId}
+                                        churchName={churchName}
+                                        person={person}
+                                        unavailabilities={unavailabilities}
+                                    />
+                                </TabsContent>
+                            )}
                             {tabs.privacy && (
                                 <TabsContent value="privacy" className="pt-4">
                                     {canManage ? (

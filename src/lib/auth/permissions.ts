@@ -79,6 +79,18 @@ const churchPermissions = {
     "church:delivery-log": ["churchAdministrator", "ministryLeader", "instanceAdministrator"],
     /** Resend an Assignment Notification from the Delivery log (a Ministry leader only their Ministries' Assignments) */
     "church:resend-notifications": ["churchAdministrator", "ministryLeader"],
+    /**
+     * Read a Person's Unavailabilities in the Church: its administrators everyone's, a Ministry leader those of their
+     * Ministries' people and of people their Schedules assign (the unavailability service narrows it), the Instance
+     * administrator the periods without reasons
+     */
+    "church:unavailability": ["churchAdministrator", "ministryLeader", "instanceAdministrator"],
+    /** Read the reason of an Unavailability one may see (never the Instance administrator) */
+    "church:unavailability-reasons": ["churchAdministrator", "ministryLeader"],
+    /** Record, edit and delete the Church's Unavailabilities (a Ministry leader only for their Ministries' people) */
+    "church:record-unavailability": ["churchAdministrator", "ministryLeader"],
+    /** Record, edit and delete the Church's Unavailabilities for anyone in the Church */
+    "church:manage-unavailability": ["churchAdministrator"],
     /** Read and write the private notes the Church keeps on its people (the person can see them; the Instance can't) */
     "church:people-notes": ["churchAdministrator"],
 } satisfies Record<string, ChurchRole[]>;

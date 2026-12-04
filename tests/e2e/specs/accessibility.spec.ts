@@ -98,6 +98,7 @@ for (const colorScheme of ["light", "dark"] as const) {
                 `/${church.slug}/people?person=${me.personId}&tab=data`,
                 `/${church.slug}/people?person=${me.personId}&tab=privacy`,
                 `/${church.slug}/people?person=${me.personId}&tab=access`,
+                `/${church.slug}/people?person=${me.personId}&tab=unavailability`,
                 // The Privacy notice's draft in its editor
                 `/${church.slug}/privacy-notice`,
             ];

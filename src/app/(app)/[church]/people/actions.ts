@@ -15,7 +15,10 @@ import {
 import { cancelInvitation, getMyPerson, registerPerson, sendInvitation, updatePerson } from "@/features/persons/service";
 import { type RemovePersonInput, removePersonSchema } from "@/features/privacy/schemas";
 import { exportPersonData, removePerson, requestConsent, copyConsentLink } from "@/features/privacy/service";
+import { type UnavailabilityFormOutput, createUnavailabilitySchema, updateUnavailabilitySchema } from "@/features/unavailability/schemas";
+import { createChurchUnavailability, deleteChurchUnavailability, updateChurchUnavailability } from "@/features/unavailability/service";
 import { runAction } from "@/lib/action";
+import { recordVersionSchema } from "@/lib/api/concurrency";
 import { requireActor } from "@/lib/auth";
 
 /** Registers a Person; a refusal keeps its code and details (`EMAIL_TAKEN`, `POSSIBLE_DUPLICATE`) for the form. */
@@ -122,5 +125,38 @@ export async function exportPersonAction(churchId: string, personId: string) {
     return runAction(async () => {
         const context = await resolveChurchContext(await requireActor(), { id: churchId });
         return { json: JSON.stringify(await exportPersonData(context, personId)) };
+    });
+}
+
+/** Records an Unavailability for the Person that holds only in this Church; nothing is declined and nobody is told. */
+export async function createChurchUnavailabilityAction(churchId: string, personId: string, input: UnavailabilityFormOutput) {
+    return runAction(async () => {
+        const context = await resolveChurchContext(await requireActor(), { id: churchId });
+        await createChurchUnavailability(context, personId, createUnavailabilitySchema(await getTranslations("Validation")).parse(input));
+        revalidatePath(`/${context.church.slug}/people`);
+    });
+}
+
+/** Replaces every field of one the Church recorded; `version` is its `updatedAt` (ISO). */
+export async function updateChurchUnavailabilityAction(
+    churchId: string,
+    personId: string,
+    id: string,
+    input: UnavailabilityFormOutput,
+    version: string,
+) {
+    return runAction(async () => {
+        const context = await resolveChurchContext(await requireActor(), { id: churchId });
+        const changes = updateUnavailabilitySchema(await getTranslations("Validation")).parse(input);
+        await updateChurchUnavailability(context, personId, id, changes, recordVersionSchema.parse(version));
+        revalidatePath(`/${context.church.slug}/people`);
+    });
+}
+
+export async function deleteChurchUnavailabilityAction(churchId: string, personId: string, id: string, version: string) {
+    return runAction(async () => {
+        const context = await resolveChurchContext(await requireActor(), { id: churchId });
+        await deleteChurchUnavailability(context, personId, id, recordVersionSchema.parse(version));
+        revalidatePath(`/${context.church.slug}/people`);
     });
 }

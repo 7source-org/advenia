@@ -9,8 +9,9 @@ import { paginatedSchema } from "@/lib/api/pagination";
 import { ErrorResponseSchema, authenticated, registry } from "@/lib/openapi";
 
 const noTranslation = ((key: string) => key) as never;
-const CreateUnavailability = createUnavailabilitySchema(noTranslation).meta({ id: "CreateUnavailability" });
-const UpdateUnavailability = updateUnavailabilitySchema(noTranslation).meta({ id: "UpdateUnavailability" });
+/** The bodies' contracts, without translated messages (the docs show the shape only); shared with the Church's routes. */
+export const CreateUnavailability = createUnavailabilitySchema(noTranslation).meta({ id: "CreateUnavailability" });
+export const UpdateUnavailability = updateUnavailabilitySchema(noTranslation).meta({ id: "UpdateUnavailability" });
 const json = (description: string, schema: z.ZodType) => ({ description, content: { "application/json": { schema } } });
 const error = (description: string) => json(description, ErrorResponseSchema);
 const response = (description: string) => ({
@@ -37,7 +38,7 @@ registry.registerPath({
     tags,
     summary: "List the times you can't serve",
     description:
-        "Your own Unavailabilities (scope `own`, holding in every Church where your Link is active), first day first. Past ones are erased daily. Session or API key.",
+        "Every Unavailability that applies to you, first day first: your own (scope `own`, holding in every Church where your Link is active) and those a Church recorded for you while your Link there is active (scope `church`, with the Church). You edit both. Past ones are erased daily. Session or API key.",
     security: authenticated,
     request: { query: listUnavailabilitiesQuery },
     responses: {
@@ -75,7 +76,7 @@ registry.registerPath({
     tags,
     summary: "Change one of the times you can't serve",
     description:
-        "Only the fields sent change (`null` clears); the result is checked as a new one is. A weekly one keeps the day it was first recorded.",
+        "Only the fields sent change (`null` clears); the result is checked as a new one is. A weekly one keeps the day it was first recorded. You change a Church's for you too: nobody is told.",
     security: authenticated,
     request: { params: item.params, headers, body: { content: { "application/json": { schema: UpdateUnavailability } } } },
     responses: {

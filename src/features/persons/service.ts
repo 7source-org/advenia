@@ -347,7 +347,8 @@ const linkSelect = {
     guestFrom: true,
     createdAt: true,
     updatedAt: true,
-    person: { select: { updatedAt: true } },
+    person: { select: { updatedAt: true, _count: { select: { unavailabilities: true } } } },
+    _count: { select: { unavailabilities: true } },
     // The Ministries (not deleted) it serves in and leads, for the chips
     ministryPeople: { where: { ...notDeleted, ministry: notDeleted }, select: { ministry: { select: ministryChipSelect } } },
     ministryLeaders: { where: { ...notDeleted, ministry: notDeleted }, select: { ministry: { select: ministryChipSelect } } },
@@ -370,6 +371,8 @@ type Visibility = {
      */
     ledMinistryIds: readonly string[];
     ownPersonId: string | null;
+    /** Whether the reader may see Unavailability counts (never a webhook payload: no Unavailability data leaves) */
+    unavailability: boolean;
 };
 
 /** The reader's visibility in this Church, resolved from the Ministries they lead. */
@@ -387,11 +390,12 @@ async function visibilityOf(context: ChurchContext, tx: Tx = db): Promise<Visibi
         details,
         ledMinistryIds: leaderships.map(({ ministryId }) => ministryId),
         ownPersonId: context.link?.personId ?? null,
+        unavailability: true,
     };
 }
 
 /** Webhook payloads carry the Church administrator's view without notes. */
-const webhookVisibility: Visibility = { notes: false, details: true, ledMinistryIds: [], ownPersonId: null };
+const webhookVisibility: Visibility = { notes: false, details: true, ledMinistryIds: [], ownPersonId: null, unavailability: false };
 
 /** The Link serves in or leads one of the Ministries the reader leads. */
 const inLedMinistry = (link: Pick<LinkRow, "ministryPeople" | "ministryLeaders">, { ledMinistryIds }: Visibility) =>
@@ -443,6 +447,11 @@ const toPerson = (link: LinkRow, identity: EffectiveIdentity, invitation: Invita
     }),
     ...(visibility.notes && { notes: link.notes }),
     ministries: ministriesOf(link),
+    // Those who read the person's contacts read their Unavailabilities: the Church's always, their own where they hold
+    ...(visibility.unavailability &&
+        seesContacts(link, visibility) && {
+            unavailabilityCount: link._count.unavailabilities + (link.active ? link.person._count.unavailabilities : 0),
+        }),
     createdAt: link.createdAt,
     // One version for the Person and its Link in this Church
     updatedAt: link.updatedAt > link.person.updatedAt ? link.updatedAt : link.person.updatedAt,

@@ -30,6 +30,7 @@ import "@/app/api/v1/consent/openapi";
 import "@/app/api/v1/consent-management/openapi";
 import "@/app/api/v1/me/churches/openapi";
 import "@/app/api/v1/me/unavailabilities/openapi";
+import "@/app/api/v1/churches/[id]/persons/[personId]/unavailabilities/openapi";
 
 import "@/app/api/v1/churches/[id]/retention-preview/openapi";
 import "@/app/api/v1/churches/[id]/delivery-log/openapi";

@@ -161,7 +161,7 @@ async function seedDemoChurches() {
     // After the serving marks, so the active Link left in "No Ministry" stays there
     for (const church of churches) await seedDemoInactive(church);
     await seedDemoPrivacy(churches[0]!);
-    await seedDemoUnavailabilities();
+    await seedDemoUnavailabilities(churches[0]!);
 }
 
 /** A plain date `days` from today (UTC), as an Unavailability stores it. */
@@ -173,34 +173,57 @@ const daysFromToday = (days: number) => {
 };
 
 /**
- * Demo Unavailabilities (once): the first sample users' own, one of each shape (a range, one day within hours, a
- * weekday that repeats all day and one within hours), relative to today so they are never past.
+ * Demo Unavailabilities (each part once): the first sample users' own, one of each shape (a range, one day within
+ * hours, a weekday that repeats all day and one within hours), and two the first demo Church recorded (for the minor
+ * without a login and for a sample user), relative to today so they are never past.
  */
-async function seedDemoUnavailabilities() {
+async function seedDemoUnavailabilities(church: { id: string }) {
     const persons = await db.person.findMany({
         where: { userId: { in: ["sample-user-1", "sample-user-2", "sample-user-3", "sample-user-4"] } },
         select: { id: true },
         orderBy: { userId: "asc" },
     });
-    if (persons.length < 4 || (await db.unavailability.count({ where: { personId: { in: persons.map(({ id }) => id) } } }))) return;
+    if (persons.length < 4) return;
     const [first, second, third, fourth] = persons.map(({ id }) => id) as [string, string, string, string];
-    const { count } = await db.unavailability.createMany({
-        data: [
-            { personId: first, kind: "dates", startDate: daysFromToday(10), endDate: daysFromToday(17), reason: "Viagem em família" },
-            { personId: second, kind: "dates", startDate: daysFromToday(5), startTime: "18:00", endTime: "22:00", reason: "Plantão" },
-            { personId: third, kind: "weekly", weekday: 3, startDate: daysFromToday(0), reason: "Faculdade à noite" },
-            {
-                personId: fourth,
-                kind: "weekly",
-                weekday: 6,
-                startDate: daysFromToday(0),
-                endDate: daysFromToday(60),
-                startTime: "08:00",
-                endTime: "12:00",
-            },
-        ],
+    if (!(await db.unavailability.count({ where: { personId: { in: [first, second, third, fourth] } } }))) {
+        const { count } = await db.unavailability.createMany({
+            data: [
+                { personId: first, kind: "dates", startDate: daysFromToday(10), endDate: daysFromToday(17), reason: "Viagem em família" },
+                { personId: second, kind: "dates", startDate: daysFromToday(5), startTime: "18:00", endTime: "22:00", reason: "Plantão" },
+                { personId: third, kind: "weekly", weekday: 3, startDate: daysFromToday(0), reason: "Faculdade à noite" },
+                {
+                    personId: fourth,
+                    kind: "weekly",
+                    weekday: 6,
+                    startDate: daysFromToday(0),
+                    endDate: daysFromToday(60),
+                    startTime: "08:00",
+                    endTime: "12:00",
+                },
+            ],
+        });
+        logger.info({ unavailabilities: count }, "demo unavailabilities");
+    }
+    // Recorded by the Church, holding only there: told in person, or by the minor's Guardian
+    if (await db.unavailability.count({ where: { link: { churchId: church.id } } })) return;
+    const links = await db.link.findMany({
+        where: { churchId: church.id, personId: { in: [`sample-minor-${church.id}`, first] } },
+        select: { id: true, personId: true },
     });
-    logger.info({ unavailabilities: count }, "demo unavailabilities");
+    const { count } = await db.unavailability.createMany({
+        data: links.map(({ id, personId }) =>
+            personId === first
+                ? { linkId: id, kind: "weekly" as const, weekday: 0, startDate: daysFromToday(0), startTime: "18:00", endTime: "21:00" }
+                : {
+                      linkId: id,
+                      kind: "dates" as const,
+                      startDate: daysFromToday(20),
+                      endDate: daysFromToday(24),
+                      reason: "Acampamento da escola",
+                  },
+        ),
+    });
+    logger.info({ churchId: church.id, unavailabilities: count }, "demo Church-recorded unavailabilities");
 }
 
 /**

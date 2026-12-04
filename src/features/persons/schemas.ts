@@ -110,6 +110,11 @@ export const personSchema = z.object({
     notes: z.string().nullable().optional(),
     /** The Ministries they serve in or lead, by name */
     ministries: z.array(personMinistrySchema),
+    /**
+     * How many Unavailabilities hold for the Person in this Church (the Church's, and their own while the Link is
+     * active); omitted for a reader who may not see them
+     */
+    unavailabilityCount: z.number().int().optional(),
     /** When the Person was tied to the Church */
     createdAt: z.date(),
     /** Version of the Person and its Link in this Church — send it back in If-Match */

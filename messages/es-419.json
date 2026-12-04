@@ -202,7 +202,8 @@
             "UNAVAILABILITY_HOURS_INCOMPLETE": "Indica la hora de inicio y de fin, o marca \"Todo el día\".",
             "UNAVAILABILITY_HOURS_ORDER": "La hora de fin debe ser después de la de inicio, el mismo día.",
             "UNAVAILABILITY_ENDED": "Este período ya terminó. Elige un último día desde hoy.",
-            "UNAVAILABILITY_NOT_FOUND": "Esta indisponibilidad ya no existe. Recarga la página."
+            "UNAVAILABILITY_NOT_FOUND": "Esta indisponibilidad ya no existe. Recarga la página.",
+            "UNAVAILABILITY_PERSON_OWNED": "Solo la persona cambia la indisponibilidad que declaró."
         }
     },
     "SignIn": {
@@ -1077,7 +1078,9 @@
         "removalOn": "Eliminación el {date}",
         "willBeRemoved": "Se eliminará el {date}",
         "receiveReminders": "Recibe recordatorios",
-        "receiveRemindersHint": "Antes de los cultos y de los plazos de confirmación. Desactívalo cuando la persona lo pida; los mensajes esenciales siguen llegando."
+        "receiveRemindersHint": "Antes de los cultos y de los plazos de confirmación. Desactívalo cuando la persona lo pida; los mensajes esenciales siguen llegando.",
+        "tabUnavailability": "Indisponibilidad",
+        "unavailabilityCount": "{count, plural, one {# indisponibilidad} other {# indisponibilidades}}"
     },
     "ChurchBanner": {
         "label": "Vista de solo lectura",
@@ -1892,6 +1895,14 @@
         "weekly": "Cada {weekday}",
         "weeklyUntil": "Cada {weekday} hasta el {end}",
         "hours": "{start}–{end}",
-        "allDay": "Todo el día"
+        "allDay": "Todo el día",
+        "tabIntro": "Lo que registra la iglesia vale solo aquí. Lo que declara la persona vale en todas sus iglesias, y solo ella lo cambia.",
+        "tabIntroNoLogin": "Sin inicio de sesión, solo la iglesia registra cuándo esta persona no puede servir.",
+        "tabIntroInactive": "Esta persona está inactiva: lo que registró la iglesia se conserva, pero no vale en ningún lugar hasta que se reactive.",
+        "record": "Registrar",
+        "scopeOwnForLeader": "Declarada por la persona",
+        "recordTitle": "¿Cuándo no puede servir {name}?",
+        "churchFormNote": "Registrada por la iglesia: vale solo en {church}. No se rechaza nada y no se avisa a nadie.",
+        "reasonSeenByLeaders": "{name}, los líderes de sus ministerios y los administradores de la iglesia lo verán."
     }
 }

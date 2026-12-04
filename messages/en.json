@@ -202,7 +202,8 @@
             "UNAVAILABILITY_HOURS_INCOMPLETE": "Give both the start and the end time, or tick \"All day\".",
             "UNAVAILABILITY_HOURS_ORDER": "The end time must be after the start time, on the same day.",
             "UNAVAILABILITY_ENDED": "This period has already ended. Choose a last day from today on.",
-            "UNAVAILABILITY_NOT_FOUND": "This Unavailability no longer exists. Reload the page."
+            "UNAVAILABILITY_NOT_FOUND": "This Unavailability no longer exists. Reload the page.",
+            "UNAVAILABILITY_PERSON_OWNED": "Only the person changes the Unavailability they declared."
         }
     },
     "SignIn": {
@@ -1077,7 +1078,9 @@
         "removalOn": "Removal on {date}",
         "willBeRemoved": "Will be removed on {date}",
         "receiveReminders": "Receives reminders",
-        "receiveRemindersHint": "Before Services and confirmation deadlines. Turn off when the person asks; essential messages still arrive."
+        "receiveRemindersHint": "Before Services and confirmation deadlines. Turn off when the person asks; essential messages still arrive.",
+        "tabUnavailability": "Unavailability",
+        "unavailabilityCount": "{count, plural, one {# Unavailability} other {# Unavailabilities}}"
     },
     "ChurchBanner": {
         "label": "Read-only view",
@@ -1892,6 +1895,14 @@
         "weekly": "Every {weekday}",
         "weeklyUntil": "Every {weekday} until {end}",
         "hours": "{start}–{end}",
-        "allDay": "All day"
+        "allDay": "All day",
+        "tabIntro": "What the Church records holds only here. What the person declares holds in all their Churches, and only they change it.",
+        "tabIntroNoLogin": "Without a login, only the Church records when this person can't serve.",
+        "tabIntroInactive": "This person is inactive: what the Church recorded is kept, but holds nowhere until they are reactivated.",
+        "record": "Record",
+        "scopeOwnForLeader": "Declared by the person",
+        "recordTitle": "When can't {name} serve?",
+        "churchFormNote": "Recorded by the Church: it holds only in {church}. Nothing is declined and nobody is told.",
+        "reasonSeenByLeaders": "{name}, the leaders of their Ministries and the Church's administrators will see it."
     }
 }

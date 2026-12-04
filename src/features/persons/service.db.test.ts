@@ -223,6 +223,7 @@ describe("registerPerson", () => {
             minor: false,
             guardian: null,
             removalDate: null,
+            unavailabilityCount: 0,
             id: expect.any(String),
             name: "Davi Lima",
             photo: null,
@@ -426,7 +427,7 @@ describe("registerPerson", () => {
         const davi = await register(context, { notes: "Secret note" });
 
         const { data: deliveries } = await listWebhookDeliveries(context, endpoint.id, listWebhookDeliveriesQuery.parse({}));
-        const { notes: _notes, removalDate: _removalDate, ...withoutNotes } = davi;
+        const { notes: _notes, removalDate: _removalDate, unavailabilityCount: _count, ...withoutNotes } = davi;
         expect(deliveries.map(({ eventType, payload }) => ({ eventType, data: (payload as { data: unknown }).data }))).toEqual([
             {
                 eventType: "person.created",
@@ -1043,7 +1044,7 @@ describe("updatePerson", () => {
 
         expect(unchanged.updatedAt).toEqual(edited.updatedAt);
         const { data: deliveries } = await listWebhookDeliveries(context, endpoint.id, listWebhookDeliveriesQuery.parse({}));
-        const { notes: _notes, removalDate: _removalDate, ...withoutNotes } = edited;
+        const { notes: _notes, removalDate: _removalDate, unavailabilityCount: _count, ...withoutNotes } = edited;
         expect(deliveries.map(({ eventType, payload }) => ({ eventType, data: (payload as { data: unknown }).data }))).toEqual([
             {
                 eventType: "person.updated",

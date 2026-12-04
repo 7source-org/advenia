@@ -4,8 +4,8 @@ import { ConsentBadge } from "./person-consent";
 import { INVITATION_TEXT, type PersonView } from "./person-view";
 
 /**
- * A Person's state as badges: Inactive, Guest and, for who may read them, login, Church administrator and the
- * Invitation's state.
+ * A Person's state as badges: Inactive, Guest and, for who may read them, login, Church administrator, the
+ * Invitation's state and how many Unavailabilities hold for them.
  */
 export function PersonBadges({ person }: { person: PersonView }) {
     const format = useFormatter();
@@ -23,6 +23,9 @@ export function PersonBadges({ person }: { person: PersonView }) {
             {person.guest && <Badge variant="secondary">{t("badgeGuest")}</Badge>}
             {person.hasLogin && <Badge variant="outline">{t("badgeLogin")}</Badge>}
             {person.churchAdministrator && <Badge>{t("badgeChurchAdministrator")}</Badge>}
+            {!!person.unavailabilityCount && (
+                <Badge variant="outline">{t("unavailabilityCount", { count: person.unavailabilityCount })}</Badge>
+            )}
             {person.invitation && (
                 <Badge variant={person.invitation.state === "pending" ? "outline" : "secondary"}>
                     {t(INVITATION_TEXT[person.invitation.state].badge)}

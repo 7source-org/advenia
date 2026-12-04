@@ -37,7 +37,11 @@ export const unavailabilitySchema = z
             .nullable()
             .meta({ description: "Local `HH:mm` in the Church's time zone; null with `endTime`: all day" }),
         endTime: localTimeSchema.nullable(),
-        reason: z.string().nullable(),
+        reason: z
+            .string()
+            .nullable()
+            .optional()
+            .meta({ description: "Omitted for a reader who may not read it (the Instance administrator)" }),
         /** Whether the reader may edit and delete it (a Church never edits the person's own) */
         editable: z.boolean(),
         createdAt: z.date(),

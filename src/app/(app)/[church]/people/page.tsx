@@ -8,6 +8,7 @@ import { PERSON_FILTERS, type Person, listPersonsQuery } from "@/features/person
 import { countPersons, getPerson, listPersons } from "@/features/persons/service";
 import { listMinistriesQuery } from "@/features/ministries/schemas";
 import { listMinistries } from "@/features/ministries/service";
+import { listChurchUnavailabilities, mayRecordUnavailability } from "@/features/unavailability/service";
 import { MAX_PAGE_SIZE } from "@/lib/api/pagination";
 import { ApiError } from "@/lib/api/errors";
 import { can } from "@/lib/auth/permissions";
@@ -16,6 +17,7 @@ import type { ChurchContext } from "@/features/churches/service";
 import { MinistryFilter } from "./ministry-filter";
 import { PeopleTable } from "./people-table";
 import { PersonDialog } from "./person-dialog";
+import type { PersonUnavailabilities } from "./person-unavailability";
 import { PERSON_TABS, type PersonTab, peopleHref, toPersonView } from "./person-view";
 import { RegisterPersonDialog } from "./person-form-dialog";
 
@@ -42,6 +44,23 @@ async function openPerson(context: ChurchContext, personId: string | undefined):
     }
 }
 
+/** The open Person's Unavailabilities and whether the viewer records them; null when the viewer may not see them. */
+async function openUnavailabilities(context: ChurchContext, person: Person | null): Promise<PersonUnavailabilities | null> {
+    if (!person || !can(context, "church:unavailability")) return null;
+    try {
+        const [list, canRecord] = await Promise.all([
+            // Past ones are erased daily and a person has a handful: the first page is all of them
+            listChurchUnavailabilities(context, person.id, { page: 1, pageSize: MAX_PAGE_SIZE }),
+            mayRecordUnavailability(context, person.id),
+        ]);
+        return { items: list.data, canRecord };
+    } catch (error) {
+        // A Ministry leader outside the person's Ministries and Schedules
+        if (error instanceof ApiError && error.status === 403) return null;
+        throw error;
+    }
+}
+
 /**
  * The Church's people, with or without a login, in one table: its administrators register them; its Ministry leaders
  * see everyone by name and the contacts of their Ministries' people, and register newcomers into them; the Instance
@@ -63,6 +82,7 @@ export default async function PeoplePage({ params, searchParams }: PeoplePagePro
         openPerson(context, single(raw.person)),
         listMinistries(context, listMinistriesQuery.parse({ pageSize: MAX_PAGE_SIZE })),
     ]);
+    const unavailabilities = await openUnavailabilities(context, person);
     const ministries = ministryPage.data.map(({ id, name, color }) => ({ id, name, color }));
     // Where the viewer adds people and registers them: the Ministries they may manage who serves in
     const manageableMinistries = ministryPage.data
@@ -140,7 +160,9 @@ export default async function PeoplePage({ params, searchParams }: PeoplePagePro
                 person={person && toPersonView(person)}
                 tab={tab}
                 churchId={church.id}
+                churchName={church.name}
                 country={church.country}
+                unavailabilities={unavailabilities}
                 canManage={can(context, "church:manage-people")}
                 canRequestConsent={can(context, "church:register-people")}
                 canWriteNotes={can(context, "church:people-notes")}

@@ -1,4 +1,5 @@
-import { type Page, expect, test } from "@playwright/test";
+import { type APIRequestContext, type Browser, type Page, expect, test } from "@playwright/test";
+import { churchRunByNewLogin, linkToChurch, unique } from "../setup/churches";
 import { newUserContext } from "../setup/users";
 
 // Unavailability: a person declares when they can't serve, in Settings and
@@ -181,5 +182,147 @@ test.describe("Unavailability API", () => {
         expect((await write.delete(`/api/v1/me/unavailabilities/${id}`)).status()).toBe(204);
 
         await Promise.all([context.close(), write.dispose(), read.dispose()]);
+    });
+});
+
+test.describe("Recording an Unavailability for someone", () => {
+    /** A Church run by a new administrator, with Sound led by `leader`, where Pat (no login) and Lee (a login) serve, and a member. */
+    async function soundChurch(request: APIRequestContext, browser: Browser, baseURL: string) {
+        const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL);
+        const api = administrator.context.request;
+        const base = `/api/v1/churches/${church.id}`;
+        const [leader, lee, member] = await Promise.all([
+            newUserContext(browser, baseURL, {}, "Sam Sound"),
+            newUserContext(browser, baseURL, {}, "Lee Login"),
+            newUserContext(browser, baseURL, {}, "Max Member"),
+        ]);
+        const leaderId = await linkToChurch(api, church, leader);
+        const leeId = await linkToChurch(api, church, lee);
+        await linkToChurch(api, church, member);
+        const pat = await (await api.post(`${base}/persons`, { data: { name: `Pat ${unique()}`, phone: "+254712345690" } })).json();
+        const sound = await (await api.post(`${base}/ministries`, { data: { name: "Sound" } })).json();
+        expect((await api.post(`${base}/ministries/${sound.id}/leaders`, { data: { personId: leaderId } })).status()).toBe(201);
+        for (const personId of [pat.id, leeId]) {
+            expect((await api.post(`${base}/ministries/${sound.id}/people`, { data: { personId } })).status()).toBe(201);
+        }
+        const close = () => Promise.all([administrator, leader, lee, member].map(({ context }) => context.close()));
+        return { church, base, administrator, leader, lee, leeId, member, pat, close };
+    }
+
+    test("a leader records, edits and deletes one from the Person dialog; the person changes it from Settings", async ({
+        request,
+        browser,
+        baseURL,
+    }) => {
+        const { church, base, leader, lee, leeId, member, pat, close } = await soundChurch(request, browser, baseURL!);
+        try {
+            const page = await leader.context.newPage();
+            await page.goto(`/${church.slug}/people?person=${pat.id}&tab=unavailability`);
+            const dialog = page.getByRole("dialog", { name: pat.name });
+            await expect(dialog.getByRole("tab", { name: "Unavailability" })).toHaveAttribute("aria-selected", "true");
+            await dialog.getByRole("button", { name: "Record" }).click();
+            const form = page.getByRole("dialog", { name: `When can't ${pat.name} serve?` });
+            await expect(
+                form.getByText(`Recorded by the Church: it holds only in ${church.name}. Nothing is declined and nobody is told.`),
+            ).toBeVisible();
+            await form.getByLabel("First day").fill("2030-03-14");
+            await form.getByLabel("Last day (optional)").fill("2030-03-16");
+            await form.getByLabel("Reason (optional)").fill("Told me in person");
+            await form.getByRole("button", { name: "Save" }).click();
+            await expect(page.getByText("Unavailability saved")).toBeVisible();
+            const period = "From March 14 to March 16 · All day";
+            await expect(dialog.getByText(period)).toBeVisible();
+            await expect(dialog.getByText(`Recorded by ${church.name}`)).toBeVisible();
+
+            await dialog.getByRole("button", { name: `Edit ${period}` }).click();
+            await form.getByLabel("Reason (optional)").fill("Family trip");
+            await form.getByRole("button", { name: "Save" }).click();
+            await expect(dialog.getByText("Reason: Family trip")).toBeVisible();
+
+            await dialog.getByRole("button", { name: `Delete ${period}` }).click();
+            await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+            await expect(dialog.getByText("No Unavailability yet.")).toBeVisible();
+
+            // A member reads nothing of it
+            expect((await member.context.request.get(`${base}/persons/${pat.id}/unavailabilities`)).status()).toBe(403);
+
+            // Recorded for Lee, who sees it in Settings with where it holds, and changes it
+            const recorded = await leader.context.request.post(`${base}/persons/${leeId}/unavailabilities`, {
+                data: { kind: "weekly", weekday: 3, reason: "Night shift" },
+            });
+            expect(recorded.status()).toBe(201);
+            const leePage = await lee.context.newPage();
+            await leePage.goto("/settings");
+            await expect(leePage.getByText(`Recorded by ${church.name}`)).toBeVisible();
+            await leePage.getByRole("button", { name: "Edit Every Wednesday · All day" }).click();
+            await expect(
+                leePage.getByText(`Recorded by ${church.name}: it holds only there. You can change it or delete it.`),
+            ).toBeVisible();
+            await leePage.getByLabel("Reason (optional)").fill("Changed shift");
+            await leePage.getByRole("button", { name: "Save" }).click();
+            await expect(leePage.getByText("Reason: Changed shift")).toBeVisible();
+
+            // The leader sees Lee's change, and Lee's own as the person's, read-only
+            await lee.context.request.post("/api/v1/me/unavailabilities", { data: { kind: "dates", startDate: "2030-05-02" } });
+            await page.goto(`/${church.slug}/people?person=${leeId}&tab=unavailability`);
+            await expect(page.getByText("Reason: Changed shift")).toBeVisible();
+            await expect(page.getByText("Declared by the person")).toBeVisible();
+            await expect(page.getByText("Only the person edits")).toBeVisible();
+            await expect(page.getByRole("dialog").getByText("2 Unavailabilities")).toBeVisible();
+        } finally {
+            await close();
+        }
+    });
+
+    test("the Church's API: success, 400, 401, 403, 404 and 412", async ({ request, browser, baseURL, playwright }) => {
+        const { base, administrator, leader, member, pat, close } = await soundChurch(request, browser, baseURL!);
+        const anonymous = await playwright.request.newContext({ baseURL, ...signedOut });
+        try {
+            const api = administrator.context.request;
+            const path = `${base}/persons/${pat.id}/unavailabilities`;
+            const created = await api.post(path, { data: { kind: "dates", startDate: "2030-03-14", reason: "Surgery" } });
+            expect(created.status()).toBe(201);
+            const body = await created.json();
+            expect(body).toMatchObject({ scope: "church", church: { id: base.split("/").at(-1) }, reason: "Surgery", editable: true });
+
+            const listed = await (await leader.context.request.get(path)).json();
+            expect(listed).toEqual({ data: [body], pagination: { page: 1, pageSize: 20, total: 1 } });
+            const read = await api.get(`${path}/${body.id}`);
+            expect(read.headers().etag).toBe(created.headers().etag);
+
+            const bad = await api.post(path, { data: { kind: "dates", startDate: "2020-03-14" } });
+            expect(bad.status()).toBe(400);
+            expect((await bad.json()).error.code).toBe("UNAVAILABILITY_ENDED");
+
+            expect((await anonymous.get(path)).status()).toBe(401);
+            for (const response of [
+                await member.context.request.get(path),
+                await member.context.request.post(path, { data: { kind: "weekly", weekday: 1 } }),
+            ]) {
+                expect(response.status()).toBe(403);
+            }
+            const elsewhere = await api.get(`${base}/persons/${crypto.randomUUID()}/unavailabilities`);
+            expect(elsewhere.status()).toBe(404);
+            expect((await elsewhere.json()).error.code).toBe("PERSON_NOT_FOUND");
+
+            const changed = await leader.context.request.patch(`${path}/${body.id}`, {
+                data: { reason: null },
+                headers: { "If-Match": created.headers().etag! },
+            });
+            expect(changed.status()).toBe(200);
+            const stale = await api.patch(`${path}/${body.id}`, {
+                data: { reason: "x" },
+                headers: { "If-Match": created.headers().etag! },
+            });
+            expect(stale.status()).toBe(412);
+            expect((await api.delete(`${path}/${body.id}`, { headers: { "If-Match": changed.headers().etag! } })).status()).toBe(204);
+
+            // The people list counts them for who may see them
+            await api.post(path, { data: { kind: "weekly", weekday: 2 } });
+            const person = await (await leader.context.request.get(`${base}/persons/${pat.id}`)).json();
+            expect(person.unavailabilityCount).toBe(1);
+        } finally {
+            await Promise.all([close(), anonymous.dispose()]);
+        }
     });
 });
