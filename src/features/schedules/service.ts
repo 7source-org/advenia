@@ -1,7 +1,12 @@
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { type ChurchContext, resolveChurchContext } from "@/features/churches/service";
-import { recordAssignmentNotifications, recordCancellationNotifications } from "@/features/notifications/service";
+import {
+    notNotifiedAssignmentIds,
+    recordAssignmentNotifications,
+    recordCancellationNotifications,
+    resendAssignment,
+} from "@/features/notifications/service";
 import { lockChurch, pageOfSchedulePeople, schedulePeople } from "@/features/persons/service";
 import { announceConsentRequests, requestConsentForScheduledPeople } from "@/features/privacy/service";
 import { lockServicePlanning } from "@/features/services/plan";
@@ -288,6 +293,13 @@ async function toSchedule(
     const showOverdue = manages || inspects;
     const scheduleOverdue = acceptsResponses && isConfirmationOverdue(confirmationDeadline, service.timeZone, now);
     const byPosition = new Map<string, Schedule["positions"][number]["assignments"]>();
+    const notNotified =
+        isPublished && showOverdue
+            ? await notNotifiedAssignmentIds(
+                  tx,
+                  roster.map(({ id }) => id),
+              )
+            : new Set<string>();
     for (const { id, status, respondedAt, positionId, linkId, link } of roster) {
         const entry = link && people?.get(link.personId);
         const isMine = Boolean(context.link && linkId === context.link.id);
@@ -302,6 +314,8 @@ async function toSchedule(
             canConfirm: acceptsResponses && isMine && status === "pending",
             canDecline: acceptsResponses && isMine && (status === "pending" || status === "confirmed"),
             overdue: showOverdue && isPublished && status === "pending" && scheduleOverdue,
+            notNotified: notNotified.has(id),
+            canResend: manages && acceptsResponses && status !== "declined" && Boolean(entry) && !entry?.awaitingConsent,
         };
         const position = byPosition.get(positionId);
         if (position) position.push(assignment);
@@ -1294,6 +1308,24 @@ export async function listMyAssignments(context: ChurchContext, query: MyAssignm
         pendingCount,
         pagination: { page: query.page, pageSize: query.pageSize, total },
     };
+}
+
+/**
+ * Resends the Notification of a published Assignment to its Person at once, as it stands now (after a contact was
+ * fixed: changing one never resends by itself). The Ministry's leaders and the Church administrators; `409
+ * NOTHING_TO_RESEND` when it no longer applies. Returns the Schedule, the marker cleared.
+ */
+export async function resendAssignmentNotification(context: ChurchContext, key: ScheduleKey, assignmentId: string): Promise<Schedule> {
+    authorize(context, "church:schedules");
+    return db.$transaction(async (tx) => {
+        const standing = await resolveMinistryStanding(tx, context, key.ministryId);
+        authorize(standing.subject, "ministry:resend-notifications");
+        const { service, plan } = await loadServicePlan(tx, context, key);
+        const row = await tx.schedule.findFirst({ where: { ...key, ...notDeleted, status: "published" }, select: scheduleSelect });
+        if (!row?.assignments.some(({ id }) => id === assignmentId)) throw assignmentNotFound();
+        await resendAssignment(tx, context, assignmentId);
+        return toSchedule(tx, context, service, plan, row, { manages: standing.manages, inspects: standing.inspects });
+    });
 }
 
 export async function respondToAssignment(

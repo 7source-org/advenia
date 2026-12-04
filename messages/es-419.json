@@ -183,6 +183,9 @@
             "SERVICE_PLAN_POSITION_INVALID": "Elige solo funciones disponibles de este ministerio.",
             "MINISTRY_IN_USE": "Quita este ministerio de los cultos futuros y de las series semanales activas antes de eliminarlo.",
             "NOTIFICATION_NOT_FOUND": "No se encontró la notificación.",
+            "DELIVERY_NOT_FOUND": "No se encontró este registro de envío.",
+            "NOT_RESENDABLE": "Solo se puede reenviar una notificación sobre las asignaciones de quien la recibió.",
+            "NOTHING_TO_RESEND": "Ninguna de sus asignaciones sigue vigente: no hay nada que reenviar.",
             "RESPONSE_LINK_NOT_FOUND": "Este enlace de respuesta no es válido. Usa el enlace de tu correo más reciente.",
             "RESPONSE_LINK_NO_LONGER_APPLIES": "Esta asignación ya no aplica: no hay nada que responder.",
             "STOP_REMINDERS_LINK_NOT_FOUND": "Este enlace para dejar los recordatorios no es válido"
@@ -234,6 +237,7 @@
         "auditLog": "Auditoría",
         "churches": "Iglesias",
         "churchSettings": "Configuración de la iglesia",
+        "churchDeliveryLog": "Registro de envíos",
         "churchAuditLog": "Auditoría de la iglesia",
         "churchWebhooks": "Webhooks de la iglesia",
         "church": "Iglesia",
@@ -1175,7 +1179,13 @@
             "planNeedsReview": "Un administrador de la iglesia debe revisar las funciones de este ministerio en la planificación del culto.",
             "unresolvedAssignments": "Mueve o quita las asignaciones de las funciones quitadas antes de publicar.",
             "noAssignments": "Agrega al menos a una persona antes de publicar."
-        }
+        },
+        "notNotified": "No notificado",
+        "resend": "Reenviar",
+        "resendFor": "Reenviar a {name}",
+        "resendTitle": "¿Reenviar la notificación?",
+        "resendDescription": "{name} recibe esta asignación de nuevo ahora, tal como está, por correo y en la app. Corrige el correo antes, si estaba mal.",
+        "resentToast": "Notificación reenviada"
     },
     "Services": {
         "title": "Cultos",
@@ -1773,5 +1783,49 @@
         "confirm": "Dejar los recordatorios",
         "stopped": "Los recordatorios están desactivados. Puedes volver a activarlos en tus preferencias o pedírselo a tu iglesia.",
         "invalid": "Este enlace no es válido. Usa el enlace de tu recordatorio más reciente."
+    },
+    "DeliveryLog": {
+        "metaTitle": "Registro de envíos",
+        "title": "Registro de envíos",
+        "description": "Lo que {name} envió en los últimos 90 días, por canal y estado. Los registros se eliminan después de 90 días.",
+        "filters": "Filtros",
+        "from": "Desde",
+        "to": "Hasta",
+        "statusFilter": "Estado",
+        "ministryFilter": "Ministerio",
+        "allStatuses": "Todos los estados",
+        "allMinistries": "Todos los ministerios",
+        "columnTime": "Cuándo",
+        "columnRecipient": "Destinatario",
+        "columnKind": "Tipo",
+        "columnChannel": "Canal",
+        "columnStatus": "Estado",
+        "columnAssignments": "Asignaciones",
+        "columnActions": "Acciones",
+        "removedPerson": "Persona eliminada",
+        "guardianOf": "Responsable de {name}",
+        "statuses": {
+            "pending": "Enviando",
+            "sent": "Enviado",
+            "failed": "Falló"
+        },
+        "channels": {
+            "email": "Correo",
+            "inApp": "En la app"
+        },
+        "kinds": {
+            "assignments": "Asignaciones",
+            "declines": "Rechazos",
+            "reminder": "Recordatorio",
+            "deadlineReminder": "Recordatorio de plazo",
+            "consentRequest": "Solicitud de consentimiento",
+            "consentConfirmation": "Consentimiento registrado",
+            "privacyNotice": "Cambio en el aviso de privacidad"
+        },
+        "empty": "No se envió nada en este período.",
+        "resend": "Reenviar",
+        "resendTitle": "¿Reenviar esta notificación?",
+        "resendDescription": "{name} recibe sus asignaciones de nuevo ahora, tal como están. Corrige el correo antes, si estaba mal.",
+        "resent": "{count, plural, one {Reenviada con # asignación} other {Reenviada con # asignaciones}}"
     }
 }

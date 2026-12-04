@@ -1,14 +1,15 @@
 // Notifications (GLOSSARY.md): written with the change that causes them (ADR 0008), grouped per Person and Church
 // after a quiet window, then delivered per channel by background jobs that record the outcome.
 import type { Prisma } from "@prisma/client";
-import { effectiveIdentities, effectiveIdentity } from "@/features/persons/service";
+import type { ChurchContext } from "@/features/churches/service";
+import { effectiveIdentities, effectiveIdentity, effectiveNames } from "@/features/persons/service";
 import { contactFromColumns, contactSelect } from "@/features/privacy/contact";
 import { responseLinkUrl } from "@/features/response-links/token";
 import { stopRemindersPostUrl, stopRemindersUrl } from "./stop-token";
 import { isAwaitingConsent } from "@/features/schedules/drafts";
 import { communicatedPositionName } from "@/features/schedules/schemas";
 import { isLocale, type Locale } from "@/i18n/config";
-import { ministryNotes, notificationLocale, writeNotification } from "./send";
+import { ministryNotes, notificationLocale, recordInAppDeliveries, writeNotification } from "./send";
 import { db, notDeleted } from "@/lib/db";
 import { type EmailJob, deliverEmail, emailConfigured } from "@/lib/email";
 import { buildEmail } from "@/lib/email/templates";
@@ -16,19 +17,28 @@ import { env } from "@/lib/env";
 import { enqueue, enqueueMany, transactionJobOptions } from "@/lib/jobs";
 import { logger } from "@/lib/logger";
 import type { Actor } from "@/lib/auth";
+import { audit } from "@/lib/audit";
+import { authorize } from "@/lib/auth/authorize";
+import { can } from "@/lib/auth/permissions";
+import { consumeRateLimit } from "@/lib/rate-limit";
 import type { JobPayloads } from "@/lib/jobs/definitions";
 import { ApiError } from "@/lib/api/errors";
 import { type Paginated, toPrismaPage } from "@/lib/api/pagination";
 import {
     type AssignmentChange,
+    type DeliveryLogEntry,
+    type DeliveryLogQuery,
     type MyNotification,
+    type ResendResult,
     type MyNotificationsQuery,
     type NotificationContent,
     type NotifiedAssignment,
     type NotificationRecipient,
     type PrivacyNotificationKind,
     MAX_DELIVERY_ATTEMPTS,
+    PRIVACY_NOTIFICATION_KINDS,
     isPrivacyKind,
+    isResendableKind,
     isReminderKind,
     myChurchPath,
     notificationContentSchema,
@@ -218,6 +228,7 @@ const assignmentSelect = {
             deletedAt: true,
             publishedAt: true,
             publishedPositions: true,
+            ministryId: true,
             ministry: { select: { name: true, note: true } },
             service: {
                 select: { churchId: true, name: true, startsAt: true, endsAt: true, timeZone: true, cancelledAt: true, deletedAt: true },
@@ -240,6 +251,12 @@ type Outcome = {
         /** The record follows the Assignment that took the told one's place, unchanged */
         | { kind: "move"; id: string; assignmentId: string }
         | null;
+};
+
+/** The rows a Notification states, by its items. */
+const rowsStated = (rows: readonly AssignmentRow[], items: readonly NotifiedAssignment[]) => {
+    const stated = new Set(items.map(({ assignmentId }) => assignmentId));
+    return rows.filter(({ id }) => stated.has(id));
 };
 
 async function dispatchGroup(churchId: string, personId: string, kind: PendingKind, now: Date): Promise<boolean> {
@@ -304,6 +321,7 @@ async function dispatchGroup(churchId: string, personId: string, kind: PendingKi
             kind: kind === "declines" ? "declines" : "assignments",
             locale: notificationLocale(identity.language, church.defaultLanguage),
             content: { church: { name: church.name, slug: church.slug }, assignments: items, ...(notes.length ? { notes } : {}) },
+            ministryIds: rowsStated(rows, items).map(({ schedule }) => schedule.ministryId),
             answerable,
         });
         await recordTold(tx, personId, notificationId, outcomes, now);
@@ -541,7 +559,14 @@ export async function recordPrivacyNotifications(
     // Every Person once per call (each caller lists a Person once): their Notification is found by their id
     const urlOf = new Map(inputs.map(({ personId, url }) => [personId, url]));
     if (urlOf.size !== inputs.length) throw new Error("A Person is listed twice in one call");
-    const created = await tx.notification.createManyAndReturn({ data: rows, select: { id: true, personId: true } });
+    const created = await tx.notification.createManyAndReturn({
+        data: rows,
+        select: { id: true, personId: true, userId: true, createdAt: true },
+    });
+    await recordInAppDeliveries(
+        tx,
+        created.filter(({ userId }) => userId !== null),
+    );
     const notificationOf = new Map(created.map(({ id, personId }) => [personId, id]));
     const deliveries = await tx.notificationDelivery.createManyAndReturn({
         data: inputs.map((input) => ({
@@ -580,7 +605,7 @@ const deliverySelect = {
 type DeliveryRow = Prisma.NotificationDeliveryGetPayload<{ select: typeof deliverySelect }>;
 
 /** The e-mail of one delivery, as it goes out now: its template, address, language and texts. */
-async function emailOf(delivery: DeliveryRow, url: string | undefined): Promise<EmailJob> {
+async function emailOf(delivery: DeliveryRow, to: string, url: string | undefined): Promise<EmailJob> {
     const { notification } = delivery;
     const locale: Locale = isLocale(notification.locale) ? notification.locale : env.APP_DEFAULT_LOCALE;
     const content = notificationContentSchema.parse(notification.content);
@@ -588,7 +613,6 @@ async function emailOf(delivery: DeliveryRow, url: string | undefined): Promise<
     const identity = notification.personId ? await effectiveIdentity(notification.personId) : null;
     const name = identity?.name ?? "";
     const church = content.church.name;
-    const to = delivery.address;
     if (isPrivacyKind(kind)) {
         const footer = {
             privacyUrl: `${env.NEXT_PUBLIC_APP_URL}/${notification.church.slug}/privacy`,
@@ -658,7 +682,7 @@ function headersOf(delivery: DeliveryRow): Record<string, string> | undefined {
 /** The e-mail a queued delivery job sends, as the worker would build it now (null: no such delivery). */
 export async function notificationEmailOf({ deliveryId, url }: JobPayloads["notification.deliver"]): Promise<EmailJob | null> {
     const delivery = await db.notificationDelivery.findUnique({ where: { id: deliveryId }, select: deliverySelect });
-    return delivery ? emailOf(delivery, url) : null;
+    return delivery?.address ? emailOf(delivery, delivery.address, url) : null;
 }
 
 export type DeliveryOutcome = "sent" | "failed" | "skipped";
@@ -669,7 +693,9 @@ export type DeliveryOutcome = "sent" | "failed" | "skipped";
  */
 export async function deliverNotification({ deliveryId, url }: JobPayloads["notification.deliver"]): Promise<DeliveryOutcome> {
     const delivery = await db.notificationDelivery.findUnique({ where: { id: deliveryId }, select: deliverySelect });
-    if (!delivery || delivery.status !== "pending") return "skipped";
+    // No address: an in-app copy, or the Person was removed while it waited
+    if (!delivery?.address || delivery.status !== "pending") return "skipped";
+    const to = delivery.address;
     // Counted before anything else can fail, so the last attempt is always the one that records the failure
     const attempt = delivery.attempts + 1;
     const claimed = await db.notificationDelivery.updateMany({
@@ -679,7 +705,7 @@ export async function deliverNotification({ deliveryId, url }: JobPayloads["noti
     if (!claimed.count) return "skipped";
     try {
         if (!emailConfigured()) throw new Error("SMTP is not configured");
-        const email = await emailOf(delivery, url);
+        const email = await emailOf(delivery, to, url);
         const { subject, element } = await buildEmail(email.template, email.locale, email.props as never);
         await deliverEmail({ to: email.to, locale: email.locale, subject, element }, headersOf(delivery));
         await db.notificationDelivery.update({ where: { id: deliveryId }, data: { status: "sent", sentAt: new Date(), error: null } });
@@ -769,4 +795,283 @@ export async function expireNotifications(now = new Date()): Promise<number> {
     const before = new Date(now.getTime() - NOTIFICATION_RETENTION_DAYS * 24 * 60 * 60_000);
     const { count } = await db.notification.deleteMany({ where: { createdAt: { lt: before } } });
     return count;
+}
+
+// ── Delivery log, not notified and resend ────────────────────────────────────
+
+/**
+ * The Assignments among these whose latest Notification to their Person (what they were last told) reached no
+ * delivery channel: no e-mail to the Person, or every one failed. The app and a Guardian's copy don't count; one still
+ * being sent does.
+ */
+export async function notNotifiedAssignmentIds(tx: Tx, assignmentIds: readonly string[]): Promise<Set<string>> {
+    if (!assignmentIds.length) return new Set();
+    const told = await tx.communicatedAssignment.findMany({
+        where: { assignmentId: { in: [...assignmentIds] } },
+        select: { assignmentId: true, notificationId: true },
+    });
+    if (!told.length) return new Set();
+    const reached = await tx.notificationDelivery.findMany({
+        where: {
+            notificationId: { in: [...new Set(told.map(({ notificationId }) => notificationId))] },
+            channel: "email",
+            recipient: "person",
+            status: { in: ["pending", "sent"] },
+        },
+        select: { notificationId: true },
+    });
+    const reachedIds = new Set(reached.map(({ notificationId }) => notificationId));
+    return new Set(told.filter(({ notificationId }) => !reachedIds.has(notificationId)).map(({ assignmentId }) => assignmentId));
+}
+
+const nothingToResend = () => ApiError.conflict("None of its Assignments still applies: nothing to resend", "NOTHING_TO_RESEND");
+
+/**
+ * Sends the Person at once, without the quiet window, one Notification with these Assignments as they stand now (those
+ * that still apply), and records it as what they were last told. Returns how many it states.
+ */
+async function resendTo(tx: Tx, churchId: string, personId: string, assignmentIds: readonly string[], now: Date): Promise<number> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`notifications:${churchId}:${personId}`}))`;
+    const church = await tx.church.findFirst({
+        where: { id: churchId, active: true, ...notDeleted },
+        select: { name: true, slug: true, defaultLanguage: true, requireConsent: true },
+    });
+    if (!church) throw nothingToResend();
+    // Removed ones too, read to be left out (adr-0004: allow-deleted): `announceable` checks every `deletedAt`
+    const rows = await tx.assignment.findMany({
+        where: { id: { in: [...assignmentIds] }, schedule: { service: { churchId } } },
+        select: assignmentSelect,
+    });
+    const current = rows.filter((row) => announceable(row, personId, church, now));
+    const identity = current.length ? await effectiveIdentity(personId, tx) : null;
+    if (!identity) throw nothingToResend();
+    const recipientLink = await tx.link.findUnique({
+        where: { personId_churchId: { personId, churchId } },
+        select: { guardianName: true, guardianEmail: true },
+    });
+    const items = current
+        .map((row) => stated(row, "added"))
+        .sort((a, b) => a.startsAt.localeCompare(b.startsAt) || a.ministry.localeCompare(b.ministry));
+    const notes = ministryNotes(current.map(({ schedule }) => schedule.ministry));
+    const notificationId = await writeNotification(tx, {
+        churchId,
+        identity,
+        guardian: recipientLink,
+        kind: "assignments",
+        locale: notificationLocale(identity.language, church.defaultLanguage),
+        content: { church: { name: church.name, slug: church.slug }, assignments: items, ...(notes.length ? { notes } : {}) },
+        ministryIds: current.map(({ schedule }) => schedule.ministryId),
+        answerable: current,
+    });
+    const told = await tx.communicatedAssignment.findMany({
+        where: { assignmentId: { in: current.map(({ id }) => id) } },
+        select: { id: true, assignmentId: true },
+    });
+    const toldOf = new Map(told.map(({ id, assignmentId }) => [assignmentId, id]));
+    await recordTold(
+        tx,
+        personId,
+        notificationId,
+        current.map((row): Outcome => {
+            const id = toldOf.get(row.id);
+            return { item: null, told: id ? { kind: "update", id, row } : { kind: "create", row } };
+        }),
+        now,
+    );
+    return current.length;
+}
+
+/**
+ * Resends the Notification of one published Assignment of the Church to its Person, as the Assignment stands now (`409
+ * NOTHING_TO_RESEND` when it no longer applies: declined, removed, its Service ended or cancelled, its Person awaiting
+ * Consent). The caller checked the actor may manage the Assignment's Ministry; audited as `notification.resend`.
+ */
+export async function resendAssignment(tx: Tx, context: ChurchContext, assignmentId: string, now = new Date()): Promise<void> {
+    await consumeRateLimit(`notification-resend:${context.actor.userId}`, { points: 60, duration: 3600 });
+    const row = await tx.assignment.findFirst({
+        where: { id: assignmentId, ...notDeleted, schedule: { ...notDeleted, service: { churchId: context.church.id } } },
+        select: { link: { select: { personId: true } } },
+    });
+    if (!row?.link) throw nothingToResend();
+    await resendTo(tx, context.church.id, row.link.personId, [assignmentId], now);
+    await audit(
+        {
+            action: "notification.resend",
+            userId: context.actor.userId,
+            entity: "assignment",
+            entityId: assignmentId,
+            churchId: context.church.id,
+        },
+        tx,
+    );
+}
+
+/** The Ministries of the Church the actor leads (an active Link's, Ministries not deleted). */
+async function ledMinistryIds(context: ChurchContext): Promise<string[]> {
+    if (!context.link) return [];
+    const rows = await db.ministryLeader.findMany({
+        where: { ...notDeleted, linkId: context.link.id, link: { active: true }, ministry: { ...notDeleted, churchId: context.church.id } },
+        select: { ministryId: true },
+    });
+    return rows.map(({ ministryId }) => ministryId);
+}
+
+/**
+ * What of the Delivery log the actor reads: everything for whoever reads people's contacts (Church administrators,
+ * the Instance administrator), else (a Ministry leader) only the entries about the Ministries they lead, never the
+ * Consent and Privacy notice ones.
+ */
+async function logScope(context: ChurchContext) {
+    authorize(context, "church:delivery-log");
+    const everything = can(context, "church:people-details");
+    const led = everything ? null : await ledMinistryIds(context);
+    const where: Prisma.NotificationWhereInput = {
+        churchId: context.church.id,
+        ...(led && { ministryIds: { hasSome: led }, kind: { notIn: [...PRIVACY_NOTIFICATION_KINDS] } }),
+    };
+    return { everything, led: led ? new Set(led) : null, where, resends: can(context, "church:resend-notifications") };
+}
+
+const logEntrySelect = {
+    id: true,
+    channel: true,
+    status: true,
+    error: true,
+    address: true,
+    recipient: true,
+    createdAt: true,
+    sentAt: true,
+    notification: { select: { id: true, kind: true, personId: true, content: true, ministryIds: true } },
+} satisfies Prisma.NotificationDeliverySelect;
+
+/**
+ * A page of the Church's Delivery log, newest first: one entry per Notification and channel, filtered by period,
+ * status and Ministry. A Ministry leader sees the entries about their Ministries, other Ministries' Assignments in them
+ * hidden; addresses only to those who read people's contacts.
+ */
+export async function listDeliveryLog(context: ChurchContext, query: DeliveryLogQuery): Promise<Paginated<DeliveryLogEntry>> {
+    const scope = await logScope(context);
+    // A leader filters only by the Ministries they lead: another's entries are not theirs to read
+    if (query.ministryId && scope.led && !scope.led.has(query.ministryId)) {
+        return { data: [], pagination: { page: query.page, pageSize: query.pageSize, total: 0 } };
+    }
+    const where: Prisma.NotificationDeliveryWhereInput = {
+        notification: { ...scope.where, ...(query.ministryId && { AND: [{ ministryIds: { has: query.ministryId } }] }) },
+        ...(query.status && { status: query.status }),
+        ...((query.from || query.to) && { createdAt: { ...(query.from && { gte: query.from }), ...(query.to && { lt: query.to }) } }),
+    };
+    const [rows, total] = await Promise.all([
+        db.notificationDelivery.findMany({
+            where,
+            select: logEntrySelect,
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            ...toPrismaPage(query),
+        }),
+        db.notificationDelivery.count({ where }),
+    ]);
+    const assignmentIds = rows.flatMap(({ notification }) =>
+        notificationContentSchema.parse(notification.content).assignments.map(({ assignmentId }) => assignmentId),
+    );
+    // The Ministry of each Assignment stated, removed ones too: it is what was sent (adr-0004: allow-deleted)
+    const [assignments, ministries, names] = await Promise.all([
+        db.assignment.findMany({
+            where: { id: { in: [...new Set(assignmentIds)] } },
+            select: { id: true, schedule: { select: { ministryId: true } } },
+        }),
+        // The names of the Ministries involved, deleted ones too (adr-0004: allow-deleted)
+        db.ministry.findMany({
+            where: { id: { in: [...new Set(rows.flatMap(({ notification }) => notification.ministryIds))] }, churchId: context.church.id },
+            select: { id: true, name: true },
+        }),
+        effectiveNames(rows.flatMap(({ notification }) => (notification.personId ? [notification.personId] : []))),
+    ]);
+    const ministryOf = new Map(assignments.map(({ id, schedule }) => [id, schedule.ministryId]));
+    const nameOf = new Map(ministries.map(({ id, name }) => [id, name]));
+    const visible = (ministryId: string | undefined) => !scope.led || (ministryId !== undefined && scope.led.has(ministryId));
+    return {
+        data: rows.map(({ notification, ...row }) => {
+            const kind = notificationKindSchema.parse(notification.kind);
+            const content = notificationContentSchema.parse(notification.content);
+            return {
+                id: row.id,
+                notificationId: notification.id,
+                kind,
+                channel: row.channel === "inApp" ? "inApp" : "email",
+                status: row.status === "sent" ? "sent" : row.status === "failed" ? "failed" : "pending",
+                error: row.error,
+                recipient: {
+                    personId: notification.personId,
+                    name: notification.personId ? (names.get(notification.personId) ?? null) : null,
+                    kind: row.recipient === "guardian" ? "guardian" : "person",
+                    address: scope.everything ? row.address : null,
+                },
+                ministries: notification.ministryIds
+                    .filter((id) => visible(id))
+                    .flatMap((id) => (nameOf.has(id) ? [{ id, name: nameOf.get(id)! }] : []))
+                    .sort((a, b) => a.name.localeCompare(b.name)),
+                assignments: content.assignments.filter(({ assignmentId }) => visible(ministryOf.get(assignmentId))),
+                canResend: scope.resends && isResendableKind(kind) && notification.personId !== null,
+                createdAt: row.createdAt,
+                sentAt: row.sentAt,
+            } satisfies DeliveryLogEntry;
+        }),
+        pagination: { page: query.page, pageSize: query.pageSize, total },
+    };
+}
+
+/**
+ * Resends a Delivery log entry: a new Notification to its Person, at once, with its Assignments that the actor may see
+ * as they stand now (`409 NOT_RESENDABLE` for an entry not about the recipient's own Assignments, or whose Person was
+ * removed; `409 NOTHING_TO_RESEND` when none still applies). Audited as `notification.resend`.
+ */
+export async function resendDeliveryLogEntry(context: ChurchContext, deliveryId: string, now = new Date()): Promise<ResendResult> {
+    const scope = await logScope(context);
+    authorize(context, "church:resend-notifications");
+    const row = await db.notificationDelivery.findFirst({
+        where: { id: deliveryId, notification: scope.where },
+        select: { notification: { select: { id: true, kind: true, personId: true, content: true } } },
+    });
+    if (!row) throw ApiError.notFound("Delivery log entry not found", "DELIVERY_NOT_FOUND");
+    const { notification } = row;
+    const personId = notification.personId;
+    if (!isResendableKind(notificationKindSchema.parse(notification.kind)) || !personId) {
+        throw ApiError.conflict("This entry is not about its recipient's Assignments", "NOT_RESENDABLE");
+    }
+    await consumeRateLimit(`notification-resend:${context.actor.userId}`, { points: 60, duration: 3600 });
+    const stated = notificationContentSchema.parse(notification.content).assignments.map(({ assignmentId }) => assignmentId);
+    // A leader resends only their Ministries' Assignments (removed ones too, to be left out: adr-0004: allow-deleted)
+    const allowed = scope.led
+        ? (
+              await db.assignment.findMany({
+                  where: { id: { in: stated }, schedule: { ministryId: { in: [...scope.led] } } },
+                  select: { id: true },
+              })
+          ).map(({ id }) => id)
+        : stated;
+    const resent = await db.$transaction(async (tx) => {
+        const count = await resendTo(tx, context.church.id, personId, allowed, now);
+        await audit(
+            {
+                action: "notification.resend",
+                userId: context.actor.userId,
+                entity: "notification",
+                entityId: notification.id,
+                churchId: context.church.id,
+                metadata: { assignments: count },
+            },
+            tx,
+        );
+        return count;
+    });
+    return { resent };
+}
+
+/** The Ministries the actor may filter the Delivery log by: every one of the Church's, or a leader's own. */
+export async function deliveryLogMinistries(context: ChurchContext): Promise<{ id: string; name: string }[]> {
+    const scope = await logScope(context);
+    return db.ministry.findMany({
+        where: { churchId: context.church.id, ...notDeleted, ...(scope.led && { id: { in: [...scope.led] } }) },
+        select: { id: true, name: true },
+        orderBy: [{ nameKey: "asc" }, { id: "asc" }],
+    });
 }

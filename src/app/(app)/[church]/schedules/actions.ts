@@ -30,6 +30,7 @@ import {
     publishSchedule,
     removeAssignment,
     removeSchedule,
+    resendAssignmentNotification,
     respondToAssignment,
     saveCoverage,
 } from "@/features/schedules/service";
@@ -157,6 +158,16 @@ export async function respondToAssignmentAction(
         const context = await resolveChurchContext(await requireActor(), { id });
         const input = respondToAssignmentSchema.parse({ response, publishedAt });
         await respondToAssignment(context, schedule, assignment, input);
+        refreshSchedule(context.church.slug, schedule);
+    });
+}
+
+/** Resends an Assignment's Notification to its Person, as the Assignment stands now. */
+export async function resendAssignmentAction(churchId: string, key: ScheduleKey, assignmentId: string) {
+    return runAction(async () => {
+        const { id, assignmentId: assignment, ...schedule } = scheduleAssignmentParams.parse({ id: churchId, ...key, assignmentId });
+        const context = await resolveChurchContext(await requireActor(), { id });
+        await resendAssignmentNotification(context, schedule, assignment);
         refreshSchedule(context.church.slug, schedule);
     });
 }

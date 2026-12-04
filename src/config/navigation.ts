@@ -4,6 +4,7 @@ import {
     HeartHandshakeIcon,
     HouseIcon,
     KeyRoundIcon,
+    MailCheckIcon,
     type LucideIcon,
     ScrollTextIcon,
     SettingsIcon,
@@ -48,6 +49,7 @@ export const churchNavigation: ChurchNavItem[] = [
     { titleKey: "churchMinistries", path: "/ministries", icon: HeartHandshakeIcon, permission: "church:ministries" },
     { titleKey: "churchPrivacyNotice", path: "/privacy-notice", icon: ShieldCheckIcon, permission: "church:view" },
     { titleKey: "churchSettings", path: "/settings", icon: SettingsIcon, permission: "church:settings" },
+    { titleKey: "churchDeliveryLog", path: "/delivery-log", icon: MailCheckIcon, permission: "church:delivery-log" },
     { titleKey: "churchAuditLog", path: "/audit-log", icon: ScrollTextIcon, permission: "church:audit" },
     { titleKey: "churchWebhooks", path: "/webhooks", icon: WebhookIcon, permission: "church:webhooks" },
 ];

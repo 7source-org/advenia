@@ -62,6 +62,13 @@ const scheduleAssignmentSchema = z.object({
     canConfirm: z.boolean(),
     canDecline: z.boolean(),
     overdue: z.boolean(),
+    /**
+     * Its latest Notification reached its Person on no delivery channel (no e-mail, or every attempt failed): shown to
+     * its Ministry leaders, the Church administrators and the Instance administrator; cleared once a later one is sent
+     */
+    notNotified: z.boolean(),
+    /** The caller may resend its Notification now (`POST .../assignments/{assignmentId}/resend`) */
+    canResend: z.boolean(),
 });
 
 const serviceSummarySchema = serviceSchema.pick({

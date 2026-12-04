@@ -221,6 +221,24 @@ registry.registerPath({
 });
 
 registry.registerPath({
+    method: "post",
+    path: `${assignment}/resend`,
+    tags: ["Schedules", "Notifications"],
+    summary: "Resend an Assignment's Notification to its Person",
+    description:
+        "Sends the Person at once, without the quiet window, one Notification with the Assignment as it stands now (by e-mail, to a minor's Guardian too, and in the app for a login), and records it as what they were last told: once its e-mail is accepted the Assignment's `notNotified` marker clears. Correcting a contact never resends by itself: call this after fixing it. The Ministry's leaders and the Church administrators (`canResend` on the Assignment). Returns the Schedule.",
+    security: authenticated,
+    request: { params: scheduleAssignmentParams },
+    responses: {
+        200: versioned,
+        ...common,
+        409: error(
+            "NOTHING_TO_RESEND: the Assignment no longer applies (declined, its Service ended or cancelled, its Person awaiting Consent)",
+        ),
+    },
+});
+
+registry.registerPath({
     method: "get",
     path: `${path}/publish-preview`,
     tags: ["Schedules"],

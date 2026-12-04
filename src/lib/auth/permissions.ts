@@ -72,6 +72,13 @@ const churchPermissions = {
     "church:manage-people": ["churchAdministrator"],
     /** Read the Privacy notice's draft and every published version (anyone reads the current one; writing is `church:administer`) */
     "church:privacy-notice": ["churchAdministrator", "instanceAdministrator"],
+    /**
+     * Read the Church's Delivery log: its administrators all of it, the Instance administrator read-only, a Ministry
+     * leader the entries about their Ministries' Assignments (the notifications service narrows it)
+     */
+    "church:delivery-log": ["churchAdministrator", "ministryLeader", "instanceAdministrator"],
+    /** Resend an Assignment Notification from the Delivery log (a Ministry leader only their Ministries' Assignments) */
+    "church:resend-notifications": ["churchAdministrator", "ministryLeader"],
     /** Read and write the private notes the Church keeps on its people (the person can see them; the Instance can't) */
     "church:people-notes": ["churchAdministrator"],
 } satisfies Record<string, ChurchRole[]>;
@@ -96,6 +103,8 @@ const ministryPermissions = {
     "ministry:manage-leaders": ["churchAdministrator", "ministryLeader"],
     /** Write the note its Assignment Notifications and reminders carry: its Church administrators and leaders */
     "ministry:edit-note": ["churchAdministrator", "ministryLeader"],
+    /** Resend the Notification of one of its published Assignments (after fixing a contact): its Church administrators and leaders */
+    "ministry:resend-notifications": ["churchAdministrator", "ministryLeader"],
     /** Add and remove who serves in the Ministry (a person serving may leave it, never join): its Church administrators and leaders */
     "ministry:manage-people": ["churchAdministrator", "ministryLeader"],
     /** See the contacts of who serves in the Ministry and who of them is inactive (others see names and photos) */

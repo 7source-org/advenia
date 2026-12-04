@@ -3,6 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import type { Schedule, ScheduleKey } from "@/features/schedules/schemas";
 import { AssignmentResponseActions } from "./assignment-response-actions";
 import { formatPersonContact } from "./format-contact";
+import { ResendAssignmentButton } from "./resend-assignment-button";
 import { AssignmentControls, type ScheduleControls } from "./staffing-controls";
 
 type Position = Schedule["positions"][number];
@@ -41,6 +42,7 @@ export async function AssignmentList({
                                 {assignment.overdue && <Badge variant="destructive">{t("assignmentOverdue")}</Badge>}
                                 {assignment.status === "confirmed" && <Badge variant="secondary">{t("assignmentConfirmed")}</Badge>}
                                 {assignment.status === "declined" && <Badge variant="destructive">{t("assignmentDeclined")}</Badge>}
+                                {assignment.notNotified && <Badge variant="destructive">{t("notNotified")}</Badge>}
                                 {assignment.person && assignment.awaitingConsent && (
                                     <Badge variant="secondary">{t("awaitingConsent")}</Badge>
                                 )}
@@ -56,6 +58,14 @@ export async function AssignmentList({
                                     publishedAt={publishedAt}
                                     canConfirm={assignment.canConfirm}
                                     canDecline={assignment.canDecline}
+                                />
+                            )}
+                            {churchId && scheduleKey && assignment.canResend && (
+                                <ResendAssignmentButton
+                                    churchId={churchId}
+                                    schedule={scheduleKey}
+                                    assignmentId={assignment.id}
+                                    name={label}
                                 />
                             )}
                             {assignment.canManage && (

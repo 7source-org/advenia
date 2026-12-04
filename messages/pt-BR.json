@@ -183,6 +183,9 @@
             "SERVICE_PLAN_POSITION_INVALID": "Escolha apenas funções disponíveis deste ministério.",
             "MINISTRY_IN_USE": "Remova este ministério dos cultos futuros e das séries semanais ativas antes de excluí-lo.",
             "NOTIFICATION_NOT_FOUND": "Notificação não encontrada.",
+            "DELIVERY_NOT_FOUND": "Este registro de envio não foi encontrado.",
+            "NOT_RESENDABLE": "Só é possível reenviar uma notificação sobre as escalações de quem a recebeu.",
+            "NOTHING_TO_RESEND": "Nenhuma das escalações ainda vale: não há o que reenviar.",
             "RESPONSE_LINK_NOT_FOUND": "Este link de resposta não é válido. Use o link do seu e-mail mais recente.",
             "RESPONSE_LINK_NO_LONGER_APPLIES": "Esta escalação não vale mais: não há nada a responder.",
             "STOP_REMINDERS_LINK_NOT_FOUND": "Este link para parar lembretes não é válido"
@@ -234,6 +237,7 @@
         "auditLog": "Auditoria",
         "churches": "Igrejas",
         "churchSettings": "Configurações da igreja",
+        "churchDeliveryLog": "Registro de envios",
         "churchAuditLog": "Auditoria da igreja",
         "churchWebhooks": "Webhooks da igreja",
         "church": "Igreja",
@@ -1175,7 +1179,13 @@
             "planNeedsReview": "Um administrador da igreja precisa revisar as funções deste ministério no planejamento do culto.",
             "unresolvedAssignments": "Mova ou remova as escalações das funções removidas antes de publicar.",
             "noAssignments": "Adicione ao menos uma pessoa antes de publicar."
-        }
+        },
+        "notNotified": "Não notificado",
+        "resend": "Reenviar",
+        "resendFor": "Reenviar para {name}",
+        "resendTitle": "Reenviar a notificação?",
+        "resendDescription": "{name} recebe esta escalação de novo agora, como está, por e-mail e no app. Corrija o e-mail antes, se estava errado.",
+        "resentToast": "Notificação reenviada"
     },
     "Services": {
         "title": "Cultos",
@@ -1773,5 +1783,49 @@
         "confirm": "Parar lembretes",
         "stopped": "Os lembretes foram desligados. Você pode ligá-los de novo nas suas preferências ou pedir à sua igreja.",
         "invalid": "Este link não é válido. Use o link do seu lembrete mais recente."
+    },
+    "DeliveryLog": {
+        "metaTitle": "Registro de envios",
+        "title": "Registro de envios",
+        "description": "O que {name} enviou nos últimos 90 dias, por canal e situação. Os registros são apagados após 90 dias.",
+        "filters": "Filtros",
+        "from": "De",
+        "to": "Até",
+        "statusFilter": "Situação",
+        "ministryFilter": "Ministério",
+        "allStatuses": "Todas as situações",
+        "allMinistries": "Todos os ministérios",
+        "columnTime": "Quando",
+        "columnRecipient": "Destinatário",
+        "columnKind": "Tipo",
+        "columnChannel": "Canal",
+        "columnStatus": "Situação",
+        "columnAssignments": "Escalações",
+        "columnActions": "Ações",
+        "removedPerson": "Pessoa removida",
+        "guardianOf": "Responsável por {name}",
+        "statuses": {
+            "pending": "Enviando",
+            "sent": "Enviado",
+            "failed": "Falhou"
+        },
+        "channels": {
+            "email": "E-mail",
+            "inApp": "No app"
+        },
+        "kinds": {
+            "assignments": "Escalações",
+            "declines": "Recusas",
+            "reminder": "Lembrete",
+            "deadlineReminder": "Lembrete de prazo",
+            "consentRequest": "Pedido de consentimento",
+            "consentConfirmation": "Consentimento registrado",
+            "privacyNotice": "Mudança no aviso de privacidade"
+        },
+        "empty": "Nada foi enviado neste período.",
+        "resend": "Reenviar",
+        "resendTitle": "Reenviar esta notificação?",
+        "resendDescription": "{name} recebe as escalações de novo agora, como estão. Corrija o e-mail antes, se estava errado.",
+        "resent": "{count, plural, one {Reenviada com # escalação} other {Reenviada com # escalações}}"
     }
 }

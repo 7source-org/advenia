@@ -47,6 +47,7 @@ const candidateSelect = {
             publishedAt: true,
             publishedPositions: true,
             confirmationDeadlineDate: true,
+            ministryId: true,
             ministry: { select: { name: true, note: true } },
             service: { select: { id: true, name: true, startsAt: true, endsAt: true, timeZone: true } },
         },
@@ -211,6 +212,7 @@ async function sendReminder(church: ReminderChurch, due: Due): Promise<boolean> 
             kind: due.kind,
             locale: notificationLocale(identity.language, church.defaultLanguage),
             content,
+            ministryIds: rows.map(({ schedule }) => schedule.ministryId),
             // Pending ones ask for confirmation, with a Response link each
             answerable: rows.filter(({ status }) => status === "pending"),
         });

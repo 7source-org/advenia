@@ -125,3 +125,69 @@ export type MyNotification = z.infer<typeof myNotificationSchema>;
 export const myNotificationsPageSchema = paginatedSchema(myNotificationSchema);
 export const unreadNotificationsSchema = z.object({ unread: z.number().int() }).meta({ id: "UnreadNotifications" });
 export const markedNotificationsSchema = z.object({ updated: z.number().int() }).meta({ id: "MarkedNotifications" });
+
+/** The channels a Notification goes out on: e-mail, and the app for a login (stored directly: sent at once). */
+export const NOTIFICATION_CHANNELS = ["email", "inApp"] as const;
+export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
+
+/** A delivery's state: waiting for the provider (or its retries), accepted by it, or failed after the last retry. */
+export const DELIVERY_STATUSES = ["pending", "sent", "failed"] as const;
+export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
+
+/** The kinds that state the recipient's own Assignments: the only ones a resend can repeat. */
+export const RESENDABLE_KINDS = ["assignments", "reminder", "deadlineReminder"] as const;
+export const isResendableKind = (kind: NotificationKind) => (RESENDABLE_KINDS as readonly string[]).includes(kind);
+
+/** Query of a Church's Delivery log: a page, newest first, filtered by period, status and Ministry. */
+export const deliveryLogQuery = paginationQuery.extend({
+    /** From this instant on (inclusive) */
+    from: z.coerce.date().optional(),
+    /** Before this instant */
+    to: z.coerce.date().optional(),
+    status: z.enum(DELIVERY_STATUSES).optional(),
+    /** Only entries stating an Assignment of this Ministry */
+    ministryId: z.uuid().optional(),
+});
+export type DeliveryLogQuery = z.infer<typeof deliveryLogQuery>;
+
+/** One entry of the Delivery log: one Notification on one channel, to one recipient. */
+export const deliveryLogEntrySchema = z
+    .object({
+        /** The delivery's id (resend it with `POST .../delivery-log/{id}/resend`) */
+        id: z.string(),
+        notificationId: z.string(),
+        kind: notificationKindSchema,
+        channel: z.enum(NOTIFICATION_CHANNELS),
+        status: z.enum(DELIVERY_STATUSES),
+        /** The provider's error of a failed (or retrying) e-mail */
+        error: z.string().nullable(),
+        recipient: z.object({
+            /** The Person it was for; null once they were removed from the Church ("Removed person") */
+            personId: z.string().nullable(),
+            /** Their current name; null once removed */
+            name: z.string().nullable(),
+            /** The Person, or a minor's Guardian (a copy) */
+            kind: z.enum(["person", "guardian"]),
+            /**
+             * The e-mail it went to: only to those who read people's contacts (Church administrators, the Instance
+             * administrator); null in the app and once the Person was removed
+             */
+            address: z.string().nullable(),
+        }),
+        /** The Ministries of the Assignments it stated that the reader may see */
+        ministries: z.array(z.object({ id: z.string(), name: z.string() })),
+        /** The Assignments it stated that the reader may see (a leader: only their Ministries'), as it stated them */
+        assignments: z.array(notifiedAssignmentSchema),
+        /** Whether the reader may resend it: their own kinds of Assignment Notification, to a Person still in the Church */
+        canResend: z.boolean(),
+        createdAt: z.date(),
+        sentAt: z.date().nullable(),
+    })
+    .meta({ id: "DeliveryLogEntry" });
+export type DeliveryLogEntry = z.infer<typeof deliveryLogEntrySchema>;
+
+export const deliveryLogPageSchema = paginatedSchema(deliveryLogEntrySchema);
+export const resendResultSchema = z
+    .object({ resent: z.number().int().describe("How many Assignments the new Notification states") })
+    .meta({ id: "ResendResult" });
+export type ResendResult = z.infer<typeof resendResultSchema>;

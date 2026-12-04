@@ -771,6 +771,8 @@ model Notification {
   locale     String
   /// What it said, as sent: see `NotificationContent` in the feature's schemas
   content    Json
+  /// The Ministries of the Assignments it states (the Delivery log's Ministry filter and a leader's view)
+  ministryIds String[] @default([])
   readAt     DateTime?
   createdAt  DateTime               @default(now())
   updatedAt  DateTime               @updatedAt
@@ -781,6 +783,7 @@ model Notification {
   @@index([churchId, createdAt])
   @@index([personId])
   @@index([createdAt])
+  @@index([ministryIds], type: Gin)
   @@map("notification")
 }
 
@@ -789,10 +792,10 @@ model NotificationDelivery {
   id             String       @id @default(uuid(7))
   notificationId String
   notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
-  /// email
+  /// email | inApp (stored directly: sent)
   channel        String
-  /// Where it went (lower-cased e-mail)
-  address        String
+  /// Where it went (lower-cased e-mail); null in the app (inApp) and once its Person is removed from the Church
+  address        String?
   /// Who it went to: the Person (person) or, for a minor, the Link's Guardian (guardian), whose copy never counts as
   /// reaching the Person
   recipient      String       @default("person")
@@ -805,6 +808,7 @@ model NotificationDelivery {
   updatedAt      DateTime     @updatedAt
 
   @@index([notificationId])
+  @@index([createdAt])
   @@map("notificationDelivery")
 }
 

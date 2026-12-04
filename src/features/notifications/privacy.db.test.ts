@@ -28,7 +28,7 @@ async function consentChurch() {
 /** The recorded outcome of each e-mail sent about this Person, by address. */
 async function deliveriesOf(personId: string) {
     const rows = await db.notificationDelivery.findMany({
-        where: { notification: { personId } },
+        where: { notification: { personId }, channel: "email" },
         select: { address: true, status: true, recipient: true, notification: { select: { kind: true } } },
         orderBy: { createdAt: "asc" },
     });

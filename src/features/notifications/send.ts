@@ -15,6 +15,21 @@ export function notificationLocale(personLanguage: string | null, churchLanguage
     return isLocale(churchLanguage) ? churchLanguage : env.APP_DEFAULT_LOCALE;
 }
 
+/** Records in the Delivery log the in-app copies of these Notifications: stored with them, so sent at once. */
+export async function recordInAppDeliveries(tx: Tx, notifications: readonly { id: string; createdAt: Date }[]) {
+    if (!notifications.length) return;
+    await tx.notificationDelivery.createMany({
+        data: notifications.map(({ id, createdAt }) => ({
+            notificationId: id,
+            channel: "inApp",
+            address: null,
+            recipient: "person",
+            status: "sent",
+            sentAt: createdAt,
+        })),
+    });
+}
+
 /** An Assignment a Notification asks the Person to confirm or decline, tied to the publication it states. */
 export type AnswerableAssignment = { id: string; schedule: { publishedAt: Date | null; service: { endsAt: Date | null } } };
 
@@ -38,6 +53,7 @@ export async function writeNotification(
         kind,
         locale,
         content,
+        ministryIds,
         answerable = [],
     }: {
         churchId: string;
@@ -46,14 +62,17 @@ export async function writeNotification(
         kind: NotificationKind;
         locale: Locale;
         content: NotificationContent;
+        /** The Ministries of the Assignments it states */
+        ministryIds: readonly string[];
         answerable?: readonly AnswerableAssignment[];
     },
 ): Promise<string> {
     const { personId } = identity;
     const notification = await tx.notification.create({
-        data: { churchId, personId, userId: identity.userId, kind, locale, content },
-        select: { id: true },
+        data: { churchId, personId, userId: identity.userId, kind, locale, content, ministryIds: [...new Set(ministryIds)] },
+        select: { id: true, createdAt: true },
     });
+    if (identity.userId) await recordInAppDeliveries(tx, [notification]);
     const recipients = [
         ...(identity.email ? [{ recipient: "person" as const, address: identity.email }] : []),
         ...(guardian?.guardianName && guardian.guardianEmail ? [{ recipient: "guardian" as const, address: guardian.guardianEmail }] : []),

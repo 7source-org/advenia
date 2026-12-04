@@ -183,6 +183,9 @@
             "SERVICE_PLAN_POSITION_INVALID": "Choose only selectable Positions of this Ministry.",
             "MINISTRY_IN_USE": "Remove this Ministry from future Services and active Service series before deleting it.",
             "NOTIFICATION_NOT_FOUND": "This Notification was not found.",
+            "DELIVERY_NOT_FOUND": "This Delivery log entry was not found.",
+            "NOT_RESENDABLE": "Only a Notification about its recipient's Assignments can be resent.",
+            "NOTHING_TO_RESEND": "None of its Assignments still applies: there is nothing to resend.",
             "RESPONSE_LINK_NOT_FOUND": "This response link is not valid. Use the link in your latest e-mail.",
             "RESPONSE_LINK_NO_LONGER_APPLIES": "This Assignment no longer applies: there is nothing to answer.",
             "STOP_REMINDERS_LINK_NOT_FOUND": "This link to stop reminders is not valid"
@@ -234,6 +237,7 @@
         "auditLog": "Audit log",
         "churches": "Churches",
         "churchSettings": "Church settings",
+        "churchDeliveryLog": "Delivery log",
         "churchAuditLog": "Church audit log",
         "churchWebhooks": "Church webhooks",
         "church": "Church",
@@ -1175,7 +1179,13 @@
             "planNeedsReview": "A Church administrator needs to review this Ministry's Positions in the Service plan.",
             "unresolvedAssignments": "Move or remove Assignments on removed Positions before publishing.",
             "noAssignments": "Add at least one person before publishing."
-        }
+        },
+        "notNotified": "Not notified",
+        "resend": "Resend",
+        "resendFor": "Resend to {name}",
+        "resendTitle": "Resend the Notification?",
+        "resendDescription": "{name} receives this Assignment again now, as it stands, by e-mail and in the app. Fix their e-mail first if it was wrong.",
+        "resentToast": "Notification resent"
     },
     "Services": {
         "title": "Services",
@@ -1773,5 +1783,49 @@
         "confirm": "Stop reminders",
         "stopped": "Reminders are off. You can turn them back on in your preferences, or ask your Church.",
         "invalid": "This link is not valid. Use the link in your most recent reminder."
+    },
+    "DeliveryLog": {
+        "metaTitle": "Delivery log",
+        "title": "Delivery log",
+        "description": "What {name} sent in the last 90 days, by channel and status. Entries are deleted after 90 days.",
+        "filters": "Filters",
+        "from": "From",
+        "to": "To",
+        "statusFilter": "Status",
+        "ministryFilter": "Ministry",
+        "allStatuses": "Every status",
+        "allMinistries": "Every Ministry",
+        "columnTime": "Time",
+        "columnRecipient": "Recipient",
+        "columnKind": "Kind",
+        "columnChannel": "Channel",
+        "columnStatus": "Status",
+        "columnAssignments": "Assignments",
+        "columnActions": "Actions",
+        "removedPerson": "Removed person",
+        "guardianOf": "Guardian of {name}",
+        "statuses": {
+            "pending": "Sending",
+            "sent": "Sent",
+            "failed": "Failed"
+        },
+        "channels": {
+            "email": "E-mail",
+            "inApp": "In the app"
+        },
+        "kinds": {
+            "assignments": "Assignments",
+            "declines": "Declines",
+            "reminder": "Reminder",
+            "deadlineReminder": "Deadline reminder",
+            "consentRequest": "Consent request",
+            "consentConfirmation": "Consent recorded",
+            "privacyNotice": "Privacy notice change"
+        },
+        "empty": "Nothing was sent in this period.",
+        "resend": "Resend",
+        "resendTitle": "Resend this Notification?",
+        "resendDescription": "{name} receives its Assignments again now, as they stand. Fix their e-mail first if it was wrong.",
+        "resent": "{count, plural, one {Resent with # Assignment} other {Resent with # Assignments}}"
     }
 }
