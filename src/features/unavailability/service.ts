@@ -11,9 +11,13 @@ import { can } from "@/lib/auth/permissions";
 import { db, notDeleted } from "@/lib/db";
 import { isTimeZone } from "@/i18n/time-zone";
 import { env } from "@/lib/env";
+import { communicatedPositionName } from "@/features/schedules/schemas";
+import { type HoldingUnavailability, appliesTo } from "./conflicts";
 import {
+    type AffectedAssignment,
     type CreateUnavailabilityInput,
     type ListUnavailabilitiesQuery,
+    type SavedUnavailability,
     type Unavailability,
     type UnavailabilityFields,
     type UpdateUnavailabilityInput,
@@ -40,6 +44,7 @@ const unavailabilitySelect = {
 } satisfies Prisma.UnavailabilitySelect;
 
 type UnavailabilityRow = Prisma.UnavailabilityGetPayload<{ select: typeof unavailabilitySelect }>;
+type Tx = Prisma.TransactionClient;
 
 const ORDER = [{ startDate: "asc" }, { id: "asc" }] satisfies Prisma.UnavailabilityOrderByWithRelationInput[];
 
@@ -145,12 +150,11 @@ const changedFields = (before: UnavailabilityRow, after: Pick<UnavailabilityRow,
         return a instanceof Date || b instanceof Date ? a?.valueOf() !== b?.valueOf() : a !== b;
     });
 
+/** A saved row and the Assignments to offer to decline over it (only ever for the person's own). */
+type Saved = { row: UnavailabilityRow; affectedAssignments: AffectedAssignment[] };
+
 /** Records one for its owner: the person (their own) or a Link (a Church's). */
-async function insert(
-    actor: Actor,
-    owner: { personId: string } | { linkId: string },
-    input: CreateUnavailabilityInput,
-): Promise<UnavailabilityRow> {
+async function insert(actor: Actor, owner: { personId: string } | { linkId: string }, input: CreateUnavailabilityInput): Promise<Saved> {
     const today = await actorToday(actor);
     return db.$transaction(async (tx) => {
         const created = await tx.unavailability.create({
@@ -158,7 +162,7 @@ async function insert(
             select: unavailabilitySelect,
         });
         await audit(auditOf(actor, "create", created), tx);
-        return created;
+        return { row: created, affectedAssignments: await offerOver(tx, created, null) };
     });
 }
 
@@ -171,7 +175,7 @@ async function change(
     current: UnavailabilityRow,
     input: UpdateUnavailabilityInput,
     expectedUpdatedAt?: Date,
-): Promise<UnavailabilityRow> {
+): Promise<Saved> {
     const today = await actorToday(actor);
     const before = { kind: current.kind, startDate: dateOf(current.startDate), endDate: current.endDate && dateOf(current.endDate) };
     const merged: UnavailabilityFields = {
@@ -193,7 +197,106 @@ async function change(
         });
         if (!count) throw ApiError.preconditionFailed();
         await audit(auditOf(actor, "update", current, { fields }), tx);
-        return tx.unavailability.findUniqueOrThrow({ where: { id: current.id }, select: unavailabilitySelect });
+        const changed = await tx.unavailability.findUniqueOrThrow({ where: { id: current.id }, select: unavailabilitySelect });
+        return { row: changed, affectedAssignments: await offerOver(tx, changed, current) };
+    });
+}
+
+const holdingOf = (row: UnavailabilityRow): HoldingUnavailability => ({
+    id: row.id,
+    kind: row.kind,
+    startDate: dateOf(row.startDate),
+    endDate: row.endDate && dateOf(row.endDate),
+    weekday: row.weekday,
+    startTime: row.startTime,
+    endTime: row.endTime,
+});
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The offer to decline over the person's own Unavailability as just saved (a Church's offers nothing): their published
+ * Pending or Confirmed Assignments, in Services neither cancelled nor ended, in every Church where it holds (active
+ * Links of active Churches), that it applies to and `before` (the period an edit replaced) did not. In Service order.
+ */
+async function offerOver(tx: Tx, saved: UnavailabilityRow, before: UnavailabilityRow | null): Promise<AffectedAssignment[]> {
+    if (!saved.personId) return [];
+    const after = holdingOf(saved);
+    const previous = before && holdingOf(before);
+    const now = new Date();
+    // A Service dated the day before may end after midnight, on a covered day
+    const from = dbDate(dateOf(new Date(saved.startDate.getTime() - DAY_MS)));
+    const lastDay = after.endDate ?? (after.kind === "dates" ? after.startDate : null);
+    const rows = await tx.assignment.findMany({
+        where: {
+            ...notDeleted,
+            status: { in: ["pending", "confirmed"] },
+            link: { personId: saved.personId, active: true, church: { active: true, ...notDeleted } },
+            schedule: {
+                ...notDeleted,
+                status: "published",
+                ministry: notDeleted,
+                service: {
+                    ...notDeleted,
+                    cancelledAt: null,
+                    pausedAt: null,
+                    localDate: { gte: dateOf(from), ...(lastDay && { lte: lastDay }) },
+                    // Hours under review: not ended until its date has passed everywhere
+                    OR: [{ endsAt: { gt: now } }, { endsAt: null, localDate: { gte: dateOf(new Date(now.getTime() - DAY_MS)) } }],
+                },
+            },
+        },
+        select: {
+            id: true,
+            status: true,
+            positionId: true,
+            link: { select: { church: { select: { id: true, name: true } } } },
+            schedule: {
+                select: {
+                    publishedAt: true,
+                    publishedPositions: true,
+                    ministry: { select: { id: true, name: true } },
+                    service: {
+                        select: {
+                            id: true,
+                            name: true,
+                            localDate: true,
+                            startTime: true,
+                            endTime: true,
+                            endsNextDay: true,
+                            timeZone: true,
+                            startsAt: true,
+                            endsAt: true,
+                        },
+                    },
+                },
+            },
+        },
+        orderBy: [
+            { schedule: { service: { localDate: "asc" } } },
+            { schedule: { service: { startTime: "asc" } } },
+            { link: { church: { name: "asc" } } },
+            { id: "asc" },
+        ],
+    });
+    return rows.flatMap(({ id, status, positionId, link, schedule }) => {
+        const service = {
+            ...schedule.service,
+            status: "scheduled" as const,
+            timeStatus: schedule.service.startsAt && schedule.service.endsAt ? ("resolved" as const) : ("pending" as const),
+        };
+        if (!appliesTo(after, service) || (previous && appliesTo(previous, service))) return [];
+        return [
+            {
+                id,
+                church: link!.church,
+                ministry: schedule.ministry,
+                service: schedule.service,
+                position: communicatedPositionName(schedule.publishedPositions, positionId),
+                status: status as AffectedAssignment["status"],
+                publishedAt: schedule.publishedAt!,
+            },
+        ];
     });
 }
 
@@ -242,9 +345,12 @@ export async function getMyUnavailability(actor: Actor, id: string): Promise<Una
     return toUnavailability(await myRow(actor, id), mine);
 }
 
-export async function createMyUnavailability(actor: Actor, input: CreateUnavailabilityInput): Promise<Unavailability> {
+const savedOf = ({ row, affectedAssignments }: Saved): SavedUnavailability => ({ ...toUnavailability(row, mine), affectedAssignments });
+
+/** Declares one of the person's own, with the published Assignments it covers to offer to decline. */
+export async function createMyUnavailability(actor: Actor, input: CreateUnavailabilityInput): Promise<SavedUnavailability> {
     const personId = await personIdOfLogin(actor.userId);
-    return toUnavailability(await insert(actor, { personId }, input), mine);
+    return savedOf(await insert(actor, { personId }, input));
 }
 
 export async function updateMyUnavailability(
@@ -252,8 +358,8 @@ export async function updateMyUnavailability(
     id: string,
     input: UpdateUnavailabilityInput,
     expectedUpdatedAt?: Date,
-): Promise<Unavailability> {
-    return toUnavailability(await change(actor, await myRow(actor, id), input, expectedUpdatedAt), mine);
+): Promise<SavedUnavailability> {
+    return savedOf(await change(actor, await myRow(actor, id), input, expectedUpdatedAt));
 }
 
 export async function deleteMyUnavailability(actor: Actor, id: string, expectedUpdatedAt?: Date): Promise<void> {
@@ -456,7 +562,7 @@ export async function createChurchUnavailability(
     authorize(context, "church:record-unavailability");
     const reach = await personInChurch(context, personId);
     assertMayWrite(reach);
-    const row = await insert(context.actor, { linkId: reach.link.id }, input);
+    const { row } = await insert(context.actor, { linkId: reach.link.id }, input);
     return toUnavailability(row, churchReading(row, reach));
 }
 
@@ -470,7 +576,7 @@ export async function updateChurchUnavailability(
     authorize(context, "church:record-unavailability");
     const { reach, row } = await churchRow(context, personId, id);
     assertMayWrite(reach, row);
-    const changed = await change(context.actor, row, input, expectedUpdatedAt);
+    const { row: changed } = await change(context.actor, row, input, expectedUpdatedAt);
     return toUnavailability(changed, churchReading(changed, reach));
 }
 

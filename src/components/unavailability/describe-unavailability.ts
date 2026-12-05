@@ -43,3 +43,14 @@ export function describeUnavailability(
     const hours = startTime && endTime ? t("hours", { start: plainTime(format, startTime), end: plainTime(format, endTime) }) : t("allDay");
     return t("period", { period, hours });
 }
+
+/** "Saturday, November 4 · 09:00–10:30": a Service's local date and hours in its Church, as written. */
+export const describeServiceTime = (
+    format: Format,
+    t: T,
+    { localDate, startTime, endTime }: { localDate: string; startTime: string; endTime: string },
+) =>
+    t("period", {
+        period: plainDate(format, localDate, true),
+        hours: t("hours", { start: plainTime(format, startTime), end: plainTime(format, endTime) }),
+    });

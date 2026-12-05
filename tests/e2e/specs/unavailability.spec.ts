@@ -70,7 +70,136 @@ test("a person declares, edits and deletes when they can't serve from Settings",
     await context.close();
 });
 
+/**
+ * A Church whose administrator publishes Schedules of its Sound Ministry assigning `person` (a signed-in login linked
+ * to it) in Services on 2030-03-14: one per name, at the hours given.
+ */
+async function scheduledOn14March(
+    request: APIRequestContext,
+    browser: Browser,
+    baseURL: string,
+    services: { name: string; startTime: string; endTime: string }[],
+) {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL);
+    const person = await newUserContext(browser, baseURL);
+    const api = administrator.context.request;
+    const base = `/api/v1/churches/${church.id}`;
+    const personId = await linkToChurch(api, church, person);
+    const sound = await (await api.post(`${base}/ministries`, { data: { name: `Sound ${unique()}` } })).json();
+    expect((await api.post(`${base}/ministries/${sound.id}/people`, { data: { personId } })).status()).toBe(201);
+    const positionId = `implicit:${sound.id}`;
+    const scheduled = [];
+    for (const { name, startTime, endTime } of services) {
+        const service = await (
+            await api.post(`${base}/services`, {
+                data: {
+                    name,
+                    localDate: "2030-03-14",
+                    startTime,
+                    endTime,
+                    endsNextDay: false,
+                    ministries: [{ ministryId: sound.id, positions: [{ positionId }] }],
+                },
+            })
+        ).json();
+        const path = `${base}/schedules/${service.id}/${sound.id}`;
+        expect((await api.post(`${path}/assignments`, { data: { personId, positionId } })).status()).toBe(201);
+        expect((await api.post(`${path}/publish`)).ok()).toBe(true);
+        scheduled.push({ service, path });
+    }
+    return { church, administrator, person, sound, scheduled };
+}
+
+test("declaring over published Assignments offers to decline them: one unticked and kept, the other declined", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const { administrator, person, scheduled } = await scheduledOn14March(request, browser, baseURL!, [
+        { name: "Morning worship", startTime: "09:00", endTime: "10:30" },
+        { name: "Evening worship", startTime: "19:00", endTime: "20:00" },
+    ]);
+    try {
+        const page = await person.context.newPage();
+        await page.goto("/settings");
+        const card = page.locator("[data-slot=card]").filter({ has: page.getByText("When I can't serve", { exact: true }) });
+        await card.getByRole("button", { name: "Add" }).click();
+        const form = page.getByRole("dialog");
+        await form.getByLabel("First day").fill("2030-03-14");
+        await form.getByRole("button", { name: "Save" }).click();
+
+        const offer = page.getByRole("dialog", { name: "You are scheduled at these times" });
+        await expect(offer.getByText("Your Unavailability is saved.", { exact: false })).toBeVisible();
+        await expect(offer.getByText("Morning worship · Thursday, March 14 · 9:00 AM–10:30 AM")).toBeVisible();
+        await expect(offer.getByText("Evening worship · Thursday, March 14 · 7:00 PM–8:00 PM")).toBeVisible();
+        await expect(offer.getByText("Awaiting your answer")).toHaveCount(2);
+        const evening = offer.getByRole("checkbox", { name: /Evening worship/ });
+        await expect(evening).toBeChecked();
+        await evening.click();
+        await expect(evening).not.toBeChecked();
+        await offer.getByRole("button", { name: "Decline 1" }).click();
+        await expect(page.getByText("1 Assignment declined")).toBeVisible();
+        await expect(offer).toBeHidden();
+
+        // The morning one declined through the ordinary decline, the evening one kept as it was
+        const [morning, kept] = await Promise.all(
+            scheduled.map(async ({ path }) => (await administrator.context.request.get(path)).json()),
+        );
+        expect(morning.positions[0].assignments[0].status).toBe("declined");
+        expect(kept.positions[0].assignments[0].status).toBe("pending");
+        // The Unavailability stays saved
+        await expect(card.getByText("Thursday, March 14 · All day")).toBeVisible();
+    } finally {
+        await Promise.all([person.context.close(), administrator.context.close()]);
+    }
+});
+
 test.describe("Unavailability API", () => {
+    test("returns the affected Assignments, which the client declines through respond", async ({ request, browser, baseURL }) => {
+        const { church, administrator, person, sound, scheduled } = await scheduledOn14March(request, browser, baseURL!, [
+            { name: "Morning worship", startTime: "09:00", endTime: "10:30" },
+            { name: "Evening worship", startTime: "19:00", endTime: "20:00" },
+        ]);
+        const api = person.context.request;
+        try {
+            // Mornings only: the evening Service is not covered
+            const created = await api.post("/api/v1/me/unavailabilities", {
+                data: { kind: "dates", startDate: "2030-03-14", startTime: "08:00", endTime: "12:00" },
+            });
+            expect(created.status()).toBe(201);
+            const unavailability = await created.json();
+            const [morning] = scheduled;
+            expect(unavailability.affectedAssignments).toEqual([
+                {
+                    id: expect.any(String),
+                    church: { id: church.id, name: church.name },
+                    ministry: { id: sound.id, name: sound.name },
+                    service: expect.objectContaining({ id: morning!.service.id, name: "Morning worship", localDate: "2030-03-14" }),
+                    position: null,
+                    status: "pending",
+                    publishedAt: expect.any(String),
+                },
+            ]);
+            const [affected] = unavailability.affectedAssignments;
+            const declined = await api.post(`${morning!.path}/assignments/${affected.id}/respond`, {
+                data: { response: "decline", publishedAt: affected.publishedAt },
+            });
+            expect(declined.status()).toBe(200);
+
+            // Extended to the evening: only the newly covered Assignment
+            const extended = await api.patch(`/api/v1/me/unavailabilities/${unavailability.id}`, {
+                headers: { "If-Match": created.headers().etag! },
+                data: { endTime: "21:00" },
+            });
+            expect(extended.status()).toBe(200);
+            expect((await extended.json()).affectedAssignments).toEqual([
+                expect.objectContaining({ service: expect.objectContaining({ name: "Evening worship" }) }),
+            ]);
+        } finally {
+            await Promise.all([person.context.close(), administrator.context.close()]);
+        }
+    });
+
     test("lists, creates, reads, updates and deletes your own, with ETag and If-Match", async ({ browser, baseURL }) => {
         const { context } = await newUserContext(browser, baseURL!);
         const api = context.request;
@@ -79,7 +208,9 @@ test.describe("Unavailability API", () => {
             data: { kind: "dates", startDate: "2030-03-14", endDate: "2030-03-16", startTime: "19:00", endTime: "21:00", reason: " Trip " },
         });
         expect(created.status()).toBe(201);
-        const body = await created.json();
+        const { affectedAssignments, ...body } = await created.json();
+        // Not scheduled anywhere: nothing to offer to decline
+        expect(affectedAssignments).toEqual([]);
         expect(body).toMatchObject({
             scope: "own",
             church: null,

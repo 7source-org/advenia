@@ -53,6 +53,51 @@ export const unavailabilitySchema = z
 
 export type Unavailability = z.infer<typeof unavailabilitySchema>;
 
+/**
+ * A published Assignment of the person that their own Unavailability, as just saved, newly covers: what the offer to
+ * decline lists. Decline it through the Schedule's `respond` (with `publishedAt`).
+ */
+export const affectedAssignmentSchema = z
+    .object({
+        /** The Assignment's id */
+        id: z.string(),
+        church: z.object({ id: z.string(), name: z.string() }),
+        ministry: z.object({ id: z.string(), name: z.string() }),
+        service: z.object({
+            id: z.string(),
+            name: z.string(),
+            localDate: localDateSchema,
+            startTime: localTimeSchema,
+            endTime: localTimeSchema,
+            endsNextDay: z.boolean(),
+            /** IANA time zone of its local date and hours (the Church's) */
+            timeZone: z.string(),
+            /** null while its hours are under review */
+            startsAt: z.date().nullable(),
+            endsAt: z.date().nullable(),
+        }),
+        /** The Position as published; null: the Ministry's implicit Position */
+        position: z.string().nullable(),
+        status: z.enum(["pending", "confirmed"]),
+        /** The publication it belongs to: send it back to `respond` */
+        publishedAt: z.date(),
+    })
+    .meta({ id: "AffectedAssignment" });
+
+export type AffectedAssignment = z.infer<typeof affectedAssignmentSchema>;
+
+/** The person's own Unavailability as saved, with the Assignments to offer to decline (none for a Church's). */
+export const savedUnavailabilitySchema = unavailabilitySchema
+    .extend({
+        affectedAssignments: z.array(affectedAssignmentSchema).meta({
+            description:
+                "Your published Pending or Confirmed Assignments, in Services not ended, in every Church where it holds, that it newly covers (on an update, only those the previous period did not). Always empty for one a Church recorded",
+        }),
+    })
+    .meta({ id: "SavedUnavailability" });
+
+export type SavedUnavailability = z.infer<typeof savedUnavailabilitySchema>;
+
 export const listUnavailabilitiesQuery = paginationQuery;
 export type ListUnavailabilitiesQuery = z.infer<typeof listUnavailabilitiesQuery>;
 

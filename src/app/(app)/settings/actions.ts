@@ -86,21 +86,27 @@ export async function revokeOtherSessionsAction() {
     });
 }
 
+/** Declares one of the person's own; returns the published Assignments it covers, to offer to decline. */
 export async function createMyUnavailabilityAction(input: UnavailabilityFormOutput) {
     return runAction(async () => {
         const actor = await requireActor();
-        await createMyUnavailability(actor, createUnavailabilitySchema(await getTranslations("Validation")).parse(input));
+        const saved = await createMyUnavailability(actor, createUnavailabilitySchema(await getTranslations("Validation")).parse(input));
         revalidatePath("/settings");
+        return saved.affectedAssignments;
     });
 }
 
-/** Replaces every field of one of the person's own or a Church's for them; `version` is the row's `updatedAt` (ISO). */
+/**
+ * Replaces every field of one of the person's own or a Church's for them; `version` is the row's `updatedAt` (ISO).
+ * Returns the published Assignments the new period newly covers (none for a Church's).
+ */
 export async function updateMyUnavailabilityAction(id: string, input: UnavailabilityFormOutput, version: string) {
     return runAction(async () => {
         const actor = await requireActor();
         const changes = updateUnavailabilitySchema(await getTranslations("Validation")).parse(input);
-        await updateMyUnavailability(actor, id, changes, recordVersionSchema.parse(version));
+        const saved = await updateMyUnavailability(actor, id, changes, recordVersionSchema.parse(version));
         revalidatePath("/settings");
+        return saved.affectedAssignments;
     });
 }
 

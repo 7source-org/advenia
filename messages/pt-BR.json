@@ -1919,6 +1919,18 @@
         "scopeOwnForLeader": "Declarada pela pessoa",
         "recordTitle": "Quando {name} não pode servir?",
         "churchFormNote": "Registrada pela igreja: vale só em {church}. Nada é recusado e ninguém é avisado.",
-        "reasonSeenByLeaders": "{name}, os líderes dos ministérios em que serve ou das escalas em que aparece e os administradores da igreja vão ver."
+        "reasonSeenByLeaders": "{name}, os líderes dos ministérios em que serve ou das escalas em que aparece e os administradores da igreja vão ver.",
+        "offerTitle": "Você tem escalações nestes horários",
+        "offerDescription": "Sua indisponibilidade foi salva. Recuse as escalações em que não pode servir ou desmarque as que ainda vai cumprir.",
+        "offerDecline": "Recusar",
+        "offerService": "{service} · {when}",
+        "offerPlace": "{church} · {role}",
+        "offerPending": "Aguardando sua resposta",
+        "offerConfirmed": "Confirmada",
+        "offerKeepAll": "Manter todas",
+        "offerDeclineCount": "{count, plural, one {Recusar #} other {Recusar #}}",
+        "offerDeclining": "Recusando...",
+        "offerDeclined": "{count, plural, one {# escalação recusada} other {# escalações recusadas}}",
+        "offerFailed": "Não foi possível recusar {service} ({when}): {error}"
     }
 }

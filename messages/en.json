@@ -1919,6 +1919,18 @@
         "scopeOwnForLeader": "Declared by the person",
         "recordTitle": "When can't {name} serve?",
         "churchFormNote": "Recorded by the Church: it holds only in {church}. Nothing is declined and nobody is told.",
-        "reasonSeenByLeaders": "{name}, the leaders of their Ministries or of a Schedule that assigns them, and the Church's administrators will see it."
+        "reasonSeenByLeaders": "{name}, the leaders of their Ministries or of a Schedule that assigns them, and the Church's administrators will see it.",
+        "offerTitle": "You are scheduled at these times",
+        "offerDescription": "Your Unavailability is saved. Decline the Assignments you can't serve, or untick those you will still serve.",
+        "offerDecline": "Decline",
+        "offerService": "{service} · {when}",
+        "offerPlace": "{church} · {role}",
+        "offerPending": "Awaiting your answer",
+        "offerConfirmed": "Confirmed",
+        "offerKeepAll": "Keep all",
+        "offerDeclineCount": "{count, plural, one {Decline #} other {Decline #}}",
+        "offerDeclining": "Declining...",
+        "offerDeclined": "{count, plural, one {# Assignment declined} other {# Assignments declined}}",
+        "offerFailed": "Couldn't decline {service} ({when}): {error}"
     }
 }

@@ -165,7 +165,10 @@ describe("Who records and edits a Church's", () => {
 
     it("lists the person's own read-only beside the Church's, and only while their Link there is active", async () => {
         const { church, context, lee, soundLeader } = await fixtures();
-        const own = await createMyUnavailability(lee.actor, input({ kind: "dates", startDate: "2028-11-20", reason: "Wedding" }));
+        const { affectedAssignments: _, ...own } = await createMyUnavailability(
+            lee.actor,
+            input({ kind: "dates", startDate: "2028-11-20", reason: "Wedding" }),
+        );
         const recorded = await createChurchUnavailability(
             soundLeader,
             lee.login.personId,

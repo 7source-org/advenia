@@ -348,6 +348,33 @@ for (const colorScheme of ["light", "dark"] as const) {
 }
 
 for (const colorScheme of ["light", "dark"] as const) {
+    test(`the offer to decline over a new Unavailability has no WCAG violations (${colorScheme})`, async ({
+        request,
+        browser,
+        baseURL,
+    }) => {
+        const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+        const member = await newUserContext(browser, baseURL!, { colorScheme });
+        try {
+            const personId = await linkToChurch(administrator.context.request, church, member);
+            await publishAssignments(administrator.context.request, church, personId, ["2030-03-14", "2030-03-15"]);
+            const page = await member.context.newPage();
+            await page.goto("/settings");
+            const card = page.locator("[data-slot=card]").filter({ has: page.getByText("When I can't serve", { exact: true }) });
+            await card.getByRole("button", { name: "Add" }).click();
+            await page.getByRole("dialog").getByLabel("First day").fill("2030-03-14");
+            await page.getByRole("dialog").getByLabel("Last day (optional)").fill("2030-03-15");
+            await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+            const offer = page.getByRole("dialog", { name: "You are scheduled at these times" });
+            await expect(offer.getByRole("checkbox")).toHaveCount(2);
+            expect(summarize((await scan(page)).violations), "offer to decline").toEqual([]);
+        } finally {
+            await Promise.all([administrator.context.close(), member.context.close()]);
+        }
+    });
+}
+
+for (const colorScheme of ["light", "dark"] as const) {
     test(`the open notification bell has no WCAG violations (${colorScheme})`, async ({ request, browser, baseURL }) => {
         const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
         const member = await newUserContext(browser, baseURL!, { colorScheme });

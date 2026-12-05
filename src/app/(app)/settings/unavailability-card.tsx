@@ -8,8 +8,9 @@ import { UnavailabilityFormDialog } from "@/components/unavailability/unavailabi
 import { UnavailabilityList } from "@/components/unavailability/unavailability-list";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import type { Unavailability, UnavailabilityFormOutput } from "@/features/unavailability/schemas";
+import type { AffectedAssignment, Unavailability, UnavailabilityFormOutput } from "@/features/unavailability/schemas";
 import { createMyUnavailabilityAction, deleteMyUnavailabilityAction, updateMyUnavailabilityAction } from "./actions";
+import { DeclineOfferDialog } from "./decline-offer-dialog";
 
 type UnavailabilityCardProps = {
     unavailabilities: Unavailability[];
@@ -22,6 +23,8 @@ export function UnavailabilityCard({ unavailabilities, churches }: Unavailabilit
     const t = useTranslations("Unavailability");
     const format = useFormatter();
     const [editing, setEditing] = useState<Unavailability | "new" | null>(null);
+    // The published Assignments the one just saved covers: the offer to decline them
+    const [offer, setOffer] = useState<AffectedAssignment[]>([]);
     const initial = editing === "new" ? undefined : (editing ?? undefined);
     // A Church's one is read there only; the person's own in every Church where they serve
     const audience = initial?.church
@@ -38,7 +41,9 @@ export function UnavailabilityCard({ unavailabilities, churches }: Unavailabilit
             toast.error(result.error);
             return false;
         }
-        toast.success(t("saved"));
+        // The offer says it was saved itself
+        if (result.data.length) setOffer(result.data);
+        else toast.success(t("saved"));
         return true;
     }
 
@@ -71,6 +76,7 @@ export function UnavailabilityCard({ unavailabilities, churches }: Unavailabilit
                 initial={initial}
                 onSave={save}
             />
+            <DeclineOfferDialog assignments={offer} onClose={() => setOffer([])} />
         </Card>
     );
 }

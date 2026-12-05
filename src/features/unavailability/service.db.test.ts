@@ -23,7 +23,10 @@ describe("Declaring my own Unavailability", () => {
         const { login, actor } = await regularLogin();
         await linkLogin(login, await createChurchRow());
 
-        const created = await createMyUnavailability(actor, input({ kind: "dates", startDate: "2028-11-12", reason: "  Trip  " }));
+        const { affectedAssignments, ...created } = await createMyUnavailability(
+            actor,
+            input({ kind: "dates", startDate: "2028-11-12", reason: "  Trip  " }),
+        );
 
         expect(created).toMatchObject({
             scope: "own",
@@ -36,6 +39,8 @@ describe("Declaring my own Unavailability", () => {
             endTime: null,
             reason: "Trip",
         });
+        // Not scheduled anywhere: nothing to offer to decline
+        expect(affectedAssignments).toEqual([]);
         const listed = await listMyUnavailabilities(actor, page);
         expect(listed).toEqual({ data: [created], pagination: { page: 1, pageSize: 20, total: 1 } });
     });
