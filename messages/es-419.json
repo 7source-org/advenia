@@ -1211,9 +1211,15 @@
         "conflicts": {
             "unavailable": "No disponible en ese horario",
             "unavailableDuring": "No disponible: {period}",
-            "assigned": "También está asignado en {ministry}, {service}"
+            "assigned": "También está asignado en {ministry}, {service}",
+            "mineUnavailable": "No estás disponible en ese horario",
+            "mineAssigned": "También estás asignado en {ministry}, {service}"
         },
-        "assignedBadge": "Asignado en otro lugar"
+        "assignedBadge": "Asignado en otro lugar",
+        "conflictsTitle": "Conflictos para revisar ({count})",
+        "conflictsNote": "No impiden la publicación.",
+        "publishWithConflicts": "{count, plural, one {# asignación tiene un conflicto} other {# asignaciones tienen conflictos}}: aún puedes publicar.",
+        "conflictCount": "{count, plural, one {# conflicto} other {# conflictos}}"
     },
     "Services": {
         "title": "Cultos",

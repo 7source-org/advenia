@@ -13,6 +13,7 @@ import { CoverageForm } from "../../coverage-form";
 import { AddPerson } from "../../staffing-controls";
 import { AssignmentList } from "../../assignment-list";
 import { conflictDetails } from "../../conflict-details";
+import { ScheduleConflictList } from "../../conflict-list";
 import { DiscardDraftButton, RemoveScheduleButton } from "../../discard-draft-button";
 import { PublishScheduleButton } from "../../publish-schedule-button";
 
@@ -167,9 +168,20 @@ export default async function SchedulePage({ params, searchParams }: Props) {
                     </ul>
                 </section>
             )}
+            {schedule.status === "draft" && schedule.conflicts && schedule.conflicts.length > 0 && (
+                <section aria-labelledby="schedule-conflicts" className="space-y-2 rounded-lg border p-4">
+                    <div>
+                        <h2 id="schedule-conflicts" className="font-semibold">
+                            {t("conflictsTitle", { count: schedule.conflicts.length })}
+                        </h2>
+                        <p className="text-sm text-muted-foreground">{t("conflictsNote")}</p>
+                    </div>
+                    <ScheduleConflictList items={schedule.conflicts} details={details} />
+                </section>
+            )}
             {(schedule.canPublish || schedule.canDiscard || schedule.canRemove) && (
                 <div className="flex flex-wrap gap-2">
-                    {schedule.canPublish && <PublishScheduleButton {...controls} />}
+                    {schedule.canPublish && <PublishScheduleButton {...controls} conflictCount={schedule.conflicts?.length ?? 0} />}
                     {schedule.canDiscard && <DiscardDraftButton {...controls} />}
                     {schedule.canRemove && <RemoveScheduleButton {...controls} />}
                 </div>

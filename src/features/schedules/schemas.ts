@@ -112,6 +112,24 @@ const scheduleAssignmentSchema = z.object({
     conflicts: conflictsSchema,
 });
 
+/** One Assignment in Conflict, as the publish previews list them (to the Schedule's managers). */
+export const scheduleConflictSchema = z
+    .object({
+        assignmentId: z.uuid(),
+        positionId: z.string(),
+        /** The Position's name in the Schedule (null: the Ministry's implicit Position) */
+        positionName: z.string().nullable(),
+        person: schedulePersonSchema.nullable(),
+        conflicts: z.array(conflictSchema).min(1),
+    })
+    .meta({ id: "ScheduleConflict" });
+
+export type ScheduleConflict = z.infer<typeof scheduleConflictSchema>;
+
+const scheduleConflictsSchema = z.array(scheduleConflictSchema).meta({
+    description: "The Assignments in Conflict (warnings that never block publication)",
+});
+
 const serviceSummarySchema = serviceSchema.pick({
     id: true,
     name: true,
@@ -158,7 +176,14 @@ const monthValue = listServicesQuery.shape.month.unwrap();
 export const scheduleMonthSchema = paginatedSchema(
     z.object({
         service: serviceSummarySchema,
-        ministries: z.array(ministrySchema.extend({ status: scheduleStatusSchema })),
+        ministries: z.array(
+            ministrySchema.extend({
+                status: scheduleStatusSchema,
+                conflictCount: z.number().int().nonnegative().optional().meta({
+                    description: "The Conflicts in this Ministry's Schedule at the Service: only for readers who manage the Ministry",
+                }),
+            }),
+        ),
     }),
 ).extend({ month: monthValue, ministries: z.array(ministrySchema.extend({ canManage: z.boolean() })) });
 export type ScheduleMonth = z.infer<typeof scheduleMonthSchema>;
@@ -201,6 +226,7 @@ export const monthPublishPreviewSchema = z.object({
             vacancies: z.number().int().nonnegative(),
             excess: z.number().int().nonnegative(),
             confirmationDeadline: localDateValue.nullable(),
+            conflicts: scheduleConflictsSchema,
         }),
     ),
     blocked: z.array(
@@ -244,6 +270,8 @@ export const scheduleSchema = z.object({
     canDiscard: z.boolean(),
     canRemove: z.boolean(),
     planNeedsReview: z.boolean(),
+    /** The one-Schedule publish preview's list: present only for readers who may see the marks */
+    conflicts: scheduleConflictsSchema.optional(),
     unresolvedAssignments: z.array(
         z.object({
             positionId: z.string(),
@@ -284,6 +312,10 @@ export const myAssignmentSchema = z.object({
     canDecline: z.boolean(),
     service: serviceSummarySchema,
     ministry: ministrySchema,
+    conflicts: z.array(conflictSchema).meta({
+        description:
+            "The person's own Conflicts: their Unavailabilities holding in this Church and their other published Assignments (never another Ministry's Draft)",
+    }),
 });
 export type MyAssignment = z.infer<typeof myAssignmentSchema>;
 

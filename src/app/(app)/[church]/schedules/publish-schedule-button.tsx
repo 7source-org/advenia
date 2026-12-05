@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { publishScheduleAction } from "./actions";
 import type { ScheduleControls } from "./staffing-controls";
 
-export function PublishScheduleButton({ churchId, schedule, version }: ScheduleControls) {
+/** `conflictCount`: the Assignments in Conflict, which the confirmation mentions without blocking. */
+export function PublishScheduleButton({ churchId, schedule, version, conflictCount = 0 }: ScheduleControls & { conflictCount?: number }) {
     const t = useTranslations("Schedules");
     const confirm = useConfirmDialog();
     return (
@@ -18,7 +19,11 @@ export function PublishScheduleButton({ churchId, schedule, version }: ScheduleC
             <ConfirmDialog
                 {...confirm}
                 title={t("publishTitle")}
-                description={t("publishDescription")}
+                description={
+                    conflictCount > 0
+                        ? `${t("publishDescription")} ${t("publishWithConflicts", { count: conflictCount })}`
+                        : t("publishDescription")
+                }
                 confirmLabel={t("publish")}
                 onConfirm={async () => {
                     const result = await publishScheduleAction(churchId, schedule, version);

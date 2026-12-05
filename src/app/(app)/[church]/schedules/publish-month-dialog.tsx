@@ -9,6 +9,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { type MonthPublishPreview, monthPublishPreviewSchema } from "@/features/schedules/schemas";
 import { formatServiceHours } from "../services/format-service-hours";
 import { previewMonthlyPublicationAction, publishMonthSchedulesAction } from "./actions";
+import { ScheduleConflictList } from "./conflict-list";
 
 type ManageableMinistry = { ministryId: string; name: string };
 
@@ -131,7 +132,15 @@ export function PublishMonthDialog({
                                 {preview.ready.length > 0 ? (
                                     <ul className="divide-y rounded-md border">
                                         {preview.ready.map(
-                                            ({ scheduleId, service, assignmentCount, vacancies, excess, confirmationDeadline }) => (
+                                            ({
+                                                scheduleId,
+                                                service,
+                                                assignmentCount,
+                                                vacancies,
+                                                excess,
+                                                confirmationDeadline,
+                                                conflicts,
+                                            }) => (
                                                 <li key={scheduleId} className="space-y-0.5 p-3 text-sm">
                                                     <p className="font-medium">{service.name}</p>
                                                     <p className="text-muted-foreground">
@@ -162,6 +171,15 @@ export function PublishMonthDialog({
                                                                 }),
                                                             })}
                                                         </p>
+                                                    )}
+                                                    {conflicts.length > 0 && (
+                                                        <div className="space-y-1 pt-1">
+                                                            <p className="font-medium">
+                                                                {t("conflictsTitle", { count: conflicts.length })}
+                                                            </p>
+                                                            {/* The period and reason are in the Schedule editor; here, who and which kind */}
+                                                            <ScheduleConflictList items={conflicts} details={{}} />
+                                                        </div>
                                                     )}
                                                 </li>
                                             ),

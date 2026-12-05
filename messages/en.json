@@ -1211,9 +1211,15 @@
         "conflicts": {
             "unavailable": "Unavailable then",
             "unavailableDuring": "Unavailable: {period}",
-            "assigned": "Also serving in {ministry}, {service}"
+            "assigned": "Also serving in {ministry}, {service}",
+            "mineUnavailable": "You are unavailable then",
+            "mineAssigned": "You are also serving in {ministry}, {service}"
         },
-        "assignedBadge": "Serving elsewhere"
+        "assignedBadge": "Serving elsewhere",
+        "conflictsTitle": "Conflicts to review ({count})",
+        "conflictsNote": "They don't block publishing.",
+        "publishWithConflicts": "{count, plural, one {# Assignment has a Conflict} other {# Assignments have Conflicts}}: you can still publish.",
+        "conflictCount": "{count, plural, one {# Conflict} other {# Conflicts}}"
     },
     "Services": {
         "title": "Services",

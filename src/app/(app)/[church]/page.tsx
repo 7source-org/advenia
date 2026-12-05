@@ -8,6 +8,7 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import { noticePublished, getOwnConsentPrompt } from "@/features/privacy/service";
 import { myAssignmentsQuery } from "@/features/schedules/schemas";
 import { listMyAssignments } from "@/features/schedules/service";
+import { MyConflictList } from "./schedules/conflict-list";
 import { requireSession } from "@/lib/auth";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "./current-church";
@@ -112,6 +113,7 @@ export default async function ChurchHomePage({ params, searchParams }: ChurchPag
                                                 {" · "}
                                                 {assignment.positionName ?? schedules("implicitPosition")}
                                             </p>
+                                            <MyConflictList conflicts={assignment.conflicts} />
                                             {assignment.confirmationDeadline && (
                                                 <p className="text-sm text-muted-foreground">
                                                     {schedules("confirmBy", {

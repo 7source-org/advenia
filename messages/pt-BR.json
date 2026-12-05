@@ -1211,9 +1211,15 @@
         "conflicts": {
             "unavailable": "Indisponível nesse horário",
             "unavailableDuring": "Indisponível: {period}",
-            "assigned": "Também está escalado em {ministry}, {service}"
+            "assigned": "Também está escalado em {ministry}, {service}",
+            "mineUnavailable": "Você está indisponível nesse horário",
+            "mineAssigned": "Você também está escalado em {ministry}, {service}"
         },
-        "assignedBadge": "Escalado em outro lugar"
+        "assignedBadge": "Escalado em outro lugar",
+        "conflictsTitle": "Conflitos para revisar ({count})",
+        "conflictsNote": "Eles não impedem a publicação.",
+        "publishWithConflicts": "{count, plural, one {# escalação tem conflito} other {# escalações têm conflito}}: você ainda pode publicar.",
+        "conflictCount": "{count, plural, one {# conflito} other {# conflitos}}"
     },
     "Services": {
         "title": "Cultos",

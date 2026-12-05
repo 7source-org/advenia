@@ -123,7 +123,7 @@ export default async function SchedulesPage({ params, searchParams }: Props) {
                                 {formatServiceHours(format, services, service)}
                             </p>
                             <ul className="divide-y">
-                                {ministries.map(({ ministryId, name, status }) => (
+                                {ministries.map(({ ministryId, name, status, conflictCount }) => (
                                     <li key={ministryId} className="flex flex-wrap items-center justify-between gap-2 py-2">
                                         <Link
                                             href={`${href}/${service.id}/${ministryId}?${new URLSearchParams({
@@ -134,7 +134,12 @@ export default async function SchedulesPage({ params, searchParams }: Props) {
                                             className="font-medium underline underline-offset-4">
                                             {name}
                                         </Link>
-                                        <Badge variant="secondary">{t(status)}</Badge>
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            {conflictCount !== undefined && conflictCount > 0 && (
+                                                <Badge variant="destructive">{t("conflictCount", { count: conflictCount })}</Badge>
+                                            )}
+                                            <Badge variant="secondary">{t(status)}</Badge>
+                                        </div>
                                     </li>
                                 ))}
                             </ul>

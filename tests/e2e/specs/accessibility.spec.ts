@@ -189,7 +189,8 @@ for (const colorScheme of ["light", "dark"] as const) {
                 ).status(),
             ).toBe(201);
             await page.reload();
-            await expect(page.getByText(/^Unavailable: /)).toBeVisible();
+            await expect(page.getByText(/^Unavailable: /).first()).toBeVisible();
+            await expect(page.getByRole("heading", { name: "Conflicts to review (1)" })).toBeVisible();
             expect(summarize((await scan(page)).violations), "Schedule editor with a Conflict").toEqual([]);
             await page.getByRole("button", { name: "Publish Schedule" }).click();
             const publishConfirm = page.getByRole("alertdialog");
@@ -214,6 +215,7 @@ for (const colorScheme of ["light", "dark"] as const) {
             await expect(removeScheduleConfirm).toBeHidden();
             await page.goto(`/${church.slug}`);
             await expect(page.getByRole("region", { name: "Your upcoming Assignments" })).toBeVisible();
+            await expect(page.getByText("You are unavailable then")).toBeVisible();
             expect(summarize((await scan(page)).violations), "Home with upcoming Assignments").toEqual([]);
             await page.goto(`/${church.slug}/schedules?month=2028-11`);
             await page.getByRole("button", { name: "Publish month" }).click();

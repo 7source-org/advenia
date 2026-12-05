@@ -64,8 +64,10 @@ test("a leader sees who is unavailable in the picker and the editor, and a membe
         await expect(page.getByText("Person assigned.")).toBeVisible();
         await expect(picker).toBeHidden();
         const patAssignment = page.getByRole("main");
-        await expect(patAssignment.getByText("Unavailable: Thursday, March 14 · All day")).toBeVisible();
-        await expect(patAssignment.getByText("Reason: Surgery")).toBeVisible();
+        // On the Assignment, and again in the Draft's list of Conflicts to review
+        await expect(patAssignment.getByText("Unavailable: Thursday, March 14 · All day")).toHaveCount(2);
+        await expect(patAssignment.getByText("Reason: Surgery")).toHaveCount(2);
+        await expect(page.getByRole("region", { name: "Conflicts to review (1)" }).getByText("Pat Away · General")).toBeVisible();
 
         // API parity: the same Conflict on the Assignment and the candidate, for the leader
         const schedule = await (await leader.context.request.get(path)).json();
@@ -145,7 +147,7 @@ test("a leader sees a double booking in another Ministry by its Ministry and Ser
         await expect(kimRow.getByText("Also serving in Music, Choir rehearsal")).toBeVisible();
         await picker.getByRole("button", { name: "Add Kim Twice" }).click();
         await expect(picker).toBeHidden();
-        await expect(page.getByRole("main").getByText("Also serving in Music, Choir rehearsal")).toBeVisible();
+        await expect(page.getByRole("main").getByText("Also serving in Music, Choir rehearsal")).toHaveCount(2);
 
         // API parity: each Assignment points at the other, by Ministry and Service, never the Position
         const schedule = await (await leader.context.request.get(`${base}/schedules/${worship.id}/${sound.id}`)).json();
@@ -171,5 +173,95 @@ test("a leader sees a double booking in another Ministry by its Ministry and Ser
     } finally {
         await request.delete(base, { data: { name: church.name } });
         await Promise.all([administrator.context.close(), leader.context.close()]);
+    }
+});
+
+test("a leader reviews Conflicts in the publish previews and the month, the person sees theirs on Home, a member sees none", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const [leader, lee, member] = await Promise.all([
+        newUserContext(browser, baseURL!),
+        newUserContext(browser, baseURL!, {}, "Lee Busy"),
+        newUserContext(browser, baseURL!),
+    ]);
+    const api = administrator.context.request;
+    const base = `/api/v1/churches/${church.id}`;
+    try {
+        const leaderId = await linkToChurch(api, church, leader);
+        const leeId = await linkToChurch(api, church, lee);
+        await linkToChurch(api, church, member);
+        const sound = await (await api.post(`${base}/ministries`, { data: { name: "Sound" } })).json();
+        expect((await api.post(`${base}/ministries/${sound.id}/leaders`, { data: { personId: leaderId } })).status()).toBe(201);
+        const declared = await lee.context.request.post("/api/v1/me/unavailabilities", {
+            data: { kind: "dates", startDate: "2030-03-20" },
+        });
+        expect(declared.status()).toBe(201);
+        const unavailability = await declared.json();
+        const service = await (
+            await api.post(`${base}/services`, {
+                data: {
+                    name: "Wednesday prayer",
+                    localDate: "2030-03-20",
+                    startTime: "19:00",
+                    endTime: "20:00",
+                    endsNextDay: false,
+                    ministries: [{ ministryId: sound.id, positions: [{ positionId: `implicit:${sound.id}` }] }],
+                },
+            })
+        ).json();
+        const path = `${base}/schedules/${service.id}/${sound.id}`;
+        expect((await api.post(`${path}/assignments`, { data: { personId: leeId, positionId: `implicit:${sound.id}` } })).status()).toBe(
+            201,
+        );
+        const conflict = { kind: "unavailable", unavailabilityId: unavailability.id };
+
+        // The one-Schedule preview: the Draft lists its Conflicts and stays ready to publish
+        const page = await leader.context.newPage();
+        await page.goto(`/${church.slug}/schedules/${service.id}/${sound.id}`);
+        const review = page.getByRole("region", { name: "Conflicts to review (1)" });
+        await expect(review.getByText("They don't block publishing.")).toBeVisible();
+        await expect(review.getByText("Unavailable: Wednesday, March 20 · All day")).toBeVisible();
+        const draft = await (await leader.context.request.get(path)).json();
+        expect(draft).toMatchObject({ canPublish: true, conflicts: [{ person: { personId: leeId }, conflicts: [conflict] }] });
+
+        // The month: a count per Service for the managers, and the month preview lists the Conflicts
+        await page.goto(`/${church.slug}/schedules?month=2030-03`);
+        await expect(page.getByText("1 Conflict", { exact: true })).toBeVisible();
+        const month = await (await leader.context.request.get(`${base}/schedules?month=2030-03`)).json();
+        expect(month.data[0].ministries).toEqual([expect.objectContaining({ ministryId: sound.id, conflictCount: 1 })]);
+        const preview = await (
+            await leader.context.request.get(`${base}/schedules/publish-preview?month=2030-03&ministryId=${sound.id}`)
+        ).json();
+        expect(preview.ready).toEqual([
+            expect.objectContaining({ serviceId: service.id, conflicts: [expect.objectContaining({ conflicts: [conflict] })] }),
+        ]);
+        await page.getByRole("button", { name: "Publish month" }).click();
+        const dialog = page.getByRole("dialog");
+        await expect(dialog.getByText("Conflicts to review (1)")).toBeVisible();
+        await expect(dialog.getByText("Unavailable then")).toBeVisible();
+        await dialog.getByRole("button", { name: "Publish 1 Schedule" }).click();
+        await expect(dialog).toBeHidden();
+
+        // The person sees their own Conflict on Home and in my-assignments
+        const home = await lee.context.newPage();
+        await home.goto(`/${church.slug}`);
+        await expect(home.getByRole("region", { name: "Your upcoming Assignments" }).getByText("You are unavailable then")).toBeVisible();
+        const mine = await (await lee.context.request.get(`${base}/schedules/my-assignments`)).json();
+        expect(mine.data[0].conflicts).toEqual([conflict]);
+
+        // A member sees no count and no mark
+        const memberMonth = await (await member.context.request.get(`${base}/schedules?month=2030-03`)).json();
+        expect(memberMonth.data[0].ministries[0]).not.toHaveProperty("conflictCount");
+        expect((await (await member.context.request.get(path)).json()).conflicts).toBeUndefined();
+        const memberPage = await member.context.newPage();
+        await memberPage.goto(`/${church.slug}/schedules?month=2030-03`);
+        await expect(memberPage.getByText("Wednesday prayer")).toBeVisible();
+        await expect(memberPage.getByText(/Conflict/)).toHaveCount(0);
+    } finally {
+        await request.delete(base, { data: { name: church.name } });
+        await Promise.all([administrator, leader, lee, member].map(({ context }) => context.close()));
     }
 });

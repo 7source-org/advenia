@@ -14,8 +14,18 @@ import {
     regularLogin,
     unavailabilityRow,
 } from "@/test/db/factories";
-import { scheduleCandidatesQuery } from "./schemas";
-import { addAssignment, getSchedule, listScheduleCandidates, publishSchedule, respondToAssignment } from "./service";
+import { listSchedulesQuery, myAssignmentsQuery, scheduleCandidatesQuery } from "./schemas";
+import {
+    addAssignment,
+    getSchedule,
+    listMyAssignments,
+    listScheduleCandidates,
+    listSchedules,
+    previewMonthlyPublication,
+    publishMonthSchedules,
+    publishSchedule,
+    respondToAssignment,
+} from "./service";
 
 // Conflicts (GLOSSARY.md) through the Schedules service: recomputed on every read, never stored.
 
@@ -439,5 +449,158 @@ describe("Assigned candidates", () => {
                 .map(({ name }) => name)
                 .sort(),
         ).toEqual(["Kai Both", "Lee Login"]);
+    });
+});
+
+describe("Publish previews", () => {
+    it("lists each ready Schedule's Conflicts without blocking its publication", async () => {
+        const { context, sound, lee, leader, service, assign } = await fixtures();
+        const away = await unavailabilityRow({ personId: lee.login.personId }, { startDate: "2028-11-15" });
+        const { id: serviceId } = await service("2028-11-15", "19:00", "20:00");
+        const key = await assign(serviceId, lee.login.personId);
+        const quiet = await assign((await service("2028-11-16", "19:00", "20:00")).id, lee.login.personId);
+        const unavailable = { kind: "unavailable", unavailabilityId: away.id };
+
+        // The one-Schedule preview is the Schedule itself: still publishable, with its Conflicts listed
+        const draft = await getSchedule(leader, key);
+        const assignmentId = draft.positions[0]!.assignments[0]!.id;
+        const inConflict = {
+            assignmentId,
+            positionId: implicitPositionId(sound.id),
+            positionName: null,
+            person: expect.objectContaining({ personId: lee.login.personId, name: "Lee Login" }),
+            conflicts: [unavailable],
+        };
+        expect(draft).toMatchObject({ canPublish: true, publishBlockers: [], conflicts: [inConflict] });
+        expect((await getSchedule(leader, quiet)).conflicts).toEqual([]);
+
+        const preview = await previewMonthlyPublication(leader, { month: "2028-11", ministryId: sound.id });
+        expect(preview.blocked).toEqual([]);
+        expect(preview.ready.map(({ serviceId, conflicts }) => ({ serviceId, conflicts }))).toEqual([
+            { serviceId, conflicts: [inConflict] },
+            { serviceId: quiet.serviceId, conflicts: [] },
+        ]);
+        const published = await publishMonthSchedules(context, {
+            month: "2028-11",
+            ministryId: sound.id,
+            selection: preview.ready.map(({ scheduleId, fingerprint }) => ({ scheduleId, fingerprint })),
+        });
+        expect(published.published).toHaveLength(2);
+    });
+});
+
+describe("The month view", () => {
+    it("counts each Service's Conflicts per Ministry for that Ministry's managers only", async () => {
+        const { church, context, sound, lee, leader, service } = await fixtures();
+        const music = await createMinistry(context, { name: "Music", description: null, icon: "music", color: "green" });
+        const max = await regularLogin({ name: "Max Member" });
+        await linkLogin(max.login, church);
+        await unavailabilityRow({ personId: lee.login.personId }, { startDate: "2028-11-15" });
+        const both = await createService(context, {
+            name: "Both",
+            localDate: "2028-11-15",
+            startTime: "19:00",
+            endTime: "20:00",
+            endsNextDay: false,
+            ministries: [sound, music].map(({ id }) => ({ ministryId: id, positions: [{ positionId: implicitPositionId(id) }] })),
+        });
+        for (const ministry of [sound, music]) {
+            const key = { serviceId: both.id, ministryId: ministry.id };
+            await addAssignment(context, key, { personId: lee.login.personId, positionId: implicitPositionId(ministry.id) });
+        }
+        await publishSchedule(context, { serviceId: both.id, ministryId: music.id });
+        await service("2028-11-16", "19:00", "20:00");
+        const counts = async (reader: typeof leader) =>
+            (await listSchedules(reader, listSchedulesQuery.parse({ month: "2028-11" }))).data.map(({ service, ministries }) => [
+                service.name,
+                ministries.map(({ name, conflictCount }) => [name, conflictCount]),
+            ]);
+        // Unavailable then, and also serving in the other Ministry: two Conflicts on each Schedule
+        expect(await counts(context)).toEqual([
+            [
+                "Both",
+                [
+                    ["Music", 2],
+                    ["Sound", 2],
+                ],
+            ],
+            ["Service 2028-11-16 19:00", [["Sound", 0]]],
+        ]);
+        expect(await counts(leader)).toEqual([
+            [
+                "Both",
+                [
+                    ["Music", undefined],
+                    ["Sound", 2],
+                ],
+            ],
+            ["Service 2028-11-16 19:00", [["Sound", 0]]],
+        ]);
+        const member = await resolveChurchContext(max.actor, { id: church.id });
+        expect(await counts(member)).toEqual([["Both", [["Music", undefined]]]]);
+        const instance = await resolveChurchContext((await instanceAdministrator()).actor, { id: church.id });
+        expect((await counts(instance)).flatMap(([, ministries]) => (ministries as unknown[][]).map(([, count]) => count))).toEqual([
+            undefined,
+            undefined,
+            undefined,
+        ]);
+    });
+});
+
+describe("My own Conflicts", () => {
+    it("shows the person their Unavailability and their other published Assignments, never another Ministry's Draft", async () => {
+        const { church, context, sound, lee, service } = await fixtures();
+        const music = await createMinistry(context, { name: "Music", description: null, icon: "music", color: "green" });
+        const welcome = await createMinistry(context, { name: "Welcome", description: null, icon: "users", color: "blue" });
+        const away = await unavailabilityRow(
+            { personId: lee.login.personId },
+            { startDate: "2028-11-15", startTime: "19:00", endTime: "19:30" },
+        );
+        const recorded = await unavailabilityRow(
+            { linkId: lee.link.id },
+            { startDate: "2028-11-15", startTime: "19:15", endTime: "19:45" },
+        );
+        const at = (name: string, ministryId: string) =>
+            createService(context, {
+                name,
+                localDate: "2028-11-15",
+                startTime: "19:00",
+                endTime: "20:00",
+                endsNextDay: false,
+                ministries: [{ ministryId, positions: [{ positionId: implicitPositionId(ministryId) }] }],
+            });
+        const worship = await service("2028-11-15", "19:00", "20:00");
+        const [choir, door] = await Promise.all([at("Choir", music.id), at("Door", welcome.id)]);
+        const assign = (serviceId: string, ministryId: string) =>
+            addAssignment(context, { serviceId, ministryId }, { personId: lee.login.personId, positionId: implicitPositionId(ministryId) });
+        await assign(worship.id, sound.id);
+        await assign(choir.id, music.id);
+        await assign(door.id, welcome.id);
+        // Sound and Music are published; Welcome's stays a Draft, which Lee never sees
+        await publishSchedule(context, { serviceId: worship.id, ministryId: sound.id });
+        const choirSchedule = await publishSchedule(context, { serviceId: choir.id, ministryId: music.id });
+        const leeContext = await resolveChurchContext(lee.actor, { id: church.id });
+        const mine = await listMyAssignments(leeContext, myAssignmentsQuery.parse({}));
+        const onWorship = mine.data.find(({ service: { id } }) => id === worship.id)!;
+        expect(onWorship.conflicts).toEqual([
+            { kind: "unavailable", unavailabilityId: away.id },
+            { kind: "unavailable", unavailabilityId: recorded.id },
+            {
+                kind: "assigned",
+                assignmentId: choirSchedule.positions[0]!.assignments[0]!.id,
+                ministryId: music.id,
+                ministryName: "Music",
+                serviceId: choir.id,
+                serviceName: "Choir",
+            },
+        ]);
+        // Declining clears the person's own mark on it
+        await respondToAssignment(leeContext, { serviceId: worship.id, ministryId: sound.id }, onWorship.id, { response: "decline" });
+        const after = await listMyAssignments(leeContext, myAssignmentsQuery.parse({}));
+        expect(after.data.find(({ id }) => id === onWorship.id)!.conflicts).toEqual([]);
+        expect(after.data.find(({ service: { id } }) => id === choir.id)!.conflicts).toEqual([
+            { kind: "unavailable", unavailabilityId: away.id },
+            { kind: "unavailable", unavailabilityId: recorded.id },
+        ]);
     });
 });

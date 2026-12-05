@@ -3,7 +3,7 @@
 import { TriangleAlertIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { describeUnavailability } from "@/components/unavailability/describe-unavailability";
-import type { Conflict } from "@/features/schedules/schemas";
+import type { Conflict, ScheduleConflict } from "@/features/schedules/schemas";
 import type { Unavailability } from "@/features/unavailability/schemas";
 
 /** The Unavailabilities behind the Conflicts the reader may read, by id (the rest show their kind alone). */
@@ -44,6 +44,48 @@ export function ConflictList({ conflicts, details }: { conflicts: readonly Confl
                     </li>
                 );
             })}
+        </ul>
+    );
+}
+
+/** The Assignments in Conflict of one Schedule, as the publish previews list them: who, where, and each Conflict. */
+export function ScheduleConflictList({ items, details }: { items: readonly ScheduleConflict[]; details: ConflictDetails }) {
+    const t = useTranslations("Schedules");
+    if (!items.length) return null;
+    return (
+        <ul className="space-y-2">
+            {items.map(({ assignmentId, positionName, person, conflicts }) => (
+                <li key={assignmentId} className="space-y-1">
+                    <p className="text-sm font-medium">
+                        {person?.name ?? t("nameUnavailable")}
+                        {" · "}
+                        {positionName ?? t("implicitPosition")}
+                    </p>
+                    <ConflictList conflicts={conflicts} details={details} />
+                </li>
+            ))}
+        </ul>
+    );
+}
+
+/** The person's own Conflicts on an Assignment of theirs (the Home): "you are unavailable then", "you are also serving…". */
+export function MyConflictList({ conflicts }: { conflicts: readonly Conflict[] }) {
+    const t = useTranslations("Schedules.conflicts");
+    if (!conflicts.length) return null;
+    return (
+        <ul className="space-y-1 text-sm">
+            {conflicts.map((conflict) => (
+                <li
+                    key={conflict.kind === "assigned" ? conflict.assignmentId : conflict.unavailabilityId}
+                    className="flex items-start gap-1.5">
+                    <TriangleAlertIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />
+                    <span>
+                        {conflict.kind === "assigned"
+                            ? t("mineAssigned", { ministry: conflict.ministryName, service: conflict.serviceName })
+                            : t("mineUnavailable")}
+                    </span>
+                </li>
+            ))}
         </ul>
     );
 }

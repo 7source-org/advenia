@@ -48,6 +48,7 @@ import {
     type ScheduleCandidates,
     type ScheduleCandidatesQuery,
     type Conflict,
+    type ScheduleConflict,
     type ScheduleKey,
     type ScheduleMonth,
     communicatedPositionName,
@@ -169,6 +170,26 @@ export async function listSchedules(context: ChurchContext, query: ListSchedules
                 }),
                 tx.service.count({ where }),
             ]);
+            const summaries = new Map(services.map(({ schedules: _, ...row }) => [row.id, toService(row)]));
+            // The Conflict count of each Schedule the reader manages, by Service and Ministry (nothing for anyone else)
+            const managed = manageIds.length
+                ? await tx.schedule.findMany({
+                      where: { ...notDeleted, ministryId: { in: manageIds }, serviceId: { in: [...summaries.keys()] } },
+                      select: { serviceId: true, ministryId: true, assignments: scheduleSelect.assignments },
+                  })
+                : [];
+            const conflicts = await assignmentConflicts(
+                tx,
+                context.church.id,
+                managed.map(({ serviceId, assignments }) => ({ service: summaries.get(serviceId)!, roster: assignments })),
+            );
+            const conflictCounts = new Map(
+                managed.map(({ serviceId, ministryId, assignments }) => [
+                    `${serviceId}:${ministryId}`,
+                    assignments.reduce((sum, { id }) => sum + (conflicts.get(id)?.length ?? 0), 0),
+                ]),
+            );
+            const manageSet = new Set(manageIds);
             return {
                 month,
                 ministries: ministries.map(({ id, name, leaders }) => ({
@@ -179,8 +200,8 @@ export async function listSchedules(context: ChurchContext, query: ListSchedules
                         "ministry:manage-schedules",
                     ),
                 })),
-                data: services.map(({ schedules, ...row }) => {
-                    const service = toService(row);
+                data: services.map(({ schedules, id }) => {
+                    const service = summaries.get(id)!;
                     const statusByMinistry = new Map(schedules.map(({ ministryId, status }) => [ministryId, status]));
                     return {
                         service: serviceSummary(service),
@@ -190,6 +211,7 @@ export async function listSchedules(context: ChurchContext, query: ListSchedules
                                 ministryId,
                                 name,
                                 status: statusByMinistry.get(ministryId) ?? "absent",
+                                ...(manageSet.has(ministryId) && { conflictCount: conflictCounts.get(`${service.id}:${ministryId}`) ?? 0 }),
                             })),
                     };
                 }),
@@ -313,7 +335,29 @@ async function assignmentConflicts(
     return result;
 }
 
+/** The Assignments in Conflict of a Schedule, Position by Position, for the publish previews. */
+function conflictListOf(schedule: Pick<Schedule, "positions" | "unresolvedAssignments">): ScheduleConflict[] {
+    return [...schedule.positions, ...schedule.unresolvedAssignments].flatMap(({ positionId, name, assignments }) =>
+        assignments.flatMap(({ id, person, conflicts }) =>
+            conflicts?.length ? [{ assignmentId: id, positionId, positionName: name, person, conflicts }] : [],
+        ),
+    );
+}
+
 async function toSchedule(
+    tx: Tx,
+    context: ChurchContext,
+    service: Service,
+    plan: Pick<ServicePlanMinistry, "ministryId" | "name" | "needsReview" | "positions">,
+    row: ScheduleRow | null,
+    options: ScheduleViewOptions,
+): Promise<Schedule> {
+    const schedule = await buildSchedule(tx, context, service, plan, row, options);
+    // Present exactly when the marks are: for the Schedule's managers and the Instance administrator
+    return options.manages || options.inspects ? { ...schedule, conflicts: conflictListOf(schedule) } : schedule;
+}
+
+async function buildSchedule(
     tx: Tx,
     context: ChurchContext,
     service: Service,
@@ -1148,6 +1192,7 @@ function buildMonthPublishPreview(
                 vacancies: current.positions.reduce((sum, position) => sum + position.vacancies, 0),
                 excess: current.positions.reduce((sum, position) => sum + position.excess, 0),
                 confirmationDeadline,
+                conflicts: current.conflicts ?? [],
             });
         } else {
             blocked.push({
@@ -1356,9 +1401,20 @@ export async function listMyAssignments(context: ChurchContext, query: MyAssignm
         { isolationLevel: "RepeatableRead" },
     );
 
+    const servicesOf = new Map(rows.map((row) => [row.id, toService(row.schedule.service)]));
+    const conflicts = await myConflicts(
+        context.church.id,
+        linkId,
+        rows.flatMap((row) => {
+            const service = servicesOf.get(row.id)!;
+            return row.status !== "declined" && isLive(service, now) ? [{ id: row.id, service }] : [];
+        }),
+        now,
+    );
+
     return {
         data: rows.map((row) => {
-            const service = toService(row.schedule.service);
+            const service = servicesOf.get(row.id)!;
             const positionName = row.declinedPositionName ?? communicatedPositionName(row.schedule.publishedPositions, row.positionId);
             const accepts = serviceAcceptsResponses(service, now);
             const canConfirm = accepts && row.status === "pending";
@@ -1378,11 +1434,43 @@ export async function listMyAssignments(context: ChurchContext, query: MyAssignm
                 canDecline,
                 service: serviceSummary(service),
                 ministry: { ministryId: row.schedule.ministry.id, name: row.schedule.ministry.name },
+                conflicts: conflicts.get(row.id) ?? [],
             };
         }),
         pendingCount,
         pagination: { page: query.page, pageSize: query.pageSize, total },
     };
+}
+
+/**
+ * The person's own Conflicts on their published Assignments, by Assignment id: computed only from the Unavailabilities
+ * holding for them in this Church and their own published Assignments (another Ministry's Draft never shows to them).
+ */
+async function myConflicts(
+    churchId: string,
+    linkId: string,
+    assignments: readonly { id: string; service: Service }[],
+    now: Date,
+): Promise<Map<string, Conflict[]>> {
+    const result = new Map<string, Conflict[]>();
+    if (!assignments.length) return result;
+    const dates = assignments.map(({ service }) => service.localDate).sort();
+    const [from, to] = [dates[0]!, dates.at(-1)!];
+    const [holding, held] = await db.$transaction(
+        (tx) =>
+            Promise.all([
+                unavailabilitiesHolding(tx, { churchId, linkIds: [linkId], from }),
+                assignmentsHeld(tx, { churchId, linkIds: [linkId], from, to, publishedOnly: true }),
+            ]),
+        { isolationLevel: "RepeatableRead" },
+    );
+    for (const { id, service } of assignments) {
+        result.set(id, [
+            ...unavailableAt(holding.get(linkId)?.unavailabilities ?? [], service),
+            ...assignedAt(held.get(linkId) ?? [], service, now, id),
+        ]);
+    }
+    return result;
 }
 
 /**
