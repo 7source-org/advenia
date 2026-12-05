@@ -5,6 +5,8 @@ import { updatePreferences } from "@/features/preferences/service";
 import { addAssignment, publishSchedule, respondToAssignment } from "@/features/schedules/service";
 import { implicitPositionId } from "@/features/services/plan";
 import { changeServiceStatus } from "@/features/services/service";
+import { updatePerson } from "@/features/persons/service";
+import { db } from "@/lib/db";
 import { administeredChurch, linkLogin, regularLogin } from "@/test/db/factories";
 import { at, captureEmails, churchWithTwoMinistries, serviceFor } from "@/test/db/notifications";
 import { createUnavailabilitySchema, updateUnavailabilitySchema } from "./schemas";
@@ -75,6 +77,19 @@ describe("Declaring my own Unavailability over published Assignments", () => {
                 ministry: { id: hill.youth.id, name: "Youth" },
             }),
         ]);
+    });
+
+    it("leaves out paused Services and the Churches where my Link is inactive", async () => {
+        const { central, hill, rosa } = await rosaInTwoChurches();
+        const welcome = await assigned(central.context, central.welcome.id, rosa.personId, "2028-11-04");
+        const paused = await assigned(central.context, central.music.id, rosa.personId, "2028-11-04");
+        await db.service.update({ where: { id: paused.service.id }, data: { pausedAt: new Date() } });
+        await assigned(hill.context, hill.youth.id, rosa.personId, "2028-11-04");
+        await updatePerson(hill.context, rosa.personId, { active: false });
+
+        const created = await createMyUnavailability(rosa.actor, input({ kind: "dates", startDate: "2028-11-04" }));
+
+        expect(created.affectedAssignments.map(({ id }) => id)).toEqual([welcome.assignmentId]);
     });
 
     it("leaves out Declined Assignments and cancelled or ended Services", async () => {

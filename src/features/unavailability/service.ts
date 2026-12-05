@@ -11,7 +11,7 @@ import { can } from "@/lib/auth/permissions";
 import { db, notDeleted } from "@/lib/db";
 import { isTimeZone } from "@/i18n/time-zone";
 import { env } from "@/lib/env";
-import { recordKeptNotifications } from "@/features/notifications/service";
+import { recordKeptNotifications, withdrawKeptNotifications } from "@/features/notifications/service";
 import { declineRecipientsOf } from "@/features/schedules/responses";
 import { communicatedPositionName } from "@/features/schedules/schemas";
 import { type HoldingUnavailability, appliesTo } from "./conflicts";
@@ -225,9 +225,23 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  */
 async function offerOver(tx: Tx, saved: UnavailabilityRow, before: UnavailabilityRow | null): Promise<AffectedAssignment[]> {
     if (!saved.personId) return [];
-    const affected = await affectedBy(tx, saved.personId, saved, before);
+    const affected = await coveredBy(tx, saved.personId, saved, before ? [holdingOf(before)] : []);
     await recordKept(tx, saved.personId, affected);
+    if (before) await withdrawUncovered(tx, saved.personId, before);
     return affected;
+}
+
+/**
+ * After the person's own `gone` was deleted or edited: their leaders stop waiting to hear of the Assignments it
+ * covered that none of theirs covers any longer (deleting, or narrowing, is quiet).
+ */
+async function withdrawUncovered(tx: Tx, personId: string, gone: UnavailabilityRow) {
+    const remaining = await tx.unavailability.findMany({ where: { personId }, select: unavailabilitySelect });
+    const uncovered = await coveredBy(tx, personId, gone, remaining.map(holdingOf));
+    await withdrawKeptNotifications(
+        tx,
+        uncovered.map(({ id }) => id),
+    );
 }
 
 /** Records, per Church, that each affected Assignment's leaders must hear it was kept (never the person themselves). */
@@ -250,15 +264,14 @@ async function recordKept(tx: Tx, personId: string, affected: readonly AffectedA
     }
 }
 
-/** The person's published Assignments the saved period newly covers (see `offerOver`). */
-async function affectedBy(
+/** The person's live published Assignments (see `offerOver`) that `saved` covers and none of `except` does. */
+async function coveredBy(
     tx: Tx,
     personId: string,
     saved: UnavailabilityRow,
-    before: UnavailabilityRow | null,
+    except: readonly HoldingUnavailability[],
 ): Promise<AffectedAssignment[]> {
     const after = holdingOf(saved);
-    const previous = before && holdingOf(before);
     const now = new Date();
     // A Service dated the day before may end after midnight, on a covered day
     const from = dbDate(dateOf(new Date(saved.startDate.getTime() - DAY_MS)));
@@ -321,7 +334,7 @@ async function affectedBy(
             status: "scheduled" as const,
             timeStatus: schedule.service.startsAt && schedule.service.endsAt ? ("resolved" as const) : ("pending" as const),
         };
-        if (!appliesTo(after, service) || (previous && appliesTo(previous, service))) return [];
+        if (!appliesTo(after, service) || except.some((other) => appliesTo(other, service))) return [];
         return [
             {
                 id,
@@ -343,6 +356,7 @@ async function erase(actor: Actor, current: UnavailabilityRow, expectedUpdatedAt
             where: { id: current.id, updatedAt: expectedUpdatedAt ?? current.updatedAt },
         });
         if (!count) throw ApiError.preconditionFailed();
+        if (current.personId) await withdrawUncovered(tx, current.personId, current);
         await audit(auditOf(actor, "delete", current), tx);
     });
 }

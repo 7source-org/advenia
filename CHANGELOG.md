@@ -9,6 +9,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- People declare when they can't serve (Unavailability), and leaders record it for them. Declaring over
+  published Assignments offers to decline them at once. Those kept are reported to the Ministry's leaders, or the
+  Church administrators, after the same quiet window as declines, never with the reason. Deleting or narrowing it
+  within the window tells nobody.
+
 - Schedules warn about Conflicts without blocking anyone. A person may be unavailable then, or already serving in
   another Service at the same time. The people picker lists the available first. The Schedule editor marks those
   Assignments and lists them in one place. Publication previews and the month view count them. Each person sees

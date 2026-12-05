@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { resolveChurchContext } from "@/features/churches/service";
 import { addMinistryPerson, nameMinistryLeader } from "@/features/ministries/service";
-import { addAssignment, publishSchedule, respondToAssignment } from "@/features/schedules/service";
+import { updatePerson } from "@/features/persons/service";
+import { addAssignment, publishSchedule, removeAssignment, respondToAssignment } from "@/features/schedules/service";
 import { implicitPositionId } from "@/features/services/plan";
-import { changeServiceStatus } from "@/features/services/service";
+import { changeServiceStatus, reconcileChurchServiceTimeZoneRules } from "@/features/services/service";
 import { createUnavailabilitySchema, updateUnavailabilitySchema } from "@/features/unavailability/schemas";
 import {
     createChurchUnavailability,
@@ -170,6 +171,76 @@ describe("Telling leaders about Assignments kept over an Unavailability", () => 
 
         const { data } = await listMyNotifications(lia.actor, myNotificationsQuery.parse({}));
         expect(data[0]).toMatchObject({ kind: "unavailabilityKept", assignments: [{ service: "Worship 2028-11-11" }] });
+    });
+
+    it("withdraws what a deleted or narrowed Unavailability no longer covers, unless another of theirs still does", async () => {
+        const setup = await churchWithTwoMinistries();
+        const lia = await leaderOf(setup, setup.music.id);
+        const { rosa } = await rosaScheduled(setup, setup.music.id, ["2028-11-04", "2028-11-11", "2028-11-18"]);
+
+        at("2028-10-15T13:00:00Z");
+        const narrowed = await createMyUnavailability(rosa.actor, input({ kind: "dates", startDate: "2028-11-04", endDate: "2028-11-11" }));
+        const deleted = await createMyUnavailability(rosa.actor, input({ kind: "dates", startDate: "2028-11-04" }));
+        const gone = await createMyUnavailability(rosa.actor, input({ kind: "dates", startDate: "2028-11-18" }));
+        await updateMyUnavailability(rosa.actor, narrowed.id, changes({ endDate: null }));
+        await deleteMyUnavailability(rosa.actor, deleted.id);
+        await deleteMyUnavailability(rosa.actor, gone.id);
+        at("2028-10-15T13:10:00Z");
+        expect(await dispatchAndDeliver()).toEqual(["sent"]);
+
+        // 11-04 is still covered by the narrowed one; 11-11 and 11-18 no longer by any of hers
+        const { data } = await listMyNotifications(lia.actor, myNotificationsQuery.parse({}));
+        expect(data).toHaveLength(1);
+        expect(data[0]!.assignments).toEqual([expect.objectContaining({ change: "kept", service: "Worship 2028-11-04" })]);
+    });
+
+    it("waits for a Service's hours under review before telling of the Assignment kept there", async () => {
+        const setup = await churchWithTwoMinistries();
+        const lia = await leaderOf(setup, setup.music.id);
+        const { rosa } = await rosaScheduled(setup, setup.music.id, ["2028-11-04"]);
+        await reconcileChurchServiceTimeZoneRules(setup.church.id, {
+            version: "9999y",
+            resolve: (date, time) => ({ date, time, instant: null, offsets: ["-03:00", "-02:00"] }),
+        });
+
+        at("2028-10-15T13:00:00Z");
+        const declared = await createMyUnavailability(rosa.actor, input({ kind: "dates", startDate: "2028-11-04" }));
+        expect(declared.affectedAssignments).toHaveLength(1);
+        at("2028-10-15T13:10:00Z");
+        expect(await dispatchAndDeliver()).toEqual([]);
+
+        await reconcileChurchServiceTimeZoneRules(setup.church.id, {
+            version: "9999z",
+            resolve: (date, time) => ({ date, time, instant: new Date(`${date}T${time}:00-03:00`), offsets: [] }),
+        });
+        at("2028-10-15T13:20:00Z");
+        expect(await dispatchAndDeliver()).toEqual(["sent"]);
+        const { data } = await listMyNotifications(lia.actor, myNotificationsQuery.parse({}));
+        expect(data[0]).toMatchObject({ kind: "unavailabilityKept", assignments: [{ service: "Worship 2028-11-04" }] });
+    });
+
+    it("drops a kept Assignment removed, or whose person's Link was deactivated, during the window", async () => {
+        const setup = await churchWithTwoMinistries();
+        await leaderOf(setup, setup.music.id);
+        const { rosa, assignments } = await rosaScheduled(setup, setup.music.id, ["2028-11-04", "2028-11-11"]);
+        const sam = await loginIn(setup.church, "Sam", "sam@example.com");
+        const key = assignments[1]!.key;
+        await addAssignment(setup.context, key, { personId: sam.person.id, positionId: implicitPositionId(setup.music.id) });
+        await publishSchedule(setup.context, key);
+        at("2028-10-15T12:30:00Z");
+        await dispatchAndDeliver();
+        sent.length = 0;
+
+        at("2028-10-15T13:00:00Z");
+        await createMyUnavailability(rosa.actor, input({ kind: "dates", startDate: "2028-11-04" }));
+        await createMyUnavailability(sam.actor, input({ kind: "dates", startDate: "2028-11-11" }));
+        await removeAssignment(setup.context, assignments[0]!.key, assignments[0]!.id);
+        await updatePerson(setup.context, sam.person.id, { active: false });
+        at("2028-10-15T13:10:00Z");
+        await dispatchAndDeliver();
+
+        // Rosa hears she was removed; the leader hears of nothing kept
+        expect(sent.map(({ to }) => to)).toEqual(["rosa@example.com"]);
     });
 
     it("tells nobody when an Unavailability is deleted, recorded by a leader, edited by the person when a Church's, or expires", async () => {

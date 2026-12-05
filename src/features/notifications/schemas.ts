@@ -52,10 +52,19 @@ export type NotificationRecipient = "person" | "guardian";
  */
 export const ASSIGNMENT_CHANGES = ["added", "changed", "removed", "cancelled", "declined", "kept"] as const;
 
-/** The kinds a Ministry's leaders receive about other people's Assignments. */
-export const LEADER_NOTIFICATION_KINDS = ["declines", "unavailabilityKept"] as const;
-export const isLeaderKind = (kind: NotificationKind) => (LEADER_NOTIFICATION_KINDS as readonly string[]).includes(kind);
 export type AssignmentChange = (typeof ASSIGNMENT_CHANGES)[number];
+
+/**
+ * The kinds a Ministry's leaders receive about other people's Assignments, each with the change it is about: a
+ * `declines` message may also list kept Assignments, an `unavailabilityKept` one lists only those.
+ */
+export const LEADER_KIND_CHANGE = { declines: "declined", unavailabilityKept: "kept" } as const satisfies Record<string, AssignmentChange>;
+export type LeaderNotificationKind = keyof typeof LEADER_KIND_CHANGE;
+export const LEADER_NOTIFICATION_KINDS = Object.keys(LEADER_KIND_CHANGE) as LeaderNotificationKind[];
+export const isLeaderKind = (kind: string): kind is LeaderNotificationKind => Object.hasOwn(LEADER_KIND_CHANGE, kind);
+/** How many Assignments a leader's message is about: its declines, or (alone) the kept ones. */
+export const leaderCount = (kind: LeaderNotificationKind, items: readonly { change?: AssignmentChange }[]) =>
+    items.filter(({ change }) => change === LEADER_KIND_CHANGE[kind]).length;
 
 /** One Assignment as a Notification stated it: the Service's name and hours, its Ministry and Position. */
 export const notifiedAssignmentSchema = z

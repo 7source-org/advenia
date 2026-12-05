@@ -3,7 +3,7 @@ import { createFormatter, createTranslator } from "next-intl";
 import type { ReactElement } from "react";
 import { ActionEmail } from "@/emails/action-email";
 import { AssignmentsEmail } from "@/emails/assignments-email";
-import { type AssignmentChange, assignmentRole } from "@/features/notifications/schemas";
+import { type AssignmentChange, type LeaderNotificationKind, assignmentRole, leaderCount } from "@/features/notifications/schemas";
 import type { Locale } from "@/i18n/config";
 import { env } from "@/lib/env";
 import { messagesFor } from "@/i18n/messages";
@@ -205,9 +205,8 @@ export async function buildEmail<T extends EmailTemplate>(template: T, locale: L
         case "declines":
         case "unavailabilityKept": {
             const { name, church, items, url, guardian } = props as EmailTemplates["declines"];
-            // Counted by what the message is about: the declines, or (alone) the kept Assignments
-            const key: "declines" | "unavailabilityKept" = template === "declines" ? "declines" : "unavailabilityKept";
-            const count = items.filter(({ change }) => change === (key === "declines" ? "declined" : "kept")).length;
+            const key: LeaderNotificationKind = template;
+            const count = leaderCount(key, items);
             return {
                 subject: t(`${key}.subject`, { church, count }),
                 element: (

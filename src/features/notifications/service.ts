@@ -40,6 +40,7 @@ import {
     PRIVACY_NOTIFICATION_KINDS,
     isPrivacyKind,
     isLeaderKind,
+    LEADER_NOTIFICATION_KINDS,
     isResendableKind,
     isReminderKind,
     myChurchPath,
@@ -168,6 +169,21 @@ export async function recordKeptNotifications(tx: Tx, churchId: string, entries:
 }
 
 /**
+ * Takes Assignments out of the kept intents still waiting, for every leader: the Unavailability that covered them was
+ * deleted or narrowed within the window, so nobody hears of them. Called in the transaction of that change.
+ */
+export async function withdrawKeptNotifications(tx: Tx, assignmentIds: readonly string[]) {
+    if (!assignmentIds.length) return;
+    const ids = [...assignmentIds];
+    await tx.$executeRaw`
+        UPDATE "pendingNotification"
+        SET "assignmentIds" = ARRAY(SELECT id FROM unnest("assignmentIds") AS id WHERE id <> ALL(${ids}::TEXT[])),
+            "updatedAt" = now()
+        WHERE "kind" = 'kept' AND "assignmentIds" && ${ids}::TEXT[]`;
+    await tx.pendingNotification.deleteMany({ where: { kind: "kept", assignmentIds: { isEmpty: true } } });
+}
+
+/**
  * On Consent given in a Church that requires it: what was held while the Person was awaiting it goes out at once, as
  * one Notification with their published Assignments that still apply (the net effect against what they were told
  * before, if anything). Called in the transaction that records the Consent.
@@ -257,7 +273,16 @@ const assignmentSelect = {
             ministryId: true,
             ministry: { select: { name: true, note: true } },
             service: {
-                select: { churchId: true, name: true, startsAt: true, endsAt: true, timeZone: true, cancelledAt: true, deletedAt: true },
+                select: {
+                    churchId: true,
+                    name: true,
+                    localDate: true,
+                    startsAt: true,
+                    endsAt: true,
+                    timeZone: true,
+                    cancelledAt: true,
+                    deletedAt: true,
+                },
             },
         },
     },
@@ -325,6 +350,7 @@ async function dispatchGroup(churchId: string, personId: string, kind: PendingKi
             kind === "declines"
                 ? await leaderOutcomes(tx, rows, { declined: idsOf("declines"), kept: idsOf("kept") }, personId, now)
                 : await assignmentOutcomes(tx, church, rows, personId, kind === "cancellation", now);
+        if (kind === "declines") await deferUnderReview(tx, churchId, personId, rows, idsOf("kept"), now);
         const items = outcomes.flatMap(({ item }) => (item ? [item] : []));
         if (!items.length) {
             await recordTold(tx, personId, null, outcomes, now);
@@ -517,6 +543,37 @@ async function assignmentOutcomes(
  * those kept over an Unavailability (still Pending or Confirmed in a published Schedule, on an active Link, in a
  * Service neither cancelled nor ended). One kept and then declined is told only as declined. Never the reason.
  */
+/**
+ * The kept Assignments a leader can't hear of yet, their Service's hours under review (a Notification states the
+ * hours): waiting again, a window at a time, until the hours resolve or the date passes everywhere.
+ */
+async function deferUnderReview(
+    tx: Tx,
+    churchId: string,
+    recipientId: string,
+    rows: readonly AssignmentRow[],
+    kept: ReadonlySet<string>,
+    now: Date,
+) {
+    const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const waiting = rows.filter(
+        ({ id, deletedAt, status, link, schedule: { service, ...schedule } }) =>
+            kept.has(id) &&
+            !deletedAt &&
+            (status === "pending" || status === "confirmed") &&
+            link?.active === true &&
+            link.personId !== recipientId &&
+            schedule.status === "published" &&
+            !schedule.deletedAt &&
+            !service.deletedAt &&
+            !service.cancelledAt &&
+            (service.startsAt === null || service.endsAt === null) &&
+            service.localDate >= yesterday,
+    );
+    if (waiting.length)
+        await recordPending(tx, churchId, "kept", [{ personId: recipientId, assignmentIds: waiting.map(({ id }) => id) }], now);
+}
+
 async function leaderOutcomes(
     tx: Tx,
     rows: readonly AssignmentRow[],
@@ -1171,14 +1228,14 @@ export async function eraseRemovedFromNotifications(tx: Tx, removed: readonly Re
     });
     await tx.notificationDelivery.updateMany({ where: { notificationId: { in: notificationIds } }, data: { address: null } });
     await tx.notification.updateMany({ where: { id: { in: notificationIds } }, data: { personId: null, userId: null, readAt: null } });
-    await anonymiseDecliner(tx, removed);
+    await anonymiseInLeaderNotifications(tx, removed);
 }
 
 /**
  * The leaders' Notifications that named a removed Person (who declined or kept an Assignment) read "Removed person" (`person: null`): one
  * statement for every Church, each item keeping its place.
  */
-async function anonymiseDecliner(tx: Tx, removed: readonly RemovedFromNotifications[]) {
+async function anonymiseInLeaderNotifications(tx: Tx, removed: readonly RemovedFromNotifications[]) {
     const assignmentIds = [...new Set(removed.flatMap(({ assignmentIds }) => assignmentIds))];
     if (!assignmentIds.length) return;
     const churchIds = [...new Set(removed.map(({ churchId }) => churchId))];
@@ -1190,7 +1247,7 @@ async function anonymiseDecliner(tx: Tx, removed: readonly RemovedFromNotificati
             )
             FROM jsonb_array_elements("content"->'assignments') WITH ORDINALITY AS items(item, position)
         ))
-        WHERE "churchId" = ANY(${churchIds}::TEXT[]) AND "kind" IN ('declines', 'unavailabilityKept')
+        WHERE "churchId" = ANY(${churchIds}::TEXT[]) AND "kind" = ANY(${LEADER_NOTIFICATION_KINDS}::TEXT[])
           AND EXISTS (
               SELECT 1 FROM jsonb_array_elements("content"->'assignments') AS item
               WHERE item->>'assignmentId' = ANY(${assignmentIds}::TEXT[])
