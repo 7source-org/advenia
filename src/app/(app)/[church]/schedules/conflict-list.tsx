@@ -2,12 +2,24 @@
 
 import { TriangleAlertIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
+import { Badge } from "@/components/ui/badge";
 import { describeUnavailability } from "@/components/unavailability/describe-unavailability";
 import type { Conflict, ScheduleConflict } from "@/features/schedules/schemas";
 import type { Unavailability } from "@/features/unavailability/schemas";
 
 /** The Unavailabilities behind the Conflicts the reader may read, by id (the rest show their kind alone). */
 export type ConflictDetails = Record<string, Unavailability>;
+
+/** One badge per kind of Conflict an Assignment or a candidate has: "Unavailable", "Serving elsewhere". */
+export function ConflictBadges({ conflicts }: { conflicts: readonly Conflict[] | undefined }) {
+    const t = useTranslations("Schedules");
+    return (
+        <>
+            {conflicts?.some(({ kind }) => kind === "unavailable") && <Badge variant="destructive">{t("unavailableBadge")}</Badge>}
+            {conflicts?.some(({ kind }) => kind === "assigned") && <Badge variant="destructive">{t("assignedBadge")}</Badge>}
+        </>
+    );
+}
 
 /**
  * The Conflicts of an Assignment or a candidate, one line each: a warning that never blocks. The period and reason come

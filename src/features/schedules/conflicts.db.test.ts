@@ -14,6 +14,7 @@ import {
     regularLogin,
     unavailabilityRow,
 } from "@/test/db/factories";
+import { queuedEmails } from "@/test/db/emails";
 import { listSchedulesQuery, myAssignmentsQuery, scheduleCandidatesQuery } from "./schemas";
 import {
     addAssignment,
@@ -329,6 +330,23 @@ describe("Double bookings", () => {
         expect(await read(musicLeader, early.id, sound.id)).toBeUndefined();
     });
 
+    it("marks both sides when a Service ending after midnight overlaps one on the next day, in the picker too", async () => {
+        const { lee, leader, service, assign } = await fixtures();
+        const night = await service("2028-11-18", "22:00", "01:00", true);
+        const dawn = await service("2028-11-19", "00:00", "02:00");
+        const nightKey = await assign(night.id, lee.login.personId);
+        const dawnKey = await assign(dawn.id, lee.login.personId);
+        const pointsAt = (serviceId: string) => [expect.objectContaining({ kind: "assigned", serviceId })];
+        expect(conflictsOf(await getSchedule(leader, nightKey))).toEqual([pointsAt(dawn.id)]);
+        expect(conflictsOf(await getSchedule(leader, dawnKey))).toEqual([pointsAt(night.id)]);
+        const candidates = await listScheduleCandidates(leader, nightKey, scheduleCandidatesQuery.parse({}));
+        expect(candidates.data.find(({ personId }) => personId === lee.login.personId)).toMatchObject({
+            state: "assigned",
+            // Lee's own place in this Service shows too: one more there would be a double booking
+            conflicts: expect.arrayContaining(pointsAt(dawn.id)),
+        });
+    });
+
     it("raises nothing from Declined Assignments, cancelled or ended Services, or another Church, and shows both kinds together", async () => {
         const { church, context, sound, lee, leader, service } = await fixtures();
         const plan = [{ ministryId: sound.id, positions: [{ positionId: implicitPositionId(sound.id) }] }];
@@ -390,11 +408,13 @@ describe("Double bookings", () => {
             expect.objectContaining({ kind: "assigned", assignmentId: onOverlapping.id, serviceId: overlapping.id }),
         ]);
 
-        // Rescheduling moves the marks silently
+        // Rescheduling moves the marks silently: nobody is told
+        const emailsBefore = (await queuedEmails()).length;
         await updateService(context, overlapping.id, { startTime: "11:00", endTime: "12:00" });
         expect((await getSchedule(leader, key)).positions[0]!.assignments[0]!.conflicts).toEqual([
             { kind: "unavailable", unavailabilityId: away.id },
         ]);
+        expect(await queuedEmails()).toHaveLength(emailsBefore);
         // An earlier Service that has ended raises nothing on one still going on
         const before = await create("Before", "2028-11-18", "08:00", "09:30");
         await assign(before.id);

@@ -284,33 +284,52 @@ type Access = { reason: boolean; write: boolean };
  * Ministry assigns (reads only). Anyone else gets a 403.
  */
 async function accessTo(context: ChurchContext, link: PersonLink): Promise<Access> {
-    if (can(context, "church:manage-unavailability")) return { reason: true, write: true };
-    if (!can(context, "church:unavailability-reasons")) return { reason: false, write: false };
-    if (context.link?.personId === link.personId) return { reason: true, write: false };
-    const led = context.link
-        ? await db.ministryLeader.findMany({
-              where: { linkId: context.link.id, ...notDeleted, ministry: notDeleted },
-              select: { ministryId: true },
-          })
-        : [];
+    const access = (await accessToLinks(context, [link])).get(link.id);
+    if (!access) throw ApiError.forbidden("Only the leaders of this person's Ministries see their Unavailability", "UNAVAILABILITY_HIDDEN");
+    return access;
+}
+
+/**
+ * The reader's access to each of some people's Unavailability, by Link id, in a fixed number of queries; a Link they
+ * may not see is left out.
+ */
+async function accessToLinks(context: ChurchContext, links: readonly PersonLink[]): Promise<Map<string, Access>> {
+    const all = (access: Access) => new Map(links.map(({ id }) => [id, access]));
+    if (can(context, "church:manage-unavailability")) return all({ reason: true, write: true });
+    if (!can(context, "church:unavailability-reasons")) return all({ reason: false, write: false });
+    const result = new Map<string, Access>();
+    const others = links.filter(({ id, personId }) => {
+        if (context.link?.personId !== personId) return true;
+        result.set(id, { reason: true, write: false });
+        return false;
+    });
+    if (!others.length || !context.link) return result;
+    const led = await db.ministryLeader.findMany({
+        where: { linkId: context.link.id, ...notDeleted, ministry: notDeleted },
+        select: { ministryId: true },
+    });
     const ministryId = { in: led.map((leadership) => leadership.ministryId) };
-    const [serves, assigned] = await Promise.all([
-        db.link.count({
+    const id = { in: others.map((link) => link.id) };
+    const [serving, assigned] = await Promise.all([
+        db.link.findMany({
             where: {
-                id: link.id,
+                id,
                 OR: [
                     { ministryPeople: { some: { ministryId, ...notDeleted } } },
                     { ministryLeaders: { some: { ministryId, ...notDeleted } } },
                 ],
             },
+            select: { id: true },
         }),
-        db.assignment.count({
-            where: { linkId: link.id, ...notDeleted, status: { not: "declined" }, schedule: { ministryId, ...notDeleted } },
+        db.assignment.findMany({
+            where: { linkId: id, ...notDeleted, status: { not: "declined" }, schedule: { ministryId, ...notDeleted } },
+            select: { linkId: true },
+            distinct: ["linkId"],
         }),
     ]);
-    if (serves) return { reason: true, write: true };
-    if (assigned) return { reason: true, write: false };
-    throw ApiError.forbidden("Only the leaders of this person's Ministries see their Unavailability", "UNAVAILABILITY_HIDDEN");
+    for (const { linkId } of assigned) if (linkId) result.set(linkId, { reason: true, write: false });
+    for (const link of serving) result.set(link.id, { reason: true, write: true });
+    return result;
 }
 
 /** The Person's Link in this Church with the reader's access to it, or a 404 when they aren't one of its people. */
@@ -380,14 +399,13 @@ export async function readConflictUnavailabilities(context: ChurchContext, ids: 
         },
         select: { id: true, personId: true, active: true },
     });
-    const reaches = new Map<string, { link: PersonLink; access: Access } | null>();
-    for (const link of links) {
-        const access = await accessTo(context, link).catch((error: unknown) => {
-            if (error instanceof ApiError && error.status === 403) return null;
-            throw error;
-        });
-        reaches.set(link.id, access && { link, access });
-    }
+    const accessByLink = await accessToLinks(context, links);
+    const reaches = new Map(
+        links.flatMap((link) => {
+            const access = accessByLink.get(link.id);
+            return access ? [[link.id, { link, access }] as const] : [];
+        }),
+    );
     const byId = new Map(
         rows.flatMap((row) => {
             const link = links.find(({ id, personId }) => id === row.linkId || personId === row.personId);

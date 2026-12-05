@@ -26,7 +26,7 @@ import { audit, auditMany } from "@/lib/audit";
 import { authorize } from "@/lib/auth/authorize";
 import { can, ministryRolesOf } from "@/lib/auth/permissions";
 import { db, notDeleted } from "@/lib/db";
-import { assignedAt, assignmentsHeld, isLive, unavailabilitiesHolding, unavailableAt } from "@/features/unavailability/conflicts";
+import { assignmentsHeld, conflictsAt, dateSpan, isLive, unavailabilitiesHolding } from "@/features/unavailability/conflicts";
 import { emitEvent, emitEvents, type WebhookEvent } from "@/lib/webhooks";
 import { confirmationDeadlineDateOf, isConfirmationOverdue } from "./deadline";
 import { answerAssignment, serviceAcceptsResponses } from "./responses";
@@ -315,21 +315,15 @@ async function assignmentConflicts(
         .map(({ service, roster }) => ({ service, roster: roster.filter(({ status, linkId }) => status !== "declined" && linkId) }));
     const linkIds = [...new Set(live.flatMap(({ roster }) => roster.map(({ linkId }) => linkId!)))];
     if (!linkIds.length) return result;
-    const from = live.reduce(
-        (earliest, { service }) => (service.localDate < earliest ? service.localDate : earliest),
-        live[0]!.service.localDate,
-    );
-    const to = live.reduce((latest, { service }) => (service.localDate > latest ? service.localDate : latest), from);
+    const { from, to } = dateSpan(live.map(({ service }) => service));
     const [holding, held] = await Promise.all([
         unavailabilitiesHolding(tx, { churchId, linkIds, from }),
         assignmentsHeld(tx, { churchId, linkIds, from, to }),
     ]);
     for (const { service, roster } of live) {
         for (const { id, linkId } of roster) {
-            result.set(id, [
-                ...unavailableAt(holding.get(linkId!)?.unavailabilities ?? [], service),
-                ...assignedAt(held.get(linkId!) ?? [], service, now, id),
-            ]);
+            const of = { holding: holding.get(linkId!)?.unavailabilities ?? [], held: held.get(linkId!) ?? [] };
+            result.set(id, conflictsAt(of, service, now, id));
         }
     }
     return result;
@@ -559,7 +553,7 @@ export async function listScheduleCandidates(
                     assignmentsHeld(tx, { churchId, from: service.localDate, to: service.localDate }),
                 ]);
                 for (const [linkId, { personId, unavailabilities }] of holding) {
-                    const conflicts = [...unavailableAt(unavailabilities, service), ...assignedAt(held.get(linkId) ?? [], service, now)];
+                    const conflicts = conflictsAt({ holding: unavailabilities, held: held.get(linkId) ?? [] }, service, now);
                     if (conflicts.length) byPerson.set(personId, conflicts);
                 }
             }
@@ -1363,9 +1357,10 @@ export async function listMyAssignments(context: ChurchContext, query: MyAssignm
             },
         },
     };
-    const [rows, total, pendingCount] = await db.$transaction(
-        async (tx) =>
-            Promise.all([
+    // The Conflicts are read in the same snapshot as the Assignments they mark
+    const { rows, total, pendingCount, servicesOf, conflicts } = await db.$transaction(
+        async (tx) => {
+            const [rows, total, pendingCount] = await Promise.all([
                 tx.assignment.findMany({
                     where,
                     select: {
@@ -1397,19 +1392,21 @@ export async function listMyAssignments(context: ChurchContext, query: MyAssignm
                 }),
                 tx.assignment.count({ where }),
                 tx.assignment.count({ where: pendingWhere }),
-            ]),
+            ]);
+            const servicesOf = new Map(rows.map((row) => [row.id, toService(row.schedule.service)]));
+            const conflicts = await myConflicts(
+                tx,
+                context.church.id,
+                linkId,
+                rows.flatMap((row) => {
+                    const service = servicesOf.get(row.id)!;
+                    return row.status !== "declined" && isLive(service, now) ? [{ id: row.id, service }] : [];
+                }),
+                now,
+            );
+            return { rows, total, pendingCount, servicesOf, conflicts };
+        },
         { isolationLevel: "RepeatableRead" },
-    );
-
-    const servicesOf = new Map(rows.map((row) => [row.id, toService(row.schedule.service)]));
-    const conflicts = await myConflicts(
-        context.church.id,
-        linkId,
-        rows.flatMap((row) => {
-            const service = servicesOf.get(row.id)!;
-            return row.status !== "declined" && isLive(service, now) ? [{ id: row.id, service }] : [];
-        }),
-        now,
     );
 
     return {
@@ -1447,6 +1444,7 @@ export async function listMyAssignments(context: ChurchContext, query: MyAssignm
  * holding for them in this Church and their own published Assignments (another Ministry's Draft never shows to them).
  */
 async function myConflicts(
+    tx: Tx,
     churchId: string,
     linkId: string,
     assignments: readonly { id: string; service: Service }[],
@@ -1454,22 +1452,13 @@ async function myConflicts(
 ): Promise<Map<string, Conflict[]>> {
     const result = new Map<string, Conflict[]>();
     if (!assignments.length) return result;
-    const dates = assignments.map(({ service }) => service.localDate).sort();
-    const [from, to] = [dates[0]!, dates.at(-1)!];
-    const [holding, held] = await db.$transaction(
-        (tx) =>
-            Promise.all([
-                unavailabilitiesHolding(tx, { churchId, linkIds: [linkId], from }),
-                assignmentsHeld(tx, { churchId, linkIds: [linkId], from, to, publishedOnly: true }),
-            ]),
-        { isolationLevel: "RepeatableRead" },
-    );
-    for (const { id, service } of assignments) {
-        result.set(id, [
-            ...unavailableAt(holding.get(linkId)?.unavailabilities ?? [], service),
-            ...assignedAt(held.get(linkId) ?? [], service, now, id),
-        ]);
-    }
+    const { from, to } = dateSpan(assignments.map(({ service }) => service));
+    const [holding, held] = await Promise.all([
+        unavailabilitiesHolding(tx, { churchId, linkIds: [linkId], from }),
+        assignmentsHeld(tx, { churchId, linkIds: [linkId], from, to, publishedOnly: true }),
+    ]);
+    const of = { holding: holding.get(linkId)?.unavailabilities ?? [], held: held.get(linkId) ?? [] };
+    for (const { id, service } of assignments) result.set(id, conflictsAt(of, service, now, id));
     return result;
 }
 

@@ -161,7 +161,8 @@ export type HeldAssignment = {
 
 /**
  * The Draft, Pending and Confirmed Assignments of each active Link of a Church (or of `linkIds`), by Link id, in Services that are not
- * cancelled and may overlap a Service dated `from` to `to` (one ending after midnight included). `publishedOnly` keeps
+ * cancelled and may overlap a Service dated `from` to `to`: those of the day before (ending after midnight) and of the
+ * day after (a Service dated `to` may end after midnight too) included. `publishedOnly` keeps
  * those of published Schedules (the person's own view never shows another Ministry's Draft).
  */
 export async function assignmentsHeld(
@@ -186,7 +187,13 @@ export async function assignmentsHeld(
                 ...notDeleted,
                 ...(publishedOnly && { status: "published" }),
                 ministry: notDeleted,
-                service: { churchId, ...notDeleted, cancelledAt: null, pausedAt: null, localDate: { gte: previousDate(from), lte: to } },
+                service: {
+                    churchId,
+                    ...notDeleted,
+                    cancelledAt: null,
+                    pausedAt: null,
+                    localDate: { gte: previousDate(from), lte: nextDate(to) },
+                },
             },
         },
         select: {
@@ -242,3 +249,20 @@ export const assignedAt = (held: readonly HeldAssignment[], service: ConflictSer
             serviceId: other.id,
             serviceName: other.name,
         }));
+
+/** The first and last local dates of some Services, which bound the Conflicts read for them. */
+export function dateSpan(services: readonly Pick<ConflictService, "localDate">[]): { from: string; to: string } {
+    const dates = services.map(({ localDate }) => localDate).sort();
+    return { from: dates[0]!, to: dates.at(-1)! };
+}
+
+/**
+ * One person's Conflicts at a Service: the Unavailabilities holding for them that apply, then their other held
+ * Assignments that overlap it (but `except`, the Assignment being read).
+ */
+export const conflictsAt = (
+    { holding, held }: { holding: readonly HoldingUnavailability[]; held: readonly HeldAssignment[] },
+    service: ConflictService,
+    now: Date,
+    except?: string,
+): (UnavailableConflict | AssignedConflict)[] => [...unavailableAt(holding, service), ...assignedAt(held, service, now, except)];

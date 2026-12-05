@@ -1218,7 +1218,7 @@
         "assignedBadge": "Escalado em outro lugar",
         "conflictsTitle": "Conflitos para revisar ({count})",
         "conflictsNote": "Eles não impedem a publicação.",
-        "publishWithConflicts": "{count, plural, one {# escalação tem conflito} other {# escalações têm conflito}}: você ainda pode publicar.",
+        "publishWithConflicts": "Quem tem acesso a esta igreja verá esta escala, e as escalações ativas ficarão pendentes de confirmação. {count, plural, one {# escalação tem conflito} other {# escalações têm conflito}}: você ainda pode publicar.",
         "conflictCount": "{count, plural, one {# conflito} other {# conflitos}}"
     },
     "Services": {

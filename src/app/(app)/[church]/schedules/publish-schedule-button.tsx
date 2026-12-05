@@ -19,11 +19,7 @@ export function PublishScheduleButton({ churchId, schedule, version, conflictCou
             <ConfirmDialog
                 {...confirm}
                 title={t("publishTitle")}
-                description={
-                    conflictCount > 0
-                        ? `${t("publishDescription")} ${t("publishWithConflicts", { count: conflictCount })}`
-                        : t("publishDescription")
-                }
+                description={conflictCount > 0 ? t("publishWithConflicts", { count: conflictCount }) : t("publishDescription")}
                 confirmLabel={t("publish")}
                 onConfirm={async () => {
                     const result = await publishScheduleAction(churchId, schedule, version);

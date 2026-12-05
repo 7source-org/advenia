@@ -9,6 +9,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Schedules warn about Conflicts without blocking anyone. A person may be unavailable then, or already serving in
+  another Service at the same time. The people picker lists the available first. The Schedule editor marks those
+  Assignments and lists them in one place. Publication previews and the month view count them. Each person sees
+  their own on their Home. The Schedules API returns them.
+
 - People are notified of their Assignments by e-mail and in a bell across their Churches: publications, changes,
   cancellations and removals, grouped after a quiet window, with Response links to confirm or decline without
   signing in. Ministry leaders hear of declines. A minor's Notifications are copied to their Guardian, who can answer

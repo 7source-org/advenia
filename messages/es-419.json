@@ -1218,7 +1218,7 @@
         "assignedBadge": "Asignado en otro lugar",
         "conflictsTitle": "Conflictos para revisar ({count})",
         "conflictsNote": "No impiden la publicación.",
-        "publishWithConflicts": "{count, plural, one {# asignación tiene un conflicto} other {# asignaciones tienen conflictos}}: aún puedes publicar.",
+        "publishWithConflicts": "Quienes tienen acceso a esta iglesia verán este turno, y las asignaciones activas quedarán pendientes de confirmación. {count, plural, one {# asignación tiene un conflicto} other {# asignaciones tienen conflictos}}: aún puedes publicar.",
         "conflictCount": "{count, plural, one {# conflicto} other {# conflictos}}"
     },
     "Services": {

@@ -1218,7 +1218,7 @@
         "assignedBadge": "Serving elsewhere",
         "conflictsTitle": "Conflicts to review ({count})",
         "conflictsNote": "They don't block publishing.",
-        "publishWithConflicts": "{count, plural, one {# Assignment has a Conflict} other {# Assignments have Conflicts}}: you can still publish.",
+        "publishWithConflicts": "People with access to this Church will see this Schedule, and active Assignments will become pending confirmation. {count, plural, one {# Assignment has a Conflict} other {# Assignments have Conflicts}}: you can still publish.",
         "conflictCount": "{count, plural, one {# Conflict} other {# Conflicts}}"
     },
     "Services": {

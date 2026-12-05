@@ -21,7 +21,7 @@ import {
     moveAssignmentSchema,
 } from "@/features/schedules/schemas";
 import { addAssignmentAction, moveAssignmentAction, removeAssignmentAction, searchSchedulePeopleAction } from "./actions";
-import { ConflictList, type ConflictDetails } from "./conflict-list";
+import { ConflictBadges, ConflictList, type ConflictDetails } from "./conflict-list";
 import { formatPersonContact } from "./format-contact";
 
 export type ScheduleControls = { churchId: string; country: string; schedule: ScheduleKey; version: string };
@@ -95,12 +95,7 @@ export function AddPerson({ churchId, country, schedule, positionId, version }: 
                                                 <p className="flex flex-wrap items-center gap-1">
                                                     <span>{person.name}</span>
                                                     {person.state === "available" && <Badge variant="outline">{t("available")}</Badge>}
-                                                    {person.conflicts.some(({ kind }) => kind === "unavailable") && (
-                                                        <Badge variant="destructive">{t("unavailableBadge")}</Badge>
-                                                    )}
-                                                    {person.conflicts.some(({ kind }) => kind === "assigned") && (
-                                                        <Badge variant="destructive">{t("assignedBadge")}</Badge>
-                                                    )}
+                                                    <ConflictBadges conflicts={person.conflicts} />
                                                     {person.serving && <Badge variant="secondary">{t("serving")}</Badge>}
                                                 </p>
                                                 {contact && <p className="text-sm text-muted-foreground">{contact}</p>}
