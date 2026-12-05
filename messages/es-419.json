@@ -560,6 +560,7 @@
             "removed": "Retirada de la programación",
             "cancelled": "Culto cancelado",
             "declined": "Rechazada",
+            "kept": "Mantenida pese a una indisponibilidad",
             "before": "Antes: {when} · {role}",
             "respond": "Confirmar o rechazar"
         },
@@ -572,6 +573,13 @@
             "removedPerson": "Persona eliminada",
             "button": "Ver las programaciones",
             "footer": "Recibiste este correo porque lideras un ministerio en {church} o lo administras."
+        },
+        "unavailabilityKept": {
+            "subject": "{church}: {count, plural, one {se mantuvo una asignación pese a una indisponibilidad} other {se mantuvieron # asignaciones pese a una indisponibilidad}}",
+            "heading": "{count, plural, one {Se mantuvo una asignación pese a una indisponibilidad} other {Se mantuvieron # asignaciones pese a una indisponibilidad}}",
+            "body": "Hola, {name}. En {church}, {count, plural, one {alguien marcó una indisponibilidad y mantuvo esta asignación. Conviene hablar con esa persona:} other {algunas personas marcaron una indisponibilidad y mantuvieron estas asignaciones. Conviene hablar con ellas:}}",
+            "guardianBody": "Recibes esta copia como responsable de {name}. En {church}, {count, plural, one {alguien marcó una indisponibilidad y mantuvo esta asignación:} other {algunas personas marcaron una indisponibilidad y mantuvieron estas asignaciones:}}",
+            "person": "{person} marcó una indisponibilidad en {service} y mantuvo la asignación"
         },
         "ministryNote": "Nota de {ministry}: {note}",
         "reminder": {
@@ -1778,6 +1786,7 @@
         "assignments": "{count, plural, one {Nueva asignación} other {# nuevas asignaciones}}",
         "assignmentsChanged": "{count, plural, one {Asignación cambiada} other {# asignaciones cambiadas}}",
         "declines": "{count, plural, one {Asignación rechazada} other {# asignaciones rechazadas}}",
+        "unavailabilityKept": "{count, plural, one {Asignación mantenida pese a una indisponibilidad} other {# asignaciones mantenidas pese a una indisponibilidad}}",
         "consentRequest": "Se solicita tu consentimiento",
         "consentConfirmation": "Consentimiento registrado",
         "privacyNotice": "El aviso de privacidad cambió",
@@ -1855,6 +1864,7 @@
         "kinds": {
             "assignments": "Asignaciones",
             "declines": "Rechazos",
+            "unavailabilityKept": "Mantenidas pese a indisponibilidad",
             "reminder": "Recordatorio",
             "deadlineReminder": "Recordatorio de plazo",
             "consentRequest": "Solicitud de consentimiento",

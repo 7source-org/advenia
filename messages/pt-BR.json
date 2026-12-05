@@ -560,6 +560,7 @@
             "removed": "Retirada da escala",
             "cancelled": "Culto cancelado",
             "declined": "Recusada",
+            "kept": "Mantida apesar de uma indisponibilidade",
             "before": "Antes: {when} · {role}",
             "respond": "Confirmar ou recusar"
         },
@@ -572,6 +573,13 @@
             "removedPerson": "Pessoa removida",
             "button": "Ver as escalas",
             "footer": "Você recebeu este e-mail porque lidera um ministério em {church} ou a administra."
+        },
+        "unavailabilityKept": {
+            "subject": "{church}: {count, plural, one {uma escalação foi mantida apesar de uma indisponibilidade} other {# escalações foram mantidas apesar de uma indisponibilidade}}",
+            "heading": "{count, plural, one {Uma escalação foi mantida apesar de uma indisponibilidade} other {# escalações foram mantidas apesar de uma indisponibilidade}}",
+            "body": "Olá, {name}. Em {church}, {count, plural, one {alguém marcou uma indisponibilidade e manteve esta escalação. Vale conversar com a pessoa:} other {pessoas marcaram uma indisponibilidade e mantiveram estas escalações. Vale conversar com elas:}}",
+            "guardianBody": "Você está recebendo esta cópia como responsável por {name}. Em {church}, {count, plural, one {alguém marcou uma indisponibilidade e manteve esta escalação:} other {pessoas marcaram uma indisponibilidade e mantiveram estas escalações:}}",
+            "person": "{person} marcou uma indisponibilidade em {service} e manteve a escalação"
         },
         "ministryNote": "Recado de {ministry}: {note}",
         "reminder": {
@@ -1778,6 +1786,7 @@
         "assignments": "{count, plural, one {Nova escalação} other {# novas escalações}}",
         "assignmentsChanged": "{count, plural, one {Escalação alterada} other {# escalações alteradas}}",
         "declines": "{count, plural, one {Escalação recusada} other {# escalações recusadas}}",
+        "unavailabilityKept": "{count, plural, one {Escalação mantida apesar de uma indisponibilidade} other {# escalações mantidas apesar de uma indisponibilidade}}",
         "consentRequest": "Seu consentimento foi solicitado",
         "consentConfirmation": "Consentimento registrado",
         "privacyNotice": "O aviso de privacidade mudou",
@@ -1855,6 +1864,7 @@
         "kinds": {
             "assignments": "Escalações",
             "declines": "Recusas",
+            "unavailabilityKept": "Mantidas apesar de indisponibilidade",
             "reminder": "Lembrete",
             "deadlineReminder": "Lembrete de prazo",
             "consentRequest": "Pedido de consentimento",

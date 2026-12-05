@@ -11,6 +11,8 @@ import { can } from "@/lib/auth/permissions";
 import { db, notDeleted } from "@/lib/db";
 import { isTimeZone } from "@/i18n/time-zone";
 import { env } from "@/lib/env";
+import { recordKeptNotifications } from "@/features/notifications/service";
+import { declineRecipientsOf } from "@/features/schedules/responses";
 import { communicatedPositionName } from "@/features/schedules/schemas";
 import { type HoldingUnavailability, appliesTo } from "./conflicts";
 import {
@@ -218,9 +220,43 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * The offer to decline over the person's own Unavailability as just saved (a Church's offers nothing): their published
  * Pending or Confirmed Assignments, in Services neither cancelled nor ended, in every Church where it holds (active
  * Links of active Churches), that it applies to and `before` (the period an edit replaced) did not. In Service order.
+ * Each one's Ministry leaders (or the Church administrators) will hear it was kept unless it is declined within their
+ * quiet window: recorded here, with the save (ADR 0008).
  */
 async function offerOver(tx: Tx, saved: UnavailabilityRow, before: UnavailabilityRow | null): Promise<AffectedAssignment[]> {
     if (!saved.personId) return [];
+    const affected = await affectedBy(tx, saved.personId, saved, before);
+    await recordKept(tx, saved.personId, affected);
+    return affected;
+}
+
+/** Records, per Church, that each affected Assignment's leaders must hear it was kept (never the person themselves). */
+async function recordKept(tx: Tx, personId: string, affected: readonly AffectedAssignment[]) {
+    const byMinistry = Map.groupBy(affected, ({ church, ministry }) => `${church.id}:${ministry.id}`);
+    const entries = new Map<string, { personId: string; assignmentIds: string[] }[]>();
+    // A handful of Ministries per save: one recipients read each
+    for (const assignments of byMinistry.values()) {
+        const { church, ministry } = assignments[0]!;
+
+        const { recipientPersonIds } = await declineRecipientsOf(tx, church.id, ministry.id);
+        const list = entries.get(church.id) ?? [];
+        for (const recipient of recipientPersonIds) {
+            if (recipient !== personId) list.push({ personId: recipient, assignmentIds: assignments.map(({ id }) => id) });
+        }
+        entries.set(church.id, list);
+    }
+    for (const [churchId, list] of entries) {
+        await recordKeptNotifications(tx, churchId, list);
+    }
+}
+
+/** The person's published Assignments the saved period newly covers (see `offerOver`). */
+async function affectedBy(
+    tx: Tx,
+    personId: string,
+    saved: UnavailabilityRow,
+    before: UnavailabilityRow | null,
+): Promise<AffectedAssignment[]> {
     const after = holdingOf(saved);
     const previous = before && holdingOf(before);
     const now = new Date();
@@ -231,7 +267,7 @@ async function offerOver(tx: Tx, saved: UnavailabilityRow, before: Unavailabilit
         where: {
             ...notDeleted,
             status: { in: ["pending", "confirmed"] },
-            link: { personId: saved.personId, active: true, church: { active: true, ...notDeleted } },
+            link: { personId, active: true, church: { active: true, ...notDeleted } },
             schedule: {
                 ...notDeleted,
                 status: "published",

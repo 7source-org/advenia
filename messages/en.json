@@ -560,6 +560,7 @@
             "removed": "Removed from the Schedule",
             "cancelled": "Service cancelled",
             "declined": "Declined",
+            "kept": "Kept over an Unavailability",
             "before": "Before: {when} · {role}",
             "respond": "Confirm or decline"
         },
@@ -572,6 +573,13 @@
             "removedPerson": "Removed person",
             "button": "See the Schedules",
             "footer": "You received this e-mail because you lead a Ministry at {church}, or administer it."
+        },
+        "unavailabilityKept": {
+            "subject": "{church}: {count, plural, one {an Assignment was kept over an Unavailability} other {# Assignments were kept over an Unavailability}}",
+            "heading": "{count, plural, one {An Assignment was kept over an Unavailability} other {# Assignments were kept over an Unavailability}}",
+            "body": "Hi {name}. At {church}, {count, plural, one {someone marked an Unavailability and kept this Assignment. You may want to check with them:} other {people marked an Unavailability and kept these Assignments. You may want to check with them:}}",
+            "guardianBody": "You are receiving this copy as the Guardian of {name}. At {church}, {count, plural, one {someone marked an Unavailability and kept this Assignment:} other {people marked an Unavailability and kept these Assignments:}}",
+            "person": "{person} marked an Unavailability on {service} and kept the Assignment"
         },
         "ministryNote": "Note from {ministry}: {note}",
         "reminder": {
@@ -1778,6 +1786,7 @@
         "assignments": "{count, plural, one {New Assignment} other {# new Assignments}}",
         "assignmentsChanged": "{count, plural, one {Assignment changed} other {# Assignments changed}}",
         "declines": "{count, plural, one {Assignment declined} other {# Assignments declined}}",
+        "unavailabilityKept": "{count, plural, one {Assignment kept over an Unavailability} other {# Assignments kept over an Unavailability}}",
         "consentRequest": "Your consent is requested",
         "consentConfirmation": "Consent recorded",
         "privacyNotice": "The privacy notice changed",
@@ -1855,6 +1864,7 @@
         "kinds": {
             "assignments": "Assignments",
             "declines": "Declines",
+            "unavailabilityKept": "Kept over an Unavailability",
             "reminder": "Reminder",
             "deadlineReminder": "Deadline reminder",
             "consentRequest": "Consent request",

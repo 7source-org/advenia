@@ -49,7 +49,13 @@ function presentation(notification: BellNotification, t: ReturnType<typeof useTr
     const { kind, church, assignments } = notification;
     const count = assignments.length;
     if (isPrivacyKind(kind)) return { title: t(kind), path: myChurchPath(church.id) };
-    if (kind === "declines") return { title: t("declines", { count }), path: `/${church.slug}/schedules` };
+    // A leader's message: the declines it states (the kept Assignments it may also list are named inside), or kept ones alone
+    if (kind === "declines")
+        return {
+            title: t("declines", { count: assignments.filter(({ change }) => change === "declined").length }),
+            path: `/${church.slug}/schedules`,
+        };
+    if (kind === "unavailabilityKept") return { title: t("unavailabilityKept", { count }), path: `/${church.slug}/schedules` };
     if (kind === "reminder") return { title: t("reminder", { days: notification.days ?? 1 }), path: `/${church.slug}` };
     if (kind === "deadlineReminder") return { title: t("deadlineReminder"), path: `/${church.slug}` };
     return {

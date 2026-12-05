@@ -192,6 +192,50 @@ test("a decline reaches the Ministry's leader by e-mail and in the bell", async 
     }
 });
 
+/** A member scheduled in a Ministry with a leader on each date, the Schedules published; their API contexts. */
+async function memberUnderLeader(request: APIRequestContext, browser: Browser, baseURL: string, dates: string[]) {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL);
+    const leader = await newUserContext(browser, baseURL, {}, "Lydia Leader");
+    const member = await newUserContext(browser, baseURL, {}, "Samuel Singer");
+    const api = administrator.context.request;
+    const leaderId = await linkToChurch(api, church, leader);
+    const memberId = await linkToChurch(api, church, member);
+    const { ministry, services } = await publishAssignments(api, church, memberId, dates);
+    const base = `/api/v1/churches/${church.id}`;
+    expect((await api.post(`${base}/ministries/${ministry.id}/leaders`, { data: { personId: leaderId } })).status()).toBe(201);
+    const close = () => Promise.all([administrator.context.close(), leader.context.close(), member.context.close()]);
+    return { church, leader, member, ministry, services, close };
+}
+
+// A decline and a kept Assignment sharing one message is covered by kept.db.test.ts, whose clock controls the window
+test("an Assignment kept over an Unavailability reaches the leader by e-mail and in the bell, without the reason", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const { church, leader, member, close } = await memberUnderLeader(request, browser, baseURL!, ["2030-03-14"]);
+    try {
+        const declared = await member.context.request.post("/api/v1/me/unavailabilities", {
+            data: { kind: "dates", startDate: "2030-03-14", reason: "Hospital stay" },
+        });
+        const [kept] = (await declared.json()).affectedAssignments;
+
+        const message = await waitForEmail(leader.user.email, {
+            subject: new RegExp(`^${church.name}: an Assignment was kept over an Unavailability$`),
+        });
+        expect(message.Text).toContain(`Samuel Singer marked an Unavailability on ${kept.service.name} and kept the Assignment`);
+        expect(message.Text).toContain(`/${church.slug}/schedules`);
+        expect(message.Text).not.toContain("Hospital stay");
+        await waitForUnread(leader.context.request, 1);
+        const page = await leader.context.newPage();
+        await page.goto("/settings");
+        await page.getByRole("button", { name: "Notifications, 1 unread" }).click();
+        await expect(page.getByRole("menuitem", { name: /Assignment kept over an Unavailability/ })).toBeVisible();
+    } finally {
+        await close();
+    }
+});
+
 /** The Response link of each Assignment in an e-mail, in order. */
 const responseLinks = (text: string) =>
     [...text.matchAll(/https?:\/\/\S+\/respond\/([\w.-]+)/g)].map(([url, token]) => ({ url, token: token! }));

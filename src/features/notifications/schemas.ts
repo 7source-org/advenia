@@ -9,14 +9,16 @@ export const assignmentRole = ({ ministry, position }: { ministry: string; posit
     position ? `${ministry} · ${position}` : ministry;
 
 /**
- * Kinds of Notification: to the assigned Person (`assignments`), to the Ministry's leaders (`declines`), reminders before
- * a Service (`reminder`) and before a confirmation deadline (`deadlineReminder`), and about the Person's Consent in a
- * Church (`consentRequest`, `consentConfirmation`) or a change to its Privacy notice (`privacyNotice`). Every kind but
- * the reminders is essential: turning reminders off never holds one back.
+ * Kinds of Notification: to the assigned Person (`assignments`), to the Ministry's leaders (`declines`, which also lists
+ * the Assignments kept over an Unavailability in its window, and `unavailabilityKept` when there are only those),
+ * reminders before a Service (`reminder`) and before a confirmation deadline (`deadlineReminder`), and about the
+ * Person's Consent in a Church (`consentRequest`, `consentConfirmation`) or a change to its Privacy notice
+ * (`privacyNotice`). Every kind but the reminders is essential: turning reminders off never holds one back.
  */
 export const NOTIFICATION_KINDS = [
     "assignments",
     "declines",
+    "unavailabilityKept",
     "reminder",
     "deadlineReminder",
     "consentRequest",
@@ -45,10 +47,14 @@ export type NotificationRecipient = "person" | "guardian";
 
 /**
  * What happened to an Assignment, against what its Person was last told: new to them, changed (Position, hours, or a new
- * confirmation asked), removed from the Schedule (or the Schedule removed), its Service cancelled, or declined (to
- * the Ministry's leaders).
+ * confirmation asked), removed from the Schedule (or the Schedule removed), its Service cancelled; or, to the
+ * Ministry's leaders, declined, or kept by its Person over an Unavailability they declared.
  */
-export const ASSIGNMENT_CHANGES = ["added", "changed", "removed", "cancelled", "declined"] as const;
+export const ASSIGNMENT_CHANGES = ["added", "changed", "removed", "cancelled", "declined", "kept"] as const;
+
+/** The kinds a Ministry's leaders receive about other people's Assignments. */
+export const LEADER_NOTIFICATION_KINDS = ["declines", "unavailabilityKept"] as const;
+export const isLeaderKind = (kind: NotificationKind) => (LEADER_NOTIFICATION_KINDS as readonly string[]).includes(kind);
 export type AssignmentChange = (typeof ASSIGNMENT_CHANGES)[number];
 
 /** One Assignment as a Notification stated it: the Service's name and hours, its Ministry and Position. */
@@ -67,7 +73,7 @@ export const notifiedAssignmentSchema = z
         change: z.enum(ASSIGNMENT_CHANGES).default("added"),
         /** `changed`: the Position and hours told before */
         previous: z.object({ position: z.string().nullable(), startsAt: z.iso.datetime(), endsAt: z.iso.datetime() }).optional(),
-        /** `declined`: who declined it; null once they were removed from the Church ("Removed person") */
+        /** `declined`, `kept`: whose it is; null once they were removed from the Church ("Removed person") */
         person: z.string().nullable().optional(),
         /** Reminders: whether it still awaits the Person's confirmation (`pending`) or was confirmed */
         status: z.enum(["pending", "confirmed"]).optional(),

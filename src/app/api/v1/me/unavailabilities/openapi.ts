@@ -55,7 +55,7 @@ registry.registerPath({
     tags,
     summary: "Declare a time you can't serve",
     description:
-        "A range of dates (`dates`: a start date, an optional end date, absent for one day) or a weekday that repeats (`weekly`: from today, with an optional end date); all day, or within a start and end hour (local `HH:mm`, same day) read in each Church's time zone; an optional reason (at most 200 characters) that the leaders and administrators of your Churches see. It holds in every Church where your Link is active. The response lists in `affectedAssignments` your published Pending or Confirmed Assignments it covers, in Services not ended, in each of those Churches: offer to decline them, one `respond` call with `decline` each (sending its `publishedAt`).",
+        "A range of dates (`dates`: a start date, an optional end date, absent for one day) or a weekday that repeats (`weekly`: from today, with an optional end date); all day, or within a start and end hour (local `HH:mm`, same day) read in each Church's time zone; an optional reason (at most 200 characters) that the leaders and administrators of your Churches see. It holds in every Church where your Link is active. The response lists in `affectedAssignments` your published Pending or Confirmed Assignments it covers, in Services not ended, in each of those Churches: offer to decline them, one `respond` call with `decline` each (sending its `publishedAt`). Those you keep are reported to their Ministry's leaders (or the Church administrators when it has none) after a 10-minute quiet window, without the reason.",
     security: authenticated,
     request: { body: { content: { "application/json": { schema: CreateUnavailability } } } },
     responses: {
@@ -81,7 +81,7 @@ registry.registerPath({
     tags,
     summary: "Change one of the times you can't serve",
     description:
-        "Only the fields sent change (`null` clears); the result is checked as a new one is. A weekly one keeps the day it was first recorded. For your own, `affectedAssignments` lists only the Assignments the new period newly covers. You change a Church's for you too: then `affectedAssignments` is empty and nobody is told.",
+        "Only the fields sent change (`null` clears); the result is checked as a new one is. A weekly one keeps the day it was first recorded. For your own, `affectedAssignments` lists only the Assignments the new period newly covers (kept ones are reported to their leaders, as on create). You change a Church's for you too: then `affectedAssignments` is empty and nobody is told.",
     security: authenticated,
     request: { params: item.params, headers, body: { content: { "application/json": { schema: UpdateUnavailability } } } },
     responses: {

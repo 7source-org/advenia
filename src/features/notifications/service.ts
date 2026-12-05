@@ -39,6 +39,7 @@ import {
     MAX_DELIVERY_ATTEMPTS,
     PRIVACY_NOTIFICATION_KINDS,
     isPrivacyKind,
+    isLeaderKind,
     isResendableKind,
     isReminderKind,
     myChurchPath,
@@ -60,10 +61,14 @@ const DISPATCH_BATCH = 200;
 
 /**
  * What a pending change asks for: `assignments` (published, edited or rescheduled: the net effect after the quiet
- * window), `cancellation` (a cancelled Service or removed Schedule: at once) and `declines` (to the Ministry's leaders,
- * after the quiet window).
+ * window), `cancellation` (a cancelled Service or removed Schedule: at once), and, to the Ministry's leaders after the
+ * quiet window, `declines` and `kept` (an Assignment kept over an Unavailability its Person declared). A leader's
+ * `declines` and `kept` share one window and go out together.
  */
-type PendingKind = "assignments" | "cancellation" | "declines";
+type PendingKind = "assignments" | "cancellation" | "declines" | "kept";
+
+/** The kinds that share a window with this one (and are dispatched with it). */
+const windowKinds = (kind: PendingKind): PendingKind[] => (kind === "declines" || kind === "kept" ? ["declines", "kept"] : [kind]);
 type PendingEntry = { personId: string; assignmentIds: readonly string[] };
 
 function byPerson(entries: readonly PendingEntry[]) {
@@ -107,7 +112,10 @@ async function recordPending(
         }
         if (emptied.length) await tx.pendingNotification.deleteMany({ where: { id: { in: emptied } } });
     } else {
-        await tx.pendingNotification.updateMany({ where: { churchId, personId: { in: personIds }, kind }, data: { dueAt } });
+        await tx.pendingNotification.updateMany({
+            where: { churchId, personId: { in: personIds }, kind: { in: windowKinds(kind) } },
+            data: { dueAt },
+        });
     }
     await tx.pendingNotification.createMany({
         data: personIds.map((personId) => ({ churchId, personId, kind, assignmentIds: [...grouped.get(personId)!], dueAt })),
@@ -148,6 +156,15 @@ export async function recordDeclineNotifications(
         recipientPersonIds.map((personId) => ({ personId, assignmentIds: [assignmentId] })),
         now,
     );
+}
+
+/**
+ * Records, in the transaction that saves a person's own Unavailability, that these leaders (or Church administrators)
+ * must hear about these Assignments of theirs kept over it: in the leaders' window shared with declines. One declined
+ * meanwhile is reported only as a decline.
+ */
+export async function recordKeptNotifications(tx: Tx, churchId: string, entries: readonly PendingEntry[], now = new Date()) {
+    await recordPending(tx, churchId, "kept", entries, now);
 }
 
 /**
@@ -196,10 +213,17 @@ export async function runDueNotifications(now = new Date()): Promise<number> {
         take: DISPATCH_BATCH,
     });
     let created = 0;
-    for (const { churchId, personId, kind } of groups) {
+    const seen = new Set<string>();
+    for (const group of groups) {
+        const { churchId, personId } = group;
+        // Kinds sharing a window go out together, under the first one's name
+        const kind = windowKinds(group.kind as PendingKind)[0]!;
+        const key = `${churchId}:${personId}:${kind}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
         // One group failing (it is retried next run) never holds back the others
         try {
-            if (await dispatchGroup(churchId, personId, kind as PendingKind, now)) created += 1;
+            if (await dispatchGroup(churchId, personId, kind, now)) created += 1;
         } catch (error) {
             logger.error({ err: error, churchId, personId, kind }, "notification dispatch failed");
         }
@@ -266,9 +290,9 @@ async function dispatchGroup(churchId: string, personId: string, kind: PendingKi
         // Serialises every dispatcher of this Person in the Church (each reads and writes what they were told) and a
         // change extending the window: the rows are read and erased under this lock
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`notifications:${churchId}:${personId}`}))`;
-        const locked = await tx.$queryRaw<{ id: string; dueAt: Date; assignmentIds: string[] }[]>`
-            SELECT "id", "dueAt", "assignmentIds" FROM "pendingNotification"
-            WHERE "churchId" = ${churchId} AND "personId" = ${personId} AND "kind" = ${kind}
+        const locked = await tx.$queryRaw<{ id: string; kind: PendingKind; dueAt: Date; assignmentIds: string[] }[]>`
+            SELECT "id", "kind", "dueAt", "assignmentIds" FROM "pendingNotification"
+            WHERE "churchId" = ${churchId} AND "personId" = ${personId} AND "kind" = ANY(${windowKinds(kind)}::TEXT[])
             FOR UPDATE`;
         if (!locked.length || locked.some(({ dueAt }) => dueAt.getTime() > now.getTime())) return false;
         await tx.pendingNotification.deleteMany({ where: { id: { in: locked.map(({ id }) => id) } } });
@@ -284,7 +308,7 @@ async function dispatchGroup(churchId: string, personId: string, kind: PendingKi
             where: { personId_churchId: { personId, churchId } },
             select: { consentState: true, guardianName: true, guardianEmail: true },
         });
-        // Their own Assignments only: a leader awaiting Consent still hears of others' declines
+        // Their own Assignments only: a leader awaiting Consent still hears of others' declines and kept Assignments
         if (kind !== "declines" && recipientLink && isAwaitingConsent(church.requireConsent, recipientLink.consentState)) return false;
         // Pending changes are erased whatever happens next: what each Person was told is kept per Assignment
         // (CommunicatedAssignment), so whatever is not sent now (a Person awaiting Consent, hours under review) is
@@ -296,9 +320,10 @@ async function dispatchGroup(churchId: string, personId: string, kind: PendingKi
             where: { id: { in: assignmentIds }, schedule: { service: { churchId } } },
             select: assignmentSelect,
         });
+        const idsOf = (of: PendingKind) => new Set(locked.flatMap((row) => (row.kind === of ? row.assignmentIds : [])));
         const outcomes =
             kind === "declines"
-                ? await declineOutcomes(tx, rows, personId)
+                ? await leaderOutcomes(tx, rows, { declined: idsOf("declines"), kept: idsOf("kept") }, personId, now)
                 : await assignmentOutcomes(tx, church, rows, personId, kind === "cancellation", now);
         const items = outcomes.flatMap(({ item }) => (item ? [item] : []));
         if (!items.length) {
@@ -320,7 +345,8 @@ async function dispatchGroup(churchId: string, personId: string, kind: PendingKi
             churchId,
             identity,
             guardian: recipientLink,
-            kind: kind === "declines" ? "declines" : "assignments",
+            kind:
+                kind !== "declines" ? "assignments" : items.some(({ change }) => change === "declined") ? "declines" : "unavailabilityKept",
             locale: notificationLocale(identity.language, church.defaultLanguage),
             content: { church: { name: church.name, slug: church.slug }, assignments: items, ...(notes.length ? { notes } : {}) },
             ministryIds: statedRows(rows, items).map(({ schedule }) => schedule.ministryId),
@@ -486,36 +512,50 @@ async function assignmentOutcomes(
     return outcomes;
 }
 
-/** The declines a leader hears about: still declined, by someone else, in a Service that still stands. */
-async function declineOutcomes(tx: Tx, rows: readonly AssignmentRow[], recipientId: string): Promise<Outcome[]> {
-    const standing = rows.filter(({ deletedAt, status, link, schedule: { deletedAt: scheduleDeletedAt, service } }) =>
-        Boolean(
+/**
+ * What a leader hears about others' Assignments: those declined (still declined, in a Service that still stands) and
+ * those kept over an Unavailability (still Pending or Confirmed in a published Schedule, on an active Link, in a
+ * Service neither cancelled nor ended). One kept and then declined is told only as declined. Never the reason.
+ */
+async function leaderOutcomes(
+    tx: Tx,
+    rows: readonly AssignmentRow[],
+    ids: { declined: ReadonlySet<string>; kept: ReadonlySet<string> },
+    recipientId: string,
+    now: Date,
+): Promise<Outcome[]> {
+    const others = rows.filter(
+        ({ id, deletedAt, link, schedule }) =>
             !deletedAt &&
-            status === "declined" &&
-            link &&
+            link !== null &&
             link.personId !== recipientId &&
-            !scheduleDeletedAt &&
-            !service.deletedAt &&
-            !service.cancelledAt &&
-            service.startsAt &&
-            service.endsAt,
-        ),
+            !schedule.deletedAt &&
+            !schedule.service.deletedAt &&
+            !schedule.service.cancelledAt &&
+            schedule.service.startsAt !== null &&
+            schedule.service.endsAt !== null &&
+            (ids.declined.has(id) || ids.kept.has(id)),
     );
-    const decliners = await effectiveIdentities(
-        standing.map(({ link }) => link!.personId),
+    const changeOf = ({ id, status, link, schedule }: AssignmentRow): AssignmentChange | null => {
+        if (status === "declined") return ids.declined.has(id) ? "declined" : null;
+        const live = schedule.status === "published" && link!.active && schedule.service.endsAt!.getTime() > now.getTime();
+        return ids.kept.has(id) && live && (status === "pending" || status === "confirmed") ? "kept" : null;
+    };
+    const told = others.flatMap((row) => {
+        const change = changeOf(row);
+        return change ? [{ row, change }] : [];
+    });
+    const people = await effectiveIdentities(
+        told.map(({ row }) => row.link!.personId),
         tx,
     );
-    const outcomes: Outcome[] = [];
-    for (const row of standing) {
-        const decliner = decliners.get(row.link!.personId);
-        if (!decliner) continue;
-        const item = stated(row, "declined");
-        outcomes.push({
-            item: { ...item, position: row.declinedPositionName ?? item.position, person: decliner.name },
-            told: null,
-        });
-    }
-    return outcomes;
+    return told.flatMap(({ row, change }) => {
+        const person = people.get(row.link!.personId);
+        if (!person) return [];
+        const item = stated(row, change);
+        const position = change === "declined" ? (row.declinedPositionName ?? item.position) : item.position;
+        return [{ item: { ...item, position, person: person.name }, told: null }];
+    });
 }
 
 /** One Consent or Privacy notice Notification: to whom it goes, where, and the link the e-mail carries. */
@@ -654,7 +694,7 @@ async function emailOf(delivery: DeliveryRow, to: string, url: string | undefine
         // The app link is the login's own: never in the Guardian's copy
         url:
             notification.userId && !guardian
-                ? `${env.NEXT_PUBLIC_APP_URL}/${content.church.slug}${kind === "declines" ? "/schedules" : ""}`
+                ? `${env.NEXT_PUBLIC_APP_URL}/${content.church.slug}${isLeaderKind(kind) ? "/schedules" : ""}`
                 : null,
         ...(content.notes && { notes: content.notes }),
     };
@@ -1135,7 +1175,7 @@ export async function eraseRemovedFromNotifications(tx: Tx, removed: readonly Re
 }
 
 /**
- * The leaders' Notifications that named a removed Person as a decliner read "Removed person" (`person: null`): one
+ * The leaders' Notifications that named a removed Person (who declined or kept an Assignment) read "Removed person" (`person: null`): one
  * statement for every Church, each item keeping its place.
  */
 async function anonymiseDecliner(tx: Tx, removed: readonly RemovedFromNotifications[]) {
@@ -1150,7 +1190,7 @@ async function anonymiseDecliner(tx: Tx, removed: readonly RemovedFromNotificati
             )
             FROM jsonb_array_elements("content"->'assignments') WITH ORDINALITY AS items(item, position)
         ))
-        WHERE "churchId" = ANY(${churchIds}::TEXT[]) AND "kind" = 'declines'
+        WHERE "churchId" = ANY(${churchIds}::TEXT[]) AND "kind" IN ('declines', 'unavailabilityKept')
           AND EXISTS (
               SELECT 1 FROM jsonb_array_elements("content"->'assignments') AS item
               WHERE item->>'assignmentId' = ANY(${assignmentIds}::TEXT[])

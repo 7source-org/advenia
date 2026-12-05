@@ -31,7 +31,7 @@ export type AssignmentEmailEntry = {
     change?: AssignmentChange;
     /** `changed`: the Position and hours told before */
     previous?: { position: string | null; startsAt: string; endsAt: string };
-    /** `declined`: who declined it; null once removed from the Church */
+    /** `declined`, `kept`: whose it is; null once removed from the Church */
     person?: string | null;
     /** Where its Person confirms or declines without signing in */
     responseUrl?: string;
@@ -58,8 +58,13 @@ type ReminderEmailProps = AssignmentsEmailProps & { days?: number; deadline?: st
 export type EmailTemplates = {
     /** A Notification of new, changed, removed or cancelled Assignments */
     assignments: AssignmentsEmailProps;
-    /** To a Ministry's leaders (or the Church administrators): the Assignments people declined */
+    /**
+     * To a Ministry's leaders (or the Church administrators): the Assignments people declined, and those kept over an
+     * Unavailability in the same window
+     */
     declines: AssignmentsEmailProps;
+    /** To a Ministry's leaders (or the Church administrators): Assignments kept over an Unavailability, and no decline */
+    unavailabilityKept: AssignmentsEmailProps;
     /** A reminder before a Service or a confirmation deadline, with a way to stop reminders */
     reminder: ReminderEmailProps;
     "privacy-notice-changed": { church: string; summary: string; url: string; privacyUrl: string; contact: DataProtectionContact | null };
@@ -197,22 +202,33 @@ export async function buildEmail<T extends EmailTemplate>(template: T, locale: L
                 ),
             };
         }
-        case "declines": {
+        case "declines":
+        case "unavailabilityKept": {
             const { name, church, items, url, guardian } = props as EmailTemplates["declines"];
+            // Counted by what the message is about: the declines, or (alone) the kept Assignments
+            const key: "declines" | "unavailabilityKept" = template === "declines" ? "declines" : "unavailabilityKept";
+            const count = items.filter(({ change }) => change === (key === "declines" ? "declined" : "kept")).length;
             return {
-                subject: t("declines.subject", { church, count: items.length }),
+                subject: t(`${key}.subject`, { church, count }),
                 element: (
                     <AssignmentsEmail
                         lang={locale}
-                        preview={t("declines.heading", { count: items.length })}
-                        heading={t("declines.heading", { count: items.length })}
-                        intro={t(guardian ? "declines.guardianBody" : "declines.body", { name, church, count: items.length })}
-                        items={items.map((item) => ({
-                            when: assignmentWhen(locale, item),
-                            service: item.service,
-                            role: assignmentRole(item),
-                            label: t("declines.person", { person: item.person ?? t("declines.removedPerson") }),
-                        }))}
+                        preview={t(`${key}.heading`, { count })}
+                        heading={t(`${key}.heading`, { count })}
+                        intro={t(guardian ? `${key}.guardianBody` : `${key}.body`, { name, church, count })}
+                        items={items.map((item) => {
+                            const person = item.person ?? t("declines.removedPerson");
+                            return {
+                                when: assignmentWhen(locale, item),
+                                service: item.service,
+                                role: assignmentRole(item),
+                                // Never the Unavailability's reason
+                                label:
+                                    item.change === "kept"
+                                        ? t("unavailabilityKept.person", { person, service: item.service })
+                                        : t("declines.person", { person }),
+                            };
+                        })}
                         button={url ? { label: t("declines.button"), url } : undefined}
                         note={t("assignments.note")}
                         footer={t("declines.footer", { church })}
