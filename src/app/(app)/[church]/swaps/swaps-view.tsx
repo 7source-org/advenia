@@ -1,7 +1,17 @@
 "use client";
 
 import { useEffect, useId, useState, useTransition } from "react";
-import { ArrowLeftIcon, ArrowLeftRightIcon, ArrowRightIcon, ClockIcon, ForwardIcon, PlusIcon } from "lucide-react";
+import {
+    ArrowLeftIcon,
+    ArrowLeftRightIcon,
+    ArrowRightIcon,
+    CheckIcon,
+    ClockIcon,
+    ForwardIcon,
+    InfoIcon,
+    PlusIcon,
+    XIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
@@ -22,7 +32,7 @@ import {
     type SwapStatusFilter,
 } from "@/features/swaps/schemas";
 import { cn } from "@/lib/utils";
-import { createSwapAction, loadSwapOptionsAction } from "./actions";
+import { acceptSwapAction, createSwapAction, loadSwapOptionsAction, refuseSwapAction, withdrawSwapAction } from "./actions";
 
 export type InitiableAssignment = SwapAssignmentSnapshot & {
     publishedAt: Date;
@@ -234,7 +244,7 @@ export function SwapsView({
                 {/* Right detail pane */}
                 <div className="rounded-xl border bg-card p-6 text-card-foreground">
                     {selected ? (
-                        <SwapDetailPane request={selected} />
+                        <SwapDetailPane churchId={churchId} request={selected} onUpdated={() => router.refresh()} />
                     ) : (
                         <p className="py-12 text-center text-sm text-muted-foreground">{t("selectRequest")}</p>
                     )}
@@ -244,13 +254,37 @@ export function SwapsView({
     );
 }
 
-function SwapDetailPane({ request }: { request: SwapRequestDetail }) {
+function SwapDetailPane({ churchId, request, onUpdated }: { churchId: string; request: SwapRequestDetail; onUpdated: () => void }) {
     const t = useTranslations("Swaps");
     const services = useTranslations("Services");
     const format = useFormatter();
+    const [pendingAction, setPendingAction] = useState<"accept" | "refuse" | "withdraw" | null>(null);
 
     const requesterName = partyName(t, request.requester);
     const recipientName = partyName(t, request.recipient);
+
+    async function runDetailAction(action: "accept" | "refuse" | "withdraw") {
+        setPendingAction(action);
+        try {
+            const result =
+                action === "accept"
+                    ? await acceptSwapAction(churchId, request.id)
+                    : action === "refuse"
+                      ? await refuseSwapAction(churchId, request.id)
+                      : await withdrawSwapAction(churchId, request.id);
+            if (result.ok) {
+                toast.success(action === "accept" ? t("acceptedToast") : action === "refuse" ? t("refusedToast") : t("withdrawnToast"));
+                onUpdated();
+            } else {
+                toast.error(result.error);
+            }
+        } finally {
+            setPendingAction(null);
+        }
+    }
+
+    const showRecipientActions = request.status === "pending" && request.role === "recipient";
+    const showRequesterActions = request.status === "pending" && request.role === "requester";
 
     return (
         <div className="space-y-6">
@@ -344,6 +378,14 @@ function SwapDetailPane({ request }: { request: SwapRequestDetail }) {
                 </div>
             )}
 
+            {/* Time zone review or accept blocker notice */}
+            {request.status === "pending" && request.acceptBlocker && (
+                <div role="status" className="flex items-start gap-2 rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
+                    <InfoIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                    <p>{t(`acceptBlocker.${request.acceptBlocker}`)}</p>
+                </div>
+            )}
+
             {/* Timeline */}
             <div className="space-y-2">
                 <h3 className="text-sm font-semibold">{t("timeline")}</h3>
@@ -374,6 +416,45 @@ function SwapDetailPane({ request }: { request: SwapRequestDetail }) {
                     )}
                 </ol>
             </div>
+
+            {/* Bottom action bar */}
+            {(showRecipientActions || showRequesterActions) && (
+                <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-4">
+                    {showRecipientActions && (
+                        <>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                disabled={!request.canRefuse || pendingAction !== null}
+                                onClick={() => runDetailAction("refuse")}>
+                                <XIcon className="mr-1.5 size-4" aria-hidden="true" />
+                                {pendingAction === "refuse" ? t("refusing") : t("refuse")}
+                            </Button>
+                            <Button
+                                type="button"
+                                disabled={!request.canAccept || pendingAction !== null}
+                                onClick={() => runDetailAction("accept")}>
+                                <CheckIcon className="mr-1.5 size-4" aria-hidden="true" />
+                                {pendingAction === "accept"
+                                    ? t("accepting")
+                                    : request.kind === "swap"
+                                      ? t("acceptSwap")
+                                      : t("acceptHandover")}
+                            </Button>
+                        </>
+                    )}
+                    {showRequesterActions && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            disabled={!request.canWithdraw || pendingAction !== null}
+                            onClick={() => runDetailAction("withdraw")}>
+                            <XIcon className="mr-1.5 size-4" aria-hidden="true" />
+                            {pendingAction === "withdraw" ? t("withdrawing") : t("withdrawRequest")}
+                        </Button>
+                    )}
+                </div>
+            )}
         </div>
     );
 }

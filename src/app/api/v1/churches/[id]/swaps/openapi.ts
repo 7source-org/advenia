@@ -80,3 +80,53 @@ registry.registerPath({
     request: { params: swapParams },
     responses: { 200: json("Swap or Handover request detail", swapRequestDetailSchema), ...common },
 });
+
+registry.registerPath({
+    method: "post",
+    path: `${path}/{swapId}/accept`,
+    tags: ["Swaps"],
+    summary: "Accept a Pending Swap or Handover",
+    description:
+        "Recipient accepts the Pending request, immediately replacing the involved Assignment(s) with Confirmed Assignment(s) under the Church lock, auto-voiding any competing Pending requests that would now collide, and emitting assignment.removed / assignment.added webhooks.",
+    security: authenticated,
+    request: { params: swapParams },
+    responses: {
+        200: json("Accepted Swap or Handover request", swapRequestDetailSchema),
+        ...common,
+        409: error(
+            "Request already resolved, Service unavailable or under time zone review, ineligible participant/Assignment, collision or Idempotency-Key in use",
+        ),
+    },
+});
+
+registry.registerPath({
+    method: "post",
+    path: `${path}/{swapId}/refuse`,
+    tags: ["Swaps"],
+    summary: "Refuse a Pending Swap or Handover",
+    description:
+        "Recipient refuses the Pending request with no reason and no webhooks. Remains available while Service hours are under time zone review.",
+    security: authenticated,
+    request: { params: swapParams },
+    responses: {
+        200: json("Refused Swap or Handover request", swapRequestDetailSchema),
+        ...common,
+        409: error("Request already resolved, Church inactive or Idempotency-Key in use"),
+    },
+});
+
+registry.registerPath({
+    method: "post",
+    path: `${path}/{swapId}/withdraw`,
+    tags: ["Swaps"],
+    summary: "Withdraw a Pending Swap or Handover",
+    description:
+        "Requester withdraws their Pending request before it is answered, with no webhooks. Remains available while Service hours are under time zone review.",
+    security: authenticated,
+    request: { params: swapParams },
+    responses: {
+        200: json("Withdrawn Swap or Handover request", swapRequestDetailSchema),
+        ...common,
+        409: error("Request already resolved, Church inactive or Idempotency-Key in use"),
+    },
+});

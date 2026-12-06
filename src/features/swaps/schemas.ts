@@ -45,6 +45,10 @@ export const SWAP_OPTION_BLOCKERS = [
 export type SwapOptionBlocker = (typeof SWAP_OPTION_BLOCKERS)[number];
 export const swapOptionBlockerSchema = z.enum(SWAP_OPTION_BLOCKERS);
 
+export const SWAP_ACCEPT_BLOCKERS = ["serviceTimePending", "serviceStarted", "churchInactive"] as const;
+export type SwapAcceptBlocker = (typeof SWAP_ACCEPT_BLOCKERS)[number];
+export const swapAcceptBlockerSchema = z.enum(SWAP_ACCEPT_BLOCKERS);
+
 export const SWAP_REASON_MAX_LENGTH = 200;
 
 export const swapChurchParams = serviceChurchParams;
@@ -117,6 +121,10 @@ export const swapRequestSchema = z
             .optional()
             .meta({ description: "Optional requester note (up to 200 characters); omitted for readers who may not see it" }),
         role: swapRoleSchema.nullable(),
+        canAccept: z.boolean(),
+        canRefuse: z.boolean(),
+        canWithdraw: z.boolean(),
+        acceptBlocker: swapAcceptBlockerSchema.nullable(),
         createdAt: z.date(),
         resolvedAt: z.date().nullable(),
         updatedAt: z.date(),

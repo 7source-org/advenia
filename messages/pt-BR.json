@@ -217,7 +217,10 @@
             "SWAP_ALREADY_PENDING": "Esta escalação já tem um pedido de troca ou repasse pendente.",
             "SWAP_COLLISION": "Esta troca ou repasse deixaria alguém na mesma função duas vezes ou troca exatamente a mesma função.",
             "SWAP_REASON_TOO_LONG": "Use no máximo 200 caracteres no motivo.",
-            "SWAP_CHURCH_INACTIVE": "Esta igreja está inativa: trocas e repasses não podem ser alterados."
+            "SWAP_CHURCH_INACTIVE": "Esta igreja está inativa: trocas e repasses não podem ser alterados.",
+            "SWAP_NOT_PENDING": "Este pedido de troca ou repasse já foi resolvido.",
+            "SWAP_NOT_RECIPIENT": "Apenas o destinatário pode aceitar ou recusar este pedido.",
+            "SWAP_NOT_REQUESTER": "Apenas o solicitante pode retirar este pedido."
         }
     },
     "SignIn": {
@@ -2039,6 +2042,21 @@
             "serviceStarted": "Este culto já começou.",
             "serviceTimePending": "O horário deste culto está em revisão de fuso.",
             "alreadyPending": "Esta escalação já tem um pedido pendente."
+        },
+        "acceptSwap": "Aceitar troca",
+        "acceptHandover": "Aceitar repasse",
+        "accepting": "Aceitando...",
+        "refuse": "Recusar",
+        "refusing": "Recusando...",
+        "withdrawRequest": "Retirar pedido",
+        "withdrawing": "Retirando...",
+        "acceptedToast": "Pedido aceito. A escala foi atualizada.",
+        "refusedToast": "Pedido recusado.",
+        "withdrawnToast": "Pedido retirado.",
+        "acceptBlocker": {
+            "serviceTimePending": "A aceitação está pausada enquanto o horário do culto está em revisão de fuso. Você ainda pode recusar ou retirar.",
+            "serviceStarted": "Este culto já começou, então o pedido não pode mais ser aceito.",
+            "churchInactive": "Esta igreja está inativa, então os pedidos estão somente para leitura."
         }
     }
 }

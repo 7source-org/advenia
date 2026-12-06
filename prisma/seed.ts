@@ -262,6 +262,49 @@ async function seedDemoSwaps(church: { id: string }) {
         makePublishedAssignment(svc3.id, primaryLink.id),
     ]);
 
+    // Historical demo Service + Assignments for accepted, refused, withdrawn and void records
+    const histSvc = await createService(adminContext, {
+        name: "Culto de sábado — histórico (demo)",
+        localDate: daysFromToday(28).toISOString().slice(0, 10),
+        startTime: "09:00",
+        endTime: "11:00",
+        endsNextDay: false,
+        ministries: [{ ministryId: ministry.id, positions: [{ positionId }] }],
+    });
+    const histSchedule = await db.schedule.create({
+        data: {
+            serviceId: histSvc.id,
+            ministryId: ministry.id,
+            status: "published",
+            publishedAt,
+            publishedPositions,
+            publishedById: adminUser.id,
+        },
+        select: { id: true },
+    });
+    const resolvedAt = new Date(publishedAt.getTime() - 2 * 60 * 60 * 1000);
+    const oldAcceptedAssign = await db.assignment.create({
+        data: {
+            scheduleId: histSchedule.id,
+            linkId: primaryLink.id,
+            positionId,
+            status: "confirmed",
+            respondedAt: resolvedAt,
+            deletedAt: resolvedAt,
+        },
+        select: { id: true },
+    });
+    const newAcceptedAssign = await db.assignment.create({
+        data: {
+            scheduleId: histSchedule.id,
+            linkId: peer1Link.id,
+            positionId,
+            status: "confirmed",
+            respondedAt: resolvedAt,
+        },
+        select: { id: true },
+    });
+
     await db.swapRequest.createMany({
         data: [
             {
@@ -284,6 +327,48 @@ async function seedDemoSwaps(church: { id: string }) {
                 recipientLinkId: peer2Link.id,
                 requesterAssignmentId: primaryAssignHandover.id,
                 reason: "Compromisso no trabalho na quarta à noite.",
+            },
+            {
+                churchId: church.id,
+                ministryId: ministry.id,
+                kind: "handover",
+                status: "accepted",
+                requesterLinkId: primaryLink.id,
+                recipientLinkId: peer1Link.id,
+                requesterAssignmentId: oldAcceptedAssign.id,
+                resultRecipientAssignmentId: newAcceptedAssign.id,
+                resolvedAt,
+            },
+            {
+                churchId: church.id,
+                ministryId: ministry.id,
+                kind: "handover",
+                status: "refused",
+                requesterLinkId: primaryLink.id,
+                recipientLinkId: peer2Link.id,
+                requesterAssignmentId: newAcceptedAssign.id,
+                resolvedAt,
+            },
+            {
+                churchId: church.id,
+                ministryId: ministry.id,
+                kind: "handover",
+                status: "withdrawn",
+                requesterLinkId: peer1Link.id,
+                recipientLinkId: primaryLink.id,
+                requesterAssignmentId: newAcceptedAssign.id,
+                resolvedAt,
+            },
+            {
+                churchId: church.id,
+                ministryId: ministry.id,
+                kind: "handover",
+                status: "void",
+                voidReason: "positionAlreadyFilled",
+                requesterLinkId: peer2Link.id,
+                recipientLinkId: primaryLink.id,
+                requesterAssignmentId: newAcceptedAssign.id,
+                resolvedAt,
             },
         ],
     });

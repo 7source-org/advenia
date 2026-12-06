@@ -217,7 +217,10 @@
             "SWAP_ALREADY_PENDING": "Esta asignación ya tiene una solicitud de cambio o traspaso pendiente.",
             "SWAP_COLLISION": "Este cambio o traspaso dejaría a alguien ocupando la misma función dos veces o intercambia exactamente la misma función.",
             "SWAP_REASON_TOO_LONG": "Usa como máximo 200 caracteres para el motivo.",
-            "SWAP_CHURCH_INACTIVE": "Esta iglesia está inactiva: no se pueden modificar cambios ni traspasos."
+            "SWAP_CHURCH_INACTIVE": "Esta iglesia está inactiva: no se pueden modificar cambios ni traspasos.",
+            "SWAP_NOT_PENDING": "Esta solicitud de cambio o traspaso ya fue resuelta.",
+            "SWAP_NOT_RECIPIENT": "Solo el destinatario puede aceptar o rechazar esta solicitud.",
+            "SWAP_NOT_REQUESTER": "Solo el solicitante puede retirar esta solicitud."
         }
     },
     "SignIn": {
@@ -2039,6 +2042,21 @@
             "serviceStarted": "Este culto ya comenzó.",
             "serviceTimePending": "El horario de este culto está en revisión de zona horaria.",
             "alreadyPending": "Esta asignación ya tiene una solicitud pendiente."
+        },
+        "acceptSwap": "Aceptar cambio",
+        "acceptHandover": "Aceptar traspaso",
+        "accepting": "Aceptando...",
+        "refuse": "Rechazar",
+        "refusing": "Rechazando...",
+        "withdrawRequest": "Retirar solicitud",
+        "withdrawing": "Retirando...",
+        "acceptedToast": "Solicitud aceptada. El turno fue actualizado.",
+        "refusedToast": "Solicitud rechazada.",
+        "withdrawnToast": "Solicitud retirada.",
+        "acceptBlocker": {
+            "serviceTimePending": "La aceptación está en pausa mientras el horario del culto está en revisión de zona horaria. Aún puedes rechazar o retirar.",
+            "serviceStarted": "Este culto ya comenzó, por lo que esta solicitud ya no se puede aceptar.",
+            "churchInactive": "Esta iglesia está inactiva, por lo que las solicitudes son de solo lectura."
         }
     }
 }

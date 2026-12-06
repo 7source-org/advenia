@@ -217,7 +217,10 @@
             "SWAP_ALREADY_PENDING": "This Assignment already has a Pending Swap or Handover request.",
             "SWAP_COLLISION": "This Swap or Handover would leave someone occupying the same Position twice or trades the exact same Position.",
             "SWAP_REASON_TOO_LONG": "Use at most 200 characters for the reason.",
-            "SWAP_CHURCH_INACTIVE": "This Church is inactive: Swaps and Handovers cannot be changed."
+            "SWAP_CHURCH_INACTIVE": "This Church is inactive: Swaps and Handovers cannot be changed.",
+            "SWAP_NOT_PENDING": "This Swap or Handover request has already been resolved.",
+            "SWAP_NOT_RECIPIENT": "Only the recipient can accept or refuse this request.",
+            "SWAP_NOT_REQUESTER": "Only the requester can withdraw this request."
         }
     },
     "SignIn": {
@@ -2039,6 +2042,21 @@
             "serviceStarted": "This Service has already started.",
             "serviceTimePending": "This Service's hours are under time zone review.",
             "alreadyPending": "This Assignment already has a Pending request."
+        },
+        "acceptSwap": "Accept swap",
+        "acceptHandover": "Accept handover",
+        "accepting": "Accepting...",
+        "refuse": "Refuse",
+        "refusing": "Refusing...",
+        "withdrawRequest": "Withdraw request",
+        "withdrawing": "Withdrawing...",
+        "acceptedToast": "Request accepted. The Schedule has been updated.",
+        "refusedToast": "Request refused.",
+        "withdrawnToast": "Request withdrawn.",
+        "acceptBlocker": {
+            "serviceTimePending": "Accepting is paused while the Service's hours are under time zone review. You can still refuse or withdraw.",
+            "serviceStarted": "This Service has already started, so this request can no longer be accepted.",
+            "churchInactive": "This Church is inactive, so requests are read-only."
         }
     }
 }

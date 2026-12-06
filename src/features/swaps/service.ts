@@ -7,16 +7,19 @@ import { communicatedPositionName } from "@/features/schedules/schemas";
 import { lockServicePlanning } from "@/features/services/plan";
 import type { Service } from "@/features/services/schemas";
 import { reconcileServiceHoursIfOutdated, serviceSelect, toService } from "@/features/services/service";
+import { nextUpdatedAt } from "@/lib/api/concurrency";
 import { ApiError } from "@/lib/api/errors";
 import { toPrismaPage } from "@/lib/api/pagination";
-import { audit } from "@/lib/audit";
+import { audit, auditMany } from "@/lib/audit";
 import { authorize } from "@/lib/auth/authorize";
 import { db, notDeleted } from "@/lib/db";
+import { emitEvents, type WebhookEvent } from "@/lib/webhooks";
 import {
     SWAP_REASON_MAX_LENGTH,
     type CreateSwapInput,
     type HandoverRecipientOption,
     type ListSwapsQuery,
+    type SwapAcceptBlocker,
     type SwapAssignmentSnapshot,
     type SwapList,
     type SwapOptionBlocker,
@@ -56,6 +59,9 @@ const collisionError = () =>
 const publicationChanged = () =>
     ApiError.conflict("This Schedule has a new publication. Refresh it before proposing", "SCHEDULE_PUBLICATION_CHANGED");
 const churchInactive = () => ApiError.conflict("This Church is inactive: Swaps and Handovers cannot be changed", "SWAP_CHURCH_INACTIVE");
+const swapNotPending = () => ApiError.conflict("This Swap or Handover request has already been resolved", "SWAP_NOT_PENDING");
+const notRecipient = () => ApiError.forbidden("Only the recipient can accept or refuse this request", "SWAP_NOT_RECIPIENT");
+const notRequester = () => ApiError.forbidden("Only the requester can withdraw this request", "SWAP_NOT_REQUESTER");
 
 const assignmentSnapshotSelect = {
     id: true,
@@ -142,26 +148,46 @@ function roleOf(row: Pick<SwapRequestRow, "requesterLinkId" | "recipientLinkId">
     return null;
 }
 
+function acceptBlockerOf(row: SwapRequestRow, churchActive: boolean, now: Date): SwapAcceptBlocker | null {
+    if (row.status !== "pending") return null;
+    if (!churchActive) return "churchInactive";
+    const services = [
+        toService(row.requesterAssignment.schedule.service),
+        ...(row.targetAssignment ? [toService(row.targetAssignment.schedule.service)] : []),
+    ];
+    if (services.some((s) => s.timeStatus !== "resolved" || s.startsAt === null)) return "serviceTimePending";
+    if (services.some((s) => s.startsAt!.getTime() <= now.getTime())) return "serviceStarted";
+    return null;
+}
+
 function toSwapRequest(
     row: SwapRequestRow,
-    churchId: string,
+    church: { id: string; active: boolean },
     viewerLinkId: string | null,
     identities: Map<string, EffectiveIdentity>,
+    now = new Date(),
 ): SwapRequest {
+    const role = roleOf(row, viewerLinkId);
+    const acceptBlocker = acceptBlockerOf(row, church.active, now);
+    const pendingInActiveChurch = row.status === "pending" && church.active;
     return {
         id: row.id,
         kind: row.kind,
         status: row.status,
         voidReason: row.voidReason,
         ministry: { ministryId: row.ministry.id, name: row.ministry.name },
-        requester: toParty(churchId, row.requesterLink?.personId, identities),
-        recipient: toParty(churchId, row.recipientLink?.personId, identities),
+        requester: toParty(church.id, row.requesterLink?.personId, identities),
+        recipient: toParty(church.id, row.recipientLink?.personId, identities),
         requesterAssignment: toAssignmentSnapshot(row.requesterAssignment),
         targetAssignment: row.targetAssignment ? toAssignmentSnapshot(row.targetAssignment) : null,
         resultRequesterAssignmentId: row.resultRequesterAssignmentId,
         resultRecipientAssignmentId: row.resultRecipientAssignmentId,
         reason: row.reason,
-        role: roleOf(row, viewerLinkId),
+        role,
+        canAccept: pendingInActiveChurch && role === "recipient" && acceptBlocker === null,
+        canRefuse: pendingInActiveChurch && role === "recipient",
+        canWithdraw: pendingInActiveChurch && role === "requester",
+        acceptBlocker,
         createdAt: row.createdAt,
         resolvedAt: row.resolvedAt,
         updatedAt: row.updatedAt,
@@ -249,7 +275,7 @@ export async function listSwaps(context: ChurchContext, query: ListSwapsQuery): 
 
     const identities = await resolveSwapIdentities(db, rows);
     return {
-        data: rows.map((row) => toSwapRequest(row, context.church.id, linkId, identities)),
+        data: rows.map((row) => toSwapRequest(row, context.church, linkId, identities)),
         pendingReceivedCount,
         pagination: { page: query.page, pageSize: query.pageSize, total },
     };
@@ -293,7 +319,7 @@ export async function getSwap(context: ChurchContext, swapId: string): Promise<S
     if (!row) throw swapNotFound();
 
     const identities = await resolveSwapIdentities(db, [row]);
-    return toSwapRequest(row, context.church.id, linkId, identities);
+    return toSwapRequest(row, context.church, linkId, identities);
 }
 
 /**
@@ -860,6 +886,453 @@ export async function createSwap(context: ChurchContext, input: CreateSwapInput)
         );
 
         const identities = await resolveSwapIdentities(tx, [created]);
-        return toSwapRequest(created, currentContext.church.id, actorLinkId, identities);
+        return toSwapRequest(created, currentContext.church, actorLinkId, identities, now);
+    });
+}
+
+const acceptAssignmentSelect = {
+    id: true,
+    scheduleId: true,
+    positionId: true,
+    status: true,
+    linkId: true,
+    deletedAt: true,
+    schedule: {
+        select: {
+            id: true,
+            serviceId: true,
+            ministryId: true,
+            status: true,
+            deletedAt: true,
+            updatedAt: true,
+            service: { select: { ...serviceSelect, deletedAt: true, pausedAt: true } },
+        },
+    },
+} satisfies Prisma.AssignmentSelect;
+
+/**
+ * Recipient accepts a Pending Swap or Handover inside a single locked transaction: re-verifies all invariants,
+ * logically deletes the original Assignment(s), creates new Confirmed Assignment(s), bumps Schedule.updatedAt
+ * without altering publishedAt, voids competing requests that now collide, audits and emits roster webhooks.
+ */
+export async function acceptSwap(context: ChurchContext, swapId: string): Promise<SwapRequestDetail> {
+    authorize(context, "church:swaps");
+    if (!context.link) throw swapNotFound();
+
+    const preCheck = await db.swapRequest.findFirst({
+        where: {
+            id: swapId,
+            churchId: context.church.id,
+            OR: [{ requesterLinkId: context.link.id }, { recipientLinkId: context.link.id }],
+        },
+        select: {
+            requesterAssignment: { select: { schedule: { select: { serviceId: true } } } },
+            targetAssignment: { select: { schedule: { select: { serviceId: true } } } },
+        },
+    });
+    if (!preCheck) throw swapNotFound();
+
+    const serviceIds = [
+        preCheck.requesterAssignment.schedule.serviceId,
+        ...(preCheck.targetAssignment ? [preCheck.targetAssignment.schedule.serviceId] : []),
+    ];
+    await reconcileServiceHoursIfOutdated(context.church.id, { id: { in: serviceIds } });
+
+    const now = new Date();
+    const outcome = await db.$transaction(async (tx) => {
+        await lockServicePlanning(tx, context.church.id);
+        await lockChurch(tx, context.church.id);
+        const currentContext = await resolveChurchContext(context.actor, { id: context.church.id }, tx);
+        if (!currentContext.church.active) throw churchInactive();
+        if (!currentContext.link) throw swapNotFound();
+        const actorLinkId = currentContext.link.id;
+
+        const swap = await tx.swapRequest.findFirst({
+            where: { id: swapId, churchId: currentContext.church.id },
+            select: {
+                id: true,
+                churchId: true,
+                ministryId: true,
+                kind: true,
+                status: true,
+                requesterLinkId: true,
+                recipientLinkId: true,
+                ministry: { select: { deletedAt: true } },
+                requesterLink: {
+                    select: { id: true, active: true, consentState: true, person: { select: { userId: true } } },
+                },
+                recipientLink: {
+                    select: { id: true, active: true, consentState: true, person: { select: { userId: true } } },
+                },
+                requesterAssignment: { select: acceptAssignmentSelect },
+                targetAssignment: { select: acceptAssignmentSelect },
+            },
+        });
+        if (!swap || (swap.requesterLinkId !== actorLinkId && swap.recipientLinkId !== actorLinkId)) throw swapNotFound();
+        if (swap.recipientLinkId !== actorLinkId) throw notRecipient();
+        if (swap.status !== "pending") throw swapNotPending();
+
+        if (swap.ministry.deletedAt !== null) throw assignmentIneligible();
+
+        if (!swap.recipientLink || !swap.recipientLink.active || !swap.recipientLink.person.userId) {
+            throw recipientIneligible();
+        }
+        if (isAwaitingConsent(currentContext.church.requireConsent, swap.recipientLink.consentState)) {
+            throw awaitingConsentError();
+        }
+        if (
+            !swap.requesterLink ||
+            !swap.requesterLinkId ||
+            !swap.requesterLink.active ||
+            !swap.requesterLink.person.userId ||
+            isAwaitingConsent(currentContext.church.requireConsent, swap.requesterLink.consentState)
+        ) {
+            throw recipientIneligible();
+        }
+
+        if (swap.kind === "handover") {
+            const serving = await tx.ministryPerson.findFirst({
+                where: { ministryId: swap.ministryId, linkId: actorLinkId, ...notDeleted },
+                select: { id: true },
+            });
+            if (!serving) throw recipientIneligible();
+        }
+
+        const reqAssign = swap.requesterAssignment;
+        if (
+            reqAssign.deletedAt !== null ||
+            (reqAssign.status !== "pending" && reqAssign.status !== "confirmed") ||
+            reqAssign.linkId !== swap.requesterLinkId ||
+            reqAssign.schedule.deletedAt !== null ||
+            reqAssign.schedule.status !== "published" ||
+            reqAssign.schedule.service.deletedAt !== null ||
+            reqAssign.schedule.service.pausedAt !== null
+        ) {
+            throw assignmentIneligible();
+        }
+        assertServiceOpenForSwap(toService(reqAssign.schedule.service), now);
+
+        const targetAssign = swap.targetAssignment;
+        if (swap.kind === "swap") {
+            if (
+                !targetAssign ||
+                targetAssign.deletedAt !== null ||
+                (targetAssign.status !== "pending" && targetAssign.status !== "confirmed") ||
+                targetAssign.linkId !== actorLinkId ||
+                targetAssign.schedule.deletedAt !== null ||
+                targetAssign.schedule.status !== "published" ||
+                targetAssign.schedule.service.deletedAt !== null ||
+                targetAssign.schedule.service.pausedAt !== null
+            ) {
+                throw assignmentIneligible();
+            }
+            assertServiceOpenForSwap(toService(targetAssign.schedule.service), now);
+            if (reqAssign.scheduleId === targetAssign.scheduleId && reqAssign.positionId === targetAssign.positionId) {
+                throw collisionError();
+            }
+        }
+
+        const collisionChecks: Prisma.AssignmentWhereInput[] = [
+            {
+                scheduleId: reqAssign.scheduleId,
+                positionId: reqAssign.positionId,
+                linkId: actorLinkId,
+                ...(targetAssign && { id: { not: targetAssign.id } }),
+            },
+        ];
+        if (swap.kind === "swap" && targetAssign) {
+            collisionChecks.push({
+                scheduleId: targetAssign.scheduleId,
+                positionId: targetAssign.positionId,
+                linkId: swap.requesterLinkId,
+                id: { not: reqAssign.id },
+            });
+        }
+        const collision = await tx.assignment.findFirst({
+            where: { ...notDeleted, status: { not: "declined" }, OR: collisionChecks },
+            select: { id: true },
+        });
+        if (collision) throw collisionError();
+
+        // Logically delete original Assignment(s) first so the unique index is free for the new Confirmed rows
+        const removedIds = [reqAssign.id, ...(targetAssign ? [targetAssign.id] : [])];
+        await tx.assignment.updateMany({
+            where: { id: { in: removedIds }, ...notDeleted },
+            data: { deletedAt: now },
+        });
+
+        const resultRecipient = await tx.assignment.create({
+            data: {
+                scheduleId: reqAssign.scheduleId,
+                positionId: reqAssign.positionId,
+                linkId: actorLinkId,
+                status: "confirmed",
+                respondedAt: now,
+            },
+            select: { id: true },
+        });
+
+        const resultRequester =
+            swap.kind === "swap" && targetAssign
+                ? await tx.assignment.create({
+                      data: {
+                          scheduleId: targetAssign.scheduleId,
+                          positionId: targetAssign.positionId,
+                          linkId: swap.requesterLinkId,
+                          status: "confirmed",
+                          respondedAt: now,
+                      },
+                      select: { id: true },
+                  })
+                : null;
+
+        const updatedSwap = await tx.swapRequest.update({
+            where: { id: swap.id },
+            data: {
+                status: "accepted",
+                resolvedAt: now,
+                resultRecipientAssignmentId: resultRecipient.id,
+                resultRequesterAssignmentId: resultRequester?.id ?? null,
+            },
+            select: swapRequestSelect,
+        });
+
+        // Bump Schedule.updatedAt on every affected Schedule without touching publishedAt or requiresPublicationVersion
+        const affectedSchedules = new Map<string, Date>([[reqAssign.scheduleId, reqAssign.schedule.updatedAt]]);
+        if (targetAssign && !affectedSchedules.has(targetAssign.scheduleId)) {
+            affectedSchedules.set(targetAssign.scheduleId, targetAssign.schedule.updatedAt);
+        }
+        const maxScheduleUpdatedAt = [...affectedSchedules.values()].reduce((max, date) => (date > max ? date : max), new Date(0));
+        await tx.schedule.updateMany({
+            where: { id: { in: [...affectedSchedules.keys()] }, ...notDeleted },
+            data: { updatedAt: nextUpdatedAt(maxScheduleUpdatedAt) },
+        });
+
+        // Auto-void competing Pending requests that would now cause a (scheduleId, positionId) collision
+        const gainedKeys = new Set<string>([`${actorLinkId}:${reqAssign.scheduleId}:${reqAssign.positionId}`]);
+        if (swap.kind === "swap" && targetAssign) {
+            gainedKeys.add(`${swap.requesterLinkId}:${targetAssign.scheduleId}:${targetAssign.positionId}`);
+        }
+        const otherPending = await tx.swapRequest.findMany({
+            where: { churchId: currentContext.church.id, ministryId: swap.ministryId, status: "pending", id: { not: swap.id } },
+            select: {
+                id: true,
+                kind: true,
+                requesterLinkId: true,
+                recipientLinkId: true,
+                requesterAssignment: { select: { scheduleId: true, positionId: true } },
+                targetAssignment: { select: { scheduleId: true, positionId: true } },
+            },
+        });
+        const collidingPending = otherPending.filter((other) => {
+            const recipientCollides =
+                other.recipientLinkId !== null &&
+                gainedKeys.has(`${other.recipientLinkId}:${other.requesterAssignment.scheduleId}:${other.requesterAssignment.positionId}`);
+            const requesterCollides =
+                other.kind === "swap" &&
+                other.requesterLinkId !== null &&
+                other.targetAssignment !== null &&
+                gainedKeys.has(`${other.requesterLinkId}:${other.targetAssignment.scheduleId}:${other.targetAssignment.positionId}`);
+            return recipientCollides || requesterCollides;
+        });
+        if (collidingPending.length > 0) {
+            await tx.swapRequest.updateMany({
+                where: { id: { in: collidingPending.map((o) => o.id) }, status: "pending" },
+                data: { status: "void", voidReason: "positionAlreadyFilled", resolvedAt: now },
+            });
+            await auditMany(
+                collidingPending.map((other) => ({
+                    action: "swap.void",
+                    entity: "swapRequest",
+                    entityId: other.id,
+                    userId: currentContext.actor.userId,
+                    churchId: currentContext.church.id,
+                    metadata: {
+                        kind: other.kind,
+                        ministryId: swap.ministryId,
+                        voidReason: "positionAlreadyFilled",
+                        causedBySwapId: swap.id,
+                        resolvedAt: now.toISOString(),
+                    },
+                })),
+                tx,
+            );
+        }
+
+        await audit(
+            {
+                action: "swap.accept",
+                entity: "swapRequest",
+                entityId: swap.id,
+                userId: currentContext.actor.userId,
+                churchId: currentContext.church.id,
+                metadata: {
+                    kind: swap.kind,
+                    ministryId: swap.ministryId,
+                    requesterAssignmentId: reqAssign.id,
+                    ...(targetAssign && { targetAssignmentId: targetAssign.id }),
+                    ...(resultRequester && { resultRequesterAssignmentId: resultRequester.id }),
+                    resultRecipientAssignmentId: resultRecipient.id,
+                    resolvedAt: now.toISOString(),
+                },
+            },
+            tx,
+        );
+
+        const events: WebhookEvent[] = [
+            {
+                churchId: currentContext.church.id,
+                type: "assignment.removed",
+                data: {
+                    scheduleId: reqAssign.scheduleId,
+                    serviceId: reqAssign.schedule.serviceId,
+                    ministryId: reqAssign.schedule.ministryId,
+                    assignmentId: reqAssign.id,
+                    positionId: reqAssign.positionId,
+                },
+            },
+            ...(targetAssign
+                ? [
+                      {
+                          churchId: currentContext.church.id,
+                          type: "assignment.removed" as const,
+                          data: {
+                              scheduleId: targetAssign.scheduleId,
+                              serviceId: targetAssign.schedule.serviceId,
+                              ministryId: targetAssign.schedule.ministryId,
+                              assignmentId: targetAssign.id,
+                              positionId: targetAssign.positionId,
+                          },
+                      },
+                  ]
+                : []),
+            {
+                churchId: currentContext.church.id,
+                type: "assignment.added",
+                data: {
+                    scheduleId: reqAssign.scheduleId,
+                    serviceId: reqAssign.schedule.serviceId,
+                    ministryId: reqAssign.schedule.ministryId,
+                    assignmentId: resultRecipient.id,
+                    positionId: reqAssign.positionId,
+                },
+            },
+            ...(resultRequester && targetAssign
+                ? [
+                      {
+                          churchId: currentContext.church.id,
+                          type: "assignment.added" as const,
+                          data: {
+                              scheduleId: targetAssign.scheduleId,
+                              serviceId: targetAssign.schedule.serviceId,
+                              ministryId: targetAssign.schedule.ministryId,
+                              assignmentId: resultRequester.id,
+                              positionId: targetAssign.positionId,
+                          },
+                      },
+                  ]
+                : []),
+        ];
+
+        const identities = await resolveSwapIdentities(tx, [updatedSwap]);
+        return { detail: toSwapRequest(updatedSwap, currentContext.church, actorLinkId, identities, now), events };
+    });
+
+    await emitEvents(outcome.events);
+    return outcome.detail;
+}
+
+/**
+ * Recipient refuses a Pending Swap or Handover (no reason, no webhooks). Allowed even during time zone review.
+ */
+export async function refuseSwap(context: ChurchContext, swapId: string): Promise<SwapRequestDetail> {
+    authorize(context, "church:swaps");
+    if (!context.link) throw swapNotFound();
+
+    const now = new Date();
+    return db.$transaction(async (tx) => {
+        await lockServicePlanning(tx, context.church.id);
+        await lockChurch(tx, context.church.id);
+        const currentContext = await resolveChurchContext(context.actor, { id: context.church.id }, tx);
+        if (!currentContext.church.active) throw churchInactive();
+        if (!currentContext.link) throw swapNotFound();
+        const actorLinkId = currentContext.link.id;
+
+        const swap = await tx.swapRequest.findFirst({
+            where: { id: swapId, churchId: currentContext.church.id },
+            select: { id: true, kind: true, ministryId: true, status: true, requesterLinkId: true, recipientLinkId: true },
+        });
+        if (!swap || (swap.requesterLinkId !== actorLinkId && swap.recipientLinkId !== actorLinkId)) throw swapNotFound();
+        if (swap.recipientLinkId !== actorLinkId) throw notRecipient();
+        if (swap.status !== "pending") throw swapNotPending();
+
+        const updated = await tx.swapRequest.update({
+            where: { id: swap.id },
+            data: { status: "refused", resolvedAt: now },
+            select: swapRequestSelect,
+        });
+
+        await audit(
+            {
+                action: "swap.refuse",
+                entity: "swapRequest",
+                entityId: swap.id,
+                userId: currentContext.actor.userId,
+                churchId: currentContext.church.id,
+                metadata: { kind: swap.kind, ministryId: swap.ministryId, resolvedAt: now.toISOString() },
+            },
+            tx,
+        );
+
+        const identities = await resolveSwapIdentities(tx, [updated]);
+        return toSwapRequest(updated, currentContext.church, actorLinkId, identities, now);
+    });
+}
+
+/**
+ * Requester withdraws their Pending Swap or Handover before it is answered (no webhooks). Allowed even during time zone
+ * review.
+ */
+export async function withdrawSwap(context: ChurchContext, swapId: string): Promise<SwapRequestDetail> {
+    authorize(context, "church:swaps");
+    if (!context.link) throw swapNotFound();
+
+    const now = new Date();
+    return db.$transaction(async (tx) => {
+        await lockServicePlanning(tx, context.church.id);
+        await lockChurch(tx, context.church.id);
+        const currentContext = await resolveChurchContext(context.actor, { id: context.church.id }, tx);
+        if (!currentContext.church.active) throw churchInactive();
+        if (!currentContext.link) throw swapNotFound();
+        const actorLinkId = currentContext.link.id;
+
+        const swap = await tx.swapRequest.findFirst({
+            where: { id: swapId, churchId: currentContext.church.id },
+            select: { id: true, kind: true, ministryId: true, status: true, requesterLinkId: true, recipientLinkId: true },
+        });
+        if (!swap || (swap.requesterLinkId !== actorLinkId && swap.recipientLinkId !== actorLinkId)) throw swapNotFound();
+        if (swap.requesterLinkId !== actorLinkId) throw notRequester();
+        if (swap.status !== "pending") throw swapNotPending();
+
+        const updated = await tx.swapRequest.update({
+            where: { id: swap.id },
+            data: { status: "withdrawn", resolvedAt: now },
+            select: swapRequestSelect,
+        });
+
+        await audit(
+            {
+                action: "swap.withdraw",
+                entity: "swapRequest",
+                entityId: swap.id,
+                userId: currentContext.actor.userId,
+                churchId: currentContext.church.id,
+                metadata: { kind: swap.kind, ministryId: swap.ministryId, resolvedAt: now.toISOString() },
+            },
+            tx,
+        );
+
+        const identities = await resolveSwapIdentities(tx, [updated]);
+        return toSwapRequest(updated, currentContext.church, actorLinkId, identities, now);
     });
 }

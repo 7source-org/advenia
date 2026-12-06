@@ -1,14 +1,19 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
-import { addMinistryPerson, createMinistry, nameMinistryLeader } from "@/features/ministries/service";
+import { addMinistryPerson, createMinistry, nameMinistryLeader, removeMinistryPerson } from "@/features/ministries/service";
 import { createPosition } from "@/features/positions/service";
+import { getResponseLink } from "@/features/response-links/service";
+import { responseLinkToken } from "@/features/response-links/token";
 import { addAssignment, getSchedule, publishSchedule, respondToAssignment } from "@/features/schedules/service";
+import { localHour } from "@/features/services/local-time";
 import { implicitPositionId } from "@/features/services/plan";
-import { changeServiceStatus, createService, updateService } from "@/features/services/service";
+import { changeServiceStatus, createService, reconcileChurchServiceTimeZoneRules, updateService } from "@/features/services/service";
+import { listWebhookDeliveriesQuery } from "@/features/webhooks/schemas";
+import { createWebhookEndpoint, listWebhookDeliveries } from "@/features/webhooks/service";
 import { db } from "@/lib/db";
 import { administeredChurch, apiKeyActorFor, linkLogin, personWithoutLogin, regularLogin } from "@test/db/factories";
 import { listSwapsQuery } from "./schemas";
-import { createSwap, getSwap, getSwapOptions, listSwaps } from "./service";
+import { acceptSwap, createSwap, getSwap, getSwapOptions, listSwaps, refuseSwap, withdrawSwap } from "./service";
 
 afterEach(() => {
     vi.useRealTimers();
@@ -618,5 +623,346 @@ describe("Swaps and Handovers — propose and inspect", () => {
                 reason: null,
             }),
         ).rejects.toMatchObject({ status: 409, code: "SWAP_SERVICE_UNAVAILABLE" });
+    });
+});
+
+describe("Swaps and Handovers — accept, refuse and withdraw", () => {
+    it("accepts a Swap, replaces Assignments as Confirmed, bumps Schedule.updatedAt without changing publishedAt, invalidates old Response links, chains, emits roster webhooks only and audits anonymously", async () => {
+        const f = await setupSwapFixture();
+        const endpoint = await createWebhookEndpoint(f.admin, {
+            url: "https://example.com/swaps-webhook",
+            events: ["assignment.added", "assignment.removed"],
+            description: "Swap roster hook",
+        });
+
+        // Create a ResponseLink for Alice's original Assignment
+        const responseLinkRow = await db.responseLink.create({
+            data: {
+                assignmentId: f.aliceAssignment.id,
+                personId: f.alice.login.personId,
+                notificationId: "01900000-0000-7000-8000-000000000001",
+                publishedAt: f.schedule1.publishedAt!,
+                expiresAt: new Date("2028-06-03T15:00:00Z"),
+            },
+        });
+        const oldToken = responseLinkToken(responseLinkRow.id);
+        expect((await getResponseLink(null, oldToken)).state).toBe("open");
+
+        const proposed = await createSwap(f.aliceCtx, {
+            kind: "swap",
+            requesterAssignmentId: f.aliceAssignment.id,
+            requesterSchedulePublishedAt: f.schedule1.publishedAt!.toISOString(),
+            targetAssignmentId: f.bobAssignment.id,
+            targetSchedulePublishedAt: f.schedule2.publishedAt!.toISOString(),
+            reason: "Private note",
+        });
+
+        // Only recipient can accept; requester cannot accept
+        await expect(acceptSwap(f.aliceCtx, proposed.id)).rejects.toMatchObject({ status: 403, code: "SWAP_NOT_RECIPIENT" });
+        // Unrelated person gets 404
+        await expect(acceptSwap(f.carolCtx, proposed.id)).rejects.toMatchObject({ status: 404, code: "SWAP_NOT_FOUND" });
+
+        // Creating emits zero webhooks
+        expect((await listWebhookDeliveries(f.admin, endpoint.id, listWebhookDeliveriesQuery.parse({}))).data).toHaveLength(0);
+
+        const s1Before = await db.schedule.findUniqueOrThrow({ where: { id: f.schedule1.id! } });
+        const s2Before = await db.schedule.findUniqueOrThrow({ where: { id: f.schedule2.id! } });
+
+        const accepted = await acceptSwap(f.bobCtx, proposed.id);
+        expect(accepted).toMatchObject({
+            id: proposed.id,
+            status: "accepted",
+            voidReason: null,
+            canAccept: false,
+            canRefuse: false,
+            canWithdraw: false,
+            resultRequesterAssignmentId: expect.any(String),
+            resultRecipientAssignmentId: expect.any(String),
+        });
+        expect(accepted.resolvedAt).toBeInstanceOf(Date);
+
+        // Old Assignments logically deleted; new Assignments Confirmed with respondedAt
+        const oldAssignments = await db.assignment.findMany({
+            where: { id: { in: [f.aliceAssignment.id, f.bobAssignment.id] } },
+        });
+        expect(oldAssignments.every((a) => a.deletedAt !== null)).toBe(true);
+
+        const newAliceAssign = await db.assignment.findUniqueOrThrow({ where: { id: accepted.resultRequesterAssignmentId! } });
+        const newBobAssign = await db.assignment.findUniqueOrThrow({ where: { id: accepted.resultRecipientAssignmentId! } });
+        expect(newAliceAssign).toMatchObject({
+            scheduleId: f.schedule2.id,
+            positionId: f.projection.id,
+            linkId: f.aliceLink.id,
+            status: "confirmed",
+        });
+        expect(newAliceAssign.respondedAt).toBeInstanceOf(Date);
+        expect(newBobAssign).toMatchObject({
+            scheduleId: f.schedule1.id,
+            positionId: f.operator.id,
+            linkId: f.bobLink.id,
+            status: "confirmed",
+        });
+        expect(newBobAssign.respondedAt).toBeInstanceOf(Date);
+
+        // Schedule.updatedAt bumped while publishedAt and requiresPublicationVersion stay unchanged
+        const s1After = await db.schedule.findUniqueOrThrow({ where: { id: f.schedule1.id! } });
+        const s2After = await db.schedule.findUniqueOrThrow({ where: { id: f.schedule2.id! } });
+        expect(s1After.updatedAt.getTime()).toBeGreaterThan(s1Before.updatedAt.getTime());
+        expect(s2After.updatedAt.getTime()).toBeGreaterThan(s2Before.updatedAt.getTime());
+        expect(s1After.publishedAt?.getTime()).toBe(s1Before.publishedAt?.getTime());
+        expect(s2After.publishedAt?.getTime()).toBe(s2Before.publishedAt?.getTime());
+        expect(s1After.requiresPublicationVersion).toBe(s1Before.requiresPublicationVersion);
+        expect(s2After.requiresPublicationVersion).toBe(s2Before.requiresPublicationVersion);
+
+        // Old ResponseLink reports noLongerApplies
+        expect((await getResponseLink(null, oldToken)).state).toBe("noLongerApplies");
+
+        // Chaining: Bob can immediately propose a Handover of his new Confirmed Assignment to Carol
+        const chained = await createSwap(f.bobCtx, {
+            kind: "handover",
+            requesterAssignmentId: newBobAssign.id,
+            requesterSchedulePublishedAt: s1After.publishedAt!.toISOString(),
+            recipientPersonId: f.carol.login.personId,
+            reason: null,
+        });
+        expect(chained.status).toBe("pending");
+
+        // Webhooks: only assignment.removed (2) and assignment.added (2), no reason
+        const deliveries = (await listWebhookDeliveries(f.admin, endpoint.id, listWebhookDeliveriesQuery.parse({}))).data;
+        expect(deliveries.map((d) => d.eventType).toSorted()).toEqual([
+            "assignment.added",
+            "assignment.added",
+            "assignment.removed",
+            "assignment.removed",
+        ]);
+        expect(JSON.stringify(deliveries)).not.toContain("Private note");
+
+        // Audit swap.accept is anonymous
+        const auditRow = await db.auditLog.findFirstOrThrow({
+            where: { churchId: f.church.id, action: "swap.accept", entityId: proposed.id },
+        });
+        expect(auditRow.entity).toBe("swapRequest");
+        expect(auditRow.metadata).toMatchObject({
+            kind: "swap",
+            ministryId: f.sound.id,
+            resultRequesterAssignmentId: newAliceAssign.id,
+            resultRecipientAssignmentId: newBobAssign.id,
+        });
+        expect(JSON.stringify(auditRow.metadata)).not.toContain("Private note");
+
+        // Terminal requests never reopen
+        await expect(refuseSwap(f.bobCtx, proposed.id)).rejects.toMatchObject({ status: 409, code: "SWAP_NOT_PENDING" });
+        await expect(withdrawSwap(f.aliceCtx, proposed.id)).rejects.toMatchObject({ status: 409, code: "SWAP_NOT_PENDING" });
+    });
+
+    it("accepts a Handover into a previously Declined Position and enforces MinistryPerson on Handover acceptance (not Swap)", async () => {
+        const f = await setupSwapFixture();
+        // Carol previously Declined Operator on Service 1
+        const s1WithCarol = await addAssignment(
+            f.admin,
+            { serviceId: f.service1.id, ministryId: f.sound.id },
+            { personId: f.carol.login.personId, positionId: f.operator.id },
+        );
+        const carolDeclined = s1WithCarol.positions
+            .find((p) => p.positionId === f.operator.id)!
+            .assignments.find((a) => a.person?.personId === f.carol.login.personId)!;
+        await respondToAssignment(f.carolCtx, { serviceId: f.service1.id, ministryId: f.sound.id }, carolDeclined.id, {
+            response: "decline",
+            publishedAt: s1WithCarol.publishedAt!.toISOString(),
+        });
+
+        const handover = await createSwap(f.aliceCtx, {
+            kind: "handover",
+            requesterAssignmentId: f.aliceAssignment.id,
+            requesterSchedulePublishedAt: s1WithCarol.publishedAt!.toISOString(),
+            recipientPersonId: f.carol.login.personId,
+            reason: null,
+        });
+
+        const accepted = await acceptSwap(f.carolCtx, handover.id);
+        expect(accepted).toMatchObject({
+            status: "accepted",
+            resultRequesterAssignmentId: null,
+            resultRecipientAssignmentId: expect.any(String),
+        });
+        // Both the old Declined row (history) and the new Confirmed row exist on Schedule 1
+        const s1After = await getSchedule(f.admin, { serviceId: f.service1.id, ministryId: f.sound.id });
+        const operatorAssignments = s1After.positions.find((p) => p.positionId === f.operator.id)!.assignments;
+        expect(
+            operatorAssignments
+                .filter((a) => a.person?.personId === f.carol.login.personId)
+                .map((a) => a.status)
+                .toSorted(),
+        ).toEqual(["confirmed", "declined"]);
+
+        // Losing MinistryPerson before acceptance blocks Handover acceptance
+        await addMinistryPerson(f.admin, f.sound.id, { personId: f.dave.login.personId });
+        const handoverToDave = await createSwap(f.carolCtx, {
+            kind: "handover",
+            requesterAssignmentId: accepted.resultRecipientAssignmentId!,
+            requesterSchedulePublishedAt: s1After.publishedAt!.toISOString(),
+            recipientPersonId: f.dave.login.personId,
+            reason: null,
+        });
+        await removeMinistryPerson(f.admin, f.sound.id, f.dave.login.personId);
+        await expect(acceptSwap(f.daveCtx, handoverToDave.id)).rejects.toMatchObject({
+            status: 409,
+            code: "SWAP_RECIPIENT_INELIGIBLE",
+        });
+    });
+
+    it("refuses and withdraws without webhooks, voids competing Handovers on accept (positionAlreadyFilled) and serializes concurrent accept/withdraw races", async () => {
+        const f = await setupSwapFixture();
+        const endpoint = await createWebhookEndpoint(f.admin, {
+            url: "https://example.com/swaps-no-hook",
+            events: ["assignment.added", "assignment.removed"],
+            description: "No hook on refuse/withdraw",
+        });
+
+        // Refuse & Withdraw emit no webhooks and enforce roles
+        const toRefuse = await createSwap(f.aliceCtx, {
+            kind: "handover",
+            requesterAssignmentId: f.aliceAssignment.id,
+            requesterSchedulePublishedAt: f.schedule1.publishedAt!.toISOString(),
+            recipientPersonId: f.carol.login.personId,
+            reason: null,
+        });
+        await expect(refuseSwap(f.aliceCtx, toRefuse.id)).rejects.toMatchObject({ status: 403, code: "SWAP_NOT_RECIPIENT" });
+        await expect(withdrawSwap(f.carolCtx, toRefuse.id)).rejects.toMatchObject({ status: 403, code: "SWAP_NOT_REQUESTER" });
+
+        const refused = await refuseSwap(f.carolCtx, toRefuse.id);
+        expect(refused.status).toBe("refused");
+        expect(refused.resolvedAt).toBeInstanceOf(Date);
+
+        // Now Alice can propose again on the same Assignment, and withdraw it
+        const toWithdraw = await createSwap(f.aliceCtx, {
+            kind: "handover",
+            requesterAssignmentId: f.aliceAssignment.id,
+            requesterSchedulePublishedAt: f.schedule1.publishedAt!.toISOString(),
+            recipientPersonId: f.carol.login.personId,
+            reason: null,
+        });
+        const withdrawn = await withdrawSwap(f.aliceCtx, toWithdraw.id);
+        expect(withdrawn.status).toBe("withdrawn");
+        expect(withdrawn.resolvedAt).toBeInstanceOf(Date);
+        expect((await listWebhookDeliveries(f.admin, endpoint.id, listWebhookDeliveriesQuery.parse({}))).data).toHaveLength(0);
+
+        // Two competing Pending Handovers to Carol for the same (schedule1, operator):
+        const s1TwoOps = await addAssignment(
+            f.admin,
+            { serviceId: f.service1.id, ministryId: f.sound.id },
+            { personId: f.dave.login.personId, positionId: f.operator.id },
+        );
+        const daveOpAssign = s1TwoOps.positions
+            .find((p) => p.positionId === f.operator.id)!
+            .assignments.find((a) => a.person?.personId === f.dave.login.personId)!;
+
+        const h1 = await createSwap(f.aliceCtx, {
+            kind: "handover",
+            requesterAssignmentId: f.aliceAssignment.id,
+            requesterSchedulePublishedAt: s1TwoOps.publishedAt!.toISOString(),
+            recipientPersonId: f.carol.login.personId,
+            reason: null,
+        });
+        const h2 = await createSwap(f.daveCtx, {
+            kind: "handover",
+            requesterAssignmentId: daveOpAssign.id,
+            requesterSchedulePublishedAt: s1TwoOps.publishedAt!.toISOString(),
+            recipientPersonId: f.carol.login.personId,
+            reason: null,
+        });
+        expect([h1.status, h2.status]).toEqual(["pending", "pending"]);
+
+        // Accepting h1 automatically turns h2 void with positionAlreadyFilled and audits swap.void
+        await acceptSwap(f.carolCtx, h1.id);
+        const h2After = await getSwap(f.daveCtx, h2.id);
+        expect(h2After).toMatchObject({ status: "void", voidReason: "positionAlreadyFilled" });
+        expect(h2After.resolvedAt).toBeInstanceOf(Date);
+        const voidAudit = await db.auditLog.findFirstOrThrow({
+            where: { churchId: f.church.id, action: "swap.void", entityId: h2.id },
+        });
+        expect(voidAudit.metadata).toMatchObject({ voidReason: "positionAlreadyFilled" });
+
+        // Concurrent double-accept race: exactly one succeeds
+        const race1 = await createSwap(f.daveCtx, {
+            kind: "swap",
+            requesterAssignmentId: daveOpAssign.id,
+            requesterSchedulePublishedAt: s1TwoOps.publishedAt!.toISOString(),
+            targetAssignmentId: f.bobAssignment.id,
+            targetSchedulePublishedAt: f.schedule2.publishedAt!.toISOString(),
+            reason: null,
+        });
+        const doubleAccept = await Promise.allSettled([acceptSwap(f.bobCtx, race1.id), acceptSwap(f.bobCtx, race1.id)]);
+        expect(doubleAccept.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+        expect(doubleAccept.filter((r) => r.status === "rejected")).toHaveLength(1);
+        expect((doubleAccept.find((r) => r.status === "rejected") as PromiseRejectedResult).reason).toMatchObject({
+            status: 409,
+            code: "SWAP_NOT_PENDING",
+        });
+
+        // Concurrent accept-vs-withdraw race: exactly one succeeds
+        const wonSwap = (
+            doubleAccept.find((r) => r.status === "fulfilled") as PromiseFulfilledResult<Awaited<ReturnType<typeof acceptSwap>>>
+        ).value;
+        const race2 = await createSwap(f.bobCtx, {
+            kind: "handover",
+            requesterAssignmentId: wonSwap.resultRecipientAssignmentId!,
+            requesterSchedulePublishedAt: s1TwoOps.publishedAt!.toISOString(),
+            recipientPersonId: f.alice.login.personId,
+            reason: null,
+        });
+        const acceptVsWithdraw = await Promise.allSettled([acceptSwap(f.aliceCtx, race2.id), withdrawSwap(f.bobCtx, race2.id)]);
+        expect(acceptVsWithdraw.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+        expect(acceptVsWithdraw.filter((r) => r.status === "rejected")).toHaveLength(1);
+        expect((acceptVsWithdraw.find((r) => r.status === "rejected") as PromiseRejectedResult).reason).toMatchObject({
+            status: 409,
+            code: "SWAP_NOT_PENDING",
+        });
+    });
+
+    it("blocks accept while Service hours are under time zone review while allowing refuse and withdraw", async () => {
+        const f = await setupSwapFixture();
+        const req1 = await createSwap(f.aliceCtx, {
+            kind: "handover",
+            requesterAssignmentId: f.aliceAssignment.id,
+            requesterSchedulePublishedAt: f.schedule1.publishedAt!.toISOString(),
+            recipientPersonId: f.carol.login.personId,
+            reason: null,
+        });
+        const req2 = await createSwap(f.bobCtx, {
+            kind: "handover",
+            requesterAssignmentId: f.bobAssignment.id,
+            requesterSchedulePublishedAt: f.schedule2.publishedAt!.toISOString(),
+            recipientPersonId: f.carol.login.personId,
+            reason: null,
+        });
+
+        // Put both Services into time zone review via a simulated IANA rules update (ambiguous start)
+        const ambiguousRules = {
+            version: "9998a",
+            resolve: (date: Parameters<typeof localHour>[0], time: string, zone: string) => {
+                const hour = localHour(date, time, zone);
+                return time === "09:00" ? { ...hour, instant: null, offsets: ["-02:00", "-03:00"] } : hour;
+            },
+        };
+        await reconcileChurchServiceTimeZoneRules(f.church.id, ambiguousRules);
+
+        const detail1 = await getSwap(f.carolCtx, req1.id);
+        expect(detail1).toMatchObject({
+            canAccept: false,
+            canRefuse: true,
+            canWithdraw: false,
+            acceptBlocker: "serviceTimePending",
+        });
+
+        // Accept blocked with SWAP_SERVICE_TIME_PENDING
+        await expect(acceptSwap(f.carolCtx, req1.id)).rejects.toMatchObject({
+            status: 409,
+            code: "SWAP_SERVICE_TIME_PENDING",
+        });
+
+        // Refuse and withdraw remain allowed while under time zone review
+        expect((await refuseSwap(f.carolCtx, req1.id)).status).toBe("refused");
+        expect((await withdrawSwap(f.bobCtx, req2.id)).status).toBe("withdrawn");
     });
 });

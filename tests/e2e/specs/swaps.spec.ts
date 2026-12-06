@@ -276,10 +276,125 @@ test("Swaps API parity with session and API keys (200, 201, 400, 401, 403, 404, 
             expect((await readApi.get(`${swapsUrl}/${created.id}`)).status()).toBe(200);
             expect((await f.bob.context.request.get(`${swapsUrl}/${created.id}`)).status()).toBe(200);
             expect((await f.carol.context.request.get(`${swapsUrl}/${created.id}`)).status()).toBe(404);
+
+            // API parity: /accept, /refuse, /withdraw (read key -> 403, wrong party -> 403, non-participant -> 404, write/session -> 200, terminal -> 409)
+            expect((await readApi.post(`${swapsUrl}/${created.id}/withdraw`)).status()).toBe(403);
+            expect((await f.alice.context.request.post(`${swapsUrl}/${created.id}/accept`)).status()).toBe(403);
+            expect((await f.bob.context.request.post(`${swapsUrl}/${created.id}/withdraw`)).status()).toBe(403);
+            expect((await f.carol.context.request.post(`${swapsUrl}/${created.id}/accept`)).status()).toBe(404);
+
+            const withdrawnRes = await writeApi.post(`${swapsUrl}/${created.id}/withdraw`);
+            expect(withdrawnRes.status()).toBe(200);
+            expect((await withdrawnRes.json()).status).toBe("withdrawn");
+            expect((await f.bob.context.request.post(`${swapsUrl}/${created.id}/accept`)).status()).toBe(409);
+
+            // Re-propose Handover -> refuse via API
+            const h1 = await (
+                await writeApi.post(swapsUrl, {
+                    data: {
+                        kind: "handover",
+                        requesterAssignmentId: f.aliceAssign1.id,
+                        requesterSchedulePublishedAt: f.s1.schedule.publishedAt,
+                        recipientPersonId: f.carolId,
+                    },
+                })
+            ).json();
+            const refusedRes = await f.carol.context.request.post(`${swapsUrl}/${h1.id}/refuse`);
+            expect(refusedRes.status()).toBe(200);
+            expect((await refusedRes.json()).status).toBe("refused");
+
+            // Re-propose Swap -> accept via API
+            const swap2 = await (
+                await writeApi.post(swapsUrl, {
+                    data: {
+                        kind: "swap",
+                        requesterAssignmentId: f.aliceAssign1.id,
+                        requesterSchedulePublishedAt: f.s1.schedule.publishedAt,
+                        targetAssignmentId: f.bobAssign2.id,
+                        targetSchedulePublishedAt: f.s2.schedule.publishedAt,
+                    },
+                })
+            ).json();
+            const acceptedRes = await f.bob.context.request.post(`${swapsUrl}/${swap2.id}/accept`);
+            expect(acceptedRes.status()).toBe(200);
+            const accepted = await acceptedRes.json();
+            expect(accepted.status).toBe("accepted");
+            expect(accepted.resultRequesterAssignmentId).toBeTruthy();
+            expect(accepted.resultRecipientAssignmentId).toBeTruthy();
         } finally {
             await Promise.all([writeApi.dispose(), readApi.dispose()]);
         }
     } finally {
         await Promise.all([f.close(), anonymous.dispose()]);
+    }
+});
+
+test("accepts, refuses and withdraws Swaps and Handovers in the UI", async ({ request, browser, baseURL }) => {
+    const f = await setupSwapChurch(request, browser, baseURL!);
+    try {
+        // 1. Alice proposes a Swap to Bob; Bob accepts in the UI
+        const swap = await (
+            await f.alice.context.request.post(`${f.base}/swaps`, {
+                data: {
+                    kind: "swap",
+                    requesterAssignmentId: f.aliceAssign1.id,
+                    requesterSchedulePublishedAt: f.s1.schedule.publishedAt,
+                    targetAssignmentId: f.bobAssign2.id,
+                    targetSchedulePublishedAt: f.s2.schedule.publishedAt,
+                    reason: "Can we switch?",
+                },
+            })
+        ).json();
+
+        const bobPage = await f.bob.context.newPage();
+        await bobPage.goto(`/${f.church.slug}/swaps?request=${swap.id}`);
+        await expect(bobPage.getByRole("button", { name: "Accept swap" })).toBeVisible();
+        await bobPage.getByRole("button", { name: "Accept swap" }).click();
+        await expect(bobPage.getByText("Request accepted. The Schedule has been updated.")).toBeVisible();
+        await expect(bobPage.getByText("Accepted", { exact: true }).first()).toBeVisible();
+        await expect(bobPage.getByRole("button", { name: "Accept swap" })).toBeHidden();
+
+        // Schedule 1 now shows Bob as Confirmed on Operator
+        const s1After = await (await f.administrator.context.request.get(`${f.base}/schedules/${f.s1.service.id}/${f.sound.id}`)).json();
+        const opAssignments = s1After.positions.find((p: { positionId: string }) => p.positionId === f.operator.id).assignments;
+        expect(opAssignments).toEqual([
+            expect.objectContaining({ status: "confirmed", person: expect.objectContaining({ personId: f.bobId }) }),
+        ]);
+
+        // 2. Alice proposes a Handover to Carol; Carol refuses in the UI
+        const handover1 = await (
+            await f.alice.context.request.post(`${f.base}/swaps`, {
+                data: {
+                    kind: "handover",
+                    requesterAssignmentId: f.aliceAssign3.id,
+                    requesterSchedulePublishedAt: f.s3.schedule.publishedAt,
+                    recipientPersonId: f.carolId,
+                },
+            })
+        ).json();
+        const carolPage = await f.carol.context.newPage();
+        await carolPage.goto(`/${f.church.slug}/swaps?request=${handover1.id}`);
+        await carolPage.getByRole("button", { name: "Refuse" }).click();
+        await expect(carolPage.getByText("Request refused.")).toBeVisible();
+        await expect(carolPage.getByText("Refused", { exact: true }).first()).toBeVisible();
+
+        // 3. Alice proposes another Handover to Carol and withdraws it in the UI
+        const handover2 = await (
+            await f.alice.context.request.post(`${f.base}/swaps`, {
+                data: {
+                    kind: "handover",
+                    requesterAssignmentId: f.aliceAssign3.id,
+                    requesterSchedulePublishedAt: f.s3.schedule.publishedAt,
+                    recipientPersonId: f.carolId,
+                },
+            })
+        ).json();
+        const alicePage = await f.alice.context.newPage();
+        await alicePage.goto(`/${f.church.slug}/swaps?request=${handover2.id}`);
+        await alicePage.getByRole("button", { name: "Withdraw request" }).click();
+        await expect(alicePage.getByText("Request withdrawn.")).toBeVisible();
+        await expect(alicePage.getByText("Withdrawn", { exact: true }).first()).toBeVisible();
+    } finally {
+        await f.close();
     }
 });
