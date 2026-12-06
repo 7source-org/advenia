@@ -1,0 +1,671 @@
+"use client";
+
+import { useEffect, useId, useState, useTransition } from "react";
+import { ArrowLeftIcon, ArrowLeftRightIcon, ArrowRightIcon, ClockIcon, ForwardIcon, PlusIcon } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useFormatter, useTranslations } from "next-intl";
+import { toast } from "sonner";
+import { formatServiceHours } from "@/components/format-service-hours";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Textarea } from "@/components/ui/textarea";
+import {
+    SWAP_REASON_MAX_LENGTH,
+    type SwapAssignmentSnapshot,
+    type SwapKind,
+    type SwapList,
+    type SwapOptions,
+    type SwapParty,
+    type SwapRequestDetail,
+    type SwapStatusFilter,
+} from "@/features/swaps/schemas";
+import { cn } from "@/lib/utils";
+import { createSwapAction, loadSwapOptionsAction } from "./actions";
+
+export type InitiableAssignment = SwapAssignmentSnapshot & {
+    publishedAt: Date;
+    ministry: { ministryId: string; name: string };
+};
+
+const localDateOf = (value: string) => new Date(`${value}T00:00:00Z`);
+
+function formatSlotSummary(
+    format: ReturnType<typeof useFormatter>,
+    services: ReturnType<typeof useTranslations<"Services">>,
+    t: ReturnType<typeof useTranslations<"Swaps">>,
+    slot: Pick<SwapAssignmentSnapshot, "positionName" | "service">,
+) {
+    const date = format.dateTime(localDateOf(slot.service.localDate), { dateStyle: "medium", timeZone: "UTC" });
+    const hours = formatServiceHours(format, services, slot.service);
+    const position = slot.positionName ?? t("defaultPosition");
+    return `${slot.service.name} · ${date} · ${hours} · ${position}`;
+}
+
+function partyName(t: ReturnType<typeof useTranslations<"Swaps">>, party: SwapParty | null) {
+    return party ? party.name : t("removedPerson");
+}
+
+function statusBadgeVariant(status: SwapRequestDetail["status"]): "default" | "secondary" | "destructive" | "outline" {
+    if (status === "accepted") return "default";
+    if (status === "pending") return "secondary";
+    if (status === "refused") return "destructive";
+    return "outline";
+}
+
+export function SwapsView({
+    churchId,
+    churchSlug,
+    statusFilter,
+    page,
+    list,
+    selected,
+    initiableAssignments,
+}: {
+    churchId: string;
+    churchSlug: string;
+    statusFilter: SwapStatusFilter;
+    page: number;
+    list: SwapList;
+    selected: SwapRequestDetail | null;
+    initiableAssignments: readonly InitiableAssignment[];
+}) {
+    const t = useTranslations("Swaps");
+    const services = useTranslations("Services");
+    const format = useFormatter();
+    const router = useRouter();
+    const [composing, setComposing] = useState(false);
+
+    const baseHref = `/${churchSlug}/swaps`;
+    const filterHref = (nextStatus: "all" | "pending" | "history") => {
+        const params = new URLSearchParams();
+        if (nextStatus !== "all") params.set("status", nextStatus);
+        const query = params.toString();
+        return query ? `${baseHref}?${query}` : baseHref;
+    };
+    const itemHref = (swapId: string) => {
+        const params = new URLSearchParams();
+        if (statusFilter !== "all") params.set("status", statusFilter);
+        if (page > 1) params.set("page", String(page));
+        params.set("request", swapId);
+        return `${baseHref}?${params.toString()}`;
+    };
+    const pageHref = (nextPage: number) => {
+        const params = new URLSearchParams();
+        if (statusFilter !== "all") params.set("status", statusFilter);
+        if (nextPage > 1) params.set("page", String(nextPage));
+        const query = params.toString();
+        return query ? `${baseHref}?${query}` : baseHref;
+    };
+
+    if (composing && initiableAssignments.length > 0) {
+        return (
+            <InlineSwapComposer
+                churchId={churchId}
+                assignments={initiableAssignments}
+                onCancel={() => setComposing(false)}
+                onCreated={(created) => {
+                    setComposing(false);
+                    router.push(`${baseHref}?request=${created.id}`);
+                    router.refresh();
+                }}
+            />
+        );
+    }
+
+    const activeFilter = statusFilter === "pending" || statusFilter === "history" ? statusFilter : "all";
+    const totalPages = Math.max(1, Math.ceil(list.pagination.total / list.pagination.pageSize));
+
+    return (
+        <section className="space-y-6">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="space-y-1">
+                    <h1 className="type-title">{t("title")}</h1>
+                    <p className="text-sm text-muted-foreground">{t("description")}</p>
+                </div>
+                {initiableAssignments.length > 0 && (
+                    <Button type="button" onClick={() => setComposing(true)}>
+                        <PlusIcon className="mr-1.5 size-4" aria-hidden="true" />
+                        {t("newRequest")}
+                    </Button>
+                )}
+            </div>
+
+            <div className="grid gap-4 lg:grid-cols-[340px_1fr]">
+                {/* Left master queue */}
+                <aside className="flex flex-col gap-3 rounded-xl border bg-card p-3 text-card-foreground">
+                    <div className="flex flex-wrap gap-1" role="group" aria-label={t("title")}>
+                        {(
+                            [
+                                ["all", t("filterAll")],
+                                ["pending", t("filterPending")],
+                                ["history", t("filterHistory")],
+                            ] as const
+                        ).map(([key, label]) => (
+                            <Link
+                                key={key}
+                                href={filterHref(key)}
+                                prefetch={false}
+                                className={buttonVariants({
+                                    size: "sm",
+                                    variant: activeFilter === key ? "secondary" : "ghost",
+                                    className: "h-7 px-2.5 text-xs",
+                                })}>
+                                {label}
+                            </Link>
+                        ))}
+                    </div>
+
+                    {list.data.length === 0 ? (
+                        <p className="py-8 text-center text-xs text-muted-foreground">{t("emptyList")}</p>
+                    ) : (
+                        <ul className="space-y-1.5">
+                            {list.data.map((req) => {
+                                const isSelected = selected?.id === req.id;
+                                const needsMyAnswer = req.status === "pending" && req.role === "recipient";
+                                return (
+                                    <li key={req.id}>
+                                        <Link
+                                            href={itemHref(req.id)}
+                                            prefetch={false}
+                                            aria-current={isSelected ? "true" : undefined}
+                                            className={cn(
+                                                "block rounded-lg border p-3 text-left transition",
+                                                isSelected ? "border-primary bg-secondary/50 ring-1 ring-primary" : "hover:bg-muted/40",
+                                            )}>
+                                            <div className="flex items-center justify-between gap-2">
+                                                <div className="flex items-center gap-1.5">
+                                                    {needsMyAnswer && (
+                                                        <span
+                                                            aria-label={t("awaitingYourAnswer")}
+                                                            title={t("awaitingYourAnswer")}
+                                                            className="inline-block size-2 shrink-0 rounded-full bg-primary"
+                                                        />
+                                                    )}
+                                                    <span className="text-xs font-semibold">
+                                                        {t(`kind.${req.kind}`)}
+                                                        {" · "}
+                                                        {req.ministry.name}
+                                                    </span>
+                                                </div>
+                                                <span className="text-xs text-muted-foreground">{t(`status.${req.status}`)}</span>
+                                            </div>
+                                            <p className="mt-1 truncate text-sm font-medium">
+                                                {t("partiesPair", {
+                                                    requester: partyName(t, req.requester),
+                                                    recipient: partyName(t, req.recipient),
+                                                })}
+                                            </p>
+                                            <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                                                {formatSlotSummary(format, services, t, req.requesterAssignment)}
+                                            </p>
+                                        </Link>
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    )}
+
+                    {totalPages > 1 && (
+                        <nav className="flex items-center justify-between gap-2 pt-2" aria-label={t("pagination")}>
+                            {page > 1 ? (
+                                <Link
+                                    href={pageHref(page - 1)}
+                                    prefetch={false}
+                                    className={buttonVariants({ size: "sm", variant: "outline" })}>
+                                    {t("previousPage")}
+                                </Link>
+                            ) : (
+                                <span />
+                            )}
+                            {page < totalPages && (
+                                <Link
+                                    href={pageHref(page + 1)}
+                                    prefetch={false}
+                                    className={buttonVariants({ size: "sm", variant: "outline" })}>
+                                    {t("nextPage")}
+                                </Link>
+                            )}
+                        </nav>
+                    )}
+                </aside>
+
+                {/* Right detail pane */}
+                <div className="rounded-xl border bg-card p-6 text-card-foreground">
+                    {selected ? (
+                        <SwapDetailPane request={selected} />
+                    ) : (
+                        <p className="py-12 text-center text-sm text-muted-foreground">{t("selectRequest")}</p>
+                    )}
+                </div>
+            </div>
+        </section>
+    );
+}
+
+function SwapDetailPane({ request }: { request: SwapRequestDetail }) {
+    const t = useTranslations("Swaps");
+    const services = useTranslations("Services");
+    const format = useFormatter();
+
+    const requesterName = partyName(t, request.requester);
+    const recipientName = partyName(t, request.recipient);
+
+    return (
+        <div className="space-y-6">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="outline">
+                            {request.kind === "swap" ? (
+                                <ArrowLeftRightIcon className="mr-1 size-3" aria-hidden="true" />
+                            ) : (
+                                <ForwardIcon className="mr-1 size-3" aria-hidden="true" />
+                            )}
+                            {t(`kind.${request.kind}`)}
+                        </Badge>
+                        <Badge variant={statusBadgeVariant(request.status)}>{t(`status.${request.status}`)}</Badge>
+                        {request.status === "pending" && request.role === "recipient" && (
+                            <Badge variant="default">{t("awaitingYourAnswer")}</Badge>
+                        )}
+                    </div>
+                    <h2 className="text-lg font-semibold">{t("partiesPair", { requester: requesterName, recipient: recipientName })}</h2>
+                    <p className="text-sm text-muted-foreground">{request.ministry.name}</p>
+                </div>
+            </div>
+
+            {/* Before -> After visual card */}
+            <div className="space-y-2">
+                <h3 className="text-sm font-semibold">{t("beforeAfter")}</h3>
+                <div className="grid gap-3 md:grid-cols-2">
+                    <div className="space-y-2 rounded-lg border bg-muted/30 p-4">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("before")}</p>
+                        <div className="space-y-2 text-sm">
+                            <div>
+                                <p className="font-medium">{requesterName}</p>
+                                <p className="text-xs text-muted-foreground">
+                                    {formatSlotSummary(format, services, t, request.requesterAssignment)}
+                                </p>
+                            </div>
+                            {request.targetAssignment && (
+                                <div className="border-t pt-2">
+                                    <p className="font-medium">{recipientName}</p>
+                                    <p className="text-xs text-muted-foreground">
+                                        {formatSlotSummary(format, services, t, request.targetAssignment)}
+                                    </p>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    <div className="space-y-2 rounded-lg border bg-secondary/30 p-4">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("after")}</p>
+                        <div className="space-y-2 text-sm">
+                            <div>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    <p className="font-medium">{recipientName}</p>
+                                    <Badge variant="secondary" className="text-xs">
+                                        {t("becomesConfirmed")}
+                                    </Badge>
+                                </div>
+                                <p className="text-xs text-muted-foreground">
+                                    {formatSlotSummary(format, services, t, request.requesterAssignment)}
+                                </p>
+                            </div>
+                            {request.targetAssignment ? (
+                                <div className="border-t pt-2">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                        <p className="font-medium">{requesterName}</p>
+                                        <Badge variant="secondary" className="text-xs">
+                                            {t("becomesConfirmed")}
+                                        </Badge>
+                                    </div>
+                                    <p className="text-xs text-muted-foreground">
+                                        {formatSlotSummary(format, services, t, request.targetAssignment)}
+                                    </p>
+                                </div>
+                            ) : (
+                                <div className="border-t pt-2">
+                                    <p className="font-medium">{requesterName}</p>
+                                    <p className="text-xs text-muted-foreground">{t("leavesAssignment")}</p>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {/* Optional reason callout */}
+            {request.reason && (
+                <div className="space-y-1 rounded-lg border bg-muted/30 p-4">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("reasonLabel")}</p>
+                    <p className="text-sm whitespace-pre-wrap">{request.reason}</p>
+                </div>
+            )}
+
+            {/* Timeline */}
+            <div className="space-y-2">
+                <h3 className="text-sm font-semibold">{t("timeline")}</h3>
+                <ol className="space-y-2 border-l pl-4 text-sm">
+                    <li className="flex items-start gap-2">
+                        <ClockIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                        <span>
+                            {t("requestedAt", {
+                                when: format.dateTime(new Date(request.createdAt), { dateStyle: "medium", timeStyle: "short" }),
+                            })}
+                        </span>
+                    </li>
+                    {request.resolvedAt && (
+                        <li className="space-y-1">
+                            <div className="flex items-start gap-2">
+                                <ClockIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                                <span>
+                                    {t("resolvedAt", {
+                                        status: t(`status.${request.status}`),
+                                        when: format.dateTime(new Date(request.resolvedAt), { dateStyle: "medium", timeStyle: "short" }),
+                                    })}
+                                </span>
+                            </div>
+                            {request.voidReason && (
+                                <p className="pl-6 text-xs text-muted-foreground">{t(`voidReason.${request.voidReason}`)}</p>
+                            )}
+                        </li>
+                    )}
+                </ol>
+            </div>
+        </div>
+    );
+}
+
+function InlineSwapComposer({
+    churchId,
+    assignments,
+    onCancel,
+    onCreated,
+}: {
+    churchId: string;
+    assignments: readonly InitiableAssignment[];
+    onCancel: () => void;
+    onCreated: (created: SwapRequestDetail) => void;
+}) {
+    const t = useTranslations("Swaps");
+    const services = useTranslations("Services");
+    const common = useTranslations("Common");
+    const format = useFormatter();
+
+    const assignmentSelectId = useId();
+    const reasonFieldId = useId();
+
+    const [sourceId, setSourceId] = useState(assignments[0]!.id);
+    const [kind, setKind] = useState<SwapKind>("swap");
+    const [optionsState, setOptionsState] = useState<{ assignmentId: string; data: SwapOptions | null } | null>(null);
+    const [targetAssignmentId, setTargetAssignmentId] = useState<string | null>(null);
+    const [recipientPersonId, setRecipientPersonId] = useState<string | null>(null);
+    const [reason, setReason] = useState("");
+    const [submitting, startSubmit] = useTransition();
+
+    const activeSource = assignments.find((a) => a.id === sourceId) ?? assignments[0]!;
+    const loadingOptions = optionsState?.assignmentId !== activeSource.id;
+    const options = loadingOptions ? null : optionsState.data;
+
+    useEffect(() => {
+        let cancelled = false;
+        loadSwapOptionsAction(churchId, activeSource.id).then((result) => {
+            if (cancelled) return;
+            if (result.ok) setOptionsState({ assignmentId: activeSource.id, data: result.data });
+            else {
+                setOptionsState({ assignmentId: activeSource.id, data: null });
+                toast.error(result.error);
+            }
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [churchId, activeSource.id]);
+
+    const selectedSwapTarget = options?.swapTargets.find((item) => item.assignmentId === targetAssignmentId) ?? null;
+    const selectedHandoverRecipient = options?.handoverRecipients.find((item) => item.personId === recipientPersonId) ?? null;
+    const canSubmit =
+        !loadingOptions &&
+        !submitting &&
+        options !== null &&
+        options.blocker === null &&
+        ((kind === "swap" && selectedSwapTarget !== null) || (kind === "handover" && selectedHandoverRecipient !== null));
+
+    function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (!canSubmit || !options) return;
+        startSubmit(async () => {
+            const payload =
+                kind === "swap" && selectedSwapTarget
+                    ? {
+                          kind: "swap" as const,
+                          requesterAssignmentId: options.assignment.id,
+                          requesterSchedulePublishedAt: new Date(options.assignment.publishedAt).toISOString(),
+                          targetAssignmentId: selectedSwapTarget.assignmentId,
+                          targetSchedulePublishedAt: new Date(selectedSwapTarget.publishedAt).toISOString(),
+                          reason: reason.trim() || null,
+                      }
+                    : {
+                          kind: "handover" as const,
+                          requesterAssignmentId: options.assignment.id,
+                          requesterSchedulePublishedAt: new Date(options.assignment.publishedAt).toISOString(),
+                          recipientPersonId: selectedHandoverRecipient!.personId,
+                          reason: reason.trim() || null,
+                      };
+            const result = await createSwapAction(churchId, payload);
+            if (result.ok) {
+                toast.success(t("createdToast"));
+                onCreated(result.data);
+            } else {
+                toast.error(result.error);
+            }
+        });
+    }
+
+    return (
+        <section className="space-y-6">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="space-y-1">
+                    <h1 className="type-title">{t("composerTitle")}</h1>
+                    <p className="text-sm text-muted-foreground">{t("composerDescription")}</p>
+                </div>
+                <Button type="button" variant="outline" onClick={onCancel}>
+                    <ArrowLeftIcon className="mr-1.5 size-4" aria-hidden="true" />
+                    {t("backToList")}
+                </Button>
+            </div>
+
+            <form method="post" onSubmit={handleSubmit} className="grid gap-6 lg:grid-cols-2">
+                {/* Left column: selectors */}
+                <div className="space-y-5 rounded-xl border bg-card p-5 text-card-foreground">
+                    <Field>
+                        <FieldLabel htmlFor={assignmentSelectId}>{t("stepAssignment")}</FieldLabel>
+                        <select
+                            id={assignmentSelectId}
+                            value={activeSource.id}
+                            onChange={(event) => {
+                                setSourceId(event.target.value);
+                                setTargetAssignmentId(null);
+                                setRecipientPersonId(null);
+                            }}
+                            className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm">
+                            {assignments.map((item) => (
+                                <option key={item.id} value={item.id}>
+                                    {item.ministry.name}
+                                    {" — "}
+                                    {formatSlotSummary(format, services, t, item)}
+                                </option>
+                            ))}
+                        </select>
+                    </Field>
+
+                    <div className="space-y-2">
+                        <p className="text-sm font-medium">{t("stepKind")}</p>
+                        <div className="grid grid-cols-2 gap-2">
+                            <Button
+                                type="button"
+                                variant={kind === "swap" ? "secondary" : "outline"}
+                                aria-pressed={kind === "swap"}
+                                className={cn(kind === "swap" && "border-primary ring-1 ring-primary")}
+                                onClick={() => {
+                                    setKind("swap");
+                                    setRecipientPersonId(null);
+                                }}>
+                                <ArrowLeftRightIcon className="mr-1.5 size-4" aria-hidden="true" />
+                                {t("kind.swap")}
+                            </Button>
+                            <Button
+                                type="button"
+                                variant={kind === "handover" ? "secondary" : "outline"}
+                                aria-pressed={kind === "handover"}
+                                className={cn(kind === "handover" && "border-primary ring-1 ring-primary")}
+                                onClick={() => {
+                                    setKind("handover");
+                                    setTargetAssignmentId(null);
+                                }}>
+                                <ForwardIcon className="mr-1.5 size-4" aria-hidden="true" />
+                                {t("kind.handover")}
+                            </Button>
+                        </div>
+                    </div>
+
+                    <div className="space-y-2">
+                        <p className="text-sm font-medium">{kind === "swap" ? t("stepSwapTarget") : t("stepHandoverRecipient")}</p>
+                        {loadingOptions ? (
+                            <p className="py-4 text-sm text-muted-foreground">{t("loadingOptions")}</p>
+                        ) : options?.blocker ? (
+                            <p className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
+                                {t(`blocker.${options.blocker}`)}
+                            </p>
+                        ) : kind === "swap" ? (
+                            options && options.swapTargets.length > 0 ? (
+                                <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+                                    {options.swapTargets.map((candidate) => {
+                                        const isActive = candidate.assignmentId === targetAssignmentId;
+                                        return (
+                                            <button
+                                                key={candidate.assignmentId}
+                                                type="button"
+                                                aria-pressed={isActive}
+                                                onClick={() => setTargetAssignmentId(candidate.assignmentId)}
+                                                className={cn(
+                                                    "w-full rounded-lg border p-3 text-left text-sm transition",
+                                                    isActive ? "border-primary bg-secondary/50 ring-1 ring-primary" : "hover:bg-muted/40",
+                                                )}>
+                                                <p className="font-semibold">{candidate.person.name}</p>
+                                                <p className="mt-0.5 text-xs text-muted-foreground">
+                                                    {formatSlotSummary(format, services, t, candidate)}
+                                                </p>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            ) : (
+                                <p className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">{t("noSwapTargets")}</p>
+                            )
+                        ) : options && options.handoverRecipients.length > 0 ? (
+                            <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+                                {options.handoverRecipients.map((person) => {
+                                    const isActive = person.personId === recipientPersonId;
+                                    return (
+                                        <button
+                                            key={person.personId}
+                                            type="button"
+                                            aria-pressed={isActive}
+                                            onClick={() => setRecipientPersonId(person.personId)}
+                                            className={cn(
+                                                "w-full rounded-lg border p-3 text-left text-sm transition",
+                                                isActive ? "border-primary bg-secondary/50 ring-1 ring-primary" : "hover:bg-muted/40",
+                                            )}>
+                                            <p className="font-semibold">{person.name}</p>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        ) : (
+                            <p className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">{t("noHandoverRecipients")}</p>
+                        )}
+                    </div>
+                </div>
+
+                {/* Right column: Before -> After preview + reason + submit */}
+                <div className="flex flex-col justify-between gap-5 rounded-xl border bg-card p-5 text-card-foreground">
+                    <div className="space-y-5">
+                        <div className="space-y-2">
+                            <h2 className="text-sm font-semibold">{t("previewTitle")}</h2>
+                            {(kind === "swap" && selectedSwapTarget) || (kind === "handover" && selectedHandoverRecipient) ? (
+                                <div className="space-y-3 rounded-lg border bg-muted/30 p-4 text-sm">
+                                    <div className="space-y-1">
+                                        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("before")}</p>
+                                        <p>{formatSlotSummary(format, services, t, activeSource)}</p>
+                                        {kind === "swap" && selectedSwapTarget && (
+                                            <p className="text-muted-foreground">
+                                                {selectedSwapTarget.person.name}
+                                                {" · "}
+                                                {formatSlotSummary(format, services, t, selectedSwapTarget)}
+                                            </p>
+                                        )}
+                                    </div>
+                                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                                        <ArrowRightIcon className="size-3.5" aria-hidden="true" />
+                                        <span className="font-semibold uppercase tracking-wide">{t("after")}</span>
+                                    </div>
+                                    <div className="space-y-1">
+                                        <p className="font-medium">
+                                            {kind === "swap" ? selectedSwapTarget!.person.name : selectedHandoverRecipient!.name}
+                                            {" · "}
+                                            {t("becomesConfirmed")}
+                                        </p>
+                                        <p className="text-xs text-muted-foreground">
+                                            {formatSlotSummary(format, services, t, activeSource)}
+                                        </p>
+                                        {kind === "swap" && selectedSwapTarget ? (
+                                            <p className="pt-1 text-xs text-muted-foreground">
+                                                {formatSlotSummary(format, services, t, selectedSwapTarget)}
+                                                {" · "}
+                                                {t("becomesConfirmed")}
+                                            </p>
+                                        ) : (
+                                            <p className="pt-1 text-xs text-muted-foreground">{t("leavesAssignment")}</p>
+                                        )}
+                                    </div>
+                                </div>
+                            ) : (
+                                <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">{t("previewEmpty")}</p>
+                            )}
+                        </div>
+
+                        <Field>
+                            <div className="flex items-center justify-between gap-2">
+                                <FieldLabel htmlFor={reasonFieldId}>{t("reasonOptional")}</FieldLabel>
+                                <span className="text-xs text-muted-foreground">
+                                    {t("reasonCounter", { count: reason.length, max: SWAP_REASON_MAX_LENGTH })}
+                                </span>
+                            </div>
+                            <Textarea
+                                id={reasonFieldId}
+                                value={reason}
+                                maxLength={SWAP_REASON_MAX_LENGTH}
+                                rows={3}
+                                placeholder={t("reasonPlaceholder")}
+                                onChange={(event) => setReason(event.target.value)}
+                            />
+                            <FieldDescription>{t("reasonPrivacyHint")}</FieldDescription>
+                        </Field>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-4">
+                        <Button type="button" variant="outline" onClick={onCancel} disabled={submitting}>
+                            {common("cancel")}
+                        </Button>
+                        <Button type="submit" disabled={!canSubmit}>
+                            {submitting ? t("sendingRequest") : t("sendRequest")}
+                        </Button>
+                    </div>
+                </div>
+            </form>
+        </section>
+    );
+}

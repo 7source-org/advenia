@@ -1,0 +1,82 @@
+import type { z } from "zod";
+import {
+    createSwapSchema,
+    listSwapsQuery,
+    swapChurchParams,
+    swapListSchema,
+    swapOptionsQuery,
+    swapOptionsSchema,
+    swapParams,
+    swapRequestDetailSchema,
+} from "@/features/swaps/schemas";
+import { ErrorResponseSchema, authenticated, registry } from "@/lib/openapi";
+
+const path = "/api/v1/churches/{id}/swaps";
+const noTranslation = ((key: string) => key) as never;
+const CreateSwap = createSwapSchema(noTranslation).meta({ id: "CreateSwap" });
+const json = (description: string, schema: z.ZodType) => ({ description, content: { "application/json": { schema } } });
+const error = (description: string) => json(description, ErrorResponseSchema);
+
+const common = {
+    400: error("Invalid parameters, query or request body"),
+    401: error("Missing or invalid credentials"),
+    403: error("Missing permission, awaiting consent or API key scope"),
+    404: error("Church, Assignment or Swap request not found"),
+    429: error("Rate limit exceeded"),
+};
+
+registry.registerPath({
+    method: "get",
+    path,
+    tags: ["Swaps"],
+    summary: "List Swap and Handover requests",
+    description:
+        "Returns a paginated list of Swap and Handover requests visible to the caller in this Church, filterable by status, along with the count of Pending requests awaiting the caller's answer.",
+    security: authenticated,
+    request: { params: swapChurchParams, query: listSwapsQuery },
+    responses: { 200: json("Paginated Swap and Handover requests", swapListSchema), ...common },
+});
+
+registry.registerPath({
+    method: "post",
+    path,
+    tags: ["Swaps"],
+    summary: "Propose a Swap or Handover",
+    description:
+        "Creates a Pending Swap (trading two published Assignments in the same Ministry) or Handover (passing one published Assignment to another active Person serving in that Ministry). Validates publishedAt on every involved Schedule (409 SCHEDULE_PUBLICATION_CHANGED when stale), Service window, time zone review, eligibility, collision rules and the one-pending-per-Assignment lock.",
+    security: authenticated,
+    request: {
+        params: swapChurchParams,
+        body: { content: { "application/json": { schema: CreateSwap } } },
+    },
+    responses: {
+        201: json("Created Swap or Handover request", swapRequestDetailSchema),
+        ...common,
+        409: error(
+            "Schedule publication changed, Service unavailable or under time zone review, recipient/Assignment ineligible, collision, existing Pending request or Idempotency-Key in use",
+        ),
+    },
+});
+
+registry.registerPath({
+    method: "get",
+    path: `${path}/options`,
+    tags: ["Swaps"],
+    summary: "List eligible Swap targets and Handover recipients for an Assignment",
+    description:
+        "Returns eligible colleague Assignments for a Swap and eligible MinistryPerson colleagues for a Handover for one of the caller's published Assignments, plus any blocker on the Assignment itself.",
+    security: authenticated,
+    request: { params: swapChurchParams, query: swapOptionsQuery },
+    responses: { 200: json("Eligible Swap and Handover options", swapOptionsSchema), ...common },
+});
+
+registry.registerPath({
+    method: "get",
+    path: `${path}/{swapId}`,
+    tags: ["Swaps"],
+    summary: "Read a Swap or Handover request",
+    description: "Returns the detail of one Swap or Handover request visible to the caller.",
+    security: authenticated,
+    request: { params: swapParams },
+    responses: { 200: json("Swap or Handover request detail", swapRequestDetailSchema), ...common },
+});

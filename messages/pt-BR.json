@@ -205,7 +205,19 @@
             "UNAVAILABILITY_NOT_FOUND": "Esta indisponibilidade não existe mais. Recarregue a página.",
             "UNAVAILABILITY_PERSON_OWNED": "Só a pessoa altera a indisponibilidade que ela declarou.",
             "UNAVAILABILITY_HIDDEN": "Só os administradores da igreja e os líderes que trabalham com esta pessoa veem as indisponibilidades dela.",
-            "UNAVAILABILITY_RECORD_FORBIDDEN": "Só os administradores da igreja e os líderes dos ministérios desta pessoa registram indisponibilidades para ela."
+            "UNAVAILABILITY_RECORD_FORBIDDEN": "Só os administradores da igreja e os líderes dos ministérios desta pessoa registram indisponibilidades para ela.",
+            "SWAP_NOT_FOUND": "Este pedido de troca ou repasse não foi encontrado.",
+            "SWAP_ASSIGNMENT_NOT_FOUND": "Escalação não encontrada em uma escala publicada.",
+            "SWAP_NOT_OWN_ASSIGNMENT": "Você só pode propor troca ou repasse para a sua própria escalação.",
+            "SWAP_AWAITING_CONSENT": "Confirme seu consentimento antes de propor ou participar de trocas e repasses.",
+            "SWAP_RECIPIENT_INELIGIBLE": "Esta pessoa não está elegível para receber esta troca ou repasse.",
+            "SWAP_ASSIGNMENT_INELIGIBLE": "Esta escalação não está elegível para troca ou repasse.",
+            "SWAP_SERVICE_UNAVAILABLE": "Este culto já começou, foi cancelado ou não está mais aberto para trocas e repasses.",
+            "SWAP_SERVICE_TIME_PENDING": "Trocas e repasses estão pausados enquanto o horário deste culto está em revisão de fuso.",
+            "SWAP_ALREADY_PENDING": "Esta escalação já tem um pedido de troca ou repasse pendente.",
+            "SWAP_COLLISION": "Esta troca ou repasse deixaria alguém na mesma função duas vezes ou troca exatamente a mesma função.",
+            "SWAP_REASON_TOO_LONG": "Use no máximo 200 caracteres no motivo.",
+            "SWAP_CHURCH_INACTIVE": "Esta igreja está inativa: trocas e repasses não podem ser alterados."
         }
     },
     "SignIn": {
@@ -262,6 +274,7 @@
         "personal": "Sua conta",
         "churchServices": "Cultos",
         "churchSchedules": "Escalas",
+        "churchSwaps": "Trocas e repasses",
         "churchMinistries": "Ministérios",
         "churchPeople": "Pessoas",
         "churchPrivacyNotice": "Aviso de privacidade"
@@ -1946,5 +1959,86 @@
         "offerDeclining": "Recusando...",
         "offerDeclined": "{count, plural, one {# escalação recusada} other {# escalações recusadas}}",
         "offerFailed": "Não foi possível recusar {service} ({when}): {error}"
+    },
+    "Swaps": {
+        "title": "Trocas e repasses",
+        "description": "Proponha uma troca ou repasse direto com colegas dos seus ministérios e acompanhe pedidos pendentes e o histórico.",
+        "newRequest": "Novo pedido",
+        "backToList": "Voltar para os pedidos",
+        "filterAll": "Todos",
+        "filterPending": "Pendentes",
+        "filterHistory": "Histórico",
+        "awaitingYourAnswer": "Aguardando sua resposta",
+        "emptyList": "Nenhum pedido de troca ou repasse por aqui ainda.",
+        "selectRequest": "Selecione um pedido à esquerda para ver os detalhes.",
+        "removedPerson": "Pessoa removida",
+        "partiesPair": "{requester} → {recipient}",
+        "defaultPosition": "Função padrão",
+        "kind": {
+            "swap": "Troca",
+            "handover": "Repasse"
+        },
+        "status": {
+            "pending": "Pendente",
+            "accepted": "Aceito",
+            "refused": "Recusado",
+            "withdrawn": "Retirado",
+            "void": "Anulado"
+        },
+        "assignmentStatus": {
+            "draft": "Rascunho",
+            "pending": "Pendente",
+            "confirmed": "Confirmada",
+            "declined": "Recusada"
+        },
+        "voidReason": {
+            "assignmentRemoved": "Uma escalação envolvida foi removida da escala.",
+            "positionChanged": "Uma escalação envolvida foi movida para outra função.",
+            "assignmentDeclined": "Uma escalação envolvida foi recusada.",
+            "scheduleRemoved": "Uma escala envolvida foi removida.",
+            "serviceCancelled": "Um culto envolvido foi cancelado.",
+            "serviceRescheduled": "Um culto envolvido foi remarcado para outra data ou horário.",
+            "serviceStarted": "O culto começou antes de o pedido ser respondido.",
+            "ministryDeleted": "O ministério foi excluído.",
+            "positionAlreadyFilled": "A função de destino já foi preenchida.",
+            "participantUnavailable": "Um dos participantes não está mais disponível para este pedido."
+        },
+        "beforeAfter": "Antes e depois",
+        "before": "Antes",
+        "after": "Depois",
+        "becomesConfirmed": "Confirmada",
+        "leavesAssignment": "Deixa esta escalação",
+        "reasonLabel": "Motivo",
+        "timeline": "Linha do tempo",
+        "requestedAt": "Solicitado em {when}",
+        "resolvedAt": "{status} em {when}",
+        "composerTitle": "Novo pedido de troca ou repasse",
+        "composerDescription": "Escolha sua escalação e para quem pedir. A escala atualiza automaticamente se aceitarem.",
+        "stepAssignment": "1. Sua escalação",
+        "stepKind": "2. O que você deseja fazer?",
+        "stepSwapTarget": "3. Escolha a escalação do colega",
+        "stepHandoverRecipient": "3. Escolha um colega deste ministério",
+        "loadingOptions": "Carregando opções elegíveis...",
+        "noSwapTargets": "Não há escalações elegíveis de colegas para trocar neste ministério.",
+        "noHandoverRecipients": "Não há colegas elegíveis neste ministério para receber o repasse.",
+        "previewTitle": "Prévia",
+        "previewEmpty": "Escolha um colega à esquerda para ver a prévia do antes e depois.",
+        "reasonOptional": "Motivo (opcional)",
+        "reasonPlaceholder": "Adicione uma observação curta, se ajudar...",
+        "reasonCounter": "{count}/{max}",
+        "reasonPrivacyHint": "Visível para seu colega, os líderes do ministério e os administradores da igreja. Nunca enviado por e-mail.",
+        "sendRequest": "Enviar pedido",
+        "sendingRequest": "Enviando...",
+        "createdToast": "Pedido enviado.",
+        "previousPage": "Anterior",
+        "nextPage": "Próxima",
+        "pagination": "Paginação",
+        "blocker": {
+            "assignmentDeclined": "Esta escalação foi recusada.",
+            "serviceCancelled": "Este culto foi cancelado.",
+            "serviceStarted": "Este culto já começou.",
+            "serviceTimePending": "O horário deste culto está em revisão de fuso.",
+            "alreadyPending": "Esta escalação já tem um pedido pendente."
+        }
     }
 }

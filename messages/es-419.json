@@ -205,7 +205,19 @@
             "UNAVAILABILITY_NOT_FOUND": "Esta indisponibilidad ya no existe. Recarga la página.",
             "UNAVAILABILITY_PERSON_OWNED": "Solo la persona cambia la indisponibilidad que declaró.",
             "UNAVAILABILITY_HIDDEN": "Solo los administradores de la iglesia y los líderes que trabajan con esta persona ven sus indisponibilidades.",
-            "UNAVAILABILITY_RECORD_FORBIDDEN": "Solo los administradores de la iglesia y los líderes de los ministerios de esta persona registran su indisponibilidad."
+            "UNAVAILABILITY_RECORD_FORBIDDEN": "Solo los administradores de la iglesia y los líderes de los ministerios de esta persona registran su indisponibilidad.",
+            "SWAP_NOT_FOUND": "No se encontró esta solicitud de cambio o traspaso.",
+            "SWAP_ASSIGNMENT_NOT_FOUND": "No se encontró la asignación en un turno publicado.",
+            "SWAP_NOT_OWN_ASSIGNMENT": "Solo puedes proponer un cambio o traspaso para tu propia asignación.",
+            "SWAP_AWAITING_CONSENT": "Confirma tu consentimiento antes de proponer o participar en cambios y traspasos.",
+            "SWAP_RECIPIENT_INELIGIBLE": "Esta persona no es elegible para recibir este cambio o traspaso.",
+            "SWAP_ASSIGNMENT_INELIGIBLE": "Esta asignación no es elegible para un cambio o traspaso.",
+            "SWAP_SERVICE_UNAVAILABLE": "Este culto ya comenzó, fue cancelado o ya no está abierto para cambios y traspasos.",
+            "SWAP_SERVICE_TIME_PENDING": "Los cambios y traspasos están en pausa mientras el horario de este culto está en revisión de zona horaria.",
+            "SWAP_ALREADY_PENDING": "Esta asignación ya tiene una solicitud de cambio o traspaso pendiente.",
+            "SWAP_COLLISION": "Este cambio o traspaso dejaría a alguien ocupando la misma función dos veces o intercambia exactamente la misma función.",
+            "SWAP_REASON_TOO_LONG": "Usa como máximo 200 caracteres para el motivo.",
+            "SWAP_CHURCH_INACTIVE": "Esta iglesia está inactiva: no se pueden modificar cambios ni traspasos."
         }
     },
     "SignIn": {
@@ -262,6 +274,7 @@
         "personal": "Tu cuenta",
         "churchServices": "Cultos",
         "churchSchedules": "Turnos",
+        "churchSwaps": "Cambios y traspasos",
         "churchMinistries": "Ministerios",
         "churchPeople": "Personas",
         "churchPrivacyNotice": "Aviso de privacidad"
@@ -1946,5 +1959,86 @@
         "offerDeclining": "Rechazando...",
         "offerDeclined": "{count, plural, one {# asignación rechazada} other {# asignaciones rechazadas}}",
         "offerFailed": "No se pudo rechazar {service} ({when}): {error}"
+    },
+    "Swaps": {
+        "title": "Cambios y traspasos",
+        "description": "Propón un cambio o traspaso directamente con colegas de tus ministerios y sigue las solicitudes pendientes y el historial.",
+        "newRequest": "Nueva solicitud",
+        "backToList": "Volver a las solicitudes",
+        "filterAll": "Todas",
+        "filterPending": "Pendientes",
+        "filterHistory": "Historial",
+        "awaitingYourAnswer": "Esperando tu respuesta",
+        "emptyList": "Todavía no hay solicitudes de cambio o traspaso aquí.",
+        "selectRequest": "Selecciona una solicitud a la izquierda para ver los detalles.",
+        "removedPerson": "Persona eliminada",
+        "partiesPair": "{requester} → {recipient}",
+        "defaultPosition": "Función predeterminada",
+        "kind": {
+            "swap": "Cambio",
+            "handover": "Traspaso"
+        },
+        "status": {
+            "pending": "Pendiente",
+            "accepted": "Aceptado",
+            "refused": "Rechazado",
+            "withdrawn": "Retirado",
+            "void": "Anulado"
+        },
+        "assignmentStatus": {
+            "draft": "Borrador",
+            "pending": "Pendiente",
+            "confirmed": "Confirmada",
+            "declined": "Rechazada"
+        },
+        "voidReason": {
+            "assignmentRemoved": "Una asignación involucrada fue eliminada del turno.",
+            "positionChanged": "Una asignación involucrada fue movida a otra función.",
+            "assignmentDeclined": "Una asignación involucrada fue rechazada.",
+            "scheduleRemoved": "Un turno involucrado fue eliminado.",
+            "serviceCancelled": "Un culto involucrado fue cancelado.",
+            "serviceRescheduled": "Un culto involucrado fue reprogramado a otra fecha u horario.",
+            "serviceStarted": "El culto comenzó antes de que la solicitud fuera respondida.",
+            "ministryDeleted": "El ministerio fue eliminado.",
+            "positionAlreadyFilled": "La función de destino ya fue ocupada.",
+            "participantUnavailable": "Uno de los participantes ya no está disponible para esta solicitud."
+        },
+        "beforeAfter": "Antes y después",
+        "before": "Antes",
+        "after": "Después",
+        "becomesConfirmed": "Confirmada",
+        "leavesAssignment": "Deja esta asignación",
+        "reasonLabel": "Motivo",
+        "timeline": "Línea de tiempo",
+        "requestedAt": "Solicitado el {when}",
+        "resolvedAt": "{status} el {when}",
+        "composerTitle": "Nueva solicitud de cambio o traspaso",
+        "composerDescription": "Elige tu asignación y a quién preguntar. El turno se actualiza automáticamente si acepta.",
+        "stepAssignment": "1. Tu asignación",
+        "stepKind": "2. ¿Qué deseas hacer?",
+        "stepSwapTarget": "3. Elige la asignación de un colega",
+        "stepHandoverRecipient": "3. Elige un colega de este ministerio",
+        "loadingOptions": "Cargando opciones elegibles...",
+        "noSwapTargets": "No hay asignaciones elegibles de colegas para cambiar en este ministerio.",
+        "noHandoverRecipients": "No hay colegas elegibles en este ministerio para recibir el traspaso.",
+        "previewTitle": "Vista previa",
+        "previewEmpty": "Selecciona un colega a la izquierda para ver la vista previa del antes y después.",
+        "reasonOptional": "Motivo (opcional)",
+        "reasonPlaceholder": "Agrega una nota breve si ayuda...",
+        "reasonCounter": "{count}/{max}",
+        "reasonPrivacyHint": "Visible para tu colega, los líderes del ministerio y los administradores de la iglesia. Nunca se envía por correo.",
+        "sendRequest": "Enviar solicitud",
+        "sendingRequest": "Enviando...",
+        "createdToast": "Solicitud enviada.",
+        "previousPage": "Anterior",
+        "nextPage": "Siguiente",
+        "pagination": "Paginación",
+        "blocker": {
+            "assignmentDeclined": "Esta asignación fue rechazada.",
+            "serviceCancelled": "Este culto fue cancelado.",
+            "serviceStarted": "Este culto ya comenzó.",
+            "serviceTimePending": "El horario de este culto está en revisión de zona horaria.",
+            "alreadyPending": "Esta asignación ya tiene una solicitud pendiente."
+        }
     }
 }

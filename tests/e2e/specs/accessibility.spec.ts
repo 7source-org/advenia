@@ -89,6 +89,7 @@ for (const colorScheme of ["light", "dark"] as const) {
                 `/${church.slug}/webhooks/${endpoint.id}`,
                 `/${church.slug}/services`,
                 `/${church.slug}/schedules`,
+                `/${church.slug}/swaps`,
                 `/${church.slug}/ministries`,
                 `/${church.slug}/ministries/${ministry.id}`,
                 `/${church.slug}/people`,
@@ -444,6 +445,72 @@ for (const colorScheme of ["light", "dark"] as const) {
             expect(summarize((await scan(page)).violations), "invalid stop link").toEqual([]);
         } finally {
             await Promise.all([administrator.context.close(), visitor.close()]);
+        }
+    });
+
+    test(`Swaps split view and inline Composer have no WCAG violations (${colorScheme})`, async ({ request, browser, baseURL }) => {
+        const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+        const api = administrator.context.request;
+        const base = `/api/v1/churches/${church.id}`;
+        const alice = await newUserContext(browser, baseURL!, { colorScheme }, "Alice A11y");
+        const bob = await newUserContext(browser, baseURL!, { colorScheme }, "Bob A11y");
+        try {
+            expect((await api.patch(base, { data: { requireConsent: false } })).ok()).toBe(true);
+            const aliceId = await linkToChurch(api, church, alice);
+            const bobId = await linkToChurch(api, church, bob);
+            const sound = await (await api.post(`${base}/ministries`, { data: { name: "Sound" } })).json();
+            const posId = `implicit:${sound.id}`;
+            expect((await api.post(`${base}/ministries/${sound.id}/people`, { data: { personId: bobId } })).status()).toBe(201);
+            const makePublished = async (name: string, localDate: string, personId: string) => {
+                const svc = await (
+                    await api.post(`${base}/services`, {
+                        data: {
+                            name,
+                            localDate,
+                            startTime: "09:00",
+                            endTime: "11:00",
+                            endsNextDay: false,
+                            ministries: [{ ministryId: sound.id, positions: [{ positionId: posId }] }],
+                        },
+                    })
+                ).json();
+                expect(
+                    (
+                        await api.post(`${base}/schedules/${svc.id}/${sound.id}/assignments`, { data: { personId, positionId: posId } })
+                    ).status(),
+                ).toBe(201);
+                const pub = await (await api.post(`${base}/schedules/${svc.id}/${sound.id}/publish`)).json();
+                return { schedule: pub, assignmentId: pub.positions[0].assignments[0].id as string };
+            };
+            const s1 = await makePublished("Sabbath 1", "2029-07-07", aliceId);
+            const s2 = await makePublished("Sabbath 2", "2029-07-14", bobId);
+            const s3 = await makePublished("Sabbath 3", "2029-07-21", aliceId);
+            expect(
+                (
+                    await alice.context.request.post(`${base}/swaps`, {
+                        data: {
+                            kind: "swap",
+                            requesterAssignmentId: s1.assignmentId,
+                            requesterSchedulePublishedAt: s1.schedule.publishedAt,
+                            targetAssignmentId: s2.assignmentId,
+                            targetSchedulePublishedAt: s2.schedule.publishedAt,
+                            reason: "Family trip",
+                        },
+                    })
+                ).status(),
+            ).toBe(201);
+            const page = await alice.context.newPage();
+            await page.goto(`/${church.slug}/swaps`);
+            await expect(page.getByRole("heading", { level: 2, name: "Alice A11y → Bob A11y" })).toBeVisible();
+            expect(summarize((await scan(page)).violations), "Swaps split view").toEqual([]);
+            await page.getByRole("button", { name: "New request" }).click();
+            await expect(page.getByRole("heading", { level: 1, name: "New Swap or Handover request" })).toBeVisible();
+            await page.getByRole("button", { name: "Handover", exact: true }).click();
+            await expect(page.getByRole("button", { name: "Bob A11y", exact: true })).toBeVisible();
+            expect(summarize((await scan(page)).violations), "Swaps inline Composer").toEqual([]);
+            void s3;
+        } finally {
+            await Promise.all([administrator.context.close(), alice.context.close(), bob.context.close()]);
         }
     });
 }

@@ -113,6 +113,7 @@ model Church {
   privacyNoticeVersions      PrivacyNoticeVersion[]
   privacyNoticeMailings      PrivacyNoticeMailing[]
   notifications              Notification[]
+  swapRequests               SwapRequest[]
 
   @@unique([slug], where: raw("\"deletedAt\" IS NULL"))
   @@index([name])
@@ -303,6 +304,8 @@ model Link {
   assignments      Assignment[]
   /// The Unavailabilities this Church recorded for the Person
   unavailabilities Unavailability[]
+  requestedSwaps   SwapRequest[]    @relation("SwapRequesterLink")
+  receivedSwaps    SwapRequest[]    @relation("SwapRecipientLink")
 
   @@unique([personId, churchId])
   @@index([churchId])
@@ -341,7 +344,8 @@ model Ministry {
   serviceSeriesPositions ServiceSeriesPosition[]
   servicePositions       ServicePosition[]
 
-  schedules Schedule[]
+  schedules    Schedule[]
+  swapRequests SwapRequest[]
 
   @@unique([churchId, nameKey], where: raw("\"deletedAt\" IS NULL"))
   @@index([churchId])
@@ -616,10 +620,90 @@ model Assignment {
   createdAt            DateTime         @default(now())
   updatedAt            DateTime         @updatedAt
 
+  requesterSwaps       SwapRequest[]    @relation("SwapRequesterAssignment")
+  targetSwaps          SwapRequest[]    @relation("SwapTargetAssignment")
+  resultRequesterSwaps SwapRequest[]    @relation("SwapResultRequesterAssignment")
+  resultRecipientSwaps SwapRequest[]    @relation("SwapResultRecipientAssignment")
+
   @@unique([scheduleId, positionId, linkId], where: raw("\"deletedAt\" IS NULL AND \"status\" <> 'declined'"))
   @@index([scheduleId])
   @@index([linkId])
   @@map("assignment")
+}
+
+// ── Swaps and Handovers (src/features/swaps) ─────────────────────────────────
+
+enum SwapKind {
+  swap
+  handover
+}
+
+enum SwapStatus {
+  pending
+  accepted
+  refused
+  withdrawn
+  void
+}
+
+enum SwapVoidReason {
+  assignmentRemoved
+  positionChanged
+  assignmentDeclined
+  scheduleRemoved
+  serviceCancelled
+  serviceRescheduled
+  serviceStarted
+  ministryDeleted
+  positionAlreadyFilled
+  participantUnavailable
+}
+
+/// A Swap (trading two Assignments) or Handover (passing one Assignment to another Person of the Ministry) request
+/// (GLOSSARY.md). Kept indefinitely in Church history (ADR 0004, never physically deleted); Removal detaches the Link.
+model SwapRequest {
+  id                          String          @id @default(uuid(7))
+  churchId                    String
+  church                      Church          @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  ministryId                  String
+  ministry                    Ministry        @relation(fields: [ministryId], references: [id], onDelete: Restrict)
+  kind                        SwapKind
+  status                      SwapStatus      @default(pending)
+  /// Set iff `status = 'void'`
+  voidReason                  SwapVoidReason?
+  /// Detached (`null`) when the requester's Link is removed (privacy)
+  requesterLinkId             String?
+  requesterLink               Link?           @relation("SwapRequesterLink", fields: [requesterLinkId], references: [id], onDelete: SetNull)
+  /// Detached (`null`) when the recipient's Link is removed (privacy)
+  recipientLinkId             String?
+  recipientLink               Link?           @relation("SwapRecipientLink", fields: [recipientLinkId], references: [id], onDelete: SetNull)
+  requesterAssignmentId       String
+  requesterAssignment         Assignment      @relation("SwapRequesterAssignment", fields: [requesterAssignmentId], references: [id], onDelete: Restrict)
+  /// Set iff `kind = 'swap'`
+  targetAssignmentId          String?
+  targetAssignment            Assignment?     @relation("SwapTargetAssignment", fields: [targetAssignmentId], references: [id], onDelete: Restrict)
+  /// Requester's newly created Confirmed Assignment on an accepted Swap
+  resultRequesterAssignmentId String?
+  resultRequesterAssignment   Assignment?     @relation("SwapResultRequesterAssignment", fields: [resultRequesterAssignmentId], references: [id], onDelete: Restrict)
+  /// Recipient's newly created Confirmed Assignment on an accepted Swap or Handover
+  resultRecipientAssignmentId String?
+  resultRecipientAssignment   Assignment?     @relation("SwapResultRecipientAssignment", fields: [resultRecipientAssignmentId], references: [id], onDelete: Restrict)
+  /// Optional trimmed reason (max 200 characters); erased on Removal of either party
+  reason                      String?
+  /// Set on transition to any terminal state (`accepted`, `refused`, `withdrawn`, `void`)
+  resolvedAt                  DateTime?
+  createdAt                   DateTime        @default(now())
+  updatedAt                   DateTime        @updatedAt
+
+  @@unique([requesterAssignmentId], where: raw("\"status\" = 'pending'"))
+  @@unique([targetAssignmentId], where: raw("\"status\" = 'pending' AND \"targetAssignmentId\" IS NOT NULL"))
+  @@index([churchId, status, createdAt])
+  @@index([churchId, ministryId, createdAt])
+  @@index([requesterLinkId])
+  @@index([recipientLinkId])
+  @@index([requesterAssignmentId])
+  @@index([targetAssignmentId])
+  @@map("swapRequest")
 }
 
 /// A Ministry leader mark (GLOSSARY.md): this Link leads this Ministry. Ended logically (deleted-at) when removed, when

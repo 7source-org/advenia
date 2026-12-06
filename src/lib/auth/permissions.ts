@@ -51,6 +51,8 @@ const churchPermissions = {
     "church:services": ["churchAdministrator", "ministryLeader", "instanceAdministrator"],
     /** Browse published Schedules in the Church */
     "church:schedules": ["churchAdministrator", "linked", "instanceAdministrator"],
+    /** Browse and participate in Swaps and Handovers in the Church */
+    "church:swaps": ["churchAdministrator", "linked", "instanceAdministrator"],
     /** Inspect Service coverage in Schedules without local management rights. */
     "church:inspect-schedules": ["instanceAdministrator"],
     /** Plan the Church's Services */

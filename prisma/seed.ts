@@ -167,6 +167,127 @@ async function seedDemoChurches() {
     await seedDemoPrivacy(churches[0]!);
     await seedDemoUnavailabilities(churches[0]!);
     await seedDemoConflicts(churches[0]!);
+    await seedDemoSwaps(churches[0]!);
+}
+
+/**
+ * Demo Pending Swap and Handover requests in the first demo Church (once), involving the seeded admin (when present)
+ * and sample users so `/demo-central/swaps` immediately shows both received and sent Pending requests.
+ */
+async function seedDemoSwaps(church: { id: string }) {
+    if (await db.swapRequest.count({ where: { churchId: church.id } })) return;
+    const ministry = await db.ministry.findFirst({
+        where: { churchId: church.id, ...notDeleted },
+        select: { id: true },
+        orderBy: [{ nameKey: "asc" }, { id: "asc" }],
+    });
+    const adminUser = await db.user.findUnique({ where: { id: "sample-user-1" }, select: { id: true, role: true } });
+    if (!ministry || !adminUser) return;
+
+    const links = await db.link.findMany({
+        where: { churchId: church.id, active: true, person: { userId: { not: null } } },
+        select: { id: true, personId: true, person: { select: { userId: true } } },
+        orderBy: { createdAt: "asc" },
+        take: 10,
+    });
+    const email = process.env.SEED_ADMIN_EMAIL?.toLowerCase();
+    const seedAdmin = email ? await db.user.findUnique({ where: { email }, select: { id: true, role: true } }) : null;
+    const primaryLink = links.find((l) => l.person.userId === seedAdmin?.id) ?? links[1];
+    const peer1Link = links.find((l) => l.person.userId === adminUser.id && l.id !== primaryLink?.id) ?? links[0];
+    const peer2Link = links.find((l) => l.id !== primaryLink?.id && l.id !== peer1Link?.id);
+    if (!primaryLink || !peer1Link || !peer2Link) return;
+
+    const participantLinks = [primaryLink, peer1Link, peer2Link];
+    await db.link.updateMany({
+        where: { id: { in: participantLinks.map(({ id }) => id) }, consentState: { not: "given" } },
+        data: { consentState: "given", consentDate: new Date(), consentVersion: 1 },
+    });
+    await db.ministryPerson.createMany({
+        data: participantLinks.map(({ id }) => ({ ministryId: ministry.id, linkId: id })),
+        skipDuplicates: true,
+    });
+
+    const positionId = implicitPositionId(ministry.id);
+    const adminContext = await resolveChurchContext(sessionActor(adminUser), { id: church.id });
+    const [svc1, svc2, svc3] = await Promise.all([
+        createService(adminContext, {
+            name: "Culto de sábado — semana 1 (demo)",
+            localDate: daysFromToday(14).toISOString().slice(0, 10),
+            startTime: "09:00",
+            endTime: "11:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: ministry.id, positions: [{ positionId }] }],
+        }),
+        createService(adminContext, {
+            name: "Culto de sábado — semana 2 (demo)",
+            localDate: daysFromToday(21).toISOString().slice(0, 10),
+            startTime: "09:00",
+            endTime: "11:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: ministry.id, positions: [{ positionId }] }],
+        }),
+        createService(adminContext, {
+            name: "Culto de quarta (demo)",
+            localDate: daysFromToday(18).toISOString().slice(0, 10),
+            startTime: "19:30",
+            endTime: "21:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: ministry.id, positions: [{ positionId }] }],
+        }),
+    ]);
+
+    const publishedAt = new Date();
+    const publishedPositions = [{ positionId, name: null, target: 1 }];
+    const makePublishedAssignment = async (serviceId: string, linkId: string) => {
+        const schedule = await db.schedule.create({
+            data: {
+                serviceId,
+                ministryId: ministry.id,
+                status: "published",
+                publishedAt,
+                publishedPositions,
+                publishedById: adminUser.id,
+            },
+            select: { id: true },
+        });
+        return db.assignment.create({
+            data: { scheduleId: schedule.id, linkId, positionId, status: "confirmed", respondedAt: publishedAt },
+            select: { id: true },
+        });
+    };
+
+    const [peer1Assign, primaryAssignSwap, primaryAssignHandover] = await Promise.all([
+        makePublishedAssignment(svc1.id, peer1Link.id),
+        makePublishedAssignment(svc2.id, primaryLink.id),
+        makePublishedAssignment(svc3.id, primaryLink.id),
+    ]);
+
+    await db.swapRequest.createMany({
+        data: [
+            {
+                churchId: church.id,
+                ministryId: ministry.id,
+                kind: "swap",
+                status: "pending",
+                requesterLinkId: peer1Link.id,
+                recipientLinkId: primaryLink.id,
+                requesterAssignmentId: peer1Assign.id,
+                targetAssignmentId: primaryAssignSwap.id,
+                reason: "Viagem marcada neste sábado, podemos trocar de semana?",
+            },
+            {
+                churchId: church.id,
+                ministryId: ministry.id,
+                kind: "handover",
+                status: "pending",
+                requesterLinkId: primaryLink.id,
+                recipientLinkId: peer2Link.id,
+                requesterAssignmentId: primaryAssignHandover.id,
+                reason: "Compromisso no trabalho na quarta à noite.",
+            },
+        ],
+    });
+    logger.info({ churchId: church.id }, "demo swaps");
 }
 
 /**

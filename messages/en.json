@@ -205,7 +205,19 @@
             "UNAVAILABILITY_NOT_FOUND": "This Unavailability no longer exists. Reload the page.",
             "UNAVAILABILITY_PERSON_OWNED": "Only the person changes the Unavailability they declared.",
             "UNAVAILABILITY_HIDDEN": "Only the Church's administrators and the leaders who work with this person see their Unavailability.",
-            "UNAVAILABILITY_RECORD_FORBIDDEN": "Only the Church's administrators and the leaders of this person's Ministries record their Unavailability."
+            "UNAVAILABILITY_RECORD_FORBIDDEN": "Only the Church's administrators and the leaders of this person's Ministries record their Unavailability.",
+            "SWAP_NOT_FOUND": "This Swap or Handover request was not found.",
+            "SWAP_ASSIGNMENT_NOT_FOUND": "Assignment not found on a published Schedule.",
+            "SWAP_NOT_OWN_ASSIGNMENT": "You can only propose a Swap or Handover for your own Assignment.",
+            "SWAP_AWAITING_CONSENT": "Confirm your consent before proposing or participating in Swaps and Handovers.",
+            "SWAP_RECIPIENT_INELIGIBLE": "This person is not eligible to receive this Swap or Handover.",
+            "SWAP_ASSIGNMENT_INELIGIBLE": "This Assignment is not eligible for a Swap or Handover.",
+            "SWAP_SERVICE_UNAVAILABLE": "This Service has started, was cancelled, or is no longer open for Swaps and Handovers.",
+            "SWAP_SERVICE_TIME_PENDING": "Swaps and Handovers are paused while this Service's hours are under review.",
+            "SWAP_ALREADY_PENDING": "This Assignment already has a Pending Swap or Handover request.",
+            "SWAP_COLLISION": "This Swap or Handover would leave someone occupying the same Position twice or trades the exact same Position.",
+            "SWAP_REASON_TOO_LONG": "Use at most 200 characters for the reason.",
+            "SWAP_CHURCH_INACTIVE": "This Church is inactive: Swaps and Handovers cannot be changed."
         }
     },
     "SignIn": {
@@ -262,6 +274,7 @@
         "personal": "Your account",
         "churchServices": "Services",
         "churchSchedules": "Schedules",
+        "churchSwaps": "Swaps and handovers",
         "churchMinistries": "Ministries",
         "churchPeople": "People",
         "churchPrivacyNotice": "Privacy notice"
@@ -1946,5 +1959,86 @@
         "offerDeclining": "Declining...",
         "offerDeclined": "{count, plural, one {# Assignment declined} other {# Assignments declined}}",
         "offerFailed": "Couldn't decline {service} ({when}): {error}"
+    },
+    "Swaps": {
+        "title": "Swaps and handovers",
+        "description": "Propose a Swap or Handover directly with colleagues in your Ministries, and track Pending and historical requests.",
+        "newRequest": "New request",
+        "backToList": "Back to requests",
+        "filterAll": "All",
+        "filterPending": "Pending",
+        "filterHistory": "History",
+        "awaitingYourAnswer": "Awaiting your answer",
+        "emptyList": "No Swap or Handover requests here yet.",
+        "selectRequest": "Select a request on the left to inspect its details.",
+        "removedPerson": "Removed person",
+        "partiesPair": "{requester} → {recipient}",
+        "defaultPosition": "Default Position",
+        "kind": {
+            "swap": "Swap",
+            "handover": "Handover"
+        },
+        "status": {
+            "pending": "Pending",
+            "accepted": "Accepted",
+            "refused": "Refused",
+            "withdrawn": "Withdrawn",
+            "void": "Void"
+        },
+        "assignmentStatus": {
+            "draft": "Draft",
+            "pending": "Pending",
+            "confirmed": "Confirmed",
+            "declined": "Declined"
+        },
+        "voidReason": {
+            "assignmentRemoved": "An involved Assignment was removed from the Schedule.",
+            "positionChanged": "An involved Assignment was moved to another Position.",
+            "assignmentDeclined": "An involved Assignment was declined.",
+            "scheduleRemoved": "An involved Schedule was removed.",
+            "serviceCancelled": "An involved Service was cancelled.",
+            "serviceRescheduled": "An involved Service was rescheduled to a different date or time.",
+            "serviceStarted": "The Service started before the request was answered.",
+            "ministryDeleted": "The Ministry was deleted.",
+            "positionAlreadyFilled": "The incoming Position was already filled.",
+            "participantUnavailable": "One of the participants is no longer available for this request."
+        },
+        "beforeAfter": "Before and after",
+        "before": "Before",
+        "after": "After",
+        "becomesConfirmed": "Confirmed",
+        "leavesAssignment": "Leaves this Assignment",
+        "reasonLabel": "Reason",
+        "timeline": "Timeline",
+        "requestedAt": "Requested on {when}",
+        "resolvedAt": "{status} on {when}",
+        "composerTitle": "New Swap or Handover request",
+        "composerDescription": "Pick your Assignment and who you want to ask. The Schedule updates automatically if they accept.",
+        "stepAssignment": "1. Your Assignment",
+        "stepKind": "2. What do you want to do?",
+        "stepSwapTarget": "3. Choose a colleague's Assignment",
+        "stepHandoverRecipient": "3. Choose a colleague in this Ministry",
+        "loadingOptions": "Loading eligible options...",
+        "noSwapTargets": "No eligible colleague Assignments are available to swap in this Ministry.",
+        "noHandoverRecipients": "No eligible colleagues in this Ministry are available for a Handover.",
+        "previewTitle": "Preview",
+        "previewEmpty": "Select a colleague on the left to see the Before and After preview.",
+        "reasonOptional": "Reason (optional)",
+        "reasonPlaceholder": "Add a short note if helpful...",
+        "reasonCounter": "{count}/{max}",
+        "reasonPrivacyHint": "Visible to your colleague, the Ministry's leaders and Church administrators. Never sent by e-mail.",
+        "sendRequest": "Send request",
+        "sendingRequest": "Sending...",
+        "createdToast": "Request sent.",
+        "previousPage": "Previous",
+        "nextPage": "Next",
+        "pagination": "Pagination",
+        "blocker": {
+            "assignmentDeclined": "This Assignment was declined.",
+            "serviceCancelled": "This Service was cancelled.",
+            "serviceStarted": "This Service has already started.",
+            "serviceTimePending": "This Service's hours are under time zone review.",
+            "alreadyPending": "This Assignment already has a Pending request."
+        }
     }
 }
