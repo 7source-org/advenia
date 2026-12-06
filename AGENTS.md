@@ -55,6 +55,7 @@ npm run setup               # first time: .env, docker compose (Postgres, S3, Ma
 docker compose up -d        # local Postgres + SeaweedFS (S3) + Mailpit (e-mail, http://localhost:8025)
 npm run dev                 # http://localhost:3000 — API docs at /api-docs
 npm run check               # lint (code + Markdown) + typecheck + prettier + unit/architecture tests
+npm run check:fix           # formats code and Markdown first, then `check` (use it locally; CI runs `check`)
 npm run test:db             # service tests against a Postgres test database (needs docker compose)
 npm run test:e2e            # Playwright against `next dev` (needs docker compose)
 npm run test:e2e:prod       # the same suite against a production build (`next build` + `next start`), faster

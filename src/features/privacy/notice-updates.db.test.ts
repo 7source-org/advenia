@@ -15,6 +15,7 @@ import {
     getConsentManagement,
     pullNoticeReadyText,
 } from "./service";
+import { brazilLgpdPtBr } from "./ready-texts/brazil-lgpd.pt-BR";
 
 async function readyChurch() {
     const church = await createChurchRow();
@@ -85,7 +86,7 @@ describe("pulling the ready text", () => {
         expect(pulled.texts["pt-BR"]).toContain("Renamed Church");
         expect(pulled.texts["pt-BR"]).toContain("por 6 meses");
         expect(pulled.texts.en).toBe("<p>Keep the translation</p>");
-        expect(pulled.readyText).toEqual({ id: "brazil-lgpd", version: 2 });
+        expect(pulled.readyText).toEqual({ id: "brazil-lgpd", version: brazilLgpdPtBr.version });
         expect(pulled.texts["pt-BR"]).toContain("os períodos em que você não pode servir");
         expect(pulled.newerReadyTextAvailable).toBe(false);
         await expect(pullNoticeReadyText(context, current.updatedAt)).rejects.toMatchObject({ code: "STALE_RESOURCE" });

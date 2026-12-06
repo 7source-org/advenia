@@ -41,8 +41,10 @@ Server Action (UI)     API route /api/v1/<feature> (other systems)
   it replaces.
 - API key management is UI-only (a leaked key must not mint keys). Keys never fall back to the session cookie.
 - **Authorization**: the service's first line is `authorize(actor, "<feature>:<action>")` (`src/lib/auth/authorize.ts`)
-  unless the data is the actor's own. New permissions: one line in `src/lib/auth/permissions.ts` (roles, never role
-  names in code). API key scopes (read = GET, write = the rest) are checked by `apiHandler`.
+  unless the data is the actor's own. Cross-feature reads that feed another service's authorized entry point (the
+  privacy exports' `…ForPrivacy` and `…AcrossChurches`) skip it: their caller authorizes. New permissions: one line in
+  `src/lib/auth/permissions.ts` (roles, never role names in code). API key scopes (read = GET, write = the rest) are
+  checked by `apiHandler`.
 - **Updates**: `GET /{id}` returns `ETag: etagOf(updatedAt)`; `PATCH` passes `expectedVersion(request)` to the
   service, which updates with `where: { id, updatedAt: expected }` and throws `ApiError.preconditionFailed()` when
   nothing matched (see `updateUser`). `Idempotency-Key` and CORS are handled by `apiHandler`/`proxy.ts` — nothing to do.

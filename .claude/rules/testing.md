@@ -9,13 +9,14 @@ paths:
 
 - Unit (Vitest) next to the code: `file.test.ts(x)`, explicit imports from `vitest`. Components with translations:
   `renderWithIntl` from `@/test/render`. Mock `next/navigation` and `@/lib/auth/client` as in `sign-in-form.test.tsx`.
-- Service tests (Vitest, `npm run test:db`; some files: `npx vitest run --project db <paths>`): `service.db.test.ts` next to the service, calling its exported functions
-  against a real Postgres test database (`TEST_DATABASE_URL`, default: `DATABASE_URL`'s database + `_test`, created
-  and migrated by `src/test/db/global-setup.ts`). Every test starts from empty tables; build only the rows the rule
-  needs with the factories of `src/test/db/factories.ts` (logins, actors) and add new ones there. Assert on returned
-  values, `ApiError` `status`/`code` and state read back through the service; `queuedEmails()` (`src/test/db/emails.ts`)
-  shows every e-mail a service queued, plain ones and Notification deliveries alike, and `queuedJobs(name)` the jobs.
-  Never mock the database or Prisma.
+- Service tests (Vitest, `npm run test:db`; some files: `npx vitest run --project db <paths>`): `service.db.test.ts`
+  next to the service (or a themed `<topic>.db.test.ts` beside it), calling its exported functions against a real
+  Postgres test database (`TEST_DATABASE_URL`, default: `DATABASE_URL`'s database + `_test`, created and migrated by
+  `src/test/db/global-setup.ts`). Every test starts from empty tables; build only the rows the rule needs with the
+  factories of `src/test/db/factories.ts` (logins, actors) and add new ones there. Assert on returned values, `ApiError`
+  `status`/`code` and state read back through the service; `queuedEmails()` (`src/test/db/emails.ts`) shows every e-mail
+  a service queued, plain ones and Notification deliveries alike, and `queuedJobs(name)` the jobs. Never mock the
+  database or Prisma.
 - Architecture rules: `src/test/architecture.test.ts` — if it fails, fix the code (or change the rule with it).
 - Test-first (`tdd` skill): the seam for business rules is the feature's service function, tested through its exported
   interface with expected values taken from the spec. E2E tests (UI and API) come after the behaviour works, as
@@ -33,11 +34,11 @@ paths:
       `storageState: { cookies: [], origins: [] }` to call the API as another system;
     - unique data (`Date.now()`), exact matchers when names overlap (`{ exact: true }`).
     - two-factor codes: `totp(secret)` (`tests/e2e/setup/totp.ts`) plays the authenticator app.
-- Before finishing: `npm run check`; when services changed, also `npm run test:db`; for features, also
-  `npm run test:e2e` (the last two need `docker compose up -d`). Playwright starts the dev server with the test
-  settings of `tests/e2e/server.env` (rate limits off, local webhooks, CORS, API docs): stop your own `npm run dev`
-  first, or it is reused without them. `E2E_BASE_URL=<url>` tests a running server instead (the CI runs the
-  production image with the same `server.env`). `npm run test:e2e:prod [-- <specs>]` builds, starts `next start` on
-  port 3000 with `server.env`, runs the suite and stops the server: no page compiles on first access, so it is the
-  faster way to run the whole suite. A failure that shows only on one server is a real bug, never a reason to skip
-  the run on the other.
+- Before finishing: `npm run check:fix` (formats, then runs `check`, which CI runs as is); when services changed, also
+  `npm run test:db`; for features, also `npm run test:e2e` (the last two need `docker compose up -d`). Playwright starts
+  the dev server with the test settings of `tests/e2e/server.env` (rate limits off, local webhooks, CORS, API docs):
+  stop your own `npm run dev` first, or it is reused without them. `E2E_BASE_URL=<url>` tests a running server instead
+  (the CI runs the production image with the same `server.env`). `npm run test:e2e:prod [-- <specs>]` builds, starts
+  `next start` on port 3000 with `server.env`, runs the suite and stops the server: no page compiles on first access, so
+  it is the faster way to run the whole suite. A failure that shows only on one server is a real bug, never a reason to
+  skip the run on the other.

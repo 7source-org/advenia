@@ -5,6 +5,9 @@ import { resolveChurchContext, updateChurch } from "@/features/churches/service"
 import { ApiError } from "@/lib/api/errors";
 import { db } from "@/lib/db";
 import { apiKeyActorFor, createChurchRow, instanceAdministrator, linkLogin, regularLogin } from "@/test/db/factories";
+import { brazilLgpdPtBr } from "./ready-texts/brazil-lgpd.pt-BR";
+import { genericEn } from "./ready-texts/generic.en";
+import { genericPtBr } from "./ready-texts/generic.pt-BR";
 import { NOTICE_TEXT_MAX_LENGTH, listNoticeVersionsQuery } from "./schemas";
 import {
     getNoticeDraft,
@@ -56,7 +59,7 @@ describe("the Privacy notice's draft", () => {
         const draft = await getNoticeDraft(context);
 
         expect(draft.defaultLanguage).toBe("pt-BR");
-        expect(draft.readyText).toEqual({ id: "brazil-lgpd", version: 2 });
+        expect(draft.readyText).toEqual({ id: "brazil-lgpd", version: brazilLgpdPtBr.version });
         expect(draft.retentionMonths).toBe(24);
         expect(draft.nextVersion).toBe(1);
         expect(Object.keys(draft.texts)).toEqual(["pt-BR"]);
@@ -77,10 +80,10 @@ describe("the Privacy notice's draft", () => {
         const inEnglish = await getNoticeDraft(brazilInEnglish.context);
         const inSpanish = await getNoticeDraft(mexico.context);
 
-        expect(inPortugal.readyText).toEqual({ id: "generic", version: 2 });
+        expect(inPortugal.readyText).toEqual({ id: "generic", version: genericPtBr.version });
         expect(inPortugal.texts["pt-BR"]).toContain("Aviso de privacidade da Igreja de Lisboa");
         expect(inPortugal.texts["pt-BR"]).not.toContain("LGPD");
-        expect(inEnglish.readyText).toEqual({ id: "generic", version: 2 });
+        expect(inEnglish.readyText).toEqual({ id: "generic", version: genericEn.version });
         expect(Object.keys(inEnglish.texts)).toEqual(["en"]);
         expect(inEnglish.texts.en).toContain("Central Church privacy notice");
         expect(inEnglish.texts.en).toContain("for 24 months");

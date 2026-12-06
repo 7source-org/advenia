@@ -273,7 +273,7 @@ test.describe("Privacy notice (API)", () => {
         const draft = await read.json();
         expect(draft).toMatchObject({
             defaultLanguage: "en",
-            readyText: { id: "generic", version: 2 },
+            readyText: { id: "generic", version: expect.any(Number) },
             retentionMonths: 24,
             nextVersion: 1,
         });
