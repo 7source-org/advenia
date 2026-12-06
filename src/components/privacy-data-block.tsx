@@ -74,15 +74,15 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 /** Unavailabilities as an export holds them: each period and its reason, or the empty line. */
 export function UnavailabilityRecords({ records }: { records: readonly UnavailabilityRecord[] }) {
     const t = useTranslations("PrivacyExport");
-    const unavailability = useTranslations("Unavailability");
+    const unavailabilityT = useTranslations("Unavailability");
     const format = useFormatter();
     if (!records.length) return <p>{t("emptyUnavailabilities")}</p>;
     return (
         <ul className="space-y-3 text-sm">
             {records.map((record) => (
                 <li key={record.id} className="space-y-0.5">
-                    <p className="font-medium">{describeUnavailability(format, unavailability, record)}</p>
-                    {record.reason && <p className="text-muted-foreground">{unavailability("reasonLine", { reason: record.reason })}</p>}
+                    <p className="font-medium">{describeUnavailability(format, unavailabilityT, record)}</p>
+                    {record.reason && <p className="text-muted-foreground">{unavailabilityT("reasonLine", { reason: record.reason })}</p>}
                 </li>
             ))}
         </ul>

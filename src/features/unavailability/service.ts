@@ -688,9 +688,9 @@ export async function churchUnavailabilitiesForPrivacy(
     return byChurch;
 }
 
-/** For the account export, with their reasons: the person's own Unavailabilities, never a Church's. */
-export async function ownUnavailabilitiesForPrivacy(personId: string): Promise<UnavailabilityRecord[]> {
-    const rows = await db.unavailability.findMany({ where: { personId }, select: recordSelect, orderBy: ORDER });
+/** For the account export, with their reasons: the login's own Unavailabilities, never a Church's. */
+export async function ownUnavailabilitiesForPrivacy(actor: Actor): Promise<UnavailabilityRecord[]> {
+    const rows = await db.unavailability.findMany({ where: { person: { userId: actor.userId } }, select: recordSelect, orderBy: ORDER });
     return rows.map(toRecord);
 }
 

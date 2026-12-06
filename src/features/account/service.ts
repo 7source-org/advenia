@@ -15,7 +15,6 @@ import type { AccountExport, DeleteAccountInput } from "./schemas";
 
 /** Everything the app stores about the user, in one JSON document. */
 export async function exportAccountData(actor: Actor): Promise<AccountExport> {
-    const person = await db.person.findUnique({ where: { userId: actor.userId }, select: { id: true } });
     const [user, preferences, apiKeys, sessions, activity, links, unavailabilities] = await Promise.all([
         getCurrentUser(actor),
         getPreferences(actor),
@@ -31,7 +30,7 @@ export async function exportAccountData(actor: Actor): Promise<AccountExport> {
             orderBy: { createdAt: "desc" },
         }),
         exportOwnChurchData(actor),
-        person ? ownUnavailabilitiesForPrivacy(person.id) : [],
+        ownUnavailabilitiesForPrivacy(actor),
     ]);
     await audit({ action: "user.export", userId: actor.userId, entity: "user", entityId: actor.userId });
 
