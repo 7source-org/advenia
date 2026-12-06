@@ -146,13 +146,13 @@ the same Church; it never prevents the Assignment (_conflito_).
 _Avoid_: Clash, impediment
 
 **Swap**:
-Two Persons of the same Ministry trading their Assignments, asked by one and accepted by the other, with no leader's
-approval (_troca_).
+Two Persons scheduled in the same Ministry trading their Assignments, asked by one and accepted by the other, with no
+leader's approval (_troca_).
 _Avoid_: Exchange, substitution
 
 **Handover**:
-A Person passing their Assignment to another Person of the same Ministry who was not on it, once that person accepts
-(_repasse_).
+A Person passing their Assignment to another Person of that Ministry who is not already on that Position, once that
+person accepts (_repasse_).
 _Avoid_: Transfer, substitution, replacement
 
 **Notification**:
