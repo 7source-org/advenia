@@ -175,7 +175,7 @@ The project is built so an AI assistant keeps following the same reasoning on ev
 - **`CLAUDE.md`** — imports the shared instructions for Claude Code.
 - **`.claude/rules/`** — detailed conventions per area (API, server, UI, i18n, database, testing), loaded only when
   the matching files are touched.
-- **Enforcement** — lint rules and `src/test/architecture.test.ts` fail when a change breaks the architecture
+- **Enforcement** — lint rules and `tests/architecture/architecture.test.ts` fail when a change breaks the architecture
   (database access outside services, undocumented API endpoints, hardcoded UI text, fixed colors, untranslated error
   codes...), so conventions don't depend on anyone reading docs.
 - **Skills** — every skill of [mattpocock/skills](https://github.com/mattpocock/skills), installed by `npx skills`

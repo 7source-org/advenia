@@ -1,11 +1,11 @@
-import { queuedEmails } from "@/test/db/emails";
+import { queuedEmails } from "@test/db/emails";
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { createChurchRow, createLogin, instanceAdministrator, linkLogin, regularLogin } from "@/test/db/factories";
+import { createChurchRow, createLogin, instanceAdministrator, linkLogin, regularLogin } from "@test/db/factories";
 import { listUsersQuery } from "./schemas";
 import { getUser, inviteUser, listUsers, updateUser } from "./service";
 
-// Service tests of the users feature: they also prove the service test harness (src/test/db).
+// Service tests of the users feature: they also prove the service test harness (tests/db).
 
 const firstPage = listUsersQuery.parse({});
 

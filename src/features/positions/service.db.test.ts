@@ -3,7 +3,7 @@ import { listAuditLogsQuery } from "@/features/audit/schemas";
 import { listChurchAuditLogs } from "@/features/audit/service";
 import { resolveChurchContext } from "@/features/churches/service";
 import { addFromMinistryCatalog, createMinistry, nameMinistryLeader } from "@/features/ministries/service";
-import { administeredChurch, instanceAdministrator, linkLogin, ministryRow, regularLogin } from "@/test/db/factories";
+import { administeredChurch, instanceAdministrator, linkLogin, ministryRow, regularLogin } from "@test/db/factories";
 import { createPositionSchema, listPositionsQuery } from "./schemas";
 import { archivePosition, createPosition, getPosition, listPositions, updatePosition } from "./service";
 

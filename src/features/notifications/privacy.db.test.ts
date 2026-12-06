@@ -3,8 +3,8 @@ import { resolveChurchContext, updateChurch } from "@/features/churches/service"
 import { registerPerson } from "@/features/persons/service";
 import { giveOwnConsent, publishNotice, requestConsent, runNoticeChangeMailing } from "@/features/privacy/service";
 import { db } from "@/lib/db";
-import { administeredChurch, queuedJobs } from "@/test/db/factories";
-import { captureEmails, dispatchAndDeliver, loginIn } from "@/test/db/notifications";
+import { administeredChurch, queuedJobs } from "@test/db/factories";
+import { captureEmails, dispatchAndDeliver, loginIn } from "@test/db/notifications";
 import { myNotificationsQuery } from "./schemas";
 import { countUnreadNotifications, listMyNotifications } from "./service";
 

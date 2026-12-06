@@ -4,7 +4,7 @@ import { listChurchAuditLogs } from "@/features/audit/service";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
 import { ApiError } from "@/lib/api/errors";
 import { db } from "@/lib/db";
-import { apiKeyActorFor, createChurchRow, instanceAdministrator, linkLogin, regularLogin } from "@/test/db/factories";
+import { apiKeyActorFor, createChurchRow, instanceAdministrator, linkLogin, regularLogin } from "@test/db/factories";
 import { brazilLgpdPtBr } from "./ready-texts/brazil-lgpd.pt-BR";
 import { genericEn } from "./ready-texts/generic.en";
 import { genericPtBr } from "./ready-texts/generic.pt-BR";

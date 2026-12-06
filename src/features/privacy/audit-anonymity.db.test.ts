@@ -8,14 +8,14 @@ import { createService } from "@/features/services/service";
 import { createMyUnavailability, deleteMyUnavailability, updateMyUnavailability } from "@/features/unavailability/service";
 import { updateUser } from "@/features/users/service";
 import { db } from "@/lib/db";
-import { createChurchRow, instanceAdministrator, linkLogin, regularLogin } from "@/test/db/factories";
+import { createChurchRow, instanceAdministrator, linkLogin, regularLogin } from "@test/db/factories";
 import { removePerson } from "./service";
 
 // Audit anonymity: the audit log outlives the data it describes, so its metadata carries field
 // names, ids, enums, counts and dates, never a personal value. Running the person and removal scenarios with
 // recognisable personal values, none may appear in any entry.
 
-vi.mock("@/lib/storage", () => import("@/test/memory-storage"));
+vi.mock("@/lib/storage", () => import("@test/helpers/memory-storage"));
 
 /** Personal values of the fixtures, as typed and as stored. */
 const PERSONAL = {

@@ -12,7 +12,7 @@ import {
     dispatchAndDeliver,
     loginIn,
     serviceFor,
-} from "@/test/db/notifications";
+} from "@test/db/notifications";
 import { myNotificationsQuery } from "./schemas";
 import { listMyNotifications } from "./service";
 

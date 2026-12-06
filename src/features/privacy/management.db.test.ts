@@ -1,8 +1,9 @@
-import { queuedEmails } from "@/test/db/emails";
+import { queuedEmails } from "@test/db/emails";
 import { expect, it } from "vitest";
-import { resolveChurchContext, updateChurch } from "@/features/churches/service";
-import { getPerson, registerPerson, updatePerson } from "@/features/persons/service";
-import { apiKeyActorFor, createChurchRow, linkLogin, regularLogin } from "@/test/db/factories";
+import { resolveChurchContext } from "@/features/churches/service";
+import { getPerson, updatePerson } from "@/features/persons/service";
+import { apiKeyActorFor, createChurchRow, linkLogin, regularLogin } from "@test/db/factories";
+import { managedPerson, publishedNotice } from "@test/db/privacy";
 import {
     getConsentManagement,
     getManagedData,
@@ -17,22 +18,14 @@ async function setup(guardian = false) {
     const church = await createChurchRow({ defaultLanguage: "en" });
     const admin = await regularLogin();
     await linkLogin(admin.login, church, { churchAdministrator: true });
-    await updateChurch(admin.actor, church.id, { dataProtectionContact: { name: "Privacy desk", email: "privacy@example.com" } });
     const context = await resolveChurchContext(admin.actor, { id: church.id });
-    await publishNotice(context, {});
-    const person = await registerPerson(context, {
+    await publishedNotice(context);
+    const { person, manageToken } = await managedPerson(context, {
         name: "Reader",
         email: "reader@example.com",
         notes: "Their Church notes",
         ...(guardian && { guardian: { name: "Guardian", email: "guardian@example.com" } }),
     });
-    const request = (await queuedEmails()).find((job) => job.template === "consent-request")!;
-    const { manageToken } = await giveConsent(null, request.props.url.split("/").at(-1)!, {
-        language: "en",
-        version: 1,
-        guardianConfirmed: guardian,
-    });
-    if (!manageToken) throw new Error("A Person without a login must receive a manage token");
     return { church, admin, context, person, manageToken };
 }
 

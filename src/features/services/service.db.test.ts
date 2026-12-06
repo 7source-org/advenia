@@ -11,7 +11,7 @@ import {
     linkLogin,
     regularLogin,
     writeLegacyServiceStart,
-} from "@/test/db/factories";
+} from "@test/db/factories";
 import { listWebhookDeliveriesQuery } from "@/features/webhooks/schemas";
 import { createWebhookEndpoint, listWebhookDeliveries } from "@/features/webhooks/service";
 import { paginationQuery } from "@/lib/api/pagination";

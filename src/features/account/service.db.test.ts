@@ -5,7 +5,7 @@ import { updatePerson } from "@/features/persons/service";
 import { listWebhookDeliveriesQuery } from "@/features/webhooks/schemas";
 import { createWebhookEndpoint, listWebhookDeliveries } from "@/features/webhooks/service";
 import { db } from "@/lib/db";
-import { apiKeyActorFor, createChurchRow, linkLogin, ministryRow, regularLogin } from "@/test/db/factories";
+import { apiKeyActorFor, createChurchRow, linkLogin, ministryRow, regularLogin } from "@test/db/factories";
 import { deleteAccount, exportAccountData } from "./service";
 
 describe("exportAccountData", () => {

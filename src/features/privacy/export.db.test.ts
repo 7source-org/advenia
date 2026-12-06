@@ -1,4 +1,4 @@
-import { queuedEmails } from "@/test/db/emails";
+import { queuedEmails } from "@test/db/emails";
 import { listAuditLogsQuery } from "@/features/audit/schemas";
 import { listChurchAuditLogs } from "@/features/audit/service";
 import { afterEach, expect, it, vi } from "vitest";
@@ -9,7 +9,7 @@ import { createPosition } from "@/features/positions/service";
 import { addAssignment, getSchedule, publishSchedule, respondToAssignment } from "@/features/schedules/service";
 import { implicitPositionId } from "@/features/services/plan";
 import { createService } from "@/features/services/service";
-import { apiKeyActorFor, instanceAdministrator, createChurchRow, linkLogin, regularLogin } from "@/test/db/factories";
+import { apiKeyActorFor, instanceAdministrator, createChurchRow, linkLogin, regularLogin } from "@test/db/factories";
 import { exportOwnChurchData, exportPersonData, getMyChurch, leaveChurch, removePerson } from "./service";
 
 afterEach(() => vi.useRealTimers());

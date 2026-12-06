@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { resolveChurchContext } from "@/features/churches/service";
-import { createChurchRow, linkLogin, regularLogin, ministryRow } from "@/test/db/factories";
+import { createChurchRow, linkLogin, regularLogin, ministryRow } from "@test/db/factories";
 import {
     listLeaderCandidatesQuery,
     listPeopleCandidatesQuery,

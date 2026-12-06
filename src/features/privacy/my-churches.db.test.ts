@@ -1,8 +1,8 @@
-import { queuedEmails } from "@/test/db/emails";
+import { queuedEmails } from "@test/db/emails";
 import { expect, it } from "vitest";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
 import { getPerson, updatePerson } from "@/features/persons/service";
-import { apiKeyActorFor, createChurchRow, linkLogin, regularLogin } from "@/test/db/factories";
+import { apiKeyActorFor, createChurchRow, linkLogin, regularLogin } from "@test/db/factories";
 import {
     listMyChurches,
     getMyChurch,

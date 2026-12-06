@@ -13,8 +13,8 @@ import {
     personWithoutLogin,
     regularLogin,
     unavailabilityRow,
-} from "@/test/db/factories";
-import { queuedEmails } from "@/test/db/emails";
+} from "@test/db/factories";
+import { queuedEmails } from "@test/db/emails";
 import { listSchedulesQuery, myAssignmentsQuery, scheduleCandidatesQuery } from "./schemas";
 import {
     addAssignment,

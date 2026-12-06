@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
 import { registerPerson } from "@/features/persons/service";
 import { removePerson } from "@/features/privacy/service";
-import { createChurchRow, instanceAdministrator, linkLogin, regularLogin } from "@/test/db/factories";
+import { createChurchRow, instanceAdministrator, linkLogin, regularLogin } from "@test/db/factories";
 import { listAuditLogsQuery } from "./schemas";
 import { listAuditLogs, listChurchAuditLogs } from "./service";
 

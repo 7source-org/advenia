@@ -7,8 +7,8 @@ import { implicitPositionId } from "@/features/services/plan";
 import { changeServiceStatus } from "@/features/services/service";
 import { updatePerson } from "@/features/persons/service";
 import { db } from "@/lib/db";
-import { administeredChurch, linkLogin, regularLogin } from "@/test/db/factories";
-import { at, captureEmails, churchWithTwoMinistries, serviceFor } from "@/test/db/notifications";
+import { administeredChurch, linkLogin, regularLogin } from "@test/db/factories";
+import { at, captureEmails, churchWithTwoMinistries, serviceFor } from "@test/db/notifications";
 import { createUnavailabilitySchema, updateUnavailabilitySchema } from "./schemas";
 import { createChurchUnavailability, createMyUnavailability, updateMyUnavailability } from "./service";
 

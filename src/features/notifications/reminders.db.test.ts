@@ -7,8 +7,8 @@ import { changeServiceStatus, createService, updateService } from "@/features/se
 import { updatePerson } from "@/features/persons/service";
 import { getPreferences, updatePreferences } from "@/features/preferences/service";
 import { confirmStopReminders, getStopReminders } from "@/features/stop-reminders/service";
-import { apiKeyActorFor, personWithoutLogin } from "@/test/db/factories";
-import { type NotificationChurch, at, captureEmails, churchWithTwoMinistries, dispatchAndDeliver, loginIn } from "@/test/db/notifications";
+import { apiKeyActorFor, personWithoutLogin } from "@test/db/factories";
+import { type NotificationChurch, at, captureEmails, churchWithTwoMinistries, dispatchAndDeliver, loginIn } from "@test/db/notifications";
 import { listMyNotifications } from "./service";
 import { myNotificationsQuery } from "./schemas";
 import { stopRemindersToken } from "./stop-token";

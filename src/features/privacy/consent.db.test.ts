@@ -1,4 +1,4 @@
-import { queuedEmails } from "@/test/db/emails";
+import { queuedEmails } from "@test/db/emails";
 import { createWebhookEndpoint, listWebhookDeliveries } from "@/features/webhooks/service";
 import { listWebhookDeliveriesQuery } from "@/features/webhooks/schemas";
 import { listPersonsQuery, personCountsQuery } from "@/features/persons/schemas";
@@ -8,15 +8,7 @@ import { db } from "@/lib/db";
 import { describe, expect, it } from "vitest";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
 import { getPerson, recordEmailChange, registerPerson, updatePerson, listPersons, countPersons } from "@/features/persons/service";
-import {
-    apiKeyActorFor,
-    createChurchRow,
-    linkLogin,
-    ministryRow,
-    queuedJobs,
-    regularLogin,
-    personsWithoutLogin,
-} from "@/test/db/factories";
+import { apiKeyActorFor, createChurchRow, linkLogin, ministryRow, queuedJobs, regularLogin, personsWithoutLogin } from "@test/db/factories";
 import {
     requestAllConsent,
     runConsentRequests,

@@ -1,9 +1,9 @@
 # Coding standards
 
 Judgement calls the reviewer checks in every diff. Mechanical rules are not repeated here: ESLint,
-`src/test/architecture.test.ts` and `npm run check` already enforce them (no database or `next/*` in services, every
-handler in OpenAPI, every error code translated, no hardcoded text or fixed colors, no `process.env` or `console`).
-The conventions behind each item are in `.claude/rules/`.
+`tests/architecture/architecture.test.ts` and `npm run check` already enforce them (no database or `next/*` in services,
+every handler in OpenAPI, every error code translated, no hardcoded text or fixed colors, no `process.env` or
+`console`). The conventions behind each item are in `.claude/rules/`.
 
 ## A feature is complete when
 
@@ -50,6 +50,7 @@ The conventions behind each item are in `.claude/rules/`.
 
 ## Docs
 
-- A change to the architecture updates `AGENTS.md`, `.claude/rules/`, lint and `src/test/architecture.test.ts` with it.
+- A change to the architecture updates `AGENTS.md`, `.claude/rules/`, lint and `tests/architecture/architecture.test.ts`
+  with it.
 - Domain terms in UI, API, docs and changelogs match `GLOSSARY.md` (hard violation); internal test-variable names
   are judgement calls.

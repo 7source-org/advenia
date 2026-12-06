@@ -1,7 +1,7 @@
 import type * as storage from "@/lib/storage";
 
 // An in-memory stand-in for `@/lib/storage` (the S3 bucket), for service tests that store files:
-//   vi.mock("@/lib/storage", () => import("@/test/memory-storage"));
+//   vi.mock("@/lib/storage", () => import("@test/helpers/memory-storage"));
 // `storedFiles` shows what the bucket holds; the database setup doesn't empty it, so tests look up their own keys.
 
 const MAX_BYTES = 10 * 1024 * 1024;

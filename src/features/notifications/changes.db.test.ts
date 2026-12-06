@@ -10,7 +10,7 @@ import {
     respondToAssignment,
 } from "@/features/schedules/service";
 import { changeServiceStatus, resolveServiceTime, updateService } from "@/features/services/service";
-import { personWithoutLogin } from "@/test/db/factories";
+import { personWithoutLogin } from "@test/db/factories";
 import {
     type NotificationChurch,
     at,
@@ -19,7 +19,7 @@ import {
     dispatchAndDeliver,
     loginIn,
     serviceFor,
-} from "@/test/db/notifications";
+} from "@test/db/notifications";
 
 const { sent } = captureEmails();
 

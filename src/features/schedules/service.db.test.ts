@@ -1,4 +1,4 @@
-import { queuedEmails } from "@/test/db/emails";
+import { queuedEmails } from "@test/db/emails";
 import { Prisma } from "@prisma/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
@@ -31,7 +31,7 @@ import { implicitPositionId } from "@/features/services/plan";
 import { listWebhookDeliveriesQuery } from "@/features/webhooks/schemas";
 import { createWebhookEndpoint, listWebhookDeliveries } from "@/features/webhooks/service";
 import { db } from "@/lib/db";
-import { administeredChurch, instanceAdministrator, linkLogin, personWithoutLogin, regularLogin } from "@/test/db/factories";
+import { administeredChurch, instanceAdministrator, linkLogin, personWithoutLogin, regularLogin } from "@test/db/factories";
 import { listSchedulesQuery, myAssignmentsQuery, scheduleCandidatesQuery } from "./schemas";
 import {
     addAssignment,

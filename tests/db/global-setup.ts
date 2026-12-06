@@ -57,7 +57,7 @@ export default async function setup(project: TestProject) {
         if (!rowCount) {
             await client.query(`CREATE DATABASE "${safeName}"`);
         } else {
-            const expected = localMigrationChecksums(path.resolve(__dirname, "../../../prisma/migrations"));
+            const expected = localMigrationChecksums(path.resolve(__dirname, "../../prisma/migrations"));
             if (await hasMigrationDrift(url.toString(), expected)) {
                 await client.query(`DROP DATABASE "${safeName}" WITH (FORCE)`);
                 await client.query(`CREATE DATABASE "${safeName}"`);

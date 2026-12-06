@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { exportAccountData, deleteAccount } from "@/features/account/service";
-import { deleteChurch, resolveChurchContext, updateChurch } from "@/features/churches/service";
+import { deleteChurch, resolveChurchContext } from "@/features/churches/service";
 import { acceptInvitation, registerPerson, sendInvitation, updatePerson } from "@/features/persons/service";
 import { createUnavailabilitySchema } from "@/features/unavailability/schemas";
 import {
@@ -10,20 +10,10 @@ import {
     listMyUnavailabilities,
 } from "@/features/unavailability/service";
 import { db } from "@/lib/db";
-import { queuedEmails } from "@/test/db/emails";
-import { administeredChurch, instanceAdministrator, linkLogin, personWithoutLogin, regularLogin } from "@/test/db/factories";
-import {
-    confirmRetentionWarning,
-    exportOwnChurchData,
-    exportPersonData,
-    getManagedData,
-    giveConsent,
-    leaveChurch,
-    publishNotice,
-    removeManagedData,
-    removePerson,
-    runRetention,
-} from "./service";
+import { queuedEmails } from "@test/db/emails";
+import { administeredChurch, instanceAdministrator, linkLogin, personWithoutLogin, regularLogin } from "@test/db/factories";
+import { managedPerson, publishedNotice, retainUntilRemoved } from "@test/db/privacy";
+import { exportOwnChurchData, exportPersonData, getManagedData, leaveChurch, removeManagedData, removePerson } from "./service";
 
 // Unavailability and privacy: removal erases what the Church recorded, the login's deletion everything of the
 // Person; merges keep the Church's ones the Church's; exports carry them by owner.
@@ -75,25 +65,18 @@ describe("removal", () => {
 
     it('by the Guardian\'s "Remove my data" erases what the Church recorded for the minor', async () => {
         const { church, context } = await administeredChurch({ defaultLanguage: "en" });
-        await updateChurch(context.actor, church.id, { dataProtectionContact: { name: "Privacy desk", email: "privacy@example.com" } });
-        await publishNotice(context, {});
-        const minor = await registerPerson(context, {
+        await publishedNotice(context);
+        const { person: minor, manageToken } = await managedPerson(context, {
             name: "Mina Minor",
             email: "mina@example.com",
             birthDate: "2016-02-10",
             guardian: { name: "Guardian", email: "guardian@example.com" },
         });
-        const request = (await queuedEmails()).find((job) => job.template === "consent-request")!;
-        const { manageToken } = await giveConsent(null, request.props.url.split("/").at(-1)!, {
-            language: "en",
-            version: 1,
-            guardianConfirmed: true,
-        });
         const recorded = await createChurchUnavailability(context, minor.id, input({ kind: "weekly", weekday: 6, reason: "Exams" }));
-        expect((await getManagedData(null, manageToken!)).unavailabilities).toEqual([
+        expect((await getManagedData(null, manageToken)).unavailabilities).toEqual([
             expect.objectContaining({ id: recorded.id, reason: "Exams" }),
         ]);
-        await removeManagedData(null, manageToken!, { confirmation: church.name });
+        await removeManagedData(null, manageToken, { confirmation: church.name });
         expect(await remaining([recorded.id])).toEqual([]);
     });
 
@@ -101,20 +84,7 @@ describe("removal", () => {
         const { church, context } = await administeredChurch();
         const { person, link } = await personWithoutLogin(church, { phone: "+5511987654321" });
         const recorded = await createChurchUnavailability(context, person.id, input({ kind: "weekly", weekday: 1 }));
-        const deactivatedAt = new Date(Date.now() - 4 * 365 * 24 * 60 * 60 * 1000);
-        await db.link.update({ where: { id: link.id }, data: { active: false, deactivatedAt, deactivationCause: "administrator" } });
-        const acknowledge = async () => {
-            for (const job of await queuedEmails()) {
-                if (job.template === "retention-warning") await confirmRetentionWarning(job.props.warning);
-            }
-        };
-        await runRetention();
-        await acknowledge();
-        // Kept while the Link waits out its notice
-        expect(await remaining([recorded.id])).toEqual([recorded.id]);
-        vi.useFakeTimers({ toFake: ["Date"] });
-        vi.setSystemTime(new Date(Date.now() + 31 * 24 * 60 * 60 * 1000));
-        await runRetention();
+        await retainUntilRemoved(link.id);
         expect(await remaining([recorded.id])).toEqual([]);
     });
 

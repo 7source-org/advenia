@@ -26,17 +26,17 @@ paths:
   included; there is no restore.
 - Spread `notDeleted` (`@/lib/db`) into those `where`s, writes included. SQL trigger and helper functions in
   `prisma/migrations/` must also filter `"deletedAt" IS NULL` on every soft-deletable table (enforced by
-  `src/test/architecture.test.ts`; annotate intentional exceptions with `-- adr-0004: allow-deleted`). A service read
-  that must see deleted rows to tell what is gone (an Assignment someone was told about, now removed) carries the same
-  `adr-0004: allow-deleted` note in a comment and checks `deletedAt` itself.
+  `tests/architecture/architecture.test.ts`; annotate intentional exceptions with `-- adr-0004: allow-deleted`). A
+  service read that must see deleted rows to tell what is gone (an Assignment someone was told about, now removed)
+  carries the same `adr-0004: allow-deleted` note in a comment and checks `deletedAt` itself.
 - Uniqueness holds only among rows not deleted: a partial unique index declared in the schema with
   `@@unique([...], where: raw(...))` (preview feature `partialIndexes`). Look such rows up with `findFirst` +
   `notDeleted`, not `findUnique`.
-- Physical deletion only for privacy removals (a Person or Link removed, a login deleted, retention of inactive
-  people), records owned by Better Auth or the platform (sessions, API keys, idempotency keys, uploads, audit and
-  delivery-log retention), and short-lived offers a spec defines as gone once settled, whose history is the audit log
-  (an Invitation accepted or cancelled). The allowlist lives in `src/test/architecture.test.ts`: adding a model to it
-  needs one of those reasons.
+- Physical deletion only for privacy removals (a Person or Link removed, a login deleted, retention of inactive people),
+  records owned by Better Auth or the platform (sessions, API keys, idempotency keys, uploads, audit and delivery-log
+  retention), and short-lived offers a spec defines as gone once settled, whose history is the audit log (an Invitation
+  accepted or cancelled). The allowlist lives in `tests/architecture/architecture.test.ts`: adding a model to it needs
+  one of those reasons.
 
 ## Changes to existing data
 

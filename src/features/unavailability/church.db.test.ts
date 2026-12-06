@@ -14,7 +14,7 @@ import {
     createChurchRow,
     personWithoutLogin,
     regularLogin,
-} from "@/test/db/factories";
+} from "@test/db/factories";
 import { createUnavailabilitySchema, updateUnavailabilitySchema } from "./schemas";
 import {
     createChurchUnavailability,

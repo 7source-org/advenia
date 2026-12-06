@@ -6,7 +6,7 @@ import { resolveChurchContext, updateChurch } from "@/features/churches/service"
 import { updatePerson } from "@/features/persons/service";
 import { listWebhookDeliveriesQuery } from "@/features/webhooks/schemas";
 import { createWebhookEndpoint, listWebhookDeliveries } from "@/features/webhooks/service";
-import { createChurchRow, deactivateLink, instanceAdministrator, linkLogin, personWithoutLogin, regularLogin } from "@/test/db/factories";
+import { createChurchRow, deactivateLink, instanceAdministrator, linkLogin, personWithoutLogin, regularLogin } from "@test/db/factories";
 import {
     type AddFromMinistryCatalogFormValues,
     type CreateMinistryFormValues,

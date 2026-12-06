@@ -28,8 +28,8 @@ The most important ones:
 - **English repository** (code, comments, docs, commits). Users see translated text — every string goes to
   `messages/*.json` in **all** locales.
 - **No visual identity**: semantic theme tokens only (`bg-primary`, not `bg-blue-600`).
-- Most of this is enforced by ESLint and `src/test/architecture.test.ts`. If a rule blocks you, fix the code — or
-  propose changing the rule in an issue.
+- Most of this is enforced by ESLint and `tests/architecture/architecture.test.ts`. If a rule blocks you, fix the code —
+  or propose changing the rule in an issue.
 
 ## Pull requests
 

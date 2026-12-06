@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { renderWithIntl } from "@/test/render";
+import { renderWithIntl } from "@test/helpers/render";
 import { FileUpload } from "./file-upload";
 
 const upload = { id: "up-1", fileName: "report.pdf", contentType: "application/pdf", size: 5 };

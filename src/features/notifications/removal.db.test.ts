@@ -5,8 +5,8 @@ import { exportOwnChurchData, exportPersonData, leaveChurch, removePerson } from
 import { getResponseLink } from "@/features/response-links/service";
 import { addAssignment, publishSchedule, respondToAssignment } from "@/features/schedules/service";
 import { implicitPositionId } from "@/features/services/plan";
-import { personWithoutLogin, queuedJobs } from "@/test/db/factories";
-import { at, captureEmails, churchWithTwoMinistries, dispatchAndDeliver, loginIn, serviceFor } from "@/test/db/notifications";
+import { personWithoutLogin, queuedJobs } from "@test/db/factories";
+import { at, captureEmails, churchWithTwoMinistries, dispatchAndDeliver, loginIn, serviceFor } from "@test/db/notifications";
 import { deliveryLogQuery, myNotificationsQuery } from "./schemas";
 import { deliverNotification, listDeliveryLog, listMyNotifications, runDueNotifications } from "./service";
 

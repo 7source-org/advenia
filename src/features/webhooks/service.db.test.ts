@@ -6,7 +6,7 @@ import { listAuditLogsQuery } from "@/features/audit/schemas";
 import { listChurchAuditLogs } from "@/features/audit/service";
 import { deliverWebhook } from "@/lib/webhooks";
 import { WEBHOOK_EVENT_TYPES, type WebhookEventType } from "@/lib/webhooks/events";
-import { createChurchRow, instanceAdministrator, linkLogin, regularLogin } from "@/test/db/factories";
+import { createChurchRow, instanceAdministrator, linkLogin, regularLogin } from "@test/db/factories";
 import { listWebhookDeliveriesQuery, listWebhookEndpointsQuery } from "./schemas";
 import {
     createWebhookEndpoint,

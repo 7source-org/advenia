@@ -47,15 +47,15 @@ const config = [
     ...fixupConfigRules([react.configs.flat.recommended]),
     // 5. TypeScript — single source of the @typescript-eslint plugin
     ...tsPlugin.configs["flat/recommended"],
-    // 6. Vitest — unit tests only
+    // 6. Vitest — co-located and shared test suites
     {
         ...vitest.configs.recommended,
-        files: ["src/**/*.test.{ts,tsx}"],
+        files: ["src/**/*.test.{ts,tsx}", "tests/architecture/**/*.test.ts", "tests/db/**/*.db.test.ts"],
     },
-    // 7. Playwright — tests/ only
+    // 7. Playwright — end-to-end tests
     {
         ...playwright.configs["flat/recommended"],
-        files: ["tests/**/*.ts"],
+        files: ["tests/e2e/**/*.ts"],
     },
     // 8. Prettier — disables conflicting formatting rules (must come before the overrides)
     { rules: prettier.rules },
@@ -107,7 +107,7 @@ const config = [
     },
     // 10. E2E tests — strict TypeScript + Playwright overrides
     {
-        files: ["tests/**/*.ts"],
+        files: ["tests/e2e/**/*.ts"],
         languageOptions: {
             parser: tsParser,
             parserOptions: {
@@ -124,8 +124,7 @@ const config = [
     // 11. Architecture and conventions — enforced here so they don't depend on anyone reading docs
     {
         files: ["src/**/*.{ts,tsx}"],
-        // global-setup runs in the Vitest process, outside the app: it hands the test DATABASE_URL to `prisma migrate`
-        ignores: ["src/lib/env.ts", "src/components/ui/**", "src/test/db/global-setup.ts"],
+        ignores: ["src/lib/env.ts", "src/components/ui/**"],
         rules: {
             // server logs go through getLogger() (JSON + requestId)
             "no-console": "error",

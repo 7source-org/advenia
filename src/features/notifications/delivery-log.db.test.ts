@@ -5,7 +5,7 @@ import { updatePerson } from "@/features/persons/service";
 import { publishNotice, requestConsent } from "@/features/privacy/service";
 import { addAssignment, getSchedule, publishSchedule, resendAssignmentNotification } from "@/features/schedules/service";
 import { implicitPositionId } from "@/features/services/plan";
-import { instanceAdministrator, personWithoutLogin, queuedJobs } from "@/test/db/factories";
+import { instanceAdministrator, personWithoutLogin, queuedJobs } from "@test/db/factories";
 import {
     type NotificationChurch,
     at,
@@ -14,7 +14,7 @@ import {
     dispatchAndDeliver,
     loginIn,
     serviceFor,
-} from "@/test/db/notifications";
+} from "@test/db/notifications";
 import { MAX_DELIVERY_ATTEMPTS, deliveryLogQuery } from "./schemas";
 import { deliverNotification, expireNotifications, listDeliveryLog, resendDeliveryLogEntry } from "./service";
 

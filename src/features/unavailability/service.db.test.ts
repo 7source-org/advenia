@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
-import { createChurchRow, linkLogin, regularLogin, unavailabilityRow } from "@/test/db/factories";
+import { createChurchRow, linkLogin, regularLogin, unavailabilityRow } from "@test/db/factories";
 import { createUnavailabilitySchema, updateUnavailabilitySchema } from "./schemas";
 import {
     createMyUnavailability,

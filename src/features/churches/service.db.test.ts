@@ -1,4 +1,4 @@
-import { queuedEmails } from "@/test/db/emails";
+import { queuedEmails } from "@test/db/emails";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { listAuditLogsQuery } from "@/features/audit/schemas";
 import { listAuditLogs, listChurchAuditLogs } from "@/features/audit/service";
@@ -23,7 +23,7 @@ import {
     linkLogin,
     queuedJobs,
     regularLogin,
-} from "@/test/db/factories";
+} from "@test/db/factories";
 import { type CreateChurchInput, createChurchSchema, listChurchesQuery, myChurchContextsQuery } from "./schemas";
 import {
     createChurch,

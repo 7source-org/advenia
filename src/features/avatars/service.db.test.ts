@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createChurchRow, deactivateChurchRow, deactivateLink, instanceAdministrator, linkLogin, regularLogin } from "@/test/db/factories";
+import { createChurchRow, deactivateChurchRow, deactivateLink, instanceAdministrator, linkLogin, regularLogin } from "@test/db/factories";
 import { getAvatar } from "./service";
 
 // Who may see a login's picture. A login without one is "not found" to whoever may see it, and "forbidden" otherwise.

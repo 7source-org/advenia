@@ -1,4 +1,4 @@
-import { queuedEmails } from "@/test/db/emails";
+import { queuedEmails } from "@test/db/emails";
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { deleteAccount } from "@/features/account/service";
@@ -27,7 +27,7 @@ import { type Actor, auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { uploadFile } from "@/lib/storage";
-import { storedAt, storedFiles } from "@/test/memory-storage";
+import { storedAt, storedFiles } from "@test/helpers/memory-storage";
 import {
     actorFor,
     apiKeyActorFor,
@@ -39,7 +39,7 @@ import {
     personWithoutLogin,
     regularLogin,
     signedInLogin,
-} from "@/test/db/factories";
+} from "@test/db/factories";
 import { type RegisterPersonInput, listPersonsQuery, personCountsQuery, registerPersonSchema } from "./schemas";
 import {
     countPersons,
@@ -64,7 +64,7 @@ import {
 } from "./service";
 
 // Files go to an in-memory bucket
-vi.mock("@/lib/storage", () => import("@/test/memory-storage"));
+vi.mock("@/lib/storage", () => import("@test/helpers/memory-storage"));
 
 /** Logins that have no Person: the rule "every login has exactly one Person" (ADR 0005) says there are none. */
 async function loginsWithoutPerson() {

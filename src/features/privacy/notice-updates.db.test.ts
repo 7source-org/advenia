@@ -1,7 +1,7 @@
-import { queuedEmails } from "@/test/db/emails";
+import { queuedEmails } from "@test/db/emails";
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { createChurchRow, regularLogin, linkLogin, queuedJobs, personsWithoutLogin } from "@/test/db/factories";
+import { createChurchRow, regularLogin, linkLogin, queuedJobs, personsWithoutLogin } from "@test/db/factories";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
 import { registerPerson, updatePerson } from "@/features/persons/service";
 import {

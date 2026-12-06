@@ -5,8 +5,8 @@ import { addAssignment, publishSchedule, removeAssignment, removeSchedule } from
 import { implicitPositionId } from "@/features/services/plan";
 import { changeServiceStatus, resolveServiceTime, updateService } from "@/features/services/service";
 import { db } from "@/lib/db";
-import { apiKeyActorFor, deactivateLink, personWithoutLogin } from "@/test/db/factories";
-import { at, captureEmails, churchWithTwoMinistries, dispatchAndDeliver, loginIn, serviceFor } from "@/test/db/notifications";
+import { apiKeyActorFor, deactivateLink, personWithoutLogin } from "@test/db/factories";
+import { at, captureEmails, churchWithTwoMinistries, dispatchAndDeliver, loginIn, serviceFor } from "@test/db/notifications";
 import { confirmResponseLink, declineResponseLink, expireResponseLinks, getResponseLink } from "./service";
 
 const { sent } = captureEmails();

@@ -1,7 +1,7 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderWithIntl } from "@/test/render";
+import { renderWithIntl } from "@test/helpers/render";
 import { SignInForm } from "./sign-in-form";
 
 const replace = vi.fn();

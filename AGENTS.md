@@ -27,8 +27,9 @@ Built on a **monolithic, API-first** architecture (Next.js App Router): UI, busi
 3. **Per-user preferences**: language and time zone per user, falling back to `APP_DEFAULT_*`.
 4. **Advenia design system**: semantic theme tokens only, with values, font, logo and voice taken from
    `docs/product/README.md`, "Visual identity"; components may be adapted, extended or dropped to follow the product.
-5. **Rules are enforced, not suggested**: lint + `src/test/architecture.test.ts` + tests. If one blocks you, fix the
-   code — or, if the rule itself should change, change the rule (lint, test, `.claude/rules/`) together with the code.
+5. **Rules are enforced, not suggested**: lint + `tests/architecture/architecture.test.ts` + tests. If one blocks you,
+   fix the code — or, if the rule itself should change, change the rule (lint, test, `.claude/rules/`) together with the
+   code.
 
 Detailed conventions per area live in `.claude/rules/` (API, server, UI, i18n, database, integrations, testing). Claude Code loads
 them automatically; other agents: read the file whose `paths:` header matches what you are about to change.
@@ -77,7 +78,7 @@ src/lib/                    env, auth (+ permissions), api (apiHandler, errors, 
                             rate-limit, openapi, phone (E.164 with libphonenumber-js)
 src/components/             ui/ (shadcn), layout/ (AppShell), data-table, confirm-dialog, logo...
 src/i18n/  messages/        locales, resolution, translations
-tests/e2e/                  Playwright specs and setup
+tests/                      architecture tests, database setup and factories, helpers, Playwright (e2e/)
 ```
 
 ## Workflow

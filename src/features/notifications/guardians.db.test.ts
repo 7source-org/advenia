@@ -8,7 +8,7 @@ import { addAssignment, publishSchedule, removeAssignment, respondToAssignment }
 import { implicitPositionId } from "@/features/services/plan";
 import { changeServiceStatus } from "@/features/services/service";
 import { db } from "@/lib/db";
-import { personWithoutLogin } from "@/test/db/factories";
+import { personWithoutLogin } from "@test/db/factories";
 import {
     type NotificationChurch,
     at,
@@ -17,7 +17,7 @@ import {
     dispatchAndDeliver,
     loginIn,
     serviceFor,
-} from "@/test/db/notifications";
+} from "@test/db/notifications";
 
 const { sent } = captureEmails();
 

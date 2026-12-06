@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { updatePreferences } from "@/features/preferences/service";
 import { addAssignment, publishMonthSchedules, previewMonthlyPublication, publishSchedule } from "@/features/schedules/service";
 import { implicitPositionId } from "@/features/services/plan";
-import { deactivateChurchRow, linkLogin, personWithoutLogin, queuedJobs, regularLogin } from "@/test/db/factories";
+import { deactivateChurchRow, linkLogin, personWithoutLogin, queuedJobs, regularLogin } from "@test/db/factories";
 import {
     type NotificationChurch,
     at,
@@ -10,7 +10,7 @@ import {
     churchWithTwoMinistries,
     dispatchAndDeliver,
     serviceFor,
-} from "@/test/db/notifications";
+} from "@test/db/notifications";
 import { myNotificationsQuery } from "./schemas";
 import {
     countUnreadNotifications,

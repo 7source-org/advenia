@@ -9,12 +9,12 @@ import { ApiError } from "@/lib/api/errors";
 import { db } from "@/lib/db";
 import { uploadFile } from "@/lib/storage";
 import { emitEvent } from "@/lib/webhooks";
-import { apiKeyActorFor, createChurchRow, instanceAdministrator, linkLogin, personWithoutLogin, regularLogin } from "@/test/db/factories";
-import { storedFiles } from "@/test/memory-storage";
+import { apiKeyActorFor, createChurchRow, instanceAdministrator, linkLogin, personWithoutLogin, regularLogin } from "@test/db/factories";
+import { storedFiles } from "@test/helpers/memory-storage";
 import { removePerson } from "./service";
 
 // Files go to an in-memory bucket
-vi.mock("@/lib/storage", () => import("@/test/memory-storage"));
+vi.mock("@/lib/storage", () => import("@test/helpers/memory-storage"));
 
 /** A Church and one of its Church administrators, with their Church context. */
 async function churchWithAdministrator() {
