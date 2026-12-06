@@ -2057,6 +2057,9 @@
             "serviceTimePending": "Accepting is paused while the Service's hours are under time zone review. You can still refuse or withdraw.",
             "serviceStarted": "This Service has already started, so this request can no longer be accepted.",
             "churchInactive": "This Church is inactive, so requests are read-only."
-        }
+        },
+        "conflictBadge": "Your conflict",
+        "conflictWarningTitle": "Your conflicts for this Service",
+        "conflictWarningHint": "These are warnings for you only — you can still proceed."
     }
 }

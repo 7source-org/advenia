@@ -32,6 +32,7 @@ import {
     type SwapStatusFilter,
 } from "@/features/swaps/schemas";
 import { cn } from "@/lib/utils";
+import { MyConflictList } from "../schedules/conflict-list";
 import { acceptSwapAction, createSwapAction, loadSwapOptionsAction, refuseSwapAction, withdrawSwapAction } from "./actions";
 
 export type InitiableAssignment = SwapAssignmentSnapshot & {
@@ -378,6 +379,15 @@ function SwapDetailPane({ churchId, request, onUpdated }: { churchId: string; re
                 </div>
             )}
 
+            {/* Recipient's own incoming Conflicts (non-blocking) */}
+            {request.status === "pending" && request.role === "recipient" && request.conflicts && request.conflicts.length > 0 && (
+                <div role="status" className="space-y-2 rounded-lg border border-destructive/40 bg-destructive/5 p-4">
+                    <p className="text-sm font-semibold">{t("conflictWarningTitle")}</p>
+                    <MyConflictList conflicts={request.conflicts} />
+                    <p className="text-xs text-muted-foreground">{t("conflictWarningHint")}</p>
+                </div>
+            )}
+
             {/* Time zone review or accept blocker notice */}
             {request.status === "pending" && request.acceptBlocker && (
                 <div role="status" className="flex items-start gap-2 rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
@@ -635,7 +645,12 @@ function InlineSwapComposer({
                                                     "w-full rounded-lg border p-3 text-left text-sm transition",
                                                     isActive ? "border-primary bg-secondary/50 ring-1 ring-primary" : "hover:bg-muted/40",
                                                 )}>
-                                                <p className="font-semibold">{candidate.person.name}</p>
+                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                    <p className="font-semibold">{candidate.person.name}</p>
+                                                    {candidate.conflicts.length > 0 && (
+                                                        <Badge variant="destructive">{t("conflictBadge")}</Badge>
+                                                    )}
+                                                </div>
                                                 <p className="mt-0.5 text-xs text-muted-foreground">
                                                     {formatSlotSummary(format, services, t, candidate)}
                                                 </p>
@@ -717,6 +732,14 @@ function InlineSwapComposer({
                                 <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">{t("previewEmpty")}</p>
                             )}
                         </div>
+
+                        {kind === "swap" && selectedSwapTarget && selectedSwapTarget.conflicts.length > 0 && (
+                            <div role="status" className="space-y-2 rounded-lg border border-destructive/40 bg-destructive/5 p-4">
+                                <p className="text-sm font-semibold">{t("conflictWarningTitle")}</p>
+                                <MyConflictList conflicts={selectedSwapTarget.conflicts} />
+                                <p className="text-xs text-muted-foreground">{t("conflictWarningHint")}</p>
+                            </div>
+                        )}
 
                         <Field>
                             <div className="flex items-center justify-between gap-2">

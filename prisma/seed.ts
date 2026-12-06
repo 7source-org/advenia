@@ -305,6 +305,22 @@ async function seedDemoSwaps(church: { id: string }) {
         select: { id: true },
     });
 
+    // Ensure the Pending received Swap for primaryLink (svc1, 14 days out) shows an incoming Conflict warning
+    const conflictDay = daysFromToday(14);
+    const hasConflictUnav = await db.unavailability.count({
+        where: { linkId: primaryLink.id, startDate: conflictDay },
+    });
+    if (!hasConflictUnav) {
+        await db.unavailability.create({
+            data: {
+                linkId: primaryLink.id,
+                kind: "dates",
+                startDate: conflictDay,
+                reason: "Compromisso familiar (demo)",
+            },
+        });
+    }
+
     await db.swapRequest.createMany({
         data: [
             {

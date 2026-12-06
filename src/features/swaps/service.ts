@@ -3,10 +3,11 @@ import { type ChurchContext, resolveChurchContext } from "@/features/churches/se
 import type { EffectiveIdentity } from "@/features/persons/schemas";
 import { effectiveIdentities, lockChurch, photoUrl } from "@/features/persons/service";
 import { isAwaitingConsent } from "@/features/schedules/drafts";
-import { communicatedPositionName } from "@/features/schedules/schemas";
+import { type Conflict, communicatedPositionName } from "@/features/schedules/schemas";
 import { lockServicePlanning } from "@/features/services/plan";
 import type { Service } from "@/features/services/schemas";
 import { reconcileServiceHoursIfOutdated, serviceSelect, toService } from "@/features/services/service";
+import { assignmentsHeld, conflictsAt, dateSpan, isLive, unavailabilitiesHolding } from "@/features/unavailability/conflicts";
 import { nextUpdatedAt } from "@/lib/api/concurrency";
 import { ApiError } from "@/lib/api/errors";
 import { toPrismaPage } from "@/lib/api/pagination";
@@ -242,6 +243,33 @@ async function resolveSwapIdentities(tx: Tx, rows: readonly SwapRequestRow[]) {
 }
 
 /**
+ * The viewer's own incoming Conflicts for one or more Services, keyed by Service id: their Unavailabilities holding in
+ * this Church plus their other published Assignments overlapping the Service, excluding `exceptAssignmentId` (the
+ * outgoing Assignment they are giving away in a Swap). Never includes another Ministry's Draft.
+ */
+async function ownIncomingConflicts(
+    tx: Tx,
+    churchId: string,
+    linkId: string,
+    services: readonly Service[],
+    now: Date,
+    exceptAssignmentId?: string,
+): Promise<Map<string, Conflict[]>> {
+    const result = new Map<string, Conflict[]>();
+    const live = services.filter((service) => isLive(service, now));
+    if (!live.length) return result;
+    const unique = [...new Map(live.map((service) => [service.id, service])).values()];
+    const { from, to } = dateSpan(unique);
+    const holding = await unavailabilitiesHolding(tx, { churchId, linkIds: [linkId], from });
+    const held = await assignmentsHeld(tx, { churchId, linkIds: [linkId], from, to, publishedOnly: true });
+    const of = { holding: holding.get(linkId)?.unavailabilities ?? [], held: held.get(linkId) ?? [] };
+    for (const service of unique) {
+        result.set(service.id, conflictsAt(of, service, now, exceptAssignmentId));
+    }
+    return result;
+}
+
+/**
  * Lists the signed-in Person's Swap and Handover requests in this Church (Pending and historical), paginated and
  * filterable by status, along with `pendingReceivedCount`.
  */
@@ -308,18 +336,31 @@ export async function getSwap(context: ChurchContext, swapId: string): Promise<S
     ];
     await reconcileServiceHoursIfOutdated(context.church.id, { id: { in: serviceIds } });
 
-    const row = await db.swapRequest.findFirst({
-        where: {
-            id: swapId,
-            churchId: context.church.id,
-            OR: [{ requesterLinkId: linkId }, { recipientLinkId: linkId }],
-        },
-        select: swapRequestSelect,
-    });
-    if (!row) throw swapNotFound();
+    const now = new Date();
+    return db.$transaction(
+        async (tx) => {
+            const row = await tx.swapRequest.findFirst({
+                where: {
+                    id: swapId,
+                    churchId: context.church.id,
+                    OR: [{ requesterLinkId: linkId }, { recipientLinkId: linkId }],
+                },
+                select: swapRequestSelect,
+            });
+            if (!row) throw swapNotFound();
 
-    const identities = await resolveSwapIdentities(db, [row]);
-    return toSwapRequest(row, context.church, linkId, identities);
+            const identities = await resolveSwapIdentities(tx, [row]);
+            const detail = toSwapRequest(row, context.church, linkId, identities, now);
+            if (row.status === "pending" && detail.role === "recipient") {
+                const incomingService = toService(row.requesterAssignment.schedule.service);
+                const outgoingId = row.kind === "swap" ? (row.targetAssignmentId ?? undefined) : undefined;
+                const conflictsByService = await ownIncomingConflicts(tx, context.church.id, linkId, [incomingService], now, outgoingId);
+                return { ...detail, conflicts: conflictsByService.get(incomingService.id) ?? [] };
+            }
+            return detail;
+        },
+        { isolationLevel: "RepeatableRead" },
+    );
 }
 
 /**
@@ -604,10 +645,13 @@ export async function getSwapOptions(context: ChurchContext, query: SwapOptionsQ
             ];
             const identities = await effectiveIdentities(personIds, tx);
 
-            const swapTargets: SwapTargetOption[] = eligibleTargets.flatMap((target) => {
+            const targetServices = eligibleTargets.map((target) => toService(target.schedule.service));
+            const targetConflicts = await ownIncomingConflicts(tx, context.church.id, actorLinkId, targetServices, now, assignment.id);
+
+            const swapTargets: SwapTargetOption[] = eligibleTargets.flatMap((target, index) => {
                 const party = toParty(context.church.id, target.link!.personId, identities);
                 if (!party) return [];
-                const targetService = toService(target.schedule.service);
+                const targetService = targetServices[index]!;
                 return [
                     {
                         assignmentId: target.id,
@@ -618,6 +662,7 @@ export async function getSwapOptions(context: ChurchContext, query: SwapOptionsQ
                         status: target.status,
                         person: party,
                         service: serviceSummary(targetService),
+                        conflicts: targetConflicts.get(targetService.id) ?? [],
                     },
                 ];
             });

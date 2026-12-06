@@ -398,3 +398,77 @@ test("accepts, refuses and withdraws Swaps and Handovers in the UI", async ({ re
         await f.close();
     }
 });
+
+test("shows non-blocking own incoming Conflict warnings in the Composer and detail pane and allows creating and accepting", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const f = await setupSwapChurch(request, browser, baseURL!);
+    try {
+        // Alice is unavailable on Bob's Service 2 (2029-06-09)
+        expect(
+            (
+                await f.alice.context.request.post("/api/v1/me/unavailabilities", { data: { kind: "dates", startDate: "2029-06-09" } })
+            ).status(),
+        ).toBe(201);
+        // Bob is unavailable on Alice's Service 1 (2029-06-02)
+        expect(
+            (
+                await f.bob.context.request.post("/api/v1/me/unavailabilities", { data: { kind: "dates", startDate: "2029-06-02" } })
+            ).status(),
+        ).toBe(201);
+        // Carol is ALSO unavailable on Alice's Service 1 (2029-06-02) — must NEVER leak on Handover options
+        expect(
+            (
+                await f.carol.context.request.post("/api/v1/me/unavailabilities", { data: { kind: "dates", startDate: "2029-06-02" } })
+            ).status(),
+        ).toBe(201);
+
+        // API check: options carry Alice's conflicts on Bob's Swap target and zero conflict fields on Handover recipients
+        const opts = await (await f.alice.context.request.get(`${f.base}/swaps/options?assignmentId=${f.aliceAssign1.id}`)).json();
+        expect(opts.swapTargets[0].conflicts).toEqual([expect.objectContaining({ kind: "unavailable" })]);
+        expect("conflicts" in opts.handoverRecipients[0]).toBe(false);
+
+        // Composer shows Conflict badge on Bob and non-blocking warning in preview, never on Handover
+        const alicePage = await f.alice.context.newPage();
+        await alicePage.goto(`/${f.church.slug}/swaps`);
+        await alicePage.getByRole("button", { name: "New request" }).click();
+        await expect(alicePage.getByText("Your conflict", { exact: true })).toBeVisible();
+        await alicePage.getByRole("button", { name: /Bob Swap/ }).click();
+        await expect(alicePage.getByText("Your conflicts for this Service")).toBeVisible();
+        await expect(alicePage.getByText("You are unavailable then")).toBeVisible();
+
+        // Switching to Handover shows Carol with no Conflict warning
+        await alicePage.getByRole("button", { name: "Handover", exact: true }).click();
+        await expect(alicePage.getByRole("button", { name: "Carol Swap", exact: true })).toBeVisible();
+        await expect(alicePage.getByText("Your conflict", { exact: true })).toBeHidden();
+        await expect(alicePage.getByText("Your conflicts for this Service")).toBeHidden();
+
+        // Switch back to Swap and submit despite Conflict warning (non-blocking!)
+        await alicePage.getByRole("button", { name: "Swap", exact: true }).click();
+        await alicePage.getByRole("button", { name: /Bob Swap/ }).click();
+        await alicePage.getByRole("button", { name: "Send request" }).click();
+        await expect(alicePage.getByText("Request sent.")).toBeVisible();
+        await expect(alicePage).toHaveURL(/\/swaps\?request=/);
+        // Requester detail does NOT show recipient's Conflict
+        await expect(alicePage.getByText("Your conflicts for this Service")).toBeHidden();
+
+        const swapId = new URL(alicePage.url()).searchParams.get("request")!;
+        expect("conflicts" in (await (await f.alice.context.request.get(`${f.base}/swaps/${swapId}`)).json())).toBe(false);
+        expect((await (await f.bob.context.request.get(`${f.base}/swaps/${swapId}`)).json()).conflicts).toEqual([
+            expect.objectContaining({ kind: "unavailable" }),
+        ]);
+
+        // Bob sees his own incoming Conflict warning in the detail pane and can still accept!
+        const bobPage = await f.bob.context.newPage();
+        await bobPage.goto(`/${f.church.slug}/swaps?request=${swapId}`);
+        await expect(bobPage.getByText("Your conflicts for this Service")).toBeVisible();
+        await expect(bobPage.getByText("You are unavailable then")).toBeVisible();
+        await bobPage.getByRole("button", { name: "Accept swap" }).click();
+        await expect(bobPage.getByText("Request accepted. The Schedule has been updated.")).toBeVisible();
+        await expect(bobPage.getByText("Your conflicts for this Service")).toBeHidden();
+    } finally {
+        await f.close();
+    }
+});

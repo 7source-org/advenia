@@ -158,7 +158,7 @@ export const swapTargetOptionSchema = z.object({
     status: assignmentStatusSchema,
     person: swapPartySchema,
     service: swapServiceSummarySchema,
-    conflicts: z.array(conflictSchema).optional().meta({
+    conflicts: z.array(conflictSchema).meta({
         description: "The requester's own incoming Conflicts for this target Service, excluding the outgoing Assignment",
     }),
 });

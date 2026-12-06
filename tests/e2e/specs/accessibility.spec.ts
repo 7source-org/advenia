@@ -487,6 +487,11 @@ for (const colorScheme of ["light", "dark"] as const) {
             const s3 = await makePublished("Sabbath 3", "2029-07-21", aliceId);
             expect(
                 (
+                    await bob.context.request.post("/api/v1/me/unavailabilities", { data: { kind: "dates", startDate: "2029-07-07" } })
+                ).status(),
+            ).toBe(201);
+            expect(
+                (
                     await alice.context.request.post(`${base}/swaps`, {
                         data: {
                             kind: "swap",
@@ -499,6 +504,10 @@ for (const colorScheme of ["light", "dark"] as const) {
                     })
                 ).status(),
             ).toBe(201);
+            const bobPage = await bob.context.newPage();
+            await bobPage.goto(`/${church.slug}/swaps`);
+            await expect(bobPage.getByText("Your conflicts for this Service")).toBeVisible();
+            expect(summarize((await scan(bobPage)).violations), "Swaps split view with Conflict and action bar").toEqual([]);
             const page = await alice.context.newPage();
             await page.goto(`/${church.slug}/swaps`);
             await expect(page.getByRole("heading", { level: 2, name: "Alice A11y → Bob A11y" })).toBeVisible();

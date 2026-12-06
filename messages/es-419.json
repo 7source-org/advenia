@@ -2057,6 +2057,9 @@
             "serviceTimePending": "La aceptación está en pausa mientras el horario del culto está en revisión de zona horaria. Aún puedes rechazar o retirar.",
             "serviceStarted": "Este culto ya comenzó, por lo que esta solicitud ya no se puede aceptar.",
             "churchInactive": "Esta iglesia está inactiva, por lo que las solicitudes son de solo lectura."
-        }
+        },
+        "conflictBadge": "Tu conflicto",
+        "conflictWarningTitle": "Tus conflictos en este culto",
+        "conflictWarningHint": "Estos avisos son solo para ti: aún puedes continuar."
     }
 }

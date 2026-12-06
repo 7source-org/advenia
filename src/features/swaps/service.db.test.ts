@@ -11,7 +11,7 @@ import { changeServiceStatus, createService, reconcileChurchServiceTimeZoneRules
 import { listWebhookDeliveriesQuery } from "@/features/webhooks/schemas";
 import { createWebhookEndpoint, listWebhookDeliveries } from "@/features/webhooks/service";
 import { db } from "@/lib/db";
-import { administeredChurch, apiKeyActorFor, linkLogin, personWithoutLogin, regularLogin } from "@test/db/factories";
+import { administeredChurch, apiKeyActorFor, linkLogin, personWithoutLogin, regularLogin, unavailabilityRow } from "@test/db/factories";
 import { listSwapsQuery } from "./schemas";
 import { acceptSwap, createSwap, getSwap, getSwapOptions, listSwaps, refuseSwap, withdrawSwap } from "./service";
 
@@ -964,5 +964,143 @@ describe("Swaps and Handovers — accept, refuse and withdraw", () => {
         // Refuse and withdraw remain allowed while under time zone review
         expect((await refuseSwap(f.carolCtx, req1.id)).status).toBe("refused");
         expect((await withdrawSwap(f.bobCtx, req2.id)).status).toBe("withdrawn");
+    });
+});
+
+describe("Swaps and Handovers — incoming Conflict warnings", () => {
+    it("computes own incoming Conflicts (own & Church Unavailability, published overlapping Assignments, outgoing exclusion, Draft isolation) and leaks zero Conflicts on Handover options even for leaders/admins", async () => {
+        const f = await setupSwapFixture();
+        // Make Alice a Ministry leader AND Church admin to prove leadership still never sees colleague Conflicts in Swaps/Handovers
+        await db.link.update({ where: { id: f.aliceLink.id }, data: { churchAdministrator: true } });
+        await nameMinistryLeader(f.admin, f.sound.id, { personId: f.alice.login.personId });
+        const aliceLeaderCtx = await resolveChurchContext(f.alice.actor, { id: f.church.id });
+
+        // 1. Alice has her OWN Unavailability on Service 2's date (2028-06-10) AND a Church-recorded Unavailability on Service 2's hours
+        const ownUnav = await unavailabilityRow({ personId: f.alice.login.personId }, { startDate: "2028-06-10", reason: "Trip" });
+        const churchUnav = await unavailabilityRow(
+            { linkId: f.aliceLink.id },
+            { startDate: "2028-06-10", startTime: "08:00", endTime: "12:00" },
+        );
+
+        // 2. Alice has a PUBLISHED overlapping Assignment in Music on 2028-06-10 (shows as Conflict)
+        //    AND a DRAFT Assignment in Music on 2028-06-03 (same-Service Draft MUST NOT show as Conflict!)
+        const musicS2 = await createService(f.admin, {
+            name: "Music rehearsal overlapping S2",
+            localDate: "2028-06-10",
+            startTime: "10:00",
+            endTime: "12:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: f.music.id, positions: [{ positionId: implicitPositionId(f.music.id) }] }],
+        });
+        await addAssignment(
+            f.admin,
+            { serviceId: musicS2.id, ministryId: f.music.id },
+            { personId: f.alice.login.personId, positionId: implicitPositionId(f.music.id) },
+        );
+        const musicS2Pub = await publishSchedule(f.admin, { serviceId: musicS2.id, ministryId: f.music.id });
+        const aliceMusicPubAssign = musicS2Pub.positions[0]!.assignments[0]!;
+
+        // Draft in Music on Service 1 (2028-06-03) — MUST be ignored by publishedOnly: true!
+        await addAssignment(
+            f.admin,
+            { serviceId: f.service1.id, ministryId: f.music.id },
+            { personId: f.alice.login.personId, positionId: implicitPositionId(f.music.id) },
+        );
+
+        // 3. Same-Service cross-Position Swap target (Dave on Projection of Service 1):
+        //    Alice's outgoing Operator Assignment on Service 1 MUST be excluded (so zero assigned conflict!),
+        //    and Alice's Draft in Music on Service 1 MUST be excluded (Draft isolation!).
+        await addAssignment(
+            f.admin,
+            { serviceId: f.service1.id, ministryId: f.sound.id },
+            { personId: f.dave.login.personId, positionId: f.projection.id },
+        );
+        const s1Updated = await getSchedule(f.admin, { serviceId: f.service1.id, ministryId: f.sound.id });
+        const daveS1Assign = s1Updated.positions
+            .find((p) => p.positionId === f.projection.id)!
+            .assignments.find((a) => a.person?.personId === f.dave.login.personId)!;
+
+        // 4. Overlapping-Service Swap target (Carol on a Sound Service overlapping Service 1: 2028-06-03 10:00–12:00):
+        //    Alice's outgoing Assignment on Service 1 (09:00–11:00) overlaps 10:00–12:00, so it MUST be excluded!
+        const overlappingS1 = await createService(f.admin, {
+            name: "Late morning overlap",
+            localDate: "2028-06-03",
+            startTime: "10:00",
+            endTime: "12:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: f.sound.id, positions: [{ positionId: f.operator.id }] }],
+        });
+        await addAssignment(
+            f.admin,
+            { serviceId: overlappingS1.id, ministryId: f.sound.id },
+            { personId: f.carol.login.personId, positionId: f.operator.id },
+        );
+        const overlapPub = await publishSchedule(f.admin, { serviceId: overlappingS1.id, ministryId: f.sound.id });
+        const carolOverlapAssign = overlapPub.positions[0]!.assignments[0]!;
+
+        // 5. Give Carol an Unavailability on 2028-06-03 so we prove Handover options NEVER reveal Carol's Conflicts to Alice (even as leader/admin!)
+        const carolUnav = await unavailabilityRow({ personId: f.carol.login.personId }, { startDate: "2028-06-03" });
+
+        const options = await getSwapOptions(aliceLeaderCtx, { assignmentId: f.aliceAssignment.id });
+
+        // Bob's S2 target carries Alice's 2 Unavailabilities + Alice's published Music overlap
+        const bobTarget = options.swapTargets.find((t) => t.assignmentId === f.bobAssignment.id)!;
+        expect(bobTarget.conflicts).toEqual(
+            expect.arrayContaining([
+                { kind: "unavailable", unavailabilityId: ownUnav.id },
+                { kind: "unavailable", unavailabilityId: churchUnav.id },
+                {
+                    kind: "assigned",
+                    assignmentId: aliceMusicPubAssign.id,
+                    ministryId: f.music.id,
+                    ministryName: "Music",
+                    serviceId: musicS2.id,
+                    serviceName: "Music rehearsal overlapping S2",
+                },
+            ]),
+        );
+        expect(bobTarget.conflicts).toHaveLength(3);
+
+        // Same-Service target (Dave on S1) has ZERO conflicts (Alice's outgoing S1 assignment excluded; Music Draft excluded)
+        const daveTarget = options.swapTargets.find((t) => t.assignmentId === daveS1Assign.id)!;
+        expect(daveTarget.conflicts).toEqual([]);
+
+        // Overlapping-Service target (Carol on overlappingS1) has ZERO conflicts (Alice's outgoing S1 assignment excluded)
+        const carolTarget = options.swapTargets.find((t) => t.assignmentId === carolOverlapAssign.id)!;
+        expect(carolTarget.conflicts).toEqual([]);
+
+        // Handover recipients carry NO conflict data whatsoever (even for leader/admin Alice!)
+        expect(options.handoverRecipients).toHaveLength(1);
+        expect(options.handoverRecipients[0]).toEqual({ personId: f.carol.login.personId, name: "Carol", photo: null });
+        expect("conflicts" in options.handoverRecipients[0]!).toBe(false);
+
+        // Creating Swap with Alice's Conflicts warns only and NEVER blocks!
+        const overlapSwap = await createSwap(aliceLeaderCtx, {
+            kind: "swap",
+            requesterAssignmentId: f.aliceAssignment.id,
+            requesterSchedulePublishedAt: s1Updated.publishedAt!.toISOString(),
+            targetAssignmentId: carolOverlapAssign.id,
+            targetSchedulePublishedAt: overlapPub.publishedAt!.toISOString(),
+            reason: null,
+        });
+
+        // Detail pane: requester sees NO `conflicts` property; recipient (Carol) sees her own incoming Conflict on S1,
+        // excluding her own outgoing Assignment on overlappingS1!
+        const requesterDetail = await getSwap(aliceLeaderCtx, overlapSwap.id);
+        expect("conflicts" in requesterDetail).toBe(false);
+
+        const recipientDetail = await getSwap(f.carolCtx, overlapSwap.id);
+        expect(recipientDetail.conflicts).toEqual([{ kind: "unavailable", unavailabilityId: carolUnav.id }]);
+
+        // Accepting despite own Unavailability succeeds and NEVER triggers unavailabilityKept notification
+        const accepted = await acceptSwap(f.carolCtx, overlapSwap.id);
+        expect(accepted.status).toBe("accepted");
+        expect("conflicts" in accepted).toBe(false);
+        expect("conflicts" in (await getSwap(f.carolCtx, overlapSwap.id))).toBe(false);
+
+        const keptNotifications = await db.notification.findMany({
+            where: { churchId: f.church.id, kind: "unavailabilityKept" },
+        });
+        expect(keptNotifications).toHaveLength(0);
     });
 });
