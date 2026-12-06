@@ -2,6 +2,7 @@ import { listApiKeys } from "@/features/api-keys/service";
 import { deleteAvatarFile } from "@/features/avatars/service";
 import { getPreferences } from "@/features/preferences/service";
 import { afterRemoval, removeLoginPerson, exportOwnChurchData } from "@/features/privacy/service";
+import { ownUnavailabilitiesForPrivacy } from "@/features/unavailability/service";
 import { getCurrentUser } from "@/features/users/service";
 import { ApiError } from "@/lib/api/errors";
 import { audit } from "@/lib/audit";
@@ -14,7 +15,8 @@ import type { AccountExport, DeleteAccountInput } from "./schemas";
 
 /** Everything the app stores about the user, in one JSON document. */
 export async function exportAccountData(actor: Actor): Promise<AccountExport> {
-    const [user, preferences, apiKeys, sessions, activity, links] = await Promise.all([
+    const person = await db.person.findUnique({ where: { userId: actor.userId }, select: { id: true } });
+    const [user, preferences, apiKeys, sessions, activity, links, unavailabilities] = await Promise.all([
         getCurrentUser(actor),
         getPreferences(actor),
         listApiKeys(actor),
@@ -29,6 +31,7 @@ export async function exportAccountData(actor: Actor): Promise<AccountExport> {
             orderBy: { createdAt: "desc" },
         }),
         exportOwnChurchData(actor),
+        person ? ownUnavailabilitiesForPrivacy(person.id) : [],
     ]);
     await audit({ action: "user.export", userId: actor.userId, entity: "user", entityId: actor.userId });
 
@@ -39,6 +42,7 @@ export async function exportAccountData(actor: Actor): Promise<AccountExport> {
         apiKeys: apiKeys.map(({ name, access, createdAt, expiresAt, lastUsedAt }) => ({ name, access, createdAt, expiresAt, lastUsedAt })),
         sessions,
         activity,
+        unavailabilities,
         links,
     };
 }

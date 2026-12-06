@@ -6,7 +6,7 @@ export const genericEn: ReadyTextSource = {
     id: "generic",
     country: null,
     locale: "en",
-    version: 1,
+    version: 2,
     retentionPeriod: (months) =>
         months === null
             ? "until the person, or their guardian, asks for it to be removed"
@@ -21,6 +21,7 @@ export const genericEn: ReadyTextSource = {
 <li>birth date, when given;</li>
 <li>the ministries you serve in, your schedules and your church office;</li>
 <li>notes the church's administrators keep to organise the service;</li>
+<li>the periods when you cannot serve, with a reason if you give one, erased once they are past;</li>
 <li>for children and teenagers, their guardian's name and contact.</li>
 </ul>
 <h3>What for</h3>

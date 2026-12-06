@@ -1,6 +1,7 @@
 import { personNotificationExportSchema } from "@/features/notifications/schemas";
 import type { useTranslations } from "next-intl";
 import { z } from "zod";
+import { unavailabilityRecordSchema } from "@/features/unavailability/schemas";
 import { locales } from "@/i18n/config";
 import { paginationQuery } from "@/lib/api/pagination";
 
@@ -308,6 +309,8 @@ export const churchDataBlockSchema = z
         history: z.array(personPrivacyHistorySchema),
         /** The Notifications the Church sent them in the last 90 days, with each channel's delivery */
         notifications: z.array(personNotificationExportSchema),
+        /** The Unavailabilities this Church recorded for them, with reasons; never the person's own */
+        unavailabilities: z.array(unavailabilityRecordSchema),
     })
     .meta({ id: "ChurchDataBlock" });
 export type ChurchDataBlock = z.infer<typeof churchDataBlockSchema>;

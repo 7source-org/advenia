@@ -2,6 +2,7 @@ import type { useTranslations } from "next-intl";
 import { z } from "zod";
 import { churchDataBlockSchema } from "@/features/privacy/schemas";
 import { preferencesResponseSchema } from "@/features/preferences/schemas";
+import { unavailabilityRecordSchema } from "@/features/unavailability/schemas";
 import { userSchema } from "@/features/users/schemas";
 
 // Contract of the account self-service (privacy): export everything about me, delete my account.
@@ -33,6 +34,8 @@ export const accountExportSchema = z.object({
     activity: z.array(
         z.object({ action: z.string(), entity: z.string().nullable(), entityId: z.string().nullable(), createdAt: z.date() }),
     ),
+    /** The person's own Unavailabilities (each Church's are in that Church's block), with reasons */
+    unavailabilities: z.array(unavailabilityRecordSchema),
     /** The person's Links: every Church they belong to, by name */
     links: z.array(churchDataBlockSchema),
 });

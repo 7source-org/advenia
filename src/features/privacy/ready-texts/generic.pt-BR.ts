@@ -6,7 +6,7 @@ export const genericPtBr: ReadyTextSource = {
     id: "generic",
     country: null,
     locale: "pt-BR",
-    version: 1,
+    version: 2,
     retentionPeriod: (months) =>
         months === null
             ? "até que a pessoa, ou o seu responsável, peça a remoção"
@@ -21,6 +21,7 @@ export const genericPtBr: ReadyTextSource = {
 <li>data de nascimento, quando informada;</li>
 <li>os ministérios em que você serve, as escalas e os cargos na igreja;</li>
 <li>observações que a administração da igreja registra para organizar o serviço;</li>
+<li>os períodos em que você não pode servir, com um motivo se você der um, apagados depois que passam;</li>
 <li>para crianças e adolescentes, o nome e o contato do responsável.</li>
 </ul>
 <h3>Para quê</h3>

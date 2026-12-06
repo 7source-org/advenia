@@ -54,6 +54,27 @@ export const unavailabilitySchema = z
 export type Unavailability = z.infer<typeof unavailabilitySchema>;
 
 /**
+ * An Unavailability as a privacy export holds it: its period and reason, without where it holds (the export's place
+ * says it: a Church's block, or the person's own at the Person level) nor what the reader may do with it.
+ */
+export const unavailabilityRecordSchema = unavailabilitySchema
+    .pick({
+        id: true,
+        kind: true,
+        startDate: true,
+        endDate: true,
+        weekday: true,
+        startTime: true,
+        endTime: true,
+        createdAt: true,
+        updatedAt: true,
+    })
+    .extend({ reason: z.string().nullable() })
+    .meta({ id: "UnavailabilityRecord" });
+
+export type UnavailabilityRecord = z.infer<typeof unavailabilityRecordSchema>;
+
+/**
  * A published Assignment of the person that their own Unavailability, as just saved, newly covers: what the offer to
  * decline lists. Decline it through the Schedule's `respond` (with `publishedAt`).
  */

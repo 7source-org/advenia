@@ -1,5 +1,5 @@
 import { getTranslations } from "next-intl/server";
-import { PrivacyDataBlock } from "@/components/privacy-data-block";
+import { PrivacyDataBlock, UnavailabilityRecords } from "@/components/privacy-data-block";
 import { PrintDataButton } from "@/components/print-data-button";
 import { exportAccountData } from "@/features/account/service";
 import { requireActor } from "@/lib/auth";
@@ -17,6 +17,13 @@ export default async function AccountExportPage() {
             <div className="print-hidden">
                 <PrintDataButton />
             </div>
+            <section aria-labelledby="own-unavailabilities" className="space-y-3 border-t pt-6">
+                <h2 id="own-unavailabilities" className="text-xl font-semibold">
+                    {t("dataOwnUnavailabilities")}
+                </h2>
+                <p className="text-sm text-muted-foreground">{t("dataOwnUnavailabilitiesHint")}</p>
+                <UnavailabilityRecords records={data.unavailabilities} />
+            </section>
             {data.links.map((block) => (
                 <section key={block.church.id} className="space-y-4 border-t pt-6">
                     <h2 className="text-xl font-semibold">{block.church.name}</h2>

@@ -56,7 +56,7 @@ describe("the Privacy notice's draft", () => {
         const draft = await getNoticeDraft(context);
 
         expect(draft.defaultLanguage).toBe("pt-BR");
-        expect(draft.readyText).toEqual({ id: "brazil-lgpd", version: 1 });
+        expect(draft.readyText).toEqual({ id: "brazil-lgpd", version: 2 });
         expect(draft.retentionMonths).toBe(24);
         expect(draft.nextVersion).toBe(1);
         expect(Object.keys(draft.texts)).toEqual(["pt-BR"]);
@@ -64,6 +64,7 @@ describe("the Privacy notice's draft", () => {
         expect(text).toContain("Lei Geral de Proteção de Dados");
         expect(text).toContain("Igreja Central &amp; Cia");
         expect(text).toContain("por 24 meses");
+        expect(text).toContain("os períodos em que você não pode servir, com um motivo se você der um, apagados depois que passam");
         expect(text).not.toContain("{{");
     });
 
@@ -76,14 +77,19 @@ describe("the Privacy notice's draft", () => {
         const inEnglish = await getNoticeDraft(brazilInEnglish.context);
         const inSpanish = await getNoticeDraft(mexico.context);
 
-        expect(inPortugal.readyText).toEqual({ id: "generic", version: 1 });
+        expect(inPortugal.readyText).toEqual({ id: "generic", version: 2 });
         expect(inPortugal.texts["pt-BR"]).toContain("Aviso de privacidade da Igreja de Lisboa");
         expect(inPortugal.texts["pt-BR"]).not.toContain("LGPD");
-        expect(inEnglish.readyText).toEqual({ id: "generic", version: 1 });
+        expect(inEnglish.readyText).toEqual({ id: "generic", version: 2 });
         expect(Object.keys(inEnglish.texts)).toEqual(["en"]);
         expect(inEnglish.texts.en).toContain("Central Church privacy notice");
         expect(inEnglish.texts.en).toContain("for 24 months");
+        expect(inEnglish.texts.en).toContain("the periods when you cannot serve, with a reason if you give one, erased once they are past");
+        expect(inPortugal.texts["pt-BR"]).toContain("os períodos em que você não pode servir");
         expect(inSpanish.texts["es-419"]).toContain("Aviso de privacidad de Iglesia Central");
+        expect(inSpanish.texts["es-419"]).toContain(
+            "los períodos en los que no puedes servir, con un motivo si lo das, borrados cuando pasan",
+        );
     });
 
     it("is created once: later reads return the same draft", async () => {

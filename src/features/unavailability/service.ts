@@ -22,6 +22,7 @@ import {
     type SavedUnavailability,
     type Unavailability,
     type UnavailabilityFields,
+    type UnavailabilityRecord,
     type UpdateUnavailabilityInput,
     unavailabilityProblem,
 } from "./schemas";
@@ -640,6 +641,57 @@ export async function deleteChurchUnavailability(
     const { reach, row } = await churchRow(context, personId, id);
     assertMayWrite(reach, row);
     await erase(context.actor, row, expectedUpdatedAt);
+}
+
+const recordSelect = {
+    id: true,
+    kind: true,
+    startDate: true,
+    endDate: true,
+    weekday: true,
+    startTime: true,
+    endTime: true,
+    reason: true,
+    createdAt: true,
+    updatedAt: true,
+} satisfies Prisma.UnavailabilitySelect;
+
+const toRecord = ({
+    startDate,
+    endDate,
+    ...row
+}: Prisma.UnavailabilityGetPayload<{ select: typeof recordSelect }>): UnavailabilityRecord => ({
+    ...row,
+    startDate: dateOf(startDate),
+    endDate: endDate && dateOf(endDate),
+});
+
+/**
+ * For privacy exports, with their reasons: the Unavailabilities each Church recorded for the Person, by Church id, on
+ * their Links whether active or not (kept until removal). The person's own are never here. No authorization: the
+ * export's entry point proves who may read them.
+ */
+export async function churchUnavailabilitiesForPrivacy(
+    churchIds: readonly string[],
+    personId: string,
+): Promise<Map<string, UnavailabilityRecord[]>> {
+    const rows = await db.unavailability.findMany({
+        where: { link: { personId, churchId: { in: [...churchIds] } } },
+        select: { ...recordSelect, link: { select: { churchId: true } } },
+        orderBy: ORDER,
+    });
+    const byChurch = new Map<string, UnavailabilityRecord[]>();
+    for (const { link, ...row } of rows) {
+        const churchId = link!.churchId;
+        byChurch.set(churchId, [...(byChurch.get(churchId) ?? []), toRecord(row)]);
+    }
+    return byChurch;
+}
+
+/** For the account export, with their reasons: the person's own Unavailabilities, never a Church's. */
+export async function ownUnavailabilitiesForPrivacy(personId: string): Promise<UnavailabilityRecord[]> {
+    const rows = await db.unavailability.findMany({ where: { personId }, select: recordSelect, orderBy: ORDER });
+    return rows.map(toRecord);
 }
 
 /**

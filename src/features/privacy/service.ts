@@ -18,6 +18,7 @@ import {
     releaseHeldNotifications,
 } from "@/features/notifications/service";
 import { endLinkLeaderships, announceEndedLeaderships } from "@/features/ministries/service";
+import { churchUnavailabilitiesForPrivacy } from "@/features/unavailability/service";
 import { freeFutureAssignmentsForLinks, personAssignmentsAcrossChurches } from "@/features/schedules/links";
 import { consentOf, consentSelect, consentRequestExpiresAt, consentRequestExpired } from "./consent-state";
 import { Prisma } from "@prisma/client";
@@ -91,8 +92,8 @@ export type Removal = PersonRemoved & {
 
 /**
  * "Remove a Link", for each Link given, in the caller's transaction (which holds the Churches' locks): erases the Link
- * and everything on it (serving and leader marks, the Church administrator role, church office, notes, the Guest mark,
- * the pending Invitation and its token) and that Church's webhook deliveries naming the Person. A Person without a
+ * and everything on it (serving and leader marks, the Unavailabilities that Church recorded, the Church administrator
+ * role, church office, notes, the Guest mark, the pending Invitation and its token) and that Church's webhook deliveries naming the Person. A Person without a
  * login goes too (their photo file once the transaction commits, by `afterRemoval`); a login's Person keeps their other
  * Links. The marks that fall emit no events of their own. Each is audited as `link.remove` with its reason and no
  * personal data: the entries where the person acted or was the target stay, resolving to "Removed person".
@@ -127,6 +128,7 @@ export async function removeLinks(
     await freeFutureAssignmentsForLinks(tx, linkIds, "linkRemoved", actorUserId);
     await tx.ministryPerson.deleteMany({ where: { linkId: { in: linkIds } } });
     await tx.ministryLeader.deleteMany({ where: { linkId: { in: linkIds } } });
+    await tx.unavailability.deleteMany({ where: { linkId: { in: linkIds } } });
     await tx.invitation.deleteMany({ where: { OR: pairs } });
     await tx.webhookDelivery.deleteMany({ where: { OR: pairs.map(({ personId, churchId }) => ({ personId, endpoint: { churchId } })) } });
     await tx.link.deleteMany({ where: { id: { in: linkIds } } });
@@ -161,7 +163,8 @@ export async function removeLinks(
 }
 
 /**
- * Deleting a login, in its transaction: every Link of its Person removed (reason `accountDeletion`), then the Person.
+ * Deleting a login, in its transaction: every Link of its Person removed (reason `accountDeletion`), then the Person
+ * with their own Unavailabilities.
  * Refused while the person is the last active administrator of a Church (`409 LAST_CHURCH_ADMINISTRATOR`, naming the
  * Churches). The login itself, its avatar and the rest of the account are the caller's to delete; `afterRemoval` tells
  * each Church once the transaction commits.
@@ -1401,7 +1404,7 @@ async function buildChurchDataBlock(churchId: string, personId: string): Promise
 }
 async function buildChurchDataBlocks(churchIds: readonly string[], personId: string): Promise<ChurchDataBlock[]> {
     if (!churchIds.length) return [];
-    const [churches, persons, assignments, histories, notifications] = await Promise.all([
+    const [churches, persons, assignments, histories, notifications, unavailabilities] = await Promise.all([
         db.church.findMany({
             where: { id: { in: [...churchIds] }, ...notDeleted },
             select: { id: true, name: true, slug: true },
@@ -1411,6 +1414,7 @@ async function buildChurchDataBlocks(churchIds: readonly string[], personId: str
         personAssignmentsAcrossChurches(churchIds, personId),
         personPrivacyHistories(churchIds, personId),
         personNotificationsAcrossChurches(churchIds, personId),
+        churchUnavailabilitiesForPrivacy(churchIds, personId),
     ]);
     return churches.flatMap((church) => {
         const person = persons.get(church.id);
@@ -1447,6 +1451,7 @@ async function buildChurchDataBlocks(churchIds: readonly string[], personId: str
                 notes: person.notes,
                 history: histories.get(church.id) ?? [],
                 notifications: notifications.get(church.id) ?? [],
+                unavailabilities: unavailabilities.get(church.id) ?? [],
             }),
         ];
     });

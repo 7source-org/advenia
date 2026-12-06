@@ -7,7 +7,7 @@ export const genericEs419: ReadyTextSource = {
     id: "generic",
     country: null,
     locale: "es-419",
-    version: 1,
+    version: 2,
     retentionPeriod: (months) =>
         months === null
             ? "hasta que la persona, o su responsable, pida que se eliminen"
@@ -22,6 +22,7 @@ export const genericEs419: ReadyTextSource = {
 <li>fecha de nacimiento, cuando se informa;</li>
 <li>los ministerios en los que sirves, tus turnos y tu cargo en la iglesia;</li>
 <li>notas que la administración de la iglesia registra para organizar el servicio;</li>
+<li>los períodos en los que no puedes servir, con un motivo si lo das, borrados cuando pasan;</li>
 <li>para niños y adolescentes, el nombre y el contacto de su responsable.</li>
 </ul>
 <h3>Para qué</h3>

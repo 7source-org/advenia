@@ -456,4 +456,50 @@ test.describe("Recording an Unavailability for someone", () => {
             await Promise.all([close(), anonymous.dispose()]);
         }
     });
+
+    test("the exports carry the Church's ones in its block and the person's own once, at the Person level", async ({
+        request,
+        browser,
+        baseURL,
+    }) => {
+        const { church, base, administrator, lee, leeId, close } = await soundChurch(request, browser, baseURL!);
+        try {
+            const recorded = await administrator.context.request.post(`${base}/persons/${leeId}/unavailabilities`, {
+                data: { kind: "dates", startDate: "2030-03-14", reason: "Clinic visit" },
+            });
+            expect(recorded.status()).toBe(201);
+            const own = await lee.context.request.post("/api/v1/me/unavailabilities", {
+                data: { kind: "weekly", weekday: 3, reason: "Night shift" },
+            });
+            expect(own.status()).toBe(201);
+
+            // The administrator's export: what this Church recorded, never the person's own
+            const exported = await (await administrator.context.request.get(`${base}/persons/${leeId}/export`)).json();
+            expect(exported.unavailabilities).toEqual([
+                expect.objectContaining({ id: (await recorded.json()).id, kind: "dates", startDate: "2030-03-14", reason: "Clinic visit" }),
+            ]);
+            expect(JSON.stringify(exported)).not.toContain("Night shift");
+            const adminPage = await administrator.context.newPage();
+            await adminPage.goto(`/${church.slug}/people/${leeId}/export`);
+            await expect(adminPage.getByRole("heading", { name: "Unavailabilities" })).toBeVisible();
+            await expect(adminPage.getByText("Thursday, March 14 · All day")).toBeVisible();
+            await expect(adminPage.getByText("Reason: Clinic visit")).toBeVisible();
+            await expect(adminPage.getByText("Reason: Night shift")).toHaveCount(0);
+
+            // The account export: the person's own once, the Church's in its block
+            const mine = await (await lee.context.request.get("/api/v1/me/export")).json();
+            expect(mine.unavailabilities).toEqual([expect.objectContaining({ kind: "weekly", weekday: 3, reason: "Night shift" })]);
+            const block = mine.links.find((link: { church: { id: string } }) => link.church.id === church.id);
+            expect(block.unavailabilities).toEqual([expect.objectContaining({ reason: "Clinic visit" })]);
+            const page = await lee.context.newPage();
+            await page.goto("/settings/export");
+            const ownSection = page.getByRole("region", { name: "Your Unavailabilities" });
+            await expect(ownSection.getByText("Every Wednesday · All day")).toBeVisible();
+            await expect(ownSection.getByText("Reason: Night shift")).toBeVisible();
+            await expect(ownSection.getByText("Reason: Clinic visit")).toHaveCount(0);
+            await expect(page.getByText("Reason: Clinic visit")).toBeVisible();
+        } finally {
+            await close();
+        }
+    });
 });

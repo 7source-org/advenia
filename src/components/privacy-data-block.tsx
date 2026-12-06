@@ -4,6 +4,8 @@ import { formatServiceHours } from "@/components/format-service-hours";
 import { assignmentRole } from "@/features/notifications/schemas";
 import { consentChannelKind, type ChurchDataBlock } from "@/features/privacy/schemas";
 import { localeNames } from "@/i18n/config";
+import { describeUnavailability } from "@/components/unavailability/describe-unavailability";
+import type { UnavailabilityRecord } from "@/features/unavailability/schemas";
 
 const HISTORY_ACTIONS = {
     "person.create": "personCreate",
@@ -66,6 +68,24 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
             </h2>
             {children}
         </section>
+    );
+}
+
+/** Unavailabilities as an export holds them: each period and its reason, or the empty line. */
+export function UnavailabilityRecords({ records }: { records: readonly UnavailabilityRecord[] }) {
+    const t = useTranslations("PrivacyExport");
+    const unavailability = useTranslations("Unavailability");
+    const format = useFormatter();
+    if (!records.length) return <p>{t("emptyUnavailabilities")}</p>;
+    return (
+        <ul className="space-y-3 text-sm">
+            {records.map((record) => (
+                <li key={record.id} className="space-y-0.5">
+                    <p className="font-medium">{describeUnavailability(format, unavailability, record)}</p>
+                    {record.reason && <p className="text-muted-foreground">{unavailability("reasonLine", { reason: record.reason })}</p>}
+                </li>
+            ))}
+        </ul>
     );
 }
 
@@ -193,6 +213,9 @@ export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
                 ) : (
                     <p>{t("emptyAssignments")}</p>
                 )}
+            </Section>
+            <Section title={t("unavailabilities")}>
+                <UnavailabilityRecords records={data.unavailabilities} />
             </Section>
             <Section title={t("consent")}>
                 <Facts
