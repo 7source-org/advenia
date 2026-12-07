@@ -81,6 +81,7 @@ function presentation(notification: BellNotification, t: ReturnType<typeof useTr
 /** The person's Notifications across their Churches: unread count, the latest ones, mark as read. */
 export function NotificationBell({ unread, notifications }: NotificationBellProps) {
     const t = useTranslations("Notifications");
+    const tSwaps = useTranslations("Swaps");
     const format = useFormatter();
     const router = useRouter();
     const [pending, startTransition] = useTransition();
@@ -145,6 +146,11 @@ export function NotificationBell({ unread, notifications }: NotificationBellProp
                                         <span className={cn("text-sm", !notification.read && "font-semibold")}>{title}</span>
                                         {!notification.read && <span className="sr-only">{t("unread")}</span>}
                                     </span>
+                                    {notification.kind === "swapVoided" && notification.swap?.voidReason && (
+                                        <span className="text-xs text-muted-foreground">
+                                            {tSwaps(`voidReason.${notification.swap.voidReason}`)}
+                                        </span>
+                                    )}
                                     {first && firstDate && (
                                         <span className="text-xs text-muted-foreground">
                                             {t("firstAssignment", {

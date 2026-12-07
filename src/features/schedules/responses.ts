@@ -3,11 +3,15 @@ import type { Prisma } from "@prisma/client";
 import type { NotificationRecipient } from "@/features/notifications/schemas";
 import { recordDeclineNotifications } from "@/features/notifications/service";
 import type { Service } from "@/features/services/schemas";
+import { voidSwapsForAssignments } from "@/features/swaps/void";
 import { nextUpdatedAt } from "@/lib/api/concurrency";
 import { ApiError } from "@/lib/api/errors";
 import { audit } from "@/lib/audit";
 import { notDeleted } from "@/lib/db";
+import { declineRecipientsOf } from "./drafts";
 import { type AssignmentResponse, communicatedPositionName } from "./schemas";
+
+export { declineRecipientsOf };
 
 type Tx = Prisma.TransactionClient;
 
@@ -34,28 +38,6 @@ export function assertServiceAcceptsResponses(service: Pick<Service, "status" | 
     if (error) throw error;
 }
 
-/** Who hears about a decline: the Ministry's leaders, or the Church administrators when it has none. */
-export async function declineRecipientsOf(tx: Tx, churchId: string, ministryId: string) {
-    const leaders = await tx.ministryLeader.findMany({
-        where: { ministryId, ...notDeleted, link: { churchId, active: true } },
-        select: { link: { select: { personId: true } } },
-        orderBy: { id: "asc" },
-    });
-    const leaderIds = [...new Set(leaders.map(({ link }) => link.personId))];
-    if (leaderIds.length) {
-        return { recipientRole: "ministryLeaders" as const, recipientPersonIds: leaderIds };
-    }
-    const admins = await tx.link.findMany({
-        where: { churchId, active: true, churchAdministrator: true },
-        select: { personId: true },
-        orderBy: { id: "asc" },
-    });
-    return {
-        recipientRole: "churchAdministrators" as const,
-        recipientPersonIds: [...new Set(admins.map(({ personId }) => personId))],
-    };
-}
-
 export type AnswerTarget = {
     churchId: string;
     service: Pick<Service, "status" | "timeStatus" | "endsAt" | "updatedAt">;
@@ -68,7 +50,7 @@ export type AnswerTarget = {
         publishedPositions: Prisma.JsonValue;
         updatedAt: Date;
     };
-    assignment: { id: string; status: string; positionId: string; personId: string };
+    assignment: { id: string; status: string; positionId: string; personId: string; linkId: string };
 };
 
 /**
@@ -111,6 +93,14 @@ export async function answerAssignment(
     if (recipients) {
         const others = recipients.recipientPersonIds.filter((personId) => personId !== assignment.personId);
         await recordDeclineNotifications(tx, churchId, others, assignment.id, now);
+    }
+    if (targetStatus === "declined") {
+        await voidSwapsForAssignments(tx, churchId, [assignment.id], {
+            voidReason: "assignmentDeclined",
+            userId,
+            causingLinkId: assignment.linkId,
+            now,
+        });
     }
     await audit(
         {

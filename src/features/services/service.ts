@@ -1,6 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { Prisma } from "@prisma/client";
 import type { ChurchContext } from "@/features/churches/service";
+import { lockChurch } from "@/features/persons/service";
 import {
     discardSchedulesForDeletedService,
     publishedServiceIds,
@@ -9,6 +10,7 @@ import {
     requireDraftConfirmation,
 } from "@/features/schedules/drafts";
 import { recordPublishedServiceReschedule } from "@/features/schedules/service-reschedule";
+import { voidSwapsForService } from "@/features/swaps/void";
 import { nextUpdatedAt } from "@/lib/api/concurrency";
 import { ApiError } from "@/lib/api/errors";
 import { MAX_PAGE_SIZE, type PaginationQuery, toPrismaPage } from "@/lib/api/pagination";
@@ -452,6 +454,7 @@ async function saveServiceChange(
     const { church, actor } = context;
     const { row: saved, events } = await db.$transaction(async (tx) => {
         await lockServicePlanning(tx, church.id);
+        await lockChurch(tx, church.id);
         requireFutureStart(current);
         const [updated] = await tx.service.updateManyAndReturn({
             where: { ...serviceWhere(context, current.id), updatedAt: current.updatedAt },
@@ -465,6 +468,16 @@ async function saveServiceChange(
             { action: `service.${action}`, entity: "service", entityId: row.id, userId: actor.userId, churchId: church.id, metadata },
             tx,
         );
+        if (
+            action === "resolve-time" &&
+            !row.cancelledAt &&
+            (current.localDate !== row.localDate ||
+                current.startTime !== row.startTime ||
+                current.endTime !== row.endTime ||
+                current.endsNextDay !== row.endsNextDay)
+        ) {
+            await voidSwapsForService(tx, church, row.id, { voidReason: "serviceRescheduled", userId: actor.userId });
+        }
         const events = action === "resolve-time" ? await recordPublishedServiceReschedule(tx, context, current, row) : [];
         return { row, events };
     });
@@ -527,6 +540,7 @@ export async function updateService(
 
     const { row: saved, events } = await db.$transaction(async (tx) => {
         await lockServicePlanning(tx, church.id);
+        await lockChurch(tx, church.id);
         requireFutureStart(current);
         let nextPositions: ResolvedServicePosition[] | null = null;
         let planChanged = false;
@@ -572,6 +586,14 @@ export async function updateService(
             },
             tx,
         );
+        const announcedHoursChanged =
+            current.localDate !== row.localDate ||
+            current.startTime !== row.startTime ||
+            current.endTime !== row.endTime ||
+            current.endsNextDay !== row.endsNextDay;
+        if (!row.cancelledAt && announcedHoursChanged) {
+            await voidSwapsForService(tx, church, row.id, { voidReason: "serviceRescheduled", userId: actor.userId });
+        }
         const events = await recordPublishedServiceReschedule(tx, context, current, row);
         return { row, events };
     });
@@ -592,6 +614,7 @@ export async function changeServiceStatus(
     const cancelled = action === "cancel";
     const { row, changed } = await db.$transaction(async (tx) => {
         await lockServicePlanning(tx, church.id);
+        await lockChurch(tx, church.id);
         const current = await tx.service.findFirst({ where: serviceWhere(context, id), select: serviceSelect });
         if (!current) throw ApiError.notFound("Service not found", "SERVICE_NOT_FOUND");
         if (expectedUpdatedAt && expectedUpdatedAt.getTime() !== current.updatedAt.getTime()) throw ApiError.preconditionFailed();
@@ -604,8 +627,17 @@ export async function changeServiceStatus(
             select: serviceScalarSelect,
         });
         if (!updated) throw ApiError.preconditionFailed();
-        if (cancelled) await recordCancelledPublishedSchedules(tx, context, current.id, updated.cancelledAt ?? now);
-        else await reopenPublishedSchedulesAsDrafts(tx, context, current.id, updated.updatedAt);
+        if (cancelled) {
+            const cancelledAt = updated.cancelledAt ?? now;
+            await recordCancelledPublishedSchedules(tx, context, current.id, cancelledAt);
+            await voidSwapsForService(tx, church, current.id, {
+                voidReason: "serviceCancelled",
+                userId: actor.userId,
+                now: cancelledAt,
+            });
+        } else {
+            await reopenPublishedSchedulesAsDrafts(tx, context, current.id, updated.updatedAt);
+        }
         const saved: ServiceRow = { ...updated, positions: current.positions };
         await audit({ action: `service.${action}`, entity: "service", entityId: saved.id, userId: actor.userId, churchId: church.id }, tx);
         return { row: saved, changed: true };

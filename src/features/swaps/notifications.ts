@@ -11,8 +11,7 @@ import {
     writeNotificationsBatch,
 } from "@/features/notifications/send";
 import { effectiveIdentities } from "@/features/persons/service";
-import { isAwaitingConsent } from "@/features/schedules/drafts";
-import { declineRecipientsOf } from "@/features/schedules/responses";
+import { isAwaitingConsent, declineRecipientsOf } from "@/features/schedules/drafts";
 import { communicatedPositionName } from "@/features/schedules/schemas";
 import type { SwapKind, SwapVoidReason } from "./schemas";
 
@@ -40,6 +39,7 @@ const notificationAssignmentSelect = {
                     localDate: true,
                     startsAt: true,
                     endsAt: true,
+                    startReviewUntil: true,
                     timeZone: true,
                 },
             },

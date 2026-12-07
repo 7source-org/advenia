@@ -32,6 +32,7 @@ const assignmentSelect = {
     id: true,
     status: true,
     positionId: true,
+    linkId: true,
     deletedAt: true,
     declinedPositionName: true,
     link: { select: { personId: true, active: true } },
@@ -165,6 +166,7 @@ async function answer(actor: Actor | null, token: string, input: ResponseLinkAns
                     status: assignment.status,
                     positionId: assignment.positionId,
                     personId: locked.link.personId,
+                    linkId: assignment.linkId!,
                 },
             },
             // Without a publication named, the answer is for the one the link was sent for

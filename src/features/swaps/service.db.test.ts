@@ -804,7 +804,7 @@ describe("Swaps and Handovers — accept, refuse and withdraw", () => {
                 .toSorted(),
         ).toEqual(["confirmed", "declined"]);
 
-        // Losing MinistryPerson before acceptance blocks Handover acceptance
+        // Losing MinistryPerson voids a Pending Handover immediately (participantUnavailable) and prevents acceptance
         await addMinistryPerson(f.admin, f.sound.id, { personId: f.dave.login.personId });
         const handoverToDave = await createSwap(f.carolCtx, {
             kind: "handover",
@@ -814,9 +814,13 @@ describe("Swaps and Handovers — accept, refuse and withdraw", () => {
             reason: null,
         });
         await removeMinistryPerson(f.admin, f.sound.id, f.dave.login.personId);
+        expect(await getSwap(f.carolCtx, handoverToDave.id)).toMatchObject({
+            status: "void",
+            voidReason: "participantUnavailable",
+        });
         await expect(acceptSwap(f.daveCtx, handoverToDave.id)).rejects.toMatchObject({
             status: 409,
-            code: "SWAP_RECIPIENT_INELIGIBLE",
+            code: "SWAP_NOT_PENDING",
         });
     });
 

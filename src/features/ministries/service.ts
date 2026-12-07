@@ -11,8 +11,16 @@ import { type MinistryRole, can, ministryRolesOf } from "@/lib/auth/permissions"
 import { db, notDeleted } from "@/lib/db";
 import { emitEvent } from "@/lib/webhooks";
 import type { EffectiveIdentity } from "@/features/persons/schemas";
-import { effectiveIdentities, effectiveIdentity, pageOfPersons, pageOfPersonsWithLogin, photoUrl } from "@/features/persons/service";
+import {
+    effectiveIdentities,
+    effectiveIdentity,
+    lockChurch,
+    pageOfPersons,
+    pageOfPersonsWithLogin,
+    photoUrl,
+} from "@/features/persons/service";
 import { clearDeletedMinistryFromInactivePlans, findMinistryBlockingReferences, lockServicePlanning } from "@/features/services/plan";
+import { voidHandoversForDepartedRecipient, voidSwapsForMinistry } from "@/features/swaps/void";
 import {
     type AddFromMinistryCatalogInput,
     type AddMinistryPersonInput,
@@ -257,6 +265,7 @@ export async function deleteMinistry(context: ChurchContext, id: string): Promis
     const ministry = await getMinistry(context, id);
     await db.$transaction(async (tx) => {
         await lockServicePlanning(tx, church.id);
+        await lockChurch(tx, church.id);
         const locked = await tx.$queryRaw<{ id: string }[]>`
             SELECT "id" FROM "ministry"
             WHERE "id" = ${id} AND "churchId" = ${church.id} AND "deletedAt" IS NULL
@@ -279,6 +288,7 @@ export async function deleteMinistry(context: ChurchContext, id: string): Promis
         // Deleted meanwhile by someone else
         if (!count) throw ministryNotFound();
         await clearDeletedMinistryFromInactivePlans(tx, context, id, now);
+        await voidSwapsForMinistry(tx, church, id, { userId: actor.userId, now });
         // Nobody leads a Ministry that no longer exists: the entry records whose leadership ended with it
         const leaders = await tx.ministryLeader.findMany({
             where: { ministryId: id, ...activeLeadership },
@@ -752,12 +762,27 @@ export async function removeMinistryPerson(context: ChurchContext, ministryId: s
     const person = await personRefOf(church.id, personId);
     if (!person) throw ministryPersonNotFound();
     await db.$transaction(async (tx) => {
+        await lockServicePlanning(tx, church.id);
+        await lockChurch(tx, church.id);
+        const link = await tx.link.findUnique({
+            where: { personId_churchId: { personId, churchId: church.id } },
+            select: { id: true },
+        });
+        if (!link) throw ministryPersonNotFound();
+        const now = new Date();
         const { count } = await tx.ministryPerson.updateMany({
-            where: { ministryId, link: { personId, churchId: church.id }, ...activeServing },
-            data: { deletedAt: new Date() },
+            where: { ministryId, linkId: link.id, ...activeServing },
+            data: { deletedAt: now },
         });
         // Not serving (or removed meanwhile by someone else)
         if (!count) throw ministryPersonNotFound();
+        await voidHandoversForDepartedRecipient(tx, church, {
+            ministryId,
+            recipientLinkId: link.id,
+            userId: context.actor.userId,
+            causingLinkId: leaving ? link.id : null,
+            now,
+        });
         await auditServing(tx, context, "ministry.person-remove", { personId, ministryId, left: leaving });
     });
     await emitEvent({ churchId: church.id, type: "ministry.person_removed", data: { ministryId, person }, personId });

@@ -11,6 +11,28 @@ export function isAwaitingConsent(requireConsent: boolean, consentState: string)
     return requireConsent && (consentState === "notRequested" || consentState === "pending");
 }
 
+/** Who hears about a decline or completed Swap: the Ministry's leaders, or the Church administrators when it has none. */
+export async function declineRecipientsOf(tx: Prisma.TransactionClient, churchId: string, ministryId: string) {
+    const leaders = await tx.ministryLeader.findMany({
+        where: { ministryId, ...notDeleted, link: { churchId, active: true } },
+        select: { link: { select: { personId: true } } },
+        orderBy: { id: "asc" },
+    });
+    const leaderIds = [...new Set(leaders.map(({ link }) => link.personId))];
+    if (leaderIds.length) {
+        return { recipientRole: "ministryLeaders" as const, recipientPersonIds: leaderIds };
+    }
+    const admins = await tx.link.findMany({
+        where: { churchId, active: true, churchAdministrator: true },
+        select: { personId: true },
+        orderBy: { id: "asc" },
+    });
+    return {
+        recipientRole: "churchAdministrators" as const,
+        recipientPersonIds: [...new Set(admins.map(({ personId }) => personId))],
+    };
+}
+
 export function activeAssignmentAuditMetadata(
     assignments: readonly { id: string; link: { personId: string; consentState: string } | null }[],
     requireConsent: boolean,

@@ -19,6 +19,7 @@ import {
     serviceWhere,
     toService,
 } from "@/features/services/service";
+import { voidSwapsForAssignments, voidSwapsForFilledPosition, voidSwapsForSchedule } from "@/features/swaps/void";
 import { nextUpdatedAt } from "@/lib/api/concurrency";
 import { ApiError } from "@/lib/api/errors";
 import { toPrismaPage } from "@/lib/api/pagination";
@@ -743,8 +744,15 @@ export async function addAssignment(
                 linkId === link.id && positionId === input.positionId && assignmentStatus !== "declined",
         )!;
         const consentPersonIds = isPublished ? await requestConsentForScheduledPeople(tx, context, [input.personId]) : [];
-        if (isPublished)
+        if (isPublished) {
             await recordAssignmentNotifications(tx, context.church.id, [{ personId: input.personId, assignmentIds: [assignment.id] }]);
+            await voidSwapsForFilledPosition(
+                tx,
+                context.church,
+                { linkId: link.id, scheduleId: saved.id, positionId: input.positionId, ministryId: key.ministryId },
+                { userId: context.actor.userId },
+            );
+        }
         await auditScheduleChange(
             state,
             "assignment",
@@ -812,9 +820,25 @@ export async function moveAssignment(
         ) {
             throw ApiError.conflict("This Person already occupies the Position", "SCHEDULE_ASSIGNMENT_DUPLICATE");
         }
-        await tx.assignment.update({ where: { id, scheduleId: schedule.id, ...notDeleted }, data: { positionId } });
         const isPublished = schedule.status === "published";
-        if (isPublished) await recordAssignmentNotifications(tx, context.church.id, notifiedPersonsOf([assignment]));
+        if (isPublished) {
+            await voidSwapsForAssignments(tx, context.church, [id], {
+                voidReason: "positionChanged",
+                userId: context.actor.userId,
+            });
+        }
+        await tx.assignment.update({ where: { id, scheduleId: schedule.id, ...notDeleted }, data: { positionId } });
+        if (isPublished) {
+            await recordAssignmentNotifications(tx, context.church.id, notifiedPersonsOf([assignment]));
+            if (assignment.linkId) {
+                await voidSwapsForFilledPosition(
+                    tx,
+                    context.church,
+                    { linkId: assignment.linkId, scheduleId: schedule.id, positionId, ministryId: key.ministryId },
+                    { userId: context.actor.userId },
+                );
+            }
+        }
         await auditScheduleChange(
             state,
             "assignment",
@@ -854,13 +878,21 @@ export async function removeAssignment(context: ChurchContext, key: ScheduleKey,
         const assignment = schedule.assignments.find((assignment) => assignment.id === id);
         if (!assignment) throw assignmentNotFound();
         if (assignment.status === "declined") throw declinedAssignmentImmutable();
+        const deletedAt = new Date();
         const { count } = await tx.assignment.updateMany({
             where: { id, scheduleId: schedule.id, ...notDeleted },
-            data: { deletedAt: new Date() },
+            data: { deletedAt },
         });
         if (!count) throw assignmentNotFound();
         const isPublished = schedule.status === "published";
-        if (isPublished) await recordAssignmentNotifications(tx, context.church.id, notifiedPersonsOf([assignment]));
+        if (isPublished) {
+            await recordAssignmentNotifications(tx, context.church.id, notifiedPersonsOf([assignment]));
+            await voidSwapsForAssignments(tx, context.church, [id], {
+                voidReason: "assignmentRemoved",
+                userId: context.actor.userId,
+                now: deletedAt,
+            });
+        }
         await auditScheduleChange(
             state,
             "assignment",
@@ -925,6 +957,7 @@ export async function removeSchedule(context: ChurchContext, key: ScheduleKey, e
                 await tx.schedule.updateMany({ where: { id: schedule.id, ...notDeleted }, data: { deletedAt } });
                 const active = schedule.assignments.filter(({ status }) => status !== "declined");
                 await recordCancellationNotifications(tx, context.church.id, notifiedPersonsOf(active));
+                await voidSwapsForSchedule(tx, context.church, schedule.id, { userId: context.actor.userId, now: deletedAt });
                 await audit(
                     {
                         action: "schedule.remove",
@@ -1520,7 +1553,7 @@ export async function respondToAssignment(
                 churchId: currentContext.church.id,
                 service,
                 schedule: { ...scheduleRow, ...key },
-                assignment: { ...assignment, personId: currentContext.link.personId },
+                assignment: { ...assignment, personId: currentContext.link.personId, linkId: currentContext.link.id },
             },
             input,
             { userId: currentContext.actor.userId, via: "app" },

@@ -17,6 +17,7 @@ export type JobPayloads = {
     "notifications.reminders": Record<string, never>;
     /** `url`: a Consent link the e-mail carries, a credential kept only in the job, never stored with the delivery */
     "notification.deliver": { deliveryId: string; url?: string };
+    "swaps.expire": Record<string, never>;
 };
 
 export type JobName = keyof JobPayloads;
@@ -87,6 +88,15 @@ export const jobDefinitions: { [N in JobName]: JobDefinition<N> } = {
         handler: async () => {
             const { deliverNotification } = await import("@/features/notifications/service");
             return async (data) => void (await deliverNotification(data));
+        },
+    },
+    "swaps.expire": {
+        // Every 5 minutes: Pending Swaps and Handovers whose Service has started expire quietly (including in deactivated Churches)
+        queue: { retryLimit: 2, expireInSeconds: 300 },
+        schedule: "*/5 * * * *",
+        handler: async () => {
+            const { expireStartedSwaps } = await import("@/features/swaps/service");
+            return async () => void (await expireStartedSwaps());
         },
     },
     "maintenance.cleanup": {

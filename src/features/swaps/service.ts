@@ -24,6 +24,7 @@ import {
     notifyVoidedSwaps,
     swapNotificationRowSelect,
 } from "./notifications";
+import { expireStartedSwaps } from "./void";
 import {
     SWAP_REASON_MAX_LENGTH,
     type CreateSwapInput,
@@ -43,6 +44,8 @@ import {
 } from "./schemas";
 
 // Business rules of the swaps feature: proposing, inspecting, and managing Swap and Handover requests (GLOSSARY.md).
+
+export { expireStartedSwaps };
 
 type Tx = Prisma.TransactionClient;
 
@@ -325,6 +328,7 @@ function assertAcceptedAssignmentEligible(
  */
 export async function listSwaps(context: ChurchContext, query: ListSwapsQuery): Promise<SwapList> {
     authorize(context, "church:swaps");
+    await expireStartedSwaps(new Date(), context.church.id);
     if (!context.link) {
         return { data: [], pendingReceivedCount: 0, pagination: { page: query.page, pageSize: query.pageSize, total: 0 } };
     }
@@ -390,6 +394,7 @@ export async function getSwap(context: ChurchContext, swapId: string): Promise<S
     await reconcileServiceHoursIfOutdated(context.church.id, { id: { in: serviceIds } });
 
     const now = new Date();
+    await expireStartedSwaps(now, context.church.id);
     return db.$transaction(
         async (tx) => {
             // adr-0004: allow-deleted — historical SwapRequests keep their Assignment/Schedule/Service/Ministry snapshots.
@@ -446,6 +451,7 @@ export async function listMyInitiableAssignments(context: ChurchContext) {
     });
 
     const now = new Date();
+    await expireStartedSwaps(now, context.church.id);
     const rows = await db.assignment.findMany({
         where: {
             ...notDeleted,
@@ -535,6 +541,7 @@ export async function getSwapOptions(context: ChurchContext, query: SwapOptionsQ
     });
 
     const now = new Date();
+    await expireStartedSwaps(now, context.church.id);
     return db.$transaction(
         async (tx) => {
             const actorLink = await tx.link.findFirst({
@@ -757,6 +764,7 @@ export async function createSwap(context: ChurchContext, input: CreateSwapInput)
     });
 
     const now = new Date();
+    await expireStartedSwaps(now, context.church.id);
     return db.$transaction(async (tx) => {
         await lockServicePlanning(tx, context.church.id);
         await lockChurch(tx, context.church.id);
@@ -1040,6 +1048,7 @@ export async function acceptSwap(context: ChurchContext, swapId: string): Promis
     await reconcileServiceHoursIfOutdated(context.church.id, { id: { in: serviceIds } });
 
     const now = new Date();
+    await expireStartedSwaps(now, context.church.id);
     const outcome = await db.$transaction(async (tx) => {
         await lockServicePlanning(tx, context.church.id);
         await lockChurch(tx, context.church.id);
@@ -1375,6 +1384,7 @@ async function resolvePendingSwap(
     if (!context.link) throw swapNotFound();
 
     const now = new Date();
+    await expireStartedSwaps(now, context.church.id);
     return db.$transaction(async (tx) => {
         await lockServicePlanning(tx, context.church.id);
         await lockChurch(tx, context.church.id);
