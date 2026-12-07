@@ -10,7 +10,7 @@ import { reconcileServiceHoursIfOutdated, serviceSelect, toService } from "@/fea
 import { assignmentsHeld, conflictsAt, dateSpan, isLive, unavailabilitiesHolding } from "@/features/unavailability/conflicts";
 import { nextUpdatedAt } from "@/lib/api/concurrency";
 import { ApiError } from "@/lib/api/errors";
-import { toPrismaPage } from "@/lib/api/pagination";
+import { MAX_PAGE_SIZE, toPrismaPage } from "@/lib/api/pagination";
 import { audit, auditMany } from "@/lib/audit";
 import { authorize } from "@/lib/auth/authorize";
 import { db, notDeleted } from "@/lib/db";
@@ -45,6 +45,8 @@ const awaitingConsentError = () =>
     ApiError.forbidden("Consent is required before participating in Swaps and Handovers", "SWAP_AWAITING_CONSENT");
 const recipientIneligible = () =>
     ApiError.conflict("This Person is not eligible to receive this Swap or Handover", "SWAP_RECIPIENT_INELIGIBLE");
+const requesterIneligible = () =>
+    ApiError.conflict("The requester is no longer eligible for this Swap or Handover", "SWAP_REQUESTER_INELIGIBLE");
 const assignmentIneligible = () =>
     ApiError.conflict("This Assignment is not eligible for a Swap or Handover", "SWAP_ASSIGNMENT_INELIGIBLE");
 const serviceUnavailable = () =>
@@ -269,6 +271,27 @@ async function ownIncomingConflicts(
     return result;
 }
 
+const occupancyKey = (linkId: string, scheduleId: string, positionId: string) => `${linkId}:${scheduleId}:${positionId}`;
+
+function assertAcceptedAssignmentEligible(
+    assignment: Prisma.AssignmentGetPayload<{ select: typeof acceptAssignmentSelect }>,
+    expectedLinkId: string,
+    now: Date,
+) {
+    if (
+        assignment.deletedAt !== null ||
+        (assignment.status !== "pending" && assignment.status !== "confirmed") ||
+        assignment.linkId !== expectedLinkId ||
+        assignment.schedule.deletedAt !== null ||
+        assignment.schedule.status !== "published" ||
+        assignment.schedule.service.deletedAt !== null ||
+        assignment.schedule.service.pausedAt !== null
+    ) {
+        throw assignmentIneligible();
+    }
+    assertServiceOpenForSwap(toService(assignment.schedule.service), now);
+}
+
 /**
  * Lists the signed-in Person's Swap and Handover requests in this Church (Pending and historical), paginated and
  * filterable by status, along with `pendingReceivedCount`.
@@ -288,6 +311,8 @@ export async function listSwaps(context: ChurchContext, query: ListSwapsQuery): 
         ...statusFilterWhere(query.status),
     };
 
+    // adr-0004: allow-deleted — SwapRequest history intentionally stays readable even if the referenced Assignment,
+    // Schedule, Service or Ministry was later logically deleted.
     const [rows, total, pendingReceivedCount] = await Promise.all([
         db.swapRequest.findMany({
             where,
@@ -317,6 +342,7 @@ export async function getSwap(context: ChurchContext, swapId: string): Promise<S
     if (!context.link) throw swapNotFound();
     const linkId = context.link.id;
 
+    // adr-0004: allow-deleted — historical SwapRequests remain readable even after referenced rows are deleted.
     const initial = await db.swapRequest.findFirst({
         where: {
             id: swapId,
@@ -339,6 +365,7 @@ export async function getSwap(context: ChurchContext, swapId: string): Promise<S
     const now = new Date();
     return db.$transaction(
         async (tx) => {
+            // adr-0004: allow-deleted — historical SwapRequests keep their Assignment/Schedule/Service/Ministry snapshots.
             const row = await tx.swapRequest.findFirst({
                 where: {
                     id: swapId,
@@ -426,6 +453,7 @@ export async function listMyInitiableAssignments(context: ChurchContext) {
             { schedule: { ministry: { nameKey: "asc" } } },
             { id: "asc" },
         ],
+        take: MAX_PAGE_SIZE,
     });
     if (!rows.length) return [];
 
@@ -577,7 +605,7 @@ export async function getSwapOptions(context: ChurchContext, query: SwapOptionsQ
                 },
                 orderBy: [{ schedule: { service: { localDate: "asc" } } }, { schedule: { service: { startTime: "asc" } } }, { id: "asc" }],
             });
-            const ministryMembers = await tx.ministryPerson.findMany({
+            const servingRows = await tx.ministryPerson.findMany({
                 where: {
                     ministryId,
                     ...notDeleted,
@@ -611,16 +639,15 @@ export async function getSwapOptions(context: ChurchContext, query: SwapOptionsQ
                 select: { id: true, scheduleId: true, positionId: true, linkId: true },
             });
 
-            const occupancyKey = (scheduleId: string, positionId: string, linkId: string) => `${scheduleId}:${positionId}:${linkId}`;
             const occupied = new Map<string, string[]>();
             for (const row of activeOccupancies) {
-                const key = occupancyKey(row.scheduleId, row.positionId, row.linkId!);
+                const key = occupancyKey(row.linkId!, row.scheduleId, row.positionId);
                 const list = occupied.get(key);
                 if (list) list.push(row.id);
                 else occupied.set(key, [row.id]);
             }
-            const occupiesOtherThan = (scheduleId: string, positionId: string, linkId: string, exceptId?: string) => {
-                const ids = occupied.get(occupancyKey(scheduleId, positionId, linkId));
+            const occupiesOtherThan = (linkId: string, scheduleId: string, positionId: string, exceptId?: string) => {
+                const ids = occupied.get(occupancyKey(linkId, scheduleId, positionId));
                 if (!ids) return false;
                 return ids.some((id) => id !== exceptId);
             };
@@ -628,20 +655,20 @@ export async function getSwapOptions(context: ChurchContext, query: SwapOptionsQ
             const eligibleTargets = preFilteredTargets.filter((target) => {
                 const targetLinkId = target.linkId!;
                 // Requester receives (target.scheduleId, target.positionId)
-                if (occupiesOtherThan(target.scheduleId, target.positionId, actorLinkId, assignment.id)) return false;
+                if (occupiesOtherThan(actorLinkId, target.scheduleId, target.positionId, assignment.id)) return false;
                 // Recipient receives (assignment.scheduleId, assignment.positionId)
-                if (occupiesOtherThan(assignment.scheduleId, assignment.positionId, targetLinkId, target.id)) return false;
+                if (occupiesOtherThan(targetLinkId, assignment.scheduleId, assignment.positionId, target.id)) return false;
                 return true;
             });
 
-            const eligibleMembers = ministryMembers.filter((member) => {
-                if (isAwaitingConsent(context.church.requireConsent, member.link.consentState)) return false;
-                if (occupiesOtherThan(assignment.scheduleId, assignment.positionId, member.linkId)) return false;
+            const eligibleServing = servingRows.filter((serving) => {
+                if (isAwaitingConsent(context.church.requireConsent, serving.link.consentState)) return false;
+                if (occupiesOtherThan(serving.linkId, assignment.scheduleId, assignment.positionId)) return false;
                 return true;
             });
 
             const personIds = [
-                ...new Set([...eligibleTargets.map((t) => t.link!.personId), ...eligibleMembers.map((m) => m.link.personId)]),
+                ...new Set([...eligibleTargets.map((t) => t.link!.personId), ...eligibleServing.map((s) => s.link.personId)]),
             ];
             const identities = await effectiveIdentities(personIds, tx);
 
@@ -667,9 +694,9 @@ export async function getSwapOptions(context: ChurchContext, query: SwapOptionsQ
                 ];
             });
 
-            const handoverRecipients: HandoverRecipientOption[] = eligibleMembers
-                .flatMap((member) => {
-                    const party = toParty(context.church.id, member.link.personId, identities);
+            const handoverRecipients: HandoverRecipientOption[] = eligibleServing
+                .flatMap((serving) => {
+                    const party = toParty(context.church.id, serving.link.personId, identities);
                     return party ? [party] : [];
                 })
                 .toSorted(
@@ -992,6 +1019,7 @@ export async function acceptSwap(context: ChurchContext, swapId: string): Promis
         if (!currentContext.link) throw swapNotFound();
         const actorLinkId = currentContext.link.id;
 
+        // adr-0004: allow-deleted — reads soft-deletable relations so we can explicitly check deletedAt invariants below.
         const swap = await tx.swapRequest.findFirst({
             where: { id: swapId, churchId: currentContext.church.id },
             select: {
@@ -1032,7 +1060,7 @@ export async function acceptSwap(context: ChurchContext, swapId: string): Promis
             !swap.requesterLink.person.userId ||
             isAwaitingConsent(currentContext.church.requireConsent, swap.requesterLink.consentState)
         ) {
-            throw recipientIneligible();
+            throw requesterIneligible();
         }
 
         if (swap.kind === "handover") {
@@ -1044,34 +1072,12 @@ export async function acceptSwap(context: ChurchContext, swapId: string): Promis
         }
 
         const reqAssign = swap.requesterAssignment;
-        if (
-            reqAssign.deletedAt !== null ||
-            (reqAssign.status !== "pending" && reqAssign.status !== "confirmed") ||
-            reqAssign.linkId !== swap.requesterLinkId ||
-            reqAssign.schedule.deletedAt !== null ||
-            reqAssign.schedule.status !== "published" ||
-            reqAssign.schedule.service.deletedAt !== null ||
-            reqAssign.schedule.service.pausedAt !== null
-        ) {
-            throw assignmentIneligible();
-        }
-        assertServiceOpenForSwap(toService(reqAssign.schedule.service), now);
+        assertAcceptedAssignmentEligible(reqAssign, swap.requesterLinkId, now);
 
         const targetAssign = swap.targetAssignment;
         if (swap.kind === "swap") {
-            if (
-                !targetAssign ||
-                targetAssign.deletedAt !== null ||
-                (targetAssign.status !== "pending" && targetAssign.status !== "confirmed") ||
-                targetAssign.linkId !== actorLinkId ||
-                targetAssign.schedule.deletedAt !== null ||
-                targetAssign.schedule.status !== "published" ||
-                targetAssign.schedule.service.deletedAt !== null ||
-                targetAssign.schedule.service.pausedAt !== null
-            ) {
-                throw assignmentIneligible();
-            }
-            assertServiceOpenForSwap(toService(targetAssign.schedule.service), now);
+            if (!targetAssign) throw assignmentIneligible();
+            assertAcceptedAssignmentEligible(targetAssign, actorLinkId, now);
             if (reqAssign.scheduleId === targetAssign.scheduleId && reqAssign.positionId === targetAssign.positionId) {
                 throw collisionError();
             }
@@ -1142,10 +1148,13 @@ export async function acceptSwap(context: ChurchContext, swapId: string): Promis
             select: swapRequestSelect,
         });
 
-        // Bump Schedule.updatedAt on every affected Schedule without touching publishedAt or requiresPublicationVersion
-        const affectedSchedules = new Map<string, Date>([[reqAssign.scheduleId, reqAssign.schedule.updatedAt]]);
+        // Bump Schedule.updatedAt above both Schedule and Service updatedAt (matching toSchedule's ETag computation)
+        // without touching publishedAt or requiresPublicationVersion.
+        const effectiveUpdatedAt = (assign: typeof reqAssign) =>
+            new Date(Math.max(assign.schedule.updatedAt.getTime(), assign.schedule.service.updatedAt.getTime()));
+        const affectedSchedules = new Map<string, Date>([[reqAssign.scheduleId, effectiveUpdatedAt(reqAssign)]]);
         if (targetAssign && !affectedSchedules.has(targetAssign.scheduleId)) {
-            affectedSchedules.set(targetAssign.scheduleId, targetAssign.schedule.updatedAt);
+            affectedSchedules.set(targetAssign.scheduleId, effectiveUpdatedAt(targetAssign));
         }
         const maxScheduleUpdatedAt = [...affectedSchedules.values()].reduce((max, date) => (date > max ? date : max), new Date(0));
         await tx.schedule.updateMany({
@@ -1154,9 +1163,9 @@ export async function acceptSwap(context: ChurchContext, swapId: string): Promis
         });
 
         // Auto-void competing Pending requests that would now cause a (scheduleId, positionId) collision
-        const gainedKeys = new Set<string>([`${actorLinkId}:${reqAssign.scheduleId}:${reqAssign.positionId}`]);
+        const gainedKeys = new Set<string>([occupancyKey(actorLinkId, reqAssign.scheduleId, reqAssign.positionId)]);
         if (swap.kind === "swap" && targetAssign) {
-            gainedKeys.add(`${swap.requesterLinkId}:${targetAssign.scheduleId}:${targetAssign.positionId}`);
+            gainedKeys.add(occupancyKey(swap.requesterLinkId, targetAssign.scheduleId, targetAssign.positionId));
         }
         const otherPending = await tx.swapRequest.findMany({
             where: { churchId: currentContext.church.id, ministryId: swap.ministryId, status: "pending", id: { not: swap.id } },
@@ -1172,12 +1181,14 @@ export async function acceptSwap(context: ChurchContext, swapId: string): Promis
         const collidingPending = otherPending.filter((other) => {
             const recipientCollides =
                 other.recipientLinkId !== null &&
-                gainedKeys.has(`${other.recipientLinkId}:${other.requesterAssignment.scheduleId}:${other.requesterAssignment.positionId}`);
+                gainedKeys.has(
+                    occupancyKey(other.recipientLinkId, other.requesterAssignment.scheduleId, other.requesterAssignment.positionId),
+                );
             const requesterCollides =
                 other.kind === "swap" &&
                 other.requesterLinkId !== null &&
                 other.targetAssignment !== null &&
-                gainedKeys.has(`${other.requesterLinkId}:${other.targetAssignment.scheduleId}:${other.targetAssignment.positionId}`);
+                gainedKeys.has(occupancyKey(other.requesterLinkId, other.targetAssignment.scheduleId, other.targetAssignment.positionId));
             return recipientCollides || requesterCollides;
         });
         if (collidingPending.length > 0) {
@@ -1287,10 +1298,11 @@ export async function acceptSwap(context: ChurchContext, swapId: string): Promis
     return outcome.detail;
 }
 
-/**
- * Recipient refuses a Pending Swap or Handover (no reason, no webhooks). Allowed even during time zone review.
- */
-export async function refuseSwap(context: ChurchContext, swapId: string): Promise<SwapRequestDetail> {
+async function resolvePendingSwap(
+    context: ChurchContext,
+    swapId: string,
+    transition: { status: "refused" | "withdrawn"; requiredRole: "recipient" | "requester"; action: "swap.refuse" | "swap.withdraw" },
+): Promise<SwapRequestDetail> {
     authorize(context, "church:swaps");
     if (!context.link) throw swapNotFound();
 
@@ -1308,18 +1320,19 @@ export async function refuseSwap(context: ChurchContext, swapId: string): Promis
             select: { id: true, kind: true, ministryId: true, status: true, requesterLinkId: true, recipientLinkId: true },
         });
         if (!swap || (swap.requesterLinkId !== actorLinkId && swap.recipientLinkId !== actorLinkId)) throw swapNotFound();
-        if (swap.recipientLinkId !== actorLinkId) throw notRecipient();
+        if (transition.requiredRole === "recipient" && swap.recipientLinkId !== actorLinkId) throw notRecipient();
+        if (transition.requiredRole === "requester" && swap.requesterLinkId !== actorLinkId) throw notRequester();
         if (swap.status !== "pending") throw swapNotPending();
 
         const updated = await tx.swapRequest.update({
             where: { id: swap.id },
-            data: { status: "refused", resolvedAt: now },
+            data: { status: transition.status, resolvedAt: now },
             select: swapRequestSelect,
         });
 
         await audit(
             {
-                action: "swap.refuse",
+                action: transition.action,
                 entity: "swapRequest",
                 entityId: swap.id,
                 userId: currentContext.actor.userId,
@@ -1335,49 +1348,16 @@ export async function refuseSwap(context: ChurchContext, swapId: string): Promis
 }
 
 /**
+ * Recipient refuses a Pending Swap or Handover (no reason, no webhooks). Allowed even during time zone review.
+ */
+export function refuseSwap(context: ChurchContext, swapId: string): Promise<SwapRequestDetail> {
+    return resolvePendingSwap(context, swapId, { status: "refused", requiredRole: "recipient", action: "swap.refuse" });
+}
+
+/**
  * Requester withdraws their Pending Swap or Handover before it is answered (no webhooks). Allowed even during time zone
  * review.
  */
-export async function withdrawSwap(context: ChurchContext, swapId: string): Promise<SwapRequestDetail> {
-    authorize(context, "church:swaps");
-    if (!context.link) throw swapNotFound();
-
-    const now = new Date();
-    return db.$transaction(async (tx) => {
-        await lockServicePlanning(tx, context.church.id);
-        await lockChurch(tx, context.church.id);
-        const currentContext = await resolveChurchContext(context.actor, { id: context.church.id }, tx);
-        if (!currentContext.church.active) throw churchInactive();
-        if (!currentContext.link) throw swapNotFound();
-        const actorLinkId = currentContext.link.id;
-
-        const swap = await tx.swapRequest.findFirst({
-            where: { id: swapId, churchId: currentContext.church.id },
-            select: { id: true, kind: true, ministryId: true, status: true, requesterLinkId: true, recipientLinkId: true },
-        });
-        if (!swap || (swap.requesterLinkId !== actorLinkId && swap.recipientLinkId !== actorLinkId)) throw swapNotFound();
-        if (swap.requesterLinkId !== actorLinkId) throw notRequester();
-        if (swap.status !== "pending") throw swapNotPending();
-
-        const updated = await tx.swapRequest.update({
-            where: { id: swap.id },
-            data: { status: "withdrawn", resolvedAt: now },
-            select: swapRequestSelect,
-        });
-
-        await audit(
-            {
-                action: "swap.withdraw",
-                entity: "swapRequest",
-                entityId: swap.id,
-                userId: currentContext.actor.userId,
-                churchId: currentContext.church.id,
-                metadata: { kind: swap.kind, ministryId: swap.ministryId, resolvedAt: now.toISOString() },
-            },
-            tx,
-        );
-
-        const identities = await resolveSwapIdentities(tx, [updated]);
-        return toSwapRequest(updated, currentContext.church, actorLinkId, identities, now);
-    });
+export function withdrawSwap(context: ChurchContext, swapId: string): Promise<SwapRequestDetail> {
+    return resolvePendingSwap(context, swapId, { status: "withdrawn", requiredRole: "requester", action: "swap.withdraw" });
 }

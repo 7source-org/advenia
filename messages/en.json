@@ -211,6 +211,7 @@
             "SWAP_NOT_OWN_ASSIGNMENT": "You can only propose a Swap or Handover for your own Assignment.",
             "SWAP_AWAITING_CONSENT": "Confirm your consent before proposing or participating in Swaps and Handovers.",
             "SWAP_RECIPIENT_INELIGIBLE": "This person is not eligible to receive this Swap or Handover.",
+            "SWAP_REQUESTER_INELIGIBLE": "The requester is no longer eligible for this Swap or Handover.",
             "SWAP_ASSIGNMENT_INELIGIBLE": "This Assignment is not eligible for a Swap or Handover.",
             "SWAP_SERVICE_UNAVAILABLE": "This Service has started, was cancelled, or is no longer open for Swaps and Handovers.",
             "SWAP_SERVICE_TIME_PENDING": "Swaps and Handovers are paused while this Service's hours are under review.",
@@ -1976,7 +1977,7 @@
         "selectRequest": "Select a request on the left to inspect its details.",
         "removedPerson": "Removed person",
         "partiesPair": "{requester} → {recipient}",
-        "defaultPosition": "Default Position",
+        "defaultPosition": "General",
         "kind": {
             "swap": "Swap",
             "handover": "Handover"

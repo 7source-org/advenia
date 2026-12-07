@@ -304,6 +304,16 @@ async function seedDemoSwaps(church: { id: string }) {
         },
         select: { id: true },
     });
+    const peer2HistAssign = await db.assignment.create({
+        data: {
+            scheduleId: histSchedule.id,
+            linkId: peer2Link.id,
+            positionId,
+            status: "confirmed",
+            respondedAt: resolvedAt,
+        },
+        select: { id: true },
+    });
 
     // Ensure the Pending received Swap for primaryLink (svc1, 14 days out) shows an incoming Conflict warning
     const conflictDay = daysFromToday(14);
@@ -362,7 +372,7 @@ async function seedDemoSwaps(church: { id: string }) {
                 status: "refused",
                 requesterLinkId: primaryLink.id,
                 recipientLinkId: peer2Link.id,
-                requesterAssignmentId: newAcceptedAssign.id,
+                requesterAssignmentId: primaryAssignHandover.id,
                 resolvedAt,
             },
             {
@@ -383,7 +393,7 @@ async function seedDemoSwaps(church: { id: string }) {
                 voidReason: "positionAlreadyFilled",
                 requesterLinkId: peer2Link.id,
                 recipientLinkId: primaryLink.id,
-                requesterAssignmentId: newAcceptedAssign.id,
+                requesterAssignmentId: peer2HistAssign.id,
                 resolvedAt,
             },
         ],

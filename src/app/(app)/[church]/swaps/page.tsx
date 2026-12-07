@@ -38,7 +38,10 @@ export default async function SwapsPage({ params, searchParams }: Props) {
         });
     }
     if (!selectedDetail && list.data[0]) {
-        selectedDetail = await getSwap(context, list.data[0].id).catch(() => null);
+        selectedDetail = await getSwap(context, list.data[0].id).catch((error: unknown) => {
+            if (error instanceof ApiError && [400, 403, 404].includes(error.status)) return null;
+            throw error;
+        });
     }
 
     return (

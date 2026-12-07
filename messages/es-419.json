@@ -211,6 +211,7 @@
             "SWAP_NOT_OWN_ASSIGNMENT": "Solo puedes proponer un cambio o traspaso para tu propia asignación.",
             "SWAP_AWAITING_CONSENT": "Confirma tu consentimiento antes de proponer o participar en cambios y traspasos.",
             "SWAP_RECIPIENT_INELIGIBLE": "Esta persona no es elegible para recibir este cambio o traspaso.",
+            "SWAP_REQUESTER_INELIGIBLE": "Quien hizo la solicitud ya no es elegible para este cambio o traspaso.",
             "SWAP_ASSIGNMENT_INELIGIBLE": "Esta asignación no es elegible para un cambio o traspaso.",
             "SWAP_SERVICE_UNAVAILABLE": "Este culto ya comenzó, fue cancelado o ya no está abierto para cambios y traspasos.",
             "SWAP_SERVICE_TIME_PENDING": "Los cambios y traspasos están en pausa mientras el horario de este culto está en revisión de zona horaria.",
@@ -1976,7 +1977,7 @@
         "selectRequest": "Selecciona una solicitud a la izquierda para ver los detalles.",
         "removedPerson": "Persona eliminada",
         "partiesPair": "{requester} → {recipient}",
-        "defaultPosition": "Función predeterminada",
+        "defaultPosition": "General",
         "kind": {
             "swap": "Cambio",
             "handover": "Traspaso"

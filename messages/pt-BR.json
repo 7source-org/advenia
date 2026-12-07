@@ -211,6 +211,7 @@
             "SWAP_NOT_OWN_ASSIGNMENT": "Você só pode propor troca ou repasse para a sua própria escalação.",
             "SWAP_AWAITING_CONSENT": "Confirme seu consentimento antes de propor ou participar de trocas e repasses.",
             "SWAP_RECIPIENT_INELIGIBLE": "Esta pessoa não está elegível para receber esta troca ou repasse.",
+            "SWAP_REQUESTER_INELIGIBLE": "Quem fez o pedido não está mais elegível para esta troca ou repasse.",
             "SWAP_ASSIGNMENT_INELIGIBLE": "Esta escalação não está elegível para troca ou repasse.",
             "SWAP_SERVICE_UNAVAILABLE": "Este culto já começou, foi cancelado ou não está mais aberto para trocas e repasses.",
             "SWAP_SERVICE_TIME_PENDING": "Trocas e repasses estão pausados enquanto o horário deste culto está em revisão de fuso.",
@@ -1976,7 +1977,7 @@
         "selectRequest": "Selecione um pedido à esquerda para ver os detalhes.",
         "removedPerson": "Pessoa removida",
         "partiesPair": "{requester} → {recipient}",
-        "defaultPosition": "Função padrão",
+        "defaultPosition": "Geral",
         "kind": {
             "swap": "Troca",
             "handover": "Repasse"

@@ -64,7 +64,7 @@ registry.registerPath({
     tags: ["Swaps"],
     summary: "List eligible Swap targets and Handover recipients for an Assignment",
     description:
-        "Returns eligible colleague Assignments for a Swap (each carrying the caller's own incoming Conflicts for that Service, excluding the outgoing Assignment) and eligible MinistryPerson colleagues for a Handover (never carrying Conflict data), plus any blocker on the Assignment itself.",
+        "Returns eligible colleague Assignments for a Swap (each carrying the caller's own incoming Conflicts for that Service, excluding the outgoing Assignment) and eligible active Persons serving in that Ministry for a Handover (never carrying Conflict data), plus any blocker on the Assignment itself.",
     security: authenticated,
     request: { params: swapChurchParams, query: swapOptionsQuery },
     responses: { 200: json("Eligible Swap and Handover options", swapOptionsSchema), ...common },

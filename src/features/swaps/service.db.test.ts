@@ -11,7 +11,16 @@ import { changeServiceStatus, createService, reconcileChurchServiceTimeZoneRules
 import { listWebhookDeliveriesQuery } from "@/features/webhooks/schemas";
 import { createWebhookEndpoint, listWebhookDeliveries } from "@/features/webhooks/service";
 import { db } from "@/lib/db";
-import { administeredChurch, apiKeyActorFor, linkLogin, personWithoutLogin, regularLogin, unavailabilityRow } from "@test/db/factories";
+import {
+    administeredChurch,
+    apiKeyActorFor,
+    deactivateChurchRow,
+    deactivateLink,
+    linkLogin,
+    personWithoutLogin,
+    regularLogin,
+    unavailabilityRow,
+} from "@test/db/factories";
 import { listSwapsQuery } from "./schemas";
 import { acceptSwap, createSwap, getSwap, getSwapOptions, listSwaps, refuseSwap, withdrawSwap } from "./service";
 
@@ -1102,5 +1111,118 @@ describe("Swaps and Handovers — incoming Conflict warnings", () => {
             where: { churchId: f.church.id, kind: "unavailabilityKept" },
         });
         expect(keptNotifications).toHaveLength(0);
+    });
+});
+
+describe("Swaps and Handovers — negative transitions, cross-Church isolation and audit coverage", () => {
+    it("rejects stale targetSchedulePublishedAt, inactive Links, inactive Churches, paused/deleted Services, cross-Church reads and audits refuse/withdraw anonymously", async () => {
+        const f = await setupSwapFixture();
+
+        // Stale targetSchedulePublishedAt on Swap -> 409 SCHEDULE_PUBLICATION_CHANGED
+        await expect(
+            createSwap(f.aliceCtx, {
+                kind: "swap",
+                requesterAssignmentId: f.aliceAssignment.id,
+                requesterSchedulePublishedAt: f.schedule1.publishedAt!.toISOString(),
+                targetAssignmentId: f.bobAssignment.id,
+                targetSchedulePublishedAt: "2020-01-01T00:00:00.000Z",
+                reason: null,
+            }),
+        ).rejects.toMatchObject({ status: 409, code: "SCHEDULE_PUBLICATION_CHANGED" });
+
+        // Create a Pending Swap, then check cross-Church isolation from a second Church
+        const otherChurch = await administeredChurch();
+        await linkLogin(f.alice.login, otherChurch.church);
+        const aliceOtherCtx = await resolveChurchContext(f.alice.actor, { id: otherChurch.church.id });
+
+        const swap = await createSwap(f.aliceCtx, {
+            kind: "swap",
+            requesterAssignmentId: f.aliceAssignment.id,
+            requesterSchedulePublishedAt: f.schedule1.publishedAt!.toISOString(),
+            targetAssignmentId: f.bobAssignment.id,
+            targetSchedulePublishedAt: f.schedule2.publishedAt!.toISOString(),
+            reason: "Secret reason",
+        });
+        await expect(getSwap(aliceOtherCtx, swap.id)).rejects.toMatchObject({ status: 404, code: "SWAP_NOT_FOUND" });
+        await expect(getSwapOptions(aliceOtherCtx, { assignmentId: f.aliceAssignment.id })).rejects.toMatchObject({
+            status: 404,
+            code: "SWAP_ASSIGNMENT_NOT_FOUND",
+        });
+
+        // Deactivating the requester's Link blocks acceptance with SWAP_REQUESTER_INELIGIBLE (not SWAP_RECIPIENT_INELIGIBLE)
+        await deactivateLink(f.aliceLink);
+        await expect(acceptSwap(f.bobCtx, swap.id)).rejects.toMatchObject({ status: 409, code: "SWAP_REQUESTER_INELIGIBLE" });
+        // Reactivate Alice's Link and verify refuse + withdraw audit anonymity
+        await db.link.update({ where: { id: f.aliceLink.id }, data: { active: true, deactivatedAt: null, deactivationCause: null } });
+
+        await refuseSwap(f.bobCtx, swap.id);
+        const refuseAudit = await db.auditLog.findFirstOrThrow({
+            where: { churchId: f.church.id, action: "swap.refuse", entityId: swap.id },
+        });
+        expect(refuseAudit.metadata).toMatchObject({ kind: "swap", ministryId: f.sound.id });
+        expect(JSON.stringify(refuseAudit.metadata)).not.toContain("Secret reason");
+
+        const swap2 = await createSwap(f.aliceCtx, {
+            kind: "handover",
+            requesterAssignmentId: f.aliceAssignment.id,
+            requesterSchedulePublishedAt: f.schedule1.publishedAt!.toISOString(),
+            recipientPersonId: f.carol.login.personId,
+            reason: "Another secret",
+        });
+        await withdrawSwap(f.aliceCtx, swap2.id);
+        const withdrawAudit = await db.auditLog.findFirstOrThrow({
+            where: { churchId: f.church.id, action: "swap.withdraw", entityId: swap2.id },
+        });
+        expect(withdrawAudit.metadata).toMatchObject({ kind: "handover", ministryId: f.sound.id });
+        expect(JSON.stringify(withdrawAudit.metadata)).not.toContain("Another secret");
+
+        // Inactive recipient Link excluded from options and rejected on create
+        await deactivateLink(f.carolLink);
+        expect((await getSwapOptions(f.aliceCtx, { assignmentId: f.aliceAssignment.id })).handoverRecipients).toEqual([]);
+        await expect(
+            createSwap(f.aliceCtx, {
+                kind: "handover",
+                requesterAssignmentId: f.aliceAssignment.id,
+                requesterSchedulePublishedAt: f.schedule1.publishedAt!.toISOString(),
+                recipientPersonId: f.carol.login.personId,
+                reason: null,
+            }),
+        ).rejects.toMatchObject({ status: 409, code: "SWAP_RECIPIENT_INELIGIBLE" });
+
+        // Paused Service and logically deleted Service cannot be proposed
+        await db.service.update({ where: { id: f.service2.id }, data: { pausedAt: new Date() } });
+        await expect(
+            createSwap(f.aliceCtx, {
+                kind: "swap",
+                requesterAssignmentId: f.aliceAssignment.id,
+                requesterSchedulePublishedAt: f.schedule1.publishedAt!.toISOString(),
+                targetAssignmentId: f.bobAssignment.id,
+                targetSchedulePublishedAt: f.schedule2.publishedAt!.toISOString(),
+                reason: null,
+            }),
+        ).rejects.toMatchObject({ status: 404, code: "SWAP_ASSIGNMENT_NOT_FOUND" });
+
+        await db.service.update({ where: { id: f.service1.id }, data: { deletedAt: new Date() } });
+        await expect(
+            createSwap(f.aliceCtx, {
+                kind: "handover",
+                requesterAssignmentId: f.aliceAssignment.id,
+                requesterSchedulePublishedAt: f.schedule1.publishedAt!.toISOString(),
+                recipientPersonId: f.carol.login.personId,
+                reason: null,
+            }),
+        ).rejects.toMatchObject({ status: 404, code: "SWAP_ASSIGNMENT_NOT_FOUND" });
+
+        // Inactive Church rejects mutations
+        await deactivateChurchRow(f.church);
+        await expect(
+            createSwap(f.aliceCtx, {
+                kind: "handover",
+                requesterAssignmentId: f.aliceAssignment.id,
+                requesterSchedulePublishedAt: f.schedule1.publishedAt!.toISOString(),
+                recipientPersonId: f.carol.login.personId,
+                reason: null,
+            }),
+        ).rejects.toMatchObject({ status: 404, code: "CHURCH_NOT_FOUND" });
     });
 });

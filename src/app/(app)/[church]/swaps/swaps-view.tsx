@@ -42,16 +42,27 @@ export type InitiableAssignment = SwapAssignmentSnapshot & {
 
 const localDateOf = (value: string) => new Date(`${value}T00:00:00Z`);
 
-function formatSlotSummary(
+function formatAssignmentSummary(
     format: ReturnType<typeof useFormatter>,
     services: ReturnType<typeof useTranslations<"Services">>,
     t: ReturnType<typeof useTranslations<"Swaps">>,
-    slot: Pick<SwapAssignmentSnapshot, "positionName" | "service">,
+    assignment: Pick<SwapAssignmentSnapshot, "positionName" | "service">,
 ) {
-    const date = format.dateTime(localDateOf(slot.service.localDate), { dateStyle: "medium", timeZone: "UTC" });
-    const hours = formatServiceHours(format, services, slot.service);
-    const position = slot.positionName ?? t("defaultPosition");
-    return `${slot.service.name} · ${date} · ${hours} · ${position}`;
+    const date = format.dateTime(localDateOf(assignment.service.localDate), { dateStyle: "medium", timeZone: "UTC" });
+    const hours = formatServiceHours(format, services, assignment.service);
+    const position = assignment.positionName ?? t("defaultPosition");
+    return `${assignment.service.name} · ${date} · ${hours} · ${position}`;
+}
+
+function ConflictWarningCallout({ conflicts }: { conflicts: NonNullable<SwapRequestDetail["conflicts"]> }) {
+    const t = useTranslations("Swaps");
+    return (
+        <div role="status" className="space-y-2 rounded-lg border border-destructive/40 bg-destructive/5 p-4">
+            <p className="text-sm font-semibold">{t("conflictWarningTitle")}</p>
+            <MyConflictList conflicts={conflicts} />
+            <p className="text-xs text-muted-foreground">{t("conflictWarningHint")}</p>
+        </div>
+    );
 }
 
 function partyName(t: ReturnType<typeof useTranslations<"Swaps">>, party: SwapParty | null) {
@@ -188,11 +199,14 @@ export function SwapsView({
                                             <div className="flex items-center justify-between gap-2">
                                                 <div className="flex items-center gap-1.5">
                                                     {needsMyAnswer && (
-                                                        <span
-                                                            aria-label={t("awaitingYourAnswer")}
-                                                            title={t("awaitingYourAnswer")}
-                                                            className="inline-block size-2 shrink-0 rounded-full bg-primary"
-                                                        />
+                                                        <>
+                                                            <span
+                                                                aria-hidden="true"
+                                                                title={t("awaitingYourAnswer")}
+                                                                className="inline-block size-2 shrink-0 rounded-full bg-primary"
+                                                            />
+                                                            <span className="sr-only">{t("awaitingYourAnswer")}</span>
+                                                        </>
                                                     )}
                                                     <span className="text-xs font-semibold">
                                                         {t(`kind.${req.kind}`)}
@@ -209,7 +223,7 @@ export function SwapsView({
                                                 })}
                                             </p>
                                             <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                                                {formatSlotSummary(format, services, t, req.requesterAssignment)}
+                                                {formatAssignmentSummary(format, services, t, req.requesterAssignment)}
                                             </p>
                                         </Link>
                                     </li>
@@ -320,14 +334,14 @@ function SwapDetailPane({ churchId, request, onUpdated }: { churchId: string; re
                             <div>
                                 <p className="font-medium">{requesterName}</p>
                                 <p className="text-xs text-muted-foreground">
-                                    {formatSlotSummary(format, services, t, request.requesterAssignment)}
+                                    {formatAssignmentSummary(format, services, t, request.requesterAssignment)}
                                 </p>
                             </div>
                             {request.targetAssignment && (
                                 <div className="border-t pt-2">
                                     <p className="font-medium">{recipientName}</p>
                                     <p className="text-xs text-muted-foreground">
-                                        {formatSlotSummary(format, services, t, request.targetAssignment)}
+                                        {formatAssignmentSummary(format, services, t, request.targetAssignment)}
                                     </p>
                                 </div>
                             )}
@@ -345,7 +359,7 @@ function SwapDetailPane({ churchId, request, onUpdated }: { churchId: string; re
                                     </Badge>
                                 </div>
                                 <p className="text-xs text-muted-foreground">
-                                    {formatSlotSummary(format, services, t, request.requesterAssignment)}
+                                    {formatAssignmentSummary(format, services, t, request.requesterAssignment)}
                                 </p>
                             </div>
                             {request.targetAssignment ? (
@@ -357,7 +371,7 @@ function SwapDetailPane({ churchId, request, onUpdated }: { churchId: string; re
                                         </Badge>
                                     </div>
                                     <p className="text-xs text-muted-foreground">
-                                        {formatSlotSummary(format, services, t, request.targetAssignment)}
+                                        {formatAssignmentSummary(format, services, t, request.targetAssignment)}
                                     </p>
                                 </div>
                             ) : (
@@ -381,11 +395,7 @@ function SwapDetailPane({ churchId, request, onUpdated }: { churchId: string; re
 
             {/* Recipient's own incoming Conflicts (non-blocking) */}
             {request.status === "pending" && request.role === "recipient" && request.conflicts && request.conflicts.length > 0 && (
-                <div role="status" className="space-y-2 rounded-lg border border-destructive/40 bg-destructive/5 p-4">
-                    <p className="text-sm font-semibold">{t("conflictWarningTitle")}</p>
-                    <MyConflictList conflicts={request.conflicts} />
-                    <p className="text-xs text-muted-foreground">{t("conflictWarningHint")}</p>
-                </div>
+                <ConflictWarningCallout conflicts={request.conflicts} />
             )}
 
             {/* Time zone review or accept blocker notice */}
@@ -586,7 +596,7 @@ function InlineSwapComposer({
                                 <option key={item.id} value={item.id}>
                                     {item.ministry.name}
                                     {" — "}
-                                    {formatSlotSummary(format, services, t, item)}
+                                    {formatAssignmentSummary(format, services, t, item)}
                                 </option>
                             ))}
                         </select>
@@ -652,7 +662,7 @@ function InlineSwapComposer({
                                                     )}
                                                 </div>
                                                 <p className="mt-0.5 text-xs text-muted-foreground">
-                                                    {formatSlotSummary(format, services, t, candidate)}
+                                                    {formatAssignmentSummary(format, services, t, candidate)}
                                                 </p>
                                             </button>
                                         );
@@ -695,12 +705,12 @@ function InlineSwapComposer({
                                 <div className="space-y-3 rounded-lg border bg-muted/30 p-4 text-sm">
                                     <div className="space-y-1">
                                         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("before")}</p>
-                                        <p>{formatSlotSummary(format, services, t, activeSource)}</p>
+                                        <p>{formatAssignmentSummary(format, services, t, activeSource)}</p>
                                         {kind === "swap" && selectedSwapTarget && (
                                             <p className="text-muted-foreground">
                                                 {selectedSwapTarget.person.name}
                                                 {" · "}
-                                                {formatSlotSummary(format, services, t, selectedSwapTarget)}
+                                                {formatAssignmentSummary(format, services, t, selectedSwapTarget)}
                                             </p>
                                         )}
                                     </div>
@@ -715,11 +725,11 @@ function InlineSwapComposer({
                                             {t("becomesConfirmed")}
                                         </p>
                                         <p className="text-xs text-muted-foreground">
-                                            {formatSlotSummary(format, services, t, activeSource)}
+                                            {formatAssignmentSummary(format, services, t, activeSource)}
                                         </p>
                                         {kind === "swap" && selectedSwapTarget ? (
                                             <p className="pt-1 text-xs text-muted-foreground">
-                                                {formatSlotSummary(format, services, t, selectedSwapTarget)}
+                                                {formatAssignmentSummary(format, services, t, selectedSwapTarget)}
                                                 {" · "}
                                                 {t("becomesConfirmed")}
                                             </p>
@@ -734,11 +744,7 @@ function InlineSwapComposer({
                         </div>
 
                         {kind === "swap" && selectedSwapTarget && selectedSwapTarget.conflicts.length > 0 && (
-                            <div role="status" className="space-y-2 rounded-lg border border-destructive/40 bg-destructive/5 p-4">
-                                <p className="text-sm font-semibold">{t("conflictWarningTitle")}</p>
-                                <MyConflictList conflicts={selectedSwapTarget.conflicts} />
-                                <p className="text-xs text-muted-foreground">{t("conflictWarningHint")}</p>
-                            </div>
+                            <ConflictWarningCallout conflicts={selectedSwapTarget.conflicts} />
                         )}
 
                         <Field>
