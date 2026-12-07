@@ -4,7 +4,7 @@ import { handoffAcceptedAssignments } from "@/features/notifications/service";
 import type { EffectiveIdentity } from "@/features/persons/schemas";
 import { effectiveIdentities, lockChurch, photoUrl } from "@/features/persons/service";
 import { isAwaitingConsent } from "@/features/schedules/drafts";
-import { type Conflict, communicatedPositionName } from "@/features/schedules/schemas";
+import type { Conflict } from "@/features/schedules/schemas";
 import { lockServicePlanning } from "@/features/services/plan";
 import type { Service } from "@/features/services/schemas";
 import { reconcileServiceHoursIfOutdated, serviceSelect, toService } from "@/features/services/service";
@@ -23,6 +23,7 @@ import {
     notifySwapRequested,
     notifySwapWithdrawn,
     notifyVoidedSwaps,
+    resolvedPositionName,
     swapNotificationRowSelect,
 } from "./notifications";
 import { buildOccupancyIndex, canActorInitiateSwaps, canPairForSwap, occupancyKey } from "./eligibility";
@@ -146,20 +147,13 @@ function serviceSummary({ id, name, localDate, startTime, endTime, endsNextDay, 
     return { id, name, localDate, startTime, endTime, endsNextDay, timeZone, status, timeStatus, hasStarted };
 }
 
-function positionNameOf(row: Pick<AssignmentSnapshotRow, "positionId" | "declinedPositionName" | "schedule">): string | null {
-    if (row.schedule.publishedPositions !== null) {
-        return communicatedPositionName(row.schedule.publishedPositions, row.positionId);
-    }
-    return row.declinedPositionName;
-}
-
 function toAssignmentSnapshot(row: AssignmentSnapshotRow): SwapAssignmentSnapshot {
     const service = toService(row.schedule.service);
     return {
         id: row.id,
         scheduleId: row.scheduleId,
         positionId: row.positionId,
-        positionName: positionNameOf(row),
+        positionName: resolvedPositionName(row),
         status: row.status,
         service: serviceSummary(service),
     };
@@ -877,7 +871,7 @@ export async function getSwapOptions(context: ChurchContext, query: SwapOptionsQ
                         scheduleId: target.scheduleId,
                         publishedAt: target.schedule.publishedAt!,
                         positionId: target.positionId,
-                        positionName: positionNameOf(target),
+                        positionName: resolvedPositionName(target),
                         status: target.status,
                         person: party,
                         service: serviceSummary(targetService),
@@ -1432,7 +1426,7 @@ export async function acceptSwap(context: ChurchContext, swapId: string): Promis
             });
             await notifyVoidedSwaps(tx, currentContext.church, voidedRows, {
                 voidReason: "positionAlreadyFilled",
-                causingLinkId: actorLinkId,
+                excludedLinkIds: new Set([actorLinkId]),
             });
             await auditMany(
                 collidingPending.map((other) => ({

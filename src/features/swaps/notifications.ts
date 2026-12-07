@@ -72,13 +72,21 @@ export type SwapNotificationRow = Prisma.SwapRequestGetPayload<{ select: typeof 
 type NotificationAssignmentRow = Prisma.AssignmentGetPayload<{ select: typeof notificationAssignmentSelect }>;
 type PartyLink = Prisma.LinkGetPayload<{ select: typeof notificationPartyLinkSelect }>;
 
+/** Resolves the communicated Position name of an Assignment (preferring the published snapshot, falling back to declinedPositionName). */
+export function resolvedPositionName(row: {
+    positionId: string;
+    declinedPositionName: string | null;
+    schedule: { publishedPositions: Prisma.JsonValue };
+}): string | null {
+    return row.schedule.publishedPositions !== null
+        ? communicatedPositionName(row.schedule.publishedPositions, row.positionId)
+        : row.declinedPositionName;
+}
+
 function toNotifiedAssignment(row: NotificationAssignmentRow): NotifiedAssignment {
     const { schedule } = row;
     const { service } = schedule;
-    const position =
-        schedule.publishedPositions !== null
-            ? communicatedPositionName(schedule.publishedPositions, row.positionId)
-            : row.declinedPositionName;
+    const position = resolvedPositionName(row);
     return {
         assignmentId: row.id,
         service: service.name,
@@ -282,12 +290,10 @@ export async function notifyVoidedSwaps(
     rows: readonly SwapNotificationRow[],
     {
         voidReason,
-        causingLinkId = null,
         excludedLinkIds,
         anonymisedLinkIds,
     }: {
         voidReason: SwapVoidReason;
-        causingLinkId?: string | null;
         excludedLinkIds?: ReadonlySet<string>;
         anonymisedLinkIds?: ReadonlySet<string>;
     },
@@ -312,7 +318,6 @@ export async function notifyVoidedSwaps(
         ];
         for (const [party, counterpart] of parties) {
             if (!isEligibleParty(party, church.requireConsent)) continue;
-            if (causingLinkId && party.id === causingLinkId) continue;
             if (excludedLinkIds?.has(party.id)) continue;
             const identity = identities.get(party.personId);
             if (!identity) continue;

@@ -241,6 +241,27 @@ export const personPrivacyHistorySchema = z.object({
 });
 export type PersonPrivacyHistory = z.infer<typeof personPrivacyHistorySchema>;
 
+const exportedServiceSchema = z.object({
+    id: z.string(),
+    name: z.string(),
+    localDate: z.iso.date(),
+    startTime: z.string(),
+    endTime: z.string(),
+    endsNextDay: z.boolean(),
+    timeZone: z.string(),
+    status: z.enum(["scheduled", "cancelled"]),
+});
+
+const exportedMinistrySchema = z.object({
+    id: z.string(),
+    name: z.string(),
+});
+
+const exportedPositionSchema = z.object({
+    id: z.string(),
+    name: z.string().nullable(),
+});
+
 /** A published Assignment held by a Church about a Person, included in Church data views and exports. */
 export const personAssignmentExportSchema = z.object({
     id: z.string(),
@@ -248,24 +269,9 @@ export const personAssignmentExportSchema = z.object({
     status: z.enum(["pending", "confirmed", "declined"]),
     respondedAt: z.date().nullable(),
     confirmationDeadline: z.iso.date().nullable(),
-    service: z.object({
-        id: z.string(),
-        name: z.string(),
-        localDate: z.iso.date(),
-        startTime: z.string(),
-        endTime: z.string(),
-        endsNextDay: z.boolean(),
-        timeZone: z.string(),
-        status: z.enum(["scheduled", "cancelled"]),
-    }),
-    ministry: z.object({
-        id: z.string(),
-        name: z.string(),
-    }),
-    position: z.object({
-        id: z.string(),
-        name: z.string().nullable(),
-    }),
+    service: exportedServiceSchema,
+    ministry: exportedMinistrySchema,
+    position: exportedPositionSchema,
 });
 export type PersonAssignmentExport = z.infer<typeof personAssignmentExportSchema>;
 
@@ -273,20 +279,8 @@ export type PersonAssignmentExport = z.infer<typeof personAssignmentExportSchema
 export const personSwapAssignmentExportSchema = z.object({
     id: z.string(),
     scheduleId: z.string(),
-    service: z.object({
-        id: z.string(),
-        name: z.string(),
-        localDate: z.iso.date(),
-        startTime: z.string(),
-        endTime: z.string(),
-        endsNextDay: z.boolean(),
-        timeZone: z.string(),
-        status: z.enum(["scheduled", "cancelled"]),
-    }),
-    position: z.object({
-        id: z.string(),
-        name: z.string().nullable(),
-    }),
+    service: exportedServiceSchema,
+    position: exportedPositionSchema,
 });
 export type PersonSwapAssignmentExport = z.infer<typeof personSwapAssignmentExportSchema>;
 
@@ -297,10 +291,7 @@ export const personSwapExportSchema = z.object({
     role: swapRoleSchema,
     status: swapStatusSchema,
     voidReason: swapVoidReasonSchema.nullable(),
-    ministry: z.object({
-        id: z.string(),
-        name: z.string(),
-    }),
+    ministry: exportedMinistrySchema,
     requesterAssignment: personSwapAssignmentExportSchema,
     targetAssignment: personSwapAssignmentExportSchema.nullable(),
     /** Only the counterpart's display name (never contacts); null when removed or masked while awaiting Consent */

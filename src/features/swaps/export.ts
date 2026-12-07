@@ -3,10 +3,11 @@ import type { Prisma } from "@prisma/client";
 import { effectiveIdentities } from "@/features/persons/service";
 import type { PersonSwapAssignmentExport, PersonSwapExport } from "@/features/privacy/schemas";
 import { isAwaitingConsent } from "@/features/schedules/drafts";
-import { communicatedPositionName } from "@/features/schedules/schemas";
+import { type ChurchRole, can, churchRolesOf, ministryRolesOf } from "@/lib/auth/permissions";
 import { db, notDeleted } from "@/lib/db";
+import { resolvedPositionName } from "./notifications";
 
-export type PrivacySwapViewer = "administrator" | "self" | "token";
+export type PrivacySwapViewer = { kind: "churchContext"; churchRoles: readonly ChurchRole[] } | { kind: "self" } | { kind: "token" };
 
 const exportAssignmentSelect = {
     id: true,
@@ -55,10 +56,6 @@ type ExportAssignmentRow = Prisma.AssignmentGetPayload<{ select: typeof exportAs
 
 function toExportAssignment(row: ExportAssignmentRow): PersonSwapAssignmentExport {
     const { service } = row.schedule;
-    const positionName =
-        row.schedule.publishedPositions !== null
-            ? communicatedPositionName(row.schedule.publishedPositions, row.positionId)
-            : row.declinedPositionName;
     return {
         id: row.id,
         scheduleId: row.scheduleId,
@@ -74,7 +71,7 @@ function toExportAssignment(row: ExportAssignmentRow): PersonSwapAssignmentExpor
         },
         position: {
             id: row.positionId,
-            name: positionName,
+            name: resolvedPositionName(row),
         },
     };
 }
@@ -82,9 +79,9 @@ function toExportAssignment(row: ExportAssignmentRow): PersonSwapAssignmentExpor
 /**
  * Batched lookup of every Pending and historical Swap and Handover in `churchIds` where `personId` was requester or
  * recipient, for `ChurchDataBlock.swaps`. Preserves history even if the underlying Ministry, Schedule or Service was
- * deleted or cancelled, never exposes counterpart contacts, and masks awaiting-Consent counterparts according to the
- * viewer's visibility rule (`administrator` sees awaiting names; `self` sees them in Churches they administer or
- * Ministries they actively lead; `token` never sees awaiting names).
+ * deleted or cancelled, never exposes counterpart contacts, and masks awaiting-Consent counterparts according to
+ * `ministry:read-swaps-reasons` for the viewer (`churchContext` uses the caller's Church roles, `self` resolves the
+ * person's own active standing per Church/Ministry, and `token` has no staff roles).
  */
 export async function personSwapsAcrossChurches(
     churchIds: readonly string[],
@@ -115,6 +112,13 @@ export async function personSwapsAcrossChurches(
     const ledMinistriesByChurch = new Map(
         links.map((link) => [link.churchId, new Set(link.active ? link.ministryLeaders.map(({ ministryId }) => ministryId) : [])]),
     );
+    const selfChurchRolesByChurch = new Map(
+        links.map((link) => {
+            const ledIds = ledMinistriesByChurch.get(link.churchId)!;
+            const standing = link.active ? { churchAdministrator: link.churchAdministrator, ministryLeader: ledIds.size > 0 } : null;
+            return [link.churchId, churchRolesOf(standing, { role: "user" })];
+        }),
+    );
 
     // adr-0004: allow-deleted — historical Swaps and Handovers remain readable in privacy exports even after their
     // Ministry, Schedule, Assignment or Service is logically deleted or cancelled.
@@ -129,12 +133,13 @@ export async function personSwapsAcrossChurches(
     if (!rows.length) return result;
 
     const canSeeAwaitingName = (churchId: string, ministryId: string): boolean => {
-        if (viewer === "administrator") return true;
-        if (viewer === "token") return false;
-        const ownLink = linkByChurch.get(churchId);
-        if (!ownLink?.active) return false;
-        if (ownLink.churchAdministrator) return true;
-        return ledMinistriesByChurch.get(churchId)?.has(ministryId) ?? false;
+        if (viewer.kind === "token") return false;
+        if (viewer.kind === "churchContext") {
+            return can({ ministryRoles: ministryRolesOf(viewer.churchRoles, false) }, "ministry:read-swaps-reasons");
+        }
+        const churchRoles = selfChurchRolesByChurch.get(churchId) ?? [];
+        const leads = ledMinistriesByChurch.get(churchId)?.has(ministryId) ?? false;
+        return can({ ministryRoles: ministryRolesOf(churchRoles, leads) }, "ministry:read-swaps-reasons");
     };
 
     const visibleCounterpartIds = new Set<string>();

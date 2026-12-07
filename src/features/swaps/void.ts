@@ -120,10 +120,10 @@ async function voidMatchingPendingSwaps(
         if (notify) {
             const church = await resolveNotificationChurch(tx, churchOrId);
             if (church) {
+                const excluded = new Set([...(excludedLinkIds ?? []), ...(causingLinkId ? [causingLinkId] : [])]);
                 await notifyVoidedSwaps(tx, church, active, {
                     voidReason,
-                    causingLinkId,
-                    excludedLinkIds: excludedLinkIds ? new Set(excludedLinkIds) : undefined,
+                    excludedLinkIds: excluded.size ? excluded : undefined,
                     anonymisedLinkIds: anonymisedLinkIds ? new Set(anonymisedLinkIds) : undefined,
                 });
             }
@@ -319,6 +319,8 @@ export async function handleSwapsForRemovedLinks(
         if (list) list.push(id);
         else byChurch.set(churchId, [id]);
     }
+    // Bounded by the Churches whose Links are being removed (1 Church for every Removal path except multi-Church
+    // accountDeletion), matching `anonymiseInSwapNotifications` in `src/features/notifications/service.ts`.
     for (const [churchId, linkIds] of byChurch) {
         await voidMatchingPendingSwaps(
             tx,

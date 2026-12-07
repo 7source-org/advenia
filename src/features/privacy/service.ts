@@ -1010,14 +1010,9 @@ async function answerConsent(actor: Actor | null, token: string, input: ConsentA
             },
             select: consentLinkSelect,
         });
-        const ended = give ? [] : await endLinkLeaderships(tx, { id: link.id, personId: link.personId, churchId: link.churchId }, null);
-        if (give) await releaseHeldNotifications(tx, link.churchId, link.personId);
-        else {
-            await discardPendingNotifications(tx, link.churchId, link.personId);
-            await freeFutureAssignmentsForLinks(tx, [link.id], "linkDeactivated", null);
-            await voidSwapsForUnavailableLinks(tx, link.churchId, [link.id], { userId: null });
-            await tx.invitation.deleteMany({ where: { personId: link.personId, churchId: link.churchId } });
-        }
+        const ended = give
+            ? (await releaseHeldNotifications(tx, link.churchId, link.personId), [])
+            : await deactivateLinkForConsentChange(tx, link, null);
         await audit(
             {
                 action: give ? "consent.give" : "consent.refuse",
@@ -1038,6 +1033,16 @@ async function answerConsent(actor: Actor | null, token: string, input: ConsentA
     await announceConsentOutcome(result, give ? "person.updated" : "person.deactivated");
     return result.manageToken;
 }
+/** Shared side effects inside a transaction when Consent refusal or revocation deactivates a Link. */
+async function deactivateLinkForConsentChange(tx: Tx, link: { id: string; personId: string; churchId: string }, userId: string | null) {
+    const ended = await endLinkLeaderships(tx, { id: link.id, personId: link.personId, churchId: link.churchId }, userId);
+    await discardPendingNotifications(tx, link.churchId, link.personId);
+    await freeFutureAssignmentsForLinks(tx, [link.id], "linkDeactivated", userId);
+    await voidSwapsForUnavailableLinks(tx, link.churchId, [link.id], { userId });
+    await tx.invitation.deleteMany({ where: { churchId: link.churchId, personId: link.personId } });
+    return ended;
+}
+
 /** After the transaction: the Person's new standing, then the Ministries whose leadership the change ended. */
 async function announceConsentOutcome(
     { updated, ended }: { updated: Pick<ConsentLink, "churchId" | "personId">; ended: Parameters<typeof announceEndedLeaderships>[2] },
@@ -1471,7 +1476,10 @@ async function buildChurchDataBlocks(
 export async function exportPersonData(context: ChurchContext, personId: string): Promise<ChurchDataBlock> {
     authorize(context, "church:people-notes");
     await consumeRateLimit(`person-export:${context.actor.userId}`, { points: 10, duration: 3600 });
-    const data = await buildChurchDataBlock(context.church.id, personId, "administrator");
+    const data = await buildChurchDataBlock(context.church.id, personId, {
+        kind: "churchContext",
+        churchRoles: context.churchRoles,
+    });
     await audit({
         action: "person.export",
         userId: context.actor.userId,
@@ -1541,7 +1549,7 @@ export async function getManagedData(actor: Actor | null, token: string): Promis
     refuseConsentApiKey(actor);
     const link = await heldManagement(token);
     await consumeRateLimit(`managed-export:${link.id}`, { points: 10, duration: 3600 });
-    return buildChurchDataBlock(link.churchId, link.personId, "token");
+    return buildChurchDataBlock(link.churchId, link.personId, { kind: "token" });
 }
 
 /** The holder acts for the Person (or as their Guardian), never as an authenticated administrator. */
@@ -1572,11 +1580,7 @@ async function revokeLinkConsent(tx: Tx, link: ConsentLink, userId: string | nul
         },
         select: consentLinkSelect,
     });
-    const ended = await endLinkLeaderships(tx, link, userId);
-    await discardPendingNotifications(tx, link.churchId, link.personId);
-    await freeFutureAssignmentsForLinks(tx, [link.id], "linkDeactivated", userId);
-    await voidSwapsForUnavailableLinks(tx, link.churchId, [link.id], { userId });
-    await tx.invitation.deleteMany({ where: { churchId: link.churchId, personId: link.personId } });
+    const ended = await deactivateLinkForConsentChange(tx, link, userId);
     await audit(
         {
             action: "consent.revoke",
@@ -1730,14 +1734,9 @@ async function answerOwnConsent(actor: Actor, churchId: string, input: ConsentAn
             },
             select: consentLinkSelect,
         });
-        const ended = give ? [] : await endLinkLeaderships(tx, link, actor.userId);
-        if (give) await releaseHeldNotifications(tx, churchId, link.personId);
-        else {
-            await discardPendingNotifications(tx, churchId, link.personId);
-            await freeFutureAssignmentsForLinks(tx, [link.id], "linkDeactivated", actor.userId);
-            await voidSwapsForUnavailableLinks(tx, churchId, [link.id], { userId: actor.userId });
-            await tx.invitation.deleteMany({ where: { churchId, personId: link.personId } });
-        }
+        const ended = give
+            ? (await releaseHeldNotifications(tx, churchId, link.personId), [])
+            : await deactivateLinkForConsentChange(tx, link, actor.userId);
         await audit(
             {
                 action: give ? "consent.give" : "consent.refuse",
@@ -1783,7 +1782,7 @@ export async function listMyChurches(actor: Actor, query: PaginationQuery): Prom
 export async function getMyChurch(actor: Actor, churchId: string): Promise<MyChurchDetails> {
     const link = await ownConsentLink(actor, churchId);
     const identity = await effectiveIdentity(link.personId);
-    const data = await buildChurchDataBlock(churchId, link.personId, "self");
+    const data = await buildChurchDataBlock(churchId, link.personId, { kind: "self" });
     const notice = (await getPrivacyPage({ id: churchId }, identity?.language ?? undefined)).notice;
     return {
         data,
@@ -1806,7 +1805,7 @@ export async function exportOwnChurchData(actor: Actor): Promise<ChurchDataBlock
     return buildChurchDataBlocks(
         links.map(({ churchId }) => churchId),
         person.id,
-        "self",
+        { kind: "self" },
     );
 }
 
