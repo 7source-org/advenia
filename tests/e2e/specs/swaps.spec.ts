@@ -890,3 +890,80 @@ test("Removal voids Pending Swap, erases reason and renders Removed person on /<
         await f.close();
     }
 });
+
+test("Swaps and handovers section appears in per-Person export, My Churches and account export (UI + API)", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const f = await setupSwapChurch(request, browser, baseURL!);
+    try {
+        const api = f.administrator.context.request;
+        const swapReason = "Conference out of town";
+        const createRes = await f.alice.context.request.post(`${f.base}/swaps`, {
+            data: {
+                kind: "swap",
+                requesterAssignmentId: f.aliceAssign1.id,
+                requesterSchedulePublishedAt: f.s1.schedule.publishedAt,
+                targetAssignmentId: f.bobAssign2.id,
+                targetSchedulePublishedAt: f.s2.schedule.publishedAt,
+                reason: swapReason,
+            },
+        });
+        expect(createRes.status()).toBe(201);
+        const created = await createRes.json();
+
+        // 1. Administrator's per-Person export (UI + API)
+        const adminPage = await f.administrator.context.newPage();
+        await adminPage.goto(`/${f.church.slug}/people/${f.aliceId}/export`);
+        await expect(adminPage.getByRole("heading", { level: 2, name: "Swaps and handovers" })).toBeVisible();
+        await expect(adminPage.getByText("Swap · Sound · Pending")).toBeVisible();
+        await expect(adminPage.getByText("Requester · With Bob Swap")).toBeVisible();
+        await expect(adminPage.getByText(`Reason: ${swapReason}`)).toBeVisible();
+
+        const personExportRes = await api.get(`${f.base}/persons/${f.aliceId}/export`);
+        expect(personExportRes.status()).toBe(200);
+        const personExport = await personExportRes.json();
+        expect(personExport.swaps).toEqual([
+            expect.objectContaining({
+                id: created.id,
+                kind: "swap",
+                role: "requester",
+                status: "pending",
+                counterpart: "Bob Swap",
+                counterpartAwaitingConsent: false,
+                reason: swapReason,
+            }),
+        ]);
+
+        // 2. Account export & My Churches for Alice (UI + API; nothing added at AccountExport top level)
+        const alicePage = await f.alice.context.newPage();
+        await alicePage.goto("/settings/export");
+        await expect(alicePage.getByRole("heading", { level: 2, name: "Swaps and handovers" })).toBeVisible();
+        await expect(alicePage.getByText("Swap · Sound · Pending")).toBeVisible();
+        await expect(alicePage.getByText("Requester · With Bob Swap")).toBeVisible();
+        await expect(alicePage.getByText(`Reason: ${swapReason}`)).toBeVisible();
+
+        const meExportRes = await f.alice.context.request.get("/api/v1/me/export");
+        expect(meExportRes.status()).toBe(200);
+        const meExport = await meExportRes.json();
+        expect("swaps" in meExport).toBe(false);
+        const aliceBlock = meExport.links.find((b: { church: { id: string } }) => b.church.id === f.church.id);
+        expect(aliceBlock.swaps).toEqual([
+            expect.objectContaining({
+                id: created.id,
+                kind: "swap",
+                role: "requester",
+                status: "pending",
+                counterpart: "Bob Swap",
+                reason: swapReason,
+            }),
+        ]);
+
+        await alicePage.goto(`/settings/churches/${f.church.id}`);
+        await expect(alicePage.getByRole("heading", { level: 2, name: "Swaps and handovers" })).toBeVisible();
+        await expect(alicePage.getByText("Requester · With Bob Swap")).toBeVisible();
+    } finally {
+        await f.close();
+    }
+});

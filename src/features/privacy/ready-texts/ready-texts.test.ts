@@ -30,4 +30,19 @@ describe("the shipped ready texts", () => {
             }
         }
     });
+
+    it("are all at version 3 and mention Swap and Handover requests with the optional reason", () => {
+        expect(readyTextSources).toHaveLength(4);
+        const expectedPhrases: Record<string, RegExp> = {
+            "brazil-lgpd/pt-BR": /pedidos de troca e repasse \(com o motivo, quando informado\)/,
+            "generic/pt-BR": /pedidos de troca e repasse \(com o motivo, quando informado\)/,
+            "generic/en": /swap and handover requests \(with the reason, when given\)/i,
+            "generic/es-419": /solicitudes de cambio y traspaso \(con el motivo, cuando se informa\)/i,
+        };
+        for (const source of readyTextSources) {
+            const key = `${source.id}/${source.locale}`;
+            expect(source.version).toBe(3);
+            expect(source.template).toMatch(expectedPhrases[key]!);
+        }
+    });
 });

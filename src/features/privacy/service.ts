@@ -21,6 +21,7 @@ import { endLinkLeaderships, announceEndedLeaderships } from "@/features/ministr
 import { churchUnavailabilitiesForPrivacy } from "@/features/unavailability/service";
 import { freeFutureAssignmentsForLinks, personAssignmentsAcrossChurches } from "@/features/schedules/links";
 import { handleSwapsForRemovedLinks, voidSwapsForUnavailableLinks } from "@/features/swaps/void";
+import { personSwapsAcrossChurches, type PrivacySwapViewer } from "@/features/swaps/export";
 import { consentOf, consentSelect, consentRequestExpiresAt, consentRequestExpired } from "./consent-state";
 import { Prisma } from "@prisma/client";
 import { type ChurchContext, resolveChurchContext } from "@/features/churches/service";
@@ -1400,14 +1401,18 @@ export async function runConsentRecipientRequests(input: JobPayloads["privacy.co
 }
 
 /** Internal builder shared by staff and self-service exports; entry points authorize their respective proof first. */
-async function buildChurchDataBlock(churchId: string, personId: string): Promise<ChurchDataBlock> {
-    const [block] = await buildChurchDataBlocks([churchId], personId);
+async function buildChurchDataBlock(churchId: string, personId: string, viewer: PrivacySwapViewer): Promise<ChurchDataBlock> {
+    const [block] = await buildChurchDataBlocks([churchId], personId, viewer);
     if (!block) throw personNotFound();
     return block;
 }
-async function buildChurchDataBlocks(churchIds: readonly string[], personId: string): Promise<ChurchDataBlock[]> {
+async function buildChurchDataBlocks(
+    churchIds: readonly string[],
+    personId: string,
+    viewer: PrivacySwapViewer,
+): Promise<ChurchDataBlock[]> {
     if (!churchIds.length) return [];
-    const [churches, persons, assignments, histories, notifications, unavailabilities] = await Promise.all([
+    const [churches, persons, assignments, histories, notifications, unavailabilities, swaps] = await Promise.all([
         db.church.findMany({
             where: { id: { in: [...churchIds] }, ...notDeleted },
             select: { id: true, name: true, slug: true },
@@ -1418,6 +1423,7 @@ async function buildChurchDataBlocks(churchIds: readonly string[], personId: str
         personPrivacyHistories(churchIds, personId),
         personNotificationsAcrossChurches(churchIds, personId),
         churchUnavailabilitiesForPrivacy(churchIds, personId),
+        personSwapsAcrossChurches(churchIds, personId, viewer),
     ]);
     return churches.flatMap((church) => {
         const person = persons.get(church.id);
@@ -1455,6 +1461,7 @@ async function buildChurchDataBlocks(churchIds: readonly string[], personId: str
                 history: histories.get(church.id) ?? [],
                 notifications: notifications.get(church.id) ?? [],
                 unavailabilities: unavailabilities.get(church.id) ?? [],
+                swaps: swaps.get(church.id) ?? [],
             }),
         ];
     });
@@ -1464,7 +1471,7 @@ async function buildChurchDataBlocks(churchIds: readonly string[], personId: str
 export async function exportPersonData(context: ChurchContext, personId: string): Promise<ChurchDataBlock> {
     authorize(context, "church:people-notes");
     await consumeRateLimit(`person-export:${context.actor.userId}`, { points: 10, duration: 3600 });
-    const data = await buildChurchDataBlock(context.church.id, personId);
+    const data = await buildChurchDataBlock(context.church.id, personId, "administrator");
     await audit({
         action: "person.export",
         userId: context.actor.userId,
@@ -1534,7 +1541,7 @@ export async function getManagedData(actor: Actor | null, token: string): Promis
     refuseConsentApiKey(actor);
     const link = await heldManagement(token);
     await consumeRateLimit(`managed-export:${link.id}`, { points: 10, duration: 3600 });
-    return buildChurchDataBlock(link.churchId, link.personId);
+    return buildChurchDataBlock(link.churchId, link.personId, "token");
 }
 
 /** The holder acts for the Person (or as their Guardian), never as an authenticated administrator. */
@@ -1776,7 +1783,7 @@ export async function listMyChurches(actor: Actor, query: PaginationQuery): Prom
 export async function getMyChurch(actor: Actor, churchId: string): Promise<MyChurchDetails> {
     const link = await ownConsentLink(actor, churchId);
     const identity = await effectiveIdentity(link.personId);
-    const data = await buildChurchDataBlock(churchId, link.personId);
+    const data = await buildChurchDataBlock(churchId, link.personId, "self");
     const notice = (await getPrivacyPage({ id: churchId }, identity?.language ?? undefined)).notice;
     return {
         data,
@@ -1799,6 +1806,7 @@ export async function exportOwnChurchData(actor: Actor): Promise<ChurchDataBlock
     return buildChurchDataBlocks(
         links.map(({ churchId }) => churchId),
         person.id,
+        "self",
     );
 }
 

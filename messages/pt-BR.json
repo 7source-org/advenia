@@ -1819,6 +1819,14 @@
         "ministries": "Ministérios",
         "assignments": "Escalações",
         "emptyAssignments": "Nenhuma escalação registrada.",
+        "swaps": "Trocas e repasses",
+        "emptySwaps": "Nenhuma troca ou repasse registrado.",
+        "swapRoles": {
+            "requester": "Solicitante",
+            "recipient": "Destinatário"
+        },
+        "swapWith": "Com {name}",
+        "swapReason": "Motivo: {reason}",
         "unavailabilities": "Indisponibilidades",
         "emptyUnavailabilities": "Nenhuma indisponibilidade registrada.",
         "respondedAt": "Respondido em {date}",

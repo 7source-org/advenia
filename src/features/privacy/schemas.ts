@@ -1,4 +1,5 @@
 import { personNotificationExportSchema } from "@/features/notifications/schemas";
+import { swapKindSchema, swapRoleSchema, swapStatusSchema, swapVoidReasonSchema } from "@/features/swaps/schemas";
 import type { useTranslations } from "next-intl";
 import { z } from "zod";
 import { unavailabilityRecordSchema } from "@/features/unavailability/schemas";
@@ -268,6 +269,51 @@ export const personAssignmentExportSchema = z.object({
 });
 export type PersonAssignmentExport = z.infer<typeof personAssignmentExportSchema>;
 
+/** One Assignment involved in a Swap or Handover, as stored in a Church privacy export. */
+export const personSwapAssignmentExportSchema = z.object({
+    id: z.string(),
+    scheduleId: z.string(),
+    service: z.object({
+        id: z.string(),
+        name: z.string(),
+        localDate: z.iso.date(),
+        startTime: z.string(),
+        endTime: z.string(),
+        endsNextDay: z.boolean(),
+        timeZone: z.string(),
+        status: z.enum(["scheduled", "cancelled"]),
+    }),
+    position: z.object({
+        id: z.string(),
+        name: z.string().nullable(),
+    }),
+});
+export type PersonSwapAssignmentExport = z.infer<typeof personSwapAssignmentExportSchema>;
+
+/** A Pending or historical Swap or Handover involving the Person in this Church, included in Church data views and exports. */
+export const personSwapExportSchema = z.object({
+    id: z.string(),
+    kind: swapKindSchema,
+    role: swapRoleSchema,
+    status: swapStatusSchema,
+    voidReason: swapVoidReasonSchema.nullable(),
+    ministry: z.object({
+        id: z.string(),
+        name: z.string(),
+    }),
+    requesterAssignment: personSwapAssignmentExportSchema,
+    targetAssignment: personSwapAssignmentExportSchema.nullable(),
+    /** Only the counterpart's display name (never contacts); null when removed or masked while awaiting Consent */
+    counterpart: z.string().nullable(),
+    /** True when the counterpart's Link is awaiting Consent while the Church requires Consent */
+    counterpartAwaitingConsent: z.boolean(),
+    /** Optional reason when present; null once erased on Removal of either party */
+    reason: z.string().nullable(),
+    createdAt: z.date(),
+    resolvedAt: z.date().nullable(),
+});
+export type PersonSwapExport = z.infer<typeof personSwapExportSchema>;
+
 /** One Church's complete data about a Person, shared by every export format. */
 export const churchDataBlockSchema = z
     .object({
@@ -311,6 +357,8 @@ export const churchDataBlockSchema = z
         notifications: z.array(personNotificationExportSchema),
         /** The Unavailabilities this Church recorded for them, with reasons; never the person's own */
         unavailabilities: z.array(unavailabilityRecordSchema),
+        /** Every Swap or Handover in this Church where the Person was requester or recipient (Pending and historical) */
+        swaps: z.array(personSwapExportSchema),
     })
     .meta({ id: "ChurchDataBlock" });
 export type ChurchDataBlock = z.infer<typeof churchDataBlockSchema>;

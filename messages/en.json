@@ -1819,6 +1819,14 @@
         "ministries": "Ministries",
         "assignments": "Assignments",
         "emptyAssignments": "No recorded Assignments.",
+        "swaps": "Swaps and handovers",
+        "emptySwaps": "No recorded Swaps or Handovers.",
+        "swapRoles": {
+            "requester": "Requester",
+            "recipient": "Recipient"
+        },
+        "swapWith": "With {name}",
+        "swapReason": "Reason: {reason}",
         "unavailabilities": "Unavailabilities",
         "emptyUnavailabilities": "No recorded Unavailabilities.",
         "respondedAt": "Responded on {date}",

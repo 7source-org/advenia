@@ -2,9 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
 import { addMinistryPerson, createMinistry, nameMinistryLeader } from "@/features/ministries/service";
 import { cancelInvitation, registerPerson, sendInvitation, updateMyProfile, updatePerson } from "@/features/persons/service";
-import { addAssignment, publishSchedule, respondToAssignment } from "@/features/schedules/service";
+import { addAssignment, publishSchedule, removeAssignment, respondToAssignment } from "@/features/schedules/service";
 import { implicitPositionId } from "@/features/services/plan";
 import { createService } from "@/features/services/service";
+import { acceptSwap, createSwap, refuseSwap, withdrawSwap } from "@/features/swaps/service";
 import { createMyUnavailability, deleteMyUnavailability, updateMyUnavailability } from "@/features/unavailability/service";
 import { updateUser } from "@/features/users/service";
 import { db } from "@/lib/db";
@@ -43,6 +44,12 @@ const PERSONAL = {
     unavailabilityEnd: "2099-05-21",
     unavailabilityFrom: "18:45",
     unavailabilityUntil: "20:15",
+    swapCounterpartName: "Beatriz Alencar",
+    swapCounterpartEmail: "beatriz.alencar@example.com",
+    swapReasonAccept: "Internação da minha mãe no sábado",
+    swapReasonRefuse: "Cirurgia odontológica marcada",
+    swapReasonWithdraw: "Viagem urgente para Curitiba",
+    swapReasonVoid: "Exame cardiológico inadiável",
 };
 
 describe("audit metadata", () => {
@@ -95,7 +102,7 @@ describe("audit metadata", () => {
         await addMinistryPerson(context, sound.id, { personId: otavio.login.personId });
 
         // Scheduling, publishing, confirming and declining Assignments for Otávio before removal
-        await updateChurch(admin.actor, church.id, { confirmationDeadlineDays: 2 });
+        await updateChurch(admin.actor, church.id, { confirmationDeadlineDays: 2, requireConsent: false });
         const soundPos = implicitPositionId(sound.id);
         const service = await createService(context, {
             name: "Sabbath Worship",
@@ -112,6 +119,74 @@ describe("audit metadata", () => {
         const otavioContext = await resolveChurchContext(otavio.actor, { id: church.id });
         await respondToAssignment(otavioContext, scheduleKey, assignmentId, { response: "confirm" });
         await respondToAssignment(otavioContext, scheduleKey, assignmentId, { response: "decline" });
+
+        // Swaps and Handovers: every audited action (create, refuse, withdraw, accept, void) with populated reasons
+        const beatriz = await regularLogin({ name: PERSONAL.swapCounterpartName, email: PERSONAL.swapCounterpartEmail });
+        await linkLogin(beatriz.login, church);
+        await addMinistryPerson(context, sound.id, { personId: beatriz.login.personId });
+        const beatrizContext = await resolveChurchContext(beatriz.actor, { id: church.id });
+
+        const swapService1 = await createService(context, {
+            name: "Sabbath Swap 1",
+            localDate: "2028-11-11",
+            startTime: "09:00",
+            endTime: "11:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: sound.id, positions: [{ positionId: soundPos }] }],
+        });
+        const swapService2 = await createService(context, {
+            name: "Sabbath Swap 2",
+            localDate: "2028-11-18",
+            startTime: "09:00",
+            endTime: "11:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: sound.id, positions: [{ positionId: soundPos }] }],
+        });
+        const swapKey1 = { serviceId: swapService1.id, ministryId: sound.id };
+        const swapKey2 = { serviceId: swapService2.id, ministryId: sound.id };
+        await addAssignment(context, swapKey1, { personId: otavio.login.personId, positionId: soundPos });
+        const swapPub1 = await publishSchedule(context, swapKey1);
+        await addAssignment(context, swapKey2, { personId: beatriz.login.personId, positionId: soundPos });
+        const swapPub2 = await publishSchedule(context, swapKey2);
+        const otavioSwapAssign = swapPub1.positions[0]!.assignments[0]!;
+        const beatrizSwapAssign = swapPub2.positions[0]!.assignments[0]!;
+
+        const toRefuse = await createSwap(otavioContext, {
+            kind: "handover",
+            requesterAssignmentId: otavioSwapAssign.id,
+            requesterSchedulePublishedAt: swapPub1.publishedAt!.toISOString(),
+            recipientPersonId: beatriz.login.personId,
+            reason: PERSONAL.swapReasonRefuse,
+        });
+        await refuseSwap(beatrizContext, toRefuse.id);
+
+        const toWithdraw = await createSwap(otavioContext, {
+            kind: "handover",
+            requesterAssignmentId: otavioSwapAssign.id,
+            requesterSchedulePublishedAt: swapPub1.publishedAt!.toISOString(),
+            recipientPersonId: beatriz.login.personId,
+            reason: PERSONAL.swapReasonWithdraw,
+        });
+        await withdrawSwap(otavioContext, toWithdraw.id);
+
+        const toAccept = await createSwap(otavioContext, {
+            kind: "swap",
+            requesterAssignmentId: otavioSwapAssign.id,
+            requesterSchedulePublishedAt: swapPub1.publishedAt!.toISOString(),
+            targetAssignmentId: beatrizSwapAssign.id,
+            targetSchedulePublishedAt: swapPub2.publishedAt!.toISOString(),
+            reason: PERSONAL.swapReasonAccept,
+        });
+        const acceptedSwap = await acceptSwap(beatrizContext, toAccept.id);
+
+        await createSwap(otavioContext, {
+            kind: "handover",
+            requesterAssignmentId: acceptedSwap.resultRequesterAssignmentId!,
+            requesterSchedulePublishedAt: swapPub2.publishedAt!.toISOString(),
+            recipientPersonId: beatriz.login.personId,
+            reason: PERSONAL.swapReasonVoid,
+        });
+        await removeAssignment(context, swapKey2, acceptedSwap.resultRequesterAssignmentId!);
 
         // Their own Unavailability, declared, changed and deleted
         const away = await createMyUnavailability(otavio.actor, {
@@ -146,6 +221,11 @@ describe("audit metadata", () => {
                 "unavailability.create",
                 "unavailability.update",
                 "unavailability.delete",
+                "swap.create",
+                "swap.accept",
+                "swap.refuse",
+                "swap.withdraw",
+                "swap.void",
             ]),
         );
         const leaks = entries.flatMap(({ action, metadata }) => {

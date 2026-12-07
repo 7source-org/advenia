@@ -7,7 +7,7 @@ export const brazilLgpdPtBr: ReadyTextSource = {
     id: "brazil-lgpd",
     country: "BR",
     locale: "pt-BR",
-    version: 2,
+    version: 3,
     retentionPeriod: (months) =>
         months === null
             ? "até que a pessoa, ou o seu responsável, peça a remoção"
@@ -20,7 +20,7 @@ export const brazilLgpdPtBr: ReadyTextSource = {
 <ul>
 <li>nome, e-mail, telefone e foto;</li>
 <li>data de nascimento, quando informada;</li>
-<li>os ministérios em que você serve, as escalas e os cargos na igreja;</li>
+<li>os ministérios em que você serve, as escalas, os pedidos de troca e repasse (com o motivo, quando informado) e os cargos na igreja;</li>
 <li>observações que a administração da igreja registra para organizar o serviço;</li>
 <li>os períodos em que você não pode servir, com um motivo se você der um, apagados depois que passam;</li>
 <li>para crianças e adolescentes, o nome e o contato do responsável.</li>

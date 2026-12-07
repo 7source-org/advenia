@@ -3,7 +3,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { formatNotifiedDate } from "@/components/format-notified-date";
 import { formatServiceHours } from "@/components/format-service-hours";
 import { assignmentRole } from "@/features/notifications/schemas";
-import { consentChannelKind, type ChurchDataBlock } from "@/features/privacy/schemas";
+import { consentChannelKind, type ChurchDataBlock, type PersonSwapAssignmentExport } from "@/features/privacy/schemas";
 import { localeNames } from "@/i18n/config";
 import { describeUnavailability } from "@/components/unavailability/describe-unavailability";
 import type { UnavailabilityRecord } from "@/features/unavailability/schemas";
@@ -98,6 +98,7 @@ export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
     const consent = useTranslations("Consent");
     const schedules = useTranslations("Schedules");
     const services = useTranslations("Services");
+    const swaps = useTranslations("Swaps");
     const format = useFormatter();
     const assignmentStatus = {
         pending: "assignmentPending",
@@ -118,6 +119,23 @@ export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
     };
     const channelKind = consentChannelKind(data.consent.channel);
     const invitationState = { pending: "invitationPending", expired: "invitationExpired", declined: "invitationDeclined" } as const;
+    const swapAssignmentLine = (assignment: PersonSwapAssignmentExport) => (
+        <p key={assignment.id} className="text-muted-foreground">
+            {assignment.service.name}
+            {assignment.service.status === "cancelled" && ` (${services("cancelled")})`}
+            {" · "}
+            {format.dateTime(new Date(`${assignment.service.localDate}T00:00:00Z`), {
+                dateStyle: "long",
+                timeZone: "UTC",
+            })}
+            {" · "}
+            {formatServiceHours(format, services, assignment.service)}
+            {" · "}
+            {assignment.service.timeZone}
+            {" · "}
+            {assignment.position.name ?? schedules("implicitPosition")}
+        </p>
+    );
     return (
         <div className="flex flex-col gap-6">
             <Section title={t("identity")}>
@@ -213,6 +231,50 @@ export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
                     </ul>
                 ) : (
                     <p>{t("emptyAssignments")}</p>
+                )}
+            </Section>
+            <Section title={t("swaps")}>
+                {data.swaps.length ? (
+                    <ul className="space-y-3 text-sm">
+                        {data.swaps.map((swap) => {
+                            const counterpartLabel =
+                                swap.counterpart ?? (swap.counterpartAwaitingConsent ? swaps("nameUnavailable") : swaps("removedPerson"));
+                            return (
+                                <li key={swap.id} className="space-y-0.5">
+                                    <p className="font-medium">
+                                        {swaps(`kind.${swap.kind}`)}
+                                        {" · "}
+                                        {swap.ministry.name}
+                                        {" · "}
+                                        {swaps(`status.${swap.status}`)}
+                                    </p>
+                                    <p>
+                                        {t(`swapRoles.${swap.role}`)}
+                                        {" · "}
+                                        {t("swapWith", { name: counterpartLabel })}
+                                    </p>
+                                    {swapAssignmentLine(swap.requesterAssignment)}
+                                    {swap.targetAssignment && swapAssignmentLine(swap.targetAssignment)}
+                                    {swap.voidReason && <p className="text-muted-foreground">{swaps(`voidReason.${swap.voidReason}`)}</p>}
+                                    {swap.reason && <p className="text-muted-foreground">{t("swapReason", { reason: swap.reason })}</p>}
+                                    <p className="text-muted-foreground">
+                                        {swaps("requestedAt", { when: date(swap.createdAt) })}
+                                        {swap.resolvedAt && (
+                                            <>
+                                                {" · "}
+                                                {swaps("resolvedAt", {
+                                                    status: swaps(`status.${swap.status}`),
+                                                    when: date(swap.resolvedAt),
+                                                })}
+                                            </>
+                                        )}
+                                    </p>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                ) : (
+                    <p>{t("emptySwaps")}</p>
                 )}
             </Section>
             <Section title={t("unavailabilities")}>
