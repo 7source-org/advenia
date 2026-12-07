@@ -221,6 +221,69 @@ export async function discardPendingNotifications(tx: Tx, churchId: string, pers
     await tx.pendingNotification.deleteMany({ where: { churchId, personId } });
 }
 
+/** A newly confirmed Assignment created by accepting a Swap or Handover. */
+export type AcceptedAssignmentHandoff = {
+    assignmentId: string;
+    personId: string;
+    startsAt: Date;
+    endsAt: Date;
+    positionId: string;
+    /** Null for the accepter (acknowledged directly in-app); the requester's `swapAccepted` Notification id for a Swap */
+    notificationId: string | null;
+};
+
+/**
+ * Hands off Reminders, quiet-window pending edits and `CommunicatedAssignment` state inside a Swap or Handover
+ * acceptance transaction: acquires the per-Person notification locks in deterministic order, removes the replaced
+ * Assignment(s)' `CommunicatedAssignment` rows, strips their ids from any open `PendingNotification` rows, and
+ * inserts `CommunicatedAssignment` (`status = "confirmed"`, `communicatedAt = now`) for each newly created Assignment.
+ */
+export async function handoffAcceptedAssignments(
+    tx: Tx,
+    churchId: string,
+    {
+        removedAssignmentIds,
+        created,
+        partyPersonIds,
+        now,
+    }: {
+        removedAssignmentIds: readonly string[];
+        created: readonly AcceptedAssignmentHandoff[];
+        partyPersonIds: readonly string[];
+        now: Date;
+    },
+): Promise<void> {
+    const sortedPersonIds = [...new Set(partyPersonIds)].toSorted();
+    for (const personId of sortedPersonIds) {
+        // eslint-disable-next-line advenia/no-query-in-loop -- one advisory lock per party in deterministic order
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`notifications:${churchId}:${personId}`}))`;
+    }
+    if (removedAssignmentIds.length) {
+        const ids = [...removedAssignmentIds];
+        await tx.communicatedAssignment.deleteMany({ where: { assignmentId: { in: ids } } });
+        await tx.$executeRaw`
+            UPDATE "pendingNotification"
+            SET "assignmentIds" = ARRAY(SELECT id FROM unnest("assignmentIds") AS id WHERE id <> ALL(${ids}::TEXT[])),
+                "updatedAt" = now()
+            WHERE "churchId" = ${churchId} AND "assignmentIds" && ${ids}::TEXT[]`;
+        await tx.pendingNotification.deleteMany({ where: { churchId, assignmentIds: { isEmpty: true } } });
+    }
+    if (created.length) {
+        await tx.communicatedAssignment.createMany({
+            data: created.map((entry) => ({
+                assignmentId: entry.assignmentId,
+                personId: entry.personId,
+                startsAt: entry.startsAt,
+                endsAt: entry.endsAt,
+                positionId: entry.positionId,
+                status: "confirmed",
+                notificationId: entry.notificationId,
+                communicatedAt: now,
+            })),
+        });
+    }
+}
+
 /**
  * Job handler (every minute): sends every Person whose quiet window has passed one Notification per kind with the net
  * effect of their pending changes, and erases those changes. Returns how many Notifications it created.
@@ -949,10 +1012,12 @@ export async function notNotifiedAssignmentIds(tx: Tx, assignmentIds: readonly s
         where: { assignmentId: { in: [...assignmentIds] } },
         select: { assignmentId: true, notificationId: true },
     });
-    if (!told.length) return new Set();
+    // notificationId === null means acknowledged directly in-app (e.g. Swap/Handover accepter): never flagged notNotified
+    const linked = told.filter((row): row is { assignmentId: string; notificationId: string } => row.notificationId !== null);
+    if (!linked.length) return new Set();
     const reached = await tx.notificationDelivery.findMany({
         where: {
-            notificationId: { in: [...new Set(told.map(({ notificationId }) => notificationId))] },
+            notificationId: { in: [...new Set(linked.map(({ notificationId }) => notificationId))] },
             channel: "email",
             recipient: "person",
             status: { in: ["pending", "sent"] },
@@ -960,7 +1025,7 @@ export async function notNotifiedAssignmentIds(tx: Tx, assignmentIds: readonly s
         select: { notificationId: true },
     });
     const reachedIds = new Set(reached.map(({ notificationId }) => notificationId));
-    return new Set(told.filter(({ notificationId }) => !reachedIds.has(notificationId)).map(({ assignmentId }) => assignmentId));
+    return new Set(linked.filter(({ notificationId }) => !reachedIds.has(notificationId)).map(({ assignmentId }) => assignmentId));
 }
 
 const nothingToResend = () => ApiError.conflict("None of its Assignments still applies: nothing to resend", "NOTHING_TO_RESEND");

@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { type ChurchContext, resolveChurchContext } from "@/features/churches/service";
+import { handoffAcceptedAssignments } from "@/features/notifications/service";
 import type { EffectiveIdentity } from "@/features/persons/schemas";
 import { effectiveIdentities, lockChurch, photoUrl } from "@/features/persons/service";
 import { isAwaitingConsent } from "@/features/schedules/drafts";
@@ -1176,7 +1177,35 @@ export async function acceptSwap(context: ChurchContext, swapId: string): Promis
             select: swapWriteSelect,
         });
 
-        await notifySwapAccepted(tx, currentContext.church, updatedSwap);
+        const { requesterNotificationId } = await notifySwapAccepted(tx, currentContext.church, updatedSwap);
+
+        await handoffAcceptedAssignments(tx, currentContext.church.id, {
+            removedAssignmentIds: removedIds,
+            partyPersonIds: [updatedSwap.requesterLink!.personId, updatedSwap.recipientLink!.personId],
+            created: [
+                {
+                    assignmentId: resultRecipient.id,
+                    personId: updatedSwap.recipientLink!.personId,
+                    startsAt: reqAssign.schedule.service.startsAt!,
+                    endsAt: reqAssign.schedule.service.endsAt!,
+                    positionId: reqAssign.positionId,
+                    notificationId: null,
+                },
+                ...(resultRequester && targetAssign
+                    ? [
+                          {
+                              assignmentId: resultRequester.id,
+                              personId: updatedSwap.requesterLink!.personId,
+                              startsAt: targetAssign.schedule.service.startsAt!,
+                              endsAt: targetAssign.schedule.service.endsAt!,
+                              positionId: targetAssign.positionId,
+                              notificationId: requesterNotificationId,
+                          },
+                      ]
+                    : []),
+            ],
+            now,
+        });
 
         // Bump Schedule.updatedAt above both Schedule and Service updatedAt (matching toSchedule's ETag computation)
         // without touching publishedAt or requiresPublicationVersion.

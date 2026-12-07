@@ -950,7 +950,8 @@ model CommunicatedAssignment {
   positionId     String
   /// The Assignment's status as told (pending | confirmed)
   status         String
-  notificationId String
+  /// The Notification that told them; null when acknowledged directly in-app (e.g. accepting a Swap or Handover)
+  notificationId String?
   communicatedAt DateTime
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
