@@ -558,6 +558,7 @@ test("leadership view: Ministry leader, Church administrator and Instance admini
     request,
     browser,
     baseURL,
+    playwright,
 }) => {
     const f = await setupSwapChurch(request, browser, baseURL!);
     const leader = await newUserContext(browser, baseURL!, {}, "Sound Leader");
@@ -637,6 +638,25 @@ test("leadership view: Ministry leader, Church administrator and Instance admini
 
         expect((await leader.context.request.get(`${f.base}/swaps?scope=church`)).status()).toBe(403);
         expect((await leader.context.request.post(`${f.base}/swaps/${soundSwap.id}/accept`)).status()).toBe(403);
+
+        // API key read-only scope for Ministry leader: reads led Ministry (200), rejected on church scope & mutations (403)
+        const leaderReadKey = await createKey(leaderPage, "Read only");
+        const leaderReadApi = await playwright.request.newContext({
+            baseURL,
+            ...signedOut,
+            extraHTTPHeaders: { "x-api-key": leaderReadKey },
+        });
+        try {
+            const leaderKeyListRes = await leaderReadApi.get(`${f.base}/swaps?scope=ministry`);
+            expect(leaderKeyListRes.status()).toBe(200);
+            const leaderKeyList = await leaderKeyListRes.json();
+            expect(leaderKeyList.data.map((r: { id: string }) => r.id)).toEqual([soundSwap.id]);
+            expect(leaderKeyList.oversightMinistries).toEqual([{ ministryId: f.sound.id, name: "Sound" }]);
+            expect((await leaderReadApi.get(`${f.base}/swaps?scope=church`)).status()).toBe(403);
+            expect((await leaderReadApi.post(`${f.base}/swaps/${soundSwap.id}/accept`)).status()).toBe(403);
+        } finally {
+            await leaderReadApi.dispose();
+        }
 
         // 2. Church administrator: scope switch My requests | All Church + Ministry filter, sees both + reasons, read-only
         const adminPage = await f.administrator.context.newPage();
@@ -752,7 +772,7 @@ test("entry points on Church Home and published Schedules, colleague Propose swa
         await page.goto(s1Url);
         await expect(page.getByRole("link", { name: "Swap pending" })).toBeVisible();
 
-        // Unauthorized ordinary member (Carol) sees NO pending badge on Schedule 1
+        // Unauthorized linked Person (Carol) sees NO pending badge on Schedule 1
         await carolPage.goto(s1Url);
         await expect(carolPage.getByRole("link", { name: "Swap pending" })).toHaveCount(0);
 

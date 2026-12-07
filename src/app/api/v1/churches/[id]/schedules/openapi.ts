@@ -65,7 +65,7 @@ registry.registerPath({
     tags: ["Schedules"],
     summary: "Read a Ministry's Schedule for a dated Service",
     description:
-        "Returns a published Schedule to anyone with Church access, omitting contacts and masking names awaiting consent outside the authorised audience. Includes `pendingSwap` on published Assignments only for authorized viewers (the two parties, leaders of that Ministry, Church administrators and Instance administrator), omitting it for everyone else. Returns an absent plan or private Draft only to authorised managers (and absent plans to Instance administrators). Reading leaves an absent plan unsaved.",
+        "Returns a published Schedule to anyone with Church access, omitting contacts and masking names awaiting consent outside the authorised audience. Includes `pendingSwap` on published Assignments only for authorized viewers (the two parties, leaders of that Ministry, Church administrators and Instance administrator), omitting it for everyone else, plus `canInitiateSwap` on the caller's own eligible Assignments and `proposeSwapAssignmentId` on legally swappable colleague Assignments. Returns an absent plan or private Draft only to authorised managers (and absent plans to Instance administrators). Reading leaves an absent plan unsaved.",
     security: authenticated,
     request: { params: scheduleParams },
     responses: { 200: versioned, ...common },
@@ -193,7 +193,7 @@ registry.registerPath({
     tags: ["Schedules"],
     summary: "List the signed-in Person's upcoming published Assignments in this Church",
     description:
-        "Returns upcoming published Assignments for the caller's active Link in this Church, including those on Services in progress until the Service ends, those awaiting consent, and an additive `pendingSwap` summary when a Pending Swap or Handover exists. Drafts and other people's Assignments are excluded.",
+        "Returns upcoming published Assignments for the caller's active Link in this Church, including those on Services in progress until the Service ends, those awaiting consent, an additive `pendingSwap` summary when a Pending Swap or Handover exists, and computed `canInitiateSwap` / `swapBlocker` flags. Drafts and other people's Assignments are excluded.",
     security: authenticated,
     request: { params: serviceChurchParams, query: myAssignmentsQuery },
     responses: { 200: json("Upcoming published Assignments for the caller", MyAssignments), ...common },

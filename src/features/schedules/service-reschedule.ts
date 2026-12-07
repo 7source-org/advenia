@@ -24,7 +24,7 @@ function announcedHoursOf({ localDate, startTime, endTime, endsNextDay }: Announ
     return { localDate, startTime, endTime, endsNextDay };
 }
 
-function sameAnnouncedHours(a: AnnouncedHours, b: AnnouncedHours): boolean {
+export function sameAnnouncedHours(a: AnnouncedHours, b: AnnouncedHours): boolean {
     return a.localDate === b.localDate && a.startTime === b.startTime && a.endTime === b.endTime && a.endsNextDay === b.endsNextDay;
 }
 

@@ -3,7 +3,7 @@ import { resolveChurchContext, updateChurch } from "@/features/churches/service"
 import { addMinistryPerson, createMinistry, nameMinistryLeader } from "@/features/ministries/service";
 import { createPosition } from "@/features/positions/service";
 import { createService } from "@/features/services/service";
-import { createSwap, getHomeSwapSummary, listSwappableColleagueAssignments } from "@/features/swaps/service";
+import { createSwap, getHomeSwapSummary } from "@/features/swaps/service";
 import { administeredChurch, instanceAdministrator, linkLogin, personWithoutLogin, regularLogin } from "@test/db/factories";
 import { myAssignmentsQuery } from "./schemas";
 import { addAssignment, getSchedule, listMyAssignments, publishSchedule } from "./service";
@@ -183,62 +183,84 @@ describe("Schedules pendingSwap summary and entry-point helpers", () => {
         expect("pendingSwap" in byId(s1MusicLeader, f.aliceAssign.id)).toBe(false);
         expect("pendingSwap" in byId(s1MusicLeader, f.carolAssign.id)).toBe(false);
 
-        // 7. Ordinary member (Dave) and non-party Carol on Alice's Assignment: pendingSwap OMITTED
+        // 7. Plain linked Person (Dave) and non-party Carol on Alice's Assignment: pendingSwap OMITTED
         const s1Dave = await getSchedule(f.daveCtx, key1);
         expect("pendingSwap" in byId(s1Dave, f.aliceAssign.id)).toBe(false);
         expect("pendingSwap" in byId(s1Dave, f.carolAssign.id)).toBe(false);
         const s1Carol = await getSchedule(f.carolCtx, key1);
         expect("pendingSwap" in byId(s1Carol, f.aliceAssign.id)).toBe(false);
         expect(byId(s1Carol, f.carolAssign.id).pendingSwap).toBeNull();
+        expect(byId(s1Carol, f.carolAssign.id).canInitiateSwap).toBe(true);
+        expect(byId(s1Alice, f.aliceAssign.id).canInitiateSwap).toBe(false);
 
-        // listMyAssignments: Alice (requester), Bob (recipient), Carol (null)
+        // listMyAssignments: Alice (requester), Bob (recipient), Carol (null, canInitiateSwap: true)
         const aliceMine = await listMyAssignments(f.aliceCtx, myAssignmentsQuery.parse({}));
-        expect(aliceMine.data[0]?.pendingSwap).toEqual({ id: swap.id, kind: "swap", role: "requester" });
+        expect(aliceMine.data[0]).toMatchObject({
+            pendingSwap: { id: swap.id, kind: "swap", role: "requester" },
+            canInitiateSwap: false,
+            swapBlocker: null,
+        });
         const bobMine = await listMyAssignments(f.bobCtx, myAssignmentsQuery.parse({}));
-        expect(bobMine.data[0]?.pendingSwap).toEqual({ id: swap.id, kind: "swap", role: "recipient" });
+        expect(bobMine.data[0]).toMatchObject({
+            pendingSwap: { id: swap.id, kind: "swap", role: "recipient" },
+            canInitiateSwap: false,
+            swapBlocker: null,
+        });
         const carolMine = await listMyAssignments(f.carolCtx, myAssignmentsQuery.parse({}));
-        expect(carolMine.data[0]?.pendingSwap).toBeNull();
+        expect(carolMine.data[0]).toMatchObject({
+            pendingSwap: null,
+            canInitiateSwap: true,
+            swapBlocker: null,
+        });
 
         // Church Home summary for Bob (1 pending received) and Alice (0 pending received)
         expect(await getHomeSwapSummary(f.bobCtx)).toEqual({
-            canInitiate: true,
             pendingReceivedCount: 1,
             firstPendingReceivedId: swap.id,
         });
         expect(await getHomeSwapSummary(f.aliceCtx)).toEqual({
-            canInitiate: true,
             pendingReceivedCount: 0,
             firstPendingReceivedId: null,
         });
 
-        // Once Service 1 starts, lazy expiry clears pendingSwap on reads and clears Bob's Home banner
+        // Once Service 1 starts, lazy expiry clears pendingSwap on reads, reports swapBlocker: "serviceStarted", and clears Bob's Home banner
         vi.useFakeTimers();
         vi.setSystemTime(new Date("2028-08-05T12:00:00Z"));
         const s1AfterStart = await getSchedule(f.admin, key1);
         expect(byId(s1AfterStart, f.aliceAssign.id).pendingSwap).toBeNull();
-        expect(await getHomeSwapSummary(f.bobCtx)).toMatchObject({ pendingReceivedCount: 0, firstPendingReceivedId: null });
+        const aliceAfterStart = await listMyAssignments(f.aliceCtx, myAssignmentsQuery.parse({}));
+        expect(aliceAfterStart.data[0]).toMatchObject({
+            pendingSwap: null,
+            canInitiateSwap: false,
+            swapBlocker: "serviceStarted",
+        });
+        expect(await getHomeSwapSummary(f.bobCtx)).toEqual({ pendingReceivedCount: 0, firstPendingReceivedId: null });
     });
 
-    it("computes legally swappable colleague Assignments for Propose swap without leaking ineligible colleagues", async () => {
+    it("computes proposeSwapAssignmentId on published Schedules without leaking ineligible colleagues", async () => {
         const f = await setupScheduleSwapFixture();
+        const key1 = { serviceId: f.service1.id, ministryId: f.sound.id };
+        const byId = (sched: Awaited<ReturnType<typeof getSchedule>>, id: string) =>
+            sched.positions.flatMap((p) => p.assignments).find((a) => a.id === id)!;
 
         // On Schedule 1 (Alice=Operator, Carol=Projection, GuestWithoutLogin=Operator):
         // - Alice can legally swap with Carol (same-Service cross-Position), NEVER with GuestWithoutLogin (no Login & same Position)
-        const forAlice = await listSwappableColleagueAssignments(f.aliceCtx, f.schedule1.id!, f.sound.id);
-        expect(forAlice).toEqual({ canInitiate: true, swappableByTargetId: { [f.carolAssign.id]: f.aliceAssign.id } });
+        const s1Alice = await getSchedule(f.aliceCtx, key1);
+        expect(byId(s1Alice, f.carolAssign.id).proposeSwapAssignmentId).toBe(f.aliceAssign.id);
+        expect(byId(s1Alice, f.noLoginAssign.id).proposeSwapAssignmentId).toBeNull();
+        expect("proposeSwapAssignmentId" in byId(s1Alice, f.aliceAssign.id)).toBe(false);
 
         // - Bob (holds Schedule 2 Projection) can legally swap with BOTH Alice (Operator) and Carol (Projection on diff Schedule)
-        const forBob = await listSwappableColleagueAssignments(f.bobCtx, f.schedule1.id!, f.sound.id);
-        expect(forBob).toEqual({
-            canInitiate: true,
-            swappableByTargetId: { [f.aliceAssign.id]: f.bobAssign.id, [f.carolAssign.id]: f.bobAssign.id },
-        });
+        const s1Bob = await getSchedule(f.bobCtx, key1);
+        expect(byId(s1Bob, f.aliceAssign.id).proposeSwapAssignmentId).toBe(f.bobAssign.id);
+        expect(byId(s1Bob, f.carolAssign.id).proposeSwapAssignmentId).toBe(f.bobAssign.id);
 
-        // - Dave (holds NO Assignment in Sound) sees no swappable colleagues
-        const forDave = await listSwappableColleagueAssignments(f.daveCtx, f.schedule1.id!, f.sound.id);
-        expect(forDave).toEqual({ canInitiate: true, swappableByTargetId: {} });
+        // - Dave (holds NO Assignment in Sound) gets null for every colleague
+        const s1Dave = await getSchedule(f.daveCtx, key1);
+        expect(byId(s1Dave, f.aliceAssign.id).proposeSwapAssignmentId).toBeNull();
+        expect(byId(s1Dave, f.carolAssign.id).proposeSwapAssignmentId).toBeNull();
 
-        // Once Alice has a Pending Handover, Bob no longer gets Propose swap on Alice (only Carol remains)
+        // Once Alice has a Pending Handover, Bob no longer gets proposeSwapAssignmentId on Alice (only Carol remains)
         await createSwap(f.aliceCtx, {
             kind: "handover",
             requesterAssignmentId: f.aliceAssign.id,
@@ -246,10 +268,8 @@ describe("Schedules pendingSwap summary and entry-point helpers", () => {
             recipientPersonId: f.carol.login.personId,
             reason: null,
         });
-        const forBobAfterPending = await listSwappableColleagueAssignments(f.bobCtx, f.schedule1.id!, f.sound.id);
-        expect(forBobAfterPending).toEqual({
-            canInitiate: true,
-            swappableByTargetId: { [f.carolAssign.id]: f.bobAssign.id },
-        });
+        const s1BobAfterPending = await getSchedule(f.bobCtx, key1);
+        expect(byId(s1BobAfterPending, f.aliceAssign.id).proposeSwapAssignmentId).toBeNull();
+        expect(byId(s1BobAfterPending, f.carolAssign.id).proposeSwapAssignmentId).toBe(f.bobAssign.id);
     });
 });

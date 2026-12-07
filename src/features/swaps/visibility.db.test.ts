@@ -139,9 +139,10 @@ describe("Swaps and Handovers — leadership view and visibility boundaries", ()
     it("enforces all 5 viewer roles, scope/ministryId filters, reason omission for Instance admin, and 403 read-only mutations", async () => {
         const f = await setupVisibilityFixture();
 
-        // 1. Ordinary member (Alice): sees own swap with reason, denied oversight scopes and other people's requests
+        // 1. Plain linked Person (Alice): sees own swap with reason, denied oversight scopes and other people's requests
         const aliceList = await listSwaps(f.aliceCtx, listSwapsQuery.parse({ scope: "mine" }));
         expect(aliceList.data).toHaveLength(1);
+        expect(aliceList.oversightMinistries).toEqual([]);
         expect(aliceList.data[0]).toMatchObject({ id: f.soundSwap.id, reason: "Family trip out of town", role: "requester" });
         await expect(listSwaps(f.aliceCtx, listSwapsQuery.parse({ scope: "ministry" }))).rejects.toMatchObject({ status: 403 });
         await expect(listSwaps(f.aliceCtx, listSwapsQuery.parse({ scope: "church" }))).rejects.toMatchObject({ status: 403 });
@@ -149,8 +150,9 @@ describe("Swaps and Handovers — leadership view and visibility boundaries", ()
         await expect(acceptSwap(f.aliceCtx, f.musicHandover.id)).rejects.toMatchObject({ status: 404, code: "SWAP_NOT_FOUND" });
 
         // 2. Same-Ministry leader (Sound Leader): sees Sound swaps with reason, denied Music and church scope
-        expect(await listSwapsOversightMinistries(f.soundLeaderCtx)).toEqual([{ id: f.sound.id, name: "Sound" }]);
+        expect(await listSwapsOversightMinistries(f.soundLeaderCtx)).toEqual([{ ministryId: f.sound.id, name: "Sound" }]);
         const leaderList = await listSwaps(f.soundLeaderCtx, listSwapsQuery.parse({ scope: "ministry" }));
+        expect(leaderList.oversightMinistries).toEqual([{ ministryId: f.sound.id, name: "Sound" }]);
         expect(leaderList.data.map((r) => r.id)).toEqual([f.soundSwap.id]);
         expect(leaderList.data[0]).toMatchObject({
             reason: "Family trip out of town",
@@ -276,10 +278,11 @@ describe("Swaps and Handovers — leadership view and visibility boundaries", ()
         });
         const adminAfter = await listSwaps(adminFresh, listSwapsQuery.parse({ scope: "church", ministryId: f.sound.id }));
         expect(adminAfter.data.map((r) => r.id)).toEqual([f.soundSwap.id]);
+        expect(adminAfter.oversightMinistries.some((m) => m.ministryId === f.sound.id)).toBe(true);
         const instAfter = await getSwap(instFresh, f.soundSwap.id);
         expect(instAfter.id).toBe(f.soundSwap.id);
         expect("reason" in instAfter).toBe(false);
-        expect((await listSwapsOversightMinistries(adminFresh)).some((m) => m.id === f.sound.id)).toBe(true);
+        expect((await listSwapsOversightMinistries(adminFresh)).some((m) => m.ministryId === f.sound.id)).toBe(true);
     });
 
     it("enforces owner permissions and reason omission through API key actors", async () => {

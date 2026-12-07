@@ -5,7 +5,6 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { listSchedulesQuery, scheduleKeySchema } from "@/features/schedules/schemas";
 import { getSchedule } from "@/features/schedules/service";
-import { listSwappableColleagueAssignments } from "@/features/swaps/service";
 import { ApiError } from "@/lib/api/errors";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../../../current-church";
@@ -45,19 +44,12 @@ export default async function SchedulePage({ params, searchParams }: Props) {
         searchParams,
     ]);
     const { service, ministry } = schedule;
-    const [details, swapEntry] = await Promise.all([
-        conflictDetails(
-            context,
-            [...schedule.positions, ...schedule.unresolvedAssignments].flatMap(({ assignments }) =>
-                assignments.flatMap(({ conflicts }) => conflicts ?? []),
-            ),
+    const details = await conflictDetails(
+        context,
+        [...schedule.positions, ...schedule.unresolvedAssignments].flatMap(({ assignments }) =>
+            assignments.flatMap(({ conflicts }) => conflicts ?? []),
         ),
-        schedule.status === "published" && schedule.id && can(context, "church:swaps")
-            ? listSwappableColleagueAssignments(context, schedule.id, ministry.ministryId)
-            : Promise.resolve({ canInitiate: false, swappableByTargetId: {} as Record<string, string> }),
-    ]);
-    const serviceSwapOpen =
-        schedule.status === "published" && service.status === "scheduled" && !service.hasStarted && service.timeStatus === "resolved";
+    );
     const controls = {
         churchId: context.church.id,
         country: context.church.country,
@@ -141,9 +133,6 @@ export default async function SchedulePage({ params, searchParams }: Props) {
                             controls={controls}
                             destinations={destinations.filter(({ positionId }) => positionId !== position.positionId)}
                             details={details}
-                            canInitiateSwaps={swapEntry.canInitiate}
-                            serviceSwapOpen={serviceSwapOpen}
-                            swappableByTargetId={swapEntry.swappableByTargetId}
                         />
                         {position.canAssign && <AddPerson {...controls} positionId={position.positionId} />}
                     </li>

@@ -100,6 +100,9 @@ export const pendingSwapSummarySchema = z
     .meta({ id: "PendingSwapSummary" });
 export type PendingSwapSummary = z.infer<typeof pendingSwapSummarySchema>;
 
+export const swapInitiationBlockerSchema = z.enum(["serviceTimePending", "serviceStarted"]);
+export type SwapInitiationBlocker = z.infer<typeof swapInitiationBlockerSchema>;
+
 const scheduleAssignmentSchema = z.object({
     id: z.uuid(),
     status: assignmentStatusSchema,
@@ -110,6 +113,11 @@ const scheduleAssignmentSchema = z.object({
     canManage: z.boolean(),
     canConfirm: z.boolean(),
     canDecline: z.boolean(),
+    canInitiateSwap: z.boolean(),
+    proposeSwapAssignmentId: z.uuid().nullable().optional().meta({
+        description:
+            "On a published Schedule, the caller's first eligible Assignment id in this Ministry that can legally Swap with this colleague Assignment (null when none can; omitted on Drafts or when the caller cannot initiate Swaps)",
+    }),
     overdue: z.boolean(),
     /**
      * Its latest Notification reached its Person on no delivery channel (no e-mail, or every attempt failed): shown to
@@ -323,6 +331,10 @@ export const myAssignmentSchema = z.object({
     needsResponse: z.boolean(),
     canConfirm: z.boolean(),
     canDecline: z.boolean(),
+    canInitiateSwap: z.boolean(),
+    swapBlocker: swapInitiationBlockerSchema.nullable().meta({
+        description: "Why Swaps and Handovers are temporarily blocked for this Assignment (null when open or not applicable)",
+    }),
     service: serviceSummarySchema,
     ministry: ministrySchema,
     conflicts: z.array(conflictSchema).meta({

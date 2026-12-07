@@ -169,6 +169,31 @@ describe("Automatic Void — Schedule and Assignment operational changes", () =>
         expect(await voidNotificationsOf(f.carol.actor, handover.id)).toMatchObject([
             { kind: "swapVoided", swap: { requestId: handover.id, voidReason: "positionChanged" } },
         ]);
+
+        // Moving an unrelated Assignment of the recipient into the incoming (scheduleId, positionId) voids with positionAlreadyFilled
+        const s1WithCarol = await addAssignment(
+            f.admin,
+            { serviceId: f.service1.id, ministryId: f.sound.id },
+            { personId: f.carol.login.personId, positionId: f.operator.id },
+        );
+        const carolOnOp = s1WithCarol.positions.flatMap((p) => p.assignments).find((a) => a.person?.personId === f.carol.login.personId)!;
+        const handoverToCarol = await createSwap(f.aliceCtx, {
+            kind: "handover",
+            requesterAssignmentId: aliceA2.id,
+            requesterSchedulePublishedAt: s1WithCarol.publishedAt!.toISOString(),
+            recipientPersonId: f.carol.login.personId,
+            reason: null,
+        });
+        await moveAssignment(f.admin, { serviceId: f.service1.id, ministryId: f.sound.id }, carolOnOp.id, {
+            positionId: f.projection.id,
+        });
+        expect(await getSwap(f.aliceCtx, handoverToCarol.id)).toMatchObject({ status: "void", voidReason: "positionAlreadyFilled" });
+        expect(await voidNotificationsOf(f.alice.actor, handoverToCarol.id)).toMatchObject([
+            { kind: "swapVoided", swap: { requestId: handoverToCarol.id, voidReason: "positionAlreadyFilled" } },
+        ]);
+        expect(await voidNotificationsOf(f.carol.actor, handoverToCarol.id)).toMatchObject([
+            { kind: "swapVoided", swap: { requestId: handoverToCarol.id, voidReason: "positionAlreadyFilled" } },
+        ]);
     });
 
     it("preserves pending on confirm and voids on decline (app and Response link) notifying only the non-causing party", async () => {

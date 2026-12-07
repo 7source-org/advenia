@@ -110,7 +110,7 @@ export function SwapsView({
     ministryId: string | null;
     hasLink: boolean;
     canSeeChurchScope: boolean;
-    oversightMinistries: readonly { id: string; name: string }[];
+    oversightMinistries: readonly { ministryId: string; name: string }[];
     page: number;
     list: SwapList;
     selected: SwapRequestDetail | null;
@@ -157,7 +157,7 @@ export function SwapsView({
     const oversightScopeLabel = canSeeChurchScope ? t("scopeChurch") : singleMinistry ? singleMinistry.name : t("scopeMyMinistries");
     const ministryFilterItems = Object.fromEntries([
         [ALL_MINISTRIES_VALUE, t("allMinistries")],
-        ...oversightMinistries.map((m) => [m.id, m.name]),
+        ...oversightMinistries.map((m) => [m.ministryId, m.name]),
     ]);
 
     if (composing && initiableAssignments.length > 0) {
@@ -223,7 +223,7 @@ export function SwapsView({
                             <Link
                                 href={buildHref({
                                     scope: oversightScopeTarget,
-                                    ministryId: singleMinistry ? singleMinistry.id : null,
+                                    ministryId: singleMinistry ? singleMinistry.ministryId : null,
                                     page: 1,
                                     request: null,
                                 })}
@@ -259,7 +259,7 @@ export function SwapsView({
                             <SelectContent>
                                 <SelectItem value={ALL_MINISTRIES_VALUE}>{t("allMinistries")}</SelectItem>
                                 {oversightMinistries.map((m) => (
-                                    <SelectItem key={m.id} value={m.id}>
+                                    <SelectItem key={m.ministryId} value={m.ministryId}>
                                         {m.name}
                                     </SelectItem>
                                 ))}

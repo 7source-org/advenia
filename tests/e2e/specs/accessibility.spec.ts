@@ -505,9 +505,16 @@ for (const colorScheme of ["light", "dark"] as const) {
                 ).status(),
             ).toBe(201);
             const bobPage = await bob.context.newPage();
+            await bobPage.goto(`/${church.slug}`);
+            await expect(bobPage.getByText("1 Swap or Handover request awaiting your answer")).toBeVisible();
+            expect(summarize((await scan(bobPage)).violations), "Church Home with pending Swap banner").toEqual([]);
             await bobPage.goto(`/${church.slug}/swaps`);
             await expect(bobPage.getByText("Your conflicts for this Service")).toBeVisible();
             expect(summarize((await scan(bobPage)).violations), "Swaps split view with Conflict and action bar").toEqual([]);
+            const adminSwapsPage = await administrator.context.newPage();
+            await adminSwapsPage.goto(`/${church.slug}/swaps?scope=church`);
+            await expect(adminSwapsPage.getByText("Read-only (leadership)")).toBeVisible();
+            expect(summarize((await scan(adminSwapsPage)).violations), "Swaps leadership view with scope switch").toEqual([]);
             const page = await alice.context.newPage();
             await page.goto(`/${church.slug}/swaps`);
             await expect(page.getByRole("heading", { level: 2, name: "Alice A11y → Bob A11y" })).toBeVisible();

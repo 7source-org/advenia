@@ -60,8 +60,6 @@ const churchPermissions = {
     "church:swaps-oversight": ["churchAdministrator", "ministryLeader", "instanceAdministrator"],
     /** Read Swaps and Handovers across the entire Church (`scope: "church"`) */
     "church:swaps-all": ["churchAdministrator", "instanceAdministrator"],
-    /** Read the optional `reason` on overseen Swaps and Handovers (never the Instance administrator) */
-    "church:swaps-reasons": ["churchAdministrator", "ministryLeader"],
     /** Inspect Service coverage in Schedules without local management rights. */
     "church:inspect-schedules": ["instanceAdministrator"],
     /** Plan the Church's Services */

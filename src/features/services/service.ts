@@ -9,7 +9,7 @@ import {
     reopenPublishedSchedulesAsDrafts,
     requireDraftConfirmation,
 } from "@/features/schedules/drafts";
-import { recordPublishedServiceReschedule } from "@/features/schedules/service-reschedule";
+import { recordPublishedServiceReschedule, sameAnnouncedHours } from "@/features/schedules/service-reschedule";
 import { voidSwapsForService } from "@/features/swaps/void";
 import { nextUpdatedAt } from "@/lib/api/concurrency";
 import { ApiError } from "@/lib/api/errors";
@@ -468,14 +468,7 @@ async function saveServiceChange(
             { action: `service.${action}`, entity: "service", entityId: row.id, userId: actor.userId, churchId: church.id, metadata },
             tx,
         );
-        if (
-            action === "resolve-time" &&
-            !row.cancelledAt &&
-            (current.localDate !== row.localDate ||
-                current.startTime !== row.startTime ||
-                current.endTime !== row.endTime ||
-                current.endsNextDay !== row.endsNextDay)
-        ) {
+        if (action === "resolve-time" && !row.cancelledAt && !sameAnnouncedHours(current, row)) {
             await voidSwapsForService(tx, church, row.id, { voidReason: "serviceRescheduled", userId: actor.userId });
         }
         const events = action === "resolve-time" ? await recordPublishedServiceReschedule(tx, context, current, row) : [];
@@ -586,12 +579,7 @@ export async function updateService(
             },
             tx,
         );
-        const announcedHoursChanged =
-            current.localDate !== row.localDate ||
-            current.startTime !== row.startTime ||
-            current.endTime !== row.endTime ||
-            current.endsNextDay !== row.endsNextDay;
-        if (!row.cancelledAt && announcedHoursChanged) {
+        if (!row.cancelledAt && !sameAnnouncedHours(current, row)) {
             await voidSwapsForService(tx, church, row.id, { voidReason: "serviceRescheduled", userId: actor.userId });
         }
         const events = await recordPublishedServiceReschedule(tx, context, current, row);

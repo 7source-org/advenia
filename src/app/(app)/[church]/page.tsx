@@ -47,7 +47,7 @@ export default async function ChurchHomePage({ params, searchParams }: ChurchPag
         context.link ? listMyAssignments(context, query) : Promise.resolve(null),
         context.link && can(context, "church:swaps")
             ? getHomeSwapSummary(context)
-            : Promise.resolve({ canInitiate: false, pendingReceivedCount: 0, firstPendingReceivedId: null }),
+            : Promise.resolve({ pendingReceivedCount: 0, firstPendingReceivedId: null }),
     ]);
     const pendingCount = upcoming?.pendingCount ?? 0;
     const totalPages = upcoming ? Math.max(1, Math.ceil(upcoming.pagination.total / upcoming.pagination.pageSize)) : 1;
@@ -146,21 +146,12 @@ export default async function ChurchHomePage({ params, searchParams }: ChurchPag
                                                     })}
                                                 </p>
                                             )}
-                                            {!assignment.pendingSwap &&
-                                                homeSwaps.canInitiate &&
-                                                assignment.status !== "declined" &&
-                                                assignment.service.status === "scheduled" &&
-                                                assignment.service.timeStatus !== "resolved" && (
-                                                    <p className="text-xs text-muted-foreground">{swaps("homeBlockedTimePending")}</p>
-                                                )}
-                                            {!assignment.pendingSwap &&
-                                                homeSwaps.canInitiate &&
-                                                assignment.status !== "declined" &&
-                                                assignment.service.status === "scheduled" &&
-                                                assignment.service.timeStatus === "resolved" &&
-                                                assignment.service.hasStarted && (
-                                                    <p className="text-xs text-muted-foreground">{swaps("homeBlockedServiceStarted")}</p>
-                                                )}
+                                            {assignment.swapBlocker === "serviceTimePending" && (
+                                                <p className="text-xs text-muted-foreground">{swaps("homeBlockedTimePending")}</p>
+                                            )}
+                                            {assignment.swapBlocker === "serviceStarted" && (
+                                                <p className="text-xs text-muted-foreground">{swaps("homeBlockedServiceStarted")}</p>
+                                            )}
                                         </div>
                                         <div className="flex flex-wrap items-center gap-2">
                                             {assignment.pendingSwap ? (
@@ -173,11 +164,7 @@ export default async function ChurchHomePage({ params, searchParams }: ChurchPag
                                                         : swaps("handoverPendingBadge")}
                                                 </Link>
                                             ) : (
-                                                homeSwaps.canInitiate &&
-                                                assignment.status !== "declined" &&
-                                                assignment.service.status === "scheduled" &&
-                                                assignment.service.timeStatus === "resolved" &&
-                                                !assignment.service.hasStarted && (
+                                                assignment.canInitiateSwap && (
                                                     <>
                                                         <Link
                                                             href={`/${church.slug}/swaps?new=1&assignmentId=${assignment.id}&kind=swap`}

@@ -153,6 +153,10 @@ export type SwapRequestDetail = z.infer<typeof swapRequestDetailSchema>;
 export const swapListSchema = paginatedSchema(swapRequestSchema)
     .extend({
         pendingReceivedCount: z.number().int().nonnegative(),
+        oversightMinistries: z.array(swapMinistrySchema).meta({
+            description:
+                "Ministries the caller may filter in leadership oversight (empty for ordinary participants; includes logically deleted Ministries with historical Swaps for Church and Instance administrators)",
+        }),
     })
     .meta({ id: "SwapList" });
 export type SwapList = z.infer<typeof swapListSchema>;

@@ -22,9 +22,6 @@ export async function AssignmentList({
     controls,
     destinations,
     details = {},
-    canInitiateSwaps = false,
-    serviceSwapOpen = false,
-    swappableByTargetId = {},
 }: {
     assignments: Position["assignments"];
     country: string;
@@ -36,9 +33,6 @@ export async function AssignmentList({
     destinations: ReadonlyArray<Pick<Position, "positionId" | "name">>;
     /** The period and reason behind the Conflicts the reader may read */
     details?: ConflictDetails;
-    canInitiateSwaps?: boolean;
-    serviceSwapOpen?: boolean;
-    swappableByTargetId?: Record<string, string>;
 }) {
     if (!assignments.length) return null;
     const [t, swaps] = await Promise.all([getTranslations("Schedules"), getTranslations("Swaps")]);
@@ -75,32 +69,27 @@ export async function AssignmentList({
                             {assignment.conflicts && <ConflictList conflicts={assignment.conflicts} details={details} />}
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
-                            {churchSlug &&
-                                canInitiateSwaps &&
-                                serviceSwapOpen &&
-                                assignment.isMine &&
-                                !assignment.pendingSwap &&
-                                assignment.status !== "declined" && (
-                                    <>
-                                        <Link
-                                            href={`/${churchSlug}/swaps?new=1&assignmentId=${assignment.id}&kind=swap`}
-                                            prefetch={false}
-                                            className={buttonVariants({ variant: "outline", size: "sm" })}>
-                                            <ArrowLeftRightIcon className="mr-1.5 size-3.5" aria-hidden="true" />
-                                            {swaps("swapAction")}
-                                        </Link>
-                                        <Link
-                                            href={`/${churchSlug}/swaps?new=1&assignmentId=${assignment.id}&kind=handover`}
-                                            prefetch={false}
-                                            className={buttonVariants({ variant: "outline", size: "sm" })}>
-                                            <ForwardIcon className="mr-1.5 size-3.5" aria-hidden="true" />
-                                            {swaps("handoverAction")}
-                                        </Link>
-                                    </>
-                                )}
-                            {churchSlug && scheduleKey && !assignment.isMine && swappableByTargetId[assignment.id] && (
+                            {churchSlug && assignment.canInitiateSwap && (
+                                <>
+                                    <Link
+                                        href={`/${churchSlug}/swaps?new=1&assignmentId=${assignment.id}&kind=swap`}
+                                        prefetch={false}
+                                        className={buttonVariants({ variant: "outline", size: "sm" })}>
+                                        <ArrowLeftRightIcon className="mr-1.5 size-3.5" aria-hidden="true" />
+                                        {swaps("swapAction")}
+                                    </Link>
+                                    <Link
+                                        href={`/${churchSlug}/swaps?new=1&assignmentId=${assignment.id}&kind=handover`}
+                                        prefetch={false}
+                                        className={buttonVariants({ variant: "outline", size: "sm" })}>
+                                        <ForwardIcon className="mr-1.5 size-3.5" aria-hidden="true" />
+                                        {swaps("handoverAction")}
+                                    </Link>
+                                </>
+                            )}
+                            {churchSlug && scheduleKey && assignment.proposeSwapAssignmentId && (
                                 <Link
-                                    href={`/${churchSlug}/swaps?new=1&kind=swap&targetAssignmentId=${assignment.id}&ministryId=${scheduleKey.ministryId}&assignmentId=${swappableByTargetId[assignment.id]}`}
+                                    href={`/${churchSlug}/swaps?new=1&kind=swap&targetAssignmentId=${assignment.id}&ministryId=${scheduleKey.ministryId}&assignmentId=${assignment.proposeSwapAssignmentId}`}
                                     prefetch={false}
                                     className={buttonVariants({ variant: "outline", size: "sm" })}>
                                     <ArrowLeftRightIcon className="mr-1.5 size-3.5" aria-hidden="true" />

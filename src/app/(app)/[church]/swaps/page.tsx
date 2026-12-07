@@ -1,7 +1,13 @@
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { listSwapsQuery, type SwapKind, type SwapRequestDetail, type SwapScope } from "@/features/swaps/schemas";
-import { getSwap, listMyInitiableAssignments, listSwaps, listSwapsOversightMinistries } from "@/features/swaps/service";
+import {
+    getSwap,
+    listMyInitiableAssignments,
+    listSwaps,
+    listSwapsOversightMinistries,
+    resolveTargetAssignmentMinistryId,
+} from "@/features/swaps/service";
 import { ApiError } from "@/lib/api/errors";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../current-church";
@@ -65,7 +71,7 @@ export default async function SwapsPage({ params, searchParams }: Props) {
     if (initialScope === "ministry" && !canSeeOversight) initialScope = "mine";
     if (initialScope === "mine" && !hasLink && canSeeChurchScope) initialScope = "church";
 
-    const validMinistryId = rawMinistryId && oversightMinistries.some((m) => m.id === rawMinistryId) ? rawMinistryId : undefined;
+    const validMinistryId = rawMinistryId && oversightMinistries.some((m) => m.ministryId === rawMinistryId) ? rawMinistryId : undefined;
 
     const query = listSwapsQuery.catch(listSwapsQuery.parse({ scope: defaultScope })).parse({
         status: rawStatus,
@@ -87,7 +93,9 @@ export default async function SwapsPage({ params, searchParams }: Props) {
     const wantsCompose = !requestedId && (rawNew === "1" || Boolean(rawAssignmentId) || Boolean(rawTargetAssignmentId));
     let initialComposer: InitialSwapComposer | null = null;
     if (wantsCompose && initiableAssignments.length > 0) {
-        const targetMinistryId = rawTargetAssignmentId ? rawMinistryId : undefined;
+        const targetMinistryId = rawTargetAssignmentId
+            ? (rawMinistryId ?? (await resolveTargetAssignmentMinistryId(context, rawTargetAssignmentId)) ?? undefined)
+            : undefined;
         const matchedSource = rawAssignmentId && initiableAssignments.some((a) => a.id === rawAssignmentId) ? rawAssignmentId : undefined;
         const kind: SwapKind = rawTargetAssignmentId ? "swap" : rawKind === "handover" ? "handover" : "swap";
         const pool = targetMinistryId
@@ -112,7 +120,7 @@ export default async function SwapsPage({ params, searchParams }: Props) {
             ministryId={query.ministryId ?? null}
             hasLink={hasLink}
             canSeeChurchScope={canSeeChurchScope}
-            oversightMinistries={oversightMinistries}
+            oversightMinistries={list.oversightMinistries}
             page={query.page}
             list={list}
             selected={selectedDetail}

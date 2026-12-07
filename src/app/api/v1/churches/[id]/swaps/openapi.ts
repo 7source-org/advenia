@@ -31,7 +31,7 @@ registry.registerPath({
     tags: ["Swaps"],
     summary: "List Swap and Handover requests",
     description:
-        "Returns a paginated list of Swap and Handover requests visible to the caller in this Church, filterable by scope (mine, ministry, church), ministryId and status, along with the count of Pending requests awaiting the caller's answer. Omits `reason` for the Instance administrator.",
+        "Returns a paginated list of Swap and Handover requests visible to the caller in this Church, filterable by scope (mine, ministry, church), ministryId and status, along with `pendingReceivedCount` and `oversightMinistries` for the leadership Ministry filter. Omits `reason` for the Instance administrator.",
     security: authenticated,
     request: { params: swapChurchParams, query: listSwapsQuery },
     responses: { 200: json("Paginated Swap and Handover requests", swapListSchema), ...common },

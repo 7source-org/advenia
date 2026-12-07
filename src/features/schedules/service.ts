@@ -19,6 +19,7 @@ import {
     serviceWhere,
     toService,
 } from "@/features/services/service";
+import { canActorInitiateSwaps, swappableColleagueAssignments } from "@/features/swaps/eligibility";
 import { expireStartedSwaps, voidSwapsForAssignments, voidSwapsForFilledPosition, voidSwapsForSchedule } from "@/features/swaps/void";
 import { nextUpdatedAt } from "@/lib/api/concurrency";
 import { ApiError } from "@/lib/api/errors";
@@ -297,6 +298,13 @@ type PendingSwapRow = {
     recipientLinkId: string | null;
 };
 
+function pendingRoleOf(pending: PendingSwapRow | null, viewerLinkId: string | null): "requester" | "recipient" | null {
+    if (!pending || !viewerLinkId) return null;
+    if (pending.requesterLinkId === viewerLinkId) return "requester";
+    if (pending.recipientLinkId === viewerLinkId) return "recipient";
+    return null;
+}
+
 async function pendingSwapsForAssignments(
     tx: Tx,
     churchId: string,
@@ -341,6 +349,8 @@ type ScheduleViewOptions = {
         retiredNames: Map<string, string>;
         conflicts: Map<string, Conflict[]>;
         pendingSwaps: Map<string, PendingSwapRow>;
+        canInitiateSwaps: boolean;
+        swappableColleagues: Map<string, string>;
     };
 };
 
@@ -425,28 +435,38 @@ async function buildSchedule(
                   roster.map(({ id }) => id),
               )
             : new Set<string>();
-    const pendingSwaps = isPublished
-        ? (prefetched?.pendingSwaps ??
-          (await pendingSwapsForAssignments(
-              tx,
-              context.church.id,
-              roster.map(({ id }) => id),
-          )))
-        : null;
+    const serviceSwapOpen = isPublished && service.status === "scheduled" && !service.hasStarted && service.timeStatus === "resolved";
+    const [pendingSwaps, actorCanInitiateSwaps] = isPublished
+        ? prefetched
+            ? [prefetched.pendingSwaps, prefetched.canInitiateSwaps]
+            : await Promise.all([
+                  pendingSwapsForAssignments(
+                      tx,
+                      context.church.id,
+                      roster.map(({ id }) => id),
+                  ),
+                  canActorInitiateSwaps(tx, context),
+              ])
+        : [null, false];
+    const swappableColleagues =
+        isPublished && row && actorCanInitiateSwaps
+            ? (prefetched?.swappableColleagues ??
+              (await swappableColleagueAssignments(tx, context, {
+                  scheduleId: row.id,
+                  ministryId: plan.ministryId,
+                  serviceOpen: serviceSwapOpen,
+                  canInitiate: actorCanInitiateSwaps,
+                  now,
+              })))
+            : null;
     const viewerLinkId = context.link?.id ?? null;
     for (const { id, status, respondedAt, positionId, linkId, link } of roster) {
         const entry = link && people?.get(link.personId);
         const isMine = Boolean(viewerLinkId && linkId === viewerLinkId);
         const pending = pendingSwaps?.get(id) ?? null;
-        const pendingRole: "requester" | "recipient" | null =
-            pending && viewerLinkId
-                ? pending.requesterLinkId === viewerLinkId
-                    ? "requester"
-                    : pending.recipientLinkId === viewerLinkId
-                      ? "recipient"
-                      : null
-                : null;
+        const pendingRole = pendingRoleOf(pending, viewerLinkId);
         const canSeePendingSwap = manages || inspects || isMine || pendingRole !== null;
+        const canInitiateSwap = isMine && actorCanInitiateSwaps && serviceSwapOpen && !pending && status !== "declined";
         const assignment = {
             id,
             status,
@@ -457,6 +477,11 @@ async function buildSchedule(
             canManage: canEdit && status !== "declined",
             canConfirm: acceptsResponses && isMine && status === "pending",
             canDecline: acceptsResponses && isMine && (status === "pending" || status === "confirmed"),
+            canInitiateSwap,
+            ...(swappableColleagues &&
+                !isMine && {
+                    proposeSwapAssignmentId: swappableColleagues.get(id) ?? null,
+                }),
             overdue: showOverdue && isPublished && status === "pending" && scheduleOverdue,
             notNotified: notNotified.has(id),
             canResend: manages && acceptsResponses && status !== "declined" && Boolean(entry) && !entry?.awaitingConsent,
@@ -1248,7 +1273,14 @@ async function loadMonthSchedulesForMinistry(
         .filter(({ row }) => row.status === "published")
         .flatMap(({ row }) => row.assignments.map(({ id }) => id));
     const pendingSwaps = await pendingSwapsForAssignments(tx, context.church.id, publishedAssignmentIds);
-    const prefetched = { people, retiredNames, conflicts, pendingSwaps };
+    const prefetched = {
+        people,
+        retiredNames,
+        conflicts,
+        pendingSwaps,
+        canInitiateSwaps: false,
+        swappableColleagues: new Map<string, string>(),
+    };
 
     const entries: MonthScheduleEntry[] = [];
     for (const { service, plan, row } of pairs) {
@@ -1464,9 +1496,9 @@ export async function listMyAssignments(context: ChurchContext, query: MyAssignm
         },
     };
     // The Conflicts and Pending Swaps are read in the same snapshot as the Assignments they mark
-    const { rows, total, pendingCount, servicesOf, conflicts, pendingSwaps } = await db.$transaction(
+    const { rows, total, pendingCount, servicesOf, conflicts, pendingSwaps, actorCanInitiateSwaps } = await db.$transaction(
         async (tx) => {
-            const [rows, total, pendingCount] = await Promise.all([
+            const [rows, total, pendingCount, actorCanInitiateSwaps] = await Promise.all([
                 tx.assignment.findMany({
                     where,
                     select: {
@@ -1498,6 +1530,7 @@ export async function listMyAssignments(context: ChurchContext, query: MyAssignm
                 }),
                 tx.assignment.count({ where }),
                 tx.assignment.count({ where: pendingWhere }),
+                canActorInitiateSwaps(tx, context),
             ]);
             const servicesOf = new Map(rows.map((row) => [row.id, toService(row.schedule.service)]));
             const [conflicts, pendingSwaps] = await Promise.all([
@@ -1517,7 +1550,7 @@ export async function listMyAssignments(context: ChurchContext, query: MyAssignm
                     rows.map((row) => row.id),
                 ),
             ]);
-            return { rows, total, pendingCount, servicesOf, conflicts, pendingSwaps };
+            return { rows, total, pendingCount, servicesOf, conflicts, pendingSwaps, actorCanInitiateSwaps };
         },
         { isolationLevel: "RepeatableRead" },
     );
@@ -1531,13 +1564,16 @@ export async function listMyAssignments(context: ChurchContext, query: MyAssignm
             const canDecline = accepts && (row.status === "pending" || row.status === "confirmed");
             const confirmationDeadline = row.schedule.confirmationDeadlineDate;
             const pending = pendingSwaps.get(row.id) ?? null;
-            const pendingRole: "requester" | "recipient" | null = pending
-                ? pending.requesterLinkId === linkId
-                    ? "requester"
-                    : pending.recipientLinkId === linkId
-                      ? "recipient"
-                      : null
-                : null;
+            const pendingRole = pendingRoleOf(pending, linkId);
+            const swapApplicable = actorCanInitiateSwaps && !pending && row.status !== "declined" && service.status === "scheduled";
+            const swapBlocker: "serviceTimePending" | "serviceStarted" | null = !swapApplicable
+                ? null
+                : service.timeStatus !== "resolved"
+                  ? "serviceTimePending"
+                  : service.hasStarted
+                    ? "serviceStarted"
+                    : null;
+            const canInitiateSwap = swapApplicable && swapBlocker === null;
             return {
                 id: row.id,
                 scheduleId: row.scheduleId,
@@ -1550,6 +1586,8 @@ export async function listMyAssignments(context: ChurchContext, query: MyAssignm
                 needsResponse: canConfirm,
                 canConfirm,
                 canDecline,
+                canInitiateSwap,
+                swapBlocker,
                 service: serviceSummary(service),
                 ministry: { ministryId: row.schedule.ministry.id, name: row.schedule.ministry.name },
                 conflicts: conflicts.get(row.id) ?? [],
