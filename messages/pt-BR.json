@@ -2213,6 +2213,14 @@
         },
         "conflictBadge": "Conflito seu",
         "conflictWarningTitle": "Seus conflitos neste culto",
-        "conflictWarningHint": "Estes avisos são só para você — você ainda pode continuar."
+        "conflictWarningHint": "Estes avisos são só para você — você ainda pode continuar.",
+        "scopeLabel": "Escopo da visualização",
+        "scopeMine": "Meus pedidos",
+        "scopeMyMinistries": "Meus ministérios",
+        "scopeChurch": "Toda a igreja",
+        "ministryFilterLabel": "Filtrar por ministério",
+        "allMinistries": "Todos os ministérios",
+        "readOnlyLeadership": "Somente leitura (liderança)",
+        "nameUnavailable": "Nome indisponível"
     }
 }

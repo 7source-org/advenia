@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
-import { listSwapsQuery, type SwapRequestDetail } from "@/features/swaps/schemas";
-import { getSwap, listMyInitiableAssignments, listSwaps } from "@/features/swaps/service";
+import { listSwapsQuery, type SwapRequestDetail, type SwapScope } from "@/features/swaps/schemas";
+import { getSwap, listMyInitiableAssignments, listSwaps, listSwapsOversightMinistries } from "@/features/swaps/service";
 import { ApiError } from "@/lib/api/errors";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../current-church";
@@ -24,19 +24,55 @@ export default async function SwapsPage({ params, searchParams }: Props) {
     const search = await searchParams;
     const rawStatus = typeof search.status === "string" ? search.status : undefined;
     const rawPage = typeof search.page === "string" ? search.page : undefined;
+    const rawScope = typeof search.scope === "string" ? search.scope : undefined;
+    const rawMinistryId = typeof search.ministryId === "string" ? search.ministryId : undefined;
     const requestedId = typeof search.request === "string" ? search.request : undefined;
-    const query = listSwapsQuery.catch(listSwapsQuery.parse({})).parse({ status: rawStatus, page: rawPage });
 
-    const [list, initiableAssignments] = await Promise.all([listSwaps(context, query), listMyInitiableAssignments(context)]);
+    const canSeeChurchScope = can(context, "church:swaps-all");
+    const canSeeOversight = can(context, "church:swaps-oversight");
+    const hasLink = context.link !== null;
 
-    const initialSelectedId = requestedId ?? list.data[0]?.id ?? null;
-    let selectedDetail: SwapRequestDetail | null = null;
-    if (initialSelectedId) {
-        selectedDetail = await getSwap(context, initialSelectedId).catch((error: unknown) => {
+    // The Instance administrator (unlinked) opens directly in Church scope; linked people default to My requests.
+    const defaultScope: SwapScope = !hasLink && canSeeChurchScope ? "church" : "mine";
+
+    const [oversightMinistries, initiableAssignments] = await Promise.all([
+        listSwapsOversightMinistries(context),
+        listMyInitiableAssignments(context),
+    ]);
+
+    let requestedDetail: SwapRequestDetail | null = null;
+    if (requestedId) {
+        requestedDetail = await getSwap(context, requestedId).catch((error: unknown) => {
             if (error instanceof ApiError && [400, 403, 404].includes(error.status)) return null;
             throw error;
         });
     }
+
+    // If a leader/admin arrives via a direct link to a non-party request without an explicit scope, open the matching oversight scope.
+    let initialScope: SwapScope = defaultScope;
+    if (rawScope === "mine" || rawScope === "ministry" || rawScope === "church") {
+        initialScope = rawScope;
+    } else if (requestedDetail && requestedDetail.role === null && canSeeOversight) {
+        initialScope = canSeeChurchScope ? "church" : "ministry";
+    }
+
+    // Clamp scope to what the viewer is allowed to open
+    if (initialScope === "church" && !canSeeChurchScope) initialScope = canSeeOversight ? "ministry" : "mine";
+    if (initialScope === "ministry" && !canSeeOversight) initialScope = "mine";
+    if (initialScope === "mine" && !hasLink && canSeeChurchScope) initialScope = "church";
+
+    const validMinistryId = rawMinistryId && oversightMinistries.some((m) => m.id === rawMinistryId) ? rawMinistryId : undefined;
+
+    const query = listSwapsQuery.catch(listSwapsQuery.parse({ scope: defaultScope })).parse({
+        status: rawStatus,
+        page: rawPage,
+        scope: initialScope,
+        ministryId: initialScope === "mine" ? undefined : validMinistryId,
+    });
+
+    const list = await listSwaps(context, query);
+
+    let selectedDetail: SwapRequestDetail | null = requestedDetail;
     if (!selectedDetail && list.data[0]) {
         selectedDetail = await getSwap(context, list.data[0].id).catch((error: unknown) => {
             if (error instanceof ApiError && [400, 403, 404].includes(error.status)) return null;
@@ -49,6 +85,11 @@ export default async function SwapsPage({ params, searchParams }: Props) {
             churchId={context.church.id}
             churchSlug={context.church.slug}
             statusFilter={query.status}
+            scope={query.scope}
+            ministryId={query.ministryId ?? null}
+            hasLink={hasLink}
+            canSeeChurchScope={canSeeChurchScope}
+            oversightMinistries={oversightMinistries}
             page={query.page}
             list={list}
             selected={selectedDetail}

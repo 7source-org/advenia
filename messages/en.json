@@ -2213,6 +2213,14 @@
         },
         "conflictBadge": "Your conflict",
         "conflictWarningTitle": "Your conflicts for this Service",
-        "conflictWarningHint": "These are warnings for you only — you can still proceed."
+        "conflictWarningHint": "These are warnings for you only — you can still proceed.",
+        "scopeLabel": "View scope",
+        "scopeMine": "My requests",
+        "scopeMyMinistries": "My Ministries",
+        "scopeChurch": "All Church",
+        "ministryFilterLabel": "Filter by Ministry",
+        "allMinistries": "All Ministries",
+        "readOnlyLeadership": "Read-only (leadership)",
+        "nameUnavailable": "Name unavailable"
     }
 }

@@ -552,3 +552,135 @@ test("sends immediate Swap e-mails via Mailpit without reason, navigates from th
         await f.close();
     }
 });
+
+test("leadership view: Ministry leader, Church administrator and Instance administrator scope switches, read-only enforcement and reason hidden for Instance admin", async ({
+    page,
+    request,
+    browser,
+    baseURL,
+}) => {
+    const f = await setupSwapChurch(request, browser, baseURL!);
+    const leader = await newUserContext(browser, baseURL!, {}, "Sound Leader");
+    try {
+        const api = f.administrator.context.request;
+        const leaderId = await linkToChurch(api, f.church, leader);
+        expect((await api.post(`${f.base}/ministries/${f.sound.id}/leaders`, { data: { personId: leaderId } })).status()).toBe(201);
+
+        // Second Ministry (Music) with a Handover so Church/Instance admin can filter across 2 Ministries
+        const music = await (await api.post(`${f.base}/ministries`, { data: { name: "Music" } })).json();
+        const singer = await (
+            await api.post(`${f.base}/ministries/${music.id}/positions`, { data: { name: "Singer", defaultCoverage: 1 } })
+        ).json();
+        for (const personId of [f.carolId, f.bobId]) {
+            expect((await api.post(`${f.base}/ministries/${music.id}/people`, { data: { personId } })).status()).toBe(201);
+        }
+        const musicSvc = await (
+            await api.post(`${f.base}/services`, {
+                data: {
+                    name: "Music Sabbath",
+                    localDate: "2029-06-23",
+                    startTime: "09:00",
+                    endTime: "11:00",
+                    endsNextDay: false,
+                    ministries: [{ ministryId: music.id, positions: [{ positionId: singer.id }] }],
+                },
+            })
+        ).json();
+        expect(
+            (
+                await api.post(`${f.base}/schedules/${musicSvc.id}/${music.id}/assignments`, {
+                    data: { personId: f.carolId, positionId: singer.id },
+                })
+            ).status(),
+        ).toBe(201);
+        const musicSchedule = await (await api.post(`${f.base}/schedules/${musicSvc.id}/${music.id}/publish`)).json();
+        const carolMusicAssign = musicSchedule.positions.flatMap((p: { assignments: { id: string }[] }) => p.assignments).at(0)!;
+
+        const soundReason = "Confidential family trip";
+        const musicReason = "Doctor checkup";
+        const soundSwap = await (
+            await f.alice.context.request.post(`${f.base}/swaps`, {
+                data: {
+                    kind: "swap",
+                    requesterAssignmentId: f.aliceAssign1.id,
+                    requesterSchedulePublishedAt: f.s1.schedule.publishedAt,
+                    targetAssignmentId: f.bobAssign2.id,
+                    targetSchedulePublishedAt: f.s2.schedule.publishedAt,
+                    reason: soundReason,
+                },
+            })
+        ).json();
+        const musicHandover = await (
+            await f.carol.context.request.post(`${f.base}/swaps`, {
+                data: {
+                    kind: "handover",
+                    requesterAssignmentId: carolMusicAssign.id,
+                    requesterSchedulePublishedAt: musicSchedule.publishedAt,
+                    recipientPersonId: f.bobId,
+                    reason: musicReason,
+                },
+            })
+        ).json();
+
+        // 1. Ministry leader (Sound): scope switch My requests | Sound, sees Sound swap + reason, read-only, never Music
+        const leaderPage = await leader.context.newPage();
+        await leaderPage.goto(`/${f.church.slug}/swaps`);
+        await expect(leaderPage.getByRole("link", { name: "My requests" })).toBeVisible();
+        await leaderPage.getByRole("link", { name: "Sound", exact: true }).click();
+        await expect(leaderPage.getByRole("heading", { level: 2, name: "Alice Swap → Bob Swap" })).toBeVisible();
+        await expect(leaderPage.getByText("Read-only (leadership)")).toBeVisible();
+        await expect(leaderPage.getByText(soundReason)).toBeVisible();
+        await expect(leaderPage.getByText(musicReason)).toHaveCount(0);
+        await expect(leaderPage.getByRole("button", { name: "Accept swap" })).toHaveCount(0);
+        await expect(leaderPage.getByRole("button", { name: "Refuse" })).toHaveCount(0);
+        await expect(leaderPage.getByRole("button", { name: "Withdraw request" })).toHaveCount(0);
+
+        expect((await leader.context.request.get(`${f.base}/swaps?scope=church`)).status()).toBe(403);
+        expect((await leader.context.request.post(`${f.base}/swaps/${soundSwap.id}/accept`)).status()).toBe(403);
+
+        // 2. Church administrator: scope switch My requests | All Church + Ministry filter, sees both + reasons, read-only
+        const adminPage = await f.administrator.context.newPage();
+        await adminPage.goto(`/${f.church.slug}/swaps`);
+        await adminPage.getByRole("link", { name: "All Church", exact: true }).click();
+        await expect(adminPage.getByText("Alice Swap → Bob Swap").first()).toBeVisible();
+        await expect(adminPage.getByText("Carol Swap → Bob Swap").first()).toBeVisible();
+        await expect(adminPage.getByText("Read-only (leadership)")).toBeVisible();
+        // Filter by Sound Ministry
+        await adminPage.getByRole("combobox", { name: "Filter by Ministry" }).click();
+        await adminPage.getByRole("option", { name: "Sound", exact: true }).click();
+        await expect(adminPage.getByRole("heading", { level: 2, name: "Alice Swap → Bob Swap" })).toBeVisible();
+        await expect(adminPage.getByText(soundReason)).toBeVisible();
+        await expect(adminPage.getByText("Carol Swap → Bob Swap")).toHaveCount(0);
+        expect((await api.post(`${f.base}/swaps/${soundSwap.id}/withdraw`)).status()).toBe(403);
+
+        // 3. Instance administrator (default `page`/`request`, not linked to this Church): opens directly in Church scope, reason strictly hidden
+        await page.goto(`/${f.church.slug}/swaps`);
+        await expect(page.getByText("All Church", { exact: true })).toBeVisible();
+        await expect(page.getByRole("link", { name: "My requests" })).toHaveCount(0);
+        await expect(page.getByRole("button", { name: "New request" })).toHaveCount(0);
+        await expect(page.getByText("Read-only (leadership)")).toBeVisible();
+        await expect(page.getByText(soundReason)).toHaveCount(0);
+        await expect(page.getByText(musicReason)).toHaveCount(0);
+
+        // Click into the Sound swap explicitly and verify reason is never rendered
+        await page.goto(`/${f.church.slug}/swaps?scope=church&request=${soundSwap.id}`);
+        await expect(page.getByRole("heading", { level: 2, name: "Alice Swap → Bob Swap" })).toBeVisible();
+        await expect(page.getByText("Read-only (leadership)")).toBeVisible();
+        await expect(page.getByText(soundReason)).toHaveCount(0);
+
+        // API parity for Instance administrator: `reason` omitted from list and detail, 403 on mutations
+        const instListRes = await request.get(`${f.base}/swaps?scope=church`);
+        expect(instListRes.status()).toBe(200);
+        const instList = await instListRes.json();
+        expect(instList.data.map((r: { id: string }) => r.id).toSorted()).toEqual([musicHandover.id, soundSwap.id].toSorted());
+        for (const item of instList.data) {
+            expect("reason" in item).toBe(false);
+        }
+        const instDetailRes = await request.get(`${f.base}/swaps/${soundSwap.id}`);
+        expect(instDetailRes.status()).toBe(200);
+        expect("reason" in (await instDetailRes.json())).toBe(false);
+        expect((await request.post(`${f.base}/swaps/${soundSwap.id}/accept`)).status()).toBe(403);
+    } finally {
+        await Promise.all([f.close(), leader.context.close()]);
+    }
+});

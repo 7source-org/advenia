@@ -20,6 +20,7 @@ import { formatServiceHours } from "@/components/format-service-hours";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import {
     SWAP_REASON_MAX_LENGTH,
@@ -29,6 +30,7 @@ import {
     type SwapOptions,
     type SwapParty,
     type SwapRequestDetail,
+    type SwapScope,
     type SwapStatusFilter,
 } from "@/features/swaps/schemas";
 import { cn } from "@/lib/utils";
@@ -65,8 +67,11 @@ function ConflictWarningCallout({ conflicts }: { conflicts: NonNullable<SwapRequ
     );
 }
 
-function partyName(t: ReturnType<typeof useTranslations<"Swaps">>, party: SwapParty | null) {
-    return party ? party.name : t("removedPerson");
+const ALL_MINISTRIES_VALUE = "__all__";
+
+function partyName(t: ReturnType<typeof useTranslations<"Swaps">>, party: SwapParty | null, awaitingConsent = false) {
+    if (party) return party.name;
+    return awaitingConsent ? t("nameUnavailable") : t("removedPerson");
 }
 
 function statusBadgeVariant(status: SwapRequestDetail["status"]): "default" | "secondary" | "destructive" | "outline" {
@@ -80,6 +85,11 @@ export function SwapsView({
     churchId,
     churchSlug,
     statusFilter,
+    scope,
+    ministryId,
+    hasLink,
+    canSeeChurchScope,
+    oversightMinistries,
     page,
     list,
     selected,
@@ -88,6 +98,11 @@ export function SwapsView({
     churchId: string;
     churchSlug: string;
     statusFilter: SwapStatusFilter;
+    scope: SwapScope;
+    ministryId: string | null;
+    hasLink: boolean;
+    canSeeChurchScope: boolean;
+    oversightMinistries: readonly { id: string; name: string }[];
     page: number;
     list: SwapList;
     selected: SwapRequestDetail | null;
@@ -100,26 +115,40 @@ export function SwapsView({
     const [composing, setComposing] = useState(false);
 
     const baseHref = `/${churchSlug}/swaps`;
-    const filterHref = (nextStatus: "all" | "pending" | "history") => {
+    const buildHref = (overrides: {
+        scope?: SwapScope;
+        ministryId?: string | null;
+        status?: SwapStatusFilter;
+        page?: number;
+        request?: string | null;
+    }) => {
+        const nextScope = overrides.scope ?? scope;
+        const nextMinistryId = overrides.ministryId === undefined ? ministryId : overrides.ministryId;
+        const nextStatus = overrides.status ?? statusFilter;
+        const nextPage = overrides.page ?? 1;
+        const nextRequest = overrides.request ?? null;
         const params = new URLSearchParams();
+        if (nextScope !== "mine") params.set("scope", nextScope);
+        if (nextScope !== "mine" && nextMinistryId) params.set("ministryId", nextMinistryId);
         if (nextStatus !== "all") params.set("status", nextStatus);
-        const query = params.toString();
-        return query ? `${baseHref}?${query}` : baseHref;
-    };
-    const itemHref = (swapId: string) => {
-        const params = new URLSearchParams();
-        if (statusFilter !== "all") params.set("status", statusFilter);
-        if (page > 1) params.set("page", String(page));
-        params.set("request", swapId);
-        return `${baseHref}?${params.toString()}`;
-    };
-    const pageHref = (nextPage: number) => {
-        const params = new URLSearchParams();
-        if (statusFilter !== "all") params.set("status", statusFilter);
         if (nextPage > 1) params.set("page", String(nextPage));
+        if (nextRequest) params.set("request", nextRequest);
         const query = params.toString();
         return query ? `${baseHref}?${query}` : baseHref;
     };
+    const filterHref = (nextStatus: "all" | "pending" | "history") => buildHref({ status: nextStatus, page: 1, request: null });
+    const itemHref = (swapId: string) => buildHref({ page, request: swapId });
+    const pageHref = (nextPage: number) => buildHref({ page: nextPage, request: null });
+
+    const showOversightSwitch = hasLink && (canSeeChurchScope || oversightMinistries.length > 0);
+    const showMinistryFilter = scope !== "mine" && oversightMinistries.length > 1;
+    const singleMinistry = !canSeeChurchScope && oversightMinistries.length === 1 ? oversightMinistries[0] : null;
+    const oversightScopeTarget: SwapScope = canSeeChurchScope ? "church" : "ministry";
+    const oversightScopeLabel = canSeeChurchScope ? t("scopeChurch") : singleMinistry ? singleMinistry.name : t("scopeMyMinistries");
+    const ministryFilterItems = Object.fromEntries([
+        [ALL_MINISTRIES_VALUE, t("allMinistries")],
+        ...oversightMinistries.map((m) => [m.id, m.name]),
+    ]);
 
     if (composing && initiableAssignments.length > 0) {
         return (
@@ -157,6 +186,66 @@ export function SwapsView({
             <div className="grid gap-4 lg:grid-cols-[340px_1fr]">
                 {/* Left master queue */}
                 <aside className="flex flex-col gap-3 rounded-xl border bg-card p-3 text-card-foreground">
+                    {showOversightSwitch && (
+                        <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted/50 p-1" role="group" aria-label={t("scopeLabel")}>
+                            <Link
+                                href={buildHref({ scope: "mine", ministryId: null, page: 1, request: null })}
+                                prefetch={false}
+                                aria-current={scope === "mine" ? "page" : undefined}
+                                className={buttonVariants({
+                                    size: "sm",
+                                    variant: scope === "mine" ? "secondary" : "ghost",
+                                    className: "h-7 truncate px-2 text-xs",
+                                })}>
+                                {t("scopeMine")}
+                            </Link>
+                            <Link
+                                href={buildHref({
+                                    scope: oversightScopeTarget,
+                                    ministryId: singleMinistry ? singleMinistry.id : null,
+                                    page: 1,
+                                    request: null,
+                                })}
+                                prefetch={false}
+                                aria-current={scope !== "mine" ? "page" : undefined}
+                                className={buttonVariants({
+                                    size: "sm",
+                                    variant: scope !== "mine" ? "secondary" : "ghost",
+                                    className: "h-7 truncate px-2 text-xs",
+                                })}>
+                                {oversightScopeLabel}
+                            </Link>
+                        </div>
+                    )}
+
+                    {!hasLink && canSeeChurchScope && (
+                        <div className="flex items-center justify-between gap-2 px-1">
+                            <span className="text-xs font-semibold text-muted-foreground">{t("scopeChurch")}</span>
+                        </div>
+                    )}
+
+                    {showMinistryFilter && (
+                        <Select
+                            items={ministryFilterItems}
+                            value={ministryId ?? ALL_MINISTRIES_VALUE}
+                            onValueChange={(value) => {
+                                const next = !value || value === ALL_MINISTRIES_VALUE ? null : String(value);
+                                router.push(buildHref({ ministryId: next, page: 1, request: null }));
+                            }}>
+                            <SelectTrigger size="sm" className="w-full text-xs" aria-label={t("ministryFilterLabel")}>
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value={ALL_MINISTRIES_VALUE}>{t("allMinistries")}</SelectItem>
+                                {oversightMinistries.map((m) => (
+                                    <SelectItem key={m.id} value={m.id}>
+                                        {m.name}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    )}
+
                     <div className="flex flex-wrap gap-1" role="group" aria-label={t("title")}>
                         {(
                             [
@@ -218,8 +307,8 @@ export function SwapsView({
                                             </div>
                                             <p className="mt-1 truncate text-sm font-medium">
                                                 {t("partiesPair", {
-                                                    requester: partyName(t, req.requester),
-                                                    recipient: partyName(t, req.recipient),
+                                                    requester: partyName(t, req.requester, req.requesterAwaitingConsent),
+                                                    recipient: partyName(t, req.recipient, req.recipientAwaitingConsent),
                                                 })}
                                             </p>
                                             <p className="mt-0.5 truncate text-xs text-muted-foreground">
@@ -275,8 +364,8 @@ function SwapDetailPane({ churchId, request, onUpdated }: { churchId: string; re
     const format = useFormatter();
     const [pendingAction, setPendingAction] = useState<"accept" | "refuse" | "withdraw" | null>(null);
 
-    const requesterName = partyName(t, request.requester);
-    const recipientName = partyName(t, request.recipient);
+    const requesterName = partyName(t, request.requester, request.requesterAwaitingConsent);
+    const recipientName = partyName(t, request.recipient, request.recipientAwaitingConsent);
 
     async function runDetailAction(action: "accept" | "refuse" | "withdraw") {
         setPendingAction(action);
@@ -318,6 +407,7 @@ function SwapDetailPane({ churchId, request, onUpdated }: { churchId: string; re
                         {request.status === "pending" && request.role === "recipient" && (
                             <Badge variant="default">{t("awaitingYourAnswer")}</Badge>
                         )}
+                        {request.role === null && <Badge variant="outline">{t("readOnlyLeadership")}</Badge>}
                     </div>
                     <h2 className="text-lg font-semibold">{t("partiesPair", { requester: requesterName, recipient: recipientName })}</h2>
                     <p className="text-sm text-muted-foreground">{request.ministry.name}</p>

@@ -53,6 +53,15 @@ const churchPermissions = {
     "church:schedules": ["churchAdministrator", "linked", "instanceAdministrator"],
     /** Browse and participate in Swaps and Handovers in the Church */
     "church:swaps": ["churchAdministrator", "linked", "instanceAdministrator"],
+    /**
+     * Read Swaps and Handovers of others in the Church: Church administrators and Instance administrator across the
+     * Church, Ministry leaders across Ministries they lead (the swaps service narrows it)
+     */
+    "church:swaps-oversight": ["churchAdministrator", "ministryLeader", "instanceAdministrator"],
+    /** Read Swaps and Handovers across the entire Church (`scope: "church"`) */
+    "church:swaps-all": ["churchAdministrator", "instanceAdministrator"],
+    /** Read the optional `reason` on overseen Swaps and Handovers (never the Instance administrator) */
+    "church:swaps-reasons": ["churchAdministrator", "ministryLeader"],
     /** Inspect Service coverage in Schedules without local management rights. */
     "church:inspect-schedules": ["instanceAdministrator"],
     /** Plan the Church's Services */
@@ -123,6 +132,10 @@ const ministryPermissions = {
     "ministry:manage-people": ["churchAdministrator", "ministryLeader"],
     /** See the contacts of who serves in the Ministry and who of them is inactive (others see names and photos) */
     "ministry:people-details": ["churchAdministrator", "ministryLeader", "instanceAdministrator"],
+    /** Read Pending and historical Swaps and Handovers in this Ministry */
+    "ministry:read-swaps": ["churchAdministrator", "ministryLeader", "instanceAdministrator"],
+    /** Read optional `reason` and awaiting-Consent names on this Ministry's Swaps and Handovers (never the Instance administrator) */
+    "ministry:read-swaps-reasons": ["churchAdministrator", "ministryLeader"],
 } satisfies Record<string, MinistryRole[]>;
 
 export type MinistryPermission = keyof typeof ministryPermissions;

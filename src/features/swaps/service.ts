@@ -14,6 +14,7 @@ import { ApiError } from "@/lib/api/errors";
 import { MAX_PAGE_SIZE, toPrismaPage } from "@/lib/api/pagination";
 import { audit, auditMany } from "@/lib/audit";
 import { authorize } from "@/lib/auth/authorize";
+import { can, ministryRolesOf } from "@/lib/auth/permissions";
 import { db, notDeleted } from "@/lib/db";
 import { emitEvents, type WebhookEvent } from "@/lib/webhooks";
 import {
@@ -113,8 +114,8 @@ const swapRequestSelect = {
     createdAt: true,
     updatedAt: true,
     ministry: { select: { id: true, name: true } },
-    requesterLink: { select: { id: true, personId: true } },
-    recipientLink: { select: { id: true, personId: true } },
+    requesterLink: { select: { id: true, personId: true, consentState: true } },
+    recipientLink: { select: { id: true, personId: true, consentState: true } },
     requesterAssignment: { select: assignmentSnapshotSelect },
     targetAssignment: { select: assignmentSnapshotSelect },
 } satisfies Prisma.SwapRequestSelect;
@@ -193,29 +194,69 @@ function acceptBlockerOf(row: SwapRequestRow, churchActive: boolean, now: Date):
     return null;
 }
 
+async function ledMinistryIdsOf(tx: Tx | typeof db, linkId: string | null): Promise<Set<string>> {
+    if (!linkId) return new Set();
+    const rows = await tx.ministryLeader.findMany({
+        where: { linkId, ...notDeleted, ministry: notDeleted },
+        select: { ministryId: true },
+    });
+    return new Set(rows.map((row) => row.ministryId));
+}
+
+function swapVisibilityOf(
+    context: Pick<ChurchContext, "churchRoles" | "link">,
+    row: Pick<SwapRequestRow, "ministryId" | "requesterLinkId" | "recipientLinkId">,
+    ledIds: ReadonlySet<string>,
+) {
+    const viewerLinkId = context.link?.id ?? null;
+    const role = roleOf(row, viewerLinkId);
+    const ministrySubject = { ministryRoles: ministryRolesOf(context.churchRoles, ledIds.has(row.ministryId)) };
+    const canOversee = can(ministrySubject, "ministry:read-swaps");
+    const canSeeAwaitingNames = can(ministrySubject, "ministry:read-swaps-reasons");
+    const canSeeReason = role !== null || canSeeAwaitingNames;
+    return { viewerLinkId, role, canRead: role !== null || canOversee, canSeeReason, canSeeAwaitingNames };
+}
+
+function partyVisibility(
+    link: { id: string; personId: string; consentState: string } | null,
+    requireConsent: boolean,
+    viewerLinkId: string | null,
+    canSeeAwaitingNames: boolean,
+) {
+    if (!link) return { awaitingConsent: false, canSeeName: false };
+    const awaitingConsent = isAwaitingConsent(requireConsent, link.consentState);
+    const canSeeName = !awaitingConsent || canSeeAwaitingNames || (viewerLinkId !== null && link.id === viewerLinkId);
+    return { awaitingConsent, canSeeName };
+}
+
 function toSwapRequest(
     row: SwapRequestRow,
-    church: { id: string; active: boolean },
-    viewerLinkId: string | null,
+    context: Pick<ChurchContext, "church" | "churchRoles" | "link">,
+    ledIds: ReadonlySet<string>,
     identities: Map<string, EffectiveIdentity>,
     now = new Date(),
 ): SwapRequest {
-    const role = roleOf(row, viewerLinkId);
+    const { church } = context;
+    const { viewerLinkId, role, canSeeReason, canSeeAwaitingNames } = swapVisibilityOf(context, row, ledIds);
     const acceptBlocker = acceptBlockerOf(row, church.active, now);
     const pendingInActiveChurch = row.status === "pending" && church.active;
+    const reqVis = partyVisibility(row.requesterLink, church.requireConsent, viewerLinkId, canSeeAwaitingNames);
+    const recVis = partyVisibility(row.recipientLink, church.requireConsent, viewerLinkId, canSeeAwaitingNames);
     return {
         id: row.id,
         kind: row.kind,
         status: row.status,
         voidReason: row.voidReason,
         ministry: { ministryId: row.ministry.id, name: row.ministry.name },
-        requester: toParty(church.id, row.requesterLink?.personId, identities),
-        recipient: toParty(church.id, row.recipientLink?.personId, identities),
+        requester: reqVis.canSeeName ? toParty(church.id, row.requesterLink?.personId, identities) : null,
+        recipient: recVis.canSeeName ? toParty(church.id, row.recipientLink?.personId, identities) : null,
+        requesterAwaitingConsent: reqVis.awaitingConsent,
+        recipientAwaitingConsent: recVis.awaitingConsent,
         requesterAssignment: toAssignmentSnapshot(row.requesterAssignment),
         targetAssignment: row.targetAssignment ? toAssignmentSnapshot(row.targetAssignment) : null,
         resultRequesterAssignmentId: row.resultRequesterAssignmentId,
         resultRecipientAssignmentId: row.resultRecipientAssignmentId,
-        reason: row.reason,
+        ...(canSeeReason ? { reason: row.reason } : {}),
         role,
         canAccept: pendingInActiveChurch && role === "recipient" && acceptBlocker === null,
         canRefuse: pendingInActiveChurch && role === "recipient",
@@ -262,16 +303,26 @@ function normalizeReason(raw: string | null | undefined): string | null {
     return trimmed.length > 0 ? trimmed : null;
 }
 
-async function resolveSwapIdentities(tx: Tx, rows: readonly SwapRequestRow[]) {
+async function resolveSwapIdentities(
+    tx: Tx | typeof db,
+    rows: readonly SwapRequestRow[],
+    context: Pick<ChurchContext, "church" | "churchRoles" | "link">,
+    ledIds: ReadonlySet<string>,
+) {
     const personIds = [
         ...new Set(
-            rows.flatMap((row) => [
-                ...(row.requesterLink ? [row.requesterLink.personId] : []),
-                ...(row.recipientLink ? [row.recipientLink.personId] : []),
-            ]),
+            rows.flatMap((row) => {
+                const { viewerLinkId, canSeeAwaitingNames } = swapVisibilityOf(context, row, ledIds);
+                const reqVis = partyVisibility(row.requesterLink, context.church.requireConsent, viewerLinkId, canSeeAwaitingNames);
+                const recVis = partyVisibility(row.recipientLink, context.church.requireConsent, viewerLinkId, canSeeAwaitingNames);
+                return [
+                    ...(reqVis.canSeeName && row.requesterLink ? [row.requesterLink.personId] : []),
+                    ...(recVis.canSeeName && row.recipientLink ? [row.recipientLink.personId] : []),
+                ];
+            }),
         ),
     ];
-    return effectiveIdentities(personIds, tx);
+    return personIds.length ? effectiveIdentities(personIds, tx) : new Map<string, EffectiveIdentity>();
 }
 
 /**
@@ -323,22 +374,82 @@ function assertAcceptedAssignmentEligible(
 }
 
 /**
- * Lists the signed-in Person's Swap and Handover requests in this Church (Pending and historical), paginated and
- * filterable by status, along with `pendingReceivedCount`.
+ * Ministries the caller may oversee in `/<church>/swaps` (for the scope switch and Ministry filter):
+ * - Church administrators and Instance administrator: all active Ministries of the Church plus any logically deleted
+ *   Ministry that still has historical SwapRequests.
+ * - Ministry leaders: the active Ministries they lead.
+ * - Everyone else: empty list.
+ */
+export async function listSwapsOversightMinistries(context: ChurchContext): Promise<{ id: string; name: string }[]> {
+    authorize(context, "church:swaps");
+    if (can(context, "church:swaps-all")) {
+        // adr-0004: allow-deleted — include logically deleted Ministries that still have historical SwapRequests.
+        return db.ministry.findMany({
+            where: {
+                churchId: context.church.id,
+                OR: [{ deletedAt: null }, { swapRequests: { some: { churchId: context.church.id } } }],
+            },
+            select: { id: true, name: true },
+            orderBy: [{ nameKey: "asc" }, { id: "asc" }],
+        });
+    }
+    if (!can(context, "church:swaps-oversight") || !context.link) return [];
+    const rows = await db.ministryLeader.findMany({
+        where: { linkId: context.link.id, ...notDeleted, ministry: { churchId: context.church.id, ...notDeleted } },
+        select: { ministry: { select: { id: true, name: true, nameKey: true } } },
+        orderBy: [{ ministry: { nameKey: "asc" } }, { ministryId: "asc" }],
+    });
+    return rows.map(({ ministry }) => ({ id: ministry.id, name: ministry.name }));
+}
+
+/**
+ * Lists Swap and Handover requests visible to the caller in this Church (Pending and historical), paginated and
+ * filterable by scope (`mine` | `ministry` | `church`), `ministryId` and `status`, along with `pendingReceivedCount`.
+ * Omits `reason` for readers without `ministry:read-swaps-reasons` on non-party rows (the Instance administrator).
  */
 export async function listSwaps(context: ChurchContext, query: ListSwapsQuery): Promise<SwapList> {
     authorize(context, "church:swaps");
     await expireStartedSwaps(new Date(), context.church.id);
-    if (!context.link) {
-        return { data: [], pendingReceivedCount: 0, pagination: { page: query.page, pageSize: query.pageSize, total: 0 } };
+
+    const linkId = context.link?.id ?? null;
+    const ledIds = await ledMinistryIdsOf(db, linkId);
+
+    let scopeWhere: Prisma.SwapRequestWhereInput;
+    if (query.scope === "mine") {
+        if (!linkId) {
+            return { data: [], pendingReceivedCount: 0, pagination: { page: query.page, pageSize: query.pageSize, total: 0 } };
+        }
+        scopeWhere = {
+            churchId: context.church.id,
+            OR: [{ requesterLinkId: linkId }, { recipientLinkId: linkId }],
+            ...(query.ministryId && { ministryId: query.ministryId }),
+        };
+    } else if (query.scope === "church") {
+        authorize(context, "church:swaps-all");
+        scopeWhere = {
+            churchId: context.church.id,
+            ...(query.ministryId && { ministryId: query.ministryId }),
+        };
+    } else {
+        authorize(context, "church:swaps-oversight");
+        if (can(context, "church:swaps-all")) {
+            scopeWhere = {
+                churchId: context.church.id,
+                ...(query.ministryId && { ministryId: query.ministryId }),
+            };
+        } else {
+            if (query.ministryId && !ledIds.has(query.ministryId)) {
+                throw ApiError.forbidden("Missing permission for this Ministry");
+            }
+            scopeWhere = {
+                churchId: context.church.id,
+                ministryId: query.ministryId ? query.ministryId : { in: [...ledIds] },
+            };
+        }
     }
-    const linkId = context.link.id;
-    const participantWhere: Prisma.SwapRequestWhereInput = {
-        churchId: context.church.id,
-        OR: [{ requesterLinkId: linkId }, { recipientLinkId: linkId }],
-    };
+
     const where: Prisma.SwapRequestWhereInput = {
-        ...participantWhere,
+        ...scopeWhere,
         ...statusFilterWhere(query.status),
     };
 
@@ -352,40 +463,44 @@ export async function listSwaps(context: ChurchContext, query: ListSwapsQuery): 
             ...toPrismaPage(query),
         }),
         db.swapRequest.count({ where }),
-        db.swapRequest.count({
-            where: { churchId: context.church.id, recipientLinkId: linkId, status: "pending" },
-        }),
+        linkId
+            ? db.swapRequest.count({
+                  where: { churchId: context.church.id, recipientLinkId: linkId, status: "pending" },
+              })
+            : Promise.resolve(0),
     ]);
 
-    const identities = await resolveSwapIdentities(db, rows);
+    const identities = await resolveSwapIdentities(db, rows, context, ledIds);
     return {
-        data: rows.map((row) => toSwapRequest(row, context.church, linkId, identities)),
+        data: rows.map((row) => toSwapRequest(row, context, ledIds, identities)),
         pendingReceivedCount,
         pagination: { page: query.page, pageSize: query.pageSize, total },
     };
 }
 
 /**
- * Reads a single Swap or Handover request visible to the caller.
+ * Reads a single Swap or Handover request visible to the caller (parties, leaders of that Ministry, Church
+ * administrators and Instance administrator). Omits `reason` for the Instance administrator and masks awaiting-Consent
+ * names per the Schedule visibility rule.
  */
 export async function getSwap(context: ChurchContext, swapId: string): Promise<SwapRequestDetail> {
     authorize(context, "church:swaps");
-    if (!context.link) throw swapNotFound();
-    const linkId = context.link.id;
 
     // adr-0004: allow-deleted — historical SwapRequests remain readable even after referenced rows are deleted.
     const initial = await db.swapRequest.findFirst({
-        where: {
-            id: swapId,
-            churchId: context.church.id,
-            OR: [{ requesterLinkId: linkId }, { recipientLinkId: linkId }],
-        },
+        where: { id: swapId, churchId: context.church.id },
         select: {
+            ministryId: true,
+            requesterLinkId: true,
+            recipientLinkId: true,
             requesterAssignment: { select: { schedule: { select: { serviceId: true } } } },
             targetAssignment: { select: { schedule: { select: { serviceId: true } } } },
         },
     });
     if (!initial) throw swapNotFound();
+
+    const initialLedIds = await ledMinistryIdsOf(db, context.link?.id ?? null);
+    if (!swapVisibilityOf(context, initial, initialLedIds).canRead) throw swapNotFound();
 
     const serviceIds = [
         initial.requesterAssignment.schedule.serviceId,
@@ -399,21 +514,28 @@ export async function getSwap(context: ChurchContext, swapId: string): Promise<S
         async (tx) => {
             // adr-0004: allow-deleted — historical SwapRequests keep their Assignment/Schedule/Service/Ministry snapshots.
             const row = await tx.swapRequest.findFirst({
-                where: {
-                    id: swapId,
-                    churchId: context.church.id,
-                    OR: [{ requesterLinkId: linkId }, { recipientLinkId: linkId }],
-                },
+                where: { id: swapId, churchId: context.church.id },
                 select: swapRequestSelect,
             });
             if (!row) throw swapNotFound();
 
-            const identities = await resolveSwapIdentities(tx, [row]);
-            const detail = toSwapRequest(row, context.church, linkId, identities, now);
-            if (row.status === "pending" && detail.role === "recipient") {
+            const ledIds = await ledMinistryIdsOf(tx, context.link?.id ?? null);
+            const visibility = swapVisibilityOf(context, row, ledIds);
+            if (!visibility.canRead) throw swapNotFound();
+
+            const identities = await resolveSwapIdentities(tx, [row], context, ledIds);
+            const detail = toSwapRequest(row, context, ledIds, identities, now);
+            if (row.status === "pending" && detail.role === "recipient" && visibility.viewerLinkId) {
                 const incomingService = toService(row.requesterAssignment.schedule.service);
                 const outgoingId = row.kind === "swap" ? (row.targetAssignmentId ?? undefined) : undefined;
-                const conflictsByService = await ownIncomingConflicts(tx, context.church.id, linkId, [incomingService], now, outgoingId);
+                const conflictsByService = await ownIncomingConflicts(
+                    tx,
+                    context.church.id,
+                    visibility.viewerLinkId,
+                    [incomingService],
+                    now,
+                    outgoingId,
+                );
                 return { ...detail, conflicts: conflictsByService.get(incomingService.id) ?? [] };
             }
             return detail;
@@ -994,8 +1116,9 @@ export async function createSwap(context: ChurchContext, input: CreateSwapInput)
             tx,
         );
 
-        const identities = await resolveSwapIdentities(tx, [created]);
-        return toSwapRequest(created, currentContext.church, actorLinkId, identities, now);
+        const ledIds = await ledMinistryIdsOf(tx, actorLinkId);
+        const identities = await resolveSwapIdentities(tx, [created], currentContext, ledIds);
+        return toSwapRequest(created, currentContext, ledIds, identities, now);
     });
 }
 
@@ -1026,20 +1149,22 @@ const acceptAssignmentSelect = {
  */
 export async function acceptSwap(context: ChurchContext, swapId: string): Promise<SwapRequestDetail> {
     authorize(context, "church:swaps");
-    if (!context.link) throw swapNotFound();
 
+    // adr-0004: allow-deleted — verify visibility before reconciling Service hours.
     const preCheck = await db.swapRequest.findFirst({
-        where: {
-            id: swapId,
-            churchId: context.church.id,
-            OR: [{ requesterLinkId: context.link.id }, { recipientLinkId: context.link.id }],
-        },
+        where: { id: swapId, churchId: context.church.id },
         select: {
+            ministryId: true,
+            requesterLinkId: true,
+            recipientLinkId: true,
             requesterAssignment: { select: { schedule: { select: { serviceId: true } } } },
             targetAssignment: { select: { schedule: { select: { serviceId: true } } } },
         },
     });
     if (!preCheck) throw swapNotFound();
+    const preLedIds = await ledMinistryIdsOf(db, context.link?.id ?? null);
+    if (!swapVisibilityOf(context, preCheck, preLedIds).canRead) throw swapNotFound();
+    if (!context.link || preCheck.recipientLinkId !== context.link.id) throw notRecipient();
 
     const serviceIds = [
         preCheck.requesterAssignment.schedule.serviceId,
@@ -1053,9 +1178,7 @@ export async function acceptSwap(context: ChurchContext, swapId: string): Promis
         await lockServicePlanning(tx, context.church.id);
         await lockChurch(tx, context.church.id);
         const currentContext = await resolveChurchContext(context.actor, { id: context.church.id }, tx);
-        if (!currentContext.church.active) throw churchInactive();
-        if (!currentContext.link) throw swapNotFound();
-        const actorLinkId = currentContext.link.id;
+        const actorLinkId = currentContext.link?.id ?? null;
 
         // adr-0004: allow-deleted — reads soft-deletable relations so we can explicitly check deletedAt invariants below.
         const swap = await tx.swapRequest.findFirst({
@@ -1079,8 +1202,10 @@ export async function acceptSwap(context: ChurchContext, swapId: string): Promis
                 targetAssignment: { select: acceptAssignmentSelect },
             },
         });
-        if (!swap || (swap.requesterLinkId !== actorLinkId && swap.recipientLinkId !== actorLinkId)) throw swapNotFound();
-        if (swap.recipientLinkId !== actorLinkId) throw notRecipient();
+        const ledIds = await ledMinistryIdsOf(tx, actorLinkId);
+        if (!swap || !swapVisibilityOf(currentContext, swap, ledIds).canRead) throw swapNotFound();
+        if (!actorLinkId || swap.recipientLinkId !== actorLinkId) throw notRecipient();
+        if (!currentContext.church.active) throw churchInactive();
         if (swap.status !== "pending") throw swapNotPending();
 
         if (swap.ministry.deletedAt !== null) throw assignmentIneligible();
@@ -1367,8 +1492,8 @@ export async function acceptSwap(context: ChurchContext, swapId: string): Promis
                 : []),
         ];
 
-        const identities = await resolveSwapIdentities(tx, [updatedSwap]);
-        return { detail: toSwapRequest(updatedSwap, currentContext.church, actorLinkId, identities, now), events };
+        const identities = await resolveSwapIdentities(tx, [updatedSwap], currentContext, ledIds);
+        return { detail: toSwapRequest(updatedSwap, currentContext, ledIds, identities, now), events };
     });
 
     await emitEvents(outcome.events);
@@ -1381,7 +1506,6 @@ async function resolvePendingSwap(
     transition: { status: "refused" | "withdrawn"; requiredRole: "recipient" | "requester"; action: "swap.refuse" | "swap.withdraw" },
 ): Promise<SwapRequestDetail> {
     authorize(context, "church:swaps");
-    if (!context.link) throw swapNotFound();
 
     const now = new Date();
     await expireStartedSwaps(now, context.church.id);
@@ -1389,17 +1513,17 @@ async function resolvePendingSwap(
         await lockServicePlanning(tx, context.church.id);
         await lockChurch(tx, context.church.id);
         const currentContext = await resolveChurchContext(context.actor, { id: context.church.id }, tx);
-        if (!currentContext.church.active) throw churchInactive();
-        if (!currentContext.link) throw swapNotFound();
-        const actorLinkId = currentContext.link.id;
+        const actorLinkId = currentContext.link?.id ?? null;
 
         const swap = await tx.swapRequest.findFirst({
             where: { id: swapId, churchId: currentContext.church.id },
             select: { id: true, kind: true, ministryId: true, status: true, requesterLinkId: true, recipientLinkId: true },
         });
-        if (!swap || (swap.requesterLinkId !== actorLinkId && swap.recipientLinkId !== actorLinkId)) throw swapNotFound();
-        if (transition.requiredRole === "recipient" && swap.recipientLinkId !== actorLinkId) throw notRecipient();
-        if (transition.requiredRole === "requester" && swap.requesterLinkId !== actorLinkId) throw notRequester();
+        const ledIds = await ledMinistryIdsOf(tx, actorLinkId);
+        if (!swap || !swapVisibilityOf(currentContext, swap, ledIds).canRead) throw swapNotFound();
+        if (transition.requiredRole === "recipient" && (!actorLinkId || swap.recipientLinkId !== actorLinkId)) throw notRecipient();
+        if (transition.requiredRole === "requester" && (!actorLinkId || swap.requesterLinkId !== actorLinkId)) throw notRequester();
+        if (!currentContext.church.active) throw churchInactive();
         if (swap.status !== "pending") throw swapNotPending();
 
         const updated = await tx.swapRequest.update({
@@ -1426,8 +1550,8 @@ async function resolvePendingSwap(
             tx,
         );
 
-        const identities = await resolveSwapIdentities(tx, [updated]);
-        return toSwapRequest(updated, currentContext.church, actorLinkId, identities, now);
+        const identities = await resolveSwapIdentities(tx, [updated], currentContext, ledIds);
+        return toSwapRequest(updated, currentContext, ledIds, identities, now);
     });
 }
 

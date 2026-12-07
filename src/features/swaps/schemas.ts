@@ -35,6 +35,10 @@ export const swapVoidReasonSchema = z.enum(SWAP_VOID_REASONS);
 export const SWAP_STATUS_FILTERS = ["all", "pending", "history", "accepted", "refused", "withdrawn", "void"] as const;
 export type SwapStatusFilter = (typeof SWAP_STATUS_FILTERS)[number];
 
+export const SWAP_SCOPES = ["mine", "ministry", "church"] as const;
+export type SwapScope = (typeof SWAP_SCOPES)[number];
+export const swapScopeSchema = z.enum(SWAP_SCOPES);
+
 export const SWAP_OPTION_BLOCKERS = [
     "assignmentDeclined",
     "serviceCancelled",
@@ -56,6 +60,8 @@ export const swapParams = swapChurchParams.extend({ swapId: z.uuid() });
 
 export const listSwapsQuery = paginationQuery.extend({
     status: z.enum(SWAP_STATUS_FILTERS).default("all"),
+    scope: swapScopeSchema.default("mine"),
+    ministryId: z.uuid().optional(),
 });
 export type ListSwapsQuery = z.infer<typeof listSwapsQuery>;
 
@@ -111,6 +117,8 @@ export const swapRequestSchema = z
         ministry: swapMinistrySchema,
         requester: swapPartySchema.nullable(),
         recipient: swapPartySchema.nullable(),
+        requesterAwaitingConsent: z.boolean(),
+        recipientAwaitingConsent: z.boolean(),
         requesterAssignment: swapAssignmentSnapshotSchema,
         targetAssignment: swapAssignmentSnapshotSchema.nullable(),
         resultRequesterAssignmentId: z.uuid().nullable(),

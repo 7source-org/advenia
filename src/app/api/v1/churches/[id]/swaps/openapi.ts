@@ -31,7 +31,7 @@ registry.registerPath({
     tags: ["Swaps"],
     summary: "List Swap and Handover requests",
     description:
-        "Returns a paginated list of Swap and Handover requests visible to the caller in this Church, filterable by status, along with the count of Pending requests awaiting the caller's answer.",
+        "Returns a paginated list of Swap and Handover requests visible to the caller in this Church, filterable by scope (mine, ministry, church), ministryId and status, along with the count of Pending requests awaiting the caller's answer. Omits `reason` for the Instance administrator.",
     security: authenticated,
     request: { params: swapChurchParams, query: listSwapsQuery },
     responses: { 200: json("Paginated Swap and Handover requests", swapListSchema), ...common },
@@ -76,7 +76,7 @@ registry.registerPath({
     tags: ["Swaps"],
     summary: "Read a Swap or Handover request",
     description:
-        "Returns the detail of one Swap or Handover request visible to the caller. Includes the viewer's own incoming Conflicts (excluding their outgoing Swap Assignment) only when the viewer is the recipient of a Pending request.",
+        "Returns the detail of one Swap or Handover request visible to the caller (parties, leaders of that Ministry, Church administrators and Instance administrator). Includes the viewer's own incoming Conflicts (excluding their outgoing Swap Assignment) only when the viewer is the recipient of a Pending request, and omits `reason` for the Instance administrator.",
     security: authenticated,
     request: { params: swapParams },
     responses: { 200: json("Swap or Handover request detail", swapRequestDetailSchema), ...common },
