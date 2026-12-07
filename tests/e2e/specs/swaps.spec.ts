@@ -1,7 +1,6 @@
 import { type APIRequestContext, type Browser, type Page, expect, test } from "@playwright/test";
 import { churchRunByNewLogin, linkToChurch } from "../setup/churches";
 import { waitForEmail } from "../setup/mailpit";
-import { waitForUnread } from "../setup/notifications";
 import { newUserContext } from "../setup/users";
 
 const signedOut = { storageState: { cookies: [], origins: [] } };
@@ -504,8 +503,16 @@ test("sends immediate Swap e-mails via Mailpit without reason, navigates from th
         expect(requestEmail.Text).not.toContain(secretReason);
         expect(requestEmail.Text).not.toContain("/respond/");
 
-        // In-app bell: Bob opens the notification and navigates directly to /<church>/swaps?request=<id>
-        await waitForUnread(f.bob.context.request, 1);
+        // In-app bell: Bob opens the notification and navigates directly to /<church>/swaps?request=<id>. Wait for the
+        // Swap request itself, not an unread count: publishing week 2 also sends Bob an `assignments` Notification once
+        // the quiet window ends, before or after this one.
+        await expect
+            .poll(async () =>
+                (await (await f.bob.context.request.get("/api/v1/me/notifications?unread=true")).json()).data.map(
+                    ({ kind }: { kind: string }) => kind,
+                ),
+            )
+            .toContain("swapRequested");
         const bobPage = await f.bob.context.newPage();
         await bobPage.goto("/settings");
         await bobPage.getByRole("button", { name: /Notifications, \d+ unread/ }).click();

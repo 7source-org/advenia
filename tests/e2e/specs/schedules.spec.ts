@@ -1068,13 +1068,13 @@ test("privacy removal detaches historical Assignments as Removed person while au
         const adminPage = await administrator.context.newPage();
         await adminPage.goto(`/${church.slug}/people/${memberPersonId}/export`);
         await expect(adminPage.getByRole("heading", { name: "Assignments" })).toBeVisible();
-        await expect(adminPage.getByText("Historical Sabbath")).toBeVisible();
+        await expect(adminPage.getByText("Historical Sabbath", { exact: true })).toBeVisible();
         await expect(adminPage.getByText(/Music · Vocals · Confirmed/)).toBeVisible();
 
         const memberPage = await member.context.newPage();
         await memberPage.goto(`/settings/churches/${church.id}`);
         await expect(memberPage.getByRole("heading", { name: "Assignments" })).toBeVisible();
-        await expect(memberPage.getByText("Historical Sabbath")).toBeVisible();
+        await expect(memberPage.getByText("Historical Sabbath", { exact: true })).toBeVisible();
         await expect(memberPage.getByText("Other Church Sabbath")).toHaveCount(0);
 
         // Full account export separates Assignments per Church.
