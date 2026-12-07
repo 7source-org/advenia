@@ -45,3 +45,7 @@ paths:
   skip the run on the other.
 - A Playwright failure outside the change under test: repeat the test (`--repeat-each`). If it fails again, it is a
   real bug.
+- The Playwright MCP server (`.mcp.json`) drives a browser step by step; it never runs the suite. Run specs only through
+  the `package.json` scripts above (they bring `server.env`, the seeded sessions and the CI's settings). Use the MCP to
+  investigate a failure (replay the flow and look at the real page), to check a screen visually before its e2e exists,
+  and to explore the UI for selectors before writing a spec.
