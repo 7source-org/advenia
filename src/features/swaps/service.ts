@@ -633,6 +633,169 @@ export async function listMyInitiableAssignments(context: ChurchContext) {
 }
 
 /**
+ * Compact Swap/Handover summary for the Church Home: whether the signed-in Person may initiate Swaps/Handovers
+ * (active Church, active Link with Login, not awaiting Consent), how many Pending requests await their answer, and
+ * the id of the most recent one so the banner links directly to it.
+ */
+export async function getHomeSwapSummary(
+    context: ChurchContext,
+): Promise<{ canInitiate: boolean; pendingReceivedCount: number; firstPendingReceivedId: string | null }> {
+    authorize(context, "church:swaps");
+    if (!context.link) {
+        return { canInitiate: false, pendingReceivedCount: 0, firstPendingReceivedId: null };
+    }
+    const linkId = context.link.id;
+    await expireStartedSwaps(new Date(), context.church.id);
+
+    const [actorLink, pendingReceivedCount, firstPending] = await Promise.all([
+        db.link.findFirst({
+            where: { id: linkId, churchId: context.church.id, active: true },
+            select: { consentState: true, person: { select: { userId: true } } },
+        }),
+        db.swapRequest.count({
+            where: { churchId: context.church.id, recipientLinkId: linkId, status: "pending" },
+        }),
+        db.swapRequest.findFirst({
+            where: { churchId: context.church.id, recipientLinkId: linkId, status: "pending" },
+            select: { id: true },
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        }),
+    ]);
+
+    const canInitiate = Boolean(
+        context.church.active && actorLink?.person.userId && !isAwaitingConsent(context.church.requireConsent, actorLink.consentState),
+    );
+    return { canInitiate, pendingReceivedCount, firstPendingReceivedId: firstPending?.id ?? null };
+}
+
+/**
+ * For a published Schedule page, returns whether the signed-in Person may initiate Swaps/Handovers and a map from
+ * each legally swappable colleague Assignment id on that Schedule to the viewer's first eligible Assignment id in
+ * that Ministry that can legally Swap with it. Never leaks why an ineligible colleague cannot be swapped with.
+ */
+export async function listSwappableColleagueAssignments(
+    context: ChurchContext,
+    scheduleId: string,
+    ministryId: string,
+): Promise<{ canInitiate: boolean; swappableByTargetId: Record<string, string> }> {
+    authorize(context, "church:swaps");
+    if (!context.church.active || !context.link) {
+        return { canInitiate: false, swappableByTargetId: {} };
+    }
+    const actorLinkId = context.link.id;
+    const now = new Date();
+    await expireStartedSwaps(now, context.church.id);
+
+    const actorLink = await db.link.findFirst({
+        where: { id: actorLinkId, churchId: context.church.id, active: true },
+        select: { consentState: true, person: { select: { userId: true } } },
+    });
+    if (!actorLink?.person.userId || isAwaitingConsent(context.church.requireConsent, actorLink.consentState)) {
+        return { canInitiate: false, swappableByTargetId: {} };
+    }
+
+    const openServiceWhere: Prisma.ServiceWhereInput = {
+        churchId: context.church.id,
+        ...notDeleted,
+        pausedAt: null,
+        cancelledAt: null,
+        startsAt: { gt: now },
+        endsAt: { not: null },
+    };
+
+    const scheduleOpen = await db.schedule.findFirst({
+        where: { id: scheduleId, ministryId, status: "published", ...notDeleted, ministry: notDeleted, service: openServiceWhere },
+        select: { id: true },
+    });
+    if (!scheduleOpen) return { canInitiate: true, swappableByTargetId: {} };
+
+    const [myAssignments, colleagueRows, pendingInMinistry] = await Promise.all([
+        db.assignment.findMany({
+            where: {
+                ...notDeleted,
+                linkId: actorLinkId,
+                status: { in: ["pending", "confirmed"] },
+                schedule: { ...notDeleted, status: "published", ministryId, ministry: notDeleted, service: openServiceWhere },
+            },
+            select: { id: true, scheduleId: true, positionId: true },
+            orderBy: [{ schedule: { service: { localDate: "asc" } } }, { schedule: { service: { startTime: "asc" } } }, { id: "asc" }],
+        }),
+        db.assignment.findMany({
+            where: {
+                ...notDeleted,
+                scheduleId,
+                status: { in: ["pending", "confirmed"] },
+                linkId: { not: actorLinkId },
+                link: { churchId: context.church.id, active: true, person: { userId: { not: null } } },
+            },
+            select: {
+                id: true,
+                scheduleId: true,
+                positionId: true,
+                linkId: true,
+                link: { select: { consentState: true } },
+            },
+        }),
+        db.swapRequest.findMany({
+            where: { churchId: context.church.id, ministryId, status: "pending" },
+            select: { requesterAssignmentId: true, targetAssignmentId: true },
+        }),
+    ]);
+
+    const busy = new Set(
+        pendingInMinistry.flatMap((p) => [p.requesterAssignmentId, ...(p.targetAssignmentId ? [p.targetAssignmentId] : [])]),
+    );
+    const myEligible = myAssignments.filter((a) => !busy.has(a.id));
+    const colleagues = colleagueRows.filter(
+        (c) =>
+            c.linkId !== null &&
+            c.link !== null &&
+            !busy.has(c.id) &&
+            !isAwaitingConsent(context.church.requireConsent, c.link.consentState),
+    );
+    if (!myEligible.length || !colleagues.length) {
+        return { canInitiate: true, swappableByTargetId: {} };
+    }
+
+    const relevantScheduleIds = [...new Set([scheduleId, ...myEligible.map((a) => a.scheduleId)])];
+    const relevantLinkIds = [...new Set([actorLinkId, ...colleagues.map((c) => c.linkId!)])];
+    const activeOccupancies = await db.assignment.findMany({
+        where: {
+            ...notDeleted,
+            status: { not: "declined" },
+            scheduleId: { in: relevantScheduleIds },
+            linkId: { in: relevantLinkIds },
+        },
+        select: { id: true, scheduleId: true, positionId: true, linkId: true },
+    });
+
+    const occupied = new Map<string, string[]>();
+    for (const row of activeOccupancies) {
+        const key = occupancyKey(row.linkId!, row.scheduleId, row.positionId);
+        const list = occupied.get(key);
+        if (list) list.push(row.id);
+        else occupied.set(key, [row.id]);
+    }
+    const occupiesOtherThan = (linkId: string, sId: string, posId: string, exceptId: string) => {
+        const ids = occupied.get(occupancyKey(linkId, sId, posId));
+        return Boolean(ids?.some((id) => id !== exceptId));
+    };
+
+    const swappableByTargetId: Record<string, string> = {};
+    for (const target of colleagues) {
+        const match = myEligible.find(
+            (mine) =>
+                !(mine.scheduleId === target.scheduleId && mine.positionId === target.positionId) &&
+                !occupiesOtherThan(actorLinkId, target.scheduleId, target.positionId, mine.id) &&
+                !occupiesOtherThan(target.linkId!, mine.scheduleId, mine.positionId, target.id),
+        );
+        if (match) swappableByTargetId[target.id] = match.id;
+    }
+
+    return { canInitiate: true, swappableByTargetId };
+}
+
+/**
  * Lists eligible Swap targets and eligible Handover recipients for one of the caller's Assignments, plus any
  * eligibility blocker on the Assignment itself.
  */

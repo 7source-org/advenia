@@ -2221,6 +2221,15 @@
         "ministryFilterLabel": "Filtrar por ministério",
         "allMinistries": "Todos os ministérios",
         "readOnlyLeadership": "Somente leitura (liderança)",
-        "nameUnavailable": "Nome indisponível"
+        "nameUnavailable": "Nome indisponível",
+        "pendingBannerTitle": "{count, plural, one {# pedido de troca ou repasse aguardando sua resposta} other {# pedidos de troca ou repasse aguardando sua resposta}}",
+        "pendingBannerAction": "Ver pedido",
+        "swapAction": "Trocar",
+        "handoverAction": "Repassar",
+        "proposeSwapAction": "Propor troca",
+        "swapPendingBadge": "Troca pendente",
+        "handoverPendingBadge": "Repasse pendente",
+        "homeBlockedTimePending": "Trocas e repasses pausados enquanto o horário está em revisão.",
+        "homeBlockedServiceStarted": "Trocas e repasses encerrados porque este culto já começou."
     }
 }

@@ -1,5 +1,8 @@
+import { ArrowLeftRightIcon, ForwardIcon } from "lucide-react";
+import Link from "next/link";
 import { getTranslations } from "next-intl/server";
-import { Badge } from "@/components/ui/badge";
+import { Badge, badgeVariants } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import type { Schedule, ScheduleKey } from "@/features/schedules/schemas";
 import { AssignmentResponseActions } from "./assignment-response-actions";
 import { ConflictBadges, ConflictList, type ConflictDetails } from "./conflict-list";
@@ -13,24 +16,32 @@ export async function AssignmentList({
     assignments,
     country,
     churchId,
+    churchSlug,
     scheduleKey,
     publishedAt,
     controls,
     destinations,
     details = {},
+    canInitiateSwaps = false,
+    serviceSwapOpen = false,
+    swappableByTargetId = {},
 }: {
     assignments: Position["assignments"];
     country: string;
     churchId?: string;
+    churchSlug?: string;
     scheduleKey?: ScheduleKey;
     publishedAt?: string;
     controls: ScheduleControls;
     destinations: ReadonlyArray<Pick<Position, "positionId" | "name">>;
     /** The period and reason behind the Conflicts the reader may read */
     details?: ConflictDetails;
+    canInitiateSwaps?: boolean;
+    serviceSwapOpen?: boolean;
+    swappableByTargetId?: Record<string, string>;
 }) {
     if (!assignments.length) return null;
-    const t = await getTranslations("Schedules");
+    const [t, swaps] = await Promise.all([getTranslations("Schedules"), getTranslations("Swaps")]);
 
     return (
         <ul className="divide-y">
@@ -50,12 +61,52 @@ export async function AssignmentList({
                                 {assignment.person && assignment.awaitingConsent && (
                                     <Badge variant="secondary">{t("awaitingConsent")}</Badge>
                                 )}
+                                {churchSlug && assignment.pendingSwap && (
+                                    <Link
+                                        href={`/${churchSlug}/swaps?request=${assignment.pendingSwap.id}`}
+                                        prefetch={false}
+                                        className={badgeVariants({ variant: "secondary" })}>
+                                        {assignment.pendingSwap.kind === "swap" ? swaps("swapPendingBadge") : swaps("handoverPendingBadge")}
+                                    </Link>
+                                )}
                                 <ConflictBadges conflicts={assignment.conflicts} />
                             </div>
                             {contact && <p className="text-sm text-muted-foreground">{contact}</p>}
                             {assignment.conflicts && <ConflictList conflicts={assignment.conflicts} details={details} />}
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
+                            {churchSlug &&
+                                canInitiateSwaps &&
+                                serviceSwapOpen &&
+                                assignment.isMine &&
+                                !assignment.pendingSwap &&
+                                assignment.status !== "declined" && (
+                                    <>
+                                        <Link
+                                            href={`/${churchSlug}/swaps?new=1&assignmentId=${assignment.id}&kind=swap`}
+                                            prefetch={false}
+                                            className={buttonVariants({ variant: "outline", size: "sm" })}>
+                                            <ArrowLeftRightIcon className="mr-1.5 size-3.5" aria-hidden="true" />
+                                            {swaps("swapAction")}
+                                        </Link>
+                                        <Link
+                                            href={`/${churchSlug}/swaps?new=1&assignmentId=${assignment.id}&kind=handover`}
+                                            prefetch={false}
+                                            className={buttonVariants({ variant: "outline", size: "sm" })}>
+                                            <ForwardIcon className="mr-1.5 size-3.5" aria-hidden="true" />
+                                            {swaps("handoverAction")}
+                                        </Link>
+                                    </>
+                                )}
+                            {churchSlug && scheduleKey && !assignment.isMine && swappableByTargetId[assignment.id] && (
+                                <Link
+                                    href={`/${churchSlug}/swaps?new=1&kind=swap&targetAssignmentId=${assignment.id}&ministryId=${scheduleKey.ministryId}&assignmentId=${swappableByTargetId[assignment.id]}`}
+                                    prefetch={false}
+                                    className={buttonVariants({ variant: "outline", size: "sm" })}>
+                                    <ArrowLeftRightIcon className="mr-1.5 size-3.5" aria-hidden="true" />
+                                    {swaps("proposeSwapAction")}
+                                </Link>
+                            )}
                             {churchId && scheduleKey && publishedAt && (assignment.canConfirm || assignment.canDecline) && (
                                 <AssignmentResponseActions
                                     churchId={churchId}

@@ -684,3 +684,124 @@ test("leadership view: Ministry leader, Church administrator and Instance admini
         await Promise.all([f.close(), leader.context.close()]);
     }
 });
+
+test("entry points on Church Home and published Schedules, colleague Propose swap pre-fill, and pendingSwap API parity", async ({
+    page,
+    request,
+    browser,
+    baseURL,
+}) => {
+    const f = await setupSwapChurch(request, browser, baseURL!);
+    const leader = await newUserContext(browser, baseURL!, {}, "Sound Leader");
+    try {
+        const api = f.administrator.context.request;
+        const leaderId = await linkToChurch(api, f.church, leader);
+        expect((await api.post(`${f.base}/ministries/${f.sound.id}/leaders`, { data: { personId: leaderId } })).status()).toBe(201);
+
+        // 1. On published Schedule 2 (Bob on Projection), Alice sees "Propose swap" on Bob's row and Carol (no Assignment) does not
+        const alicePage = await f.alice.context.newPage();
+        await alicePage.goto(`/${f.church.slug}/schedules/${f.s2.service.id}/${f.sound.id}`);
+        await expect(alicePage.getByRole("link", { name: "Propose swap" })).toBeVisible();
+
+        const carolPage = await f.carol.context.newPage();
+        await carolPage.goto(`/${f.church.slug}/schedules/${f.s2.service.id}/${f.sound.id}`);
+        await expect(carolPage.getByRole("link", { name: "Propose swap" })).toHaveCount(0);
+
+        // 2. Clicking "Propose swap" pre-fills Swap, filters Alice's Assignment picker to Sound, and pre-selects Bob as target
+        await alicePage.getByRole("link", { name: "Propose swap" }).click();
+        await expect(alicePage).toHaveURL(/\/swaps\?new=1&kind=swap&targetAssignmentId=/);
+        await expect(alicePage.getByRole("heading", { level: 1, name: "New Swap or Handover request" })).toBeVisible();
+        await expect(alicePage.getByRole("button", { name: /Bob Swap/ })).toHaveAttribute("aria-pressed", "true");
+        await alicePage.getByRole("button", { name: "Send request" }).click();
+        await expect(alicePage.getByText("Request sent.")).toBeVisible();
+        await expect(alicePage).toHaveURL(/\/swaps\?request=/);
+        const swapId = new URL(alicePage.url()).searchParams.get("request")!;
+
+        // 3. Church Home: Bob sees the top pending received banner linking directly to the Swap detail
+        const bobPage = await f.bob.context.newPage();
+        await bobPage.goto(`/${f.church.slug}`);
+        await expect(bobPage.getByText("1 Swap or Handover request awaiting your answer")).toBeVisible();
+        await bobPage.getByRole("link", { name: "Review request" }).click();
+        await expect(bobPage).toHaveURL(new RegExp(`/${f.church.slug}/swaps\\?request=${swapId}$`));
+
+        // 4. Church Home: Alice sees "Swap pending" on Service 1 and direct "Swap" + "Handover" links on Service 3
+        await alicePage.goto(`/${f.church.slug}`);
+        await expect(alicePage.getByRole("link", { name: "Swap pending" })).toBeVisible();
+        const handoverLink = alicePage.getByRole("link", { name: "Handover", exact: true });
+        await expect(handoverLink).toBeVisible();
+        await handoverLink.click();
+        await expect(alicePage).toHaveURL(/\/swaps\?new=1&assignmentId=.*&kind=handover/);
+        await expect(alicePage.getByRole("button", { name: "Handover", exact: true })).toHaveAttribute("aria-pressed", "true");
+        await expect(alicePage.getByRole("button", { name: "Carol Swap", exact: true })).toBeVisible();
+
+        // 5. Published Schedule 1: authorized viewers (Alice, Bob, Sound Leader, Church admin, Instance admin) see clickable "Swap pending" badge; Carol does NOT
+        const s1Url = `/${f.church.slug}/schedules/${f.s1.service.id}/${f.sound.id}`;
+        await alicePage.goto(s1Url);
+        await expect(alicePage.getByRole("link", { name: "Swap pending" })).toBeVisible();
+        await bobPage.goto(s1Url);
+        await expect(bobPage.getByRole("link", { name: "Swap pending" })).toBeVisible();
+
+        const leaderPage = await leader.context.newPage();
+        await leaderPage.goto(s1Url);
+        await expect(leaderPage.getByRole("link", { name: "Swap pending" })).toBeVisible();
+        await leaderPage.getByRole("link", { name: "Swap pending" }).click();
+        await expect(leaderPage).toHaveURL(new RegExp(`/${f.church.slug}/swaps\\?request=${swapId}$`));
+        await expect(leaderPage.getByText("Read-only (leadership)")).toBeVisible();
+
+        // Instance administrator (`page`) also sees clickable "Swap pending" badge
+        await page.goto(s1Url);
+        await expect(page.getByRole("link", { name: "Swap pending" })).toBeVisible();
+
+        // Unauthorized ordinary member (Carol) sees NO pending badge on Schedule 1
+        await carolPage.goto(s1Url);
+        await expect(carolPage.getByRole("link", { name: "Swap pending" })).toHaveCount(0);
+
+        // 6. Published Schedule 3 (Alice's own free Assignment): Alice sees direct "Swap" and "Handover" links
+        await alicePage.goto(`/${f.church.slug}/schedules/${f.s3.service.id}/${f.sound.id}`);
+        await expect(alicePage.getByRole("link", { name: "Swap", exact: true })).toBeVisible();
+        await expect(alicePage.getByRole("link", { name: "Handover", exact: true })).toBeVisible();
+
+        // 7. API parity for `pendingSwap` on my-assignments and Schedule
+        const aliceMyApi = await (await f.alice.context.request.get(`${f.base}/schedules/my-assignments`)).json();
+        const aliceS1Row = aliceMyApi.data.find((a: { id: string }) => a.id === f.aliceAssign1.id);
+        const aliceS3Row = aliceMyApi.data.find((a: { id: string }) => a.id === f.aliceAssign3.id);
+        expect(aliceS1Row.pendingSwap).toEqual({ id: swapId, kind: "swap", role: "requester" });
+        expect(aliceS3Row.pendingSwap).toBeNull();
+
+        const s1ApiUrl = `${f.base}/schedules/${f.s1.service.id}/${f.sound.id}`;
+        const getAliceAssignFromApi = async (ctx: APIRequestContext) => {
+            const json = await (await ctx.get(s1ApiUrl)).json();
+            return json.positions
+                .flatMap((p: { assignments: { id: string; pendingSwap?: unknown }[] }) => p.assignments)
+                .find((a: { id: string }) => a.id === f.aliceAssign1.id)!;
+        };
+        expect((await getAliceAssignFromApi(f.alice.context.request)).pendingSwap).toEqual({
+            id: swapId,
+            kind: "swap",
+            role: "requester",
+        });
+        expect((await getAliceAssignFromApi(f.bob.context.request)).pendingSwap).toEqual({
+            id: swapId,
+            kind: "swap",
+            role: "recipient",
+        });
+        expect((await getAliceAssignFromApi(leader.context.request)).pendingSwap).toEqual({
+            id: swapId,
+            kind: "swap",
+            role: null,
+        });
+        expect((await getAliceAssignFromApi(api)).pendingSwap).toEqual({
+            id: swapId,
+            kind: "swap",
+            role: null,
+        });
+        expect((await getAliceAssignFromApi(request)).pendingSwap).toEqual({
+            id: swapId,
+            kind: "swap",
+            role: null,
+        });
+        expect("pendingSwap" in (await getAliceAssignFromApi(f.carol.context.request))).toBe(false);
+    } finally {
+        await Promise.all([f.close(), leader.context.close()]);
+    }
+});

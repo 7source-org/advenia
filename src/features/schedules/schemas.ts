@@ -91,6 +91,15 @@ export type RespondToAssignmentInput = z.infer<typeof respondToAssignmentSchema>
 
 const localDateValue = z.iso.date();
 
+export const pendingSwapSummarySchema = z
+    .object({
+        id: z.uuid(),
+        kind: z.enum(["swap", "handover"]),
+        role: z.enum(["requester", "recipient"]).nullable(),
+    })
+    .meta({ id: "PendingSwapSummary" });
+export type PendingSwapSummary = z.infer<typeof pendingSwapSummarySchema>;
+
 const scheduleAssignmentSchema = z.object({
     id: z.uuid(),
     status: assignmentStatusSchema,
@@ -110,6 +119,10 @@ const scheduleAssignmentSchema = z.object({
     /** The caller may resend its Notification now (`POST .../assignments/{assignmentId}/resend`) */
     canResend: z.boolean(),
     conflicts: conflictsSchema,
+    pendingSwap: pendingSwapSummarySchema.nullable().optional().meta({
+        description:
+            "Summary of an open Pending Swap or Handover involving this Assignment: present only for authorized viewers (the two parties, leaders of that Ministry, Church administrators and Instance administrator), omitted for everyone else",
+    }),
 });
 
 /** One Assignment in Conflict, as the publish previews list them (to the Schedule's managers). */
@@ -315,6 +328,9 @@ export const myAssignmentSchema = z.object({
     conflicts: z.array(conflictSchema).meta({
         description:
             "The person's own Conflicts: their Unavailabilities holding in this Church and their other published Assignments (never another Ministry's Draft)",
+    }),
+    pendingSwap: pendingSwapSummarySchema.nullable().meta({
+        description: "Summary of an open Pending Swap or Handover involving this Assignment, or null when none exists",
     }),
 });
 export type MyAssignment = z.infer<typeof myAssignmentSchema>;

@@ -1,11 +1,11 @@
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
-import { listSwapsQuery, type SwapRequestDetail, type SwapScope } from "@/features/swaps/schemas";
+import { listSwapsQuery, type SwapKind, type SwapRequestDetail, type SwapScope } from "@/features/swaps/schemas";
 import { getSwap, listMyInitiableAssignments, listSwaps, listSwapsOversightMinistries } from "@/features/swaps/service";
 import { ApiError } from "@/lib/api/errors";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../current-church";
-import { SwapsView } from "./swaps-view";
+import { type InitialSwapComposer, SwapsView } from "./swaps-view";
 
 export async function generateMetadata() {
     const t = await getTranslations("Swaps");
@@ -27,6 +27,10 @@ export default async function SwapsPage({ params, searchParams }: Props) {
     const rawScope = typeof search.scope === "string" ? search.scope : undefined;
     const rawMinistryId = typeof search.ministryId === "string" ? search.ministryId : undefined;
     const requestedId = typeof search.request === "string" ? search.request : undefined;
+    const rawNew = typeof search.new === "string" ? search.new : undefined;
+    const rawAssignmentId = typeof search.assignmentId === "string" ? search.assignmentId : undefined;
+    const rawKind = typeof search.kind === "string" ? search.kind : undefined;
+    const rawTargetAssignmentId = typeof search.targetAssignmentId === "string" ? search.targetAssignmentId : undefined;
 
     const canSeeChurchScope = can(context, "church:swaps-all");
     const canSeeOversight = can(context, "church:swaps-oversight");
@@ -80,6 +84,25 @@ export default async function SwapsPage({ params, searchParams }: Props) {
         });
     }
 
+    const wantsCompose = !requestedId && (rawNew === "1" || Boolean(rawAssignmentId) || Boolean(rawTargetAssignmentId));
+    let initialComposer: InitialSwapComposer | null = null;
+    if (wantsCompose && initiableAssignments.length > 0) {
+        const targetMinistryId = rawTargetAssignmentId ? rawMinistryId : undefined;
+        const matchedSource = rawAssignmentId && initiableAssignments.some((a) => a.id === rawAssignmentId) ? rawAssignmentId : undefined;
+        const kind: SwapKind = rawTargetAssignmentId ? "swap" : rawKind === "handover" ? "handover" : "swap";
+        const pool = targetMinistryId
+            ? initiableAssignments.filter((a) => a.ministry.ministryId === targetMinistryId)
+            : initiableAssignments;
+        if (pool.length > 0) {
+            initialComposer = {
+                kind,
+                assignmentId: matchedSource && pool.some((a) => a.id === matchedSource) ? matchedSource : pool[0]!.id,
+                ...(rawTargetAssignmentId && { targetAssignmentId: rawTargetAssignmentId }),
+                ...(targetMinistryId && { targetMinistryId }),
+            };
+        }
+    }
+
     return (
         <SwapsView
             churchId={context.church.id}
@@ -94,6 +117,7 @@ export default async function SwapsPage({ params, searchParams }: Props) {
             list={list}
             selected={selectedDetail}
             initiableAssignments={initiableAssignments}
+            initialComposer={initialComposer}
         />
     );
 }

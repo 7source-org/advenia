@@ -19,7 +19,7 @@ import {
     serviceWhere,
     toService,
 } from "@/features/services/service";
-import { voidSwapsForAssignments, voidSwapsForFilledPosition, voidSwapsForSchedule } from "@/features/swaps/void";
+import { expireStartedSwaps, voidSwapsForAssignments, voidSwapsForFilledPosition, voidSwapsForSchedule } from "@/features/swaps/void";
 import { nextUpdatedAt } from "@/lib/api/concurrency";
 import { ApiError } from "@/lib/api/errors";
 import { toPrismaPage } from "@/lib/api/pagination";
@@ -290,6 +290,49 @@ function scheduleFingerprint(schedule: Schedule, confirmationDeadline: string | 
         .digest("hex");
 }
 
+type PendingSwapRow = {
+    id: string;
+    kind: "swap" | "handover";
+    requesterLinkId: string | null;
+    recipientLinkId: string | null;
+};
+
+async function pendingSwapsForAssignments(
+    tx: Tx,
+    churchId: string,
+    assignmentIds: readonly string[],
+): Promise<Map<string, PendingSwapRow>> {
+    const result = new Map<string, PendingSwapRow>();
+    if (!assignmentIds.length) return result;
+    const ids = [...assignmentIds];
+    const rows = await tx.swapRequest.findMany({
+        where: {
+            churchId,
+            status: "pending",
+            OR: [{ requesterAssignmentId: { in: ids } }, { targetAssignmentId: { in: ids } }],
+        },
+        select: {
+            id: true,
+            kind: true,
+            requesterLinkId: true,
+            recipientLinkId: true,
+            requesterAssignmentId: true,
+            targetAssignmentId: true,
+        },
+    });
+    for (const row of rows) {
+        const info: PendingSwapRow = {
+            id: row.id,
+            kind: row.kind,
+            requesterLinkId: row.requesterLinkId,
+            recipientLinkId: row.recipientLinkId,
+        };
+        result.set(row.requesterAssignmentId, info);
+        if (row.targetAssignmentId) result.set(row.targetAssignmentId, info);
+    }
+    return result;
+}
+
 type ScheduleViewOptions = {
     manages: boolean;
     inspects?: boolean;
@@ -297,6 +340,7 @@ type ScheduleViewOptions = {
         people: Awaited<ReturnType<typeof schedulePeople>>;
         retiredNames: Map<string, string>;
         conflicts: Map<string, Conflict[]>;
+        pendingSwaps: Map<string, PendingSwapRow>;
     };
 };
 
@@ -381,9 +425,28 @@ async function buildSchedule(
                   roster.map(({ id }) => id),
               )
             : new Set<string>();
+    const pendingSwaps = isPublished
+        ? (prefetched?.pendingSwaps ??
+          (await pendingSwapsForAssignments(
+              tx,
+              context.church.id,
+              roster.map(({ id }) => id),
+          )))
+        : null;
+    const viewerLinkId = context.link?.id ?? null;
     for (const { id, status, respondedAt, positionId, linkId, link } of roster) {
         const entry = link && people?.get(link.personId);
-        const isMine = Boolean(context.link && linkId === context.link.id);
+        const isMine = Boolean(viewerLinkId && linkId === viewerLinkId);
+        const pending = pendingSwaps?.get(id) ?? null;
+        const pendingRole: "requester" | "recipient" | null =
+            pending && viewerLinkId
+                ? pending.requesterLinkId === viewerLinkId
+                    ? "requester"
+                    : pending.recipientLinkId === viewerLinkId
+                      ? "recipient"
+                      : null
+                : null;
+        const canSeePendingSwap = manages || inspects || isMine || pendingRole !== null;
         const assignment = {
             id,
             status,
@@ -398,6 +461,10 @@ async function buildSchedule(
             notNotified: notNotified.has(id),
             canResend: manages && acceptsResponses && status !== "declined" && Boolean(entry) && !entry?.awaitingConsent,
             ...(conflicts && { conflicts: conflicts.get(id) ?? [] }),
+            ...(isPublished &&
+                canSeePendingSwap && {
+                    pendingSwap: pending ? { id: pending.id, kind: pending.kind, role: pendingRole } : null,
+                }),
         };
         const position = byPosition.get(positionId);
         if (position) position.push(assignment);
@@ -519,6 +586,7 @@ async function loadServicePlan(tx: Tx, context: ChurchContext, key: ScheduleKey)
 export async function getSchedule(context: ChurchContext, key: ScheduleKey): Promise<Schedule> {
     authorize(context, "church:schedules");
     await reconcileServiceIfOutdated(context, key.serviceId);
+    await expireStartedSwaps(new Date(), context.church.id);
     return db.$transaction(
         async (tx) => {
             const { manages, inspects } = await resolveMinistryStanding(tx, context, key.ministryId);
@@ -1176,7 +1244,11 @@ async function loadMonthSchedulesForMinistry(
         context.church.id,
         pairs.map(({ service, row }) => ({ service, roster: row.assignments })),
     );
-    const prefetched = { people, retiredNames, conflicts };
+    const publishedAssignmentIds = pairs
+        .filter(({ row }) => row.status === "published")
+        .flatMap(({ row }) => row.assignments.map(({ id }) => id));
+    const pendingSwaps = await pendingSwapsForAssignments(tx, context.church.id, publishedAssignmentIds);
+    const prefetched = { people, retiredNames, conflicts, pendingSwaps };
 
     const entries: MonthScheduleEntry[] = [];
     for (const { service, plan, row } of pairs) {
@@ -1357,6 +1429,7 @@ export async function listMyAssignments(context: ChurchContext, query: MyAssignm
         },
     });
     const now = new Date();
+    await expireStartedSwaps(now, context.church.id);
     const where: Prisma.AssignmentWhereInput = {
         ...notDeleted,
         linkId,
@@ -1390,8 +1463,8 @@ export async function listMyAssignments(context: ChurchContext, query: MyAssignm
             },
         },
     };
-    // The Conflicts are read in the same snapshot as the Assignments they mark
-    const { rows, total, pendingCount, servicesOf, conflicts } = await db.$transaction(
+    // The Conflicts and Pending Swaps are read in the same snapshot as the Assignments they mark
+    const { rows, total, pendingCount, servicesOf, conflicts, pendingSwaps } = await db.$transaction(
         async (tx) => {
             const [rows, total, pendingCount] = await Promise.all([
                 tx.assignment.findMany({
@@ -1427,17 +1500,24 @@ export async function listMyAssignments(context: ChurchContext, query: MyAssignm
                 tx.assignment.count({ where: pendingWhere }),
             ]);
             const servicesOf = new Map(rows.map((row) => [row.id, toService(row.schedule.service)]));
-            const conflicts = await myConflicts(
-                tx,
-                context.church.id,
-                linkId,
-                rows.flatMap((row) => {
-                    const service = servicesOf.get(row.id)!;
-                    return row.status !== "declined" && isLive(service, now) ? [{ id: row.id, service }] : [];
-                }),
-                now,
-            );
-            return { rows, total, pendingCount, servicesOf, conflicts };
+            const [conflicts, pendingSwaps] = await Promise.all([
+                myConflicts(
+                    tx,
+                    context.church.id,
+                    linkId,
+                    rows.flatMap((row) => {
+                        const service = servicesOf.get(row.id)!;
+                        return row.status !== "declined" && isLive(service, now) ? [{ id: row.id, service }] : [];
+                    }),
+                    now,
+                ),
+                pendingSwapsForAssignments(
+                    tx,
+                    context.church.id,
+                    rows.map((row) => row.id),
+                ),
+            ]);
+            return { rows, total, pendingCount, servicesOf, conflicts, pendingSwaps };
         },
         { isolationLevel: "RepeatableRead" },
     );
@@ -1450,6 +1530,14 @@ export async function listMyAssignments(context: ChurchContext, query: MyAssignm
             const canConfirm = accepts && row.status === "pending";
             const canDecline = accepts && (row.status === "pending" || row.status === "confirmed");
             const confirmationDeadline = row.schedule.confirmationDeadlineDate;
+            const pending = pendingSwaps.get(row.id) ?? null;
+            const pendingRole: "requester" | "recipient" | null = pending
+                ? pending.requesterLinkId === linkId
+                    ? "requester"
+                    : pending.recipientLinkId === linkId
+                      ? "recipient"
+                      : null
+                : null;
             return {
                 id: row.id,
                 scheduleId: row.scheduleId,
@@ -1465,6 +1553,7 @@ export async function listMyAssignments(context: ChurchContext, query: MyAssignm
                 service: serviceSummary(service),
                 ministry: { ministryId: row.schedule.ministry.id, name: row.schedule.ministry.name },
                 conflicts: conflicts.get(row.id) ?? [],
+                pendingSwap: pending ? { id: pending.id, kind: pending.kind, role: pendingRole } : null,
             };
         }),
         pendingCount,

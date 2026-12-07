@@ -2221,6 +2221,15 @@
         "ministryFilterLabel": "Filtrar por ministerio",
         "allMinistries": "Todos los ministerios",
         "readOnlyLeadership": "Solo lectura (liderazgo)",
-        "nameUnavailable": "Nombre no disponible"
+        "nameUnavailable": "Nombre no disponible",
+        "pendingBannerTitle": "{count, plural, one {# solicitud de cambio o traspaso esperando tu respuesta} other {# solicitudes de cambio o traspaso esperando tu respuesta}}",
+        "pendingBannerAction": "Ver solicitud",
+        "swapAction": "Cambiar",
+        "handoverAction": "Traspasar",
+        "proposeSwapAction": "Proponer cambio",
+        "swapPendingBadge": "Cambio pendiente",
+        "handoverPendingBadge": "Traspaso pendiente",
+        "homeBlockedTimePending": "Cambios y traspasos en pausa mientras el horario está en revisión.",
+        "homeBlockedServiceStarted": "Cambios y traspasos cerrados porque este culto ya comenzó."
     }
 }

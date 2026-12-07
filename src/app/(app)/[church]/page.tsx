@@ -1,3 +1,4 @@
+import { ArrowLeftRightIcon, ForwardIcon } from "lucide-react";
 import { PrivacyNoticeView } from "@/components/privacy-notice-view";
 import { OwnConsentActions } from "@/components/privacy/own-consent-actions";
 import { Badge } from "@/components/ui/badge";
@@ -8,6 +9,7 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import { noticePublished, getOwnConsentPrompt } from "@/features/privacy/service";
 import { myAssignmentsQuery } from "@/features/schedules/schemas";
 import { listMyAssignments } from "@/features/schedules/service";
+import { getHomeSwapSummary } from "@/features/swaps/service";
 import { MyConflictList } from "./schedules/conflict-list";
 import { requireSession } from "@/lib/auth";
 import { can } from "@/lib/auth/permissions";
@@ -33,15 +35,19 @@ export default async function ChurchHomePage({ params, searchParams }: ChurchPag
     const { user } = await requireSession();
     const rawSearch = await searchParams;
     const query = myAssignmentsQuery.catch(myAssignmentsQuery.parse({})).parse(rawSearch);
-    const [t, schedules, services, consent, format, showPrivacySetup, consentPrompt, upcoming] = await Promise.all([
+    const [t, schedules, services, swaps, consent, format, showPrivacySetup, consentPrompt, upcoming, homeSwaps] = await Promise.all([
         getTranslations("ChurchHome"),
         getTranslations("Schedules"),
         getTranslations("Services"),
+        getTranslations("Swaps"),
         getTranslations("Consent"),
         getFormatter(),
         can(context, "church:administer") ? noticePublished(context).then((published) => !published) : Promise.resolve(false),
         getOwnConsentPrompt(context),
         context.link ? listMyAssignments(context, query) : Promise.resolve(null),
+        context.link && can(context, "church:swaps")
+            ? getHomeSwapSummary(context)
+            : Promise.resolve({ canInitiate: false, pendingReceivedCount: 0, firstPendingReceivedId: null }),
     ]);
     const pendingCount = upcoming?.pendingCount ?? 0;
     const totalPages = upcoming ? Math.max(1, Math.ceil(upcoming.pagination.total / upcoming.pagination.pageSize)) : 1;
@@ -52,6 +58,22 @@ export default async function ChurchHomePage({ params, searchParams }: ChurchPag
                 <h1 className="type-title">{church.name}</h1>
                 <p className="text-muted-foreground">{t("greeting", { name: user.name })}</p>
             </div>
+            {homeSwaps.pendingReceivedCount > 0 && homeSwaps.firstPendingReceivedId && (
+                <div
+                    role="status"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/40 bg-secondary/40 px-4 py-3 text-card-foreground">
+                    <div className="flex items-center gap-2 text-sm font-medium">
+                        <ArrowLeftRightIcon className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                        <span>{swaps("pendingBannerTitle", { count: homeSwaps.pendingReceivedCount })}</span>
+                    </div>
+                    <Link
+                        href={`/${church.slug}/swaps?request=${homeSwaps.firstPendingReceivedId}`}
+                        prefetch={false}
+                        className={buttonVariants({ size: "sm" })}>
+                        {swaps("pendingBannerAction")}
+                    </Link>
+                </div>
+            )}
             {upcoming && (
                 <section aria-labelledby="upcoming-assignments" className="space-y-4 rounded-xl border bg-card p-6 text-card-foreground">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -124,15 +146,65 @@ export default async function ChurchHomePage({ params, searchParams }: ChurchPag
                                                     })}
                                                 </p>
                                             )}
+                                            {!assignment.pendingSwap &&
+                                                homeSwaps.canInitiate &&
+                                                assignment.status !== "declined" &&
+                                                assignment.service.status === "scheduled" &&
+                                                assignment.service.timeStatus !== "resolved" && (
+                                                    <p className="text-xs text-muted-foreground">{swaps("homeBlockedTimePending")}</p>
+                                                )}
+                                            {!assignment.pendingSwap &&
+                                                homeSwaps.canInitiate &&
+                                                assignment.status !== "declined" &&
+                                                assignment.service.status === "scheduled" &&
+                                                assignment.service.timeStatus === "resolved" &&
+                                                assignment.service.hasStarted && (
+                                                    <p className="text-xs text-muted-foreground">{swaps("homeBlockedServiceStarted")}</p>
+                                                )}
                                         </div>
-                                        <AssignmentResponseActions
-                                            churchId={church.id}
-                                            schedule={{ serviceId: assignment.service.id, ministryId: assignment.ministry.ministryId }}
-                                            assignmentId={assignment.id}
-                                            publishedAt={assignment.publishedAt.toISOString()}
-                                            canConfirm={assignment.canConfirm}
-                                            canDecline={assignment.canDecline}
-                                        />
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            {assignment.pendingSwap ? (
+                                                <Link
+                                                    href={`/${church.slug}/swaps?request=${assignment.pendingSwap.id}`}
+                                                    prefetch={false}
+                                                    className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                                                    {assignment.pendingSwap.kind === "swap"
+                                                        ? swaps("swapPendingBadge")
+                                                        : swaps("handoverPendingBadge")}
+                                                </Link>
+                                            ) : (
+                                                homeSwaps.canInitiate &&
+                                                assignment.status !== "declined" &&
+                                                assignment.service.status === "scheduled" &&
+                                                assignment.service.timeStatus === "resolved" &&
+                                                !assignment.service.hasStarted && (
+                                                    <>
+                                                        <Link
+                                                            href={`/${church.slug}/swaps?new=1&assignmentId=${assignment.id}&kind=swap`}
+                                                            prefetch={false}
+                                                            className={buttonVariants({ variant: "outline", size: "sm" })}>
+                                                            <ArrowLeftRightIcon className="mr-1.5 size-3.5" aria-hidden="true" />
+                                                            {swaps("swapAction")}
+                                                        </Link>
+                                                        <Link
+                                                            href={`/${church.slug}/swaps?new=1&assignmentId=${assignment.id}&kind=handover`}
+                                                            prefetch={false}
+                                                            className={buttonVariants({ variant: "outline", size: "sm" })}>
+                                                            <ForwardIcon className="mr-1.5 size-3.5" aria-hidden="true" />
+                                                            {swaps("handoverAction")}
+                                                        </Link>
+                                                    </>
+                                                )
+                                            )}
+                                            <AssignmentResponseActions
+                                                churchId={church.id}
+                                                schedule={{ serviceId: assignment.service.id, ministryId: assignment.ministry.ministryId }}
+                                                assignmentId={assignment.id}
+                                                publishedAt={assignment.publishedAt.toISOString()}
+                                                canConfirm={assignment.canConfirm}
+                                                canDecline={assignment.canDecline}
+                                            />
+                                        </div>
                                     </li>
                                 ))}
                             </ul>

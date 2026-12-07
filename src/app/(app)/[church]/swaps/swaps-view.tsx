@@ -42,6 +42,13 @@ export type InitiableAssignment = SwapAssignmentSnapshot & {
     ministry: { ministryId: string; name: string };
 };
 
+export type InitialSwapComposer = {
+    kind: SwapKind;
+    assignmentId: string;
+    targetAssignmentId?: string;
+    targetMinistryId?: string;
+};
+
 const localDateOf = (value: string) => new Date(`${value}T00:00:00Z`);
 
 function formatAssignmentSummary(
@@ -94,6 +101,7 @@ export function SwapsView({
     list,
     selected,
     initiableAssignments,
+    initialComposer = null,
 }: {
     churchId: string;
     churchSlug: string;
@@ -107,12 +115,14 @@ export function SwapsView({
     list: SwapList;
     selected: SwapRequestDetail | null;
     initiableAssignments: readonly InitiableAssignment[];
+    initialComposer?: InitialSwapComposer | null;
 }) {
     const t = useTranslations("Swaps");
     const services = useTranslations("Services");
     const format = useFormatter();
     const router = useRouter();
-    const [composing, setComposing] = useState(false);
+    const [composing, setComposing] = useState(Boolean(initialComposer && initiableAssignments.length > 0));
+    const [composerSeed, setComposerSeed] = useState<InitialSwapComposer | null>(initialComposer);
 
     const baseHref = `/${churchSlug}/swaps`;
     const buildHref = (overrides: {
@@ -155,9 +165,15 @@ export function SwapsView({
             <InlineSwapComposer
                 churchId={churchId}
                 assignments={initiableAssignments}
-                onCancel={() => setComposing(false)}
+                initialComposer={composerSeed}
+                onCancel={() => {
+                    setComposing(false);
+                    setComposerSeed(null);
+                    if (initialComposer) router.replace(baseHref);
+                }}
                 onCreated={(created) => {
                     setComposing(false);
+                    setComposerSeed(null);
                     router.push(`${baseHref}?request=${created.id}`);
                     router.refresh();
                 }}
@@ -176,7 +192,12 @@ export function SwapsView({
                     <p className="text-sm text-muted-foreground">{t("description")}</p>
                 </div>
                 {initiableAssignments.length > 0 && (
-                    <Button type="button" onClick={() => setComposing(true)}>
+                    <Button
+                        type="button"
+                        onClick={() => {
+                            setComposerSeed(null);
+                            setComposing(true);
+                        }}>
                         <PlusIcon className="mr-1.5 size-4" aria-hidden="true" />
                         {t("newRequest")}
                     </Button>
@@ -572,11 +593,13 @@ function SwapDetailPane({ churchId, request, onUpdated }: { churchId: string; re
 function InlineSwapComposer({
     churchId,
     assignments,
+    initialComposer = null,
     onCancel,
     onCreated,
 }: {
     churchId: string;
     assignments: readonly InitiableAssignment[];
+    initialComposer?: InitialSwapComposer | null;
     onCancel: () => void;
     onCreated: (created: SwapRequestDetail) => void;
 }) {
@@ -588,15 +611,24 @@ function InlineSwapComposer({
     const assignmentSelectId = useId();
     const reasonFieldId = useId();
 
-    const [sourceId, setSourceId] = useState(assignments[0]!.id);
-    const [kind, setKind] = useState<SwapKind>("swap");
+    const pickerAssignments = initialComposer?.targetMinistryId
+        ? assignments.filter((a) => a.ministry.ministryId === initialComposer.targetMinistryId)
+        : assignments;
+    const effectiveAssignments = pickerAssignments.length > 0 ? pickerAssignments : assignments;
+
+    const [sourceId, setSourceId] = useState(
+        initialComposer?.assignmentId && effectiveAssignments.some((a) => a.id === initialComposer.assignmentId)
+            ? initialComposer.assignmentId
+            : effectiveAssignments[0]!.id,
+    );
+    const [kind, setKind] = useState<SwapKind>(initialComposer?.kind ?? "swap");
     const [optionsState, setOptionsState] = useState<{ assignmentId: string; data: SwapOptions | null } | null>(null);
-    const [targetAssignmentId, setTargetAssignmentId] = useState<string | null>(null);
+    const [targetAssignmentId, setTargetAssignmentId] = useState<string | null>(initialComposer?.targetAssignmentId ?? null);
     const [recipientPersonId, setRecipientPersonId] = useState<string | null>(null);
     const [reason, setReason] = useState("");
     const [submitting, startSubmit] = useTransition();
 
-    const activeSource = assignments.find((a) => a.id === sourceId) ?? assignments[0]!;
+    const activeSource = effectiveAssignments.find((a) => a.id === sourceId) ?? effectiveAssignments[0]!;
     const loadingOptions = optionsState?.assignmentId !== activeSource.id;
     const options = loadingOptions ? null : optionsState.data;
 
@@ -678,11 +710,11 @@ function InlineSwapComposer({
                             value={activeSource.id}
                             onChange={(event) => {
                                 setSourceId(event.target.value);
-                                setTargetAssignmentId(null);
+                                if (!initialComposer?.targetAssignmentId) setTargetAssignmentId(null);
                                 setRecipientPersonId(null);
                             }}
                             className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm">
-                            {assignments.map((item) => (
+                            {effectiveAssignments.map((item) => (
                                 <option key={item.id} value={item.id}>
                                     {item.ministry.name}
                                     {" — "}
