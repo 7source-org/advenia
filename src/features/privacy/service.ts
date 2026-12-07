@@ -20,6 +20,7 @@ import {
 import { endLinkLeaderships, announceEndedLeaderships } from "@/features/ministries/service";
 import { churchUnavailabilitiesForPrivacy } from "@/features/unavailability/service";
 import { freeFutureAssignmentsForLinks, personAssignmentsAcrossChurches } from "@/features/schedules/links";
+import { handleSwapsForRemovedLinks, voidSwapsForUnavailableLinks } from "@/features/swaps/void";
 import { consentOf, consentSelect, consentRequestExpiresAt, consentRequestExpired } from "./consent-state";
 import { Prisma } from "@prisma/client";
 import { type ChurchContext, resolveChurchContext } from "@/features/churches/service";
@@ -114,6 +115,7 @@ export async function removeLinks(
     });
     if (links.length !== pairs.length) throw personNotFound();
     const linkIds = links.map(({ id }) => id);
+    await handleSwapsForRemovedLinks(tx, links, { userId: actorUserId, notify: reason !== "churchDeletion" });
     // Every Assignment each Link held, removed ones too (adr-0004: allow-deleted): the Notifications that name them
     const held = await tx.assignment.findMany({ where: { linkId: { in: linkIds } }, select: { id: true, linkId: true } });
     await eraseRemovedFromNotifications(
@@ -1012,6 +1014,7 @@ async function answerConsent(actor: Actor | null, token: string, input: ConsentA
         else {
             await discardPendingNotifications(tx, link.churchId, link.personId);
             await freeFutureAssignmentsForLinks(tx, [link.id], "linkDeactivated", null);
+            await voidSwapsForUnavailableLinks(tx, link.churchId, [link.id], { userId: null });
             await tx.invitation.deleteMany({ where: { personId: link.personId, churchId: link.churchId } });
         }
         await audit(
@@ -1565,6 +1568,7 @@ async function revokeLinkConsent(tx: Tx, link: ConsentLink, userId: string | nul
     const ended = await endLinkLeaderships(tx, link, userId);
     await discardPendingNotifications(tx, link.churchId, link.personId);
     await freeFutureAssignmentsForLinks(tx, [link.id], "linkDeactivated", userId);
+    await voidSwapsForUnavailableLinks(tx, link.churchId, [link.id], { userId });
     await tx.invitation.deleteMany({ where: { churchId: link.churchId, personId: link.personId } });
     await audit(
         {
@@ -1724,6 +1728,7 @@ async function answerOwnConsent(actor: Actor, churchId: string, input: ConsentAn
         else {
             await discardPendingNotifications(tx, churchId, link.personId);
             await freeFutureAssignmentsForLinks(tx, [link.id], "linkDeactivated", actor.userId);
+            await voidSwapsForUnavailableLinks(tx, churchId, [link.id], { userId: actor.userId });
             await tx.invitation.deleteMany({ where: { churchId, personId: link.personId } });
         }
         await audit(

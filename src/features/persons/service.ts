@@ -30,6 +30,7 @@ import {
     endLinkLeaderships,
 } from "@/features/ministries/service";
 import { freeFutureAssignmentsForLinks } from "@/features/schedules/links";
+import { voidSwapsForUnavailableLinks } from "@/features/swaps/void";
 import { claimUpload, discardUpload, findClaimableUpload } from "@/features/uploads/service";
 import { type Locale, isLocale } from "@/i18n/config";
 import { ApiError } from "@/lib/api/errors";
@@ -1650,6 +1651,7 @@ export async function updatePerson(
                     : [];
             if (activeChanged && !nextActive) {
                 await freeFutureAssignmentsForLinks(tx, [current.id], "linkDeactivated", actor.userId);
+                await voidSwapsForUnavailableLinks(tx, church.id, [current.id], { userId: actor.userId });
             }
             const consentRenewal = await prepareConsentAfterEdit(tx, current.id, {
                 emailChanged: !guardian.guardianName && person.email !== undefined,
@@ -1660,6 +1662,15 @@ export async function updatePerson(
                 reactivated: activeChanged && nextActive,
             });
             if (consentRenewal) await renewConsentAfterEdit(tx, context, personId, consentRenewal);
+            if (!(activeChanged && !nextActive) && consentRenewal === "guardian") {
+                const { requireConsent } = await tx.church.findFirstOrThrow({
+                    where: { id: church.id, ...notDeleted },
+                    select: { requireConsent: true },
+                });
+                if (requireConsent) {
+                    await voidSwapsForUnavailableLinks(tx, church.id, [current.id], { userId: actor.userId });
+                }
+            }
             return {
                 fields,
                 eventTypes,

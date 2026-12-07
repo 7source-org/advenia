@@ -832,3 +832,61 @@ test("entry points on Church Home and published Schedules, colleague Propose swa
         await Promise.all([f.close(), leader.context.close()]);
     }
 });
+
+test("Removal voids Pending Swap, erases reason and renders Removed person on /<church>/swaps", async ({ request, browser, baseURL }) => {
+    const f = await setupSwapChurch(request, browser, baseURL!);
+    try {
+        const api = f.administrator.context.request;
+        const secretReason = "Private medical reason for Alice";
+        const createRes = await f.alice.context.request.post(`${f.base}/swaps`, {
+            data: {
+                kind: "swap",
+                requesterAssignmentId: f.aliceAssign1.id,
+                requesterSchedulePublishedAt: f.s1.schedule.publishedAt,
+                targetAssignmentId: f.bobAssign2.id,
+                targetSchedulePublishedAt: f.s2.schedule.publishedAt,
+                reason: secretReason,
+            },
+        });
+        expect(createRes.status()).toBe(201);
+        const created = await createRes.json();
+
+        // Remove Bob from the Church
+        const removeBobRes = await api.delete(`${f.base}/persons/${f.bobId}`, {
+            data: { confirmation: "Bob Swap" },
+        });
+        expect(removeBobRes.status()).toBe(204);
+
+        // Alice inspects the voided request in /<church>/swaps: sees Removed person, neutral void reason, and erased reason
+        const alicePage = await f.alice.context.newPage();
+        await alicePage.goto(`/${f.church.slug}/swaps?request=${created.id}`);
+        await expect(alicePage.getByRole("heading", { level: 2, name: "Alice Swap → Removed person" })).toBeVisible();
+        await expect(alicePage.getByText("One of the participants is no longer available for this request.")).toBeVisible();
+        await expect(alicePage.getByText(secretReason)).toHaveCount(0);
+        await expect(alicePage.getByText("Bob Swap")).toHaveCount(0);
+
+        // API parity after removing Bob
+        const afterBobRes = await f.alice.context.request.get(`${f.base}/swaps/${created.id}`);
+        expect(afterBobRes.status()).toBe(200);
+        expect(await afterBobRes.json()).toMatchObject({
+            status: "void",
+            voidReason: "participantUnavailable",
+            recipient: null,
+            recipientAwaitingConsent: false,
+            reason: null,
+        });
+
+        // Remove Alice too -> Church admin still sees Church history as "Removed person → Removed person"
+        const removeAliceRes = await api.delete(`${f.base}/persons/${f.aliceId}`, {
+            data: { confirmation: "Alice Swap" },
+        });
+        expect(removeAliceRes.status()).toBe(204);
+
+        const adminPage = await f.administrator.context.newPage();
+        await adminPage.goto(`/${f.church.slug}/swaps?scope=church&request=${created.id}`);
+        await expect(adminPage.getByRole("heading", { level: 2, name: "Removed person → Removed person" })).toBeVisible();
+        await expect(adminPage.getByText(secretReason)).toHaveCount(0);
+    } finally {
+        await f.close();
+    }
+});

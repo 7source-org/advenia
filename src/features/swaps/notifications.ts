@@ -280,7 +280,17 @@ export async function notifyVoidedSwaps(
     tx: Tx,
     church: SwapNotificationChurch,
     rows: readonly SwapNotificationRow[],
-    { voidReason, causingLinkId = null }: { voidReason: SwapVoidReason; causingLinkId?: string | null },
+    {
+        voidReason,
+        causingLinkId = null,
+        excludedLinkIds,
+        anonymisedLinkIds,
+    }: {
+        voidReason: SwapVoidReason;
+        causingLinkId?: string | null;
+        excludedLinkIds?: ReadonlySet<string>;
+        anonymisedLinkIds?: ReadonlySet<string>;
+    },
 ): Promise<void> {
     if (!rows.length || voidReason === "serviceStarted") return;
     const personIds = [
@@ -303,9 +313,11 @@ export async function notifyVoidedSwaps(
         for (const [party, counterpart] of parties) {
             if (!isEligibleParty(party, church.requireConsent)) continue;
             if (causingLinkId && party.id === causingLinkId) continue;
+            if (excludedLinkIds?.has(party.id)) continue;
             const identity = identities.get(party.personId);
             if (!identity) continue;
-            const counterpartIdentity = counterpart ? (identities.get(counterpart.personId) ?? null) : null;
+            const counterpartAnonymised = counterpart !== null && anonymisedLinkIds?.has(counterpart.id);
+            const counterpartIdentity = counterpart && !counterpartAnonymised ? (identities.get(counterpart.personId) ?? null) : null;
             entries.push({
                 churchId: church.id,
                 identity,

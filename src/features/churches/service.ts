@@ -12,6 +12,7 @@ import { applyRetentionPeriod, afterRemoval, removeChurchLinks } from "@/feature
 import { lockServicePlanning } from "@/features/services/plan";
 import type { Service } from "@/features/services/schemas";
 import { updateInheritedServiceTimeZones } from "@/features/services/service";
+import { voidSwapsForAwaitingConsentInChurch } from "@/features/swaps/void";
 import type { Actor } from "@/lib/auth";
 import { authorize } from "@/lib/auth/authorize";
 import { type ChurchRole, can, churchRolesOf } from "@/lib/auth/permissions";
@@ -332,7 +333,7 @@ export async function updateChurch(actor: Actor, id: string, input: UpdateChurch
                 await tx.$queryRaw`SELECT "id" FROM "church" WHERE "id" = ${id} FOR UPDATE`;
                 const previous = await tx.church.findFirstOrThrow({
                     where: { id, ...notDeleted },
-                    select: { retentionMonths: true, timeZone: true },
+                    select: { retentionMonths: true, timeZone: true, requireConsent: true },
                 });
                 const { count } = await tx.church.updateMany({
                     where: { id, ...notDeleted, ...(expectedUpdatedAt && { updatedAt: expectedUpdatedAt }) },
@@ -348,7 +349,10 @@ export async function updateChurch(actor: Actor, id: string, input: UpdateChurch
                 // The settings are the Church's own business; its address is the Instance's, like its creation
                 if (Object.keys(settings).length > 0)
                     await audit({ ...entry, action: "church.update", churchId: id, metadata: settings }, tx);
-                if (settings.requireConsent !== undefined && settings.requireConsent !== context.church.requireConsent) {
+                if (settings.requireConsent !== undefined && settings.requireConsent !== previous.requireConsent) {
+                    if (settings.requireConsent) {
+                        await voidSwapsForAwaitingConsentInChurch(tx, id, { userId: actor.userId });
+                    }
                     await audit(
                         {
                             ...entry,

@@ -328,15 +328,14 @@ describe("Swap and Handover Notifications", () => {
         await deliverQueuedOnly(done);
         expect(to("bob@example.com")[0]!.subject).toContain("solicitud de traspaso");
 
-        // Turn Require consent ON (giving Consent to Alice, Bob and Lia, leaving Dan awaiting Consent)
-        // and deactivate Carol's Link before Bob accepts h1: both Carol's and Dan's competing Handovers void
-        // with positionAlreadyFilled, and NEITHER receives swapVoided.
+        // Give Consent to Alice, Bob, Carol and Lia (leaving Dan awaiting Consent), turn Require consent ON
+        // (which voids Dan's handover without notifying Dan), and directly mark Carol inactive before Bob accepts h1:
+        // Carol's competing Handover voids with positionAlreadyFilled, and NEITHER Carol nor Dan receives swapVoided.
         await publishNotice(f.context, {});
-        await updateChurch(f.context.actor, f.church.id, { requireConsent: true });
         await db.link.updateMany({
             where: {
                 churchId: f.church.id,
-                personId: { in: [f.alice.person.id, f.bob.person.id, f.leader!.person.id] },
+                personId: { in: [f.alice.person.id, f.bob.person.id, f.carol.person.id, f.leader!.person.id] },
             },
             data: { consentState: "given", consentVersion: 1 },
         });
@@ -344,10 +343,12 @@ describe("Swap and Handover Notifications", () => {
             where: { personId_churchId: { personId: dan.person.id, churchId: f.church.id } },
             data: { consentState: "pending" },
         });
+        await updateChurch(f.context.actor, f.church.id, { requireConsent: true });
         await db.link.update({
             where: { personId_churchId: { personId: f.carol.person.id, churchId: f.church.id } },
             data: { active: false },
         });
+        await deliverQueuedOnly(done);
         sent.length = 0;
 
         await acceptSwap(f.bobCtx, h1.id);

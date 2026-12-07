@@ -14,6 +14,9 @@ type VoidOptions = {
     voidReason: SwapVoidReason;
     userId: string | null;
     causingLinkId?: string | null;
+    excludedLinkIds?: readonly string[];
+    anonymisedLinkIds?: readonly string[];
+    notify?: boolean;
     now?: Date;
     metadata?: Prisma.InputJsonObject;
 };
@@ -74,7 +77,16 @@ async function voidMatchingPendingSwaps(
     tx: Tx,
     churchOrId: SwapNotificationChurch | string,
     where: Prisma.SwapRequestWhereInput,
-    { voidReason, userId, causingLinkId = null, now = new Date(), metadata }: VoidOptions,
+    {
+        voidReason,
+        userId,
+        causingLinkId = null,
+        excludedLinkIds,
+        anonymisedLinkIds,
+        notify = true,
+        now = new Date(),
+        metadata,
+    }: VoidOptions,
 ): Promise<number> {
     const churchId = typeof churchOrId === "string" ? churchOrId : churchOrId.id;
     // adr-0004: allow-deleted — triggering mutations may have just soft-deleted the Assignment, Schedule or Ministry
@@ -105,9 +117,16 @@ async function voidMatchingPendingSwaps(
             where: { id: { in: activeIds }, status: "pending" },
             data: { status: "void", voidReason, resolvedAt: now },
         });
-        const church = await resolveNotificationChurch(tx, churchOrId);
-        if (church) {
-            await notifyVoidedSwaps(tx, church, active, { voidReason, causingLinkId });
+        if (notify) {
+            const church = await resolveNotificationChurch(tx, churchOrId);
+            if (church) {
+                await notifyVoidedSwaps(tx, church, active, {
+                    voidReason,
+                    causingLinkId,
+                    excludedLinkIds: excludedLinkIds ? new Set(excludedLinkIds) : undefined,
+                    anonymisedLinkIds: anonymisedLinkIds ? new Set(anonymisedLinkIds) : undefined,
+                });
+            }
         }
         await auditMany(
             active.map((row) => ({
@@ -233,4 +252,94 @@ export function voidHandoversForDepartedRecipient(
         { ministryId, kind: "handover", recipientLinkId },
         { voidReason: "participantUnavailable", userId, causingLinkId, now },
     );
+}
+
+/**
+ * Voids every Pending Swap or Handover involving any of the given Links (`participantUnavailable`), notifying only
+ * the other eligible party (never the unavailable Links themselves). Used when a Link is deactivated (by an
+ * administrator, Consent refused or Consent revoked) or enters `isAwaitingConsent`.
+ */
+export function voidSwapsForUnavailableLinks(
+    tx: Tx,
+    churchOrId: SwapNotificationChurch | string,
+    linkIds: readonly string[],
+    options: Omit<VoidOptions, "voidReason">,
+): Promise<number> {
+    if (!linkIds.length) return Promise.resolve(0);
+    const ids = [...linkIds];
+    return voidMatchingPendingSwaps(
+        tx,
+        churchOrId,
+        { OR: [{ requesterLinkId: { in: ids } }, { recipientLinkId: { in: ids } }] },
+        { ...options, voidReason: "participantUnavailable", excludedLinkIds: ids },
+    );
+}
+
+/**
+ * Voids every Pending Swap or Handover in the Church where either party has not yet consented (`notRequested` or
+ * `pending`), called when `Require consent` is turned back on (`false -> true`). Only eligible consented counterparts
+ * are notified, with the neutral `participantUnavailable` cause.
+ */
+export function voidSwapsForAwaitingConsentInChurch(
+    tx: Tx,
+    churchOrId: SwapNotificationChurch | string,
+    options: Omit<VoidOptions, "voidReason">,
+): Promise<number> {
+    return voidMatchingPendingSwaps(
+        tx,
+        churchOrId,
+        {
+            OR: [
+                { requesterLink: { consentState: { in: ["notRequested", "pending"] } } },
+                { recipientLink: { consentState: { in: ["notRequested", "pending"] } } },
+            ],
+        },
+        { ...options, voidReason: "participantUnavailable" },
+    );
+}
+
+/**
+ * Handles Swap and Handover requests inside `removeLinks` before the Links are deleted:
+ * 1. Voids every Pending request involving a removed Link with `participantUnavailable` (or `serviceStarted` if
+ *    already started), notifying surviving eligible parties with the removed counterpart already anonymised (skipped
+ *    on Church deletion).
+ * 2. Erases `reason` (`null`) on every request (Pending and historical) where either requester or recipient Link is
+ *    being removed, so no typed personal detail about either party survives Removal.
+ * Subsequent `tx.link.deleteMany` detaches `requesterLinkId`/`recipientLinkId` to `null` via `ON DELETE SET NULL`.
+ */
+export async function handleSwapsForRemovedLinks(
+    tx: Tx,
+    links: readonly { id: string; churchId: string }[],
+    { userId, notify = true, now }: { userId: string | null; notify?: boolean; now?: Date },
+): Promise<void> {
+    if (!links.length) return;
+    const byChurch = new Map<string, string[]>();
+    for (const { id, churchId } of links) {
+        const list = byChurch.get(churchId);
+        if (list) list.push(id);
+        else byChurch.set(churchId, [id]);
+    }
+    for (const [churchId, linkIds] of byChurch) {
+        await voidMatchingPendingSwaps(
+            tx,
+            churchId,
+            { OR: [{ requesterLinkId: { in: linkIds } }, { recipientLinkId: { in: linkIds } }] },
+            {
+                voidReason: "participantUnavailable",
+                userId,
+                excludedLinkIds: linkIds,
+                anonymisedLinkIds: linkIds,
+                notify,
+                now,
+            },
+        );
+    }
+    const allLinkIds = links.map(({ id }) => id);
+    await tx.swapRequest.updateMany({
+        where: {
+            reason: { not: null },
+            OR: [{ requesterLinkId: { in: allLinkIds } }, { recipientLinkId: { in: allLinkIds } }],
+        },
+        data: { reason: null },
+    });
 }
