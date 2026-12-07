@@ -2,8 +2,20 @@
 # E2E against a production build (`next build` + `next start`), as the CI does with its image: no page compiles on
 # first access, so the full suite runs much faster than against `next dev`. Same tests, same settings
 # (tests/e2e/server.env), same assertions — only the server differs. Arguments go to Playwright
-# (`npm run test:e2e:prod -- tests/e2e/specs/people.spec.ts`). Needs `docker compose up -d` and a seeded database.
+# (`npm run test:e2e:prod -- tests/e2e/specs/people.spec.ts`). Pass `--no-build` (or `E2E_SKIP_BUILD=1`) to reuse the
+# existing `.next` build when only `tests/e2e/` changed or when repeating specs. Needs `docker compose up -d` and a
+# seeded database.
 set -euo pipefail
+
+SKIP_BUILD="${E2E_SKIP_BUILD:-0}"
+PW_ARGS=()
+for arg in "$@"; do
+    if [[ "${arg}" == "--no-build" ]]; then
+        SKIP_BUILD=1
+    else
+        PW_ARGS+=("${arg}")
+    fi
+done
 
 PORT=3000
 BASE_URL="http://localhost:${PORT}"
@@ -40,7 +52,14 @@ set +a
 # Match CI: apply any committed migrations to the app database before starting the production server.
 npx prisma migrate deploy
 
-npm run build
+if [[ "${SKIP_BUILD}" == "1" ]]; then
+    if [[ ! -f ".next/BUILD_ID" ]]; then
+        echo "--no-build requested, but no production build exists (.next/BUILD_ID missing): run without --no-build first." >&2
+        exit 1
+    fi
+else
+    npm run build
+fi
 
 # Its own process group (setsid): `next start` forks `next-server`, and the whole group is stopped together
 setsid npx next start --port "${PORT}" > .next/e2e-server.log 2>&1 &
@@ -56,4 +75,4 @@ for _ in $(seq 1 60); do
 done
 curl -fs "${BASE_URL}/api/health" > /dev/null || { echo "The server did not answer in 60s (.next/e2e-server.log)." >&2; exit 1; }
 
-E2E_BASE_URL="${BASE_URL}" npx playwright test "$@"
+E2E_BASE_URL="${BASE_URL}" npx playwright test ${PW_ARGS[@]+"${PW_ARGS[@]}"}

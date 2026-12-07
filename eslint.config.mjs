@@ -20,6 +20,25 @@ const __dirname = path.dirname(__filename);
 // that entry out and use @typescript-eslint/eslint-plugin directly.
 const nextConfigWithoutTS = nextConfig.filter((c) => !Object.prototype.hasOwnProperty.call(c.plugins ?? {}, "@typescript-eslint"));
 
+const noDirectRoleChecks = [
+    {
+        selector: "MemberExpression[object.name='actor'][property.name='role']",
+        message: "Check permissions with authorize() or can() from @/lib/auth instead of checking actor.role.",
+    },
+    {
+        selector: "MemberExpression[object.property.name='actor'][property.name='role']",
+        message: "Check permissions with authorize() or can() from @/lib/auth instead of checking actor.role.",
+    },
+    {
+        selector: "CallExpression[callee.property.name='includes'][callee.object.property.name=/^(churchRoles|ministryRoles)$/]",
+        message: "Check permissions with authorize() or can() from @/lib/auth instead of checking role names.",
+    },
+    {
+        selector: "CallExpression[callee.property.name='includes'][callee.object.name=/^(churchRoles|ministryRoles)$/]",
+        message: "Check permissions with authorize() or can() from @/lib/auth instead of checking role names.",
+    },
+];
+
 /** @type {import("eslint").Linter.Config[]} */
 const config = [
     // 1. Ignore generated folders
@@ -136,6 +155,14 @@ const config = [
         },
     },
     {
+        // authorization goes through authorize()/can() with permissions from permissions.ts — never direct role checks
+        files: ["src/**/*.{ts,tsx}"],
+        ignores: ["src/lib/auth/permissions.ts", "src/lib/auth/index.ts", "src/**/*.test.{ts,tsx}"],
+        rules: {
+            "no-restricted-syntax": ["error", ...noDirectRoleChecks],
+        },
+    },
+    {
         // services and jobs read and write sets of rows in one statement (CODING_STANDARDS.md, Data)
         files: ["src/features/**/*.ts", "src/lib/**/*.ts"],
         ignores: ["src/**/*.test.ts"],
@@ -186,6 +213,7 @@ const config = [
             // only semantic theme tokens — fixed colors don't follow the app's theme or dark mode
             "no-restricted-syntax": [
                 "error",
+                ...noDirectRoleChecks,
                 {
                     selector: String.raw`JSXAttribute[name.name="className"] Literal[value=/(^|\s|:)(bg|text|border|ring|fill|stroke|outline|divide|from|via|to|shadow|decoration|accent|caret|placeholder)-(slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|black|white)(-\d{2,3})?(\/\d+)?(\s|$)/]`,
                     message: "Use theme tokens (bg-primary, text-muted-foreground...) instead of fixed colors.",
@@ -193,6 +221,15 @@ const config = [
                 {
                     selector: String.raw`JSXAttribute[name.name="className"] Literal[value=/\[#[0-9a-fA-F]{3,8}\]/]`,
                     message: "Use theme tokens instead of hex colors.",
+                },
+                {
+                    selector: 'JSXOpeningElement[name.name="Button"] JSXAttribute[name.name="render"] JSXOpeningElement[name.name="Link"]',
+                    message:
+                        "Links that look like buttons must be <Link className={buttonVariants(...)}> (never <Button render={<Link />}>).",
+                },
+                {
+                    selector: 'JSXOpeningElement[name.name="select"]:has(JSXAttribute[name.name="onChange"])',
+                    message: "Use the shadcn Select component instead of a native controlled <select> (or disable with the reason).",
                 },
             ],
         },

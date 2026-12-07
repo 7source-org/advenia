@@ -2,8 +2,10 @@
 
 Judgement calls the reviewer checks in every diff. Mechanical rules are not repeated here: ESLint,
 `tests/architecture/architecture.test.ts` and `npm run check` already enforce them (no database or `next/*` in services,
-every handler in OpenAPI, every error code translated, no hardcoded text or fixed colors, no `process.env` or
-`console`). The conventions behind each item are in `.claude/rules/`.
+every UI service call and v1 handler covered by `/api/v1` and OpenAPI, every permission used and checked via
+`authorize()`/`can()`, every error code translated, Prisma FK indexes and ADR 0004 `notDeleted` filters, no direct or
+helper queries in loops, no `<Button render={<Link />}>` or controlled native `<select>`, no hardcoded text or fixed
+colors, no `process.env` or `console`). The conventions behind each item are in `.claude/rules/`.
 
 ## A feature is complete when
 
@@ -14,6 +16,11 @@ every handler in OpenAPI, every error code translated, no hardcoded text or fixe
   security.
 - Its tests cover the service's rules through the service's interface, and the UI **and** the API end to end, including
   failure paths and the denial of another user's (or another church's) data.
+- Controlled-clock and feature-flag tests genuinely exercise the branch their title names (never vacuous assertions
+  outside catch-up windows or fixtures with the relevant flag turned off).
+- E2E tests never assert exact global counts (e.g. unread notification counts) when background jobs
+  (`notifications.dispatch`) can concurrently create rows: wait for the specific `kind`/entity and use `{ exact: true }`
+  when names can overlap.
 
 ## API-first
 
@@ -44,8 +51,8 @@ every handler in OpenAPI, every error code translated, no hardcoded text or fixe
 - Translations are present **and good** in every locale (not English copies), in the design system's voice.
 - Screens follow the Advenia design system's visual language (tokens, typography, logos, voice), described
   in [Visual identity](docs/product/README.md#visual-identity).
-- Dates go through the formatter; labels are accessible (`FieldLabel`, `aria-label` on icon buttons); links are links
-  (`buttonVariants`), never `<Button render={<Link />}>`.
+- Dates go through the formatter; labels are accessible (`FieldLabel`, `aria-label` on icon buttons); links are styled
+  as links (`buttonVariants`).
 - Destructive actions are confirmed; errors show as toasts; loading and pending states exist.
 
 ## Docs

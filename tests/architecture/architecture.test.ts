@@ -72,6 +72,90 @@ describe("API-first", () => {
         const translated = Object.keys(en.Errors.codes);
         expect(codes.filter((code) => !translated.includes(code))).toEqual([]);
     });
+
+    it("every service function called by the app UI is also called by /api/v1 (ADR 0006)", () => {
+        /**
+         * Service exports used only by web pages/actions, each with why. New capabilities belong in `/api/v1` first;
+         * adding an entry here requires either a deliberate UI-only security rule (API keys) or a view-model helper
+         * whose underlying data is already exposed by another `/api/v1` endpoint.
+         */
+        const UI_ONLY_SERVICE_CALLS: Record<string, string> = {
+            "api-keys.createApiKey": "UI-only by design: a leaked API key must never mint keys (.claude/rules/api-first.md)",
+            "api-keys.listApiKeys": "UI-only by design: API key management is session-only (.claude/rules/api-first.md)",
+            "api-keys.revokeApiKey": "UI-only by design: API key management is session-only (.claude/rules/api-first.md)",
+            "churches.landingChurch": "web landing redirect helper; `/api/v1/churches` lists the actor's Churches",
+            "churches.openChurch": "web shell church-opening helper; API routes call `resolveChurchContext`",
+            "ministries.ministryCatalogIn":
+                "default catalogue labels for the web creation dialog; `/api/v1/churches/{id}/ministries/catalog` exposes it",
+            "ministries.resolveMinistryContext": "page context resolver; API routes resolve via `resolveChurchContext` + service",
+            "ministries.suggestedMinistryColor": "UI palette suggestion for new Ministry form",
+            "notifications.deliveryLogMinistries": "Ministry filter list for Delivery log UI (includes deleted Ministries with history)",
+            "persons.getMyProfile": "web Settings profile helper; `/api/v1/me` exposes the account profile",
+            "privacy.getOwnConsentPrompt": "Church Home banner helper; `/api/v1/me/churches/{id}` exposes consent state",
+            "privacy.getPrivacyPage":
+                "web Privacy notice screen loader; `/api/v1/churches/{id}/privacy-notice` exposes notice and versions",
+            "privacy.noticePublished": "Church Home setup indicator; `/api/v1/churches/{id}/privacy-notice` exposes current notice",
+            "schedules.discardDraft":
+                "Draft discard action on web schedule editor; `/api/v1/churches/{id}/schedules/{serviceId}/{ministryId}` handles draft lifecycle",
+            "services.listOccurrenceCoverageOverrides":
+                "UI filter helper for Services page; `/api/v1/churches/{id}/services` returns occurrence coverage",
+            "services.listSelectableServiceMinistries":
+                "UI picker helper for Services page; `/api/v1/churches/{id}/ministries` lists active Ministries",
+            "swaps.getHomeSwapSummary":
+                "Church Home pending-received banner summary; `/api/v1/churches/{id}/swaps` returns pending requests",
+            "swaps.listMyInitiableAssignments":
+                "Composer picker helper; `/api/v1/churches/{id}/schedules/my-assignments` returns `canInitiateSwap`",
+            "swaps.listSwapsOversightMinistries":
+                "Oversight Ministry filter helper; `/api/v1/churches/{id}/swaps` returns `oversightMinistries`",
+            "swaps.resolveTargetAssignmentMinistryId": "URL query pre-fill helper for `/<church>/swaps?targetAssignmentId=...`",
+            "unavailability.churchesWhereMineHold": "web Settings explanatory list; `/api/v1/churches` exposes active Churches",
+            "unavailability.mayRecordUnavailability":
+                "UI visibility check for People page; `/api/v1/churches/{id}/unavailabilities` enforces it",
+            "unavailability.readConflictUnavailabilities":
+                "web Schedule conflict drawer loader; `/api/v1/churches/{id}/schedules/{serviceId}/{ministryId}` returns conflicts",
+        };
+
+        const importPattern = /import\s*\{([^}]+)\}\s*from\s*["']@\/features\/([^/"']+)\/service["']/g;
+        const collectImports = (dir: string) => {
+            const found = new Set<string>();
+            for (const file of filesUnder(dir, /\.tsx?$/)) {
+                if (/\.test\.tsx?$/.test(file)) continue;
+                for (const match of read(file).matchAll(importPattern)) {
+                    const feature = match[2]!;
+                    for (const raw of match[1]!.split(",")) {
+                        const part = raw.trim();
+                        if (!part || part.startsWith("type ")) continue;
+                        const name = part.split(/\s+as\s+/)[0]!.trim();
+                        found.add(`${feature}.${name}`);
+                    }
+                }
+            }
+            return found;
+        };
+
+        const uiCalls = collectImports("src/app/(app)");
+        const apiCalls = collectImports("src/app/api/v1");
+        const missingFromApi = [...uiCalls].filter((key) => !apiCalls.has(key) && !(key in UI_ONLY_SERVICE_CALLS)).toSorted();
+        expect(missingFromApi).toEqual([]);
+
+        const staleAllowlist = Object.keys(UI_ONLY_SERVICE_CALLS)
+            .filter((key) => !uiCalls.has(key) || apiCalls.has(key))
+            .toSorted();
+        expect(staleAllowlist).toEqual([]);
+    });
+
+    it("every permission declared in src/lib/auth/permissions.ts is referenced in src/", () => {
+        const permSource = read("src/lib/auth/permissions.ts");
+        const declared = [...permSource.matchAll(/"([a-z]+:[a-z-]+)"\s*:/g)].map((match) => match[1]!);
+        expect(declared.length).toBeGreaterThan(0);
+
+        const corpus = filesUnder("src", /\.tsx?$/)
+            .filter((file) => file !== "src/lib/auth/permissions.ts" && !/\.test\.tsx?$/.test(file))
+            .map(read)
+            .join("\n");
+        const unused = declared.filter((permission) => !corpus.includes(`"${permission}"`) && !corpus.includes(`'${permission}'`));
+        expect(unused).toEqual([]);
+    });
 });
 
 describe("Server Actions", () => {
@@ -222,6 +306,93 @@ describe("Logical deletion (ADR 0004)", () => {
             }
         }
         expect(violations).toEqual([]);
+    });
+
+    it("Prisma queries on soft-deletable models filter notDeleted/deletedAt or document adr-0004: allow-deleted", () => {
+        const schema = read("prisma/schema.prisma");
+        const softDelegates: string[] = [];
+        for (const match of schema.matchAll(/model\s+(\w+)\s*\{([\s\S]*?)^\}/gm)) {
+            const [, modelName, body] = match;
+            if (!/^\s*deletedAt\s+DateTime\?/m.test(body!)) continue;
+            softDelegates.push(modelName![0]!.toLowerCase() + modelName!.slice(1));
+        }
+        expect(softDelegates.length).toBeGreaterThan(0);
+
+        const readPattern = new RegExp(
+            String.raw`\b(?:db|tx)\.(${softDelegates.join("|")})\.(findUnique|findUniqueOrThrow|findFirst|findFirstOrThrow|findMany|count|aggregate|groupBy)\s*\(`,
+            "g",
+        );
+        const violations: string[] = [];
+        for (const file of sources) {
+            const text = read(file);
+            for (const match of text.matchAll(readPattern)) {
+                const start = match.index!;
+                const delegate = match[1]!;
+                const op = match[2]!;
+                const prefix = text.slice(Math.max(0, start - 300), start);
+                let depth = 0;
+                let end = start + match[0].length - 1;
+                while (end < text.length) {
+                    const ch = text[end];
+                    if (ch === "(") depth += 1;
+                    else if (ch === ")") {
+                        depth -= 1;
+                        if (depth === 0) break;
+                    }
+                    end += 1;
+                }
+                const call = text.slice(start, end + 1);
+                const allowDeleted = /adr-0004:\s*allow-deleted/i.test(prefix) || /adr-0004:\s*allow-deleted/i.test(call);
+                if (allowDeleted) continue;
+
+                const line = text.slice(0, start).split("\n").length;
+                if (op === "findUnique" || op === "findUniqueOrThrow") {
+                    violations.push(
+                        `${file}:${line} :: ${delegate}.${op}() (use findFirst + notDeleted, or annotate adr-0004: allow-deleted)`,
+                    );
+                    continue;
+                }
+                // Only inspect calls with a top-level inline `where: { ... }` (variable `where`s are composed above)
+                const afterOpen = call.slice(call.indexOf("{") + 1);
+                if (!/^\s*(?:[\w$]+\s*:\s*[^,]+,\s*)*where\s*:\s*\{/.test(afterOpen) && /\bwhere\s*,/.test(afterOpen)) continue;
+                if (!/\bwhere\s*:\s*\{/.test(call)) continue;
+                const filtersDeleted = /\bnotDeleted\b|\bdeletedAt\b|\bactiveLeadership\b|\bactiveServing\b/.test(call);
+                if (!filtersDeleted) {
+                    violations.push(`${file}:${line} :: ${delegate}.${op}({ where: { ... } }) without notDeleted/deletedAt`);
+                }
+            }
+        }
+        expect(violations).toEqual([]);
+    });
+});
+
+describe("Database schema", () => {
+    it("every Prisma foreign key is covered by an index or unique constraint", () => {
+        const schema = read("prisma/schema.prisma");
+        const unindexed: string[] = [];
+        for (const match of schema.matchAll(/model\s+(\w+)\s*\{([\s\S]*?)^\}/gm)) {
+            const [, modelName, body] = match;
+            const indexedPrefixes = new Set<string>();
+            for (const field of body!.matchAll(/^\s*(\w+)\s+\S+.*@(?:id|unique)\b/gm)) {
+                indexedPrefixes.add(field[1]!);
+            }
+            for (const index of body!.matchAll(/@@(?:id|unique|index)\(\[([^\]]+)\]/g)) {
+                const cols = index[1]!.split(",").map((col) => col.trim().split("(")[0]!.trim());
+                for (let n = 1; n <= cols.length; n += 1) {
+                    indexedPrefixes.add(cols.slice(0, n).join(","));
+                }
+            }
+            for (const rel of body!.matchAll(/@relation\([^)]*fields:\s*\[([^\]]+)\]/g)) {
+                const fk = rel[1]!
+                    .split(",")
+                    .map((col) => col.trim())
+                    .join(",");
+                if (!indexedPrefixes.has(fk)) {
+                    unindexed.push(`${modelName}(${fk})`);
+                }
+            }
+        }
+        expect(unindexed).toEqual([]);
     });
 });
 

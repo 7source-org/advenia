@@ -15,8 +15,9 @@ paths:
   (`bg-blue-500`, `text-white`, `bg-[#fff]`) are a lint error.
 - No hardcoded text in JSX (lint `react/jsx-no-literals`): `useTranslations` / `getTranslations`.
 - shadcn on **Base UI**: compose with `render` (not `asChild`), e.g. `<DropdownMenuItem render={<Link href="/" />}>`;
-  a link that looks like a button is `<Link className={buttonVariants({ variant })}>` (never
-  `<Button render={<Link />}>`: it is announced as a button). `Select` and `Combobox` take `items`. Missing a component: `npx shadcn@latest add <name>` (answer "no" to overwriting
+  a link that looks like a button is `<Link className={buttonVariants({ variant })}>` (lint forbids
+  `<Button render={<Link />}>` and controlled native `<select>`). `Select` and `Combobox` take `items`. Missing a
+  component: `npx shadcn@latest add <name>` (answer "no" to overwriting
   `button.tsx`: `yes n | npx shadcn@latest add <name>`). Don't edit `src/components/ui` except for commented fixes.
   `shadcn add` may append CSS variables to `globals.css`: move theme values to `theme.css`.
 - A `<form>` submitted by JavaScript (`onSubmit`) declares `method="post"`: submitted before the page hydrates (slow

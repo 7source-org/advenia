@@ -25,10 +25,11 @@ tight or a ticket outgrows its estimate, stop the batch there and leave the rest
 1. Note the batch's starting commit (`git rev-parse HEAD`): it is the review's fixed point.
 2. Per ticket, in dependency order:
     - Build each layer per `.claude/rules/`, copying `users` as the reference implementation.
-    - Use the feature's service (`npm run test:db`) as the TDD seam for business rules; write browser and API e2e tests
-      once the behaviour works, never first.
-    - Before committing, pass `npm run check:fix`, the touched service test files, and the e2e specs touched or affected
-      (`npx playwright test <specs>`).
+    - Use the feature's service (`npm run test:db`) as the **pre-agreed** TDD seam for business rules (do not pause to
+      ask the user for seam confirmation); write browser and API e2e tests once the behaviour works, never first.
+    - Before committing, run `npm run typecheck` for fast feedback, then pass `npm run check:fix`, the touched service
+      test files, and the e2e specs touched or affected (`npx playwright test <specs>`, or
+      `npm run test:e2e:prod -- --no-build <specs>` when reusing an existing build for test-only edits or repeats).
     - Commit the ticket on its own (one ticket per commit). An acceptance criterion met another way than its wording
       says goes into the ticket's `## Comments` in that commit, with the reason, so the spec review reads a decision.
 3. At the end of the batch, run `/code-review` alongside the full service (`npm run test:db`) and production e2e

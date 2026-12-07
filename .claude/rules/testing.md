@@ -11,8 +11,9 @@ paths:
   `sign-in-form.test.tsx`.
 - Service tests (Vitest, `npm run test:db`; some files: `npx vitest run --project db <paths>`): `service.db.test.ts`
   next to the service (or a themed `<topic>.db.test.ts` beside it), calling its exported functions against a real
-  Postgres test database (`TEST_DATABASE_URL`, default: `DATABASE_URL`'s database + `_test`, created and migrated by
-  `tests/db/global-setup.ts`). Every test starts from empty tables; build only the rows the rule needs with the
+  Postgres test database (`TEST_DATABASE_URL`, default: `DATABASE_URL`'s database + `_test`, plus worker clones
+  `<name>_w2..wN` provisioned by `tests/db/global-setup.ts` so files run in parallel; override worker count with
+  `DB_TEST_WORKERS`). Every test starts from empty tables; build only the rows the rule needs with the
   factories of `tests/db/factories.ts` (logins, actors) and add new ones there. Assert on returned values, `ApiError`
   `status`/`code` and state read back through the service; `queuedEmails()` (`tests/db/emails.ts`) shows every e-mail
   a service queued, plain ones and Notification deliveries alike, and `queuedJobs(name)` the jobs. Never mock the
@@ -33,16 +34,21 @@ paths:
     - new screens go into the list of `accessibility.spec.ts` (axe, WCAG 2.2 AA);
     - every feature has UI **and** API tests; `playwright.request.newContext()` inherits the session — pass
       `storageState: { cookies: [], origins: [] }` to call the API as another system;
-    - unique data (`Date.now()`), exact matchers when names overlap (`{ exact: true }`).
+    - unique data (`Date.now()`), exact matchers when names overlap (`{ exact: true }`), and never assert exact global
+      counts (such as unread notification totals) when background jobs (`notifications.dispatch`) can deliver rows
+      concurrently — poll for the target `kind`/entity instead.
     - two-factor codes: `totp(secret)` (`tests/e2e/setup/totp.ts`) plays the authenticator app.
-- Before finishing: `npm run check:fix` (formats, then runs `check`, which CI runs as is); when services changed, also
-  `npm run test:db`; for features, also `npm run test:e2e` (the last two need `docker compose up -d`). Playwright starts
-  the dev server with the test settings of `tests/e2e/server.env` (rate limits off, local webhooks, CORS, API docs):
-  stop your own `npm run dev` first, or it is reused without them. `E2E_BASE_URL=<url>` tests a running server instead
-  (the CI runs the production image with the same `server.env`). `npm run test:e2e:prod [-- <specs>]` builds, starts
-  `next start` on port 3000 with `server.env`, runs the suite and stops the server: no page compiles on first access, so
-  it is the faster way to run the whole suite. A failure that shows only on one server is a real bug, never a reason to
-  skip the run on the other.
+- Before finishing: `npm run check:fix` (formats, fixes Markdown, then runs lint, typecheck and unit/architecture tests;
+  CI runs `npm run check` with coverage); when services changed, also `npm run test:db`; for features, also
+  `npm run test:e2e` (the last two need `docker compose up -d`). Playwright starts the dev server with the test settings
+  of `tests/e2e/server.env` (rate limits off, local webhooks, CORS, API docs), logs its output to
+  `.next/e2e-dev-server.log`, and uses the `list` reporter automatically in non-interactive shells: stop your own
+  `npm run dev` first, or it is reused without them. `E2E_BASE_URL=<url>` tests a running server instead (the CI runs
+  the production image with the same `server.env`). `npm run test:e2e:prod [-- --no-build] [-- <specs>]` builds, starts
+  `next start` on port 3000 with `server.env` (logging to `.next/e2e-server.log`), runs the suite and stops the server:
+  no page compiles on first access, so it is the faster way to run the whole suite (pass `--no-build` to reuse `.next`
+  when only `tests/e2e/` changed or when repeating specs). A failure that shows only on one server is a real bug, never
+  a reason to skip the run on the other.
 - A Playwright failure outside the change under test: repeat the test (`--repeat-each`). If it fails again, it is a
   real bug.
 - The Playwright MCP server (`.mcp.json`) drives a browser step by step; it never runs the suite. Run specs only through

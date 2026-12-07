@@ -322,6 +322,7 @@ export async function handleSwapsForRemovedLinks(
     // Bounded by the Churches whose Links are being removed (1 Church for every Removal path except multi-Church
     // accountDeletion), matching `anonymiseInSwapNotifications` in `src/features/notifications/service.ts`.
     for (const [churchId, linkIds] of byChurch) {
+        // eslint-disable-next-line advenia/no-query-in-loop -- bounded by Churches whose Links are removed (1 for every path except multi-Church accountDeletion)
         await voidMatchingPendingSwaps(
             tx,
             churchId,

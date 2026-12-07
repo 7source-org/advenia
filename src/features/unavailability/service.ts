@@ -253,6 +253,7 @@ async function recordKept(tx: Tx, personId: string, affected: readonly AffectedA
     for (const assignments of byMinistry.values()) {
         const { church, ministry } = assignments[0]!;
 
+        // eslint-disable-next-line advenia/no-query-in-loop -- bounded by the handful of Ministries affected by one Unavailability save
         const { recipientPersonIds } = await declineRecipientsOf(tx, church.id, ministry.id);
         const list = entries.get(church.id) ?? [];
         for (const recipient of recipientPersonIds) {
@@ -261,6 +262,7 @@ async function recordKept(tx: Tx, personId: string, affected: readonly AffectedA
         entries.set(church.id, list);
     }
     for (const [churchId, list] of entries) {
+        // eslint-disable-next-line advenia/no-query-in-loop -- bounded by the Churches affected by one Unavailability save
         await recordKeptNotifications(tx, churchId, list);
     }
 }

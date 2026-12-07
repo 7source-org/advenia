@@ -457,6 +457,7 @@ model ServiceSeriesPosition {
 
   @@unique([seriesId, revisionKey, ministryId, positionKey], where: raw("\"deletedAt\" IS NULL"))
   @@index([seriesId, revisionId], where: raw("\"deletedAt\" IS NULL"))
+  @@index([revisionId])
   @@index([ministryId], where: raw("\"deletedAt\" IS NULL"))
   @@index([positionId], where: raw("\"deletedAt\" IS NULL"))
   @@map("serviceSeriesPosition")
@@ -520,6 +521,7 @@ model Service {
   schedules Schedule[]
 
   @@unique([seriesId, originalWeek])
+  @@index([churchId, seriesId])
   @@index([churchId, localDate, startTime, id], where: raw("\"deletedAt\" IS NULL"))
   @@index([timeRulesVersion, churchId], where: raw("\"deletedAt\" IS NULL"))
   @@map("service")
@@ -699,10 +701,13 @@ model SwapRequest {
   @@unique([targetAssignmentId], where: raw("\"status\" = 'pending' AND \"targetAssignmentId\" IS NOT NULL"))
   @@index([churchId, status, createdAt])
   @@index([churchId, ministryId, createdAt])
+  @@index([ministryId])
   @@index([requesterLinkId])
   @@index([recipientLinkId])
   @@index([requesterAssignmentId])
   @@index([targetAssignmentId])
+  @@index([resultRequesterAssignmentId])
+  @@index([resultRecipientAssignmentId])
   @@map("swapRequest")
 }
 

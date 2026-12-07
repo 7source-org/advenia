@@ -21,6 +21,7 @@ function testDatabaseUrl(source: Record<string, string | undefined>) {
 }
 
 const DB_TESTS = ["src/**/*.db.test.{ts,tsx}", "tests/db/**/*.db.test.ts"];
+const DB_TEST_WORKERS = Math.min(8, Math.max(1, Number(process.env.DB_TEST_WORKERS) || 4));
 
 export default defineConfig({
     // Vite 8 resolves the tsconfig aliases (@/*) and transforms JSX natively (oxc),
@@ -29,6 +30,7 @@ export default defineConfig({
         tsconfigPaths: true,
     },
     test: {
+        maxWorkers: DB_TEST_WORKERS,
         projects: [
             {
                 extends: true,
@@ -50,15 +52,16 @@ export default defineConfig({
                     environment: "node",
                     include: DB_TESTS,
                     globalSetup: ["./tests/db/global-setup.ts"],
-                    setupFiles: ["./tests/db/setup.ts"],
-                    // One shared database, emptied before each test: files run one at a time
-                    fileParallelism: false,
+                    setupFiles: ["./tests/db/worker-env.ts", "./tests/db/setup.ts"],
+                    // Each worker gets its own Postgres database (`<base>` or `<base>_w2..wN`), emptied before each test
+                    fileParallelism: true,
                     testTimeout: 15_000,
                     hookTimeout: 30_000,
                     // Full env validation, with test-only values (never the development database)
                     env: {
                         NODE_ENV: "test",
                         DATABASE_URL: testDatabaseUrl({ ...dotenv, ...process.env }),
+                        DB_TEST_WORKERS: String(DB_TEST_WORKERS),
                         DATABASE_POOL_MAX: "5",
                         NEXT_PUBLIC_APP_URL: "http://localhost:3000",
                         NEXT_PUBLIC_APP_NAME: "Advenia",

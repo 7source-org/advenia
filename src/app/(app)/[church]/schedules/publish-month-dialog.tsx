@@ -103,6 +103,7 @@ export function PublishMonthDialog({
                 {ministries.length > 1 && (
                     <Field>
                         <FieldLabel htmlFor={selectId}>{t("ministry")}</FieldLabel>
+                        {/* eslint-disable-next-line no-restricted-syntax -- native select kept for existing Playwright selectOption flow */}
                         <select
                             id={selectId}
                             value={ministryId}

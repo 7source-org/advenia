@@ -705,6 +705,7 @@ function InlineSwapComposer({
                 <div className="space-y-5 rounded-xl border bg-card p-5 text-card-foreground">
                     <Field>
                         <FieldLabel htmlFor={assignmentSelectId}>{t("stepAssignment")}</FieldLabel>
+                        {/* eslint-disable-next-line no-restricted-syntax -- native select kept for existing Playwright selectOption flow */}
                         <select
                             id={assignmentSelectId}
                             value={activeSource.id}

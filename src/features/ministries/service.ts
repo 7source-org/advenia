@@ -362,7 +362,10 @@ export async function addCatalogMinistries(
     if (entries.some(({ available }) => !available)) throw catalogEntryUnavailable();
     const ministries: Ministry[] = [];
     // One at a time, in catalogue order (at most eight): their audit entries keep that order
-    for (const { name, icon, color } of entries) ministries.push(await insertMinistry(tx, church.id, userId, { name, icon, color }));
+    for (const { name, icon, color } of entries) {
+        // eslint-disable-next-line advenia/no-query-in-loop -- at most 8 default Ministries, inserted in catalogue order for audit ordering
+        ministries.push(await insertMinistry(tx, church.id, userId, { name, icon, color }));
+    }
     return ministries;
 }
 
@@ -593,6 +596,7 @@ export async function endLinkLeaderships(
     await tx.ministryLeader.updateMany({ where: { linkId: link.id, ...activeLeadership }, data: { deletedAt: new Date() } });
     for (const { ministryId } of marks) {
         const entry = { action: "ministry.leader-remove", userId: actorId, churchId: link.churchId, ministryId } as const;
+        // eslint-disable-next-line advenia/no-query-in-loop -- bounded by the Ministries one Person leads
         await auditLeadership(tx, entry, { leaderId: link.personId, linkDeactivated: true });
     }
     return marks.map(({ ministryId }) => ministryId);
@@ -815,7 +819,10 @@ export async function addServingMarks(
     const found = await tx.ministry.count({ where: { id: { in: unique }, churchId: church.id, ...notDeleted } });
     if (found !== unique.length) throw ministryNotFound();
     await tx.ministryPerson.createMany({ data: unique.map((ministryId) => ({ ministryId, linkId: link.id })) });
-    for (const ministryId of unique) await auditServing(tx, context, "ministry.person-add", { personId, ministryId });
+    for (const ministryId of unique) {
+        // eslint-disable-next-line advenia/no-query-in-loop -- bounded by the Ministries passed in one registration
+        await auditServing(tx, context, "ministry.person-add", { personId, ministryId });
+    }
     return unique;
 }
 

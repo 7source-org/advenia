@@ -1284,6 +1284,7 @@ async function loadMonthSchedulesForMinistry(
 
     const entries: MonthScheduleEntry[] = [];
     for (const { service, plan, row } of pairs) {
+        // eslint-disable-next-line advenia/no-query-in-loop -- `prefetched` supplies all people, conflicts and pending Swaps in batch above
         const current = await toSchedule(tx, context, service, plan, row, { manages: true, prefetched });
         const confirmationDeadline =
             row.status === "published"

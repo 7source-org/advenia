@@ -1,6 +1,7 @@
 /**
- * A Prisma call (`tx.model.op(...)`, `db.$queryRaw\`…\``) awaited in a loop of the same function runs once per item:
- * CODING_STANDARDS.md's "no queries inside loops". Pagination and per-item isolation disable it with their reason.
+ * A Prisma call (`tx.model.op(...)`, `db.$queryRaw\`…\``) or a helper taking `tx`/`db` (`await helper(tx, ...)`)
+ * awaited in a loop of the same function runs once per item: CODING_STANDARDS.md's "no queries inside loops".
+ * Pagination and per-item isolation disable it with their reason.
  *
  * @type {import("eslint").Rule.RuleModule}
  */
@@ -8,16 +9,17 @@ export const noQueryInLoop = {
     meta: {
         type: "problem",
         messages: {
-            query: "A query awaited inside a loop runs once per item (N+1): read or write the set in one statement, or disable this line with the reason rows go one at a time.",
+            query: "A query or DB helper awaited inside a loop runs once per item (N+1): read or write the set in one statement, or disable this line with the reason rows go one at a time.",
         },
     },
     create(context) {
         const isClient = (node) => node?.type === "Identifier" && (node.name === "tx" || node.name === "db");
         const isQuery = (node) =>
             (node.type === "CallExpression" &&
-                node.callee.type === "MemberExpression" &&
-                (isClient(node.callee.object) ||
-                    (node.callee.object.type === "MemberExpression" && isClient(node.callee.object.object)))) ||
+                ((node.callee.type === "MemberExpression" &&
+                    (isClient(node.callee.object) ||
+                        (node.callee.object.type === "MemberExpression" && isClient(node.callee.object.object)))) ||
+                    node.arguments.some(isClient))) ||
             (node.type === "TaggedTemplateExpression" && node.tag.type === "MemberExpression" && isClient(node.tag.object));
         // The part of each loop that runs once per iteration
         const repeated = {

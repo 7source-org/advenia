@@ -125,7 +125,7 @@ export default defineConfig({
     },
     */
 
-    // Reporters used to show test results.
+    // Reporters used to show test results. Non-interactive terminals (agents, pipes) use `list` and never auto-open HTML.
     reporter: process.env.CI
         ? [
               // Default: "list"
@@ -133,7 +133,9 @@ export default defineConfig({
               ["junit", { outputFile: "junit.xml" }],
               ["html", { open: "never" }],
           ]
-        : [["html", { open: "on-failure" }]],
+        : process.stdout.isTTY
+          ? [["html", { open: "on-failure" }]]
+          : [["list"], ["html", { open: "never" }]],
 
     // Ignores test files based on .gitignore
     respectGitIgnore: false, // Default: undefined
@@ -325,11 +327,11 @@ export default defineConfig({
         },
     },
 
-    // Local web server started before the tests.
+    // Local web server started before the tests (output saved to .next/e2e-dev-server.log, matching e2e-prod.sh).
     webServer: process.env.E2E_BASE_URL
         ? undefined
         : {
-              command: "npm run dev", // Default: undefined
+              command: "bash -c 'mkdir -p .next && exec npm run dev > .next/e2e-dev-server.log 2>&1'", // Default: undefined
               env: serverEnv, // Default: {}
               reuseExistingServer: !process.env.CI, // Default: false
               // The first request compiles the app in dev mode: slow machines and CI runners need more than 60s

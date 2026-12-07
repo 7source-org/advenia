@@ -152,7 +152,7 @@ export const serviceWhere = (context: ChurchContext, id: string) => ({ id, churc
 export async function reconcileServiceHoursIfOutdated(churchId: string, scope: Prisma.ServiceWhereInput): Promise<void> {
     if (!runtimeTimeRulesVersion) return;
     const outdated = await db.service.findFirst({
-        where: { churchId, AND: [scope, outdatedServiceHours(new Date(), runtimeTimeRulesVersion)] },
+        where: { churchId, ...notDeleted, AND: [scope, outdatedServiceHours(new Date(), runtimeTimeRulesVersion)] },
         select: { id: true },
     });
     if (outdated) {
@@ -252,6 +252,7 @@ export async function updateInheritedServiceTimeZones(
                 };
             });
         changed.push(
+            // eslint-disable-next-line advenia/no-query-in-loop -- paginated batch update of MAX_PAGE_SIZE Services per page
             ...(await recordServiceTimeUpdates(tx, churchId, updates, {
                 action: "service.update",
                 userId,

@@ -51,18 +51,16 @@ Check the existing code or the docs in `node_modules` before using an API "you a
 
 ## Commands
 
-```bash
-npm run setup               # first time: .env, docker compose (Postgres, S3, Mailpit), migrations, seed
-docker compose up -d        # local Postgres + SeaweedFS (S3) + Mailpit (e-mail, http://localhost:8025)
-npm run dev                 # http://localhost:3000 — API docs at /api-docs
-npm run check               # lint (code + Markdown) + typecheck + prettier + unit/architecture tests
-npm run check:fix           # formats code and Markdown first, then `check` (use it locally; CI runs `check`)
-npm run test:db             # service tests against a Postgres test database (needs docker compose)
-npm run test:e2e            # Playwright against `next dev` (needs docker compose)
-npm run test:e2e:prod       # the same suite against a production build (`next build` + `next start`), faster
-npm run db:migrate -- --name <description>
-npm run db:seed
-```
+All scripts live in `package.json`. Non-obvious local conventions:
+
+- `docker compose up -d` starts Postgres, SeaweedFS (S3) and Mailpit (`http://localhost:8025`), needed by `test:db` and
+  `test:e2e*`.
+- `npm run check:fix` formats code/Markdown and runs lint, typecheck and unit/architecture tests locally (CI runs
+  `npm run check` with coverage). Run `npm run typecheck` first for faster fail-fast feedback.
+- `npm run test:db` runs service tests in parallel across worker Postgres databases (`DB_TEST_WORKERS`, default 4).
+- `npm run test:e2e:prod [-- --no-build] [-- <specs>]` runs Playwright against a production build (`next start`); pass
+  `--no-build` to reuse `.next` when only `tests/e2e/` changed or when repeating specs.
+- `npm run db:migrate -- --name <description>` creates the migration and regenerates the Prisma client.
 
 ## Structure
 
@@ -88,6 +86,8 @@ Upstream skills in `.agents/skills/` stay byte-identical; this repo's adaptation
 
 - When planning (`/grill-with-docs`, `/to-spec`, `/to-tickets`, `/wayfinder`), running `/implement` on a batch, running
   `/code-review`, or recording a session checkpoint, read [`docs/agents/workflow.md`](docs/agents/workflow.md) first.
+- When wiring cross-feature lifecycle hooks (Link deactivation, Consent, Removal, Schedules/Services/Ministries,
+  `ChurchDataBlock`), read [`docs/architecture/lifecycle-hooks.md`](docs/architecture/lifecycle-hooks.md) first.
 - Before finishing any change, run the verification gates in [`.claude/rules/testing.md`](.claude/rules/testing.md)
   (matched by `.github/workflows/ci.yml`); the reviewer checks [`CODING_STANDARDS.md`](CODING_STANDARDS.md).
 

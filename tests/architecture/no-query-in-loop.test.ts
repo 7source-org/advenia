@@ -22,5 +22,7 @@ tester.run("no-query-in-loop", noQueryInLoop, {
         { code: "async function f(ids) { for (const id of ids) { const rows = await tx.$queryRaw`SELECT ${id}`; } }", errors: [error] },
         { code: "async function f() { while (true) { const page = await db.church.findMany(); } }", errors: [error] },
         { code: "async function f(n) { for (let i = 0; i < n; i += 1) await db.$executeRaw`SELECT ${i}`; }", errors: [error] },
+        { code: "async function f(rows) { for (const row of rows) await writeNotification(tx, row); }", errors: [error] },
+        { code: "async function f(entries) { for (const [id, ids] of entries) { await voidSwaps(id, ids, db); } }", errors: [error] },
     ],
 });
