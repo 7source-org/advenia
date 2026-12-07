@@ -337,6 +337,8 @@ export default defineConfig({
               url: baseURL,
           },
 
-    // Maximum concurrent workers.
-    workers: process.env.CI ? 4 : 2, // Default: 1
+    // Maximum concurrent workers. Against a built server (CI, or E2E_BASE_URL as `npm run test:e2e:prod` sets it) 4
+    // workers ran a 70-test subset in 3.9 min against 5.5 with 2, memory to spare; against `next dev` each worker adds
+    // concurrent route compiles, so it stays at 2.
+    workers: process.env.CI || process.env.E2E_BASE_URL ? 4 : 2, // Default: 1
 });
