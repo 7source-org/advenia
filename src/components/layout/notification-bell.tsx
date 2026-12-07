@@ -7,6 +7,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useTransition } from "react";
 import { toast } from "sonner";
 import { markAllNotificationsReadAction, markNotificationReadAction } from "@/app/(app)/notifications/actions";
+import { formatNotifiedDate } from "@/components/format-notified-date";
 import { buttonVariants } from "@/components/ui/button";
 import {
     type AssignmentChange,
@@ -125,6 +126,9 @@ export function NotificationBell({ unread, notifications }: NotificationBellProp
                     <DropdownMenuGroup>
                         {notifications.map((notification) => {
                             const [first] = notification.assignments;
+                            const firstDate = first
+                                ? formatNotifiedDate(format, first, { weekday: "short", day: "numeric", month: "short" })
+                                : null;
                             const { title, path } = presentation(notification, t);
                             return (
                                 <DropdownMenuItem
@@ -141,22 +145,10 @@ export function NotificationBell({ unread, notifications }: NotificationBellProp
                                         <span className={cn("text-sm", !notification.read && "font-semibold")}>{title}</span>
                                         {!notification.read && <span className="sr-only">{t("unread")}</span>}
                                     </span>
-                                    {first && (first.startsAt || first.localDate) && (
+                                    {first && firstDate && (
                                         <span className="text-xs text-muted-foreground">
                                             {t("firstAssignment", {
-                                                date: first.startsAt
-                                                    ? format.dateTime(new Date(first.startsAt), {
-                                                          weekday: "short",
-                                                          day: "numeric",
-                                                          month: "short",
-                                                          timeZone: first.timeZone,
-                                                      })
-                                                    : format.dateTime(new Date(`${first.localDate}T12:00:00Z`), {
-                                                          weekday: "short",
-                                                          day: "numeric",
-                                                          month: "short",
-                                                          timeZone: "UTC",
-                                                      }),
+                                                date: firstDate,
                                                 ministry: assignmentRole(first),
                                             })}
                                         </span>

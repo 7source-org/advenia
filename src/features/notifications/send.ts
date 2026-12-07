@@ -111,6 +111,68 @@ export async function writeNotification(
     return notification.id;
 }
 
+export type BatchNotificationEntry = {
+    churchId: string;
+    identity: EffectiveIdentity;
+    guardian: { guardianName: string | null; guardianEmail: string | null } | null;
+    kind: NotificationKind;
+    locale: Locale;
+    content: NotificationContent;
+    ministryIds: readonly string[];
+};
+
+/**
+ * Writes multiple Notifications (with in-app and e-mail deliveries, plus Guardian copies for minors) in a fixed number
+ * of batched statements inside `tx` — avoids N+1 round-trips when notifying multiple Ministry leaders or voided parties.
+ */
+export async function writeNotificationsBatch(tx: Tx, entries: readonly BatchNotificationEntry[]): Promise<string[]> {
+    if (!entries.length) return [];
+    const created = await tx.notification.createManyAndReturn({
+        data: entries.map(({ churchId, identity, kind, locale, content, ministryIds }) => ({
+            churchId,
+            personId: identity.personId,
+            userId: identity.userId,
+            kind,
+            locale,
+            content,
+            ministryIds: [...new Set(ministryIds)],
+        })),
+        select: { id: true, userId: true, createdAt: true },
+    });
+    await recordInAppDeliveries(
+        tx,
+        created.filter(({ userId }) => userId !== null),
+    );
+    const emailRows: { notificationId: string; channel: "email"; address: string; recipient: "person" | "guardian" }[] = [];
+    for (let i = 0; i < entries.length; i += 1) {
+        const { identity, guardian } = entries[i]!;
+        const notificationId = created[i]!.id;
+        if (identity.email) {
+            emailRows.push({ notificationId, channel: "email", address: identity.email.toLowerCase(), recipient: "person" });
+        }
+        if (guardian?.guardianName && guardian.guardianEmail) {
+            emailRows.push({
+                notificationId,
+                channel: "email",
+                address: guardian.guardianEmail.toLowerCase(),
+                recipient: "guardian",
+            });
+        }
+    }
+    if (emailRows.length) {
+        const deliveries = await tx.notificationDelivery.createManyAndReturn({
+            data: emailRows,
+            select: { id: true },
+        });
+        await enqueueMany(
+            "notification.deliver",
+            deliveries.map(({ id }) => ({ deliveryId: id })),
+            transactionJobOptions(tx),
+        );
+    }
+    return created.map(({ id }) => id);
+}
+
 /**
  * Writes a Guardian-only Notification (`userId: null`, no in-app copy, only a `guardian` e-mail delivery): used when a
  * minor with a Login accepts a Swap or Handover as recipient so their Guardian learns of the new Assignment without

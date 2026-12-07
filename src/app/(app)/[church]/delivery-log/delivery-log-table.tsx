@@ -4,6 +4,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
+import { formatNotifiedDate } from "@/components/format-notified-date";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { type DeliveryLogEntry, assignmentRole } from "@/features/notifications/schemas";
@@ -60,11 +61,7 @@ function Assignments({ entry }: { entry: DeliveryLogEntry }) {
         <ul className="flex flex-col gap-0.5 text-sm">
             {entry.assignments.map((item) => (
                 <li key={`${item.assignmentId}:${item.change}`}>
-                    {item.startsAt
-                        ? format.dateTime(new Date(item.startsAt), { dateStyle: "short", timeZone: item.timeZone })
-                        : item.localDate
-                          ? format.dateTime(new Date(`${item.localDate}T12:00:00Z`), { dateStyle: "short", timeZone: "UTC" })
-                          : "—"}
+                    {formatNotifiedDate(format, item, { dateStyle: "short" }) ?? "—"}
                     {" · "}
                     {assignmentRole(item)}
                 </li>

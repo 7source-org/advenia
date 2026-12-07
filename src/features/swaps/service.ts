@@ -1229,21 +1229,12 @@ export async function acceptSwap(context: ChurchContext, swapId: string): Promis
         const otherPending = await tx.swapRequest.findMany({
             where: { churchId: currentContext.church.id, ministryId: swap.ministryId, status: "pending", id: { not: swap.id } },
             select: {
-                ...swapNotificationRowSelect,
+                id: true,
+                kind: true,
                 requesterLinkId: true,
                 recipientLinkId: true,
-                requesterAssignment: {
-                    select: {
-                        ...swapNotificationRowSelect.requesterAssignment.select,
-                        scheduleId: true,
-                    },
-                },
-                targetAssignment: {
-                    select: {
-                        ...swapNotificationRowSelect.targetAssignment.select,
-                        scheduleId: true,
-                    },
-                },
+                requesterAssignment: { select: { scheduleId: true, positionId: true } },
+                targetAssignment: { select: { scheduleId: true, positionId: true } },
             },
         });
         const collidingPending = otherPending.filter((other) => {
@@ -1260,11 +1251,16 @@ export async function acceptSwap(context: ChurchContext, swapId: string): Promis
             return recipientCollides || requesterCollides;
         });
         if (collidingPending.length > 0) {
+            const collidingIds = collidingPending.map((o) => o.id);
             await tx.swapRequest.updateMany({
-                where: { id: { in: collidingPending.map((o) => o.id) }, status: "pending" },
+                where: { id: { in: collidingIds }, status: "pending" },
                 data: { status: "void", voidReason: "positionAlreadyFilled", resolvedAt: now },
             });
-            await notifyVoidedSwaps(tx, currentContext.church, collidingPending, {
+            const voidedRows = await tx.swapRequest.findMany({
+                where: { id: { in: collidingIds } },
+                select: swapNotificationRowSelect,
+            });
+            await notifyVoidedSwaps(tx, currentContext.church, voidedRows, {
                 voidReason: "positionAlreadyFilled",
                 causingLinkId: actorLinkId,
             });

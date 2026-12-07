@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { resolveChurchContext } from "@/features/churches/service";
+import { resolveChurchContext, updateChurch } from "@/features/churches/service";
 import { addMinistryPerson, nameMinistryLeader } from "@/features/ministries/service";
 import { updatePreferences } from "@/features/preferences/service";
-import { removePerson } from "@/features/privacy/service";
+import { publishNotice, removePerson } from "@/features/privacy/service";
 import { addAssignment, publishSchedule } from "@/features/schedules/service";
 import { implicitPositionId } from "@/features/services/plan";
 import { acceptSwap, createSwap, refuseSwap, withdrawSwap } from "@/features/swaps/service";
 import { db } from "@/lib/db";
 import { instanceAdministrator, queuedJobs } from "@test/db/factories";
-import { type NotificationChurch, at, captureEmails, churchWithTwoMinistries, loginIn, serviceFor } from "@test/db/notifications";
+import { type NotificationChurch, captureEmails, churchWithTwoMinistries, loginIn, serviceFor } from "@test/db/notifications";
 import { deliveryLogQuery, myNotificationsQuery } from "./schemas";
 import { deliverNotification, listDeliveryLog, listMyNotifications, resendDeliveryLogEntry } from "./service";
 
@@ -290,10 +290,15 @@ describe("Swap and Handover Notifications", () => {
         const f = await swapSetup({ withLeader: true });
         const done = new Set<string>();
 
-        // Put Carol on Sabbath 1 so Alice and Carol can have competing Handovers to Bob
+        // Put Carol and Dan on Sabbath 1 so Alice, Carol and Dan can have competing Handovers to Bob
+        const dan = await loginIn(f.church, "Dan Fourth", "dan@example.com");
+        await addMinistryPerson(f.context, f.music.id, { personId: dan.person.id });
+        const danCtx = await resolveChurchContext(dan.actor, { id: f.church.id });
         await addAssignment(f.context, f.key1, { personId: f.carol.person.id, positionId: implicitPositionId(f.music.id) });
+        await addAssignment(f.context, f.key1, { personId: dan.person.id, positionId: implicitPositionId(f.music.id) });
         const pub1Updated = await publishSchedule(f.context, f.key1);
         const carolAssign = pub1Updated.positions[0]!.assignments.find((a) => a.person?.personId === f.carol.person.id)!;
+        const danAssign = pub1Updated.positions[0]!.assignments.find((a) => a.person?.personId === dan.person.id)!;
 
         // Set Alice to pt-BR and Bob to es-419 to verify translated glossary terms in e-mails
         await updatePreferences(f.alice.actor, { locale: "pt-BR" });
@@ -313,11 +318,32 @@ describe("Swap and Handover Notifications", () => {
             recipientPersonId: f.bob.person.id,
             reason: null,
         });
+        await createSwap(danCtx, {
+            kind: "handover",
+            requesterAssignmentId: danAssign.id,
+            requesterSchedulePublishedAt: pub1Updated.publishedAt!.toISOString(),
+            recipientPersonId: f.bob.person.id,
+            reason: null,
+        });
         await deliverQueuedOnly(done);
         expect(to("bob@example.com")[0]!.subject).toContain("solicitud de traspaso");
 
-        // Deactivate Carol's Link before Bob accepts h1: h2 still voids with positionAlreadyFilled,
-        // but Carol is excluded from swapVoided because her Link is inactive.
+        // Turn Require consent ON (giving Consent to Alice, Bob and Lia, leaving Dan awaiting Consent)
+        // and deactivate Carol's Link before Bob accepts h1: both Carol's and Dan's competing Handovers void
+        // with positionAlreadyFilled, and NEITHER receives swapVoided.
+        await publishNotice(f.context, {});
+        await updateChurch(f.context.actor, f.church.id, { requireConsent: true });
+        await db.link.updateMany({
+            where: {
+                churchId: f.church.id,
+                personId: { in: [f.alice.person.id, f.bob.person.id, f.leader!.person.id] },
+            },
+            data: { consentState: "given", consentVersion: 1 },
+        });
+        await db.link.update({
+            where: { personId_churchId: { personId: dan.person.id, churchId: f.church.id } },
+            data: { consentState: "pending" },
+        });
         await db.link.update({
             where: { personId_churchId: { personId: f.carol.person.id, churchId: f.church.id } },
             data: { active: false },
@@ -327,6 +353,8 @@ describe("Swap and Handover Notifications", () => {
         await acceptSwap(f.bobCtx, h1.id);
         await deliverQueuedOnly(done);
         expect(to("carol@example.com")).toHaveLength(0);
+        expect(to("dan@example.com")).toHaveLength(0);
+        expect((await listMyNotifications(dan.actor, myNotificationsQuery.parse({}))).data).toHaveLength(0);
         expect(to("alice@example.com")[0]!.subject).toContain("seu repasse foi aceito");
 
         // Removing Bob anonymises Bob's display name in Alice's swapAccepted and Lia's swapCompleted Notifications
@@ -452,8 +480,5 @@ describe("Swap and Handover Notifications", () => {
             status: 409,
             code: "NOT_RESENDABLE",
         });
-
-        // Verify timestamp helper import stays used for consistent test clock control
-        at("2028-10-15T12:05:00Z");
     });
 });

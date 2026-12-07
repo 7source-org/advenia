@@ -3,7 +3,13 @@
 // and zero leakage of the optional `reason`.
 import type { Prisma } from "@prisma/client";
 import type { NotifiedAssignment, StoredNotifiedSwap, SwapNotificationKind } from "@/features/notifications/schemas";
-import { notificationLocale, writeGuardianOnlyNotification, writeNotification } from "@/features/notifications/send";
+import {
+    type BatchNotificationEntry,
+    notificationLocale,
+    writeGuardianOnlyNotification,
+    writeNotification,
+    writeNotificationsBatch,
+} from "@/features/notifications/send";
 import { effectiveIdentities } from "@/features/persons/service";
 import { isAwaitingConsent } from "@/features/schedules/drafts";
 import { declineRecipientsOf } from "@/features/schedules/responses";
@@ -224,11 +230,12 @@ export async function notifySwapAccepted(
         });
     }
 
-    // Leaders / fallback Church administrators (excluding requester and recipient)
+    // Leaders / fallback Church administrators (excluding requester and recipient), written in a single batch
+    const leaderEntries: BatchNotificationEntry[] = [];
     for (const leaderPersonId of leaderPersonIds) {
         const leaderIdentity = identities.get(leaderPersonId);
         if (!leaderIdentity) continue;
-        await writeNotification(tx, {
+        leaderEntries.push({
             churchId: church.id,
             identity: leaderIdentity,
             guardian: leaderLinkOf.get(leaderPersonId) ?? null,
@@ -247,6 +254,7 @@ export async function notifySwapAccepted(
             ministryIds: [row.ministryId],
         });
     }
+    await writeNotificationsBatch(tx, leaderEntries);
 
     return { requesterNotificationId };
 }
@@ -285,6 +293,7 @@ export async function notifyVoidedSwaps(
     ];
     const identities = await effectiveIdentities(personIds, tx);
 
+    const entries: BatchNotificationEntry[] = [];
     for (const row of rows) {
         const assignments = assignmentsOf(row);
         const parties: [PartyLink | null, PartyLink | null][] = [
@@ -297,7 +306,7 @@ export async function notifyVoidedSwaps(
             const identity = identities.get(party.personId);
             if (!identity) continue;
             const counterpartIdentity = counterpart ? (identities.get(counterpart.personId) ?? null) : null;
-            await writeNotification(tx, {
+            entries.push({
                 churchId: church.id,
                 identity,
                 guardian: party,
@@ -316,4 +325,5 @@ export async function notifyVoidedSwaps(
             });
         }
     }
+    await writeNotificationsBatch(tx, entries);
 }

@@ -1952,8 +1952,8 @@
             "handover": "Repasse recusado"
         },
         "swapWithdrawn": {
-            "swap": "Pedido de troca cancelado",
-            "handover": "Pedido de repasse cancelado"
+            "swap": "Pedido de troca retirado",
+            "handover": "Pedido de repasse retirado"
         },
         "swapVoided": {
             "swap": "Pedido de troca anulado",

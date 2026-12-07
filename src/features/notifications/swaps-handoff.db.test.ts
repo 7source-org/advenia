@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
 import { addMinistryPerson } from "@/features/ministries/service";
 import { createPosition } from "@/features/positions/service";
+import { getResponseLink } from "@/features/response-links/service";
 import { addAssignment, getSchedule, moveAssignment, publishSchedule, resendAssignmentNotification } from "@/features/schedules/service";
 import { implicitPositionId } from "@/features/services/plan";
 import { changeServiceStatus, updateService } from "@/features/services/service";
@@ -143,6 +144,7 @@ describe("Swap and Handover acceptance handoff — pending edits, Reminders, fut
         // Initial publication notifications at 2028-10-15T12:11:00Z
         at("2028-10-15T12:11:00Z");
         await dispatchAndDeliver();
+        const aliceOldResponseToken = to("alice@example.com")[0]!.text.match(/\/respond\/([\w.-]+)/)![1]!;
         sent.length = 0;
 
         // On 2028-10-20 (well before 3-day reminder), Alice and Bob complete a Swap (Alice -> S2, Bob -> S1)
@@ -162,6 +164,9 @@ describe("Swap and Handover acceptance handoff — pending edits, Reminders, fut
         await dispatchAndDeliver();
         sent.length = 0;
 
+        // Alice's old ResponseLink now resolves to "noLongerApplies"
+        expect(await getResponseLink(null, aliceOldResponseToken)).toMatchObject({ state: "noLongerApplies" });
+
         // At 3-day reminder for S1 (2028-11-01T12:00:00Z):
         // - Bob (incoming on S1) gets the 3-day reminder
         // - Carol (on Welcome at S1) gets the 3-day reminder
@@ -174,7 +179,12 @@ describe("Swap and Handover acceptance handoff — pending edits, Reminders, fut
         expect(to("alice@example.com")).toHaveLength(0);
         sent.length = 0;
 
-        // SentReminder deduplication + 12-hour buffer:
+        // SentReminder deduplication: 5 minutes later (still inside the 30-minute catch-up window),
+        // re-running reminders sends nothing for Bob or Carol because SentReminder already recorded (personId, serviceId, key).
+        at("2028-11-01T12:05:00Z");
+        expect(await runDueReminders()).toBe(0);
+
+        // 12-hour buffer:
         // At 2028-11-03T06:00:00Z (6 hours before the 1-day reminder for S1 at 12:00Z),
         // Bob hands over his S1 Music Assignment to Carol.
         // Because Carol accepted only 6h before the 1-day reminder (< 12h buffer), her new Music Assignment
@@ -190,9 +200,6 @@ describe("Swap and Handover acceptance handoff — pending edits, Reminders, fut
         await acceptSwap(carolCtx, handoverToCarol.id);
         await dispatchAndDeliver();
         sent.length = 0;
-
-        // Verify SentReminder deduplication on 3-day key: re-running reminders never duplicates Carol's already-sent reminder
-        expect(await runDueReminders()).toBe(0);
 
         // At 2028-11-03T12:00:00Z (1-day reminder for S1):
         // - Bob (outgoing) gets nothing

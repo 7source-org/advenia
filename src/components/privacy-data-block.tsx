@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode, useId } from "react";
 import { useFormatter, useTranslations } from "next-intl";
+import { formatNotifiedDate } from "@/components/format-notified-date";
 import { formatServiceHours } from "@/components/format-service-hours";
 import { assignmentRole } from "@/features/notifications/schemas";
 import { consentChannelKind, type ChurchDataBlock } from "@/features/privacy/schemas";
@@ -298,14 +299,7 @@ export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
                                     <p key={`${item.assignmentId}:${item.change}`}>
                                         {item.service}
                                         {" · "}
-                                        {item.startsAt
-                                            ? format.dateTime(new Date(item.startsAt), { dateStyle: "long", timeZone: item.timeZone })
-                                            : item.localDate
-                                              ? format.dateTime(new Date(`${item.localDate}T12:00:00Z`), {
-                                                    dateStyle: "long",
-                                                    timeZone: "UTC",
-                                                })
-                                              : "—"}
+                                        {formatNotifiedDate(format, item, { dateStyle: "long" }) ?? "—"}
                                         {" · "}
                                         {assignmentRole({
                                             ministry: item.ministry,

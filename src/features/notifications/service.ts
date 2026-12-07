@@ -172,19 +172,37 @@ export async function recordKeptNotifications(tx: Tx, churchId: string, entries:
     await recordPending(tx, churchId, "kept", entries, now);
 }
 
+/** Removes `assignmentIds` from matching `PendingNotification` rows and drops any row left empty. */
+async function stripAssignmentIdsFromPending(
+    tx: Tx,
+    assignmentIds: readonly string[],
+    scope: { kind: PendingKind } | { churchId: string },
+) {
+    if (!assignmentIds.length) return;
+    const ids = [...assignmentIds];
+    if ("kind" in scope) {
+        await tx.$executeRaw`
+            UPDATE "pendingNotification"
+            SET "assignmentIds" = ARRAY(SELECT id FROM unnest("assignmentIds") AS id WHERE id <> ALL(${ids}::TEXT[])),
+                "updatedAt" = now()
+            WHERE "kind" = ${scope.kind} AND "assignmentIds" && ${ids}::TEXT[]`;
+        await tx.pendingNotification.deleteMany({ where: { kind: scope.kind, assignmentIds: { isEmpty: true } } });
+    } else {
+        await tx.$executeRaw`
+            UPDATE "pendingNotification"
+            SET "assignmentIds" = ARRAY(SELECT id FROM unnest("assignmentIds") AS id WHERE id <> ALL(${ids}::TEXT[])),
+                "updatedAt" = now()
+            WHERE "churchId" = ${scope.churchId} AND "assignmentIds" && ${ids}::TEXT[]`;
+        await tx.pendingNotification.deleteMany({ where: { churchId: scope.churchId, assignmentIds: { isEmpty: true } } });
+    }
+}
+
 /**
  * Takes Assignments out of the kept intents still waiting, for every leader: the Unavailability that covered them was
  * deleted or narrowed within the window, so nobody hears of them. Called in the transaction of that change.
  */
 export async function withdrawKeptNotifications(tx: Tx, assignmentIds: readonly string[]) {
-    if (!assignmentIds.length) return;
-    const ids = [...assignmentIds];
-    await tx.$executeRaw`
-        UPDATE "pendingNotification"
-        SET "assignmentIds" = ARRAY(SELECT id FROM unnest("assignmentIds") AS id WHERE id <> ALL(${ids}::TEXT[])),
-            "updatedAt" = now()
-        WHERE "kind" = 'kept' AND "assignmentIds" && ${ids}::TEXT[]`;
-    await tx.pendingNotification.deleteMany({ where: { kind: "kept", assignmentIds: { isEmpty: true } } });
+    await stripAssignmentIdsFromPending(tx, assignmentIds, { kind: "kept" });
 }
 
 /**
@@ -259,14 +277,8 @@ export async function handoffAcceptedAssignments(
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`notifications:${churchId}:${personId}`}))`;
     }
     if (removedAssignmentIds.length) {
-        const ids = [...removedAssignmentIds];
-        await tx.communicatedAssignment.deleteMany({ where: { assignmentId: { in: ids } } });
-        await tx.$executeRaw`
-            UPDATE "pendingNotification"
-            SET "assignmentIds" = ARRAY(SELECT id FROM unnest("assignmentIds") AS id WHERE id <> ALL(${ids}::TEXT[])),
-                "updatedAt" = now()
-            WHERE "churchId" = ${churchId} AND "assignmentIds" && ${ids}::TEXT[]`;
-        await tx.pendingNotification.deleteMany({ where: { churchId, assignmentIds: { isEmpty: true } } });
+        await tx.communicatedAssignment.deleteMany({ where: { assignmentId: { in: [...removedAssignmentIds] } } });
+        await stripAssignmentIdsFromPending(tx, removedAssignmentIds, { churchId });
     }
     if (created.length) {
         await tx.communicatedAssignment.createMany({
