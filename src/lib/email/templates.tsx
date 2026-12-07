@@ -3,7 +3,14 @@ import { createFormatter, createTranslator } from "next-intl";
 import type { ReactElement } from "react";
 import { ActionEmail } from "@/emails/action-email";
 import { AssignmentsEmail } from "@/emails/assignments-email";
-import { type AssignmentChange, type LeaderNotificationKind, assignmentRole, leaderCount } from "@/features/notifications/schemas";
+import {
+    type AssignmentChange,
+    type LeaderNotificationKind,
+    type StoredNotifiedSwap,
+    type SwapNotificationKind,
+    assignmentRole,
+    leaderCount,
+} from "@/features/notifications/schemas";
 import type { Locale } from "@/i18n/config";
 import { env } from "@/lib/env";
 import { messagesFor } from "@/i18n/messages";
@@ -24,13 +31,15 @@ export type AssignmentEmailEntry = {
     ministry: string;
     /** null: the Ministry's implicit Position */
     position: string | null;
-    startsAt: string;
-    endsAt: string;
+    startsAt: string | null;
+    endsAt: string | null;
+    /** Local calendar date fallback (`YYYY-MM-DD`) when hours are under time zone review */
+    localDate?: string;
     timeZone: string;
     /** What happened to it (default: new) */
     change?: AssignmentChange;
     /** `changed`: the Position and hours told before */
-    previous?: { position: string | null; startsAt: string; endsAt: string };
+    previous?: { position: string | null; startsAt: string | null; endsAt: string | null };
     /** `declined`, `kept`: whose it is; null once removed from the Church */
     person?: string | null;
     /** Where its Person confirms or declines without signing in */
@@ -55,6 +64,16 @@ type AssignmentsEmailProps = {
 /** A reminder before a Service (`days`) or before a confirmation deadline (`deadline`, YYYY-MM-DD). */
 type ReminderEmailProps = AssignmentsEmailProps & { days?: number; deadline?: string; stopUrl: string };
 
+/** A Swap or Handover Notification (never carries the optional requester `reason`, links only to the app). */
+type SwapEmailProps = {
+    name: string;
+    church: string;
+    items: AssignmentEmailEntry[];
+    swap: StoredNotifiedSwap;
+    url: string | null;
+    guardian?: boolean;
+};
+
 export type EmailTemplates = {
     /** A Notification of new, changed, removed or cancelled Assignments */
     assignments: AssignmentsEmailProps;
@@ -67,6 +86,13 @@ export type EmailTemplates = {
     unavailabilityKept: AssignmentsEmailProps;
     /** A reminder before a Service or a confirmation deadline, with a way to stop reminders */
     reminder: ReminderEmailProps;
+    /** Immediate Swap or Handover transition Notifications */
+    swapRequested: SwapEmailProps;
+    swapAccepted: SwapEmailProps;
+    swapRefused: SwapEmailProps;
+    swapWithdrawn: SwapEmailProps;
+    swapVoided: SwapEmailProps;
+    swapCompleted: SwapEmailProps;
     "privacy-notice-changed": { church: string; summary: string; url: string; privacyUrl: string; contact: DataProtectionContact | null };
     "retention-warning": {
         church: string;
@@ -108,8 +134,13 @@ async function translator(locale: Locale) {
 /** "Saturday, November 4 · 09:00–10:30" in the recipient's language and the Church's time zone. */
 export function assignmentWhen(
     locale: Locale,
-    { startsAt, endsAt, timeZone }: Pick<AssignmentEmailEntry, "startsAt" | "endsAt" | "timeZone">,
+    { startsAt, endsAt, localDate, timeZone }: Pick<AssignmentEmailEntry, "startsAt" | "endsAt" | "localDate" | "timeZone">,
 ) {
+    if (!startsAt || !endsAt) {
+        if (!localDate) return "";
+        const day = localDay(locale, localDate);
+        return `${day.charAt(0).toLocaleUpperCase(locale)}${day.slice(1)}`;
+    }
     const format = createFormatter({ locale, timeZone });
     const start = new Date(startsAt);
     const day = format.dateTime(start, { weekday: "long", day: "numeric", month: "long" });
@@ -231,6 +262,85 @@ export async function buildEmail<T extends EmailTemplate>(template: T, locale: L
                         button={url ? { label: t("declines.button"), url } : undefined}
                         note={t("assignments.note")}
                         footer={t("declines.footer", { church })}
+                    />
+                ),
+            };
+        }
+        case "swapRequested":
+        case "swapAccepted":
+        case "swapRefused":
+        case "swapWithdrawn":
+        case "swapVoided":
+        case "swapCompleted": {
+            const { name, church, items, swap, url, guardian } = props as SwapEmailProps;
+            const kind: SwapNotificationKind = template;
+            const swapKind = swap.kind;
+            const removedPerson = t("declines.removedPerson");
+            const counterpart = swap.counterpart ?? removedPerson;
+            const requester = swap.requester ?? removedPerson;
+            const recipient = swap.recipient ?? removedPerson;
+            const voidReasonText = swap.voidReason ? t(`swapVoidReason.${swap.voidReason}`) : "";
+
+            const subject =
+                kind === "swapAccepted" && swap.acceptedByMinor
+                    ? t(`swapAcceptedMinor.${swapKind}.subject`, { church })
+                    : t(`${kind}.${swapKind}.subject`, { church });
+            const heading =
+                kind === "swapAccepted" && swap.acceptedByMinor
+                    ? t(`swapAcceptedMinor.${swapKind}.heading`)
+                    : t(`${kind}.${swapKind}.heading`);
+            const intro =
+                kind === "swapAccepted" && swap.acceptedByMinor
+                    ? t(`swapAcceptedMinor.${swapKind}.guardianBody`, { name, church, counterpart })
+                    : t(guardian ? `${kind}.${swapKind}.guardianBody` : `${kind}.${swapKind}.body`, {
+                          name,
+                          church,
+                          counterpart,
+                          requester,
+                          recipient,
+                          ministry: swap.ministry,
+                          reason: voidReasonText,
+                      });
+
+            const itemLabel = (index: number): string | undefined => {
+                if (kind === "swapRequested" && swapKind === "swap") {
+                    if (index === 0) return guardian ? t("swapItems.minorTakes", { name }) : t("swapItems.youTake");
+                    return guardian ? t("swapItems.minorGives", { name }) : t("swapItems.youGive");
+                }
+                if (kind === "swapAccepted") {
+                    if (swap.acceptedByMinor) {
+                        if (index === 0) return t("swapItems.minorNewAssignment", { name });
+                        return t("swapItems.replacedAssignment");
+                    }
+                    if (swapKind === "swap") {
+                        if (index === 0) return t("swapItems.replacedAssignment");
+                        return guardian ? t("swapItems.minorNewAssignment", { name }) : t("swapItems.yourNewAssignment");
+                    }
+                    return t("swapItems.handedOver");
+                }
+                if (kind === "swapCompleted") {
+                    return t("swapItems.nowAssignedTo", { person: index === 0 ? recipient : requester });
+                }
+                return undefined;
+            };
+
+            return {
+                subject,
+                element: (
+                    <AssignmentsEmail
+                        lang={locale}
+                        preview={heading}
+                        heading={heading}
+                        intro={intro}
+                        items={items.map((item, index) => ({
+                            when: assignmentWhen(locale, item),
+                            service: item.service,
+                            role: assignmentRole(item),
+                            label: itemLabel(index),
+                        }))}
+                        button={url ? { label: t("swapButton.viewRequest"), url } : undefined}
+                        note={t("assignments.note")}
+                        footer={kind === "swapCompleted" ? t("declines.footer", { church }) : t("assignments.footer", { church })}
                     />
                 ),
             };

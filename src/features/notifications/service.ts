@@ -38,14 +38,18 @@ import {
     type PrivacyNotificationKind,
     MAX_DELIVERY_ATTEMPTS,
     PRIVACY_NOTIFICATION_KINDS,
+    SWAP_NOTIFICATION_KINDS,
     isPrivacyKind,
     isLeaderKind,
+    isSwapKind,
     LEADER_NOTIFICATION_KINDS,
     isResendableKind,
     isReminderKind,
     myChurchPath,
     notificationContentSchema,
     notificationKindSchema,
+    type NotifiedSwap,
+    type StoredNotifiedSwap,
 } from "./schemas";
 
 type Tx = Prisma.TransactionClient;
@@ -356,7 +360,7 @@ async function dispatchGroup(churchId: string, personId: string, kind: PendingKi
             await recordTold(tx, personId, null, outcomes, now);
             return false;
         }
-        items.sort((a, b) => a.startsAt.localeCompare(b.startsAt) || a.ministry.localeCompare(b.ministry));
+        items.sort((a, b) => (a.startsAt ?? "").localeCompare(b.startsAt ?? "") || a.ministry.localeCompare(b.ministry));
 
         const identity = await effectiveIdentity(personId, tx);
         if (!identity) return false;
@@ -734,12 +738,32 @@ async function emailOf(delivery: DeliveryRow, to: string, url: string | undefine
             props: { name, minor: content.minor ?? false, church, url: target, ...footer },
         };
     }
+    const guardian = delivery.recipient === "guardian";
+    if (isSwapKind(kind)) {
+        const swap = content.swap!;
+        return {
+            template: kind,
+            to,
+            locale,
+            props: {
+                name,
+                church,
+                guardian,
+                items: content.assignments,
+                swap,
+                // Authenticated app link only (no login-free action token); never included on Guardian copies
+                url:
+                    notification.userId && !guardian
+                        ? `${env.NEXT_PUBLIC_APP_URL}/${content.church.slug}/swaps?request=${swap.requestId}`
+                        : null,
+            },
+        };
+    }
     const links = await db.responseLink.findMany({
         where: { notificationId: delivery.notificationId, recipient: delivery.recipient },
         select: { id: true, assignmentId: true },
     });
     const linkOf = new Map(links.map(({ id, assignmentId }) => [assignmentId, id]));
-    const guardian = delivery.recipient === "guardian";
     const props = {
         name,
         church,
@@ -837,6 +861,19 @@ const myNotificationSelect = {
     church: { select: { id: true, slug: true, name: true } },
 } satisfies Prisma.NotificationSelect;
 
+function publicSwapOf(swap: StoredNotifiedSwap | undefined): NotifiedSwap | null {
+    if (!swap) return null;
+    return {
+        requestId: swap.requestId,
+        kind: swap.kind,
+        ministry: swap.ministry,
+        ...(swap.counterpart !== undefined && { counterpart: swap.counterpart }),
+        ...(swap.requester !== undefined && { requester: swap.requester }),
+        ...(swap.recipient !== undefined && { recipient: swap.recipient }),
+        ...(swap.voidReason !== undefined && { voidReason: swap.voidReason }),
+    };
+}
+
 function toMyNotification(row: Prisma.NotificationGetPayload<{ select: typeof myNotificationSelect }>): MyNotification {
     const content = notificationContentSchema.parse(row.content);
     return {
@@ -848,6 +885,7 @@ function toMyNotification(row: Prisma.NotificationGetPayload<{ select: typeof my
         notes: content.notes ?? [],
         days: content.days ?? null,
         deadline: content.deadline ?? null,
+        swap: publicSwapOf(content.swap),
         readAt: row.readAt,
         createdAt: row.createdAt,
     };
@@ -952,7 +990,7 @@ async function resendTo(tx: Tx, churchId: string, personId: string, assignmentId
     });
     const items = current
         .map((row) => stated(row, "added"))
-        .sort((a, b) => a.startsAt.localeCompare(b.startsAt) || a.ministry.localeCompare(b.ministry));
+        .sort((a, b) => (a.startsAt ?? "").localeCompare(b.startsAt ?? "") || a.ministry.localeCompare(b.ministry));
     const notes = ministryNotes(current.map(({ schedule }) => schedule.ministry));
     const notificationId = await writeNotification(tx, {
         churchId,
@@ -1229,6 +1267,7 @@ export async function eraseRemovedFromNotifications(tx: Tx, removed: readonly Re
     await tx.notificationDelivery.updateMany({ where: { notificationId: { in: notificationIds } }, data: { address: null } });
     await tx.notification.updateMany({ where: { id: { in: notificationIds } }, data: { personId: null, userId: null, readAt: null } });
     await anonymiseInLeaderNotifications(tx, removed);
+    await anonymiseInSwapNotifications(tx, removed);
 }
 
 /**
@@ -1252,6 +1291,45 @@ async function anonymiseInLeaderNotifications(tx: Tx, removed: readonly RemovedF
               SELECT 1 FROM jsonb_array_elements("content"->'assignments') AS item
               WHERE item->>'assignmentId' = ANY(${assignmentIds}::TEXT[])
           )`;
+}
+
+/**
+ * Other Persons' Swap/Handover Notifications that named a removed Person read "Removed person" (`null` name) for
+ * whichever party (`counterpart`, `requester`, `recipient`) matches a removed `(churchId, personId)`.
+ */
+async function anonymiseInSwapNotifications(tx: Tx, removed: readonly RemovedFromNotifications[]) {
+    if (!removed.length) return;
+    const byChurch = new Map<string, string[]>();
+    for (const { churchId, personId } of removed) {
+        const list = byChurch.get(churchId);
+        if (list) list.push(personId);
+        else byChurch.set(churchId, [personId]);
+    }
+    const swapKinds = [...SWAP_NOTIFICATION_KINDS];
+    for (const [churchId, personIds] of byChurch) {
+        // eslint-disable-next-line advenia/no-query-in-loop -- one statement per Church whose Links are being removed
+        await tx.$executeRaw`
+            UPDATE "notification"
+            SET "content" = jsonb_set(
+                "content",
+                '{swap}',
+                ("content"->'swap')
+                    || CASE WHEN "content"->'swap'->>'counterpartPersonId' = ANY(${personIds}::TEXT[])
+                            THEN '{"counterpart": null, "counterpartPersonId": null}'::JSONB ELSE '{}'::JSONB END
+                    || CASE WHEN "content"->'swap'->>'requesterPersonId' = ANY(${personIds}::TEXT[])
+                            THEN '{"requester": null, "requesterPersonId": null}'::JSONB ELSE '{}'::JSONB END
+                    || CASE WHEN "content"->'swap'->>'recipientPersonId' = ANY(${personIds}::TEXT[])
+                            THEN '{"recipient": null, "recipientPersonId": null}'::JSONB ELSE '{}'::JSONB END
+            )
+            WHERE "churchId" = ${churchId}
+              AND "kind" = ANY(${swapKinds}::TEXT[])
+              AND "content" ? 'swap'
+              AND (
+                  "content"->'swap'->>'counterpartPersonId' = ANY(${personIds}::TEXT[])
+                  OR "content"->'swap'->>'requesterPersonId' = ANY(${personIds}::TEXT[])
+                  OR "content"->'swap'->>'recipientPersonId' = ANY(${personIds}::TEXT[])
+              )`;
+    }
 }
 
 /**

@@ -11,9 +11,11 @@ import { buttonVariants } from "@/components/ui/button";
 import {
     type AssignmentChange,
     type NotificationKind,
+    type NotifiedSwap,
     assignmentRole,
     isLeaderKind,
     isPrivacyKind,
+    isSwapKind,
     leaderCount,
     myChurchPath,
 } from "@/features/notifications/schemas";
@@ -34,8 +36,17 @@ export type BellNotification = {
     kind: NotificationKind;
     /** A reminder: how many days before the Service (null otherwise) */
     days: number | null;
+    /** A Swap or Handover Notification's structured payload (null otherwise) */
+    swap: NotifiedSwap | null;
     church: { id: string; slug: string; name: string };
-    assignments: { ministry: string; position: string | null; startsAt: string; timeZone: string; change: AssignmentChange }[];
+    assignments: {
+        ministry: string;
+        position: string | null;
+        startsAt: string | null;
+        localDate?: string;
+        timeZone: string;
+        change: AssignmentChange;
+    }[];
     read: boolean;
     createdAt: string;
 };
@@ -46,11 +57,16 @@ type NotificationBellProps = {
     notifications: BellNotification[];
 };
 
-/** What a bell item says and where it leads: Consent and Privacy notice items open the Church in "My Churches", the others the Church. */
+/** What a bell item says and where it leads: Consent and Privacy notice items open the Church in "My Churches", Swaps open the request directly, the others the Church. */
 function presentation(notification: BellNotification, t: ReturnType<typeof useTranslations<"Notifications">>) {
-    const { kind, church, assignments } = notification;
+    const { kind, church, assignments, swap } = notification;
     const count = assignments.length;
     if (isPrivacyKind(kind)) return { title: t(kind), path: myChurchPath(church.id) };
+    if (isSwapKind(kind)) {
+        const swapKind = swap?.kind ?? "swap";
+        const path = swap ? `/${church.slug}/swaps?request=${swap.requestId}` : `/${church.slug}/swaps`;
+        return { title: t(`${kind}.${swapKind}`), path };
+    }
     // A leader's message: titled by the declines it states (the kept Assignments it may also list are named inside)
     if (isLeaderKind(kind)) return { title: t(kind, { count: leaderCount(kind, assignments) }), path: `/${church.slug}/schedules` };
     if (kind === "reminder") return { title: t("reminder", { days: notification.days ?? 1 }), path: `/${church.slug}` };
@@ -125,15 +141,22 @@ export function NotificationBell({ unread, notifications }: NotificationBellProp
                                         <span className={cn("text-sm", !notification.read && "font-semibold")}>{title}</span>
                                         {!notification.read && <span className="sr-only">{t("unread")}</span>}
                                     </span>
-                                    {first && (
+                                    {first && (first.startsAt || first.localDate) && (
                                         <span className="text-xs text-muted-foreground">
                                             {t("firstAssignment", {
-                                                date: format.dateTime(new Date(first.startsAt), {
-                                                    weekday: "short",
-                                                    day: "numeric",
-                                                    month: "short",
-                                                    timeZone: first.timeZone,
-                                                }),
+                                                date: first.startsAt
+                                                    ? format.dateTime(new Date(first.startsAt), {
+                                                          weekday: "short",
+                                                          day: "numeric",
+                                                          month: "short",
+                                                          timeZone: first.timeZone,
+                                                      })
+                                                    : format.dateTime(new Date(`${first.localDate}T12:00:00Z`), {
+                                                          weekday: "short",
+                                                          day: "numeric",
+                                                          month: "short",
+                                                          timeZone: "UTC",
+                                                      }),
                                                 ministry: assignmentRole(first),
                                             })}
                                         </span>

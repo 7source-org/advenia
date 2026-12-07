@@ -110,3 +110,46 @@ export async function writeNotification(
     }
     return notification.id;
 }
+
+/**
+ * Writes a Guardian-only Notification (`userId: null`, no in-app copy, only a `guardian` e-mail delivery): used when a
+ * minor with a Login accepts a Swap or Handover as recipient so their Guardian learns of the new Assignment without
+ * duplicating a Notification to the minor. Returns its id, or null when the minor has no Guardian e-mail.
+ */
+export async function writeGuardianOnlyNotification(
+    tx: Tx,
+    {
+        churchId,
+        personId,
+        guardian,
+        kind,
+        locale,
+        content,
+        ministryIds,
+    }: {
+        churchId: string;
+        personId: string;
+        guardian: { guardianName: string | null; guardianEmail: string | null } | null;
+        kind: NotificationKind;
+        locale: Locale;
+        content: NotificationContent;
+        ministryIds: readonly string[];
+    },
+): Promise<string | null> {
+    if (!guardian?.guardianName || !guardian.guardianEmail) return null;
+    const notification = await tx.notification.create({
+        data: { churchId, personId, userId: null, kind, locale, content, ministryIds: [...new Set(ministryIds)] },
+        select: { id: true },
+    });
+    const delivery = await tx.notificationDelivery.create({
+        data: {
+            notificationId: notification.id,
+            channel: "email",
+            address: guardian.guardianEmail.toLowerCase(),
+            recipient: "guardian",
+        },
+        select: { id: true },
+    });
+    await enqueueMany("notification.deliver", [{ deliveryId: delivery.id }], transactionJobOptions(tx));
+    return notification.id;
+}

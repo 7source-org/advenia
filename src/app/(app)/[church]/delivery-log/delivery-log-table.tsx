@@ -60,7 +60,13 @@ function Assignments({ entry }: { entry: DeliveryLogEntry }) {
         <ul className="flex flex-col gap-0.5 text-sm">
             {entry.assignments.map((item) => (
                 <li key={`${item.assignmentId}:${item.change}`}>
-                    {format.dateTime(new Date(item.startsAt), { dateStyle: "short", timeZone: item.timeZone })} · {assignmentRole(item)}
+                    {item.startsAt
+                        ? format.dateTime(new Date(item.startsAt), { dateStyle: "short", timeZone: item.timeZone })
+                        : item.localDate
+                          ? format.dateTime(new Date(`${item.localDate}T12:00:00Z`), { dateStyle: "short", timeZone: "UTC" })
+                          : "—"}
+                    {" · "}
+                    {assignmentRole(item)}
                 </li>
             ))}
         </ul>

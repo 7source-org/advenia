@@ -16,6 +16,14 @@ import { authorize } from "@/lib/auth/authorize";
 import { db, notDeleted } from "@/lib/db";
 import { emitEvents, type WebhookEvent } from "@/lib/webhooks";
 import {
+    notifySwapAccepted,
+    notifySwapRefused,
+    notifySwapRequested,
+    notifySwapWithdrawn,
+    notifyVoidedSwaps,
+    swapNotificationRowSelect,
+} from "./notifications";
+import {
     SWAP_REASON_MAX_LENGTH,
     type CreateSwapInput,
     type HandoverRecipientOption,
@@ -105,6 +113,24 @@ const swapRequestSelect = {
     recipientLink: { select: { id: true, personId: true } },
     requesterAssignment: { select: assignmentSnapshotSelect },
     targetAssignment: { select: assignmentSnapshotSelect },
+} satisfies Prisma.SwapRequestSelect;
+
+const swapWriteAssignmentSelect = {
+    ...assignmentSnapshotSelect,
+    schedule: {
+        select: {
+            ...assignmentSnapshotSelect.schedule.select,
+            ministry: { select: { name: true } },
+        },
+    },
+} satisfies Prisma.AssignmentSelect;
+
+const swapWriteSelect = {
+    ...swapRequestSelect,
+    requesterLink: swapNotificationRowSelect.requesterLink,
+    recipientLink: swapNotificationRowSelect.recipientLink,
+    requesterAssignment: { select: swapWriteAssignmentSelect },
+    targetAssignment: { select: swapWriteAssignmentSelect },
 } satisfies Prisma.SwapRequestSelect;
 
 type SwapRequestRow = Prisma.SwapRequestGetPayload<{ select: typeof swapRequestSelect }>;
@@ -936,8 +962,10 @@ export async function createSwap(context: ChurchContext, input: CreateSwapInput)
                 targetAssignmentId,
                 reason,
             },
-            select: swapRequestSelect,
+            select: swapWriteSelect,
         });
+
+        await notifySwapRequested(tx, currentContext.church, created);
 
         await audit(
             {
@@ -1145,8 +1173,10 @@ export async function acceptSwap(context: ChurchContext, swapId: string): Promis
                 resultRecipientAssignmentId: resultRecipient.id,
                 resultRequesterAssignmentId: resultRequester?.id ?? null,
             },
-            select: swapRequestSelect,
+            select: swapWriteSelect,
         });
+
+        await notifySwapAccepted(tx, currentContext.church, updatedSwap);
 
         // Bump Schedule.updatedAt above both Schedule and Service updatedAt (matching toSchedule's ETag computation)
         // without touching publishedAt or requiresPublicationVersion.
@@ -1170,12 +1200,21 @@ export async function acceptSwap(context: ChurchContext, swapId: string): Promis
         const otherPending = await tx.swapRequest.findMany({
             where: { churchId: currentContext.church.id, ministryId: swap.ministryId, status: "pending", id: { not: swap.id } },
             select: {
-                id: true,
-                kind: true,
+                ...swapNotificationRowSelect,
                 requesterLinkId: true,
                 recipientLinkId: true,
-                requesterAssignment: { select: { scheduleId: true, positionId: true } },
-                targetAssignment: { select: { scheduleId: true, positionId: true } },
+                requesterAssignment: {
+                    select: {
+                        ...swapNotificationRowSelect.requesterAssignment.select,
+                        scheduleId: true,
+                    },
+                },
+                targetAssignment: {
+                    select: {
+                        ...swapNotificationRowSelect.targetAssignment.select,
+                        scheduleId: true,
+                    },
+                },
             },
         });
         const collidingPending = otherPending.filter((other) => {
@@ -1195,6 +1234,10 @@ export async function acceptSwap(context: ChurchContext, swapId: string): Promis
             await tx.swapRequest.updateMany({
                 where: { id: { in: collidingPending.map((o) => o.id) }, status: "pending" },
                 data: { status: "void", voidReason: "positionAlreadyFilled", resolvedAt: now },
+            });
+            await notifyVoidedSwaps(tx, currentContext.church, collidingPending, {
+                voidReason: "positionAlreadyFilled",
+                causingLinkId: actorLinkId,
             });
             await auditMany(
                 collidingPending.map((other) => ({
@@ -1327,8 +1370,14 @@ async function resolvePendingSwap(
         const updated = await tx.swapRequest.update({
             where: { id: swap.id },
             data: { status: transition.status, resolvedAt: now },
-            select: swapRequestSelect,
+            select: swapWriteSelect,
         });
+
+        if (transition.status === "refused") {
+            await notifySwapRefused(tx, currentContext.church, updated);
+        } else {
+            await notifySwapWithdrawn(tx, currentContext.church, updated);
+        }
 
         await audit(
             {

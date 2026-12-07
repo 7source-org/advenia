@@ -298,7 +298,14 @@ export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
                                     <p key={`${item.assignmentId}:${item.change}`}>
                                         {item.service}
                                         {" · "}
-                                        {format.dateTime(new Date(item.startsAt), { dateStyle: "long", timeZone: item.timeZone })}
+                                        {item.startsAt
+                                            ? format.dateTime(new Date(item.startsAt), { dateStyle: "long", timeZone: item.timeZone })
+                                            : item.localDate
+                                              ? format.dateTime(new Date(`${item.localDate}T12:00:00Z`), {
+                                                    dateStyle: "long",
+                                                    timeZone: "UTC",
+                                                })
+                                              : "—"}
                                         {" · "}
                                         {assignmentRole({
                                             ministry: item.ministry,

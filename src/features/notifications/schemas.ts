@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { swapKindSchema, swapVoidReasonSchema } from "@/features/swaps/schemas";
 import { paginatedSchema, paginationQuery } from "@/lib/api/pagination";
 
 /** E-mail attempts before a delivery is recorded as failed: the first try and the queue's retries. */
@@ -24,9 +25,28 @@ export const NOTIFICATION_KINDS = [
     "consentRequest",
     "consentConfirmation",
     "privacyNotice",
+    "swapRequested",
+    "swapAccepted",
+    "swapRefused",
+    "swapWithdrawn",
+    "swapVoided",
+    "swapCompleted",
 ] as const;
 export const notificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof notificationKindSchema>;
+
+/** The Swap and Handover kinds: immediate, essential, never resendable. */
+export const SWAP_NOTIFICATION_KINDS = [
+    "swapRequested",
+    "swapAccepted",
+    "swapRefused",
+    "swapWithdrawn",
+    "swapVoided",
+    "swapCompleted",
+] as const;
+export type SwapNotificationKind = (typeof SWAP_NOTIFICATION_KINDS)[number];
+export const isSwapKind = (kind: NotificationKind): kind is SwapNotificationKind =>
+    (SWAP_NOTIFICATION_KINDS as readonly string[]).includes(kind);
 
 /** The reminder kinds: the only ones a Person may turn off. */
 export const REMINDER_KINDS = ["reminder", "deadlineReminder"] as const;
@@ -74,14 +94,18 @@ export const notifiedAssignmentSchema = z
         ministry: z.string(),
         /** null: the Ministry's implicit Position (the Ministry itself) */
         position: z.string().nullable(),
-        startsAt: z.iso.datetime(),
-        endsAt: z.iso.datetime(),
+        startsAt: z.iso.datetime().nullable(),
+        endsAt: z.iso.datetime().nullable(),
+        /** Local calendar date (`YYYY-MM-DD`), set as fallback when hours are under time zone review (`startsAt` is null) */
+        localDate: z.string().optional(),
         /** IANA time zone the hours are shown in (the Service's) */
         timeZone: z.string(),
         /** What happened to it (earlier Notifications only stated new Assignments) */
         change: z.enum(ASSIGNMENT_CHANGES).default("added"),
         /** `changed`: the Position and hours told before */
-        previous: z.object({ position: z.string().nullable(), startsAt: z.iso.datetime(), endsAt: z.iso.datetime() }).optional(),
+        previous: z
+            .object({ position: z.string().nullable(), startsAt: z.iso.datetime().nullable(), endsAt: z.iso.datetime().nullable() })
+            .optional(),
         /** `declined`, `kept`: whose it is; null once they were removed from the Church ("Removed person") */
         person: z.string().nullable().optional(),
         /** Reminders: whether it still awaits the Person's confirmation (`pending`) or was confirmed */
@@ -89,6 +113,34 @@ export const notifiedAssignmentSchema = z
     })
     .meta({ id: "NotifiedAssignment" });
 export type NotifiedAssignment = z.infer<typeof notifiedAssignmentSchema>;
+
+/** Swap or Handover summary carried by Swap/Handover Notifications (never includes the optional `reason`). */
+export const notifiedSwapSchema = z
+    .object({
+        requestId: z.string(),
+        kind: swapKindSchema,
+        ministry: z.string(),
+        /** The other party's display name (`null` when removed from the Church) */
+        counterpart: z.string().nullable().optional(),
+        /** `swapCompleted` (to leaders): requester's display name (`null` when removed) */
+        requester: z.string().nullable().optional(),
+        /** `swapCompleted` (to leaders): recipient's display name (`null` when removed) */
+        recipient: z.string().nullable().optional(),
+        /** `swapVoided`: why the request became Void */
+        voidReason: swapVoidReasonSchema.optional(),
+    })
+    .meta({ id: "NotifiedSwap" });
+export type NotifiedSwap = z.infer<typeof notifiedSwapSchema>;
+
+/** Stored form in `Notification.content.swap`: adds internal person ids for Removal anonymisation and minor-accepter copy flag. */
+const storedNotifiedSwapSchema = notifiedSwapSchema.extend({
+    counterpartPersonId: z.string().nullable().optional(),
+    requesterPersonId: z.string().nullable().optional(),
+    recipientPersonId: z.string().nullable().optional(),
+    /** True on the Guardian-only `swapAccepted` copy sent when a minor accepts as recipient */
+    acceptedByMinor: z.boolean().optional(),
+});
+export type StoredNotifiedSwap = z.infer<typeof storedNotifiedSwapSchema>;
 
 /** What a Notification said, as stored with it (`Notification.content`). */
 export const notificationContentSchema = z.object({
@@ -105,6 +157,8 @@ export const notificationContentSchema = z.object({
     days: z.number().int().optional(),
     /** `deadlineReminder`: the confirmation deadline date (YYYY-MM-DD) it reminds of */
     deadline: z.string().optional(),
+    /** Swap and Handover kinds: structured payload (never carries `reason`) */
+    swap: storedNotifiedSwapSchema.optional(),
 });
 export type NotificationContent = z.infer<typeof notificationContentSchema>;
 
@@ -130,6 +184,8 @@ export const myNotificationSchema = z
         days: z.number().int().nullable(),
         /** `deadlineReminder`: the confirmation deadline date (YYYY-MM-DD); null otherwise */
         deadline: z.string().nullable(),
+        /** Swap and Handover kinds: structured request payload; null otherwise */
+        swap: notifiedSwapSchema.nullable(),
         /** null = unread */
         readAt: z.date().nullable(),
         createdAt: z.date(),

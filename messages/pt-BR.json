@@ -616,6 +616,128 @@
             "heading": "Confirme ou recuse",
             "body": "Olá, {name}. A {church} aguarda sua resposta até {deadline}:",
             "guardianBody": "Você está recebendo esta cópia como responsável por {name}. A {church} aguarda a resposta até {deadline}:"
+        },
+        "swapButton": {
+            "viewRequest": "Ver pedido"
+        },
+        "swapItems": {
+            "youTake": "Você assumiria",
+            "youGive": "Você cederia",
+            "minorTakes": "{name} assumiria",
+            "minorGives": "{name} cederia",
+            "yourNewAssignment": "Sua nova escalação",
+            "minorNewAssignment": "Nova escalação de {name}",
+            "replacedAssignment": "Escalação substituída",
+            "handedOver": "Repassada",
+            "nowAssignedTo": "Agora com {person}"
+        },
+        "swapVoidReason": {
+            "assignmentRemoved": "Uma escalação envolvida foi removida da escala.",
+            "positionChanged": "Uma escalação envolvida foi movida para outra função.",
+            "assignmentDeclined": "Uma escalação envolvida foi recusada.",
+            "scheduleRemoved": "Uma escala envolvida foi removida.",
+            "serviceCancelled": "Um culto envolvido foi cancelado.",
+            "serviceRescheduled": "Um culto envolvido foi remarcado para outra data ou horário.",
+            "serviceStarted": "O culto começou antes de o pedido ser respondido.",
+            "ministryDeleted": "O ministério foi excluído.",
+            "positionAlreadyFilled": "A função de destino já foi preenchida.",
+            "participantUnavailable": "Um dos participantes não está mais disponível para este pedido."
+        },
+        "swapRequested": {
+            "swap": {
+                "subject": "{church}: pedido de troca",
+                "heading": "Novo pedido de troca",
+                "body": "Olá, {name}. Na {church}, {counterpart} pediu para trocar de escalação com você:",
+                "guardianBody": "Você recebe esta cópia como responsável por {name}. Na {church}, {counterpart} pediu para trocar de escalação:"
+            },
+            "handover": {
+                "subject": "{church}: pedido de repasse",
+                "heading": "Novo pedido de repasse",
+                "body": "Olá, {name}. Na {church}, {counterpart} pediu para repassar uma escalação para você:",
+                "guardianBody": "Você recebe esta cópia como responsável por {name}. Na {church}, {counterpart} pediu para repassar uma escalação:"
+            }
+        },
+        "swapAccepted": {
+            "swap": {
+                "subject": "{church}: sua troca foi aceita",
+                "heading": "Troca aceita",
+                "body": "Olá, {name}. Na {church}, {counterpart} aceitou a sua troca:",
+                "guardianBody": "Você recebe esta cópia como responsável por {name}. Na {church}, {counterpart} aceitou a troca:"
+            },
+            "handover": {
+                "subject": "{church}: seu repasse foi aceito",
+                "heading": "Repasse aceito",
+                "body": "Olá, {name}. Na {church}, {counterpart} aceitou o seu repasse:",
+                "guardianBody": "Você recebe esta cópia como responsável por {name}. Na {church}, {counterpart} aceitou o repasse:"
+            }
+        },
+        "swapAcceptedMinor": {
+            "swap": {
+                "subject": "{church}: troca aceita",
+                "heading": "Troca aceita",
+                "guardianBody": "Você recebe esta cópia como responsável por {name}. Na {church}, {name} aceitou uma troca com {counterpart}:"
+            },
+            "handover": {
+                "subject": "{church}: repasse aceito",
+                "heading": "Repasse aceito",
+                "guardianBody": "Você recebe esta cópia como responsável por {name}. Na {church}, {name} aceitou um repasse de {counterpart}:"
+            }
+        },
+        "swapRefused": {
+            "swap": {
+                "subject": "{church}: seu pedido de troca foi recusado",
+                "heading": "Troca recusada",
+                "body": "Olá, {name}. Na {church}, {counterpart} recusou o seu pedido de troca. Sua escalação continua igual:",
+                "guardianBody": "Você recebe esta cópia como responsável por {name}. Na {church}, {counterpart} recusou o pedido de troca. A escalação continua igual:"
+            },
+            "handover": {
+                "subject": "{church}: seu pedido de repasse foi recusado",
+                "heading": "Repasse recusado",
+                "body": "Olá, {name}. Na {church}, {counterpart} recusou o seu pedido de repasse. Sua escalação continua igual:",
+                "guardianBody": "Você recebe esta cópia como responsável por {name}. Na {church}, {counterpart} recusou o pedido de repasse. A escalação continua igual:"
+            }
+        },
+        "swapWithdrawn": {
+            "swap": {
+                "subject": "{church}: pedido de troca retirado",
+                "heading": "Pedido de troca retirado",
+                "body": "Olá, {name}. Na {church}, {counterpart} retirou o pedido de troca:",
+                "guardianBody": "Você recebe esta cópia como responsável por {name}. Na {church}, {counterpart} retirou o pedido de troca:"
+            },
+            "handover": {
+                "subject": "{church}: pedido de repasse retirado",
+                "heading": "Pedido de repasse retirado",
+                "body": "Olá, {name}. Na {church}, {counterpart} retirou o pedido de repasse:",
+                "guardianBody": "Você recebe esta cópia como responsável por {name}. Na {church}, {counterpart} retirou o pedido de repasse:"
+            }
+        },
+        "swapVoided": {
+            "swap": {
+                "subject": "{church}: pedido de troca anulado",
+                "heading": "Pedido de troca anulado",
+                "body": "Olá, {name}. Seu pedido de troca com {counterpart} na {church} foi anulado. {reason}",
+                "guardianBody": "Você recebe esta cópia como responsável por {name}. O pedido de troca com {counterpart} na {church} foi anulado. {reason}"
+            },
+            "handover": {
+                "subject": "{church}: pedido de repasse anulado",
+                "heading": "Pedido de repasse anulado",
+                "body": "Olá, {name}. Seu pedido de repasse com {counterpart} na {church} foi anulado. {reason}",
+                "guardianBody": "Você recebe esta cópia como responsável por {name}. O pedido de repasse com {counterpart} na {church} foi anulado. {reason}"
+            }
+        },
+        "swapCompleted": {
+            "swap": {
+                "subject": "{church}: troca concluída",
+                "heading": "Troca concluída",
+                "body": "Olá, {name}. Na {church}, {requester} e {recipient} concluíram uma troca em {ministry}:",
+                "guardianBody": "Você recebe esta cópia como responsável por {name}. Na {church}, {requester} e {recipient} concluíram uma troca em {ministry}:"
+            },
+            "handover": {
+                "subject": "{church}: repasse concluído",
+                "heading": "Repasse concluído",
+                "body": "Olá, {name}. Na {church}, {requester} repassou uma escalação para {recipient} em {ministry}:",
+                "guardianBody": "Você recebe esta cópia como responsável por {name}. Na {church}, {requester} repassou uma escalação para {recipient} em {ministry}:"
+            }
         }
     },
     "ForgotPassword": {
@@ -1816,7 +1938,31 @@
         "unread": "Não lida",
         "markAllRead": "Marcar todas como lidas",
         "reminder": "{days, plural, one {Lembrete: você serve amanhã} other {Lembrete: você serve em # dias}}",
-        "deadlineReminder": "Responda até o prazo"
+        "deadlineReminder": "Responda até o prazo",
+        "swapRequested": {
+            "swap": "Pedido de troca recebido",
+            "handover": "Pedido de repasse recebido"
+        },
+        "swapAccepted": {
+            "swap": "Troca aceita",
+            "handover": "Repasse aceito"
+        },
+        "swapRefused": {
+            "swap": "Troca recusada",
+            "handover": "Repasse recusado"
+        },
+        "swapWithdrawn": {
+            "swap": "Pedido de troca cancelado",
+            "handover": "Pedido de repasse cancelado"
+        },
+        "swapVoided": {
+            "swap": "Pedido de troca anulado",
+            "handover": "Pedido de repasse anulado"
+        },
+        "swapCompleted": {
+            "swap": "Troca concluída no seu ministério",
+            "handover": "Repasse concluído no seu ministério"
+        }
     },
     "ResponseLink": {
         "title": "Sua escalação",
@@ -1890,7 +2036,13 @@
             "deadlineReminder": "Lembrete de prazo",
             "consentRequest": "Pedido de consentimento",
             "consentConfirmation": "Consentimento registrado",
-            "privacyNotice": "Mudança no aviso de privacidade"
+            "privacyNotice": "Mudança no aviso de privacidade",
+            "swapRequested": "Pedido de troca ou repasse",
+            "swapAccepted": "Troca ou repasse aceito",
+            "swapRefused": "Troca ou repasse recusado",
+            "swapWithdrawn": "Pedido de troca ou repasse retirado",
+            "swapVoided": "Pedido de troca ou repasse anulado",
+            "swapCompleted": "Troca ou repasse concluído"
         },
         "empty": "Nada foi enviado neste período.",
         "resend": "Reenviar",

@@ -616,6 +616,128 @@
             "heading": "Please confirm or decline",
             "body": "Hi {name}. {church} is waiting for your answer by {deadline}:",
             "guardianBody": "You are receiving this copy as the Guardian of {name}. {church} is waiting for their answer by {deadline}:"
+        },
+        "swapButton": {
+            "viewRequest": "View request"
+        },
+        "swapItems": {
+            "youTake": "You would take",
+            "youGive": "You would give up",
+            "minorTakes": "{name} would take",
+            "minorGives": "{name} would give up",
+            "yourNewAssignment": "Your new Assignment",
+            "minorNewAssignment": "New Assignment for {name}",
+            "replacedAssignment": "Replaced Assignment",
+            "handedOver": "Handed over",
+            "nowAssignedTo": "Now assigned to {person}"
+        },
+        "swapVoidReason": {
+            "assignmentRemoved": "An involved Assignment was removed from the Schedule.",
+            "positionChanged": "An involved Assignment was moved to another Position.",
+            "assignmentDeclined": "An involved Assignment was declined.",
+            "scheduleRemoved": "An involved Schedule was removed.",
+            "serviceCancelled": "An involved Service was cancelled.",
+            "serviceRescheduled": "An involved Service was rescheduled to a different date or time.",
+            "serviceStarted": "The Service started before the request was answered.",
+            "ministryDeleted": "The Ministry was deleted.",
+            "positionAlreadyFilled": "The incoming Position was already filled.",
+            "participantUnavailable": "One of the participants is no longer available for this request."
+        },
+        "swapRequested": {
+            "swap": {
+                "subject": "{church}: Swap request",
+                "heading": "New Swap request",
+                "body": "Hi {name}. At {church}, {counterpart} asked to swap Assignments with you:",
+                "guardianBody": "You are receiving this copy as the Guardian of {name}. At {church}, {counterpart} asked to swap Assignments with them:"
+            },
+            "handover": {
+                "subject": "{church}: Handover request",
+                "heading": "New Handover request",
+                "body": "Hi {name}. At {church}, {counterpart} asked to hand over an Assignment to you:",
+                "guardianBody": "You are receiving this copy as the Guardian of {name}. At {church}, {counterpart} asked to hand over an Assignment to them:"
+            }
+        },
+        "swapAccepted": {
+            "swap": {
+                "subject": "{church}: your Swap was accepted",
+                "heading": "Swap accepted",
+                "body": "Hi {name}. At {church}, {counterpart} accepted your Swap:",
+                "guardianBody": "You are receiving this copy as the Guardian of {name}. At {church}, {counterpart} accepted their Swap:"
+            },
+            "handover": {
+                "subject": "{church}: your Handover was accepted",
+                "heading": "Handover accepted",
+                "body": "Hi {name}. At {church}, {counterpart} accepted your Handover:",
+                "guardianBody": "You are receiving this copy as the Guardian of {name}. At {church}, {counterpart} accepted their Handover:"
+            }
+        },
+        "swapAcceptedMinor": {
+            "swap": {
+                "subject": "{church}: Swap accepted",
+                "heading": "Swap accepted",
+                "guardianBody": "You are receiving this copy as the Guardian of {name}. At {church}, {name} accepted a Swap with {counterpart}:"
+            },
+            "handover": {
+                "subject": "{church}: Handover accepted",
+                "heading": "Handover accepted",
+                "guardianBody": "You are receiving this copy as the Guardian of {name}. At {church}, {name} accepted a Handover from {counterpart}:"
+            }
+        },
+        "swapRefused": {
+            "swap": {
+                "subject": "{church}: your Swap request was refused",
+                "heading": "Swap refused",
+                "body": "Hi {name}. At {church}, {counterpart} refused your Swap request. Your Assignment stays unchanged:",
+                "guardianBody": "You are receiving this copy as the Guardian of {name}. At {church}, {counterpart} refused their Swap request. Their Assignment stays unchanged:"
+            },
+            "handover": {
+                "subject": "{church}: your Handover request was refused",
+                "heading": "Handover refused",
+                "body": "Hi {name}. At {church}, {counterpart} refused your Handover request. Your Assignment stays unchanged:",
+                "guardianBody": "You are receiving this copy as the Guardian of {name}. At {church}, {counterpart} refused their Handover request. Their Assignment stays unchanged:"
+            }
+        },
+        "swapWithdrawn": {
+            "swap": {
+                "subject": "{church}: Swap request withdrawn",
+                "heading": "Swap request withdrawn",
+                "body": "Hi {name}. At {church}, {counterpart} withdrew their Swap request:",
+                "guardianBody": "You are receiving this copy as the Guardian of {name}. At {church}, {counterpart} withdrew their Swap request with them:"
+            },
+            "handover": {
+                "subject": "{church}: Handover request withdrawn",
+                "heading": "Handover request withdrawn",
+                "body": "Hi {name}. At {church}, {counterpart} withdrew their Handover request:",
+                "guardianBody": "You are receiving this copy as the Guardian of {name}. At {church}, {counterpart} withdrew their Handover request with them:"
+            }
+        },
+        "swapVoided": {
+            "swap": {
+                "subject": "{church}: Swap request voided",
+                "heading": "Swap request voided",
+                "body": "Hi {name}. Your Swap request with {counterpart} at {church} is no longer valid. {reason}",
+                "guardianBody": "You are receiving this copy as the Guardian of {name}. Their Swap request with {counterpart} at {church} is no longer valid. {reason}"
+            },
+            "handover": {
+                "subject": "{church}: Handover request voided",
+                "heading": "Handover request voided",
+                "body": "Hi {name}. Your Handover request with {counterpart} at {church} is no longer valid. {reason}",
+                "guardianBody": "You are receiving this copy as the Guardian of {name}. Their Handover request with {counterpart} at {church} is no longer valid. {reason}"
+            }
+        },
+        "swapCompleted": {
+            "swap": {
+                "subject": "{church}: Swap completed",
+                "heading": "Swap completed",
+                "body": "Hi {name}. At {church}, {requester} and {recipient} completed a Swap in {ministry}:",
+                "guardianBody": "You are receiving this copy as the Guardian of {name}. At {church}, {requester} and {recipient} completed a Swap in {ministry}:"
+            },
+            "handover": {
+                "subject": "{church}: Handover completed",
+                "heading": "Handover completed",
+                "body": "Hi {name}. At {church}, {requester} handed over an Assignment to {recipient} in {ministry}:",
+                "guardianBody": "You are receiving this copy as the Guardian of {name}. At {church}, {requester} handed over an Assignment to {recipient} in {ministry}:"
+            }
         }
     },
     "ForgotPassword": {
@@ -1816,7 +1938,31 @@
         "unread": "Unread",
         "markAllRead": "Mark all as read",
         "reminder": "{days, plural, one {Reminder: you serve tomorrow} other {Reminder: you serve in # days}}",
-        "deadlineReminder": "Please answer by the deadline"
+        "deadlineReminder": "Please answer by the deadline",
+        "swapRequested": {
+            "swap": "Swap request received",
+            "handover": "Handover request received"
+        },
+        "swapAccepted": {
+            "swap": "Swap accepted",
+            "handover": "Handover accepted"
+        },
+        "swapRefused": {
+            "swap": "Swap refused",
+            "handover": "Handover refused"
+        },
+        "swapWithdrawn": {
+            "swap": "Swap request withdrawn",
+            "handover": "Handover request withdrawn"
+        },
+        "swapVoided": {
+            "swap": "Swap request voided",
+            "handover": "Handover request voided"
+        },
+        "swapCompleted": {
+            "swap": "Swap completed in your Ministry",
+            "handover": "Handover completed in your Ministry"
+        }
     },
     "ResponseLink": {
         "title": "Your Assignment",
@@ -1890,7 +2036,13 @@
             "deadlineReminder": "Deadline reminder",
             "consentRequest": "Consent request",
             "consentConfirmation": "Consent recorded",
-            "privacyNotice": "Privacy notice change"
+            "privacyNotice": "Privacy notice change",
+            "swapRequested": "Swap or Handover requested",
+            "swapAccepted": "Swap or Handover accepted",
+            "swapRefused": "Swap or Handover refused",
+            "swapWithdrawn": "Swap or Handover withdrawn",
+            "swapVoided": "Swap or Handover voided",
+            "swapCompleted": "Swap or Handover completed"
         },
         "empty": "Nothing was sent in this period.",
         "resend": "Resend",

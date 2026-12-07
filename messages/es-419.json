@@ -616,6 +616,128 @@
             "heading": "Confirma o rechaza",
             "body": "Hola, {name}. {church} espera tu respuesta hasta el {deadline}:",
             "guardianBody": "Recibes esta copia como responsable de {name}. {church} espera su respuesta hasta el {deadline}:"
+        },
+        "swapButton": {
+            "viewRequest": "Ver solicitud"
+        },
+        "swapItems": {
+            "youTake": "Tomarías",
+            "youGive": "Cederías",
+            "minorTakes": "{name} tomaría",
+            "minorGives": "{name} cedería",
+            "yourNewAssignment": "Tu nueva asignación",
+            "minorNewAssignment": "Nueva asignación para {name}",
+            "replacedAssignment": "Asignación reemplazada",
+            "handedOver": "Traspasada",
+            "nowAssignedTo": "Ahora asignada a {person}"
+        },
+        "swapVoidReason": {
+            "assignmentRemoved": "Una asignación involucrada fue eliminada del turno.",
+            "positionChanged": "Una asignación involucrada fue movida a otra función.",
+            "assignmentDeclined": "Una asignación involucrada fue rechazada.",
+            "scheduleRemoved": "Un turno involucrado fue eliminado.",
+            "serviceCancelled": "Un culto involucrado fue cancelado.",
+            "serviceRescheduled": "Un culto involucrado fue reprogramado a otra fecha u horario.",
+            "serviceStarted": "El culto comenzó antes de que la solicitud fuera respondida.",
+            "ministryDeleted": "El ministerio fue eliminado.",
+            "positionAlreadyFilled": "La función de destino ya fue ocupada.",
+            "participantUnavailable": "Uno de los participantes ya no está disponible para esta solicitud."
+        },
+        "swapRequested": {
+            "swap": {
+                "subject": "{church}: solicitud de cambio",
+                "heading": "Nueva solicitud de cambio",
+                "body": "Hola, {name}. En {church}, {counterpart} solicitó cambiar de asignación contigo:",
+                "guardianBody": "Recibes esta copia como responsable de {name}. En {church}, {counterpart} solicitó cambiar de asignación con esa persona:"
+            },
+            "handover": {
+                "subject": "{church}: solicitud de traspaso",
+                "heading": "Nueva solicitud de traspaso",
+                "body": "Hola, {name}. En {church}, {counterpart} solicitó traspasarte una asignación:",
+                "guardianBody": "Recibes esta copia como responsable de {name}. En {church}, {counterpart} solicitó traspasarle una asignación:"
+            }
+        },
+        "swapAccepted": {
+            "swap": {
+                "subject": "{church}: tu cambio fue aceptado",
+                "heading": "Cambio aceptado",
+                "body": "Hola, {name}. En {church}, {counterpart} aceptó tu cambio:",
+                "guardianBody": "Recibes esta copia como responsable de {name}. En {church}, {counterpart} aceptó su cambio:"
+            },
+            "handover": {
+                "subject": "{church}: tu traspaso fue aceptado",
+                "heading": "Traspaso aceptado",
+                "body": "Hola, {name}. En {church}, {counterpart} aceptó tu traspaso:",
+                "guardianBody": "Recibes esta copia como responsable de {name}. En {church}, {counterpart} aceptó su traspaso:"
+            }
+        },
+        "swapAcceptedMinor": {
+            "swap": {
+                "subject": "{church}: cambio aceptado",
+                "heading": "Cambio aceptado",
+                "guardianBody": "Recibes esta copia como responsable de {name}. En {church}, {name} aceptó un cambio con {counterpart}:"
+            },
+            "handover": {
+                "subject": "{church}: traspaso aceptado",
+                "heading": "Traspaso aceptado",
+                "guardianBody": "Recibes esta copia como responsable de {name}. En {church}, {name} aceptó un traspaso de {counterpart}:"
+            }
+        },
+        "swapRefused": {
+            "swap": {
+                "subject": "{church}: tu solicitud de cambio fue rechazada",
+                "heading": "Cambio rechazado",
+                "body": "Hola, {name}. En {church}, {counterpart} rechazó tu solicitud de cambio. Tu asignación sigue igual:",
+                "guardianBody": "Recibes esta copia como responsable de {name}. En {church}, {counterpart} rechazó su solicitud de cambio. Su asignación sigue igual:"
+            },
+            "handover": {
+                "subject": "{church}: tu solicitud de traspaso fue rechazada",
+                "heading": "Traspaso rechazado",
+                "body": "Hola, {name}. En {church}, {counterpart} rechazó tu solicitud de traspaso. Tu asignación sigue igual:",
+                "guardianBody": "Recibes esta copia como responsable de {name}. En {church}, {counterpart} rechazó su solicitud de traspaso. Su asignación sigue igual:"
+            }
+        },
+        "swapWithdrawn": {
+            "swap": {
+                "subject": "{church}: solicitud de cambio retirada",
+                "heading": "Solicitud de cambio retirada",
+                "body": "Hola, {name}. En {church}, {counterpart} retiró su solicitud de cambio:",
+                "guardianBody": "Recibes esta copia como responsable de {name}. En {church}, {counterpart} retiró su solicitud de cambio:"
+            },
+            "handover": {
+                "subject": "{church}: solicitud de traspaso retirada",
+                "heading": "Solicitud de traspaso retirada",
+                "body": "Hola, {name}. En {church}, {counterpart} retiró su solicitud de traspaso:",
+                "guardianBody": "Recibes esta copia como responsable de {name}. En {church}, {counterpart} retiró su solicitud de traspaso:"
+            }
+        },
+        "swapVoided": {
+            "swap": {
+                "subject": "{church}: solicitud de cambio anulada",
+                "heading": "Solicitud de cambio anulada",
+                "body": "Hola, {name}. Tu solicitud de cambio con {counterpart} en {church} fue anulada. {reason}",
+                "guardianBody": "Recibes esta copia como responsable de {name}. Su solicitud de cambio con {counterpart} en {church} fue anulada. {reason}"
+            },
+            "handover": {
+                "subject": "{church}: solicitud de traspaso anulada",
+                "heading": "Solicitud de traspaso anulada",
+                "body": "Hola, {name}. Tu solicitud de traspaso con {counterpart} en {church} fue anulada. {reason}",
+                "guardianBody": "Recibes esta copia como responsable de {name}. Su solicitud de traspaso con {counterpart} en {church} fue anulada. {reason}"
+            }
+        },
+        "swapCompleted": {
+            "swap": {
+                "subject": "{church}: cambio completado",
+                "heading": "Cambio completado",
+                "body": "Hola, {name}. En {church}, {requester} y {recipient} completaron un cambio en {ministry}:",
+                "guardianBody": "Recibes esta copia como responsable de {name}. En {church}, {requester} y {recipient} completaron un cambio en {ministry}:"
+            },
+            "handover": {
+                "subject": "{church}: traspaso completado",
+                "heading": "Traspaso completado",
+                "body": "Hola, {name}. En {church}, {requester} traspasó una asignación a {recipient} en {ministry}:",
+                "guardianBody": "Recibes esta copia como responsable de {name}. En {church}, {requester} traspasó una asignación a {recipient} en {ministry}:"
+            }
         }
     },
     "ForgotPassword": {
@@ -1816,7 +1938,31 @@
         "unread": "Sin leer",
         "markAllRead": "Marcar todas como leídas",
         "reminder": "{days, plural, one {Recordatorio: sirves mañana} other {Recordatorio: sirves en # días}}",
-        "deadlineReminder": "Responde antes del plazo"
+        "deadlineReminder": "Responde antes del plazo",
+        "swapRequested": {
+            "swap": "Solicitud de cambio recibida",
+            "handover": "Solicitud de traspaso recibida"
+        },
+        "swapAccepted": {
+            "swap": "Cambio aceptado",
+            "handover": "Traspaso aceptado"
+        },
+        "swapRefused": {
+            "swap": "Cambio rechazado",
+            "handover": "Traspaso rechazado"
+        },
+        "swapWithdrawn": {
+            "swap": "Solicitud de cambio retirada",
+            "handover": "Solicitud de traspaso retirada"
+        },
+        "swapVoided": {
+            "swap": "Solicitud de cambio anulada",
+            "handover": "Solicitud de traspaso anulada"
+        },
+        "swapCompleted": {
+            "swap": "Cambio completado en tu ministerio",
+            "handover": "Traspaso completado en tu ministerio"
+        }
     },
     "ResponseLink": {
         "title": "Tu asignación",
@@ -1890,7 +2036,13 @@
             "deadlineReminder": "Recordatorio de plazo",
             "consentRequest": "Solicitud de consentimiento",
             "consentConfirmation": "Consentimiento registrado",
-            "privacyNotice": "Cambio en el aviso de privacidad"
+            "privacyNotice": "Cambio en el aviso de privacidad",
+            "swapRequested": "Solicitud de cambio o traspaso",
+            "swapAccepted": "Cambio o traspaso aceptado",
+            "swapRefused": "Cambio o traspaso rechazado",
+            "swapWithdrawn": "Solicitud de cambio o traspaso retirada",
+            "swapVoided": "Solicitud de cambio o traspaso anulada",
+            "swapCompleted": "Cambio o traspaso completado"
         },
         "empty": "No se envió nada en este período.",
         "resend": "Reenviar",

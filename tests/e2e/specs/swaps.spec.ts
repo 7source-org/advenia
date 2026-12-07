@@ -1,5 +1,7 @@
 import { type APIRequestContext, type Browser, type Page, expect, test } from "@playwright/test";
 import { churchRunByNewLogin, linkToChurch } from "../setup/churches";
+import { waitForEmail } from "../setup/mailpit";
+import { waitForUnread } from "../setup/notifications";
 import { newUserContext } from "../setup/users";
 
 const signedOut = { storageState: { cookies: [], origins: [] } };
@@ -468,6 +470,84 @@ test("shows non-blocking own incoming Conflict warnings in the Composer and deta
         await bobPage.getByRole("button", { name: "Accept swap" }).click();
         await expect(bobPage.getByText("Request accepted. The Schedule has been updated.")).toBeVisible();
         await expect(bobPage.getByText("Your conflicts for this Service")).toBeHidden();
+    } finally {
+        await f.close();
+    }
+});
+
+test("sends immediate Swap e-mails via Mailpit without reason, navigates from the bell to the request, and logs entries in the Delivery log with resend disabled", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const f = await setupSwapChurch(request, browser, baseURL!);
+    try {
+        const secretReason = "Private doctor appointment";
+        const created = await f.alice.context.request.post(`${f.base}/swaps`, {
+            data: {
+                kind: "swap",
+                requesterAssignmentId: f.aliceAssign1.id,
+                requesterSchedulePublishedAt: f.s1.schedule.publishedAt,
+                targetAssignmentId: f.bobAssign2.id,
+                targetSchedulePublishedAt: f.s2.schedule.publishedAt,
+                reason: secretReason,
+            },
+        });
+        expect(created.status()).toBe(201);
+        const swap = await created.json();
+
+        // Mailpit: immediate swapRequested e-mail to Bob with app link and zero reason/tokens
+        const requestEmail = await waitForEmail(f.bob.user.email, {
+            subject: new RegExp(`^${f.church.name}: Swap request$`),
+        });
+        expect(requestEmail.Text).toContain(`/${f.church.slug}/swaps?request=${swap.id}`);
+        expect(requestEmail.Text).not.toContain(secretReason);
+        expect(requestEmail.Text).not.toContain("/respond/");
+
+        // In-app bell: Bob opens the notification and navigates directly to /<church>/swaps?request=<id>
+        await waitForUnread(f.bob.context.request, 1);
+        const bobPage = await f.bob.context.newPage();
+        await bobPage.goto("/settings");
+        await bobPage.getByRole("button", { name: /Notifications, \d+ unread/ }).click();
+        await bobPage.getByRole("menuitem", { name: /Swap request received/ }).click();
+        await expect(bobPage).toHaveURL(new RegExp(`/${f.church.slug}/swaps\\?request=${swap.id}$`));
+        await expect(bobPage.getByRole("button", { name: "Accept swap" })).toBeVisible();
+
+        // Accept: Alice receives swapAccepted and Church admin (fallback leader) receives swapCompleted
+        await bobPage.getByRole("button", { name: "Accept swap" }).click();
+        await expect(bobPage.getByText("Request accepted. The Schedule has been updated.")).toBeVisible();
+
+        const acceptedEmail = await waitForEmail(f.alice.user.email, {
+            subject: new RegExp(`^${f.church.name}: your Swap was accepted$`),
+        });
+        expect(acceptedEmail.Text).toContain(`/${f.church.slug}/swaps?request=${swap.id}`);
+        expect(acceptedEmail.Text).not.toContain(secretReason);
+
+        const completedEmail = await waitForEmail(f.administrator.user.email, {
+            subject: new RegExp(`^${f.church.name}: Swap completed$`),
+        });
+        expect(completedEmail.Text).toContain(`/${f.church.slug}/swaps?request=${swap.id}`);
+        expect(completedEmail.Text).not.toContain(secretReason);
+
+        // Delivery log API: Swap entries scoped to Sound with canResend: false, resend rejected with 409 NOT_RESENDABLE
+        const logRes = await f.administrator.context.request.get(`${f.base}/delivery-log?ministryId=${f.sound.id}`);
+        expect(logRes.status()).toBe(200);
+        const logJson = await logRes.json();
+        const swapEntries = logJson.data.filter((entry: { kind: string }) => entry.kind.startsWith("swap"));
+        expect(swapEntries.length).toBeGreaterThanOrEqual(6);
+        for (const entry of swapEntries) {
+            expect(entry.canResend).toBe(false);
+        }
+        const resendRes = await f.administrator.context.request.post(`${f.base}/delivery-log/${swapEntries[0].id}/resend`);
+        expect(resendRes.status()).toBe(409);
+        expect((await resendRes.json()).error.code).toBe("NOT_RESENDABLE");
+
+        // Delivery log UI: shows Swap entries with no Resend button
+        const adminPage = await f.administrator.context.newPage();
+        await adminPage.goto(`/${f.church.slug}/delivery-log?ministryId=${f.sound.id}`);
+        const swapRow = adminPage.getByRole("row").filter({ hasText: "Swap or Handover requested" }).first();
+        await expect(swapRow).toBeVisible();
+        await expect(swapRow.getByRole("button", { name: "Resend" })).toHaveCount(0);
     } finally {
         await f.close();
     }
