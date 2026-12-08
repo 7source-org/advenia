@@ -30,6 +30,10 @@ Use the existing planning record or the batch plan (the active ticket's `## Comm
 Record the latest work commit, the checks that passed, any unfinished work and the next concrete step. For an
 implementation batch, also record its starting commit so the next session can recover the review base.
 
+When another batch is planned, give the resume command with the repo-relative batch plan path and the batch number,
+for example `/implement .scratch/<feature>/batches.md batch <number>`. When the last planned batch is complete, state
+that implementation is complete and link any remaining follow-up to its tracker entry.
+
 ## Wayfinding operations
 
 Used by `/wayfinder`. The **map** is a file with one **child** file per ticket.

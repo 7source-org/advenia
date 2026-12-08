@@ -22,7 +22,11 @@ are this repo's adaptations and take precedence over a skill's own steps.
 criteria, its own commit, and every review finding fixed. Only the slow whole-suite runs are shared. When context gets
 tight or a ticket outgrows its estimate, stop the batch there and leave the rest for a fresh session.
 
-1. Note the batch's starting commit (`git rev-parse HEAD`): it is the review's fixed point.
+1. Resolve the batch in the local tracker. Use the referenced batch plan or tickets. For a bare batch number, look up
+   that number in `.scratch/*/batches.md` and check the matching ticket statuses. Proceed when exactly one matching
+   batch has unfinished tickets. Otherwise, report what the tracker says and ask for the batch plan path or ticket
+   references. Resolve the scope before loading TDD or review instructions or checking test infrastructure. Note the
+   batch's starting commit (`git rev-parse HEAD`) as the review's fixed point.
 2. Per ticket, in dependency order:
     - Build each layer per `.claude/rules/`, copying `users` as the reference implementation.
     - Use the feature's service (`npm run test:db`) as the **pre-agreed** TDD seam for business rules (do not pause to
