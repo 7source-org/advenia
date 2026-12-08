@@ -1,10 +1,22 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
+import { type APIRequestContext, type Page, expect, test } from "@playwright/test";
 import { acceptInvitationFrom, createChurchRunBy, kenyaChurch, unique } from "../setup/churches";
 import { CHURCH } from "../setup/accounts";
 import { waitForEmail } from "../setup/mailpit";
 import { newInstanceAdministrator, newUserContext, signedInContext } from "../setup/users";
 
 const signedOut = { storageState: { cookies: [], origins: [] } };
+
+async function createReadKey(page: Page) {
+    await page.goto("/api-keys");
+    await page.getByRole("button", { name: "New API key" }).click();
+    await page.getByLabel("Name").fill(`Churches read ${Date.now()}`);
+    await page.getByLabel("Access").click();
+    await page.getByRole("option", { name: "Read only" }).click();
+    await page.getByRole("button", { name: "Create key" }).click();
+    const key = await page.getByLabel("Key", { exact: true }).inputValue();
+    await page.getByRole("button", { name: "Done" }).click();
+    return key;
+}
 
 test.describe("Church list (UI)", () => {
     test("an Instance administrator creates a Church; its invited administrator lands on it", async ({ page, browser, baseURL }) => {
@@ -31,12 +43,24 @@ test.describe("Church list (UI)", () => {
         await expect(page.getByText(`Church ${name} created`)).toBeVisible();
         await page.getByRole("searchbox", { name: "Search Churches" }).fill(id);
         await page.getByRole("button", { name: "Search", exact: true }).click();
+        await expect(page).toHaveURL(new RegExp(`/churches\\?search=${id}`));
+        await expect(page.getByRole("columnheader")).toHaveText([
+            "Name",
+            "Active persons",
+            "Administrators",
+            "Status",
+            "Country",
+            "Address",
+            "Created",
+            "Actions",
+        ]);
         const row = page.getByRole("row", { name: new RegExp(name) });
         await expect(row).toContainText(`/eglise-centrale-${id}`);
         await expect(row).toContainText("Kenya");
         await expect(row).toContainText("Active");
-        // No active administrator until the invited one accepts
-        await expect(row.getByRole("cell").nth(3)).toHaveText("None");
+        // The invited first administrator already has an active Link (awaiting consent), but no administrator role yet
+        await expect(row.getByRole("cell").nth(1)).toHaveText("1");
+        await expect(row.getByRole("cell").nth(2)).toHaveText("None");
         await row.getByRole("link", { name }).click();
         await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
 
@@ -51,6 +75,42 @@ test.describe("Church list (UI)", () => {
         await expect(invitee.getByRole("heading", { name, level: 1 })).toBeVisible();
         await expect(invitee.getByText("Hello, Marie Wanjiru.")).toBeVisible();
         await invitee.context().close();
+    });
+
+    test("the Church list shows active persons counts including Guests and reflects deactivation", async ({
+        request,
+        page,
+        browser,
+        baseURL,
+    }) => {
+        const { context: adminContext, user: adminUser } = await newUserContext(browser, baseURL!);
+        const id = unique();
+        const church = await createChurchRunBy(
+            request,
+            { context: adminContext, user: adminUser },
+            { ...kenyaChurch(`cnt${id}`, adminUser.email), name: `Count Church ${id}` },
+        );
+        const guest = await (
+            await adminContext.request.post(`/api/v1/churches/${church.id}/persons`, {
+                data: { name: `Guest ${id}`, email: `guest-${id}@example.com`, guest: true, guestFrom: "South" },
+            })
+        ).json();
+        await adminContext.request.post(`/api/v1/churches/${church.id}/persons`, {
+            data: { name: `Member ${id}`, email: `member-${id}@example.com` },
+        });
+
+        await page.goto(`/churches?search=${id}`);
+        const row = page.getByRole("row", { name: new RegExp(church.name) });
+        await expect(row.getByRole("cell").nth(1)).toHaveText("3");
+
+        const deactivate = await adminContext.request.patch(`/api/v1/churches/${church.id}/persons/${guest.id}`, {
+            data: { active: false },
+        });
+        expect(deactivate.status()).toBe(200);
+
+        await page.reload();
+        await expect(row.getByRole("cell").nth(1)).toHaveText("2");
+        await adminContext.close();
     });
 
     test("a reserved or malformed address is refused in the form", async ({ page }) => {
@@ -185,8 +245,8 @@ test.describe("Churches API", () => {
         const list = await request.get(`/api/v1/churches?search=${id}`);
         expect(list.status()).toBe(200);
         expect(await list.json()).toMatchObject({
-            // The first administrator is invited: none is active until they accept
-            data: [{ id: church.id, slug: input.slug, administratorCount: 0 }],
+            // The first administrator is registered as an active Link, but has no administrator role until they accept
+            data: [{ id: church.id, slug: input.slug, activePersonCount: 1, administratorCount: 0 }],
             pagination: { total: 1 },
         });
 
@@ -262,11 +322,24 @@ test.describe("Churches API", () => {
             pagination: { total: 1 },
         });
         expect(await (await memberApi.get("/api/v1/churches")).json()).toMatchObject({
-            data: [{ id: church.id }],
+            data: [{ id: church.id, activePersonCount: 1, administratorCount: 1 }],
             pagination: { total: 1 },
         });
         expect((await memberApi.get(`/api/v1/churches/${church.id}`)).status()).toBe(200);
         const memberPage = await memberContext.newPage();
+        // API key parity: a read-scoped key sees the exact same activePersonCount for its owner's Churches
+        const readKey = await createReadKey(memberPage);
+        const keyApi = await memberContext.browser()!.newContext({ baseURL, ...signedOut, extraHTTPHeaders: { "x-api-key": readKey } });
+        try {
+            const keyList = await keyApi.request.get("/api/v1/churches");
+            expect(keyList.status()).toBe(200);
+            expect(await keyList.json()).toMatchObject({
+                data: [{ id: church.id, activePersonCount: 1, administratorCount: 1 }],
+                pagination: { total: 1 },
+            });
+        } finally {
+            await keyApi.close();
+        }
         await memberPage.goto("/");
         await expect(memberPage).toHaveURL(`/${church.slug}`);
 

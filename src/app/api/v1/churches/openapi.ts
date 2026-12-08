@@ -33,7 +33,7 @@ registry.registerPath({
     tags: ["Churches"],
     summary: "List Churches",
     description:
-        "The Churches the caller can see: every Church (inactive ones too) for an Instance administrator; otherwise the active Churches where the caller has an active Link.",
+        "The Churches the caller can see: every Church (inactive ones too) for an Instance administrator; otherwise the active Churches where the caller has an active Link. Includes `activePersonCount` (all active Links, including Guests and Links awaiting Consent) alongside `administratorCount`.",
     security: authenticated,
     request: { query: listChurchesQuery },
     responses: {

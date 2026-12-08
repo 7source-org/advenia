@@ -985,6 +985,7 @@
         "defaultLanguageHint": "For people who haven't chosen a language.",
         "creating": "Creating...",
         "created": "Church {name} created",
+        "activePersons": "Active persons",
         "administrators": "Administrators",
         "noAdministrator": "None",
         "firstAdministrator": "First Church administrator",

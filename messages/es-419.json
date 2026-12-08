@@ -985,6 +985,7 @@
         "defaultLanguageHint": "Para quienes no han elegido un idioma.",
         "creating": "Creando...",
         "created": "Iglesia {name} creada",
+        "activePersons": "Personas activas",
         "administrators": "Administradores",
         "noAdministrator": "Ninguno",
         "firstAdministrator": "Primer administrador de la iglesia",

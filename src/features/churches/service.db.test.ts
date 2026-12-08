@@ -219,6 +219,96 @@ describe("listChurches", () => {
 
         await expect(listChurches(actor, firstPage)).resolves.toEqual({ data: [], pagination: { page: 1, pageSize: 20, total: 0 } });
     });
+
+    it("counts active Links per Church including Guests and Links awaiting Consent, excluding inactive Links", async () => {
+        const { actor: instanceAdmin } = await instanceAdministrator();
+        const emptyChurch = await createChurchRow({ name: "Empty Church", slug: "empty-church" });
+        const populated = await createChurchRow({ name: "Populated Church", slug: "populated-church" });
+        const churchAdmin = await regularLogin();
+        await linkLogin(churchAdmin.login, populated, { churchAdministrator: true });
+        const context = await resolveChurchContext(churchAdmin.actor, { id: populated.id });
+
+        // Guest (active, notRequested consent by default with requireConsent: true)
+        const guest = await registerPerson(context, {
+            name: "Guest Preacher",
+            email: "guest@example.com",
+            guest: true,
+            guestFrom: "South Church",
+        });
+        // Active Link with pending (non-expired) consent
+        const pending = await registerPerson(context, { name: "Pending Consent", email: "pending@example.com" });
+        await db.link.update({
+            where: { personId_churchId: { personId: pending.id, churchId: populated.id } },
+            data: { consentState: "pending", consentSentAt: new Date(), consentExpiresAt: new Date(Date.now() + 86_400_000) },
+        });
+        // Active Link with expired pending consent
+        const expired = await registerPerson(context, { name: "Expired Consent", email: "expired@example.com" });
+        await db.link.update({
+            where: { personId_churchId: { personId: expired.id, churchId: populated.id } },
+            data: {
+                consentState: "pending",
+                consentSentAt: new Date(Date.now() - 172_800_000),
+                consentExpiresAt: new Date(Date.now() - 86_400_000),
+            },
+        });
+        // Active Link with given consent
+        const given = await registerPerson(context, { name: "Given Consent", email: "given@example.com" });
+        await db.link.update({
+            where: { personId_churchId: { personId: given.id, churchId: populated.id } },
+            data: { consentState: "given", consentDate: new Date() },
+        });
+
+        const initial = await listChurches(instanceAdmin, firstPage);
+        expect(initial.data).toEqual([
+            expect.objectContaining({ id: emptyChurch.id, activePersonCount: 0, administratorCount: 0 }),
+            expect.objectContaining({ id: populated.id, activePersonCount: 5, administratorCount: 1 }),
+        ]);
+
+        // Deactivating a Link decrements activePersonCount immediately; reactivating increments it back
+        await updatePerson(context, guest.id, { active: false });
+        const afterDeactivate = await listChurches(instanceAdmin, { ...firstPage, search: populated.slug });
+        expect(afterDeactivate.data[0]?.activePersonCount).toBe(4);
+
+        await updatePerson(context, guest.id, { active: true });
+        const afterReactivate = await listChurches(instanceAdmin, { ...firstPage, search: populated.slug });
+        expect(afterReactivate.data[0]?.activePersonCount).toBe(5);
+    });
+
+    it("reports activePersonCount on deactivated Churches read-only for an Instance administrator", async () => {
+        const { actor: instanceAdmin } = await instanceAdministrator();
+        const church = await createChurchRow({ name: "Paused Church", slug: "paused-church" });
+        const { login: first } = await regularLogin();
+        const { login: second } = await regularLogin();
+        await linkLogin(first, church, { churchAdministrator: true });
+        await linkLogin(second, church);
+        const deactivated = await deactivateChurchRow(church);
+        const updatedAtBefore = deactivated.updatedAt;
+
+        const listed = await listChurches(instanceAdmin, firstPage);
+        expect(listed.data).toEqual([
+            expect.objectContaining({ id: church.id, active: false, activePersonCount: 2, administratorCount: 1 }),
+        ]);
+        const reloaded = await db.church.findUniqueOrThrow({ where: { id: church.id }, select: { updatedAt: true } });
+        expect(reloaded.updatedAt).toEqual(updatedAtBefore);
+    });
+
+    it("scopes activePersonCount to the caller's own active Churches for session and read-scoped API keys", async () => {
+        const ownActive = await createChurchRow({ name: "Own Active", slug: "own-active" });
+        const ownInactive = await createChurchRow({ name: "Own Inactive", slug: "own-inactive", active: false });
+        const otherChurch = await createChurchRow({ name: "Other Church", slug: "other-church" });
+        const { login: caller, actor: session } = await regularLogin();
+        const { login: colleague } = await regularLogin();
+        await linkLogin(caller, ownActive);
+        await linkLogin(colleague, ownActive);
+        await linkLogin(caller, ownInactive);
+        await linkLogin(colleague, otherChurch);
+
+        const sessionList = await listChurches(session, firstPage);
+        expect(sessionList.data).toEqual([expect.objectContaining({ id: ownActive.id, activePersonCount: 2 })]);
+
+        const apiKeyList = await listChurches(apiKeyActorFor(caller, ["read"]), firstPage);
+        expect(apiKeyList.data).toEqual([expect.objectContaining({ id: ownActive.id, activePersonCount: 2 })]);
+    });
 });
 
 describe("getChurch and resolveChurchContext", () => {

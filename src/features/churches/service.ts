@@ -154,14 +154,37 @@ export async function listChurches(actor: Actor, query: ListChurchesQuery): Prom
     const [rows, total] = await Promise.all([
         db.church.findMany({
             where,
-            select: { ...churchSelect, _count: { select: { links: { where: { active: true, churchAdministrator: true } } } } },
+            select: churchSelect,
             orderBy: toPrismaOrderBy(query.sort),
             ...toPrismaPage(query),
         }),
         db.church.count({ where }),
     ]);
+
+    const churchIds = rows.map((row) => row.id);
+    const linkCounts =
+        churchIds.length > 0
+            ? await db.link.groupBy({
+                  by: ["churchId", "churchAdministrator"],
+                  where: { churchId: { in: churchIds }, active: true },
+                  _count: { _all: true },
+              })
+            : [];
+    const activePersonsByChurch = new Map<string, number>();
+    const administratorsByChurch = new Map<string, number>();
+    for (const entry of linkCounts) {
+        activePersonsByChurch.set(entry.churchId, (activePersonsByChurch.get(entry.churchId) ?? 0) + entry._count._all);
+        if (entry.churchAdministrator) {
+            administratorsByChurch.set(entry.churchId, (administratorsByChurch.get(entry.churchId) ?? 0) + entry._count._all);
+        }
+    }
+
     return {
-        data: rows.map(({ _count, ...row }) => ({ ...toChurch(row), administratorCount: _count.links })),
+        data: rows.map((row) => ({
+            ...toChurch(row),
+            activePersonCount: activePersonsByChurch.get(row.id) ?? 0,
+            administratorCount: administratorsByChurch.get(row.id) ?? 0,
+        })),
         pagination: { page: query.page, pageSize: query.pageSize, total },
     };
 }

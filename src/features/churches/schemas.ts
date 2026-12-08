@@ -66,8 +66,10 @@ export type Church = z.infer<typeof churchSchema>;
 
 /** A Church in the Church list. */
 export const churchListItemSchema = churchSchema.extend({
+    /** Active Links in the Church (including Guests and Links awaiting Consent) */
+    activePersonCount: z.number().int().min(0),
     /** Active Church administrators — 0 means the Church needs one named */
-    administratorCount: z.number().int(),
+    administratorCount: z.number().int().min(0),
 });
 
 export type ChurchListItem = z.infer<typeof churchListItemSchema>;

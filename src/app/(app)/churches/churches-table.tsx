@@ -20,7 +20,7 @@ type ChurchesTableProps = {
 
 const pathOf = (slug: string) => `/${slug}`;
 
-type Column = "name" | "slug" | "country" | "administrators" | "status" | "createdAt" | "actions";
+type Column = "name" | "activePersons" | "administrators" | "status" | "country" | "slug" | "createdAt" | "actions";
 
 function Header({ column }: { column: Column }) {
     const t = useTranslations("Churches");
@@ -37,10 +37,20 @@ function StatusBadge({ active }: { active: boolean }) {
     return <Badge variant={active ? "outline" : "destructive"}>{active ? t("active") : t("inactive")}</Badge>;
 }
 
+function ActivePersonCount({ count }: { count: number }) {
+    const format = useFormatter();
+    return <span className="tabular-nums">{format.number(count)}</span>;
+}
+
 /** A Church with no administrator needs the Instance administrator to name one: it stands out */
 function AdministratorCount({ count }: { count: number }) {
     const t = useTranslations("Churches");
-    return count > 0 ? count : <Badge variant="destructive">{t("noAdministrator")}</Badge>;
+    const format = useFormatter();
+    return count > 0 ? (
+        <span className="tabular-nums">{format.number(count)}</span>
+    ) : (
+        <Badge variant="destructive">{t("noAdministrator")}</Badge>
+    );
 }
 
 export function ChurchesTable({ data, pagination, sort, countryNames, emptyMessage }: ChurchesTableProps) {
@@ -56,14 +66,9 @@ export function ChurchesTable({ data, pagination, sort, countryNames, emptyMessa
             ),
         },
         {
-            accessorKey: "slug",
-            header: () => <Header column="slug" />,
-            cell: ({ row }) => <span className="font-mono text-sm">{pathOf(row.original.slug)}</span>,
-        },
-        {
-            accessorKey: "country",
-            header: () => <Header column="country" />,
-            cell: ({ row }) => countryNames[row.original.country] ?? row.original.country,
+            accessorKey: "activePersonCount",
+            header: () => <Header column="activePersons" />,
+            cell: ({ row }) => <ActivePersonCount count={row.original.activePersonCount} />,
         },
         {
             accessorKey: "administratorCount",
@@ -74,6 +79,16 @@ export function ChurchesTable({ data, pagination, sort, countryNames, emptyMessa
             accessorKey: "active",
             header: () => <Header column="status" />,
             cell: ({ row }) => <StatusBadge active={row.original.active} />,
+        },
+        {
+            accessorKey: "country",
+            header: () => <Header column="country" />,
+            cell: ({ row }) => countryNames[row.original.country] ?? row.original.country,
+        },
+        {
+            accessorKey: "slug",
+            header: () => <Header column="slug" />,
+            cell: ({ row }) => <span className="font-mono text-sm">{pathOf(row.original.slug)}</span>,
         },
         {
             accessorKey: "createdAt",
