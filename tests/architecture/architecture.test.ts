@@ -91,7 +91,6 @@ describe("API-first", () => {
             "ministries.suggestedMinistryColor": "UI palette suggestion for new Ministry form",
             "notifications.deliveryLogMinistries": "Ministry filter list for Delivery log UI (includes deleted Ministries with history)",
             "persons.getMyProfile": "web Settings profile helper; `/api/v1/me` exposes the account profile",
-            "privacy.getOwnConsentPrompt": "Church Home banner helper; `/api/v1/me/churches/{id}` exposes consent state",
             "privacy.getPrivacyPage":
                 "web Privacy notice screen loader; `/api/v1/churches/{id}/privacy-notice` exposes notice and versions",
             "privacy.noticePublished": "Church Home setup indicator; `/api/v1/churches/{id}/privacy-notice` exposes current notice",
@@ -101,8 +100,6 @@ describe("API-first", () => {
                 "UI filter helper for Services page; `/api/v1/churches/{id}/services` returns occurrence coverage",
             "services.listSelectableServiceMinistries":
                 "UI picker helper for Services page; `/api/v1/churches/{id}/ministries` lists active Ministries",
-            "swaps.getHomeSwapSummary":
-                "Church Home pending-received banner summary; `/api/v1/churches/{id}/swaps` returns pending requests",
             "swaps.listMyInitiableAssignments":
                 "Composer picker helper; `/api/v1/churches/{id}/schedules/my-assignments` returns `canInitiateSwap`",
             "swaps.listSwapsOversightMinistries":

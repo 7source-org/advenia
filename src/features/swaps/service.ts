@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { type ChurchContext, resolveChurchContext } from "@/features/churches/service";
+import { ministryColorSchema, ministryIconSchema, type MinistryColor, type MinistryIcon } from "@/features/ministries/schemas";
 import { handoffAcceptedAssignments } from "@/features/notifications/service";
 import type { EffectiveIdentity } from "@/features/persons/schemas";
 import { effectiveIdentities, lockChurch, photoUrl } from "@/features/persons/service";
@@ -632,32 +633,147 @@ export async function listMyInitiableAssignments(context: ChurchContext) {
         }));
 }
 
+const homeSwapRequestSelect = {
+    ...swapRequestSelect,
+    ministry: { select: { id: true, name: true, icon: true, color: true } },
+} satisfies Prisma.SwapRequestSelect;
+
+type HomeSwapRequestRow = Prisma.SwapRequestGetPayload<{ select: typeof homeSwapRequestSelect }>;
+
+export type HomePendingSwapItem = SwapRequestDetail & {
+    ministry: { ministryId: string; name: string; icon: MinistryIcon; color: MinistryColor };
+};
+
+export type HomePendingSwapsResult = {
+    receivedSwaps: { items: HomePendingSwapItem[]; total: number; hasMore: boolean };
+    sentSwaps: { items: HomePendingSwapItem[]; total: number; hasMore: boolean };
+};
+
+function soonestServiceOf(row: Pick<HomeSwapRequestRow, "requesterAssignment" | "targetAssignment">) {
+    const req = row.requesterAssignment.schedule.service;
+    const tgt = row.targetAssignment?.schedule.service ?? null;
+    if (!tgt) return req;
+    const dateCmp = req.localDate.localeCompare(tgt.localDate);
+    if (dateCmp !== 0) return dateCmp < 0 ? req : tgt;
+    return req.startTime.localeCompare(tgt.startTime) <= 0 ? req : tgt;
+}
+
+function compareHomePendingSwaps(a: HomeSwapRequestRow, b: HomeSwapRequestRow): number {
+    const sa = soonestServiceOf(a);
+    const sb = soonestServiceOf(b);
+    const dateCmp = sa.localDate.localeCompare(sb.localDate);
+    if (dateCmp !== 0) return dateCmp;
+    const timeCmp = sa.startTime.localeCompare(sb.startTime);
+    if (timeCmp !== 0) return timeCmp;
+    const createdCmp = a.createdAt.getTime() - b.createdAt.getTime();
+    if (createdCmp !== 0) return createdCmp;
+    return a.id.localeCompare(b.id);
+}
+
+async function ownIncomingConflictsForEntries(
+    tx: Tx,
+    churchId: string,
+    linkId: string,
+    entries: readonly { id: string; service: Service; exceptAssignmentId?: string }[],
+    now: Date,
+): Promise<Map<string, Conflict[]>> {
+    const result = new Map<string, Conflict[]>();
+    const live = entries.filter((entry) => isLive(entry.service, now));
+    if (!live.length) return result;
+    const { from, to } = dateSpan(live.map((entry) => entry.service));
+    const holding = await unavailabilitiesHolding(tx, { churchId, linkIds: [linkId], from });
+    const held = await assignmentsHeld(tx, { churchId, linkIds: [linkId], from, to, publishedOnly: true });
+    const of = { holding: holding.get(linkId)?.unavailabilities ?? [], held: held.get(linkId) ?? [] };
+    for (const entry of live) {
+        result.set(entry.id, conflictsAt(of, entry.service, now, entry.exceptAssignmentId));
+    }
+    return result;
+}
+
 /**
- * Compact Swap/Handover banner summary for the Church Home: how many Pending requests await the signed-in Person's
- * answer and the id of the most recent one so the banner links directly to it.
+ * Loads the signed-in Person's Pending received and sent Swaps/Handovers for the unified Church Home, ordered by
+ * soonest affected Service (`(localDate ASC, startTime ASC, createdAt ASC, id ASC)`), capped at `limit` per direction,
+ * with batched incoming Conflicts for received requests and Ministry appearance (`icon`, `color`).
+ * Internal helper consumed by `src/features/home/service.ts` (after `expireStartedSwaps` has run).
  */
-export async function getHomeSwapSummary(
-    context: ChurchContext,
-): Promise<{ pendingReceivedCount: number; firstPendingReceivedId: string | null }> {
+export async function listHomePendingSwaps(context: ChurchContext, now: Date, limit: number): Promise<HomePendingSwapsResult> {
     authorize(context, "church:swaps");
     if (!context.link) {
-        return { pendingReceivedCount: 0, firstPendingReceivedId: null };
+        return {
+            receivedSwaps: { items: [], total: 0, hasMore: false },
+            sentSwaps: { items: [], total: 0, hasMore: false },
+        };
     }
     const linkId = context.link.id;
-    await expireStartedSwaps(new Date(), context.church.id);
+    return db.$transaction(
+        async (tx) => {
+            // adr-0004: allow-deleted — pending SwapRequests keep their Assignment/Schedule/Service/Ministry snapshots.
+            const rows = await tx.swapRequest.findMany({
+                where: {
+                    churchId: context.church.id,
+                    status: "pending",
+                    OR: [{ recipientLinkId: linkId }, { requesterLinkId: linkId }],
+                },
+                select: homeSwapRequestSelect,
+            });
+            const receivedAll = rows.filter((row) => row.recipientLinkId === linkId).sort(compareHomePendingSwaps);
+            const sentAll = rows.filter((row) => row.requesterLinkId === linkId).sort(compareHomePendingSwaps);
 
-    const [pendingReceivedCount, firstPending] = await Promise.all([
-        db.swapRequest.count({
-            where: { churchId: context.church.id, recipientLinkId: linkId, status: "pending" },
-        }),
-        db.swapRequest.findFirst({
-            where: { churchId: context.church.id, recipientLinkId: linkId, status: "pending" },
-            select: { id: true },
-            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        }),
-    ]);
+            const receivedSlice = receivedAll.slice(0, limit);
+            const sentSlice = sentAll.slice(0, limit);
+            const shownRows = [...receivedSlice, ...sentSlice];
+            if (!shownRows.length) {
+                return {
+                    receivedSwaps: { items: [], total: 0, hasMore: false },
+                    sentSwaps: { items: [], total: 0, hasMore: false },
+                };
+            }
 
-    return { pendingReceivedCount, firstPendingReceivedId: firstPending?.id ?? null };
+            const ledIds = await ledMinistryIdsOf(tx, linkId);
+            const [identities, incomingConflicts] = await Promise.all([
+                resolveSwapIdentities(tx, shownRows, context, ledIds),
+                ownIncomingConflictsForEntries(
+                    tx,
+                    context.church.id,
+                    linkId,
+                    receivedSlice.map((row) => ({
+                        id: row.id,
+                        service: toService(row.requesterAssignment.schedule.service),
+                        exceptAssignmentId: row.kind === "swap" ? (row.targetAssignmentId ?? undefined) : undefined,
+                    })),
+                    now,
+                ),
+            ]);
+
+            const toHomeItem = (row: HomeSwapRequestRow, withConflicts: boolean): HomePendingSwapItem => {
+                const base = toSwapRequest(row, context, ledIds, identities, now);
+                return {
+                    ...base,
+                    ministry: {
+                        ministryId: row.ministry.id,
+                        name: row.ministry.name,
+                        icon: ministryIconSchema.parse(row.ministry.icon),
+                        color: ministryColorSchema.parse(row.ministry.color),
+                    },
+                    ...(withConflicts ? { conflicts: incomingConflicts.get(row.id) ?? [] } : {}),
+                };
+            };
+
+            return {
+                receivedSwaps: {
+                    items: receivedSlice.map((row) => toHomeItem(row, true)),
+                    total: receivedAll.length,
+                    hasMore: receivedAll.length > limit,
+                },
+                sentSwaps: {
+                    items: sentSlice.map((row) => toHomeItem(row, false)),
+                    total: sentAll.length,
+                    hasMore: sentAll.length > limit,
+                },
+            };
+        },
+        { isolationLevel: "RepeatableRead" },
+    );
 }
 
 /**

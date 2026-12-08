@@ -70,15 +70,18 @@ export const MINISTRY_NAME_MAX_LENGTH = 60;
 export const MINISTRY_DESCRIPTION_MAX_LENGTH = 300;
 export const MINISTRY_NOTE_MAX_LENGTH = 300;
 
+export const ministryIconSchema = z.enum(MINISTRY_ICONS);
+export const ministryColorSchema = z.enum(MINISTRY_COLORS);
+
 export const ministrySchema = z.object({
     id: z.string(),
     /** Unique in its Church, ignoring case and surrounding spaces */
     name: z.string(),
     description: z.string().nullable(),
     /** A `lucide` icon name from the curated list */
-    icon: z.enum(MINISTRY_ICONS),
+    icon: ministryIconSchema,
     /** A palette key (shown in the app as a pair of theme colours) */
-    color: z.enum(MINISTRY_COLORS),
+    color: ministryColorSchema,
     /** Shown in this Ministry's Assignment Notifications and reminders ("arrive 30 minutes early"); null = none */
     note: z.string().nullable(),
     createdAt: z.date(),

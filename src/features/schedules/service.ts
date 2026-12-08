@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
+import { Temporal } from "@js-temporal/polyfill";
 import { Prisma } from "@prisma/client";
 import { type ChurchContext, resolveChurchContext } from "@/features/churches/service";
+import { ministryColorSchema, ministryIconSchema } from "@/features/ministries/schemas";
 import {
     notNotifiedAssignmentIds,
     recordAssignmentNotifications,
@@ -53,6 +55,7 @@ import {
     type ScheduleConflict,
     type ScheduleKey,
     type ScheduleMonth,
+    type UrgencyBadge,
     communicatedPositionName,
     publishedPositionsSchema,
     targetOverridesSchema,
@@ -1444,25 +1447,59 @@ export async function publishMonthSchedules(context: ChurchContext, input: Publi
     return outcome.result;
 }
 
-export async function listMyAssignments(context: ChurchContext, query: MyAssignmentsQuery): Promise<MyAssignments> {
+/**
+ * Computes the server-side urgency badge (`today`, `tomorrow`, `inTwoDays`) in the Service's own local time zone
+ * (ADR 0007). Shown on Pending and Confirmed Assignments of non-cancelled Services (including `timePending` when
+ * `daysUntil` is 0..2, and cross-midnight in-progress Services after midnight as `today`); always `null` on Declined
+ * Assignments and cancelled Services.
+ */
+function urgencyBadgeOf(
+    status: "pending" | "confirmed" | "declined" | "draft",
+    service: Pick<Service, "status" | "localDate" | "timeZone" | "startsAt" | "endsAt">,
+    churchTimeZone: string,
+    now: Date,
+): UrgencyBadge | null {
+    if (status === "declined" || service.status === "cancelled") return null;
+    const zone = service.timeZone || churchTimeZone;
+    const today = Temporal.Instant.fromEpochMilliseconds(now.getTime()).toZonedDateTimeISO(zone).toPlainDate();
+    const serviceDate = Temporal.PlainDate.from(service.localDate);
+    const daysUntil = today.until(serviceDate, { largestUnit: "days" }).days;
+    const inProgress =
+        service.startsAt !== null &&
+        service.endsAt !== null &&
+        service.startsAt.getTime() <= now.getTime() &&
+        now.getTime() < service.endsAt.getTime();
+    if (daysUntil === 0 || inProgress) return "today";
+    if (daysUntil === 1) return "tomorrow";
+    if (daysUntil === 2) return "inTwoDays";
+    return null;
+}
+
+export async function listMyAssignments(
+    context: ChurchContext,
+    query: MyAssignmentsQuery,
+    options?: { now?: Date; skipSideEffects?: boolean },
+): Promise<MyAssignments> {
     authorize(context, "church:schedules");
     if (!context.link) {
         return { data: [], pendingCount: 0, pagination: { page: query.page, pageSize: query.pageSize, total: 0 } };
     }
     const linkId = context.link.id;
-    await reconcileServiceHoursIfOutdated(context.church.id, {
-        pausedAt: null,
-        schedules: {
-            some: {
-                ...notDeleted,
-                status: "published",
-                ministry: notDeleted,
-                assignments: { some: { linkId, ...notDeleted } },
+    const now = options?.now ?? new Date();
+    if (!options?.skipSideEffects) {
+        await reconcileServiceHoursIfOutdated(context.church.id, {
+            pausedAt: null,
+            schedules: {
+                some: {
+                    ...notDeleted,
+                    status: "published",
+                    ministry: notDeleted,
+                    assignments: { some: { linkId, ...notDeleted } },
+                },
             },
-        },
-    });
-    const now = new Date();
-    await expireStartedSwaps(now, context.church.id);
+        });
+        await expireStartedSwaps(now, context.church.id);
+    }
     const where: Prisma.AssignmentWhereInput = {
         ...notDeleted,
         linkId,
@@ -1514,7 +1551,7 @@ export async function listMyAssignments(context: ChurchContext, query: MyAssignm
                                 publishedPositions: true,
                                 publishedAt: true,
                                 confirmationDeadlineDate: true,
-                                ministry: { select: { id: true, name: true } },
+                                ministry: { select: { id: true, name: true, icon: true, color: true } },
                                 service: { select: serviceSelect },
                             },
                         },
@@ -1584,13 +1621,19 @@ export async function listMyAssignments(context: ChurchContext, query: MyAssignm
                 status: row.status,
                 respondedAt: row.respondedAt,
                 confirmationDeadline,
+                urgencyBadge: urgencyBadgeOf(row.status, service, context.church.timeZone, now),
                 needsResponse: canConfirm,
                 canConfirm,
                 canDecline,
                 canInitiateSwap,
                 swapBlocker,
                 service: serviceSummary(service),
-                ministry: { ministryId: row.schedule.ministry.id, name: row.schedule.ministry.name },
+                ministry: {
+                    ministryId: row.schedule.ministry.id,
+                    name: row.schedule.ministry.name,
+                    icon: ministryIconSchema.parse(row.schedule.ministry.icon),
+                    color: ministryColorSchema.parse(row.schedule.ministry.color),
+                },
                 conflicts: conflicts.get(row.id) ?? [],
                 pendingSwap: pending ? { id: pending.id, kind: pending.kind, role: pendingRole } : null,
             };

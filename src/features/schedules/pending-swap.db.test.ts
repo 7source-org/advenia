@@ -3,7 +3,7 @@ import { resolveChurchContext, updateChurch } from "@/features/churches/service"
 import { addMinistryPerson, createMinistry, nameMinistryLeader } from "@/features/ministries/service";
 import { createPosition } from "@/features/positions/service";
 import { createService } from "@/features/services/service";
-import { createSwap, getHomeSwapSummary } from "@/features/swaps/service";
+import { createSwap } from "@/features/swaps/service";
 import { administeredChurch, instanceAdministrator, linkLogin, personWithoutLogin, regularLogin } from "@test/db/factories";
 import { myAssignmentsQuery } from "./schemas";
 import { addAssignment, getSchedule, listMyAssignments, publishSchedule } from "./service";
@@ -213,17 +213,7 @@ describe("Schedules pendingSwap summary and entry-point helpers", () => {
             swapBlocker: null,
         });
 
-        // Church Home summary for Bob (1 pending received) and Alice (0 pending received)
-        expect(await getHomeSwapSummary(f.bobCtx)).toEqual({
-            pendingReceivedCount: 1,
-            firstPendingReceivedId: swap.id,
-        });
-        expect(await getHomeSwapSummary(f.aliceCtx)).toEqual({
-            pendingReceivedCount: 0,
-            firstPendingReceivedId: null,
-        });
-
-        // Once Service 1 starts, lazy expiry clears pendingSwap on reads, reports swapBlocker: "serviceStarted", and clears Bob's Home banner
+        // Once Service 1 starts, lazy expiry clears pendingSwap on reads and reports swapBlocker: "serviceStarted"
         vi.useFakeTimers();
         vi.setSystemTime(new Date("2028-08-05T12:00:00Z"));
         const s1AfterStart = await getSchedule(f.admin, key1);
@@ -234,7 +224,6 @@ describe("Schedules pendingSwap summary and entry-point helpers", () => {
             canInitiateSwap: false,
             swapBlocker: "serviceStarted",
         });
-        expect(await getHomeSwapSummary(f.bobCtx)).toEqual({ pendingReceivedCount: 0, firstPendingReceivedId: null });
     });
 
     it("computes proposeSwapAssignmentId on published Schedules without leaking ineligible colleagues", async () => {

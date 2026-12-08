@@ -744,11 +744,12 @@ test("entry points on Church Home and published Schedules, colleague Propose swa
         await expect(alicePage).toHaveURL(/\/swaps\?request=/);
         const swapId = new URL(alicePage.url()).searchParams.get("request")!;
 
-        // 3. Church Home: Bob sees the top pending received banner linking directly to the Swap detail
+        // 3. Church Home: Bob sees the inline received Swap card linking directly to the Swap detail
         const bobPage = await f.bob.context.newPage();
         await bobPage.goto(`/${f.church.slug}`);
-        await expect(bobPage.getByText("1 Swap or Handover request awaiting your answer")).toBeVisible();
-        await bobPage.getByRole("link", { name: "Review request" }).click();
+        const receivedSection = bobPage.getByRole("region", { name: "Swaps and handovers awaiting your answer" });
+        await expect(receivedSection).toBeVisible();
+        await receivedSection.getByRole("link", { name: "Details" }).click();
         await expect(bobPage).toHaveURL(new RegExp(`/${f.church.slug}/swaps\\?request=${swapId}$`));
 
         // 4. Church Home: Alice sees "Swap pending" on Service 1 and direct "Swap" + "Handover" links on Service 3
