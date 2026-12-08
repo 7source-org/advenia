@@ -9,6 +9,7 @@ import { requireSession } from "@/lib/auth";
 import { currentChurch } from "./current-church";
 import { type HomeAssignmentCardItem, HomeAssignmentsList } from "./home-assignments-list";
 import { HomeChurchAttention } from "./home-church-attention";
+import { HomeMinistryAttentionSection } from "./home-ministry-attention";
 import { HomeNextServiceCard } from "./home-next-service-card";
 import { HomeReceivedSwaps, HomeSentSwaps, type HomeSwapCardItem } from "./home-swap-cards";
 
@@ -171,6 +172,7 @@ export default async function ChurchHomePage({ params }: ChurchPageProps) {
                     attention={home.churchAttention}
                 />
             )}
+            {home.ministryAttention && <HomeMinistryAttentionSection churchSlug={church.slug} attention={home.ministryAttention} />}
         </div>
     );
 }

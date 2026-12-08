@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ministryAppearanceSchema, ministryColorSchema, ministryIconSchema } from "@/features/ministries/schemas";
 import { consentPageSchema } from "@/features/privacy/schemas";
-import { myAssignmentSchema } from "@/features/schedules/schemas";
+import { conflictSchema, myAssignmentSchema, publishBlockerSchema } from "@/features/schedules/schemas";
 import { serviceChurchParams, serviceSummarySchema } from "@/features/services/schemas";
 import { swapRequestDetailSchema } from "@/features/swaps/schemas";
 
@@ -112,12 +112,59 @@ export const homeChurchAttentionSchema = z
     .meta({ id: "HomeChurchAttention" });
 export type HomeChurchAttention = z.infer<typeof homeChurchAttentionSchema>;
 
+const attentionScheduleSchema = z.object({ service: serviceSummarySchema, scheduleId: z.uuid() });
+const attentionPositionSchema = attentionScheduleSchema.extend({
+    positionId: z.string(),
+    positionName: z.string().nullable(),
+});
+const attentionAssignmentSchema = attentionPositionSchema.extend({
+    assignmentId: z.uuid(),
+    person: homePersonSchema.nullable(),
+});
+const attentionScheduleStatusSchema = z.enum(["draft", "published"]);
+
+export const homeMinistryAttentionSchema = z
+    .object({
+        ministry: homeMinistryHeaderSchema,
+        isOwnLed: z.boolean(),
+        missingOrDraftSchedules: z.array(
+            attentionScheduleSchema.extend({
+                status: z.enum(["absent", "draft"]),
+                scheduleId: z.uuid().nullable(),
+                publishBlockers: z.array(publishBlockerSchema),
+            }),
+        ),
+        vacantPositions: z.array(
+            attentionPositionSchema.extend({
+                scheduleStatus: attentionScheduleStatusSchema,
+                target: z.number().int().nonnegative(),
+                filled: z.number().int().nonnegative(),
+                remainingVacancies: z.number().int().positive(),
+            }),
+        ),
+        declinedAwaitingReplacement: z.array(attentionAssignmentSchema.extend({ respondedAt: z.date().nullable() })),
+        pendingFollowUp: z.array(
+            attentionAssignmentSchema.extend({
+                confirmationDeadline: z.iso.date().nullable(),
+                overdue: z.boolean(),
+                daysUntil: z.number().int(),
+            }),
+        ),
+        conflicts: z.array(
+            attentionAssignmentSchema.extend({ scheduleStatus: attentionScheduleStatusSchema, conflicts: z.array(conflictSchema) }),
+        ),
+        notNotified: z.array(attentionAssignmentSchema),
+        awaitingConsent: z.array(attentionAssignmentSchema.extend({ scheduleStatus: attentionScheduleStatusSchema })),
+    })
+    .meta({ id: "HomeMinistryAttention" });
+export type HomeMinistryAttention = z.infer<typeof homeMinistryAttentionSchema>;
+
 export const churchHomeSchema = z
     .object({
         personal: homePersonalSectionSchema.nullable(),
         nextService: homeNextServiceSchema.nullable(),
         churchAttention: homeChurchAttentionSchema.nullable(),
-        ministryAttention: z.null(),
+        ministryAttention: z.array(homeMinistryAttentionSchema).nullable(),
     })
     .meta({ id: "ChurchHome" });
 export type ChurchHome = z.infer<typeof churchHomeSchema>;

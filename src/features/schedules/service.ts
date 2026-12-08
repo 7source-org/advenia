@@ -61,7 +61,7 @@ import {
     targetOverridesSchema,
 } from "./schemas";
 
-const scheduleSelect = {
+export const scheduleSelect = {
     id: true,
     status: true,
     targetOverrides: true,
@@ -84,7 +84,7 @@ const scheduleSelect = {
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     },
 } satisfies Prisma.ScheduleSelect;
-type ScheduleRow = Prisma.ScheduleGetPayload<{ select: typeof scheduleSelect }>;
+export type ScheduleRow = Prisma.ScheduleGetPayload<{ select: typeof scheduleSelect }>;
 type Tx = Prisma.TransactionClient;
 
 const scheduleNotFound = () => ApiError.notFound("This Ministry has no plan at this Service", "SCHEDULE_PLAN_NOT_FOUND");

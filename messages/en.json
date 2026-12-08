@@ -1012,6 +1012,21 @@
         "defaultMinistriesHint": "The Church starts with the ones ticked, named in its default language. Its administrators can add the others later."
     },
     "ChurchHome": {
+        "ministryAttention": {
+            "title": "Ministry attention",
+            "own": "Ministries you lead",
+            "other": "Other church ministries",
+            "allCaughtUp": "All caught up for the next 4 weeks.",
+            "absent": "No schedule",
+            "draft": "Draft",
+            "vacant": "{count, plural, one {# vacant} other {# vacant}}",
+            "declined": "Declined",
+            "create": "Create schedule",
+            "openDraft": "Open draft",
+            "replace": "Replace",
+            "openSchedule": "Open schedule",
+            "actionLabel": "{action} for {service}, {ministry}"
+        },
         "placeholder": "This is the Church's home. Its ministries, people and schedules will show up here.",
         "greeting": "Hello, {name}.",
         "summaryPendingAssignments": "{count, plural, one {# Assignment to confirm} other {# Assignments to confirm}}",

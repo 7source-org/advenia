@@ -765,3 +765,91 @@ test.describe("Church administrator attention queue and API parity", () => {
         await Promise.all([soundLeader.context.close(), pendingPerson.context.close(), administrator.context.close()]);
     });
 });
+
+test("Ministry attention scopes planning by leadership and links each Service to its Schedule", async ({
+    request,
+    browser,
+    baseURL,
+    page: instancePage,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const api = administrator.context.request;
+    const base = `/api/v1/churches/${church.id}`;
+    const leader = await newUserContext(browser, baseURL!);
+    const leaderId = await linkToChurch(api, church, leader);
+    const [sound, music] = await Promise.all(
+        ["Sound", "Music"].map(async (name) => {
+            const response = await api.post(`${base}/ministries`, { data: { name, icon: "music", color: "violet" } });
+            expect(response.status()).toBe(201);
+            return response.json();
+        }),
+    );
+    const adminIdentity = await api.get("/api/v1/me");
+    const { personId: adminId } = await adminIdentity.json();
+    for (const personId of [adminId, leaderId]) {
+        expect((await api.post(`${base}/ministries/${sound.id}/leaders`, { data: { personId } })).status()).toBe(201);
+    }
+    const response = await api.post(`${base}/services`, {
+        data: {
+            name: "Upcoming Worship",
+            localDate: isoDateDaysFromNow(2),
+            startTime: "09:00",
+            endTime: "10:00",
+            endsNextDay: false,
+            ministries: [sound, music].map(({ id }) => ({
+                ministryId: id,
+                positions: [{ positionId: `implicit:${id}`, coverageOverride: 2 }],
+            })),
+        },
+    });
+    expect(response.status()).toBe(201);
+    const service = await response.json();
+    const path = `/${church.slug}/schedules/${service.id}/${sound.id}`;
+    expect(
+        (
+            await api.post(`${base}/schedules/${service.id}/${sound.id}/assignments`, {
+                data: { personId: leaderId, positionId: `implicit:${sound.id}` },
+            })
+        ).status(),
+    ).toBe(201);
+    const adminPage = await administrator.context.newPage();
+    await adminPage.goto(`/${church.slug}`);
+    const section = adminPage.getByRole("region", { name: "Ministry attention" });
+    await expect(section.getByRole("heading", { name: "Ministries you lead" })).toBeVisible();
+    await expect(section.getByRole("heading", { name: "Other church ministries" })).toBeVisible();
+    const soundCard = section.getByRole("article", { name: "Sound" });
+    await expect(soundCard.getByText("Upcoming Worship", { exact: true })).toHaveCount(1);
+    await expect(soundCard.getByText("Draft", { exact: true })).toBeVisible();
+    await expect(soundCard.getByText("1 vacant", { exact: true })).toBeVisible();
+    await expect(soundCard.getByRole("link", { name: /Open draft/ })).toHaveAttribute("href", path);
+    expect((await (await api.get(`${base}/home`)).json()).ministryAttention).toMatchObject([
+        {
+            ministry: { id: sound.id },
+            isOwnLed: true,
+            missingOrDraftSchedules: [{ status: "draft", service: { id: service.id } }],
+            vacantPositions: [{ remainingVacancies: 1 }],
+        },
+        { ministry: { id: music.id }, isOwnLed: false, missingOrDraftSchedules: [{ status: "absent", service: { id: service.id } }] },
+    ]);
+    expect(
+        (
+            await new AxeBuilder({ page: adminPage })
+                .include("#home-ministry-attention")
+                .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+                .analyze()
+        ).violations,
+    ).toEqual([]);
+
+    const leaderPage = await leader.context.newPage();
+    await leaderPage.goto(`/${church.slug}`);
+    await expect(leaderPage.getByRole("region", { name: "Ministry attention" }).getByRole("article")).toHaveCount(1);
+    await expect(leaderPage.getByRole("heading", { name: "Ministries you lead" })).toHaveCount(0);
+    await instancePage.goto(`/${church.slug}`);
+    await expect(instancePage.getByRole("region", { name: "Ministry attention" })).toHaveCount(0);
+
+    expect((await api.post(`${base}/services/${service.id}/cancel`)).status()).toBe(200);
+    await adminPage.reload();
+    await expect(section).toContainText("All caught up for the next 4 weeks.");
+    await leader.context.close();
+    await administrator.context.close();
+});

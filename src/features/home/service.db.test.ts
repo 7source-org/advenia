@@ -1141,3 +1141,98 @@ describe("getChurchHome — Church administrator attention queue", () => {
         expect(withoutRequireConsent.churchAttention?.consentPendingCount).toBeNull();
     });
 });
+
+describe("getChurchHome — Ministry planning and coverage", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("shows only planned future Services through local day 27, with own-led Ministries first", async () => {
+        vi.setSystemTime(new Date("2028-06-01T12:00:00Z"));
+        const { church, adminCtx, sound, operator } = await setupActiveChurch();
+        const music = await createMinistry(adminCtx, { name: "Music", icon: "music", color: "violet", description: null });
+        const leader = await addMember(adminCtx, church, sound.id, "Sound leader");
+        const member = await addMember(adminCtx, church, sound.id, "Member");
+        await nameMinistryLeader(adminCtx, sound.id, { personId: leader.login.personId });
+        await addMinistryPerson(adminCtx, sound.id, { personId: adminCtx.link!.personId });
+        await nameMinistryLeader(adminCtx, sound.id, { personId: adminCtx.link!.personId });
+        const admin = await resolveChurchContext(adminCtx.actor, { id: church.id });
+        const leaderCtx = await resolveChurchContext(leader.actor, { id: church.id });
+        const create = (localDate: string, ministries: Parameters<typeof createService>[1]["ministries"]) =>
+            createService(admin, { name: localDate, localDate, startTime: "09:00", endTime: "10:00", endsNextDay: false, ministries });
+        const plan = [
+            { ministryId: sound.id, positions: [{ positionId: operator.id, coverageOverride: 1 }] },
+            { ministryId: music.id, positions: [{ positionId: implicitPositionId(music.id), coverageOverride: 1 }] },
+        ];
+        await create("2028-06-02", []);
+        const edge = await create("2028-06-28", plan);
+        await create("2028-06-29", plan);
+
+        const groups = (await getChurchHome(admin)).ministryAttention;
+        expect(groups).toMatchObject([
+            {
+                ministry: { id: sound.id },
+                isOwnLed: true,
+                missingOrDraftSchedules: [{ service: { id: edge.id }, status: "absent", scheduleId: null, publishBlockers: [] }],
+            },
+            { ministry: { id: music.id }, isOwnLed: false, missingOrDraftSchedules: [{ service: { id: edge.id }, status: "absent" }] },
+        ]);
+        expect((await getChurchHome(leaderCtx)).ministryAttention).toMatchObject([{ ministry: { id: sound.id }, isOwnLed: true }]);
+        expect((await getChurchHome(member.ctx)).ministryAttention).toBeNull();
+        const instance = await instanceAdministrator();
+        expect((await getChurchHome(await resolveChurchContext(instance.actor, { id: church.id }))).ministryAttention).toBeNull();
+
+        vi.setSystemTime(new Date("2028-06-29T09:00:00Z"));
+        expect((await getChurchHome(admin)).ministryAttention).toEqual([]);
+        await deactivateChurchRow(church);
+        expect((await getChurchHome(await resolveChurchContext(instance.actor, { id: church.id }))).ministryAttention).toBeNull();
+    });
+
+    it("allocates each shortage to the latest declines before showing uncovered vacancies", async () => {
+        vi.setSystemTime(new Date("2028-06-01T12:00:00Z"));
+        const { church, adminCtx } = await setupActiveChurch();
+        const sound = await createMinistry(adminCtx, { name: "Welcome", icon: "door-open", color: "amber", description: null });
+        const positionId = implicitPositionId(sound.id);
+        const [keeper, first, last] = await Promise.all(
+            ["Keeper", "First", "Last"].map((name) => addMember(adminCtx, church, sound.id, name)),
+        );
+        const targets = [1, 2, 3, 2, 2];
+        const services = [];
+        for (const [index, target] of targets.entries()) {
+            const service = await createService(adminCtx, {
+                name: `Worship ${index}`,
+                localDate: `2028-06-0${index + 2}`,
+                startTime: "09:00",
+                endTime: "10:00",
+                endsNextDay: false,
+                ministries: [{ ministryId: sound.id, positions: [{ positionId, coverageOverride: target }] }],
+            });
+            services.push(service);
+            const key = { serviceId: service.id, ministryId: sound.id };
+            await addAssignment(adminCtx, key, { personId: keeper.login.personId, positionId });
+            if (index === 4) continue;
+            await addAssignment(adminCtx, key, { personId: first.login.personId, positionId });
+            if (index === 3) await addAssignment(adminCtx, key, { personId: last.login.personId, positionId });
+            const published = await publishSchedule(adminCtx, key);
+            for (const participant of [keeper, first, last]) {
+                const assignment = published.positions[0].assignments.find(({ person }) => person?.personId === participant.login.personId);
+                if (!assignment) continue;
+                await respondToAssignment(participant.ctx, key, assignment.id, {
+                    response: participant === keeper ? "confirm" : "decline",
+                });
+            }
+        }
+        const [full, replaced, shortage, repeated, draft] = services;
+        const [group] = (await getChurchHome(adminCtx)).ministryAttention!;
+        expect(group.missingOrDraftSchedules).toMatchObject([{ service: { id: draft.id }, status: "draft", publishBlockers: [] }]);
+        expect(group.vacantPositions).toMatchObject([
+            { service: { id: shortage.id }, target: 3, filled: 1, remainingVacancies: 1 },
+            { service: { id: draft.id }, positionName: null, scheduleStatus: "draft", remainingVacancies: 1 },
+        ]);
+        expect(group.declinedAwaitingReplacement).toMatchObject([
+            { service: { id: replaced.id }, person: { name: "First" } },
+            { service: { id: shortage.id }, person: { name: "First" } },
+            { service: { id: repeated.id }, person: { name: "Last" } },
+        ]);
+        expect(group.declinedAwaitingReplacement.some(({ service }) => service.id === full.id)).toBe(false);
+        expect(Object.keys(group.declinedAwaitingReplacement[0].person!).sort()).toEqual(["name", "personId", "photo"]);
+    });
+});

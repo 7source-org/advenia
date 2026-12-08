@@ -1,6 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
+import { loadMinistryAttention, SERVICE_CHRONOLOGICAL_ORDER, toHomeMinistryHeader } from "./ministry-attention";
 import type { ChurchContext } from "@/features/churches/service";
-import { ministryColorSchema, ministryIconSchema } from "@/features/ministries/schemas";
 import { schedulePeople } from "@/features/persons/service";
 import { getOwnConsentPrompt, noticePublished } from "@/features/privacy/service";
 import { publishedPositionsSchema } from "@/features/schedules/schemas";
@@ -18,7 +18,6 @@ import { db, notDeleted } from "@/lib/db";
 import {
     type ChurchHome,
     type HomeChurchAttention,
-    type HomeMinistryHeader,
     type HomeNextService,
     HOME_ASSIGNMENTS_LIMIT,
     HOME_CHURCH_ATTENTION_LIMIT,
@@ -28,8 +27,6 @@ import {
 
 // Unified Church Home service: single source of truth shared by `/<church>` and `GET /api/v1/churches/{id}/home`.
 
-const SERVICE_CHRONOLOGICAL_ORDER = [{ localDate: "asc" }, { startTime: "asc" }, { name: "asc" }, { id: "asc" }] as const;
-
 /**
  * Resolved Services not yet ended (`startsAt != null && endsAt > now`) or `timePending` Services still inside their
  * review window (`startReviewUntil > now`, or resolved future start with pending end `endsAt == null && startsAt > now`).
@@ -37,15 +34,6 @@ const SERVICE_CHRONOLOGICAL_ORDER = [{ localDate: "asc" }, { startTime: "asc" },
 const upcomingOrInProgressServiceWhere = (now: Date) => ({
     OR: [{ startsAt: { not: null }, endsAt: { gt: now } }, { startReviewUntil: { gt: now } }, { endsAt: null, startsAt: { gt: now } }],
 });
-
-function toHomeMinistryHeader(row: { id: string; name: string; icon: string; color: string }): HomeMinistryHeader {
-    return {
-        id: row.id,
-        name: row.name,
-        icon: ministryIconSchema.parse(row.icon),
-        color: ministryColorSchema.parse(row.color),
-    };
-}
 
 async function loadNextService(context: ChurchContext, now: Date): Promise<HomeNextService | null> {
     return db.$transaction(
@@ -247,13 +235,10 @@ export async function getChurchHome(context: ChurchContext): Promise<ChurchHome>
     const now = new Date();
     // Active Churches materialize the 28-day window [today, today + 27 days] (system-generated audit, actor null) and
     // reconcile outdated Service hours regardless of viewer role; deactivated Churches remain strictly read-only.
+    const today = Temporal.Instant.fromEpochMilliseconds(now.getTime()).toZonedDateTimeISO(context.church.timeZone).toPlainDate();
+    const through = today.add({ days: HOME_OPERATIONAL_DAYS - 1 });
     if (context.church.active) {
-        const today = Temporal.Now.plainDateISO(context.church.timeZone);
-        await materializeServiceRange(
-            context.church.id,
-            { from: today, through: today.add({ days: HOME_OPERATIONAL_DAYS - 1 }) },
-            { auditUserId: null },
-        );
+        await materializeServiceRange(context.church.id, { from: today, through }, { auditUserId: null });
         await reconcileServiceHoursIfOutdated(context.church.id, {
             pausedAt: null,
             ...upcomingOrInProgressServiceWhere(now),
@@ -265,7 +250,7 @@ export async function getChurchHome(context: ChurchContext): Promise<ChurchHome>
 
     const hasPersonal = context.church.active && context.link !== null;
     const hasChurchAttention = context.church.active && can(context, "church:administer");
-    const [personal, nextService, churchAttention] = await Promise.all([
+    const [personal, nextService, churchAttention, ministryAttention] = await Promise.all([
         hasPersonal
             ? Promise.all([
                   // Own Consent prompt is strictly session-only; suppress for API keys
@@ -293,12 +278,15 @@ export async function getChurchHome(context: ChurchContext): Promise<ChurchHome>
             : Promise.resolve(null),
         loadNextService(context, now),
         hasChurchAttention ? loadChurchAttention(context, now) : Promise.resolve(null),
+        context.church.active && can(context, "church:home-operations")
+            ? loadMinistryAttention(context, { today, through, now })
+            : Promise.resolve(null),
     ]);
 
     return {
         personal,
         nextService,
         churchAttention,
-        ministryAttention: null,
+        ministryAttention,
     };
 }

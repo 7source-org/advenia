@@ -39,6 +39,8 @@ const churchPermissions = {
     "church:view": ["churchAdministrator", "linked", "instanceAdministrator"],
     /** Run the Church: its settings and webhooks */
     "church:administer": ["churchAdministrator"],
+    /** See operational attention for the Schedules the caller manages */
+    "church:home-operations": ["churchAdministrator", "ministryLeader"],
     /** Name and remove the Church's administrators — the Instance administrator may in any Church */
     "church:administrators": ["churchAdministrator", "instanceAdministrator"],
     /** See the Church's webhook endpoints and their deliveries (managing them is `church:administer`) */

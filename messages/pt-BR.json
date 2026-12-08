@@ -1012,6 +1012,21 @@
         "defaultMinistriesHint": "A igreja começa com os marcados, com os nomes no idioma padrão dela. Os administradores dela podem adicionar os outros depois."
     },
     "ChurchHome": {
+        "ministryAttention": {
+            "title": "Pendências dos ministérios",
+            "own": "Ministérios que você lidera",
+            "other": "Outros ministérios da igreja",
+            "allCaughtUp": "Tudo em dia nas próximas 4 semanas.",
+            "absent": "Sem escala",
+            "draft": "Rascunho",
+            "vacant": "{count, plural, one {# vaga} other {# vagas}}",
+            "declined": "Recusou",
+            "create": "Criar escala",
+            "openDraft": "Abrir rascunho",
+            "replace": "Substituir",
+            "openSchedule": "Abrir escala",
+            "actionLabel": "{action} para {service}, {ministry}"
+        },
         "placeholder": "Esta é a página inicial da igreja. Os ministérios, as pessoas e as escalas vão aparecer aqui.",
         "greeting": "Olá, {name}.",
         "summaryPendingAssignments": "{count, plural, one {# escalação para confirmar} other {# escalações para confirmar}}",
