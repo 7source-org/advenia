@@ -18,6 +18,7 @@ import { db, notDeleted } from "@/lib/db";
 import {
     type ChurchHome,
     type HomeChurchAttention,
+    type HomeMinistryHeader,
     type HomeNextService,
     HOME_ASSIGNMENTS_LIMIT,
     HOME_CHURCH_ATTENTION_LIMIT,
@@ -26,6 +27,25 @@ import {
 } from "./schemas";
 
 // Unified Church Home service: single source of truth shared by `/<church>` and `GET /api/v1/churches/{id}/home`.
+
+const SERVICE_CHRONOLOGICAL_ORDER = [{ localDate: "asc" }, { startTime: "asc" }, { name: "asc" }, { id: "asc" }] as const;
+
+/**
+ * Resolved Services not yet ended (`startsAt != null && endsAt > now`) or `timePending` Services still inside their
+ * review window (`startReviewUntil > now`, or resolved future start with pending end `endsAt == null && startsAt > now`).
+ */
+const upcomingOrInProgressServiceWhere = (now: Date) => ({
+    OR: [{ startsAt: { not: null }, endsAt: { gt: now } }, { startReviewUntil: { gt: now } }, { endsAt: null, startsAt: { gt: now } }],
+});
+
+function toHomeMinistryHeader(row: { id: string; name: string; icon: string; color: string }): HomeMinistryHeader {
+    return {
+        id: row.id,
+        name: row.name,
+        icon: ministryIconSchema.parse(row.icon),
+        color: ministryColorSchema.parse(row.color),
+    };
+}
 
 async function loadNextService(context: ChurchContext, now: Date): Promise<HomeNextService | null> {
     return db.$transaction(
@@ -36,10 +56,10 @@ async function loadNextService(context: ChurchContext, now: Date): Promise<HomeN
                     ...notDeleted,
                     pausedAt: null,
                     cancelledAt: null,
-                    OR: [{ endsAt: { gt: now } }, { startReviewUntil: { gt: now } }, { endsAt: null, startsAt: { gt: now } }],
+                    ...upcomingOrInProgressServiceWhere(now),
                 },
                 select: serviceSummarySelect,
-                orderBy: [{ localDate: "asc" }, { startTime: "asc" }, { name: "asc" }, { id: "asc" }],
+                orderBy: [...SERVICE_CHRONOLOGICAL_ORDER],
             });
             if (!candidate) return null;
 
@@ -52,7 +72,6 @@ async function loadNextService(context: ChurchContext, now: Date): Promise<HomeN
                 },
                 select: {
                     id: true,
-                    ministryId: true,
                     publishedAt: true,
                     publishedPositions: true,
                     updatedAt: true,
@@ -142,12 +161,7 @@ async function loadNextService(context: ChurchContext, now: Date): Promise<HomeN
                     });
 
                 return {
-                    ministry: {
-                        id: schedule.ministry.id,
-                        name: schedule.ministry.name,
-                        icon: ministryIconSchema.parse(schedule.ministry.icon),
-                        color: ministryColorSchema.parse(schedule.ministry.color),
-                    },
+                    ministry: toHomeMinistryHeader(schedule.ministry),
                     scheduleId: schedule.id,
                     publishedAt: schedule.publishedAt ?? schedule.updatedAt,
                     assignments: orderedAssignments,
@@ -186,7 +200,7 @@ async function loadChurchAttention(context: ChurchContext, now: Date): Promise<H
         db.service.findMany({
             where: timePendingWhere,
             select: serviceSummarySelect,
-            orderBy: [{ localDate: "asc" }, { startTime: "asc" }, { name: "asc" }, { id: "asc" }],
+            orderBy: [...SERVICE_CHRONOLOGICAL_ORDER],
             take: HOME_CHURCH_ATTENTION_LIMIT,
         }),
         db.service.count({ where: timePendingWhere }),
@@ -209,12 +223,7 @@ async function loadChurchAttention(context: ChurchContext, now: Date): Promise<H
     ]);
 
     const timePendingItems = timePendingRows.map((row) => toServiceSummary(row, now));
-    const leaderlessItems = leaderlessRows.map((row) => ({
-        id: row.id,
-        name: row.name,
-        icon: ministryIconSchema.parse(row.icon),
-        color: ministryColorSchema.parse(row.color),
-    }));
+    const leaderlessItems = leaderlessRows.map(toHomeMinistryHeader);
 
     return {
         privacySetupNeeded: !published,
@@ -247,7 +256,7 @@ export async function getChurchHome(context: ChurchContext): Promise<ChurchHome>
         );
         await reconcileServiceHoursIfOutdated(context.church.id, {
             pausedAt: null,
-            OR: [{ endsAt: { gt: now } }, { startReviewUntil: { gt: now } }, { endsAt: null, startsAt: { gt: now } }],
+            ...upcomingOrInProgressServiceWhere(now),
         });
         if (context.link) {
             await expireStartedSwaps(now, context.church.id);

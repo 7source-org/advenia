@@ -42,11 +42,15 @@ export const homeSwapRequestSchema = swapRequestDetailSchema
     .meta({ id: "HomeSwapRequest" });
 export type HomeSwapRequest = z.infer<typeof homeSwapRequestSchema>;
 
-export const homeSwapsSectionSchema = z.object({
-    items: z.array(homeSwapRequestSchema),
-    total: z.number().int().nonnegative(),
-    hasMore: z.boolean(),
-});
+function cappedListSchema<T extends z.ZodType>(item: T) {
+    return z.object({
+        items: z.array(item),
+        total: z.number().int().nonnegative(),
+        hasMore: z.boolean(),
+    });
+}
+
+export const homeSwapsSectionSchema = cappedListSchema(homeSwapRequestSchema);
 export type HomeSwapsSection = z.infer<typeof homeSwapsSectionSchema>;
 
 export const homeAssignmentsSectionSchema = z.object({
@@ -92,18 +96,10 @@ export const homeNextServiceSchema = z
     .meta({ id: "HomeNextService" });
 export type HomeNextService = z.infer<typeof homeNextServiceSchema>;
 
-export const homeTimePendingServicesSchema = z.object({
-    items: z.array(serviceSummarySchema),
-    total: z.number().int().nonnegative(),
-    hasMore: z.boolean(),
-});
+export const homeTimePendingServicesSchema = cappedListSchema(serviceSummarySchema);
 export type HomeTimePendingServices = z.infer<typeof homeTimePendingServicesSchema>;
 
-export const homeLeaderlessMinistriesSchema = z.object({
-    items: z.array(homeMinistryHeaderSchema),
-    total: z.number().int().nonnegative(),
-    hasMore: z.boolean(),
-});
+export const homeLeaderlessMinistriesSchema = cappedListSchema(homeMinistryHeaderSchema);
 export type HomeLeaderlessMinistries = z.infer<typeof homeLeaderlessMinistriesSchema>;
 
 export const homeChurchAttentionSchema = z

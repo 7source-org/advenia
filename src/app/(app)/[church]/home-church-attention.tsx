@@ -44,7 +44,6 @@ export async function HomeChurchAttention({ church, contact, administrator, atte
                     {hasPrivacySetup && (
                         <div>
                             <PrivacySetupCard
-                                embedded
                                 church={{ id: church.id, name: church.name, country: church.country, version: church.version }}
                                 noticeHref={`/${church.slug}/privacy-notice`}
                                 contact={contact}

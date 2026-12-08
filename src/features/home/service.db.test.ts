@@ -623,6 +623,21 @@ describe("getChurchHome — Next Service card and 4-week Service series material
                 startReviewUntil: new Date("2028-11-05T04:59:00Z"),
             },
         });
+        await db.service.create({
+            data: {
+                churchId: church.id,
+                name: "Elapsed Pending With Future End",
+                localDate: "2028-11-05",
+                startTime: "01:05",
+                endTime: "02:30",
+                endsNextDay: false,
+                timeZone: "America/New_York",
+                startsAt: null,
+                endsAt: new Date("2028-11-05T07:30:00Z"),
+                startOffsets: ["-04:00", "-05:00"],
+                startReviewUntil: new Date("2028-11-05T04:59:00Z"),
+            },
+        });
         const pendingInWindow = await db.service.create({
             data: {
                 churchId: church.id,
