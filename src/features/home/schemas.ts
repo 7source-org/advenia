@@ -1,16 +1,38 @@
 import { z } from "zod";
-import { ministryAppearanceSchema } from "@/features/ministries/schemas";
+import { ministryAppearanceSchema, ministryColorSchema, ministryIconSchema } from "@/features/ministries/schemas";
 import { consentPageSchema } from "@/features/privacy/schemas";
 import { myAssignmentSchema } from "@/features/schedules/schemas";
-import { serviceChurchParams } from "@/features/services/schemas";
+import { serviceChurchParams, serviceSummarySchema } from "@/features/services/schemas";
 import { swapRequestDetailSchema } from "@/features/swaps/schemas";
 
 // Contract of the unified Church Home (`GET /api/v1/churches/{id}/home` and `/<church>`).
 
 export const HOME_ASSIGNMENTS_LIMIT = 20;
 export const HOME_SWAPS_LIMIT = 50;
+export const HOME_OPERATIONAL_DAYS = 28;
 
 export const homeChurchParams = serviceChurchParams;
+
+/** Contact-free Person shape shared across Church Home sections (never exposes email or phone). */
+export const homePersonSchema = z
+    .object({
+        personId: z.uuid(),
+        name: z.string(),
+        photo: z.string().nullable(),
+    })
+    .meta({ id: "HomePerson" });
+export type HomePerson = z.infer<typeof homePersonSchema>;
+
+/** Compact Ministry header shared across Church Home sections. */
+export const homeMinistryHeaderSchema = z
+    .object({
+        id: z.uuid(),
+        name: z.string(),
+        icon: ministryIconSchema,
+        color: ministryColorSchema,
+    })
+    .meta({ id: "HomeMinistryHeader" });
+export type HomeMinistryHeader = z.infer<typeof homeMinistryHeaderSchema>;
 
 export const homeSwapRequestSchema = swapRequestDetailSchema
     .extend({
@@ -44,10 +66,35 @@ export const homePersonalSectionSchema = z
     .meta({ id: "HomePersonalSection" });
 export type HomePersonalSection = z.infer<typeof homePersonalSectionSchema>;
 
+export const homeNextServiceAssignmentSchema = z.object({
+    id: z.uuid(),
+    positionName: z.string().nullable(),
+    status: z.enum(["pending", "confirmed"]),
+    person: homePersonSchema.nullable(),
+    awaitingConsent: z.boolean(),
+});
+export type HomeNextServiceAssignment = z.infer<typeof homeNextServiceAssignmentSchema>;
+
+export const homeNextServiceMinistrySchema = z.object({
+    ministry: homeMinistryHeaderSchema,
+    scheduleId: z.uuid(),
+    publishedAt: z.date(),
+    assignments: z.array(homeNextServiceAssignmentSchema),
+});
+export type HomeNextServiceMinistry = z.infer<typeof homeNextServiceMinistrySchema>;
+
+export const homeNextServiceSchema = z
+    .object({
+        service: serviceSummarySchema,
+        ministries: z.array(homeNextServiceMinistrySchema),
+    })
+    .meta({ id: "HomeNextService" });
+export type HomeNextService = z.infer<typeof homeNextServiceSchema>;
+
 export const churchHomeSchema = z
     .object({
         personal: homePersonalSectionSchema.nullable(),
-        nextService: z.null(),
+        nextService: homeNextServiceSchema.nullable(),
         churchAttention: z.null(),
         ministryAttention: z.null(),
     })

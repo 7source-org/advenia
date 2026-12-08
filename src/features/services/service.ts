@@ -55,6 +55,7 @@ import {
     type ServiceMonth,
     type ServiceSeries,
     type ServiceSeriesList,
+    type ServiceSummary,
     type UpdateServiceInput,
     type UpdateServiceSeriesInput,
     type ServiceExceptionField,
@@ -106,7 +107,38 @@ export const serviceSelect = {
     positions: { where: notDeleted, select: servicePositionSelect },
 } satisfies Prisma.ServiceSelect;
 
+export const serviceSummarySelect = {
+    id: true,
+    name: true,
+    localDate: true,
+    startTime: true,
+    endTime: true,
+    endsNextDay: true,
+    timeZone: true,
+    startsAt: true,
+    endsAt: true,
+    startOffsets: true,
+    startReviewUntil: true,
+    cancelledAt: true,
+} satisfies Prisma.ServiceSelect;
+
 type ServiceRow = Prisma.ServiceGetPayload<{ select: typeof serviceSelect }>;
+export type ServiceSummaryRow = Prisma.ServiceGetPayload<{ select: typeof serviceSummarySelect }>;
+
+export function toServiceSummary(row: ServiceSummaryRow, now = new Date()): ServiceSummary {
+    return {
+        id: row.id,
+        name: row.name,
+        localDate: row.localDate,
+        startTime: row.startTime,
+        endTime: row.endTime,
+        endsNextDay: row.endsNextDay,
+        timeZone: row.timeZone,
+        status: row.cancelledAt ? "cancelled" : "scheduled",
+        timeStatus: row.startsAt && row.endsAt ? "resolved" : "pending",
+        hasStarted: serviceStart(row).getTime() <= now.getTime(),
+    };
+}
 
 function pendingTime(instant: Date | null, offsets: string[]): Service["pendingTimes"]["start"] {
     if (instant) return null;
@@ -1437,33 +1469,39 @@ function occurrencesForSeries(
     return occurrences;
 }
 
-async function materializeServiceMonth(context: ChurchContext, month: Temporal.PlainYearMonth) {
-    const { church, actor } = context;
-    const monthStart = month.toPlainDate({ day: 1 });
-    const through = month.toPlainDate({ day: month.daysInMonth });
-    const throughDate = through.toString();
+/**
+ * Materialises upcoming Service series occurrences across `[from, through]` (inclusive, clamped to `today` in the
+ * Church's current time zone). Pass `auditUserId: null` for system-generated materialisation (such as Church Home loads)
+ * so creation is never attributed to a viewer without management rights.
+ */
+export async function materializeServiceRange(
+    churchId: string,
+    range: { from: Temporal.PlainDate; through: Temporal.PlainDate },
+    { auditUserId }: { auditUserId: string | null },
+) {
+    const throughDate = range.through.toString();
     let afterId = "";
     while (true) {
         // eslint-disable-next-line advenia/no-query-in-loop -- one page per transaction
         const { ids, created } = await db.$transaction(async (tx) => {
-            await lockServicePlanning(tx, church.id);
-            const timeZone = await planningTimeZone(tx, church.id);
+            await lockServicePlanning(tx, churchId);
+            const timeZone = await planningTimeZone(tx, churchId);
             const today = Temporal.Now.plainDateISO(timeZone);
-            if (Temporal.PlainDate.compare(through, today) < 0) return { ids: [], created: [] };
-            const from = Temporal.PlainDate.compare(monthStart, today) < 0 ? today : monthStart;
+            if (Temporal.PlainDate.compare(range.through, today) < 0) return { ids: [], created: [] };
+            const from = Temporal.PlainDate.compare(range.from, today) < 0 ? today : range.from;
             // Lock the same series rows as edits so a calendar read cannot materialise an obsolete pattern.
             const ids = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "serviceSeries"
-                WHERE "churchId" = ${church.id} AND "deletedAt" IS NULL AND "effectiveStartDate" <= ${throughDate}
+                WHERE "churchId" = ${churchId} AND "deletedAt" IS NULL AND "effectiveStartDate" <= ${throughDate}
                     AND "id" > ${afterId}
                 ORDER BY "id" LIMIT ${MAX_PAGE_SIZE} FOR NO KEY UPDATE`;
             if (!ids.length) return { ids, created: [] };
             const patterns = await tx.serviceSeries.findMany({
-                where: { churchId: church.id, id: { in: ids.map(({ id }) => id) }, ...notDeleted },
+                where: { churchId, id: { in: ids.map(({ id }) => id) }, ...notDeleted },
                 select: seriesSelect,
             });
             const now = Date.now();
             const generated = patterns.flatMap((pattern) =>
-                occurrencesForSeries(pattern, { from, through }, { id: church.id, timeZone }, now),
+                occurrencesForSeries(pattern, { from, through: range.through }, { id: churchId, timeZone }, now),
             );
             if (!generated.length) return { ids, created: [] };
             const positionsByWeek = new Map(
@@ -1486,7 +1524,7 @@ async function materializeServiceMonth(context: ChurchContext, month: Temporal.P
                 await tx.servicePosition.createMany({ data: positionRows });
             }
             const created = await tx.service.findMany({
-                where: { id: { in: inserted.map(({ id }) => id) }, churchId: church.id, ...notDeleted },
+                where: { id: { in: inserted.map(({ id }) => id) }, churchId, ...notDeleted },
                 select: serviceSelect,
             });
             await auditMany(
@@ -1494,16 +1532,24 @@ async function materializeServiceMonth(context: ChurchContext, month: Temporal.P
                     action: "service.generate",
                     entity: "service",
                     entityId: id,
-                    churchId: church.id,
-                    userId: actor.userId,
+                    churchId,
+                    userId: auditUserId,
                     metadata: { seriesId, originalWeek },
                 })),
                 tx,
             );
             return { ids, created };
         });
-        await emitEvents(created.map((row) => ({ churchId: church.id, type: "service.created", data: toService(row) })));
+        await emitEvents(created.map((row) => ({ churchId, type: "service.created", data: toService(row) })));
         if (ids.length < MAX_PAGE_SIZE) return;
         afterId = ids.at(-1)!.id;
     }
+}
+
+async function materializeServiceMonth(context: ChurchContext, month: Temporal.PlainYearMonth) {
+    await materializeServiceRange(
+        context.church.id,
+        { from: month.toPlainDate({ day: 1 }), through: month.toPlainDate({ day: month.daysInMonth }) },
+        { auditUserId: context.actor.userId },
+    );
 }

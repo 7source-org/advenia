@@ -1037,7 +1037,17 @@
         "noUpcomingAssignments": "No tienes próximas asignaciones publicadas en esta iglesia.",
         "loadMoreAssignments": "Cargar más",
         "loadingMoreAssignments": "Cargando...",
-        "loadMoreError": "No se pudieron cargar más asignaciones. Inténtalo de nuevo."
+        "loadMoreError": "No se pudieron cargar más asignaciones. Inténtalo de nuevo.",
+        "nextServiceEyebrow": "Próximo culto",
+        "nextServiceEyebrowInProgress": "Próximo culto · En curso",
+        "nextServiceEyebrowToday": "Próximo culto · Hoy",
+        "nextServiceEyebrowTomorrow": "Próximo culto · Mañana",
+        "nextServiceEyebrowInDays": "Próximo culto · En {count} días",
+        "nextServiceViewSchedules": "Ver escalas",
+        "nextServiceNoneTitle": "No hay próximos cultos",
+        "nextServiceNoneDescription": "Cuando haya un culto futuro, las escalas publicadas por ministerio aparecerán aquí.",
+        "nextServiceNoPublishedSchedules": "Aún no se ha publicado ninguna escala para este culto.",
+        "nextServicePosition": "({position})"
     },
     "ChurchSwitcher": {
         "noChurch": "Elige una iglesia",

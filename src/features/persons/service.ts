@@ -622,9 +622,14 @@ export async function pageOfSchedulePeople(
  * Names and permitted contacts for people in a Schedule. General views omit contacts, and when Require consent is
  * enabled only the Person themselves, responsible Ministry leaders and Church administrators see an awaiting-consent name.
  */
-export async function schedulePeople(tx: Tx, context: ChurchContext, personIds: readonly string[], { manages }: { manages: boolean }) {
+export async function schedulePeople(
+    tx: Tx,
+    context: ChurchContext,
+    personIds: readonly string[],
+    { manages, includeContacts = true }: { manages: boolean; includeContacts?: boolean },
+) {
     authorize(context, "church:schedules");
-    const reader = manages && can(context, "church:people") ? await visibilityOf(context, tx) : null;
+    const reader = includeContacts && manages && can(context, "church:people") ? await visibilityOf(context, tx) : null;
     return readSchedulePeople(tx, context, personIds, reader, manages);
 }
 

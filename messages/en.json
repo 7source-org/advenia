@@ -1037,7 +1037,17 @@
         "noUpcomingAssignments": "You have no upcoming published Assignments in this Church.",
         "loadMoreAssignments": "Load more",
         "loadingMoreAssignments": "Loading...",
-        "loadMoreError": "Could not load more Assignments. Try again."
+        "loadMoreError": "Could not load more Assignments. Try again.",
+        "nextServiceEyebrow": "Next Service",
+        "nextServiceEyebrowInProgress": "Next Service · In progress",
+        "nextServiceEyebrowToday": "Next Service · Today",
+        "nextServiceEyebrowTomorrow": "Next Service · Tomorrow",
+        "nextServiceEyebrowInDays": "Next Service · In {count} days",
+        "nextServiceViewSchedules": "View schedules",
+        "nextServiceNoneTitle": "No upcoming services",
+        "nextServiceNoneDescription": "When a future Service is scheduled, its published Schedules by Ministry will appear here.",
+        "nextServiceNoPublishedSchedules": "No Schedules have been published for this Service yet.",
+        "nextServicePosition": "({position})"
     },
     "ChurchSwitcher": {
         "noChurch": "Choose a Church",

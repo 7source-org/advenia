@@ -1,7 +1,7 @@
 import type { useTranslations } from "next-intl";
 import { z } from "zod";
 import { ministryAppearanceSchema } from "@/features/ministries/schemas";
-import { coverageTargetSchema, listServicesQuery, serviceParams, serviceSchema } from "@/features/services/schemas";
+import { coverageTargetSchema, listServicesQuery, serviceParams, serviceSummarySchema } from "@/features/services/schemas";
 import { paginatedSchema, paginationQuery } from "@/lib/api/pagination";
 
 export const scheduleParams = serviceParams.extend({ ministryId: z.uuid() });
@@ -152,18 +152,6 @@ const scheduleConflictsSchema = z.array(scheduleConflictSchema).meta({
     description: "The Assignments in Conflict (warnings that never block publication)",
 });
 
-const serviceSummarySchema = serviceSchema.pick({
-    id: true,
-    name: true,
-    localDate: true,
-    startTime: true,
-    endTime: true,
-    endsNextDay: true,
-    timeZone: true,
-    status: true,
-    timeStatus: true,
-    hasStarted: true,
-});
 const ministrySchema = z.object({ ministryId: z.uuid(), name: z.string() });
 export const scheduleStatusSchema = z.enum(["absent", "draft", "published"]);
 export type ScheduleStatus = z.infer<typeof scheduleStatusSchema>;

@@ -10,6 +10,7 @@ import { requireSession } from "@/lib/auth";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "./current-church";
 import { type HomeAssignmentCardItem, HomeAssignmentsList } from "./home-assignments-list";
+import { HomeNextServiceCard } from "./home-next-service-card";
 import { HomeReceivedSwaps, HomeSentSwaps, type HomeSwapCardItem } from "./home-swap-cards";
 import { PrivacySetupCard } from "./privacy-setup-card";
 
@@ -161,6 +162,8 @@ export default async function ChurchHomePage({ params }: ChurchPageProps) {
                     />
                 </div>
             )}
+
+            <HomeNextServiceCard churchSlug={church.slug} nextService={home.nextService} />
 
             {showPrivacySetup && (
                 <PrivacySetupCard

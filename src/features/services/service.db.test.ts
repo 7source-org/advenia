@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { listAuditLogsQuery } from "@/features/audit/schemas";
 import { listChurchAuditLogs } from "@/features/audit/service";
@@ -15,6 +16,7 @@ import {
 import { listWebhookDeliveriesQuery } from "@/features/webhooks/schemas";
 import { createWebhookEndpoint, listWebhookDeliveries } from "@/features/webhooks/service";
 import { paginationQuery } from "@/lib/api/pagination";
+import { db } from "@/lib/db";
 import { localHour } from "./local-time";
 import { listServicesQuery } from "./schemas";
 import {
@@ -22,6 +24,7 @@ import {
     createServiceSeries,
     listServiceSeries,
     listSelectableServiceMinistries,
+    materializeServiceRange,
     deleteService,
     getService,
     getServiceSeries,
@@ -1870,5 +1873,53 @@ describe("Reconciling updated time zone rules", () => {
             timeStatus: "pending",
             pendingTimes: { start: { reason: "repeated", offsets: ["-03:00", "-04:00"] }, end: null },
         });
+    });
+});
+
+describe("materializeServiceRange", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("materializes only occurrences inside [from, through] across month boundaries with auditUserId: null and idempotent service.created webhooks", async () => {
+        // 2027-04-29 is Thursday (weekday 4). 28-day window [2027-04-29, 2027-05-26] spans April and May:
+        // Thursdays inside window: Apr 29, May 6, May 13, May 20; May 27 is day +28 (excluded).
+        vi.setSystemTime(new Date("2027-04-29T08:00:00Z"));
+        const { church, context } = await administeredChurch({ timeZone: "UTC" });
+        const endpoint = await createWebhookEndpoint(context, {
+            url: "https://hooks.example.com/range",
+            description: null,
+            events: ["service.created"],
+        });
+        const series = await createServiceSeries(context, {
+            name: "Midweek Cross-Month",
+            weekday: 4,
+            effectiveStartDate: "2027-04-01",
+            startTime: "19:00",
+            endTime: "20:00",
+            endsNextDay: false,
+        });
+
+        const today = Temporal.PlainDate.from("2027-04-29");
+        await materializeServiceRange(church.id, { from: today, through: today.add({ days: 27 }) }, { auditUserId: null });
+
+        const rows = await db.service.findMany({
+            where: { churchId: church.id, seriesId: series.id, deletedAt: null },
+            orderBy: { localDate: "asc" },
+            select: { localDate: true },
+        });
+        expect(rows.map((r) => r.localDate)).toEqual(["2027-04-29", "2027-05-06", "2027-05-13", "2027-05-20"]);
+
+        const audits = (await listChurchAuditLogs(context, listAuditLogsQuery.parse({}))).data.filter(
+            (entry) => entry.action === "service.generate",
+        );
+        expect(audits).toHaveLength(4);
+        expect(audits.every((entry) => entry.user === null)).toBe(true);
+
+        const firstDeliveries = await listWebhookDeliveries(context, endpoint.id, listWebhookDeliveriesQuery.parse({}));
+        expect(firstDeliveries.data).toHaveLength(4);
+
+        // Repeat call on same window is a no-op (zero extra audits or webhooks)
+        await materializeServiceRange(church.id, { from: today, through: today.add({ days: 27 }) }, { auditUserId: null });
+        const secondDeliveries = await listWebhookDeliveries(context, endpoint.id, listWebhookDeliveriesQuery.parse({}));
+        expect(secondDeliveries.data).toHaveLength(4);
     });
 });

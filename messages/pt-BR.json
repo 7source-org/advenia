@@ -1037,7 +1037,17 @@
         "noUpcomingAssignments": "Você não tem próximas escalações publicadas nesta igreja.",
         "loadMoreAssignments": "Carregar mais",
         "loadingMoreAssignments": "Carregando...",
-        "loadMoreError": "Não foi possível carregar mais escalações. Tente novamente."
+        "loadMoreError": "Não foi possível carregar mais escalações. Tente novamente.",
+        "nextServiceEyebrow": "Próximo culto",
+        "nextServiceEyebrowInProgress": "Próximo culto · Em andamento",
+        "nextServiceEyebrowToday": "Próximo culto · Hoje",
+        "nextServiceEyebrowTomorrow": "Próximo culto · Amanhã",
+        "nextServiceEyebrowInDays": "Próximo culto · Em {count} dias",
+        "nextServiceViewSchedules": "Ver escalas",
+        "nextServiceNoneTitle": "Nenhum culto agendado",
+        "nextServiceNoneDescription": "Quando houver um culto futuro, as escalas publicadas por ministério aparecerão aqui.",
+        "nextServiceNoPublishedSchedules": "Nenhuma escala foi publicada para este culto ainda.",
+        "nextServicePosition": "({position})"
     },
     "ChurchSwitcher": {
         "noChurch": "Escolha uma igreja",

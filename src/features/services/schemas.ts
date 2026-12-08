@@ -293,6 +293,20 @@ export const listServicesQuery = paginationQuery.extend({ month: monthSchema.opt
 export type ListServicesQuery = z.infer<typeof listServicesQuery>;
 export type Service = z.infer<typeof serviceSchema>;
 
+export const serviceSummarySchema = serviceSchema.pick({
+    id: true,
+    name: true,
+    localDate: true,
+    startTime: true,
+    endTime: true,
+    endsNextDay: true,
+    timeZone: true,
+    status: true,
+    timeStatus: true,
+    hasStarted: true,
+});
+export type ServiceSummary = z.infer<typeof serviceSummarySchema>;
+
 export const serviceMonthSchema = paginatedSchema(serviceSchema).extend({
     month: monthSchema,
     days: z.array(

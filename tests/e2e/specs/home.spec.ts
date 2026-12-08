@@ -312,7 +312,7 @@ test.describe("Unified Church Home — personal section and API parity", () => {
                 assignments: { items: [], total: 0, pendingCount: 0, hasMore: false },
                 sentSwaps: { items: [], total: 0, hasMore: false },
             },
-            nextService: null,
+            nextService: { service: { name: "Tomorrow Worship" } },
             churchAttention: null,
             ministryAttention: null,
         });
@@ -361,5 +361,239 @@ test.describe("Unified Church Home — personal section and API parity", () => {
         }
 
         await Promise.all([alice.context.close(), bob.context.close(), carol.context.close(), administrator.context.close()]);
+    });
+});
+
+test.describe("Next Service card and API parity", () => {
+    test("renders both empty states, Consent masking per viewer, Ministry deep-link, read-only Instance admin view, API parity, and passes axe WCAG 2.2 AA", async ({
+        request,
+        browser,
+        baseURL,
+        page: adminPage,
+    }) => {
+        const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+        const api = administrator.context.request;
+        const base = `/api/v1/churches/${church.id}`;
+
+        // Link awaitingPerson BEFORE Privacy notice v1 so they stay awaiting Consent when requireConsent is active
+        const awaitingPerson = await newUserContext(browser, baseURL!, {}, "Awaiting Person");
+        const awaitingPersonId = await linkToChurch(api, church, awaitingPerson);
+
+        expect(
+            (
+                await api.patch(`/api/v1/churches/${church.id}`, {
+                    data: {
+                        timeZone: "UTC",
+                        dataProtectionContact: { name: "Privacy Desk", email: "privacy@example.com" },
+                    },
+                })
+            ).status(),
+        ).toBe(200);
+        expect((await api.post(`${base}/privacy-notice/publish`, { data: {} })).status()).toBe(201);
+
+        const [regularViewer, soundLeader, confirmedPerson] = await Promise.all([
+            newUserContext(browser, baseURL!, {}, "Regular Viewer"),
+            newUserContext(browser, baseURL!, {}, "Sound Leader"),
+            newUserContext(browser, baseURL!, {}, "Confirmed Person"),
+        ]);
+        const [regularViewerId, soundLeaderId, confirmedPersonId] = await Promise.all([
+            linkToChurch(api, church, regularViewer),
+            linkToChurch(api, church, soundLeader),
+            linkToChurch(api, church, confirmedPerson),
+        ]);
+        void regularViewerId;
+
+        const viewerPage = await regularViewer.context.newPage();
+
+        // 1. Empty state when nextService === null
+        await viewerPage.goto(`/${church.slug}`);
+        const emptyNextCard = viewerPage.getByRole("region", { name: "No upcoming services" });
+        await expect(emptyNextCard).toBeVisible();
+        await expect(emptyNextCard).toContainText("When a future Service is scheduled");
+        expect((await (await regularViewer.context.request.get(`${base}/home`)).json()).nextService).toBeNull();
+
+        // Setup Sound (explicit Position "Operator") and Welcome (implicit Position)
+        const sound = await (await api.post(`${base}/ministries`, { data: { name: "Sound", icon: "audio-lines", color: "slate" } })).json();
+        const welcome = await (
+            await api.post(`${base}/ministries`, { data: { name: "Welcome", icon: "door-open", color: "amber" } })
+        ).json();
+        const operator = await (
+            await api.post(`${base}/ministries/${sound.id}/positions`, { data: { name: "Operator", defaultCoverage: 2 } })
+        ).json();
+        const welcomePos = `implicit:${welcome.id}`;
+
+        await Promise.all([
+            api.post(`${base}/ministries/${sound.id}/leaders`, { data: { personId: soundLeaderId } }),
+            api.post(`${base}/ministries/${sound.id}/people`, { data: { personId: confirmedPersonId } }),
+            api.post(`${base}/ministries/${sound.id}/people`, { data: { personId: awaitingPersonId } }),
+            api.post(`${base}/ministries/${welcome.id}/people`, { data: { personId: awaitingPersonId } }),
+        ]);
+
+        // 2. Empty state when next Service exists but has zero Published Schedules
+        const tomorrowDate = isoDateDaysFromNow(1);
+        const svc = await (
+            await api.post(`${base}/services`, {
+                data: {
+                    name: "Sabbath Worship",
+                    localDate: tomorrowDate,
+                    startTime: "09:00",
+                    endTime: "11:00",
+                    endsNextDay: false,
+                    ministries: [
+                        { ministryId: sound.id, positions: [{ positionId: operator.id, coverageOverride: 2 }] },
+                        { ministryId: welcome.id, positions: [{ positionId: welcomePos, coverageOverride: 1 }] },
+                    ],
+                },
+            })
+        ).json();
+
+        await viewerPage.reload();
+        const unpublishedCard = viewerPage.getByRole("region", { name: "Sabbath Worship" });
+        await expect(unpublishedCard).toBeVisible();
+        await expect(unpublishedCard).toContainText("Next Service · Tomorrow");
+        await expect(unpublishedCard).toContainText("No Schedules have been published for this Service yet.");
+        await expect(unpublishedCard.getByRole("link", { name: "View schedules", exact: true })).toHaveAttribute(
+            "href",
+            `/${church.slug}/schedules`,
+        );
+
+        // 3. Publish Sound (confirmedPerson confirmed + awaitingPerson pending) and Welcome (awaitingPerson pending, implicit Position)
+        expect(
+            (
+                await api.post(`${base}/schedules/${svc.id}/${sound.id}/assignments`, {
+                    data: { personId: confirmedPersonId, positionId: operator.id },
+                })
+            ).status(),
+        ).toBe(201);
+        expect(
+            (
+                await api.post(`${base}/schedules/${svc.id}/${sound.id}/assignments`, {
+                    data: { personId: awaitingPersonId, positionId: operator.id },
+                })
+            ).status(),
+        ).toBe(201);
+        const pubSound = await (await api.post(`${base}/schedules/${svc.id}/${sound.id}/publish`)).json();
+        const confirmedAsg = pubSound.positions
+            .flatMap((p: { assignments: { id: string; person: { personId: string } | null }[] }) => p.assignments)
+            .find((a: { person: { personId: string } | null }) => a.person?.personId === confirmedPersonId);
+        expect(
+            (
+                await confirmedPerson.context.request.post(
+                    `${base}/schedules/${svc.id}/${sound.id}/assignments/${confirmedAsg.id}/respond`,
+                    {
+                        data: { response: "confirm" },
+                    },
+                )
+            ).status(),
+        ).toBe(200);
+
+        expect(
+            (
+                await api.post(`${base}/schedules/${svc.id}/${welcome.id}/assignments`, {
+                    data: { personId: awaitingPersonId, positionId: welcomePos },
+                })
+            ).status(),
+        ).toBe(201);
+        expect((await api.post(`${base}/schedules/${svc.id}/${welcome.id}/publish`)).status()).toBe(200);
+
+        // Regular viewer: sees Next Service below personal section, Consent masking in BOTH Ministries, explicit Operator, deep-link to Schedule
+        await viewerPage.reload();
+        const personalBox = await viewerPage.getByRole("region", { name: "Your upcoming Assignments" }).boundingBox();
+        const nextCard = viewerPage.getByRole("region", { name: "Sabbath Worship" });
+        const nextBox = await nextCard.boundingBox();
+        expect(personalBox).not.toBeNull();
+        expect(nextBox).not.toBeNull();
+        expect(personalBox!.y).toBeLessThan(nextBox!.y);
+
+        await expect(nextCard).toContainText(confirmedPerson.user.name);
+        await expect(nextCard).toContainText("(Operator)");
+        await expect(nextCard).toContainText("Awaiting consent");
+        await expect(nextCard).not.toContainText(awaitingPerson.user.name);
+
+        // Axe WCAG 2.2 AA check on populated Next Service card
+        await viewerPage.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
+        const viewerAxe = await new AxeBuilder({ page: viewerPage })
+            .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+            .analyze();
+        expect(viewerAxe.violations).toEqual([]);
+
+        // Ministry strip deep-link to /<church>/schedules/<serviceId>/<ministryId>
+        const soundLink = nextCard.getByRole("link", { name: "Sound", exact: true });
+        await expect(soundLink).toHaveAttribute("href", `/${church.slug}/schedules/${svc.id}/${sound.id}`);
+        await soundLink.click();
+        await expect(viewerPage).toHaveURL(`/${church.slug}/schedules/${svc.id}/${sound.id}`);
+
+        // Ministry leader of Sound: sees awaitingPerson unmasked in Sound and masked in Welcome
+        const leaderPage = await soundLeader.context.newPage();
+        await leaderPage.goto(`/${church.slug}`);
+        const leaderNext = leaderPage.getByRole("region", { name: "Sabbath Worship" });
+        const leaderSoundStrip = leaderNext
+            .locator("li")
+            .filter({ has: leaderPage.getByRole("link", { name: "Sound", exact: true }) })
+            .first();
+        const leaderWelcomeStrip = leaderNext
+            .locator("li")
+            .filter({ has: leaderPage.getByRole("link", { name: "Welcome", exact: true }) })
+            .first();
+        await expect(leaderSoundStrip).toContainText(awaitingPerson.user.name);
+        await expect(leaderWelcomeStrip).toContainText("Awaiting consent");
+        await expect(leaderWelcomeStrip).not.toContainText(awaitingPerson.user.name);
+
+        // Read-only Instance administrator: sees Next Service card with NO personal section and Consent masking
+        await adminPage.goto(`/${church.slug}`);
+        await expect(adminPage.getByRole("region", { name: "Your upcoming Assignments" })).toHaveCount(0);
+        const adminNext = adminPage.getByRole("region", { name: "Sabbath Worship" });
+        await expect(adminNext).toBeVisible();
+        await expect(adminNext).toContainText(confirmedPerson.user.name);
+        await expect(adminNext).toContainText("Awaiting consent");
+        await expect(adminNext).not.toContainText(awaitingPerson.user.name);
+
+        await adminPage.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
+        const adminAxe = await new AxeBuilder({ page: adminPage })
+            .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+            .analyze();
+        expect(adminAxe.violations).toEqual([]);
+
+        // API parity for nextService across regular viewer and Sound leader (contact-free)
+        const viewerHomeJson = await (await regularViewer.context.request.get(`${base}/home`)).json();
+        expect(viewerHomeJson.nextService).toMatchObject({
+            service: { id: svc.id, name: "Sabbath Worship", localDate: tomorrowDate },
+            ministries: [
+                {
+                    ministry: { id: sound.id, name: "Sound", icon: "audio-lines", color: "slate" },
+                    assignments: [
+                        {
+                            positionName: "Operator",
+                            status: "confirmed",
+                            person: { personId: confirmedPersonId, name: confirmedPerson.user.name, photo: null },
+                            awaitingConsent: false,
+                        },
+                        { positionName: "Operator", status: "pending", person: null, awaitingConsent: true },
+                    ],
+                },
+                {
+                    ministry: { id: welcome.id, name: "Welcome", icon: "door-open", color: "amber" },
+                    assignments: [{ positionName: null, status: "pending", person: null, awaitingConsent: true }],
+                },
+            ],
+        });
+        expect("email" in viewerHomeJson.nextService.ministries[0].assignments[0].person).toBe(false);
+        expect("phone" in viewerHomeJson.nextService.ministries[0].assignments[0].person).toBe(false);
+
+        const leaderHomeJson = await (await soundLeader.context.request.get(`${base}/home`)).json();
+        expect(leaderHomeJson.nextService.ministries[0].assignments[1].person).toEqual({
+            personId: awaitingPersonId,
+            name: awaitingPerson.user.name,
+            photo: null,
+        });
+        expect(leaderHomeJson.nextService.ministries[1].assignments[0].person).toBeNull();
+
+        await Promise.all([
+            awaitingPerson.context.close(),
+            regularViewer.context.close(),
+            soundLeader.context.close(),
+            confirmedPerson.context.close(),
+            administrator.context.close(),
+        ]);
     });
 });

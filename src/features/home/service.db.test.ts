@@ -1,13 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { listAuditLogsQuery } from "@/features/audit/schemas";
+import { listChurchAuditLogs } from "@/features/audit/service";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
-import { addMinistryPerson, createMinistry } from "@/features/ministries/service";
+import { addMinistryPerson, createMinistry, nameMinistryLeader } from "@/features/ministries/service";
 import { createPosition } from "@/features/positions/service";
-import { giveOwnConsent, publishNotice } from "@/features/privacy/service";
-import { addAssignment, publishSchedule } from "@/features/schedules/service";
+import { giveOwnConsent, publishNotice, removePerson } from "@/features/privacy/service";
+import { addAssignment, publishSchedule, respondToAssignment } from "@/features/schedules/service";
 import { implicitPositionId } from "@/features/services/plan";
-import { createService } from "@/features/services/service";
+import { createService, createServiceSeries, changeServiceStatus } from "@/features/services/service";
 import { createSwap } from "@/features/swaps/service";
 import { createMyUnavailability } from "@/features/unavailability/service";
+import { listWebhookDeliveriesQuery } from "@/features/webhooks/schemas";
+import { createWebhookEndpoint, listWebhookDeliveries } from "@/features/webhooks/service";
 import { db } from "@/lib/db";
 import {
     administeredChurch,
@@ -94,7 +98,7 @@ describe("getChurchHome — personal section and read-only discipline", () => {
         // Bob (session): sees own Consent prompt, received Swap (with icon/color), empty Assignments, empty sentSwaps
         const bobSessionHome = await getChurchHome(bob.ctx);
         expect(bobSessionHome).toMatchObject({
-            nextService: null,
+            nextService: { service: { id: s1.id } },
             churchAttention: null,
             ministryAttention: null,
             personal: {
@@ -158,23 +162,23 @@ describe("getChurchHome — personal section and read-only discipline", () => {
 
         // Advance time past Service start (2028-06-02 09:30Z):
         vi.setSystemTime(new Date("2028-06-02T09:30:00Z"));
-        // Read-only Instance administrator without Link gets personal: null and does NOT run expireStartedSwaps
+        // Read-only Instance administrator without Link gets personal: null, still sees in-progress nextService, and does NOT run expireStartedSwaps
         const instanceAdmin = await instanceAdministrator();
         const readOnlyCtx = await resolveChurchContext(instanceAdmin.actor, { id: church.id });
-        expect(await getChurchHome(readOnlyCtx)).toEqual({
+        expect(await getChurchHome(readOnlyCtx)).toMatchObject({
             personal: null,
-            nextService: null,
+            nextService: { service: { id: s1.id, hasStarted: true } },
             churchAttention: null,
             ministryAttention: null,
         });
         expect((await db.swapRequest.findUniqueOrThrow({ where: { id: swap.id }, select: { status: true } })).status).toBe("pending");
 
-        // Deactivated Church: personal: null and zero writes (still does NOT expire started Swaps)
+        // Deactivated Church: personal: null, still sees nextService read-only, and zero writes (still does NOT expire started Swaps)
         await deactivateChurchRow(church);
         const deactivatedCtx = await resolveChurchContext(instanceAdmin.actor, { id: church.id });
-        expect(await getChurchHome(deactivatedCtx)).toEqual({
+        expect(await getChurchHome(deactivatedCtx)).toMatchObject({
             personal: null,
-            nextService: null,
+            nextService: { service: { id: s1.id, hasStarted: true } },
             churchAttention: null,
             ministryAttention: null,
         });
@@ -407,5 +411,416 @@ describe("getChurchHome — personal section and read-only discipline", () => {
                 churchRoles: [],
             }),
         ).rejects.toMatchObject({ status: 403 });
+    });
+});
+
+describe("getChurchHome — Next Service card and 4-week Service series materialization", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("materializes Service series occurrences across [today, today + 27 days] (not day +28) for a Person with no leadership role, records system-generated audit entries (userId: null), emits service.created idempotently, and stays strictly read-only on deactivated Churches", async () => {
+        // 2028-06-01 is Thursday (weekday 4). Window [2028-06-01, 2028-06-28] has 4 Thursdays: Jun 1, Jun 8, Jun 15, Jun 22; Jun 29 is day +28 (excluded).
+        vi.setSystemTime(new Date("2028-06-01T08:00:00Z"));
+        const { church, adminCtx, sound } = await setupActiveChurch();
+        const viewer = await addMember(adminCtx, church, sound.id, "Viewer");
+        const endpoint = await createWebhookEndpoint(adminCtx, {
+            url: "https://hooks.example.com/home-services",
+            description: null,
+            events: ["service.created"],
+        });
+        const series = await createServiceSeries(adminCtx, {
+            name: "Thursday Prayer",
+            weekday: 4,
+            effectiveStartDate: "2028-06-01",
+            startTime: "19:00",
+            endTime: "20:00",
+            endsNextDay: false,
+        });
+
+        // First load by a Person with no leadership role materializes all 4 occurrences in [today, today + 27 days]
+        const firstHome = await getChurchHome(viewer.ctx);
+        const materialized = await db.service.findMany({
+            where: { churchId: church.id, seriesId: series.id, deletedAt: null },
+            orderBy: { localDate: "asc" },
+            select: { id: true, localDate: true },
+        });
+        expect(materialized.map((s) => s.localDate)).toEqual(["2028-06-01", "2028-06-08", "2028-06-15", "2028-06-22"]);
+        expect(firstHome.nextService).toMatchObject({
+            service: {
+                id: materialized[0]!.id,
+                name: "Thursday Prayer",
+                localDate: "2028-06-01",
+                startTime: "19:00",
+                endTime: "20:00",
+                endsNextDay: false,
+                timeZone: "UTC",
+                status: "scheduled",
+                timeStatus: "resolved",
+                hasStarted: false,
+            },
+            ministries: [],
+        });
+
+        // Audit entries for service.generate carry user: null (system-generated, never attributed to viewer)
+        const audits = (await listChurchAuditLogs(adminCtx, listAuditLogsQuery.parse({}))).data;
+        const generateAudits = audits.filter((a) => a.action === "service.generate");
+        expect(generateAudits).toHaveLength(4);
+        expect(generateAudits.every((a) => a.user === null)).toBe(true);
+
+        // Webhook deliveries emitted once on insertion; second Home load is idempotent (no duplicate deliveries or audits)
+        const firstDeliveries = await listWebhookDeliveries(adminCtx, endpoint.id, listWebhookDeliveriesQuery.parse({}));
+        expect(firstDeliveries.data).toHaveLength(4);
+
+        await getChurchHome(viewer.ctx);
+        const secondDeliveries = await listWebhookDeliveries(adminCtx, endpoint.id, listWebhookDeliveriesQuery.parse({}));
+        expect(secondDeliveries.data).toHaveLength(4);
+        const secondAudits = (await listChurchAuditLogs(adminCtx, listAuditLogsQuery.parse({}))).data.filter(
+            (a) => a.action === "service.generate",
+        );
+        expect(secondAudits).toHaveLength(4);
+
+        // Advance time by 7 days (to 2028-06-08T08:00:00Z -> Jun 29 enters [today, today + 27]), deactivate Church:
+        // Home load by Instance admin must NOT materialize Jun 29 nor reconcile hours, yet still returns nextService read-only
+        vi.setSystemTime(new Date("2028-06-08T08:00:00Z"));
+        await db.service.update({
+            where: { id: materialized[1]!.id },
+            data: { timeRulesVersion: "1999a" },
+        });
+        await deactivateChurchRow(church);
+        const instanceAdmin = await instanceAdministrator();
+        const deactivatedHome = await getChurchHome(await resolveChurchContext(instanceAdmin.actor, { id: church.id }));
+        expect(deactivatedHome.nextService?.service.id).toBe(materialized[1]!.id);
+        expect(deactivatedHome.personal).toBeNull();
+
+        const afterDeactivated = await db.service.findMany({
+            where: { churchId: church.id, seriesId: series.id, deletedAt: null },
+            orderBy: { localDate: "asc" },
+            select: { localDate: true, timeRulesVersion: true },
+        });
+        expect(afterDeactivated.map((s) => s.localDate)).toEqual(["2028-06-01", "2028-06-08", "2028-06-15", "2028-06-22"]);
+        expect(afterDeactivated[1]?.timeRulesVersion).toBe("1999a");
+    });
+
+    it("selects in-progress cross-midnight Services until endsAt, skips cancelled/paused/elapsed Services, breaks ties by (localDate, startTime, name, id), keeps unpublished next Services, and selects distant one-off and timePending Services", async () => {
+        vi.setSystemTime(new Date("2028-06-02T00:30:00Z"));
+        const { church, adminCtx, sound, operator } = await setupActiveChurch();
+        const alice = await addMember(adminCtx, church, sound.id, "Alice");
+
+        // Returns null when no eligible Service exists
+        expect((await getChurchHome(alice.ctx)).nextService).toBeNull();
+
+        // Cross-midnight Service on 2028-06-01 22:00 -> 01:00 next day (in progress at 2028-06-02 00:30Z)
+        const overnight = await db.service.create({
+            data: {
+                churchId: church.id,
+                name: "All-Night Vigil",
+                localDate: "2028-06-01",
+                startTime: "22:00",
+                endTime: "01:00",
+                endsNextDay: true,
+                timeZone: "UTC",
+                startsAt: new Date("2028-06-01T22:00:00Z"),
+                endsAt: new Date("2028-06-02T01:00:00Z"),
+            },
+            select: { id: true },
+        });
+        // Earlier cancelled Service and paused Service must be skipped
+        const cancelled = await createService(adminCtx, {
+            name: "AAA Cancelled",
+            localDate: "2028-06-02",
+            startTime: "08:00",
+            endTime: "09:00",
+            endsNextDay: false,
+            ministries: [],
+        });
+        await changeServiceStatus(adminCtx, cancelled.id, "cancel", cancelled.updatedAt);
+
+        await db.service.create({
+            data: {
+                churchId: church.id,
+                name: "AAA Paused",
+                localDate: "2028-06-02",
+                startTime: "08:00",
+                endTime: "09:00",
+                endsNextDay: false,
+                timeZone: "UTC",
+                startsAt: new Date("2028-06-02T08:00:00Z"),
+                endsAt: new Date("2028-06-02T09:00:00Z"),
+                pausedAt: new Date("2028-06-01T00:00:00Z"),
+            },
+        });
+
+        // Two tied Services on 2028-06-03 09:00: "Alpha Service" (only Draft, no Published) vs "Beta Service" (Published)
+        const beta = await createService(adminCtx, {
+            name: "Beta Service",
+            localDate: "2028-06-03",
+            startTime: "09:00",
+            endTime: "10:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: sound.id, positions: [{ positionId: operator.id }] }],
+        });
+        await addAssignment(
+            adminCtx,
+            { serviceId: beta.id, ministryId: sound.id },
+            { personId: alice.login.personId, positionId: operator.id },
+        );
+        await publishSchedule(adminCtx, { serviceId: beta.id, ministryId: sound.id });
+
+        const alpha = await createService(adminCtx, {
+            name: "Alpha Service",
+            localDate: "2028-06-03",
+            startTime: "09:00",
+            endTime: "10:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: sound.id, positions: [{ positionId: operator.id }] }],
+        });
+        // Add only a Draft Assignment to Alpha (never published)
+        await addAssignment(
+            adminCtx,
+            { serviceId: alpha.id, ministryId: sound.id },
+            { personId: alice.login.personId, positionId: operator.id },
+        );
+
+        // At 00:30Z: cross-midnight Vigil is still selected (hasStarted: true)
+        expect((await getChurchHome(alice.ctx)).nextService).toMatchObject({
+            service: { id: overnight.id, name: "All-Night Vigil", endsNextDay: true, hasStarted: true },
+        });
+
+        // At 01:00Z (exact endsAt): Vigil has ended; cancelled/paused are skipped; tie-break picks "Alpha Service" over "Beta Service" even though Alpha has only a Draft
+        vi.setSystemTime(new Date("2028-06-02T01:00:00Z"));
+        expect((await getChurchHome(alice.ctx)).nextService).toMatchObject({
+            service: { id: alpha.id, name: "Alpha Service", hasStarted: false },
+            ministries: [],
+        });
+
+        // Same name tie-break picks smaller id deterministically
+        const alphaSecond = await createService(adminCtx, {
+            name: "Alpha Service",
+            localDate: "2028-06-03",
+            startTime: "09:00",
+            endTime: "10:00",
+            endsNextDay: false,
+            ministries: [],
+        });
+        const expectedFirstAlpha = [alpha.id, alphaSecond.id].sort()[0]!;
+        expect((await getChurchHome(alice.ctx)).nextService?.service.id).toBe(expectedFirstAlpha);
+
+        // Advance to Nov 2028 (real America/New_York DST fallback on 2028-11-05 01:30 repeats -04:00 / -05:00):
+        // add an elapsed timePending Service, a genuine timePending Service within review window, and a distant one-off 60+ days ahead
+        vi.setSystemTime(new Date("2028-11-05T05:00:00Z"));
+        await db.service.create({
+            data: {
+                churchId: church.id,
+                name: "Elapsed Pending",
+                localDate: "2028-11-05",
+                startTime: "01:30",
+                endTime: "02:30",
+                endsNextDay: false,
+                timeZone: "America/New_York",
+                startsAt: null,
+                endsAt: null,
+                startOffsets: ["-04:00", "-05:00"],
+                startReviewUntil: new Date("2028-11-05T04:59:00Z"),
+            },
+        });
+        const pendingInWindow = await db.service.create({
+            data: {
+                churchId: church.id,
+                name: "Pending Review Worship",
+                localDate: "2028-11-05",
+                startTime: "01:15",
+                endTime: "01:45",
+                endsNextDay: false,
+                timeZone: "America/New_York",
+                startsAt: null,
+                endsAt: null,
+                startOffsets: ["-04:00", "-05:00"],
+                endOffsets: ["-04:00", "-05:00"],
+                startReviewUntil: new Date("2028-11-05T06:15:00Z"),
+            },
+            select: { id: true },
+        });
+        const distant = await createService(adminCtx, {
+            name: "Distant Conference",
+            localDate: "2029-01-15",
+            startTime: "10:00",
+            endTime: "12:00",
+            endsNextDay: false,
+            ministries: [],
+        });
+
+        // timePending within review window is selected over distant one-off (and elapsed pending is skipped)
+        expect((await getChurchHome(alice.ctx)).nextService).toMatchObject({
+            service: { id: pendingInWindow.id, name: "Pending Review Worship", timeStatus: "pending" },
+        });
+
+        // Once review window passes, distant one-off Service beyond 4 weeks (60+ days ahead) is still selected
+        vi.setSystemTime(new Date("2028-11-05T06:15:00Z"));
+        expect((await getChurchHome(alice.ctx)).nextService).toMatchObject({
+            service: { id: distant.id, name: "Distant Conference", localDate: "2029-01-15" },
+        });
+    });
+
+    it("builds nextService.ministries from Published Schedules only, omits Drafts/Declined/empty Ministries, hides contacts, sets null for implicit Position, enforces schedulePeople Consent masking per viewer, and represents removed Persons cleanly", async () => {
+        vi.setSystemTime(new Date("2028-06-01T12:00:00Z"));
+        const { church, adminCtx, sound, operator } = await setupActiveChurch();
+        const welcome = await createMinistry(adminCtx, { name: "Welcome", icon: "door-open", color: "amber", description: null });
+        const music = await createMinistry(adminCtx, { name: "Music", icon: "music", color: "violet", description: null });
+        const cleaning = await createMinistry(adminCtx, { name: "Cleaning", icon: "sparkles", color: "teal", description: null });
+        const welcomePos = implicitPositionId(welcome.id);
+        const musicPos = implicitPositionId(music.id);
+        const cleaningPos = implicitPositionId(cleaning.id);
+
+        // People: Alice (confirmed, consented), Bob (pending, awaiting Consent), Carol (declines), Dave (removed), Eve (Sound leader), Frank (Welcome leader), Gina (regular viewer)
+        const alice = await addMember(adminCtx, church, sound.id, "Alice");
+        const bob = await addMember(adminCtx, church, sound.id, "Bob", { giveConsent: false });
+        const carol = await addMember(adminCtx, church, cleaning.id, "Carol");
+        const dave = await addMember(adminCtx, church, welcome.id, "Dave");
+        const eve = await addMember(adminCtx, church, sound.id, "Eve");
+        const frank = await addMember(adminCtx, church, welcome.id, "Frank");
+        const gina = await addMember(adminCtx, church, sound.id, "Gina");
+
+        await addMinistryPerson(adminCtx, welcome.id, { personId: bob.login.personId });
+        await addMinistryPerson(adminCtx, music.id, { personId: alice.login.personId });
+        await addMinistryPerson(adminCtx, sound.id, { personId: carol.login.personId });
+        await nameMinistryLeader(adminCtx, sound.id, { personId: eve.login.personId });
+        await nameMinistryLeader(adminCtx, welcome.id, { personId: frank.login.personId });
+
+        const eveCtx = await resolveChurchContext(eve.actor, { id: church.id });
+        const frankCtx = await resolveChurchContext(frank.actor, { id: church.id });
+
+        const svc = await createService(adminCtx, {
+            name: "Sabbath Worship",
+            localDate: "2028-06-03",
+            startTime: "09:00",
+            endTime: "11:00",
+            endsNextDay: false,
+            ministries: [
+                { ministryId: sound.id, positions: [{ positionId: operator.id, coverageOverride: 3 }] },
+                { ministryId: welcome.id, positions: [{ positionId: welcomePos, coverageOverride: 2 }] },
+                { ministryId: music.id, positions: [{ positionId: musicPos, coverageOverride: 1 }] },
+                { ministryId: cleaning.id, positions: [{ positionId: cleaningPos, coverageOverride: 1 }] },
+            ],
+        });
+
+        // Sound (Published): Alice (confirmed), Bob (pending, awaiting Consent), Carol (declined -> hidden)
+        const soundKey = { serviceId: svc.id, ministryId: sound.id };
+        await addAssignment(adminCtx, soundKey, { personId: alice.login.personId, positionId: operator.id });
+        await addAssignment(adminCtx, soundKey, { personId: bob.login.personId, positionId: operator.id });
+        await addAssignment(adminCtx, soundKey, { personId: carol.login.personId, positionId: operator.id });
+        const pubSound = await publishSchedule(adminCtx, soundKey);
+        const aliceSoundAsg = pubSound.positions.flatMap((p) => p.assignments).find((a) => a.person?.personId === alice.login.personId)!;
+        const carolSoundAsg = pubSound.positions.flatMap((p) => p.assignments).find((a) => a.person?.personId === carol.login.personId)!;
+        await respondToAssignment(alice.ctx, soundKey, aliceSoundAsg.id, { response: "confirm" });
+        await respondToAssignment(carol.ctx, soundKey, carolSoundAsg.id, { response: "decline" });
+
+        // Welcome (Published, implicit Position -> positionName: null): Bob (awaiting Consent) + Dave (removed once Service is in progress so his Assignment stays detached)
+        const welcomeKey = { serviceId: svc.id, ministryId: welcome.id };
+        await addAssignment(adminCtx, welcomeKey, { personId: bob.login.personId, positionId: welcomePos });
+        await addAssignment(adminCtx, welcomeKey, { personId: dave.login.personId, positionId: welcomePos });
+        await publishSchedule(adminCtx, welcomeKey);
+
+        // Cleaning (Published, only Carol who declines -> omitted completely)
+        const cleaningKey = { serviceId: svc.id, ministryId: cleaning.id };
+        await addAssignment(adminCtx, cleaningKey, { personId: carol.login.personId, positionId: cleaningPos });
+        const pubCleaning = await publishSchedule(adminCtx, cleaningKey);
+        const carolCleanAsg = pubCleaning.positions.flatMap((p) => p.assignments)[0]!;
+        await respondToAssignment(carol.ctx, cleaningKey, carolCleanAsg.id, { response: "decline" });
+
+        // Music (Draft only -> omitted completely)
+        await addAssignment(
+            adminCtx,
+            { serviceId: svc.id, ministryId: music.id },
+            { personId: alice.login.personId, positionId: musicPos },
+        );
+
+        // Advance into the in-progress Service (09:30Z) and remove Dave -> his Assignment remains detached (linkId: null)
+        vi.setSystemTime(new Date("2028-06-03T09:30:00Z"));
+        await removePerson(adminCtx, dave.login.personId, { confirmation: "Dave" });
+
+        // 1. Gina (Person with no leadership role): sees Sound then Welcome (nameKey ASC; Music & Cleaning omitted),
+        // Bob is masked in BOTH Ministries, Carol declined is hidden, Dave removed has person: null & awaitingConsent: false, no email/phone
+        const ginaHome = await getChurchHome(gina.ctx);
+        expect(ginaHome.nextService?.ministries.map((m) => m.ministry)).toEqual([
+            { id: sound.id, name: "Sound", icon: "audio-lines", color: "slate" },
+            { id: welcome.id, name: "Welcome", icon: "door-open", color: "amber" },
+        ]);
+        const [ginaSound, ginaWelcome] = ginaHome.nextService!.ministries;
+        expect(ginaSound!.scheduleId).toBe(pubSound.id);
+        expect(ginaSound!.assignments).toEqual([
+            {
+                id: aliceSoundAsg.id,
+                positionName: "Operator",
+                status: "confirmed",
+                person: { personId: alice.login.personId, name: "Alice", photo: null },
+                awaitingConsent: false,
+            },
+            {
+                id: expect.any(String),
+                positionName: "Operator",
+                status: "pending",
+                person: null,
+                awaitingConsent: true,
+            },
+        ]);
+        expect(ginaWelcome!.assignments).toEqual([
+            {
+                id: expect.any(String),
+                positionName: null,
+                status: "pending",
+                person: null,
+                awaitingConsent: true,
+            },
+            {
+                id: expect.any(String),
+                positionName: null,
+                status: "pending",
+                person: null,
+                awaitingConsent: false,
+            },
+        ]);
+
+        // 2. Eve (Sound leader ONLY): sees Bob unmasked in Sound, masked in Welcome, and NEVER sees email/phone
+        const eveHome = await getChurchHome(eveCtx);
+        const [eveSound, eveWelcome] = eveHome.nextService!.ministries;
+        const eveBobSound = eveSound!.assignments.find((a) => a.awaitingConsent)!;
+        expect(eveBobSound.person).toEqual({ personId: bob.login.personId, name: "Bob", photo: null });
+        expect("email" in (eveBobSound.person ?? {})).toBe(false);
+        expect("phone" in (eveBobSound.person ?? {})).toBe(false);
+        expect(eveWelcome!.assignments.find((a) => a.awaitingConsent)?.person).toBeNull();
+
+        // 3. Frank (Welcome leader ONLY): sees Bob masked in Sound, unmasked in Welcome
+        const frankHome = await getChurchHome(frankCtx);
+        expect(frankHome.nextService!.ministries[0]!.assignments.find((a) => a.awaitingConsent)?.person).toBeNull();
+        expect(frankHome.nextService!.ministries[1]!.assignments.find((a) => a.awaitingConsent)?.person).toEqual({
+            personId: bob.login.personId,
+            name: "Bob",
+            photo: null,
+        });
+
+        // 4. Church administrator: sees Bob unmasked in BOTH Ministries, still contact-free (no email/phone)
+        const adminHome = await getChurchHome(adminCtx);
+        for (const min of adminHome.nextService!.ministries) {
+            const bobAsg = min.assignments.find((a) => a.awaitingConsent)!;
+            expect(bobAsg.person).toEqual({ personId: bob.login.personId, name: "Bob", photo: null });
+            expect("email" in (bobAsg.person ?? {})).toBe(false);
+            expect("phone" in (bobAsg.person ?? {})).toBe(false);
+        }
+
+        // 5. Bob himself: sees himself unmasked in BOTH Ministries
+        const bobHome = await getChurchHome(bob.ctx);
+        for (const min of bobHome.nextService!.ministries) {
+            expect(min.assignments.find((a) => a.awaitingConsent)?.person).toEqual({
+                personId: bob.login.personId,
+                name: "Bob",
+                photo: null,
+            });
+        }
+
+        // 6. Read-only Instance administrator: sees Bob masked in BOTH Ministries
+        const instAdmin = await instanceAdministrator();
+        const instHome = await getChurchHome(await resolveChurchContext(instAdmin.actor, { id: church.id }));
+        for (const min of instHome.nextService!.ministries) {
+            expect(min.assignments.find((a) => a.awaitingConsent)?.person).toBeNull();
+        }
     });
 });
