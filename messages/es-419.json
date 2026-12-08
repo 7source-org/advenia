@@ -1025,6 +1025,11 @@
             "openDraft": "Abrir borrador",
             "replace": "Reemplazar",
             "openSchedule": "Abrir programación",
+            "overdue": "Plazo vencido",
+            "pending": "Pendiente",
+            "conflict": "Conflicto",
+            "notNotified": "Sin notificación",
+            "awaitingConsent": "En espera de consentimiento",
             "actionLabel": "{action} para {service}, {ministry}"
         },
         "placeholder": "Esta es la página de inicio de la iglesia. Aquí aparecerán sus ministerios, personas y escalas.",

@@ -9,26 +9,60 @@ import { formatServiceHours } from "./services/format-service-hours";
 
 type AttentionProps = { churchSlug: string; attention: HomeMinistryAttention[] };
 
+type Item = Pick<HomeMinistryAttention["declinedAwaitingReplacement"][number], "service" | "assignmentId" | "positionName" | "person">;
+type ServiceRow = {
+    service: Item["service"];
+    planning?: HomeMinistryAttention["missingOrDraftSchedules"][number];
+    vacancies: HomeMinistryAttention["vacantPositions"];
+    declines: Item[];
+    live: { key: "overdue" | "pending" | "conflict" | "notNotified" | "awaitingConsent"; item: Item }[];
+    hasDraft: boolean;
+};
+
 function serviceRows(group: HomeMinistryAttention) {
-    const { missingOrDraftSchedules, vacantPositions, declinedAwaitingReplacement } = group;
-    const services = new Map(
-        [...missingOrDraftSchedules, ...vacantPositions, ...declinedAwaitingReplacement].map(({ service }) => [service.id, service]),
+    const rows = new Map<string, ServiceRow>();
+    function rowOf({ service }: Pick<Item, "service">) {
+        const existing = rows.get(service.id);
+        if (existing) return existing;
+        const row: ServiceRow = { service, vacancies: [], declines: [], live: [], hasDraft: false };
+        rows.set(service.id, row);
+        return row;
+    }
+    for (const item of group.missingOrDraftSchedules) rowOf(item).planning = item;
+    for (const item of group.vacantPositions) {
+        const row = rowOf(item);
+        row.vacancies.push(item);
+        if (item.scheduleStatus === "draft") row.hasDraft = true;
+    }
+    for (const item of group.declinedAwaitingReplacement) rowOf(item).declines.push(item);
+    for (const item of group.pendingFollowUp) rowOf(item).live.push({ key: item.overdue ? "overdue" : "pending", item });
+    for (const item of group.notNotified) rowOf(item).live.push({ key: "notNotified", item });
+    for (const [key, items] of [
+        ["conflict", group.conflicts],
+        ["awaitingConsent", group.awaitingConsent],
+    ] as const) {
+        for (const item of items) {
+            const row = rowOf(item);
+            row.live.push({ key, item });
+            if (item.scheduleStatus === "draft") row.hasDraft = true;
+        }
+    }
+    return [...rows.values()].sort(
+        ({ service: a }, { service: b }) =>
+            a.localDate.localeCompare(b.localDate) ||
+            a.startTime.localeCompare(b.startTime) ||
+            a.name.localeCompare(b.name) ||
+            a.id.localeCompare(b.id),
     );
-    return [...services.values()]
-        .sort(
-            (a, b) =>
-                a.localDate.localeCompare(b.localDate) ||
-                a.startTime.localeCompare(b.startTime) ||
-                a.name.localeCompare(b.name) ||
-                a.id.localeCompare(b.id),
-        )
-        .map((service) => ({
-            service,
-            planning: missingOrDraftSchedules.find((item) => item.service.id === service.id),
-            vacancies: vacantPositions.filter((item) => item.service.id === service.id),
-            declines: declinedAwaitingReplacement.filter((item) => item.service.id === service.id),
-        }));
 }
+
+const liveBadgeVariant = {
+    overdue: "destructive",
+    pending: "secondary",
+    conflict: "destructive",
+    notNotified: "secondary",
+    awaitingConsent: "default",
+} as const;
 
 async function MinistryAttentionCard({ churchSlug, group, split }: { churchSlug: string; group: HomeMinistryAttention; split: boolean }) {
     const [t, schedules, services, format] = await Promise.all([
@@ -47,11 +81,11 @@ async function MinistryAttentionCard({ churchSlug, group, split }: { churchSlug:
                 {group.ministry.name}
             </Heading>
             <ul className="divide-y border-t">
-                {serviceRows(group).map(({ service, planning, vacancies, declines }) => {
+                {serviceRows(group).map(({ service, planning, vacancies, declines, live, hasDraft }) => {
                     const action =
                         planning?.status === "absent"
                             ? "create"
-                            : planning?.status === "draft" || vacancies.some(({ scheduleStatus }) => scheduleStatus === "draft")
+                            : planning?.status === "draft" || hasDraft
                               ? "openDraft"
                               : declines.length
                                 ? "replace"
@@ -92,6 +126,15 @@ async function MinistryAttentionCard({ churchSlug, group, split }: { churchSlug:
                                                 {t("declined")}
                                                 {positionName && ` · ${positionName}`}
                                                 {person && ` · ${person.name}`}
+                                            </Badge>
+                                        </li>
+                                    ))}
+                                    {live.map(({ key, item }) => (
+                                        <li key={`${key}:${item.assignmentId}`}>
+                                            <Badge variant={liveBadgeVariant[key]} className="h-auto max-w-full whitespace-normal">
+                                                {t(key)}
+                                                {item.positionName && ` · ${item.positionName}`}
+                                                {item.person && ` · ${item.person.name}`}
                                             </Badge>
                                         </li>
                                     ))}

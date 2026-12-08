@@ -1025,6 +1025,11 @@
             "openDraft": "Open draft",
             "replace": "Replace",
             "openSchedule": "Open schedule",
+            "overdue": "Overdue",
+            "pending": "Pending",
+            "conflict": "Conflict",
+            "notNotified": "Not notified",
+            "awaitingConsent": "Awaiting consent",
             "actionLabel": "{action} for {service}, {ministry}"
         },
         "placeholder": "This is the Church's home. Its ministries, people and schedules will show up here.",

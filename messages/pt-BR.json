@@ -1025,6 +1025,11 @@
             "openDraft": "Abrir rascunho",
             "replace": "Substituir",
             "openSchedule": "Abrir escala",
+            "overdue": "Prazo vencido",
+            "pending": "Pendente",
+            "conflict": "Conflito",
+            "notNotified": "Sem notificação",
+            "awaitingConsent": "Aguardando consentimento",
             "actionLabel": "{action} para {service}, {ministry}"
         },
         "placeholder": "Esta é a página inicial da igreja. Os ministérios, as pessoas e as escalas vão aparecer aqui.",

@@ -3,6 +3,7 @@
 // seed command (prisma.config.ts).
 
 import { randomBytes, randomUUID } from "node:crypto";
+import { Temporal } from "@js-temporal/polyfill";
 import { faker } from "@faker-js/faker";
 import { suggestSlug } from "@/features/churches/slug";
 import { MINISTRY_CATALOG_KEYS } from "@/features/ministries/schemas";
@@ -151,10 +152,13 @@ async function seedDemoChurches() {
             ...(index % 5 === 0 ? [{ personId, churchId: second.id }] : []),
         ];
     }).flat();
-    // The seed admin also serves in the first demo Church (without the role), so their switcher lists two Churches
+    // The seeded login can open and administer the two demo Churches used by the dashboards.
     const email = process.env.SEED_ADMIN_EMAIL?.toLowerCase();
     const admin = email && (await db.user.findUnique({ where: { email }, select: { id: true } }));
-    if (admin) links.push({ personId: await createLoginPerson(admin.id), churchId: churches[0]!.id, churchAdministrator: false });
+    if (admin) {
+        const personId = await createLoginPerson(admin.id);
+        links.push(...churches.slice(0, 2).map(({ id }) => ({ personId, churchId: id, churchAdministrator: true })));
+    }
 
     const { count: created } = await db.link.createMany({ data: links, skipDuplicates: true });
     logger.info({ churches: churches.length, links: created }, "demo churches");
@@ -168,6 +172,172 @@ async function seedDemoChurches() {
     await seedDemoUnavailabilities(churches[0]!);
     await seedDemoConflicts(churches[0]!);
     await seedDemoSwaps(churches[0]!);
+    if (admin) {
+        for (const [index, church] of churches.slice(0, 2).entries()) {
+            await db.link.updateMany({
+                where: { churchId: church.id, active: true, person: { userId: admin.id } },
+                data: { churchAdministrator: true },
+            });
+            await seedDemoHome(church, admin.id, index === 0);
+        }
+    }
+}
+
+/** An imminent live roster, a Draft and a Service needing time review for the demo dashboards. */
+async function seedDemoHome(church: { id: string }, adminId: string, withAttention: boolean) {
+    const login = await db.user.findUniqueOrThrow({ where: { id: adminId }, select: { id: true, role: true } });
+    const context = await resolveChurchContext(sessionActor(login), { id: church.id });
+    const own = context.link;
+    if (!context.church.active || !own) return;
+
+    const today = Temporal.Now.plainDateISO(context.church.timeZone);
+    const ministry = await db.ministry.findFirst({
+        where: { churchId: church.id, ...notDeleted },
+        orderBy: { nameKey: "asc" },
+        select: { id: true, name: true },
+    });
+    if (!ministry) return;
+    const dashboardName = "Culto de comunhão (demo)";
+    if (
+        await db.service.count({
+            where: {
+                churchId: church.id,
+                name: dashboardName,
+                localDate: { gt: today.toString() },
+                ...notDeleted,
+                cancelledAt: null,
+                pausedAt: null,
+            },
+        })
+    )
+        return;
+    const localDate = today.add({ days: 1 }).toString();
+    const positionId = implicitPositionId(ministry.id);
+    const plan = [{ ministryId: ministry.id, positions: [{ positionId, coverageOverride: withAttention ? 5 : 1 }] }];
+    const service = await createService(context, {
+        name: dashboardName,
+        localDate,
+        startTime: "10:00",
+        endTime: "11:00",
+        endsNextDay: false,
+        ministries: plan,
+    });
+
+    const peers = withAttention
+        ? await db.link.findMany({
+              where: { churchId: church.id, active: true, id: { not: own.id } },
+              select: { id: true, personId: true, consentState: true },
+              orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          })
+        : [];
+    const [confirmed, declined] = peers.filter(({ consentState }) => consentState === "given");
+    const awaiting = peers.find(({ consentState }) => consentState === "notRequested" || consentState === "pending");
+    const publishedAt = new Date();
+    await db.$transaction(async (tx) => {
+        await tx.link.update({ where: { id: own.id }, data: { consentState: "given", consentDate: publishedAt, consentVersion: 1 } });
+        const roster = await tx.schedule.create({
+            data: {
+                ministryId: ministry.id,
+                serviceId: service.id,
+                status: "published",
+                publishedAt,
+                publishedById: adminId,
+                confirmationDeadlineDate: withAttention ? today.subtract({ days: 1 }).toString() : null,
+                publishedPositions: [{ positionId, name: null, target: withAttention ? 5 : 1 }],
+                assignments: {
+                    create: [
+                        { linkId: own.id, positionId, status: "pending" },
+                        ...(confirmed
+                            ? [{ linkId: confirmed.id, positionId, status: "confirmed", respondedAt: publishedAt } as const]
+                            : []),
+                        ...(declined ? [{ linkId: declined.id, positionId, status: "declined", respondedAt: publishedAt } as const] : []),
+                        ...(awaiting ? [{ linkId: awaiting.id, positionId, status: "pending" } as const] : []),
+                    ],
+                },
+            },
+            select: { assignments: { where: { ...notDeleted, linkId: own.id }, select: { id: true }, take: 1 } },
+        });
+        if (!withAttention) return;
+        await tx.ministryLeader.createMany({ data: { ministryId: ministry.id, linkId: own.id }, skipDuplicates: true });
+        await tx.unavailability.create({
+            data: {
+                linkId: own.id,
+                kind: "dates",
+                startDate: new Date(`${localDate}T00:00:00Z`),
+                endDate: new Date(`${localDate}T00:00:00Z`),
+                reason: "Compromisso pessoal (demo)",
+            },
+        });
+        if (!service.startsAt || !service.endsAt) throw new Error("Expected resolved demonstration Service hours");
+        const assignmentId = roster.assignments[0]!.id;
+        const notification = await tx.notification.create({
+            data: {
+                churchId: church.id,
+                personId: own.personId,
+                kind: "assignments",
+                locale: context.church.defaultLanguage,
+                content: {
+                    church: { name: context.church.name, slug: context.church.slug },
+                    assignments: [
+                        {
+                            assignmentId,
+                            service: service.name,
+                            ministry: ministry.name,
+                            position: null,
+                            startsAt: service.startsAt.toISOString(),
+                            endsAt: service.endsAt.toISOString(),
+                            timeZone: service.timeZone,
+                            change: "added",
+                        },
+                    ],
+                },
+                ministryIds: [ministry.id],
+                deliveries: { create: { channel: "email", status: "failed", attempts: 3, error: "Sample delivery failure" } },
+            },
+            select: { id: true },
+        });
+        await tx.communicatedAssignment.create({
+            data: {
+                assignmentId,
+                personId: own.personId,
+                positionId,
+                status: "pending",
+                startsAt: service.startsAt,
+                endsAt: service.endsAt,
+                notificationId: notification.id,
+                communicatedAt: publishedAt,
+            },
+        });
+    });
+
+    if (!withAttention) return;
+    const other = await db.ministry.findFirst({
+        where: { churchId: church.id, id: { not: ministry.id }, ...notDeleted },
+        orderBy: { nameKey: "desc" },
+        select: { id: true },
+    });
+    if (!other) return;
+    const otherPosition = implicitPositionId(other.id);
+    const review = await createService(context, {
+        name: "Culto com horário em revisão (demo)",
+        localDate: today.add({ days: 3 }).toString(),
+        startTime: "18:00",
+        endTime: "19:00",
+        endsNextDay: false,
+        ministries: [...plan, { ministryId: other.id, positions: [{ positionId: otherPosition, coverageOverride: 2 }] }],
+    });
+    await addAssignment(
+        context,
+        { serviceId: review.id, ministryId: other.id },
+        {
+            personId: awaiting?.personId ?? own.personId,
+            positionId: otherPosition,
+        },
+    );
+    await db.service.update({
+        where: { id: review.id, ...notDeleted },
+        data: { endsAt: null, endTimeOutOfOrder: true, timeRulesWrittenAt: new Date() },
+    });
 }
 
 /**

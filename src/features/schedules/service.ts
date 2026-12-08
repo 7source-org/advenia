@@ -30,7 +30,14 @@ import { audit, auditMany } from "@/lib/audit";
 import { authorize } from "@/lib/auth/authorize";
 import { can, ministryRolesOf } from "@/lib/auth/permissions";
 import { db, notDeleted } from "@/lib/db";
-import { assignmentsHeld, conflictsAt, dateSpan, isLive, unavailabilitiesHolding } from "@/features/unavailability/conflicts";
+import {
+    assignmentsHeld,
+    type ConflictService,
+    conflictsAt,
+    dateSpan,
+    isLive,
+    unavailabilitiesHolding,
+} from "@/features/unavailability/conflicts";
 import { emitEvent, emitEvents, type WebhookEvent } from "@/lib/webhooks";
 import { confirmationDeadlineDateOf, isConfirmationOverdue } from "./deadline";
 import { answerAssignment, serviceAcceptsResponses } from "./responses";
@@ -361,13 +368,13 @@ type ScheduleViewOptions = {
  * The Conflicts of each Assignment, by its id, in Services still live: Draft, Pending and Confirmed Assignments receive
  * them, Declined ones never do. Recomputed on every read.
  */
-async function assignmentConflicts(
+export async function assignmentConflicts(
     tx: Tx,
     churchId: string,
-    entries: readonly { service: Service; roster: ScheduleRow["assignments"] }[],
+    entries: readonly { service: ConflictService; roster: ScheduleRow["assignments"] }[],
+    now = new Date(),
 ): Promise<Map<string, Conflict[]>> {
     const result = new Map<string, Conflict[]>();
-    const now = new Date();
     const live = entries
         .filter(({ service }) => isLive(service, now))
         .map(({ service, roster }) => ({ service, roster: roster.filter(({ status, linkId }) => status !== "declined" && linkId) }));

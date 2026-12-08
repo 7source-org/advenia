@@ -3,12 +3,13 @@ import { listAuditLogsQuery } from "@/features/audit/schemas";
 import { listChurchAuditLogs } from "@/features/audit/service";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
 import { addMinistryPerson, createMinistry, deleteMinistry, nameMinistryLeader, removeMinistryLeader } from "@/features/ministries/service";
+import { runDueNotifications } from "@/features/notifications/service";
 import { updatePerson } from "@/features/persons/service";
 import { createPosition } from "@/features/positions/service";
 import { giveOwnConsent, publishNotice, removePerson, requestConsent } from "@/features/privacy/service";
-import { addAssignment, publishSchedule, respondToAssignment } from "@/features/schedules/service";
+import { addAssignment, publishSchedule, resendAssignmentNotification, respondToAssignment } from "@/features/schedules/service";
 import { implicitPositionId } from "@/features/services/plan";
-import { createService, createServiceSeries, changeServiceStatus } from "@/features/services/service";
+import { createService, createServiceSeries, changeServiceStatus, updateService } from "@/features/services/service";
 import { createSwap } from "@/features/swaps/service";
 import { createMyUnavailability } from "@/features/unavailability/service";
 import { listWebhookDeliveriesQuery } from "@/features/webhooks/schemas";
@@ -20,6 +21,7 @@ import {
     deactivateChurchRow,
     instanceAdministrator,
     linkLogin,
+    personWithoutLogin,
     regularLogin,
 } from "@test/db/factories";
 import { HOME_ASSIGNMENTS_LIMIT, HOME_CHURCH_ATTENTION_LIMIT, HOME_SWAPS_LIMIT } from "./schemas";
@@ -1234,5 +1236,179 @@ describe("getChurchHome — Ministry planning and coverage", () => {
         ]);
         expect(group.declinedAwaitingReplacement.some(({ service }) => service.id === full.id)).toBe(false);
         expect(Object.keys(group.declinedAwaitingReplacement[0].person!).sort()).toEqual(["name", "personId", "photo"]);
+    });
+});
+
+describe("getChurchHome — live Ministry attention", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("keeps conflict, follow-up and Consent items on an overnight Service until its exact end", async () => {
+        vi.setSystemTime(new Date("2028-06-01T12:00:00Z"));
+        const { church, adminCtx, sound, operator } = await setupActiveChurch();
+        await updateChurch(adminCtx.actor, church.id, { confirmationDeadlineDays: null });
+        const context = await resolveChurchContext(adminCtx.actor, { id: church.id });
+        const pending = await addMember(context, church, sound.id, "Pending");
+        const awaiting = await addMember(context, church, sound.id, "Awaiting", { giveConsent: false });
+        const overnight = await createService(context, {
+            name: "Overnight",
+            localDate: "2028-06-02",
+            startTime: "23:00",
+            endTime: "01:30",
+            endsNextDay: true,
+            ministries: [{ ministryId: sound.id, positions: [{ positionId: operator.id, coverageOverride: 3 }] }],
+        });
+        const key = { serviceId: overnight.id, ministryId: sound.id };
+        await addAssignment(context, key, { personId: pending.login.personId, positionId: operator.id });
+        await addAssignment(context, key, { personId: awaiting.login.personId, positionId: operator.id });
+        await publishSchedule(context, key);
+        const unavailable = await createMyUnavailability(pending.actor, {
+            kind: "dates",
+            startDate: "2028-06-02",
+            endDate: "2028-06-03",
+            reason: "Private reason",
+        });
+
+        vi.setSystemTime(new Date("2028-06-03T00:30:00Z"));
+        expect((await getChurchHome(context)).ministryAttention).toMatchObject([
+            {
+                vacantPositions: [],
+                declinedAwaitingReplacement: [],
+                missingOrDraftSchedules: [],
+                pendingFollowUp: [
+                    {
+                        service: { id: overnight.id, hasStarted: true },
+                        daysUntil: -1,
+                        overdue: false,
+                        confirmationDeadline: null,
+                        person: { name: "Pending" },
+                    },
+                ],
+                awaitingConsent: [{ service: { id: overnight.id }, scheduleStatus: "published", person: { name: "Awaiting" } }],
+                conflicts: [{ service: { id: overnight.id }, conflicts: [{ kind: "unavailable", unavailabilityId: unavailable.id }] }],
+            },
+        ]);
+        vi.setSystemTime(new Date("2028-06-03T01:30:00Z"));
+        expect((await getChurchHome(context)).ministryAttention).toEqual([]);
+    });
+
+    it("uses the configured deadline or the seven-day fallback for pending follow-up", async () => {
+        vi.setSystemTime(new Date("2028-06-01T12:00:00Z"));
+        const { church, adminCtx, sound, operator } = await setupActiveChurch();
+        const member = await addMember(adminCtx, church, sound.id, "Member");
+        const dates = ["2028-06-04", "2028-06-08", "2028-06-09", "2028-06-10"];
+        const services = [];
+        for (const localDate of dates) {
+            const service = await createService(adminCtx, {
+                name: localDate,
+                localDate,
+                startTime: "09:00",
+                endTime: "10:00",
+                endsNextDay: false,
+                ministries: [{ ministryId: sound.id, positions: [{ positionId: operator.id }] }],
+            });
+            const key = { serviceId: service.id, ministryId: sound.id };
+            await addAssignment(adminCtx, key, { personId: member.login.personId, positionId: operator.id });
+            const schedule = await publishSchedule(adminCtx, key);
+            services.push({ service, schedule });
+        }
+        const [futureDeadline, sevenDays, eightDays, overdue] = services;
+        await db.schedule.update({ where: { id: futureDeadline.schedule.id! }, data: { confirmationDeadlineDate: "2028-06-02" } });
+        await db.schedule.update({ where: { id: overdue.schedule.id! }, data: { confirmationDeadlineDate: "2028-05-31" } });
+        const attention = (await getChurchHome(adminCtx)).ministryAttention;
+        expect(attention?.[0].pendingFollowUp).toMatchObject([
+            { service: { id: sevenDays.service.id }, daysUntil: 7, overdue: false, confirmationDeadline: null },
+            { service: { id: overdue.service.id }, daysUntil: 9, overdue: true, confirmationDeadline: "2028-05-31" },
+        ]);
+
+        await db.link.update({ where: { id: member.link.id }, data: { consentState: "pending" } });
+        const awaiting = (await getChurchHome(adminCtx)).ministryAttention;
+        expect(awaiting?.[0].pendingFollowUp).toEqual([]);
+        expect(awaiting?.[0].awaitingConsent.map(({ service }) => service.id)).toEqual(
+            [futureDeadline, sevenDays, eightDays, overdue].map(({ service }) => service.id),
+        );
+        await updateChurch(adminCtx.actor, church.id, { requireConsent: false });
+        const noConsent = await resolveChurchContext(adminCtx.actor, { id: church.id });
+        expect((await getChurchHome(noConsent)).ministryAttention?.[0].awaitingConsent).toEqual([]);
+    });
+
+    it("waits for the notification quiet window, suppresses a failure during time review and clears it on resend", async () => {
+        vi.setSystemTime(new Date("2028-06-01T12:00:00Z"));
+        const { church, adminCtx, sound, operator } = await setupActiveChurch();
+        await updateChurch(adminCtx.actor, church.id, { requireConsent: false });
+        const context = await resolveChurchContext(adminCtx.actor, { id: church.id });
+        const { person } = await personWithoutLogin(church, { name: "Unreached", email: null });
+        const service = await createService(context, {
+            name: "Worship",
+            localDate: "2028-06-02",
+            startTime: "09:00",
+            endTime: "10:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: sound.id, positions: [{ positionId: operator.id }] }],
+        });
+        const key = { serviceId: service.id, ministryId: sound.id };
+        await addAssignment(context, key, { personId: person.id, positionId: operator.id });
+        const published = await publishSchedule(context, key);
+        const [{ id: assignmentId }] = published.positions[0].assignments;
+        expect((await getChurchHome(context)).ministryAttention?.[0]?.notNotified ?? []).toEqual([]);
+        vi.setSystemTime(new Date("2028-06-01T12:11:00Z"));
+        await runDueNotifications();
+        expect((await getChurchHome(context)).ministryAttention?.[0].notNotified).toMatchObject([
+            { assignmentId, person: { personId: person.id, name: "Unreached", photo: null } },
+        ]);
+        await db.service.update({
+            where: { id: service.id },
+            data: { endsAt: null, timeRulesWrittenAt: new Date() },
+        });
+        expect((await getChurchHome(context)).ministryAttention).toEqual([]);
+        vi.setSystemTime(new Date("2028-06-01T12:12:00Z"));
+        await db.service.update({
+            where: { id: service.id },
+            data: { endsAt: service.endsAt, timeRulesWrittenAt: new Date() },
+        });
+        await updatePerson(context, person.id, { email: "unreached@example.com" });
+        await resendAssignmentNotification(context, key, assignmentId);
+        expect((await getChurchHome(context)).ministryAttention?.[0]?.notNotified ?? []).toEqual([]);
+    });
+
+    it("reports live overlaps on unresolved Draft positions without exposing the other Position", async () => {
+        vi.setSystemTime(new Date("2028-06-01T12:00:00Z"));
+        const { church, adminCtx, sound, operator, projection } = await setupActiveChurch();
+        const member = await addMember(adminCtx, church, sound.id, "Roster member");
+        const create = (name: string, startTime: string, endTime: string, positionId: string) =>
+            createService(adminCtx, {
+                name,
+                localDate: "2028-06-04",
+                startTime,
+                endTime,
+                endsNextDay: false,
+                ministries: [{ ministryId: sound.id, positions: [{ positionId }] }],
+            });
+        const first = await create("Draft", "09:00", "10:00", operator.id);
+        const other = await create("Published", "09:30", "10:30", projection.id);
+        const draft = { serviceId: first.id, ministryId: sound.id };
+        const published = { serviceId: other.id, ministryId: sound.id };
+        await addAssignment(adminCtx, draft, { personId: member.login.personId, positionId: operator.id });
+        await addAssignment(adminCtx, published, { personId: member.login.personId, positionId: projection.id });
+        const roster = await publishSchedule(adminCtx, published);
+        const [{ id: otherAssignment }] = roster.positions[0].assignments;
+        await updateService(adminCtx, first.id, { ministries: [{ ministryId: sound.id, positions: [{ positionId: projection.id }] }] });
+        const [group] = (await getChurchHome(adminCtx)).ministryAttention!;
+        expect(group.missingOrDraftSchedules).toMatchObject([{ publishBlockers: ["unresolvedAssignments"] }]);
+        expect(group.conflicts).toMatchObject([
+            {
+                scheduleStatus: "draft",
+                positionId: operator.id,
+                positionName: "Operator",
+                conflicts: [{ kind: "assigned", assignmentId: otherAssignment, serviceId: other.id }],
+            },
+            { scheduleStatus: "published", positionId: projection.id, conflicts: [{ kind: "assigned", serviceId: first.id }] },
+        ]);
+        expect(group.conflicts[0].conflicts[0]).not.toHaveProperty("positionId");
+        expect(group.conflicts[0].conflicts[0]).not.toHaveProperty("positionName");
+        await db.link.update({ where: { id: member.link.id }, data: { consentState: "pending" } });
+        expect((await getChurchHome(adminCtx)).ministryAttention?.[0].awaitingConsent).toMatchObject([
+            { scheduleStatus: "draft", positionName: "Operator" },
+            { scheduleStatus: "published", positionName: "Projection" },
+        ]);
     });
 });

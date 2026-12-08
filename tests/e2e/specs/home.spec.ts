@@ -853,3 +853,123 @@ test("Ministry attention scopes planning by leadership and links each Service to
     await leader.context.close();
     await administrator.context.close();
 });
+
+test("Ministry attention combines live follow-up and coverage in a single Service row", async ({ request, browser, baseURL }) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const api = administrator.context.request;
+    const base = `/api/v1/churches/${church.id}`;
+    const participant = await newUserContext(browser, baseURL!);
+    try {
+        expect((await api.patch(base, { data: { requireConsent: false, confirmationDeadlineDays: null, timeZone: "UTC" } })).status()).toBe(
+            200,
+        );
+        const { personId: adminId } = await (await api.get("/api/v1/me")).json();
+        const participantId = await linkToChurch(api, church, participant);
+        const unreached = await api.post(`${base}/persons`, { data: { name: "Unreached volunteer", phone: "+254712345678" } });
+        expect(unreached.status()).toBe(201);
+        const { id: unreachedId } = await unreached.json();
+
+        const [sound, music, welcome] = await Promise.all(
+            ["Sound", "Music", "Welcome"].map(async (name) => {
+                const response = await api.post(`${base}/ministries`, { data: { name } });
+                expect(response.status()).toBe(201);
+                return response.json();
+            }),
+        );
+        expect((await api.post(`${base}/ministries/${sound.id}/leaders`, { data: { personId: adminId } })).status()).toBe(201);
+        const localDate = isoDateDaysFromNow(2);
+        const service = await api.post(`${base}/services`, {
+            data: {
+                name: "Live Worship",
+                localDate,
+                startTime: "09:00",
+                endTime: "10:00",
+                endsNextDay: false,
+                ministries: [sound, music, welcome].map(({ id }) => ({
+                    ministryId: id,
+                    positions: [{ positionId: `implicit:${id}`, coverageOverride: 4 }],
+                })),
+            },
+        });
+        expect(service.status()).toBe(201);
+        const { id: serviceId } = await service.json();
+        const path = `${base}/schedules/${serviceId}/${sound.id}`;
+        for (const personId of [adminId, participantId, unreachedId]) {
+            expect((await api.post(`${path}/assignments`, { data: { personId, positionId: `implicit:${sound.id}` } })).status()).toBe(201);
+        }
+        const published = await api.post(`${path}/publish`);
+        expect(published.status()).toBe(200);
+        const { positions } = await published.json();
+        const declined = positions[0].assignments.find(({ person }: { person: { personId: string } }) => person.personId === participantId);
+        expect(
+            (
+                await participant.context.request.post(`${path}/assignments/${declined.id}/respond`, { data: { response: "decline" } })
+            ).status(),
+        ).toBe(200);
+        expect(
+            (
+                await api.post("/api/v1/me/unavailabilities", {
+                    data: { kind: "dates", startDate: localDate, reason: "Private conflict reason" },
+                })
+            ).status(),
+        ).toBe(201);
+        expect(
+            (
+                await api.post(`${base}/schedules/${serviceId}/${music.id}/assignments`, {
+                    data: { personId: participantId, positionId: `implicit:${music.id}` },
+                })
+            ).status(),
+        ).toBe(201);
+
+        async function groups() {
+            const response = await api.get(`${base}/home`);
+            expect(response.status()).toBe(200);
+            return (await response.json()).ministryAttention;
+        }
+
+        await expect
+            .poll(async () => (await groups())[0]?.notNotified, { timeout: 30_000 })
+            .toMatchObject([{ service: { id: serviceId }, person: { personId: unreachedId, name: "Unreached volunteer", photo: null } }]);
+        expect(await groups()).toMatchObject([
+            {
+                ministry: { id: sound.id },
+                isOwnLed: true,
+                missingOrDraftSchedules: [],
+                vacantPositions: [{ remainingVacancies: 1 }],
+                declinedAwaitingReplacement: [{ assignmentId: declined.id }],
+                pendingFollowUp: [expect.objectContaining({ daysUntil: 2 }), expect.objectContaining({ daysUntil: 2 })],
+                conflicts: [{ person: { personId: adminId }, conflicts: [{ kind: "unavailable" }] }],
+                awaitingConsent: [],
+            },
+            { ministry: { id: music.id }, missingOrDraftSchedules: [{ status: "draft" }] },
+            { ministry: { id: welcome.id }, missingOrDraftSchedules: [{ status: "absent" }] },
+        ]);
+
+        const page = await administrator.context.newPage();
+        await page.goto(`/${church.slug}`);
+        const queue = page.getByRole("region", { name: "Ministry attention" });
+        const soundCard = queue.getByRole("article", { name: "Sound" });
+        await expect(soundCard.getByText("Live Worship", { exact: true })).toHaveCount(1);
+        for (const label of ["1 vacant", "Declined", "Pending", "Conflict", "Not notified"]) await expect(soundCard).toContainText(label);
+        await expect(soundCard).not.toContainText("Private conflict reason");
+        await expect(soundCard.getByRole("link")).toHaveCount(1);
+        await expect(soundCard.getByRole("link", { name: /Replace/ })).toHaveAttribute(
+            "href",
+            `/${church.slug}/schedules/${serviceId}/${sound.id}`,
+        );
+
+        expect((await api.patch(base, { data: { requireConsent: true } })).status()).toBe(200);
+        expect((await groups())[1]).toMatchObject({
+            ministry: { id: music.id },
+            awaitingConsent: [{ scheduleStatus: "draft", person: { personId: participantId } }],
+        });
+        await page.reload();
+        await expect(queue.getByRole("article", { name: "Music" })).toContainText("Awaiting consent");
+        await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
+        expect(
+            (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations,
+        ).toEqual([]);
+    } finally {
+        await Promise.all([participant.context.close(), administrator.context.close()]);
+    }
+});

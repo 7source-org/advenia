@@ -1,12 +1,17 @@
-import type { Temporal } from "@js-temporal/polyfill";
+import { Temporal } from "@js-temporal/polyfill";
+import type { Prisma } from "@prisma/client";
 import type { ChurchContext } from "@/features/churches/service";
 import { ministryColorSchema, ministryIconSchema } from "@/features/ministries/schemas";
+import { notNotifiedAssignmentIds } from "@/features/notifications/service";
+import { isConfirmationOverdue } from "@/features/schedules/deadline";
+import { isAwaitingConsent } from "@/features/schedules/drafts";
+import { serviceAcceptsResponses } from "@/features/schedules/responses";
 import { schedulePeople } from "@/features/persons/service";
 import { publishedPositionsSchema, targetOverridesSchema } from "@/features/schedules/schemas";
-import { publishBlockersOf, scheduleSelect, type ScheduleRow } from "@/features/schedules/service";
+import { assignmentConflicts, publishBlockersOf, scheduleSelect, type ScheduleRow } from "@/features/schedules/service";
 import { servicePositionSelect, toServicePlan } from "@/features/services/plan";
 import type { ServicePlanMinistry, ServiceSummary } from "@/features/services/schemas";
-import { serviceSummarySelect, toServiceSummary } from "@/features/services/service";
+import { serviceSummarySelect, toServiceSummary, type ServiceSummaryRow } from "@/features/services/service";
 import { can } from "@/lib/auth/permissions";
 import { db, notDeleted } from "@/lib/db";
 import type { HomeMinistryAttention, HomeMinistryHeader, HomePerson } from "./schemas";
@@ -107,6 +112,110 @@ function appendPlanningAttention(
     }
 }
 
+type LiveSchedule = {
+    service: ServiceSummary & Pick<ServiceSummaryRow, "startsAt" | "endsAt">;
+    summary: ServiceSummary;
+    plan: ServicePlanMinistry | undefined;
+    schedule: ScheduleRow;
+    group: HomeMinistryAttention;
+};
+
+function stillLive({ startsAt, endsAt, startReviewUntil }: ServiceSummaryRow, now: Date) {
+    if (startsAt && endsAt) return endsAt > now;
+    return (startReviewUntil !== null && startReviewUntil > now) || (endsAt === null && startsAt !== null && startsAt > now);
+}
+
+async function appendLiveAttention(
+    tx: Prisma.TransactionClient,
+    context: ChurchContext,
+    entries: LiveSchedule[],
+    people: SchedulePeople,
+    now: Date,
+) {
+    const awaiting = ({ link }: Assignment) => link !== null && isAwaitingConsent(context.church.requireConsent, link.consentState);
+    const acceptsResponses = ({ service, schedule }: LiveSchedule) =>
+        schedule.status === "published" && serviceAcceptsResponses(service, now);
+    const notificationCandidates = entries
+        .filter(acceptsResponses)
+        .flatMap(({ schedule }) =>
+            schedule.assignments
+                .filter((assignment) => assignment.status !== "declined" && assignment.link && !awaiting(assignment))
+                .map(({ id }) => id),
+        );
+    const retiredIds = new Set(
+        entries.flatMap(({ plan, schedule }) => {
+            if (schedule.status === "published") return [];
+            const planned = new Set(plan?.positions.map(({ positionId }) => positionId));
+            return schedule.assignments
+                .filter(({ positionId, status }) => status !== "declined" && !planned.has(positionId))
+                .map(({ positionId }) => positionId);
+        }),
+    );
+    const churchId = context.church.id;
+    const [conflicts, failures, retired] = await Promise.all([
+        assignmentConflicts(
+            tx,
+            churchId,
+            entries.map(({ service, schedule }) => ({ service, roster: schedule.assignments })),
+            now,
+        ),
+        notNotifiedAssignmentIds(tx, notificationCandidates),
+        retiredIds.size
+            ? tx.position.findMany({
+                  where: { id: { in: [...retiredIds] }, ministry: { churchId, ...notDeleted } },
+                  select: { id: true, name: true },
+              })
+            : [],
+    ]);
+    const queued = failures.size
+        ? await tx.pendingNotification.findMany({
+              where: { churchId, kind: "assignments", assignmentIds: { hasSome: [...failures] } },
+              select: { assignmentIds: true },
+          })
+        : [];
+    for (const { assignmentIds } of queued) {
+        for (const id of assignmentIds) failures.delete(id);
+    }
+    const retiredNames = new Map(retired.map(({ id, name }) => [id, name]));
+    const instant = Temporal.Instant.fromEpochMilliseconds(now.getTime());
+    for (const entry of entries) {
+        const { service, summary, plan, schedule, group } = entry;
+        const { id: scheduleId, status: scheduleStatus, confirmationDeadlineDate: confirmationDeadline } = schedule;
+        const positions =
+            scheduleStatus === "published" ? publishedPositionsSchema.parse(schedule.publishedPositions) : (plan?.positions ?? []);
+        const positionNames = new Map(positions.map(({ positionId, name }) => [positionId, name]));
+        const canRespond = acceptsResponses(entry);
+        const today = instant.toZonedDateTimeISO(service.timeZone).toPlainDate();
+        const daysUntil = today.until(Temporal.PlainDate.from(service.localDate), { largestUnit: "days" }).days;
+        const overdue = isConfirmationOverdue(confirmationDeadline, service.timeZone, now);
+        const needsFollowUp = canRespond && (confirmationDeadline === null ? daysUntil <= 7 : overdue);
+
+        for (const assignment of schedule.assignments) {
+            if (assignment.status === "declined") continue;
+            const { id: assignmentId, positionId } = assignment;
+            const positionName = positionNames.has(positionId) ? positionNames.get(positionId)! : (retiredNames.get(positionId) ?? null);
+            const item = {
+                service: summary,
+                scheduleId,
+                assignmentId,
+                positionId,
+                positionName,
+                person: assignmentPerson(assignment, people),
+            };
+            const marks = conflicts.get(assignmentId);
+            if (marks?.length) group.conflicts.push({ ...item, scheduleStatus, conflicts: marks });
+            if (awaiting(assignment)) {
+                group.awaitingConsent.push({ ...item, scheduleStatus });
+                continue;
+            }
+            if (needsFollowUp && assignment.status === "pending") {
+                group.pendingFollowUp.push({ ...item, confirmationDeadline, overdue, daysUntil });
+            }
+            if (failures.has(assignmentId)) group.notNotified.push(item);
+        }
+    }
+}
+
 export async function loadMinistryAttention(
     context: ChurchContext,
     { today, through, now }: { today: Temporal.PlainDate; through: Temporal.PlainDate; now: Date },
@@ -132,8 +241,15 @@ export async function loadMinistryAttention(
                     ...notDeleted,
                     cancelledAt: null,
                     pausedAt: null,
-                    localDate: { gte: today.toString(), lte: through.toString() },
-                    OR: [{ positions: { some: scoped } }, { schedules: { some: scoped } }],
+                    AND: [
+                        {
+                            OR: [
+                                { localDate: { gte: today.toString(), lte: through.toString() } },
+                                { localDate: today.subtract({ days: 1 }).toString(), endsNextDay: true, endsAt: { gt: now } },
+                            ],
+                        },
+                        { OR: [{ positions: { some: scoped } }, { schedules: { some: scoped } }] },
+                    ],
                 },
                 select: {
                     ...serviceSummarySelect,
@@ -145,9 +261,7 @@ export async function loadMinistryAttention(
 
             const personIds = new Set(
                 rows.flatMap(({ schedules }) =>
-                    schedules.flatMap(({ assignments }) =>
-                        assignments.flatMap(({ link, status }) => (link && status === "declined" ? [link.personId] : [])),
-                    ),
+                    schedules.flatMap(({ assignments }) => assignments.flatMap(({ link }) => (link ? [link.personId] : []))),
                 ),
             );
             const people = await schedulePeople(tx, context, [...personIds], { manages: true, includeContacts: false });
@@ -168,19 +282,48 @@ export async function loadMinistryAttention(
                 ]),
             );
 
+            const live: LiveSchedule[] = [];
+            const firstDate = today.toString();
             for (const row of rows) {
                 const service = toServiceSummary(row, now);
                 const plans = new Map(toServicePlan(row.positions).map((plan) => [plan.ministryId, plan]));
                 const schedules = new Map(row.schedules.map((schedule) => [schedule.ministryId, schedule]));
                 for (const id of new Set([...plans.keys(), ...schedules.keys()])) {
-                    appendPlanningAttention(groups.get(id)!, service, plans.get(id), schedules.get(id), people);
+                    const group = groups.get(id)!;
+                    const plan = plans.get(id);
+                    const schedule = schedules.get(id);
+                    if (row.localDate >= firstDate) appendPlanningAttention(group, service, plan, schedule, people);
+                    if (schedule && stillLive(row, now)) {
+                        live.push({
+                            service: { ...service, startsAt: row.startsAt, endsAt: row.endsAt },
+                            summary: service,
+                            plan,
+                            schedule,
+                            group,
+                        });
+                    }
                 }
             }
 
+            await appendLiveAttention(tx, context, live, people, now);
             return [...groups.values()]
                 .filter(
-                    ({ missingOrDraftSchedules, vacantPositions, declinedAwaitingReplacement }) =>
-                        missingOrDraftSchedules.length || vacantPositions.length || declinedAwaitingReplacement.length,
+                    ({
+                        missingOrDraftSchedules,
+                        vacantPositions,
+                        declinedAwaitingReplacement,
+                        pendingFollowUp,
+                        conflicts,
+                        notNotified,
+                        awaitingConsent,
+                    }) =>
+                        missingOrDraftSchedules.length ||
+                        vacantPositions.length ||
+                        declinedAwaitingReplacement.length ||
+                        pendingFollowUp.length ||
+                        conflicts.length ||
+                        notNotified.length ||
+                        awaitingConsent.length,
                 )
                 .sort((a, b) => Number(b.isOwnLed) - Number(a.isOwnLed));
         },
