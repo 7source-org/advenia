@@ -1182,6 +1182,12 @@ describe("getChurchHome — Ministry planning and coverage", () => {
         const instance = await instanceAdministrator();
         expect((await getChurchHome(await resolveChurchContext(instance.actor, { id: church.id }))).ministryAttention).toBeNull();
 
+        const instanceLink = await linkLogin(instance.login, church);
+        await nameMinistryLeader(adminCtx, music.id, { personId: instanceLink.personId });
+        expect((await getChurchHome(await resolveChurchContext(instance.actor, { id: church.id }))).ministryAttention).toMatchObject([
+            { ministry: { id: music.id }, isOwnLed: true },
+        ]);
+
         vi.setSystemTime(new Date("2028-06-29T09:00:00Z"));
         expect((await getChurchHome(admin)).ministryAttention).toEqual([]);
         await deactivateChurchRow(church);
@@ -1242,24 +1248,30 @@ describe("getChurchHome — Ministry planning and coverage", () => {
 describe("getChurchHome — live Ministry attention", () => {
     afterEach(() => vi.useRealTimers());
 
-    it("keeps conflict, follow-up and Consent items on an overnight Service until its exact end", async () => {
+    it("keeps all four live categories on an overnight Service until its exact end", async () => {
         vi.setSystemTime(new Date("2028-06-01T12:00:00Z"));
         const { church, adminCtx, sound, operator } = await setupActiveChurch();
         await updateChurch(adminCtx.actor, church.id, { confirmationDeadlineDays: null });
         const context = await resolveChurchContext(adminCtx.actor, { id: church.id });
         const pending = await addMember(context, church, sound.id, "Pending");
         const awaiting = await addMember(context, church, sound.id, "Awaiting", { giveConsent: false });
+        const { person: unreached } = await personWithoutLogin(church, { name: "Unreached", email: null });
+        await db.link.update({
+            where: { personId_churchId: { personId: unreached.id, churchId: church.id } },
+            data: { consentState: "given" },
+        });
         const overnight = await createService(context, {
             name: "Overnight",
             localDate: "2028-06-02",
             startTime: "23:00",
             endTime: "01:30",
             endsNextDay: true,
-            ministries: [{ ministryId: sound.id, positions: [{ positionId: operator.id, coverageOverride: 3 }] }],
+            ministries: [{ ministryId: sound.id, positions: [{ positionId: operator.id, coverageOverride: 4 }] }],
         });
         const key = { serviceId: overnight.id, ministryId: sound.id };
         await addAssignment(context, key, { personId: pending.login.personId, positionId: operator.id });
         await addAssignment(context, key, { personId: awaiting.login.personId, positionId: operator.id });
+        await addAssignment(context, key, { personId: unreached.id, positionId: operator.id });
         await publishSchedule(context, key);
         const unavailable = await createMyUnavailability(pending.actor, {
             kind: "dates",
@@ -1268,8 +1280,14 @@ describe("getChurchHome — live Ministry attention", () => {
             reason: "Private reason",
         });
 
+        expect((await getChurchHome(context)).ministryAttention?.[0].vacantPositions).toMatchObject([
+            { service: { id: overnight.id, hasStarted: false }, remainingVacancies: 1 },
+        ]);
+        vi.setSystemTime(new Date("2028-06-01T12:11:00Z"));
+        await runDueNotifications();
         vi.setSystemTime(new Date("2028-06-03T00:30:00Z"));
-        expect((await getChurchHome(context)).ministryAttention).toMatchObject([
+        const attention = (await getChurchHome(context)).ministryAttention;
+        expect(attention).toMatchObject([
             {
                 vacantPositions: [],
                 declinedAwaitingReplacement: [],
@@ -1282,13 +1300,50 @@ describe("getChurchHome — live Ministry attention", () => {
                         confirmationDeadline: null,
                         person: { name: "Pending" },
                     },
+                    {
+                        service: { id: overnight.id, hasStarted: true },
+                        daysUntil: -1,
+                        overdue: false,
+                        confirmationDeadline: null,
+                        person: { name: "Unreached" },
+                    },
                 ],
+                notNotified: [{ service: { id: overnight.id }, person: { personId: unreached.id } }],
                 awaitingConsent: [{ service: { id: overnight.id }, scheduleStatus: "published", person: { name: "Awaiting" } }],
                 conflicts: [{ service: { id: overnight.id }, conflicts: [{ kind: "unavailable", unavailabilityId: unavailable.id }] }],
             },
         ]);
+        expect(attention?.[0].conflicts[0].conflicts).toEqual([{ kind: "unavailable", unavailabilityId: unavailable.id }]);
         vi.setSystemTime(new Date("2028-06-03T01:30:00Z"));
         expect((await getChurchHome(context)).ministryAttention).toEqual([]);
+    });
+
+    it("tracks an ongoing Service in its original time zone after the Church enters a new local date", async () => {
+        vi.setSystemTime(new Date("2028-06-01T12:00:00Z"));
+        const { church, adminCtx, sound, operator } = await setupActiveChurch();
+        await updateChurch(adminCtx.actor, church.id, { timeZone: "America/Los_Angeles", confirmationDeadlineDays: null });
+        const context = await resolveChurchContext(adminCtx.actor, { id: church.id });
+        const pending = await addMember(context, church, sound.id, "Pending");
+        const service = await createService(context, {
+            name: "Evening worship",
+            localDate: "2028-06-02",
+            startTime: "23:15",
+            endTime: "23:45",
+            endsNextDay: false,
+            ministries: [{ ministryId: sound.id, positions: [{ positionId: operator.id }] }],
+        });
+        const key = { serviceId: service.id, ministryId: sound.id };
+        await addAssignment(context, key, { personId: pending.login.personId, positionId: operator.id });
+        await publishSchedule(context, key);
+        vi.setSystemTime(new Date("2028-06-03T06:30:00Z"));
+        await updateChurch(context.actor, church.id, { timeZone: "America/Chicago" });
+
+        const moved = await resolveChurchContext(context.actor, { id: church.id });
+        expect((await getChurchHome(moved)).ministryAttention).toMatchObject([
+            { pendingFollowUp: [{ service: { id: service.id, hasStarted: true }, daysUntil: 0 }] },
+        ]);
+        vi.setSystemTime(new Date("2028-06-03T06:45:00Z"));
+        expect((await getChurchHome(moved)).ministryAttention).toEqual([]);
     });
 
     it("uses the configured deadline or the seven-day fallback for pending follow-up", async () => {
@@ -1355,12 +1410,18 @@ describe("getChurchHome — live Ministry attention", () => {
         expect((await getChurchHome(context)).ministryAttention?.[0].notNotified).toMatchObject([
             { assignmentId, person: { personId: person.id, name: "Unreached", photo: null } },
         ]);
+        // A previous failure stays known while a change to the same Assignment is waiting to be dispatched.
+        await updateService(context, service.id, { startTime: "09:15" });
+        expect((await getChurchHome(context)).ministryAttention?.[0]?.notNotified ?? []).toEqual([]);
+        vi.setSystemTime(new Date("2028-06-01T12:22:00Z"));
+        await runDueNotifications();
+        expect((await getChurchHome(context)).ministryAttention?.[0].notNotified).toMatchObject([{ assignmentId }]);
         await db.service.update({
             where: { id: service.id },
             data: { endsAt: null, timeRulesWrittenAt: new Date() },
         });
         expect((await getChurchHome(context)).ministryAttention).toEqual([]);
-        vi.setSystemTime(new Date("2028-06-01T12:12:00Z"));
+        vi.setSystemTime(new Date("2028-06-01T12:23:00Z"));
         await db.service.update({
             where: { id: service.id },
             data: { endsAt: service.endsAt, timeRulesWrittenAt: new Date() },

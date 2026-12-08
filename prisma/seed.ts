@@ -190,7 +190,8 @@ async function seedDemoHome(church: { id: string }, adminId: string, withAttenti
     const own = context.link;
     if (!context.church.active || !own) return;
 
-    const today = Temporal.Now.plainDateISO(context.church.timeZone);
+    const now = new Date();
+    const today = Temporal.Instant.fromEpochMilliseconds(now.getTime()).toZonedDateTimeISO(context.church.timeZone).toPlainDate();
     const ministry = await db.ministry.findFirst({
         where: { churchId: church.id, ...notDeleted },
         orderBy: { nameKey: "asc" },
@@ -198,30 +199,29 @@ async function seedDemoHome(church: { id: string }, adminId: string, withAttenti
     });
     if (!ministry) return;
     const dashboardName = "Culto de comunhão (demo)";
-    if (
-        await db.service.count({
+    const positionId = implicitPositionId(ministry.id);
+    const plan = [{ ministryId: ministry.id, positions: [{ positionId, coverageOverride: withAttention ? 5 : 1 }] }];
+    const service =
+        (await db.service.findFirst({
             where: {
                 churchId: church.id,
                 name: dashboardName,
-                localDate: { gt: today.toString() },
+                startsAt: { gt: now },
                 ...notDeleted,
                 cancelledAt: null,
                 pausedAt: null,
             },
-        })
-    )
-        return;
-    const localDate = today.add({ days: 1 }).toString();
-    const positionId = implicitPositionId(ministry.id);
-    const plan = [{ ministryId: ministry.id, positions: [{ positionId, coverageOverride: withAttention ? 5 : 1 }] }];
-    const service = await createService(context, {
-        name: dashboardName,
-        localDate,
-        startTime: "10:00",
-        endTime: "11:00",
-        endsNextDay: false,
-        ministries: plan,
-    });
+            orderBy: { startsAt: "asc" },
+            select: { id: true, name: true, localDate: true, startsAt: true, endsAt: true, timeZone: true },
+        })) ??
+        (await createService(context, {
+            name: dashboardName,
+            localDate: today.add({ days: 1 }).toString(),
+            startTime: "10:00",
+            endTime: "11:00",
+            endsNextDay: false,
+            ministries: plan,
+        }));
 
     const peers = withAttention
         ? await db.link.findMany({
@@ -232,8 +232,16 @@ async function seedDemoHome(church: { id: string }, adminId: string, withAttenti
         : [];
     const [confirmed, declined] = peers.filter(({ consentState }) => consentState === "given");
     const awaiting = peers.find(({ consentState }) => consentState === "notRequested" || consentState === "pending");
-    const publishedAt = new Date();
+    const publishedAt = now;
     await db.$transaction(async (tx) => {
+        if (
+            await tx.schedule.findFirst({
+                where: { serviceId: service.id, ministryId: ministry.id, ...notDeleted },
+                select: { id: true },
+            })
+        )
+            return;
+
         await tx.link.update({ where: { id: own.id }, data: { consentState: "given", consentDate: publishedAt, consentVersion: 1 } });
         const roster = await tx.schedule.create({
             data: {
@@ -263,8 +271,8 @@ async function seedDemoHome(church: { id: string }, adminId: string, withAttenti
             data: {
                 linkId: own.id,
                 kind: "dates",
-                startDate: new Date(`${localDate}T00:00:00Z`),
-                endDate: new Date(`${localDate}T00:00:00Z`),
+                startDate: new Date(`${service.localDate}T00:00:00Z`),
+                endDate: new Date(`${service.localDate}T00:00:00Z`),
                 reason: "Compromisso pessoal (demo)",
             },
         });
@@ -318,26 +326,31 @@ async function seedDemoHome(church: { id: string }, adminId: string, withAttenti
     });
     if (!other) return;
     const otherPosition = implicitPositionId(other.id);
-    const review = await createService(context, {
-        name: "Culto com horário em revisão (demo)",
-        localDate: today.add({ days: 3 }).toString(),
-        startTime: "18:00",
-        endTime: "19:00",
-        endsNextDay: false,
-        ministries: [...plan, { ministryId: other.id, positions: [{ positionId: otherPosition, coverageOverride: 2 }] }],
-    });
-    await addAssignment(
-        context,
-        { serviceId: review.id, ministryId: other.id },
-        {
-            personId: awaiting?.personId ?? own.personId,
-            positionId: otherPosition,
-        },
-    );
-    await db.service.update({
-        where: { id: review.id, ...notDeleted },
-        data: { endsAt: null, endTimeOutOfOrder: true, timeRulesWrittenAt: new Date() },
-    });
+    const reviewName = "Culto com horário em revisão (demo)";
+    const reviewDate = Temporal.PlainDate.from(service.localDate).add({ days: 2 }).toString();
+    const review =
+        (await db.service.findFirst({
+            where: { churchId: church.id, name: reviewName, localDate: reviewDate, ...notDeleted, cancelledAt: null, pausedAt: null },
+            select: { id: true, endsAt: true },
+        })) ??
+        (await createService(context, {
+            name: reviewName,
+            localDate: reviewDate,
+            startTime: "18:00",
+            endTime: "19:00",
+            endsNextDay: false,
+            ministries: [...plan, { ministryId: other.id, positions: [{ positionId: otherPosition, coverageOverride: 2 }] }],
+        }));
+    const key = { serviceId: review.id, ministryId: other.id };
+    if (!(await db.schedule.findFirst({ where: { ...key, ...notDeleted }, select: { id: true } }))) {
+        await addAssignment(context, key, { personId: awaiting?.personId ?? own.personId, positionId: otherPosition });
+    }
+    if (review.endsAt) {
+        await db.service.update({
+            where: { id: review.id, ...notDeleted },
+            data: { endsAt: null, endTimeOutOfOrder: true, timeRulesWrittenAt: new Date() },
+        });
+    }
 }
 
 /**

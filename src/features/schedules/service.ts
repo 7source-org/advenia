@@ -68,7 +68,15 @@ import {
     targetOverridesSchema,
 } from "./schemas";
 
-export const scheduleSelect = {
+export const assignmentRosterSelect = {
+    id: true,
+    status: true,
+    respondedAt: true,
+    positionId: true,
+    linkId: true,
+} satisfies Prisma.AssignmentSelect;
+
+const scheduleSelect = {
     id: true,
     status: true,
     targetOverrides: true,
@@ -81,17 +89,13 @@ export const scheduleSelect = {
     assignments: {
         where: notDeleted,
         select: {
-            id: true,
-            status: true,
-            respondedAt: true,
-            positionId: true,
-            linkId: true,
+            ...assignmentRosterSelect,
             link: { select: { personId: true, active: true, consentState: true } },
         },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     },
 } satisfies Prisma.ScheduleSelect;
-export type ScheduleRow = Prisma.ScheduleGetPayload<{ select: typeof scheduleSelect }>;
+type ScheduleRow = Prisma.ScheduleGetPayload<{ select: typeof scheduleSelect }>;
 type Tx = Prisma.TransactionClient;
 
 const scheduleNotFound = () => ApiError.notFound("This Ministry has no plan at this Service", "SCHEDULE_PLAN_NOT_FOUND");
@@ -371,7 +375,10 @@ type ScheduleViewOptions = {
 export async function assignmentConflicts(
     tx: Tx,
     churchId: string,
-    entries: readonly { service: ConflictService; roster: ScheduleRow["assignments"] }[],
+    entries: readonly {
+        service: ConflictService;
+        roster: readonly Pick<ScheduleRow["assignments"][number], "id" | "status" | "linkId">[];
+    }[],
     now = new Date(),
 ): Promise<Map<string, Conflict[]>> {
     const result = new Map<string, Conflict[]>();

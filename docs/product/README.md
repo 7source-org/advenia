@@ -59,6 +59,17 @@ republication or a change to the announced local date or hours requires the curr
 returns `409 SCHEDULE_PUBLICATION_CHANGED`. Church webhooks can track publication, removal, rescheduling and
 changes to published Assignments by their resource IDs.
 
+## Church Home
+
+Church Home shows personal assignments and requests, the next Service, and the attention items each person can act on.
+Church administrators see Church-wide setup and Consent items. Active leaders see planning and coverage for the next
+four weeks in the Ministries they manage. Live follow-up stays visible until the Service ends, including Services in
+progress after midnight. Each item is grouped by Service and links to the relevant Schedule. The versioned API serves
+the same sections at `GET /api/v1/churches/{id}/home`.
+
+With sample users enabled, the demo seed gives the seeded administrator upcoming Assignments in Demo Central and Demo
+Vila Nova. Demo Central also shows both Ministry tiers and the operational attention categories.
+
 ## Visual identity
 
 Advenia has one visual language, kept in this repository:

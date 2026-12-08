@@ -1,5 +1,4 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { loadMinistryAttention, SERVICE_CHRONOLOGICAL_ORDER, toHomeMinistryHeader } from "./ministry-attention";
 import type { ChurchContext } from "@/features/churches/service";
 import { schedulePeople } from "@/features/persons/service";
 import { getOwnConsentPrompt, noticePublished } from "@/features/privacy/service";
@@ -15,6 +14,8 @@ import { expireStartedSwaps, listHomePendingSwaps } from "@/features/swaps/servi
 import { authorize } from "@/lib/auth/authorize";
 import { can, ministryRolesOf } from "@/lib/auth/permissions";
 import { db, notDeleted } from "@/lib/db";
+import { loadMinistryAttention } from "./ministry-attention";
+import { SERVICE_CHRONOLOGICAL_ORDER, toHomeMinistryHeader, upcomingOrInProgressServiceWhere } from "./summaries";
 import {
     type ChurchHome,
     type HomeChurchAttention,
@@ -26,14 +27,6 @@ import {
 } from "./schemas";
 
 // Unified Church Home service: single source of truth shared by `/<church>` and `GET /api/v1/churches/{id}/home`.
-
-/**
- * Resolved Services not yet ended (`startsAt != null && endsAt > now`) or `timePending` Services still inside their
- * review window (`startReviewUntil > now`, or resolved future start with pending end `endsAt == null && startsAt > now`).
- */
-const upcomingOrInProgressServiceWhere = (now: Date) => ({
-    OR: [{ startsAt: { not: null }, endsAt: { gt: now } }, { startReviewUntil: { gt: now } }, { endsAt: null, startsAt: { gt: now } }],
-});
 
 async function loadNextService(context: ChurchContext, now: Date): Promise<HomeNextService | null> {
     return db.$transaction(

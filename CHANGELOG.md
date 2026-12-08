@@ -9,6 +9,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Church Home gives Ministry leaders and Church administrators a four-week view of planning, vacancies, declines and
+  live follow-up for the Schedules they manage. Each Service links directly to its Schedule. The same information is
+  available at `GET /api/v1/churches/{id}/home`.
+
 - People declare when they can't serve (Unavailability), and leaders record it for them. Declaring over
   published Assignments offers to decline them at once. Those kept are reported to the Ministry's leaders, or the
   Church administrators, after the same quiet window as declines, never with the reason. Deleting or narrowing it

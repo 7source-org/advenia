@@ -1,37 +1,41 @@
 import { Temporal } from "@js-temporal/polyfill";
 import type { Prisma } from "@prisma/client";
 import type { ChurchContext } from "@/features/churches/service";
-import { ministryColorSchema, ministryIconSchema } from "@/features/ministries/schemas";
 import { notNotifiedAssignmentIds } from "@/features/notifications/service";
 import { isConfirmationOverdue } from "@/features/schedules/deadline";
 import { isAwaitingConsent } from "@/features/schedules/drafts";
 import { serviceAcceptsResponses } from "@/features/schedules/responses";
 import { schedulePeople } from "@/features/persons/service";
 import { publishedPositionsSchema, targetOverridesSchema } from "@/features/schedules/schemas";
-import { assignmentConflicts, publishBlockersOf, scheduleSelect, type ScheduleRow } from "@/features/schedules/service";
+import { assignmentConflicts, assignmentRosterSelect, publishBlockersOf } from "@/features/schedules/service";
 import { servicePositionSelect, toServicePlan } from "@/features/services/plan";
 import type { ServicePlanMinistry, ServiceSummary } from "@/features/services/schemas";
 import { serviceSummarySelect, toServiceSummary, type ServiceSummaryRow } from "@/features/services/service";
 import { can } from "@/lib/auth/permissions";
 import { db, notDeleted } from "@/lib/db";
-import type { HomeMinistryAttention, HomeMinistryHeader, HomePerson } from "./schemas";
+import type { HomeMinistryAttention, HomePerson } from "./schemas";
+import {
+    isUpcomingOrInProgressService,
+    SERVICE_CHRONOLOGICAL_ORDER,
+    toHomeMinistryHeader,
+    upcomingOrInProgressServiceWhere,
+} from "./summaries";
 
-export const SERVICE_CHRONOLOGICAL_ORDER = [{ localDate: "asc" }, { startTime: "asc" }, { name: "asc" }, { id: "asc" }] as const;
+const attentionScheduleSelect = {
+    id: true,
+    ministryId: true,
+    status: true,
+    publishedPositions: true,
+    targetOverrides: true,
+    confirmationDeadlineDate: true,
+    assignments: {
+        where: notDeleted,
+        select: { ...assignmentRosterSelect, link: { select: { personId: true, consentState: true } } },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    },
+} satisfies Prisma.ScheduleSelect;
 
-export function toHomeMinistryHeader({
-    id,
-    name,
-    icon,
-    color,
-}: {
-    id: string;
-    name: string;
-    icon: string;
-    color: string;
-}): HomeMinistryHeader {
-    return { id, name, icon: ministryIconSchema.parse(icon), color: ministryColorSchema.parse(color) };
-}
-
+type ScheduleRow = Prisma.ScheduleGetPayload<{ select: typeof attentionScheduleSelect }>;
 type Assignment = ScheduleRow["assignments"][number];
 type SchedulePeople = Awaited<ReturnType<typeof schedulePeople>>;
 
@@ -114,16 +118,10 @@ function appendPlanningAttention(
 
 type LiveSchedule = {
     service: ServiceSummary & Pick<ServiceSummaryRow, "startsAt" | "endsAt">;
-    summary: ServiceSummary;
     plan: ServicePlanMinistry | undefined;
     schedule: ScheduleRow;
     group: HomeMinistryAttention;
 };
-
-function stillLive({ startsAt, endsAt, startReviewUntil }: ServiceSummaryRow, now: Date) {
-    if (startsAt && endsAt) return endsAt > now;
-    return (startReviewUntil !== null && startReviewUntil > now) || (endsAt === null && startsAt !== null && startsAt > now);
-}
 
 async function appendLiveAttention(
     tx: Prisma.TransactionClient,
@@ -179,7 +177,8 @@ async function appendLiveAttention(
     const retiredNames = new Map(retired.map(({ id, name }) => [id, name]));
     const instant = Temporal.Instant.fromEpochMilliseconds(now.getTime());
     for (const entry of entries) {
-        const { service, summary, plan, schedule, group } = entry;
+        const { service, plan, schedule, group } = entry;
+        const { startsAt: _startsAt, endsAt: _endsAt, ...summary } = service;
         const { id: scheduleId, status: scheduleStatus, confirmationDeadlineDate: confirmationDeadline } = schedule;
         const positions =
             scheduleStatus === "published" ? publishedPositionsSchema.parse(schedule.publishedPositions) : (plan?.positions ?? []);
@@ -241,20 +240,18 @@ export async function loadMinistryAttention(
                     ...notDeleted,
                     cancelledAt: null,
                     pausedAt: null,
+                    localDate: { lte: through.toString() },
                     AND: [
-                        {
-                            OR: [
-                                { localDate: { gte: today.toString(), lte: through.toString() } },
-                                { localDate: today.subtract({ days: 1 }).toString(), endsNextDay: true, endsAt: { gt: now } },
-                            ],
-                        },
+                        // A Service keeps its own time zone. A live Service can have an earlier local date even
+                        // when its hours do not cross midnight in that zone.
+                        { OR: [{ localDate: { gte: today.toString() } }, upcomingOrInProgressServiceWhere(now)] },
                         { OR: [{ positions: { some: scoped } }, { schedules: { some: scoped } }] },
                     ],
                 },
                 select: {
                     ...serviceSummarySelect,
                     positions: { where: scoped, select: servicePositionSelect },
-                    schedules: { where: scoped, select: { ...scheduleSelect, ministryId: true } },
+                    schedules: { where: scoped, select: attentionScheduleSelect },
                 },
                 orderBy: [...SERVICE_CHRONOLOGICAL_ORDER],
             });
@@ -293,10 +290,9 @@ export async function loadMinistryAttention(
                     const plan = plans.get(id);
                     const schedule = schedules.get(id);
                     if (row.localDate >= firstDate) appendPlanningAttention(group, service, plan, schedule, people);
-                    if (schedule && stillLive(row, now)) {
+                    if (schedule && isUpcomingOrInProgressService(row, now)) {
                         live.push({
                             service: { ...service, startsAt: row.startsAt, endsAt: row.endsAt },
-                            summary: service,
                             plan,
                             schedule,
                             group,
