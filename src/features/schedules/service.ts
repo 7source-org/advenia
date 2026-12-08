@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { Temporal } from "@js-temporal/polyfill";
 import { Prisma } from "@prisma/client";
 import { type ChurchContext, resolveChurchContext } from "@/features/churches/service";
-import { ministryColorSchema, ministryIconSchema } from "@/features/ministries/schemas";
+import { toMinistryAppearance } from "@/features/ministries/schemas";
 import {
     notNotifiedAssignmentIds,
     recordAssignmentNotifications,
@@ -1628,12 +1628,7 @@ export async function listMyAssignments(
                 canInitiateSwap,
                 swapBlocker,
                 service: serviceSummary(service),
-                ministry: {
-                    ministryId: row.schedule.ministry.id,
-                    name: row.schedule.ministry.name,
-                    icon: ministryIconSchema.parse(row.schedule.ministry.icon),
-                    color: ministryColorSchema.parse(row.schedule.ministry.color),
-                },
+                ministry: toMinistryAppearance(row.schedule.ministry),
                 conflicts: conflicts.get(row.id) ?? [],
                 pendingSwap: pending ? { id: pending.id, kind: pending.kind, role: pendingRole } : null,
             };

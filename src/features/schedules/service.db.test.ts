@@ -1149,7 +1149,7 @@ describe("Responding to upcoming Assignments", () => {
                 canConfirm: true,
                 canDecline: true,
                 service: expect.objectContaining({ id: service.id, name: "Watch night", localDate: "2028-12-31" }),
-                ministry: { ministryId: music.id, name: "Music" },
+                ministry: expect.objectContaining({ ministryId: music.id, name: "Music", icon: "users" }),
             }),
         ]);
 

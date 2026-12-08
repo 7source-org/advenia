@@ -1,23 +1,12 @@
 import AxeBuilder from "@axe-core/playwright";
-import { type APIRequestContext, type Page, expect, test } from "@playwright/test";
+import { type APIRequestContext, expect, test } from "@playwright/test";
+import { createReadKey } from "../setup/api-keys";
 import { acceptInvitationFrom, createChurchRunBy, kenyaChurch, unique } from "../setup/churches";
 import { CHURCH } from "../setup/accounts";
 import { waitForEmail } from "../setup/mailpit";
 import { newInstanceAdministrator, newUserContext, signedInContext } from "../setup/users";
 
 const signedOut = { storageState: { cookies: [], origins: [] } };
-
-async function createReadKey(page: Page) {
-    await page.goto("/api-keys");
-    await page.getByRole("button", { name: "New API key" }).click();
-    await page.getByLabel("Name").fill(`Churches read ${Date.now()}`);
-    await page.getByLabel("Access").click();
-    await page.getByRole("option", { name: "Read only" }).click();
-    await page.getByRole("button", { name: "Create key" }).click();
-    const key = await page.getByLabel("Key", { exact: true }).inputValue();
-    await page.getByRole("button", { name: "Done" }).click();
-    return key;
-}
 
 test.describe("Church list (UI)", () => {
     test("an Instance administrator creates a Church; its invited administrator lands on it", async ({ page, browser, baseURL }) => {

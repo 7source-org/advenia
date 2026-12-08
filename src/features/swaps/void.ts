@@ -27,6 +27,16 @@ function startedServiceWhere(now: Date): Prisma.ServiceWhereInput {
     };
 }
 
+/** Read-only complement of `startedServiceWhere`: active non-cancelled Service that has not started (or elapsed review). */
+export function notStartedServiceWhere(now: Date): Prisma.ServiceWhereInput {
+    return {
+        ...notDeleted,
+        pausedAt: null,
+        cancelledAt: null,
+        OR: [{ startsAt: { gt: now } }, { startsAt: null, startReviewUntil: { gt: now } }],
+    };
+}
+
 function hasServiceStarted(service: { startsAt: Date | null; startReviewUntil: Date | null }, now: Date): boolean {
     return service.startsAt !== null
         ? service.startsAt.getTime() <= now.getTime()

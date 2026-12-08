@@ -2253,8 +2253,6 @@
         "allMinistries": "Todos los ministerios",
         "readOnlyLeadership": "Solo lectura (liderazgo)",
         "nameUnavailable": "Nombre no disponible",
-        "pendingBannerTitle": "{count, plural, one {# solicitud de cambio o traspaso esperando tu respuesta} other {# solicitudes de cambio o traspaso esperando tu respuesta}}",
-        "pendingBannerAction": "Ver solicitud",
         "swapAction": "Cambiar",
         "handoverAction": "Traspasar",
         "proposeSwapAction": "Proponer cambio",

@@ -5,7 +5,6 @@ import { reconcileServiceHoursIfOutdated } from "@/features/services/service";
 import { expireStartedSwaps, listHomePendingSwaps } from "@/features/swaps/service";
 import { authorize } from "@/lib/auth/authorize";
 import { can } from "@/lib/auth/permissions";
-import { notDeleted } from "@/lib/db";
 import { type ChurchHome, HOME_ASSIGNMENTS_LIMIT, HOME_SWAPS_LIMIT } from "./schemas";
 
 // Unified Church Home service: single source of truth shared by `/<church>` and `GET /api/v1/churches/{id}/home`.
@@ -23,20 +22,12 @@ export async function getChurchHome(context: ChurchContext): Promise<ChurchHome>
         };
     }
 
-    const linkId = context.link.id;
-    // Active Church with an active Link: reconcile hours for the caller's Services and expire started Swaps once
+    const now = new Date();
+    // Active Church with an active Link: reconcile hours on upcoming Church Services (covering Assignments and Swaps) and expire started Swaps once
     await reconcileServiceHoursIfOutdated(context.church.id, {
         pausedAt: null,
-        schedules: {
-            some: {
-                ...notDeleted,
-                status: "published",
-                ministry: notDeleted,
-                assignments: { some: { linkId, ...notDeleted } },
-            },
-        },
+        OR: [{ endsAt: { gt: now } }, { startReviewUntil: { gt: now } }, { endsAt: null, startsAt: { gt: now } }],
     });
-    const now = new Date();
     await expireStartedSwaps(now, context.church.id);
 
     const [consentPrompt, myAssignments, swaps] = await Promise.all([

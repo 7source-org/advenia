@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { type ChurchContext, resolveChurchContext } from "@/features/churches/service";
-import { ministryColorSchema, ministryIconSchema, type MinistryColor, type MinistryIcon } from "@/features/ministries/schemas";
+import { type MinistryAppearance, toMinistryAppearance } from "@/features/ministries/schemas";
 import { handoffAcceptedAssignments } from "@/features/notifications/service";
 import type { EffectiveIdentity } from "@/features/persons/schemas";
 import { effectiveIdentities, lockChurch, photoUrl } from "@/features/persons/service";
@@ -326,6 +326,26 @@ async function resolveSwapIdentities(
  * this Church plus their other published Assignments overlapping the Service, excluding `exceptAssignmentId` (the
  * outgoing Assignment they are giving away in a Swap). Never includes another Ministry's Draft.
  */
+async function ownIncomingConflictsForEntries(
+    tx: Tx,
+    churchId: string,
+    linkId: string,
+    entries: readonly { id: string; service: Service; exceptAssignmentId?: string }[],
+    now: Date,
+): Promise<Map<string, Conflict[]>> {
+    const result = new Map<string, Conflict[]>();
+    const live = entries.filter((entry) => isLive(entry.service, now));
+    if (!live.length) return result;
+    const { from, to } = dateSpan(live.map((entry) => entry.service));
+    const holding = await unavailabilitiesHolding(tx, { churchId, linkIds: [linkId], from });
+    const held = await assignmentsHeld(tx, { churchId, linkIds: [linkId], from, to, publishedOnly: true });
+    const of = { holding: holding.get(linkId)?.unavailabilities ?? [], held: held.get(linkId) ?? [] };
+    for (const entry of live) {
+        result.set(entry.id, conflictsAt(of, entry.service, now, entry.exceptAssignmentId));
+    }
+    return result;
+}
+
 async function ownIncomingConflicts(
     tx: Tx,
     churchId: string,
@@ -334,18 +354,14 @@ async function ownIncomingConflicts(
     now: Date,
     exceptAssignmentId?: string,
 ): Promise<Map<string, Conflict[]>> {
-    const result = new Map<string, Conflict[]>();
-    const live = services.filter((service) => isLive(service, now));
-    if (!live.length) return result;
-    const unique = [...new Map(live.map((service) => [service.id, service])).values()];
-    const { from, to } = dateSpan(unique);
-    const holding = await unavailabilitiesHolding(tx, { churchId, linkIds: [linkId], from });
-    const held = await assignmentsHeld(tx, { churchId, linkIds: [linkId], from, to, publishedOnly: true });
-    const of = { holding: holding.get(linkId)?.unavailabilities ?? [], held: held.get(linkId) ?? [] };
-    for (const service of unique) {
-        result.set(service.id, conflictsAt(of, service, now, exceptAssignmentId));
-    }
-    return result;
+    const unique = [...new Map(services.map((service) => [service.id, service])).values()];
+    return ownIncomingConflictsForEntries(
+        tx,
+        churchId,
+        linkId,
+        unique.map((service) => ({ id: service.id, service, exceptAssignmentId })),
+        now,
+    );
 }
 
 function assertAcceptedAssignmentEligible(
@@ -641,7 +657,7 @@ const homeSwapRequestSelect = {
 type HomeSwapRequestRow = Prisma.SwapRequestGetPayload<{ select: typeof homeSwapRequestSelect }>;
 
 export type HomePendingSwapItem = SwapRequestDetail & {
-    ministry: { ministryId: string; name: string; icon: MinistryIcon; color: MinistryColor };
+    ministry: MinistryAppearance;
 };
 
 export type HomePendingSwapsResult = {
@@ -668,26 +684,6 @@ function compareHomePendingSwaps(a: HomeSwapRequestRow, b: HomeSwapRequestRow): 
     const createdCmp = a.createdAt.getTime() - b.createdAt.getTime();
     if (createdCmp !== 0) return createdCmp;
     return a.id.localeCompare(b.id);
-}
-
-async function ownIncomingConflictsForEntries(
-    tx: Tx,
-    churchId: string,
-    linkId: string,
-    entries: readonly { id: string; service: Service; exceptAssignmentId?: string }[],
-    now: Date,
-): Promise<Map<string, Conflict[]>> {
-    const result = new Map<string, Conflict[]>();
-    const live = entries.filter((entry) => isLive(entry.service, now));
-    if (!live.length) return result;
-    const { from, to } = dateSpan(live.map((entry) => entry.service));
-    const holding = await unavailabilitiesHolding(tx, { churchId, linkIds: [linkId], from });
-    const held = await assignmentsHeld(tx, { churchId, linkIds: [linkId], from, to, publishedOnly: true });
-    const of = { holding: holding.get(linkId)?.unavailabilities ?? [], held: held.get(linkId) ?? [] };
-    for (const entry of live) {
-        result.set(entry.id, conflictsAt(of, entry.service, now, entry.exceptAssignmentId));
-    }
-    return result;
 }
 
 /**
@@ -749,12 +745,7 @@ export async function listHomePendingSwaps(context: ChurchContext, now: Date, li
                 const base = toSwapRequest(row, context, ledIds, identities, now);
                 return {
                     ...base,
-                    ministry: {
-                        ministryId: row.ministry.id,
-                        name: row.ministry.name,
-                        icon: ministryIconSchema.parse(row.ministry.icon),
-                        color: ministryColorSchema.parse(row.ministry.color),
-                    },
+                    ministry: toMinistryAppearance(row.ministry),
                     ...(withConflicts ? { conflicts: incomingConflicts.get(row.id) ?? [] } : {}),
                 };
             };

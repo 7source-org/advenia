@@ -1686,7 +1686,7 @@ async function ownConsentLink(actor: Actor, churchId: string, tx: Tx = db) {
 function assertAdultConsent(link: ConsentLink) {
     if (link.guardianName) throw ApiError.forbidden("This Person's Guardian holds their consent", "GUARDIAN_HOLDS_CONSENT");
 }
-function needsOwnConsent(link: ConsentLink) {
+export function needsOwnConsent(link: Pick<ConsentLink, "active" | "guardianName" | "consentState" | "consentGivenBy">) {
     return (
         link.active && !link.guardianName && (["notRequested", "pending"].includes(link.consentState) || awaitingPersonAfterGuardian(link))
     );

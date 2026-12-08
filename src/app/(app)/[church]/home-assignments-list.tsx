@@ -9,7 +9,7 @@ import { cn } from "cn";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { HOME_ASSIGNMENTS_LIMIT } from "@/features/home/schemas";
-import type { MinistryColor, MinistryIcon } from "@/features/ministries/schemas";
+import type { MinistryAppearance } from "@/features/ministries/schemas";
 import type { AssignmentStatus, Conflict, UrgencyBadge } from "@/features/schedules/schemas";
 import type { Service } from "@/features/services/schemas";
 import { MinistryTile } from "./ministries/ministry-appearance";
@@ -32,7 +32,7 @@ export type HomeAssignmentCardItem = {
     canInitiateSwap: boolean;
     swapBlocker: "serviceTimePending" | "serviceStarted" | null;
     service: Pick<Service, "id" | "name" | "localDate" | "startTime" | "endTime" | "endsNextDay" | "timeZone" | "status" | "timeStatus">;
-    ministry: { ministryId: string; name: string; icon: MinistryIcon; color: MinistryColor };
+    ministry: MinistryAppearance;
     conflicts: Conflict[];
     pendingSwap: { id: string; kind: "swap" | "handover" } | null;
 };
@@ -77,23 +77,54 @@ export function HomeAssignmentsList({
     const effectiveTotal = Math.max(total, initialTotal);
     const effectiveHasMore = page === 1 ? initialHasMore : hasMore && visibleItems.length < effectiveTotal;
 
+    async function fetchPage(targetPage: number) {
+        const response = await fetch(
+            `/api/v1/churches/${churchId}/schedules/my-assignments?page=${targetPage}&pageSize=${HOME_ASSIGNMENTS_LIMIT}`,
+            { headers: { accept: "application/json" } },
+        );
+        if (!response.ok) return null;
+        return (await response.json()) as {
+            data: HomeAssignmentCardItem[];
+            pagination: { total: number; page: number; pageSize: number };
+        };
+    }
+
+    async function refreshLoadedPages() {
+        if (page <= 1) return;
+        const pages = Array.from({ length: page - 1 }, (_, index) => index + 2);
+        try {
+            const payloads = await Promise.all(pages.map(fetchPage));
+            const valid = payloads.filter((p): p is NonNullable<typeof p> => p !== null);
+            if (valid.length === 0) return;
+            const seen = new Set(initialItems.map((item) => item.id));
+            const merged: HomeAssignmentCardItem[] = [];
+            for (const payload of valid) {
+                for (const item of payload.data) {
+                    if (!seen.has(item.id)) {
+                        seen.add(item.id);
+                        merged.push(item);
+                    }
+                }
+            }
+            const last = valid.at(-1)!;
+            setExtraItems(merged);
+            setTotal(last.pagination.total);
+            setHasMore(last.pagination.page * last.pagination.pageSize < last.pagination.total && last.data.length > 0);
+        } catch {
+            // Keep existing items if background refresh fails
+        }
+    }
+
     async function loadMore() {
         if (loadingMore) return;
         const nextPage = page + 1;
         setLoadingMore(true);
         try {
-            const response = await fetch(
-                `/api/v1/churches/${churchId}/schedules/my-assignments?page=${nextPage}&pageSize=${HOME_ASSIGNMENTS_LIMIT}`,
-                { headers: { accept: "application/json" } },
-            );
-            if (!response.ok) {
+            const payload = await fetchPage(nextPage);
+            if (!payload) {
                 toast.error(t("loadMoreError"));
                 return;
             }
-            const payload = (await response.json()) as {
-                data: HomeAssignmentCardItem[];
-                pagination: { total: number; page: number; pageSize: number };
-            };
             setExtraItems((prev) => {
                 const seen = new Set([...initialIds, ...prev.map((item) => item.id)]);
                 const fresh = payload.data.filter((item) => !seen.has(item.id));
@@ -234,6 +265,7 @@ export function HomeAssignmentsList({
                                             publishedAt={assignment.publishedAt}
                                             canConfirm={assignment.canConfirm}
                                             canDecline={assignment.canDecline}
+                                            onResponded={refreshLoadedPages}
                                         />
                                     </div>
                                 </li>

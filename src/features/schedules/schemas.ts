@@ -1,6 +1,6 @@
 import type { useTranslations } from "next-intl";
 import { z } from "zod";
-import { ministryColorSchema, ministryIconSchema } from "@/features/ministries/schemas";
+import { ministryAppearanceSchema } from "@/features/ministries/schemas";
 import { coverageTargetSchema, listServicesQuery, serviceParams, serviceSchema } from "@/features/services/schemas";
 import { paginatedSchema, paginationQuery } from "@/lib/api/pagination";
 
@@ -323,11 +323,6 @@ export type MyAssignmentsQuery = z.infer<typeof myAssignmentsQuery>;
 export const urgencyBadgeSchema = z.enum(["today", "tomorrow", "inTwoDays"]);
 export type UrgencyBadge = z.infer<typeof urgencyBadgeSchema>;
 
-export const myAssignmentMinistrySchema = ministrySchema.extend({
-    icon: ministryIconSchema,
-    color: ministryColorSchema,
-});
-
 export const myAssignmentSchema = z.object({
     id: z.uuid(),
     scheduleId: z.uuid(),
@@ -349,7 +344,7 @@ export const myAssignmentSchema = z.object({
         description: "Why Swaps and Handovers are temporarily blocked for this Assignment (null when open or not applicable)",
     }),
     service: serviceSummarySchema,
-    ministry: myAssignmentMinistrySchema,
+    ministry: ministryAppearanceSchema,
     conflicts: z.array(conflictSchema).meta({
         description:
             "The person's own Conflicts: their Unavailabilities holding in this Church and their other published Assignments (never another Ministry's Draft)",

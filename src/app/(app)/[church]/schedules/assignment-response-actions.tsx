@@ -15,6 +15,7 @@ export function AssignmentResponseActions({
     publishedAt,
     canConfirm,
     canDecline,
+    onResponded,
 }: {
     churchId: string;
     schedule: ScheduleKey;
@@ -22,6 +23,7 @@ export function AssignmentResponseActions({
     publishedAt: string;
     canConfirm: boolean;
     canDecline: boolean;
+    onResponded?: () => void;
 }) {
     const t = useTranslations("Schedules");
     const [pending, start] = useTransition();
@@ -32,8 +34,12 @@ export function AssignmentResponseActions({
     function confirmAssignment() {
         start(async () => {
             const result = await respondToAssignmentAction(churchId, schedule, assignmentId, "confirm", publishedAt);
-            if (result.ok) toast.success(t("assignmentConfirmedToast"));
-            else toast.error(result.error);
+            if (result.ok) {
+                toast.success(t("assignmentConfirmedToast"));
+                onResponded?.();
+            } else {
+                toast.error(result.error);
+            }
         });
     }
 
@@ -57,8 +63,12 @@ export function AssignmentResponseActions({
                         destructive
                         onConfirm={async () => {
                             const result = await respondToAssignmentAction(churchId, schedule, assignmentId, "decline", publishedAt);
-                            if (result.ok) toast.success(t("assignmentDeclinedToast"));
-                            else toast.error(result.error);
+                            if (result.ok) {
+                                toast.success(t("assignmentDeclinedToast"));
+                                onResponded?.();
+                            } else {
+                                toast.error(result.error);
+                            }
                         }}
                     />
                 </>

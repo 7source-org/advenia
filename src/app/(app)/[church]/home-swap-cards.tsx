@@ -8,7 +8,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
-import type { MinistryColor, MinistryIcon } from "@/features/ministries/schemas";
+import type { MinistryAppearance } from "@/features/ministries/schemas";
 import type { Conflict } from "@/features/schedules/schemas";
 import type { SwapAcceptBlocker, SwapAssignmentSnapshot, SwapKind } from "@/features/swaps/schemas";
 import { MinistryTile } from "./ministries/ministry-appearance";
@@ -19,7 +19,7 @@ import { acceptSwapAction, refuseSwapAction, withdrawSwapAction } from "./swaps/
 export type HomeSwapCardItem = {
     id: string;
     kind: SwapKind;
-    ministry: { ministryId: string; name: string; icon: MinistryIcon; color: MinistryColor };
+    ministry: MinistryAppearance;
     requesterName: string | null;
     recipientName: string | null;
     requesterAssignment: SwapAssignmentSnapshot;

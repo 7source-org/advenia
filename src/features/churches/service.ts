@@ -8,11 +8,11 @@ import { addCatalogMinistries } from "@/features/ministries/service";
 import { type FirstAdministrator, emailOf, phoneOf, queueInvitationEmail, registerFirstAdministrator } from "@/features/persons/service";
 import type { DataProtectionContact, DataProtectionContactInput } from "@/features/privacy/schemas";
 import { contactColumns, contactFromColumns } from "@/features/privacy/contact";
-import { applyRetentionPeriod, afterRemoval, removeChurchLinks } from "@/features/privacy/service";
+import { applyRetentionPeriod, afterRemoval, needsOwnConsent, removeChurchLinks } from "@/features/privacy/service";
 import { lockServicePlanning } from "@/features/services/plan";
 import type { Service } from "@/features/services/schemas";
 import { updateInheritedServiceTimeZones } from "@/features/services/service";
-import { voidSwapsForAwaitingConsentInChurch } from "@/features/swaps/void";
+import { notStartedServiceWhere, voidSwapsForAwaitingConsentInChurch } from "@/features/swaps/void";
 import type { Actor } from "@/lib/auth";
 import { authorize } from "@/lib/auth/authorize";
 import { type ChurchRole, can, churchRolesOf } from "@/lib/auth/permissions";
@@ -222,21 +222,11 @@ export async function listMyChurchContexts(actor: Actor, query: MyChurchContexts
         actor.via === "session"
             ? rows.flatMap((row) => {
                   const link = row.links[0];
-                  if (!link || link.guardianName !== null) return [];
-                  const awaitingOwn =
-                      link.consentState === "notRequested" ||
-                      link.consentState === "pending" ||
-                      (link.consentState === "given" && link.consentGivenBy === "guardian");
-                  return awaitingOwn ? [row.id] : [];
+                  return link && needsOwnConsent({ active: true, ...link }) ? [row.id] : [];
               })
             : [];
 
-    const notStartedService: Prisma.ServiceWhereInput = {
-        ...notDeleted,
-        pausedAt: null,
-        cancelledAt: null,
-        OR: [{ startsAt: { gt: now } }, { startsAt: null, startReviewUntil: { gt: now } }],
-    };
+    const notStartedService = notStartedServiceWhere(now);
 
     const [pendingAssignments, receivedSwaps, publishedNotices] =
         linkIds.length > 0

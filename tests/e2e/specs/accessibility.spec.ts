@@ -506,8 +506,8 @@ for (const colorScheme of ["light", "dark"] as const) {
             ).toBe(201);
             const bobPage = await bob.context.newPage();
             await bobPage.goto(`/${church.slug}`);
-            await expect(bobPage.getByText("1 Swap or Handover request awaiting your answer")).toBeVisible();
-            expect(summarize((await scan(bobPage)).violations), "Church Home with pending Swap banner").toEqual([]);
+            await expect(bobPage.getByRole("region", { name: "Swaps and handovers awaiting your answer" })).toBeVisible();
+            expect(summarize((await scan(bobPage)).violations), "Church Home with inline received Swap").toEqual([]);
             await bobPage.goto(`/${church.slug}/swaps`);
             await expect(bobPage.getByText("Your conflicts for this Service")).toBeVisible();
             expect(summarize((await scan(bobPage)).violations), "Swaps split view with Conflict and action bar").toEqual([]);

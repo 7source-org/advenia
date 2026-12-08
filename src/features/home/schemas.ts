@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ministryColorSchema, ministryIconSchema } from "@/features/ministries/schemas";
+import { ministryAppearanceSchema } from "@/features/ministries/schemas";
 import { consentPageSchema } from "@/features/privacy/schemas";
 import { myAssignmentSchema } from "@/features/schedules/schemas";
 import { serviceChurchParams } from "@/features/services/schemas";
@@ -12,16 +12,9 @@ export const HOME_SWAPS_LIMIT = 50;
 
 export const homeChurchParams = serviceChurchParams;
 
-export const homeSwapMinistrySchema = z.object({
-    ministryId: z.uuid(),
-    name: z.string(),
-    icon: ministryIconSchema,
-    color: ministryColorSchema,
-});
-
 export const homeSwapRequestSchema = swapRequestDetailSchema
     .extend({
-        ministry: homeSwapMinistrySchema,
+        ministry: ministryAppearanceSchema,
     })
     .meta({ id: "HomeSwapRequest" });
 export type HomeSwapRequest = z.infer<typeof homeSwapRequestSchema>;

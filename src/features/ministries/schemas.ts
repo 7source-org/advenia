@@ -73,6 +73,24 @@ export const MINISTRY_NOTE_MAX_LENGTH = 300;
 export const ministryIconSchema = z.enum(MINISTRY_ICONS);
 export const ministryColorSchema = z.enum(MINISTRY_COLORS);
 
+/** Compact Ministry identity + visual appearance shared by Assignments, Swaps and Church Home cards. */
+export const ministryAppearanceSchema = z.object({
+    ministryId: z.uuid(),
+    name: z.string(),
+    icon: ministryIconSchema,
+    color: ministryColorSchema,
+});
+export type MinistryAppearance = z.infer<typeof ministryAppearanceSchema>;
+
+export function toMinistryAppearance(row: { id: string; name: string; icon: string; color: string }): MinistryAppearance {
+    return {
+        ministryId: row.id,
+        name: row.name,
+        icon: ministryIconSchema.parse(row.icon),
+        color: ministryColorSchema.parse(row.color),
+    };
+}
+
 export const ministrySchema = z.object({
     id: z.string(),
     /** Unique in its Church, ignoring case and surrounding spaces */

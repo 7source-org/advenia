@@ -1,22 +1,11 @@
 import AxeBuilder from "@axe-core/playwright";
-import { type Page, expect, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { ADMIN, CHURCH } from "../setup/accounts";
+import { createReadKey } from "../setup/api-keys";
 import { churchRunByNewLogin, linkToChurch } from "../setup/churches";
 import { newUserContext } from "../setup/users";
 
 const signedOut = { storageState: { cookies: [], origins: [] } };
-
-async function createReadKey(page: Page) {
-    await page.goto("/api-keys");
-    await page.getByRole("button", { name: "New API key" }).click();
-    await page.getByLabel("Name").fill(`Home read ${Date.now()}`);
-    await page.getByLabel("Access").click();
-    await page.getByRole("option", { name: "Read only" }).click();
-    await page.getByRole("button", { name: "Create key" }).click();
-    const key = await page.getByLabel("Key", { exact: true }).inputValue();
-    await page.getByRole("button", { name: "Done" }).click();
-    return key;
-}
 
 function isoDateDaysFromNow(days: number): string {
     const date = new Date(Date.now() + days * 86_400_000);
@@ -156,15 +145,23 @@ test.describe("Unified Church Home — personal section and API parity", () => {
         const tomorrowDate = isoDateDaysFromNow(1);
         const inTwoDaysDate = isoDateDaysFromNow(2);
         const handoverDate = isoDateDaysFromNow(10);
+        const acceptHandoverDate = isoDateDaysFromNow(12);
         const sentHandoverDate = isoDateDaysFromNow(11);
 
         // Bob's imminent Assignments: Tomorrow (implicit position in Welcome -> omitted) and In 2 days (explicit Operator in Sound)
         const bobTomorrow = await createAndPublish("Tomorrow Worship", tomorrowDate, welcome.id, welcomePos, bobPersonId, "10:00", "11:00");
         await createAndPublish("In Two Days Worship", inTwoDaysDate, sound.id, operator.id, bobPersonId, "10:00", "11:00");
 
-        // Bob has a Sent Handover on day+11 and a Received Handover from Alice on day+10 (with an incoming Unavailability conflict for Bob)
+        // Bob has a Sent Handover on day+11 and two Received Handovers from Alice (day+10 with Conflict to refuse, day+12 to accept)
         const bobSentSource = await createAndPublish("Sent Handover Service", sentHandoverDate, sound.id, operator.id, bobPersonId);
-        const aliceIncoming = await createAndPublish("Incoming Handover Service", handoverDate, sound.id, operator.id, alicePersonId);
+        const aliceIncomingRefuse = await createAndPublish("Incoming Handover Service", handoverDate, sound.id, operator.id, alicePersonId);
+        const aliceIncomingAccept = await createAndPublish(
+            "Accept Handover Service",
+            acceptHandoverDate,
+            sound.id,
+            operator.id,
+            alicePersonId,
+        );
 
         // Bob declares unavailability on handoverDate -> inline incoming Conflict warning on received Handover
         expect(
@@ -175,16 +172,29 @@ test.describe("Unified Church Home — personal section and API parity", () => {
             ).status(),
         ).toBe(201);
 
-        // Alice sends Handover to Bob (received by Bob); Bob sends Handover to Alice (sent by Bob)
+        // Alice sends two Handovers to Bob (received by Bob); Bob sends Handover to Alice (sent by Bob)
         expect(
             (
                 await alice.context.request.post(`${base}/swaps`, {
                     data: {
                         kind: "handover",
-                        requesterAssignmentId: aliceIncoming.assignmentId,
-                        requesterSchedulePublishedAt: aliceIncoming.published.publishedAt,
+                        requesterAssignmentId: aliceIncomingRefuse.assignmentId,
+                        requesterSchedulePublishedAt: aliceIncomingRefuse.published.publishedAt,
                         recipientPersonId: bobPersonId,
                         reason: "Could you cover sound?",
+                    },
+                })
+            ).status(),
+        ).toBe(201);
+        expect(
+            (
+                await alice.context.request.post(`${base}/swaps`, {
+                    data: {
+                        kind: "handover",
+                        requesterAssignmentId: aliceIncomingAccept.assignmentId,
+                        requesterSchedulePublishedAt: aliceIncomingAccept.published.publishedAt,
+                        recipientPersonId: bobPersonId,
+                        reason: "Switch with me please",
                     },
                 })
             ).status(),
@@ -264,13 +274,24 @@ test.describe("Unified Church Home — personal section and API parity", () => {
         await expect(assignmentsRegion.getByRole("listitem")).toHaveCount(21);
         await expect(assignmentsRegion.getByRole("button", { name: "Load more" })).toHaveCount(0);
 
-        // Inline Confirm on Tomorrow Worship
+        // Inline Confirm on Tomorrow Worship (page 1) and inline Decline on the 21st item (page 2 -> proves loaded extra page refreshes)
         await tomorrowCard.getByRole("button", { name: "Confirm" }).click();
         await expect(tomorrowCard.getByText("Confirmed", { exact: true })).toBeVisible();
 
-        // Inline Refuse on received Handover -> received Swaps section disappears
-        await receivedRegion.getByRole("button", { name: "Refuse" }).click();
+        const loadedPageTwoCard = assignmentsRegion.getByRole("listitem").filter({ hasText: "Future Service 18" });
+        await loadedPageTwoCard.getByRole("button", { name: "Decline" }).click();
+        await bobPage.getByRole("alertdialog").getByRole("button", { name: "Decline" }).click();
+        await expect(loadedPageTwoCard.getByText("Declined", { exact: true })).toBeVisible();
+
+        // Inline Refuse on the first received Handover (with Conflict) and inline Accept on the second received Handover
+        const refuseCard = receivedRegion.getByRole("listitem").filter({ hasText: "Incoming Handover Service" });
+        await refuseCard.getByRole("button", { name: "Refuse" }).click();
+        await expect(refuseCard).toHaveCount(0);
+
+        const acceptCard = receivedRegion.getByRole("listitem").filter({ hasText: "Accept Handover Service" });
+        await acceptCard.getByRole("button", { name: "Accept handover" }).click();
         await expect(receivedRegion).toHaveCount(0);
+        await expect(assignmentsRegion.getByRole("listitem").filter({ hasText: "Accept Handover Service" })).toContainText("Confirmed");
 
         // Inline Withdraw (with confirmation) on sent Handover -> sent Swaps section disappears
         await sentRegion.getByRole("button", { name: "Withdraw request" }).click();

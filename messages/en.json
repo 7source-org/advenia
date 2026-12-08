@@ -2253,8 +2253,6 @@
         "allMinistries": "All Ministries",
         "readOnlyLeadership": "Read-only (leadership)",
         "nameUnavailable": "Name unavailable",
-        "pendingBannerTitle": "{count, plural, one {# Swap or Handover request awaiting your answer} other {# Swap or Handover requests awaiting your answer}}",
-        "pendingBannerAction": "Review request",
         "swapAction": "Swap",
         "handoverAction": "Handover",
         "proposeSwapAction": "Propose swap",
