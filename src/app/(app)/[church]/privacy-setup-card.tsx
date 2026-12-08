@@ -17,13 +17,15 @@ type PrivacySetupCardProps = {
     noticeHref: string;
     /** The administrator's own name and e-mail: the contact's form starts with them (not saved until submitted) */
     administrator: { name: string; email: string };
+    /** Render borderless inside the unified Church attention Action Queue card. */
+    embedded?: boolean;
 };
 
 /**
  * "Set up your church's privacy", on the Church's Home for its administrators until the Privacy notice's version 1:
  * (1) the Data protection contact, done once saved; (2) the Privacy notice. It blocks nothing meanwhile.
  */
-export function PrivacySetupCard({ church, contact, noticeHref, administrator }: PrivacySetupCardProps) {
+export function PrivacySetupCard({ church, contact, noticeHref, administrator, embedded = false }: PrivacySetupCardProps) {
     const t = useTranslations("Privacy");
     const tCommon = useTranslations("Common");
     const [open, setOpen] = useState(false);
@@ -63,7 +65,7 @@ export function PrivacySetupCard({ church, contact, noticeHref, administrator }:
     ];
 
     return (
-        <Card className="max-w-2xl">
+        <Card className={embedded ? "max-w-none border-0 bg-transparent shadow-none" : "max-w-2xl"}>
             <CardHeader>
                 <CardTitle>{t("setupTitle")}</CardTitle>
                 <CardDescription>{t("setupDescription", { name: church.name })}</CardDescription>

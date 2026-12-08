@@ -1047,7 +1047,15 @@
         "nextServiceNoneTitle": "No upcoming services",
         "nextServiceNoneDescription": "When a future Service is scheduled, its published Schedules by Ministry will appear here.",
         "nextServiceNoPublishedSchedules": "No Schedules have been published for this Service yet.",
-        "nextServicePosition": "({position})"
+        "nextServicePosition": "({position})",
+        "churchAttentionTitle": "Church attention",
+        "churchAttentionAllCaughtUp": "Everything Church-wide is up to date.",
+        "churchAttentionTimePendingTitle": "{count, plural, one {# Service needs time zone review} other {# Services need time zone review}}",
+        "churchAttentionViewAllServices": "View all Services",
+        "churchAttentionLeaderlessTitle": "{count, plural, one {# Ministry has no active leader} other {# Ministries have no active leader}}",
+        "churchAttentionViewAllMinistries": "View all Ministries",
+        "churchAttentionConsentPending": "{count, plural, one {# active Person awaiting Consent} other {# active Persons awaiting Consent}}",
+        "churchAttentionReviewPeople": "Review people"
     },
     "ChurchSwitcher": {
         "noChurch": "Choose a Church",

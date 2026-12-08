@@ -93,7 +93,6 @@ describe("API-first", () => {
             "persons.getMyProfile": "web Settings profile helper; `/api/v1/me` exposes the account profile",
             "privacy.getPrivacyPage":
                 "web Privacy notice screen loader; `/api/v1/churches/{id}/privacy-notice` exposes notice and versions",
-            "privacy.noticePublished": "Church Home setup indicator; `/api/v1/churches/{id}/privacy-notice` exposes current notice",
             "schedules.discardDraft":
                 "Draft discard action on web schedule editor; `/api/v1/churches/{id}/schedules/{serviceId}/{ministryId}` handles draft lifecycle",
             "services.listOccurrenceCoverageOverrides":

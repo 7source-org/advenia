@@ -597,3 +597,171 @@ test.describe("Next Service card and API parity", () => {
         ]);
     });
 });
+
+/** Next future America/New_York spring-forward Sunday strictly beyond the 4-week operational horizon. */
+function nextUsSpringForwardDate(): string {
+    const now = new Date();
+    const cutoff = new Date(now.getTime() + 45 * 86400_000);
+    for (let year = now.getUTCFullYear(); year <= now.getUTCFullYear() + 2; year++) {
+        const mar1Dow = new Date(Date.UTC(year, 2, 1)).getUTCDay();
+        const secondSunday = 8 + ((7 - mar1Dow) % 7);
+        const candidate = new Date(Date.UTC(year, 2, secondSunday));
+        if (candidate.getTime() > cutoff.getTime()) {
+            return `${year}-03-${String(secondSunday).padStart(2, "0")}`;
+        }
+    }
+    throw new Error("Could not compute next US spring-forward date");
+}
+
+test.describe("Church administrator attention queue and API parity", () => {
+    test("renders all four attention rows with deep-links, transitions to calm all-caught-up state, stays hidden for Ministry leaders and read-only Instance admins, matches API, and passes axe WCAG 2.2 AA", async ({
+        request,
+        browser,
+        baseURL,
+        page: instanceAdminPage,
+    }) => {
+        const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+        const api = administrator.context.request;
+        const base = `/api/v1/churches/${church.id}`;
+
+        // Set timeZone to America/New_York (leave Privacy notice v1 unpublished so privacySetupNeeded === true)
+        expect(
+            (
+                await api.patch(`/api/v1/churches/${church.id}`, {
+                    data: {
+                        timeZone: "America/New_York",
+                        dataProtectionContact: { name: "Privacy Desk", email: "privacy@example.com" },
+                    },
+                })
+            ).status(),
+        ).toBe(200);
+
+        // Create two Ministries: Sound (with active leader) and Music (leaderless)
+        const sound = await (await api.post(`${base}/ministries`, { data: { name: "Sound", icon: "audio-lines", color: "slate" } })).json();
+        const music = await (await api.post(`${base}/ministries`, { data: { name: "Music", icon: "music", color: "violet" } })).json();
+
+        const [soundLeader, pendingPerson] = await Promise.all([
+            newUserContext(browser, baseURL!, {}, "Sound Leader"),
+            newUserContext(browser, baseURL!, {}, "Pending Person"),
+        ]);
+        const [soundLeaderId] = await Promise.all([linkToChurch(api, church, soundLeader), linkToChurch(api, church, pendingPerson)]);
+        expect((await api.post(`${base}/ministries/${sound.id}/leaders`, { data: { personId: soundLeaderId } })).status()).toBe(201);
+
+        // Create a distant (> 4 weeks) timePending Service on America/New_York spring-forward Sunday (02:30 is skipped)
+        const dstDate = nextUsSpringForwardDate();
+        const dstMonth = dstDate.slice(0, 7);
+        const pendingServiceRes = await api.post(`${base}/services`, {
+            data: {
+                name: "DST Review Worship",
+                localDate: dstDate,
+                startTime: "02:30",
+                endTime: "03:30",
+                endsNextDay: false,
+                ministries: [],
+            },
+        });
+        expect(pendingServiceRes.status()).toBe(201);
+        const pendingService = await pendingServiceRes.json();
+        expect(pendingService.timeStatus).toBe("pending");
+
+        // 1. Church administrator sees all four attention rows inside Church attention with expected deep-links
+        const adminPage = await administrator.context.newPage();
+        await adminPage.goto(`/${church.slug}`);
+        const attentionSection = adminPage.getByRole("region", { name: "Church attention" });
+        await expect(attentionSection).toBeVisible();
+        // Row 1: Privacy setup card linking to /<church>/privacy-notice
+        await expect(attentionSection).toContainText("Set up your church's privacy");
+        await expect(attentionSection.getByRole("link", { name: "Review the notice" })).toHaveAttribute(
+            "href",
+            `/${church.slug}/privacy-notice`,
+        );
+        // Row 2: timePending Service linking to /<church>/services?month=YYYY-MM
+        await expect(attentionSection).toContainText("1 Service needs time zone review");
+        const serviceLink = attentionSection.getByRole("link", { name: /DST Review Worship/ });
+        await expect(serviceLink).toHaveAttribute("href", `/${church.slug}/services?month=${dstMonth}`);
+        // Row 3: Leaderless active Ministry (Music only, not Sound) linking to /<church>/ministries/<id>
+        await expect(attentionSection).toContainText("1 Ministry has no active leader");
+        const musicLink = attentionSection.getByRole("link", { name: "Music", exact: true });
+        await expect(musicLink).toHaveAttribute("href", `/${church.slug}/ministries/${music.id}`);
+        await expect(attentionSection.getByRole("link", { name: "Sound", exact: true })).toHaveCount(0);
+        // Row 4: Consent pending count (3 active Links: admin + soundLeader + pendingPerson, never listing individual names)
+        await expect(attentionSection).toContainText("3 active Persons awaiting Consent");
+        await expect(attentionSection).not.toContainText(pendingPerson.user.name);
+        const peopleLink = attentionSection.getByRole("link", { name: "Review people" });
+        await expect(peopleLink).toHaveAttribute("href", `/${church.slug}/people?filter=consent-pending`);
+
+        // Accessibility check (WCAG 2.2 AA) on populated Church attention queue
+        await adminPage.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
+        const populatedAxe = await new AxeBuilder({ page: adminPage })
+            .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+            .analyze();
+        expect(populatedAxe.violations).toEqual([]);
+
+        // Verify deep-link navigation to /<church>/people?filter=consent-pending and /<church>/ministries/<id>
+        await musicLink.click();
+        await expect(adminPage).toHaveURL(`/${church.slug}/ministries/${music.id}`);
+        await adminPage.goto(`/${church.slug}`);
+        await adminPage.getByRole("region", { name: "Church attention" }).getByRole("link", { name: "Review people" }).click();
+        await expect(adminPage).toHaveURL(`/${church.slug}/people?filter=consent-pending`);
+
+        // 2. API parity for churchAttention (Church admin vs Ministry leader vs read-only Instance admin)
+        const adminHomeJson = await (await api.get(`${base}/home`)).json();
+        expect(adminHomeJson.churchAttention).toMatchObject({
+            privacySetupNeeded: true,
+            timePendingServices: {
+                total: 1,
+                hasMore: false,
+                items: [{ id: pendingService.id, name: "DST Review Worship", localDate: dstDate, timeStatus: "pending" }],
+            },
+            leaderlessMinistries: {
+                total: 1,
+                hasMore: false,
+                items: [{ id: music.id, name: "Music", icon: "music", color: "violet" }],
+            },
+            consentPendingCount: 3,
+        });
+        expect("retentionMismatch" in adminHomeJson.churchAttention).toBe(false);
+
+        expect((await (await soundLeader.context.request.get(`${base}/home`)).json()).churchAttention).toBeNull();
+        expect((await (await request.get(`${base}/home`)).json()).churchAttention).toBeNull();
+
+        // 3. Ministry leader and read-only Instance admin see NO Church attention section in the UI
+        const leaderPage = await soundLeader.context.newPage();
+        await leaderPage.goto(`/${church.slug}`);
+        await expect(leaderPage.getByRole("region", { name: "Church attention" })).toHaveCount(0);
+
+        await instanceAdminPage.goto(`/${church.slug}`);
+        await expect(instanceAdminPage.getByRole("region", { name: "Church attention" })).toHaveCount(0);
+
+        // 4. Resolve all four items -> calm "all caught up" state
+        expect((await api.post(`${base}/privacy-notice/publish`, { data: {} })).status()).toBe(201);
+        expect(
+            (
+                await api.patch(`${base}/services/${pendingService.id}/time`, {
+                    data: { start: { kind: "time", time: "03:00" } },
+                })
+            ).status(),
+        ).toBe(200);
+        expect((await api.post(`${base}/ministries/${music.id}/leaders`, { data: { personId: soundLeaderId } })).status()).toBe(201);
+        expect((await api.patch(`/api/v1/churches/${church.id}`, { data: { requireConsent: false } })).status()).toBe(200);
+
+        await adminPage.goto(`/${church.slug}`);
+        const caughtUpSection = adminPage.getByRole("region", { name: "Church attention" });
+        await expect(caughtUpSection).toBeVisible();
+        await expect(caughtUpSection).toContainText("Everything Church-wide is up to date.");
+        expect((await (await api.get(`${base}/home`)).json()).churchAttention).toEqual({
+            privacySetupNeeded: false,
+            timePendingServices: { items: [], total: 0, hasMore: false },
+            leaderlessMinistries: { items: [], total: 0, hasMore: false },
+            consentPendingCount: null,
+        });
+
+        await adminPage.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
+        const caughtUpAxe = await new AxeBuilder({ page: adminPage })
+            .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+            .analyze();
+        expect(caughtUpAxe.violations).toEqual([]);
+
+        await Promise.all([soundLeader.context.close(), pendingPerson.context.close(), administrator.context.close()]);
+    });
+});

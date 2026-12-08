@@ -4,15 +4,13 @@ import { PrivacyNoticeView } from "@/components/privacy-notice-view";
 import { OwnConsentActions } from "@/components/privacy/own-consent-actions";
 import type { HomeSwapRequest } from "@/features/home/schemas";
 import { getChurchHome } from "@/features/home/service";
-import { noticePublished } from "@/features/privacy/service";
 import type { MyAssignment } from "@/features/schedules/schemas";
 import { requireSession } from "@/lib/auth";
-import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "./current-church";
 import { type HomeAssignmentCardItem, HomeAssignmentsList } from "./home-assignments-list";
+import { HomeChurchAttention } from "./home-church-attention";
 import { HomeNextServiceCard } from "./home-next-service-card";
 import { HomeReceivedSwaps, HomeSentSwaps, type HomeSwapCardItem } from "./home-swap-cards";
-import { PrivacySetupCard } from "./privacy-setup-card";
 
 type ChurchPageProps = {
     params: Promise<{ church: string }>;
@@ -78,13 +76,7 @@ export default async function ChurchHomePage({ params }: ChurchPageProps) {
     const context = await currentChurch((await params).church);
     const { church } = context;
     const { user } = await requireSession();
-    const [t, consent, home, showPrivacySetup] = await Promise.all([
-        getTranslations("ChurchHome"),
-        getTranslations("Consent"),
-        getChurchHome(context),
-        // Kept until privacy.noticePublished moves under home.churchAttention
-        can(context, "church:administer") ? noticePublished(context).then((published) => !published) : Promise.resolve(false),
-    ]);
+    const [t, consent, home] = await Promise.all([getTranslations("ChurchHome"), getTranslations("Consent"), getChurchHome(context)]);
 
     const personal = home.personal;
     const pendingAssignments = personal?.assignments.pendingCount ?? 0;
@@ -165,12 +157,18 @@ export default async function ChurchHomePage({ params }: ChurchPageProps) {
 
             <HomeNextServiceCard churchSlug={church.slug} nextService={home.nextService} />
 
-            {showPrivacySetup && (
-                <PrivacySetupCard
-                    church={{ id: church.id, name: church.name, country: church.country, version: church.updatedAt.toISOString() }}
-                    noticeHref={`/${church.slug}/privacy-notice`}
+            {home.churchAttention && (
+                <HomeChurchAttention
+                    church={{
+                        id: church.id,
+                        slug: church.slug,
+                        name: church.name,
+                        country: church.country,
+                        version: church.updatedAt.toISOString(),
+                    }}
                     contact={church.dataProtectionContact}
                     administrator={{ name: user.name, email: user.email }}
+                    attention={home.churchAttention}
                 />
             )}
         </div>

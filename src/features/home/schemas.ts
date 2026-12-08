@@ -9,6 +9,7 @@ import { swapRequestDetailSchema } from "@/features/swaps/schemas";
 
 export const HOME_ASSIGNMENTS_LIMIT = 20;
 export const HOME_SWAPS_LIMIT = 50;
+export const HOME_CHURCH_ATTENTION_LIMIT = 50;
 export const HOME_OPERATIONAL_DAYS = 28;
 
 export const homeChurchParams = serviceChurchParams;
@@ -91,11 +92,35 @@ export const homeNextServiceSchema = z
     .meta({ id: "HomeNextService" });
 export type HomeNextService = z.infer<typeof homeNextServiceSchema>;
 
+export const homeTimePendingServicesSchema = z.object({
+    items: z.array(serviceSummarySchema),
+    total: z.number().int().nonnegative(),
+    hasMore: z.boolean(),
+});
+export type HomeTimePendingServices = z.infer<typeof homeTimePendingServicesSchema>;
+
+export const homeLeaderlessMinistriesSchema = z.object({
+    items: z.array(homeMinistryHeaderSchema),
+    total: z.number().int().nonnegative(),
+    hasMore: z.boolean(),
+});
+export type HomeLeaderlessMinistries = z.infer<typeof homeLeaderlessMinistriesSchema>;
+
+export const homeChurchAttentionSchema = z
+    .object({
+        privacySetupNeeded: z.boolean(),
+        timePendingServices: homeTimePendingServicesSchema,
+        leaderlessMinistries: homeLeaderlessMinistriesSchema,
+        consentPendingCount: z.number().int().nonnegative().nullable(),
+    })
+    .meta({ id: "HomeChurchAttention" });
+export type HomeChurchAttention = z.infer<typeof homeChurchAttentionSchema>;
+
 export const churchHomeSchema = z
     .object({
         personal: homePersonalSectionSchema.nullable(),
         nextService: homeNextServiceSchema.nullable(),
-        churchAttention: z.null(),
+        churchAttention: homeChurchAttentionSchema.nullable(),
         ministryAttention: z.null(),
     })
     .meta({ id: "ChurchHome" });

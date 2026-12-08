@@ -2,7 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import type { ChurchContext } from "@/features/churches/service";
 import { ministryColorSchema, ministryIconSchema } from "@/features/ministries/schemas";
 import { schedulePeople } from "@/features/persons/service";
-import { getOwnConsentPrompt } from "@/features/privacy/service";
+import { getOwnConsentPrompt, noticePublished } from "@/features/privacy/service";
 import { publishedPositionsSchema } from "@/features/schedules/schemas";
 import { listMyAssignments } from "@/features/schedules/service";
 import {
@@ -15,7 +15,15 @@ import { expireStartedSwaps, listHomePendingSwaps } from "@/features/swaps/servi
 import { authorize } from "@/lib/auth/authorize";
 import { can, ministryRolesOf } from "@/lib/auth/permissions";
 import { db, notDeleted } from "@/lib/db";
-import { type ChurchHome, type HomeNextService, HOME_ASSIGNMENTS_LIMIT, HOME_OPERATIONAL_DAYS, HOME_SWAPS_LIMIT } from "./schemas";
+import {
+    type ChurchHome,
+    type HomeChurchAttention,
+    type HomeNextService,
+    HOME_ASSIGNMENTS_LIMIT,
+    HOME_CHURCH_ATTENTION_LIMIT,
+    HOME_OPERATIONAL_DAYS,
+    HOME_SWAPS_LIMIT,
+} from "./schemas";
 
 // Unified Church Home service: single source of truth shared by `/<church>` and `GET /api/v1/churches/{id}/home`.
 
@@ -155,6 +163,75 @@ async function loadNextService(context: ChurchContext, now: Date): Promise<HomeN
     );
 }
 
+async function loadChurchAttention(context: ChurchContext, now: Date): Promise<HomeChurchAttention> {
+    const timePendingWhere = {
+        churchId: context.church.id,
+        ...notDeleted,
+        pausedAt: null,
+        cancelledAt: null,
+        AND: [
+            { OR: [{ startsAt: null }, { endsAt: null }] },
+            { OR: [{ startReviewUntil: { gt: now } }, { endsAt: null, startsAt: { gt: now } }] },
+        ],
+    };
+
+    const leaderlessWhere = {
+        churchId: context.church.id,
+        ...notDeleted,
+        leaders: { none: { ...notDeleted, link: { active: true } } },
+    };
+
+    const [published, timePendingRows, timePendingTotal, leaderlessRows, leaderlessTotal, consentPendingCount] = await Promise.all([
+        noticePublished(context),
+        db.service.findMany({
+            where: timePendingWhere,
+            select: serviceSummarySelect,
+            orderBy: [{ localDate: "asc" }, { startTime: "asc" }, { name: "asc" }, { id: "asc" }],
+            take: HOME_CHURCH_ATTENTION_LIMIT,
+        }),
+        db.service.count({ where: timePendingWhere }),
+        db.ministry.findMany({
+            where: leaderlessWhere,
+            select: { id: true, name: true, icon: true, color: true },
+            orderBy: [{ nameKey: "asc" }, { id: "asc" }],
+            take: HOME_CHURCH_ATTENTION_LIMIT,
+        }),
+        db.ministry.count({ where: leaderlessWhere }),
+        context.church.requireConsent
+            ? db.link.count({
+                  where: {
+                      churchId: context.church.id,
+                      active: true,
+                      consentState: { in: ["notRequested", "pending"] },
+                  },
+              })
+            : Promise.resolve(null),
+    ]);
+
+    const timePendingItems = timePendingRows.map((row) => toServiceSummary(row, now));
+    const leaderlessItems = leaderlessRows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        icon: ministryIconSchema.parse(row.icon),
+        color: ministryColorSchema.parse(row.color),
+    }));
+
+    return {
+        privacySetupNeeded: !published,
+        timePendingServices: {
+            items: timePendingItems,
+            total: timePendingTotal,
+            hasMore: timePendingTotal > timePendingItems.length,
+        },
+        leaderlessMinistries: {
+            items: leaderlessItems,
+            total: leaderlessTotal,
+            hasMore: leaderlessTotal > leaderlessItems.length,
+        },
+        consentPendingCount,
+    };
+}
+
 export async function getChurchHome(context: ChurchContext): Promise<ChurchHome> {
     authorize(context, "church:view");
 
@@ -178,7 +255,8 @@ export async function getChurchHome(context: ChurchContext): Promise<ChurchHome>
     }
 
     const hasPersonal = context.church.active && context.link !== null;
-    const [personal, nextService] = await Promise.all([
+    const hasChurchAttention = context.church.active && can(context, "church:administer");
+    const [personal, nextService, churchAttention] = await Promise.all([
         hasPersonal
             ? Promise.all([
                   // Own Consent prompt is strictly session-only; suppress for API keys
@@ -205,12 +283,13 @@ export async function getChurchHome(context: ChurchContext): Promise<ChurchHome>
               }))
             : Promise.resolve(null),
         loadNextService(context, now),
+        hasChurchAttention ? loadChurchAttention(context, now) : Promise.resolve(null),
     ]);
 
     return {
         personal,
         nextService,
-        churchAttention: null,
+        churchAttention,
         ministryAttention: null,
     };
 }

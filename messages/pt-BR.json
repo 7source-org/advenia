@@ -1047,7 +1047,15 @@
         "nextServiceNoneTitle": "Nenhum culto agendado",
         "nextServiceNoneDescription": "Quando houver um culto futuro, as escalas publicadas por ministério aparecerão aqui.",
         "nextServiceNoPublishedSchedules": "Nenhuma escala foi publicada para este culto ainda.",
-        "nextServicePosition": "({position})"
+        "nextServicePosition": "({position})",
+        "churchAttentionTitle": "Atenção da igreja",
+        "churchAttentionAllCaughtUp": "Tudo em dia na administração da igreja.",
+        "churchAttentionTimePendingTitle": "{count, plural, one {# culto precisa de revisão de fuso horário} other {# cultos precisam de revisão de fuso horário}}",
+        "churchAttentionViewAllServices": "Ver todos os cultos",
+        "churchAttentionLeaderlessTitle": "{count, plural, one {# ministério sem líder ativo} other {# ministérios sem líder ativo}}",
+        "churchAttentionViewAllMinistries": "Ver todos os ministérios",
+        "churchAttentionConsentPending": "{count, plural, one {# pessoa ativa aguardando consentimento} other {# pessoas ativas aguardando consentimento}}",
+        "churchAttentionReviewPeople": "Ver pessoas"
     },
     "ChurchSwitcher": {
         "noChurch": "Escolha uma igreja",

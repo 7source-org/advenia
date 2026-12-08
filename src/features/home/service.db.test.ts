@@ -2,9 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { listAuditLogsQuery } from "@/features/audit/schemas";
 import { listChurchAuditLogs } from "@/features/audit/service";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
-import { addMinistryPerson, createMinistry, nameMinistryLeader } from "@/features/ministries/service";
+import { addMinistryPerson, createMinistry, deleteMinistry, nameMinistryLeader, removeMinistryLeader } from "@/features/ministries/service";
+import { updatePerson } from "@/features/persons/service";
 import { createPosition } from "@/features/positions/service";
-import { giveOwnConsent, publishNotice, removePerson } from "@/features/privacy/service";
+import { giveOwnConsent, publishNotice, removePerson, requestConsent } from "@/features/privacy/service";
 import { addAssignment, publishSchedule, respondToAssignment } from "@/features/schedules/service";
 import { implicitPositionId } from "@/features/services/plan";
 import { createService, createServiceSeries, changeServiceStatus } from "@/features/services/service";
@@ -21,7 +22,7 @@ import {
     linkLogin,
     regularLogin,
 } from "@test/db/factories";
-import { HOME_ASSIGNMENTS_LIMIT, HOME_SWAPS_LIMIT } from "./schemas";
+import { HOME_ASSIGNMENTS_LIMIT, HOME_CHURCH_ATTENTION_LIMIT, HOME_SWAPS_LIMIT } from "./schemas";
 import { getChurchHome } from "./service";
 
 async function setupActiveChurch() {
@@ -822,5 +823,306 @@ describe("getChurchHome — Next Service card and 4-week Service series material
         for (const min of instHome.nextService!.ministries) {
             expect(min.assignments.find((a) => a.awaitingConsent)?.person).toBeNull();
         }
+    });
+});
+
+describe("getChurchHome — Church administrator attention queue", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("gates churchAttention to Church administrators on active Churches (session and read API key), flips privacySetupNeeded on v1 publish, and omits retentionMismatch", async () => {
+        vi.setSystemTime(new Date("2028-07-01T12:00:00Z"));
+        const { church, context } = await administeredChurch({ timeZone: "UTC", defaultLanguage: "en" });
+        const sound = await createMinistry(context, { name: "Sound", icon: "audio-lines", color: "slate", description: null });
+
+        // Leader (ministryLeader only, not Church admin) and regular member
+        const leader = await regularLogin({ name: "Leader" });
+        await linkLogin(leader.login, church);
+        await nameMinistryLeader(context, sound.id, { personId: leader.login.personId });
+        const member = await regularLogin({ name: "Member" });
+        await linkLogin(member.login, church);
+        const instAdmin = await instanceAdministrator();
+
+        // Before Privacy notice v1: Church admin gets privacySetupNeeded: true (session and read API key)
+        const adminBefore = await getChurchHome(context);
+        expect(adminBefore.churchAttention).toEqual({
+            privacySetupNeeded: true,
+            timePendingServices: { items: [], total: 0, hasMore: false },
+            leaderlessMinistries: { items: [], total: 0, hasMore: false },
+            consentPendingCount: expect.any(Number),
+        });
+        expect("retentionMismatch" in (adminBefore.churchAttention ?? {})).toBe(false);
+
+        const adminReadKey = apiKeyActorFor({ id: context.actor.userId, role: context.actor.role }, ["read"]);
+        const adminKeyBefore = await getChurchHome(await resolveChurchContext(adminReadKey, { id: church.id }));
+        expect(adminKeyBefore.churchAttention).toEqual(adminBefore.churchAttention);
+
+        // Ministry leader only, regular member, and read-only Instance admin all get churchAttention: null
+        expect((await getChurchHome(await resolveChurchContext(leader.actor, { id: church.id }))).churchAttention).toBeNull();
+        expect((await getChurchHome(await resolveChurchContext(member.actor, { id: church.id }))).churchAttention).toBeNull();
+        expect((await getChurchHome(await resolveChurchContext(instAdmin.actor, { id: church.id }))).churchAttention).toBeNull();
+
+        // Publish Privacy notice v1 -> privacySetupNeeded flips to false; even if retentionDays changes to create a retentionMismatch, Home never includes retentionMismatch
+        await updateChurch(context.actor, church.id, {
+            dataProtectionContact: { name: "Privacy Desk", email: "privacy@example.com" },
+        });
+        const freshAdmin = await resolveChurchContext(context.actor, { id: church.id });
+        await publishNotice(freshAdmin, {});
+        await updateChurch(context.actor, church.id, { retentionMonths: 6 });
+
+        const adminAfter = await getChurchHome(await resolveChurchContext(context.actor, { id: church.id }));
+        expect(adminAfter.churchAttention).toMatchObject({
+            privacySetupNeeded: false,
+            timePendingServices: { items: [], total: 0, hasMore: false },
+            leaderlessMinistries: { items: [], total: 0, hasMore: false },
+        });
+        expect("retentionMismatch" in (adminAfter.churchAttention ?? {})).toBe(false);
+
+        // Deactivated Church -> churchAttention is null even for an Instance admin who also holds a Church administrator Link
+        await linkLogin(instAdmin.login, church, { churchAdministrator: true });
+        await deactivateChurchRow(church);
+        expect((await getChurchHome(await resolveChurchContext(instAdmin.actor, { id: church.id }))).churchAttention).toBeNull();
+    });
+
+    it("surfaces uncapped-horizon timePendingServices in chronological order, excludes cancelled/paused/deleted/elapsed-review Services, and caps at 50 with hasMore", async () => {
+        // Set clock to 2028-09-01: 2028-11-05 (America/New_York DST fallback 01:30 repeats) is 65 days ahead (beyond 4 weeks)
+        vi.setSystemTime(new Date("2028-09-01T12:00:00Z"));
+        const { church, adminCtx } = await setupActiveChurch();
+
+        // Eligible: distant timePending Service (> 60 days ahead, start pending with active review window)
+        const distantPending = await db.service.create({
+            data: {
+                churchId: church.id,
+                name: "Distant Fallback Worship",
+                localDate: "2028-11-05",
+                startTime: "01:30",
+                endTime: "02:30",
+                endsNextDay: false,
+                timeZone: "America/New_York",
+                startsAt: null,
+                endsAt: new Date("2028-11-05T07:30:00Z"),
+                startOffsets: ["-04:00", "-05:00"],
+                startReviewUntil: new Date("2028-11-05T06:30:00Z"),
+            },
+            select: { id: true },
+        });
+        // Eligible: resolved future start + pending end (endsAt: null, startsAt > now)
+        const endPending = await db.service.create({
+            data: {
+                churchId: church.id,
+                name: "AAA End Pending",
+                localDate: "2028-11-05",
+                startTime: "01:00",
+                endTime: "01:30",
+                endsNextDay: false,
+                timeZone: "America/New_York",
+                startsAt: new Date("2028-11-05T05:00:00Z"),
+                endsAt: null,
+                endOffsets: ["-04:00", "-05:00"],
+            },
+            select: { id: true },
+        });
+        // Excluded: cancelled, paused, deleted, resolved, and elapsed review window
+        await db.service.createMany({
+            data: [
+                {
+                    churchId: church.id,
+                    name: "Cancelled Pending",
+                    localDate: "2028-11-05",
+                    startTime: "01:30",
+                    endTime: "02:30",
+                    endsNextDay: false,
+                    timeZone: "America/New_York",
+                    startsAt: null,
+                    endsAt: null,
+                    startOffsets: ["-04:00", "-05:00"],
+                    startReviewUntil: new Date("2028-11-05T06:30:00Z"),
+                    cancelledAt: new Date("2028-09-01T10:00:00Z"),
+                },
+                {
+                    churchId: church.id,
+                    name: "Paused Pending",
+                    localDate: "2028-11-05",
+                    startTime: "01:30",
+                    endTime: "02:30",
+                    endsNextDay: false,
+                    timeZone: "America/New_York",
+                    startsAt: null,
+                    endsAt: null,
+                    startOffsets: ["-04:00", "-05:00"],
+                    startReviewUntil: new Date("2028-11-05T06:30:00Z"),
+                    pausedAt: new Date("2028-09-01T10:00:00Z"),
+                },
+                {
+                    churchId: church.id,
+                    name: "Deleted Pending",
+                    localDate: "2028-11-05",
+                    startTime: "01:30",
+                    endTime: "02:30",
+                    endsNextDay: false,
+                    timeZone: "America/New_York",
+                    startsAt: null,
+                    endsAt: null,
+                    startOffsets: ["-04:00", "-05:00"],
+                    startReviewUntil: new Date("2028-11-05T06:30:00Z"),
+                    deletedAt: new Date("2028-09-01T10:00:00Z"),
+                },
+                {
+                    churchId: church.id,
+                    name: "Elapsed Review Pending",
+                    localDate: "2028-08-01",
+                    startTime: "01:30",
+                    endTime: "02:30",
+                    endsNextDay: false,
+                    timeZone: "America/New_York",
+                    startsAt: null,
+                    endsAt: null,
+                    startOffsets: ["-04:00", "-05:00"],
+                    startReviewUntil: new Date("2028-09-01T11:59:00Z"),
+                },
+                {
+                    churchId: church.id,
+                    name: "Normal Resolved Service",
+                    localDate: "2028-09-02",
+                    startTime: "09:00",
+                    endTime: "10:00",
+                    endsNextDay: false,
+                    timeZone: "UTC",
+                    startsAt: new Date("2028-09-02T09:00:00Z"),
+                    endsAt: new Date("2028-09-02T10:00:00Z"),
+                },
+            ],
+        });
+
+        const firstHome = await getChurchHome(adminCtx);
+        expect(firstHome.churchAttention?.timePendingServices).toMatchObject({
+            total: 2,
+            hasMore: false,
+            items: [
+                { id: endPending.id, name: "AAA End Pending", timeStatus: "pending" },
+                { id: distantPending.id, name: "Distant Fallback Worship", timeStatus: "pending" },
+            ],
+        });
+
+        // Add 50 more pending Services on 2029-03-11 (America/New_York DST spring-forward 02:30 skipped) -> total 52, capped at 50 with hasMore: true
+        await db.service.createMany({
+            data: Array.from({ length: HOME_CHURCH_ATTENTION_LIMIT }, (_, index) => ({
+                churchId: church.id,
+                name: `Spring Skipped ${String(index + 1).padStart(2, "0")}`,
+                localDate: "2029-03-11",
+                startTime: "02:30",
+                endTime: "03:30",
+                endsNextDay: false,
+                timeZone: "America/New_York",
+                startsAt: null,
+                endsAt: new Date("2029-03-11T07:30:00Z"),
+                startOffsets: [],
+                startReviewUntil: new Date("2029-03-11T07:30:00Z"),
+            })),
+        });
+
+        const cappedHome = await getChurchHome(adminCtx);
+        expect(cappedHome.churchAttention?.timePendingServices.total).toBe(HOME_CHURCH_ATTENTION_LIMIT + 2);
+        expect(cappedHome.churchAttention?.timePendingServices.items).toHaveLength(HOME_CHURCH_ATTENTION_LIMIT);
+        expect(cappedHome.churchAttention?.timePendingServices.hasMore).toBe(true);
+        expect(cappedHome.churchAttention?.timePendingServices.items[0]?.id).toBe(endPending.id);
+        expect(cappedHome.churchAttention?.timePendingServices.items[1]?.id).toBe(distantPending.id);
+    });
+
+    it("surfaces leaderlessMinistries ordered by nameKey ASC (including deactivated/removed sole leaders), excludes deleted/led Ministries, and caps at 50 with hasMore", async () => {
+        vi.setSystemTime(new Date("2028-07-01T12:00:00Z"));
+        const { church, adminCtx, sound } = await setupActiveChurch();
+        const welcome = await createMinistry(adminCtx, { name: "Welcome", icon: "door-open", color: "amber", description: null });
+        const music = await createMinistry(adminCtx, { name: "Music", icon: "music", color: "violet", description: null });
+        const audio = await createMinistry(adminCtx, { name: "Audio", icon: "mic", color: "teal", description: null });
+        const deletedMin = await createMinistry(adminCtx, { name: "AAA Deleted", icon: "sparkles", color: "slate", description: null });
+        await deleteMinistry(adminCtx, deletedMin.id);
+
+        // Give Sound an active leader -> excluded
+        const activeLeader = await addMember(adminCtx, church, sound.id, "Active Leader");
+        await nameMinistryLeader(adminCtx, sound.id, { personId: activeLeader.login.personId });
+
+        // Give Welcome a leader, then deactivate that leader's Link -> Welcome becomes leaderless
+        const deactivatedLeader = await addMember(adminCtx, church, welcome.id, "Deactivated Leader");
+        await nameMinistryLeader(adminCtx, welcome.id, { personId: deactivatedLeader.login.personId });
+        await updatePerson(adminCtx, deactivatedLeader.login.personId, { active: false });
+
+        // Give Music a leader, then remove that leader from Music -> Music becomes leaderless
+        const removedLeader = await addMember(adminCtx, church, music.id, "Removed Leader");
+        await nameMinistryLeader(adminCtx, music.id, { personId: removedLeader.login.personId });
+        await removeMinistryLeader(adminCtx, music.id, removedLeader.login.personId);
+
+        // Audio never had a leader -> leaderless
+        // Expected order (nameKey ASC): Audio, Music, Welcome (Sound has active leader; AAA Deleted is logically deleted)
+        const home = await getChurchHome(adminCtx);
+        expect(home.churchAttention?.leaderlessMinistries).toEqual({
+            total: 3,
+            hasMore: false,
+            items: [
+                { id: audio.id, name: "Audio", icon: "mic", color: "teal" },
+                { id: music.id, name: "Music", icon: "music", color: "violet" },
+                { id: welcome.id, name: "Welcome", icon: "door-open", color: "amber" },
+            ],
+        });
+
+        // Add 50 more leaderless Ministries -> total 53, capped at 50 with hasMore: true
+        await db.ministry.createMany({
+            data: Array.from({ length: HOME_CHURCH_ATTENTION_LIMIT }, (_, index) => {
+                const name = `Zeta Ministry ${String(index + 1).padStart(2, "0")}`;
+                return {
+                    churchId: church.id,
+                    name,
+                    nameKey: name.toLowerCase(),
+                    icon: "sparkles",
+                    color: "slate",
+                };
+            }),
+        });
+
+        const cappedHome = await getChurchHome(adminCtx);
+        expect(cappedHome.churchAttention?.leaderlessMinistries.total).toBe(HOME_CHURCH_ATTENTION_LIMIT + 3);
+        expect(cappedHome.churchAttention?.leaderlessMinistries.items).toHaveLength(HOME_CHURCH_ATTENTION_LIMIT);
+        expect(cappedHome.churchAttention?.leaderlessMinistries.hasMore).toBe(true);
+        expect(cappedHome.churchAttention?.leaderlessMinistries.items.slice(0, 3).map((m) => m.name)).toEqual([
+            "Audio",
+            "Music",
+            "Welcome",
+        ]);
+    });
+
+    it("counts active Links with notRequested, pending, and expired Consent when requireConsent is true, excludes given and inactive Links, and returns null when requireConsent is false", async () => {
+        vi.setSystemTime(new Date("2028-07-01T12:00:00Z"));
+        const { church, adminCtx, sound } = await setupActiveChurch();
+        // Ensure Church administrator has already given Consent so only our explicit test fixtures remain pending
+        await giveOwnConsent(adminCtx.actor, church.id, { version: 1, language: "en" });
+
+        // 1. Active Link with consentState = "notRequested" -> counted
+        await addMember(adminCtx, church, sound.id, "Not Requested", { giveConsent: false });
+
+        // 2. Active Link with consentState = "pending" (fresh request) -> counted
+        const pendingUser = await addMember(adminCtx, church, sound.id, "Pending Request", { giveConsent: false });
+        await requestConsent(adminCtx, pendingUser.login.personId);
+
+        // 3. Active Link with expired Consent request (sent > 30 days ago) -> counted
+        const expiredUser = await addMember(adminCtx, church, sound.id, "Expired Request", { giveConsent: false });
+        await requestConsent(adminCtx, expiredUser.login.personId);
+        await db.link.update({
+            where: { id: expiredUser.link.id },
+            data: { consentExpiresAt: new Date("2028-06-01T00:00:00Z") },
+        });
+
+        // 4. Active Link with consentState = "given" -> excluded
+        await addMember(adminCtx, church, sound.id, "Already Given", { giveConsent: true });
+
+        // 5. Inactive Link with consentState = "notRequested" -> excluded
+        const inactiveUser = await addMember(adminCtx, church, sound.id, "Inactive Pending", { giveConsent: false });
+        await updatePerson(adminCtx, inactiveUser.login.personId, { active: false });
+
+        const withRequireConsent = await getChurchHome(await resolveChurchContext(adminCtx.actor, { id: church.id }));
+        expect(withRequireConsent.churchAttention?.consentPendingCount).toBe(3);
+
+        // Turn requireConsent off -> consentPendingCount becomes null
+        await updateChurch(adminCtx.actor, church.id, { requireConsent: false });
+        const withoutRequireConsent = await getChurchHome(await resolveChurchContext(adminCtx.actor, { id: church.id }));
+        expect(withoutRequireConsent.churchAttention?.consentPendingCount).toBeNull();
     });
 });
