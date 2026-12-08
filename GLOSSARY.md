@@ -106,6 +106,12 @@ under its privacy notice; it is given, refused or revoked per Link, and no one i
 (_consentimento_).
 _Avoid_: Opt-in, acceptance, terms
 
+**WhatsApp authorization**:
+Permission for a **Church** to send WhatsApp **Notifications** to a specific number under a **Person**'s **Link**
+when using Meta Cloud API. For a minor, the **Guardian** decides and may authorize the minor's own number
+(_autorização para receber mensagens pelo WhatsApp_).
+_Avoid_: Consent, channel preference
+
 **Consent request**:
 The message asking a Person, or a minor's Guardian, for Consent, carrying a link to the page where it is given or
 refused (_pedido de consentimento_).
