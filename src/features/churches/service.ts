@@ -195,17 +195,120 @@ export async function listMyChurchContexts(actor: Actor, query: MyChurchContexts
     const [rows, total] = await Promise.all([
         db.church.findMany({
             where,
-            select: { ...churchSelect, links: { where: activeLinkOf(actor), select: { ...standingSelect, lastUsedAt: true } } },
+            select: {
+                ...churchSelect,
+                links: {
+                    where: activeLinkOf(actor),
+                    select: {
+                        id: true,
+                        ...standingSelect,
+                        lastUsedAt: true,
+                        guardianName: true,
+                        consentState: true,
+                        consentGivenBy: true,
+                    },
+                },
+            },
             orderBy: toPrismaOrderBy(query.sort),
             ...toPrismaPage(query),
         }),
         db.church.count({ where }),
     ]);
+
+    const now = new Date();
+    const linkIds = rows.flatMap((row) => (row.links[0] ? [row.links[0].id] : []));
+    // Own Consent prompt is strictly session-only; suppress for API keys while keeping Assignments and Swaps
+    const consentCandidateChurchIds =
+        actor.via === "session"
+            ? rows.flatMap((row) => {
+                  const link = row.links[0];
+                  if (!link || link.guardianName !== null) return [];
+                  const awaitingOwn =
+                      link.consentState === "notRequested" ||
+                      link.consentState === "pending" ||
+                      (link.consentState === "given" && link.consentGivenBy === "guardian");
+                  return awaitingOwn ? [row.id] : [];
+              })
+            : [];
+
+    const notStartedService: Prisma.ServiceWhereInput = {
+        ...notDeleted,
+        pausedAt: null,
+        cancelledAt: null,
+        OR: [{ startsAt: { gt: now } }, { startsAt: null, startReviewUntil: { gt: now } }],
+    };
+
+    const [pendingAssignments, receivedSwaps, publishedNotices] =
+        linkIds.length > 0
+            ? await Promise.all([
+                  // Condition 1: upcoming published Assignment needing response (resolved, non-cancelled, not yet ended)
+                  db.assignment.findMany({
+                      where: {
+                          ...notDeleted,
+                          linkId: { in: linkIds },
+                          status: "pending",
+                          schedule: {
+                              ...notDeleted,
+                              status: "published",
+                              ministry: notDeleted,
+                              service: {
+                                  ...notDeleted,
+                                  pausedAt: null,
+                                  cancelledAt: null,
+                                  startsAt: { not: null },
+                                  endsAt: { gt: now },
+                              },
+                          },
+                      },
+                      select: { linkId: true },
+                      distinct: ["linkId"],
+                  }),
+                  // Condition 2: received Pending Swap/Handover whose involved Service(s) have not started yet (read-only)
+                  db.swapRequest.findMany({
+                      where: {
+                          recipientLinkId: { in: linkIds },
+                          status: "pending",
+                          ministry: notDeleted,
+                          requesterAssignment: {
+                              ...notDeleted,
+                              schedule: { ...notDeleted, status: "published", ministry: notDeleted, service: notStartedService },
+                          },
+                          OR: [
+                              { targetAssignmentId: null },
+                              {
+                                  targetAssignment: {
+                                      ...notDeleted,
+                                      schedule: { ...notDeleted, status: "published", ministry: notDeleted, service: notStartedService },
+                                  },
+                              },
+                          ],
+                      },
+                      select: { recipientLinkId: true },
+                      distinct: ["recipientLinkId"],
+                  }),
+                  // Condition 3: active adult own Consent prompt (session-only, requires published Privacy notice v1)
+                  consentCandidateChurchIds.length > 0
+                      ? db.privacyNoticeVersion.findMany({
+                            where: { churchId: { in: consentCandidateChurchIds } },
+                            select: { churchId: true },
+                            distinct: ["churchId"],
+                        })
+                      : Promise.resolve([]),
+              ])
+            : [[], [], []];
+
+    const linksWithPendingAssignment = new Set(pendingAssignments.map((row) => row.linkId));
+    const linksWithReceivedSwap = new Set(receivedSwaps.flatMap((row) => (row.recipientLinkId ? [row.recipientLinkId] : [])));
+    const churchesWithOwnConsentPrompt = new Set(publishedNotices.map((row) => row.churchId));
+
     return {
         data: rows.map(({ links: [link], ...row }) => ({
             ...toChurch(row),
             ...(link ? standingOf(link) : { churchAdministrator: false, ministryLeader: false }),
             lastUsedAt: link?.lastUsedAt ?? null,
+            hasPendingPersonalAction:
+                (link !== undefined && (linksWithPendingAssignment.has(link.id) || linksWithReceivedSwap.has(link.id))) ||
+                churchesWithOwnConsentPrompt.has(row.id),
         })),
         pagination: { page: query.page, pageSize: query.pageSize, total },
     };

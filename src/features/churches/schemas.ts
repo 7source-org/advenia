@@ -82,6 +82,8 @@ export const myChurchContextSchema = churchSchema.extend({
     ministryLeader: z.boolean(),
     /** When the caller last opened it (null: never) — the most recent is where they land after signing in */
     lastUsedAt: z.date().nullable(),
+    /** Whether the caller has a pending personal action in this Church (never leader/admin operational items) */
+    hasPendingPersonalAction: z.boolean(),
 });
 
 export type MyChurchContext = z.infer<typeof myChurchContextSchema>;

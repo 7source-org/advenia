@@ -4,6 +4,7 @@ import { CheckIcon, ChevronsUpDownIcon, ListIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
     DropdownMenu,
@@ -15,7 +16,7 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-export type SwitcherChurch = { slug: string; name: string };
+export type SwitcherChurch = { slug: string; name: string; hasPendingPersonalAction: boolean };
 
 type ChurchSwitcherProps = {
     /** The person's own Churches, by name */
@@ -35,25 +36,48 @@ export function ChurchSwitcher({ churches, showChurchList }: ChurchSwitcherProps
 
     const currentSlug = pathname.split("/")[1];
     const current = churches.find((church) => church.slug === currentSlug);
+    const hasPendingInOtherChurch = churches.some((church) => church.hasPendingPersonalAction && church.slug !== currentSlug);
 
     return (
         <DropdownMenu>
             <DropdownMenuTrigger render={<Button variant="ghost" className="max-w-64 justify-between gap-2" />}>
                 {/* The accessible name keeps the visible Church name ("Switch Church: <name>"), as WCAG 2.5.3 asks */}
-                <span className="sr-only">{t("label", { name: current?.name ?? t("noChurch") })}</span>
-                <span className="truncate" aria-hidden>
+                <span className="sr-only">
+                    {t(hasPendingInOtherChurch ? "labelWithPending" : "label", { name: current?.name ?? t("noChurch") })}
+                </span>
+                {hasPendingInOtherChurch && (
+                    <span className="size-2 shrink-0 rounded-full bg-primary" aria-hidden="true" data-pending-indicator="true" />
+                )}
+                <span className="truncate" aria-hidden="true">
                     {current?.name ?? t("noChurch")}
                 </span>
-                <ChevronsUpDownIcon className="text-muted-foreground" />
+                <ChevronsUpDownIcon className="shrink-0 text-muted-foreground" aria-hidden="true" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="min-w-56">
+            <DropdownMenuContent align="start" className="min-w-60">
                 {churches.length > 0 && (
                     <DropdownMenuGroup>
                         <DropdownMenuLabel>{t("yourChurches")}</DropdownMenuLabel>
                         {churches.map((church) => (
-                            <DropdownMenuItem key={church.slug} render={<Link href={`/${church.slug}`} prefetch={false} />}>
+                            <DropdownMenuItem
+                                key={church.slug}
+                                render={<Link href={`/${church.slug}`} prefetch={false} />}
+                                className="gap-2">
+                                {church.hasPendingPersonalAction && (
+                                    <span
+                                        className="size-2 shrink-0 rounded-full bg-primary"
+                                        aria-hidden="true"
+                                        data-pending-indicator="true"
+                                    />
+                                )}
                                 <span className="truncate">{church.name}</span>
-                                {church.slug === current?.slug && <CheckIcon className="ml-auto" aria-hidden />}
+                                <span className="ml-auto flex shrink-0 items-center gap-1.5">
+                                    {church.hasPendingPersonalAction && (
+                                        <Badge variant="secondary" className="h-5 px-1.5 text-[11px] font-medium">
+                                            {t("pending")}
+                                        </Badge>
+                                    )}
+                                    {church.slug === current?.slug && <CheckIcon className="size-4" aria-hidden="true" />}
+                                </span>
                             </DropdownMenuItem>
                         ))}
                     </DropdownMenuGroup>

@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { type APIRequestContext, type Page, expect, test } from "@playwright/test";
 import { acceptInvitationFrom, createChurchRunBy, kenyaChurch, unique } from "../setup/churches";
 import { CHURCH } from "../setup/accounts";
@@ -215,6 +216,160 @@ test.describe("Church switcher and last-used Church", () => {
         await expect(page.getByRole("menuitem", { name: CHURCH.name })).toBeVisible();
         await page.getByRole("menuitem", { name: "All Churches" }).click();
         await expect(page).toHaveURL("/churches");
+    });
+
+    test("switcher personal action indicators work across desktop, mobile, non-Church routes, read-only visits and API parity", async ({
+        request,
+        browser,
+        baseURL,
+    }) => {
+        const { context, user } = await newUserContext(browser, baseURL!);
+        const id = unique();
+        const first = await createChurchRunBy(
+            request,
+            { context, user },
+            { ...kenyaChurch(`pa${id}`, user.email), name: `Pending Alpha ${id}` },
+        );
+        const second = await createChurchRunBy(
+            request,
+            { context, user },
+            { ...kenyaChurch(`pb${id}`, user.email), name: `Clean Beta Very Long Church Name ${id}` },
+        );
+
+        // Publish Privacy notice v1 on `first` -> user has an active own Consent prompt there (session only)
+        const api = context.request;
+        expect(
+            (
+                await api.patch(`/api/v1/churches/${first.id}`, {
+                    data: { dataProtectionContact: { name: "Privacy Desk", email: "privacy@example.com" } },
+                })
+            ).status(),
+        ).toBe(200);
+        expect((await api.post(`/api/v1/churches/${first.id}/privacy-notice/publish`, { data: {} })).status()).toBe(201);
+
+        // API parity: session sees true on `first` (own Consent prompt), read API key suppresses Consent prompt
+        const sessionBefore = await (await api.get("/api/v1/me/church-contexts")).json();
+        expect(sessionBefore.data.find((c: { id: string }) => c.id === first.id)?.hasPendingPersonalAction).toBe(true);
+        expect(sessionBefore.data.find((c: { id: string }) => c.id === second.id)?.hasPendingPersonalAction).toBe(false);
+
+        const page = await context.newPage();
+        const readKey = await createReadKey(page);
+        const keyContext = await browser.newContext({ baseURL, ...signedOut, extraHTTPHeaders: { "x-api-key": readKey } });
+        try {
+            const keyBefore = await (await keyContext.request.get("/api/v1/me/church-contexts")).json();
+            expect(keyBefore.data.find((c: { id: string }) => c.id === first.id)?.hasPendingPersonalAction).toBe(false);
+            expect(keyBefore.data.find((c: { id: string }) => c.id === second.id)?.hasPendingPersonalAction).toBe(false);
+
+            // Schedule a future published Pending Assignment for the user in `first` -> now read API key also sees true
+            const ministry = await (
+                await api.post(`/api/v1/churches/${first.id}/ministries`, { data: { name: "Music", icon: "music" } })
+            ).json();
+            const me = (await (await api.get(`/api/v1/churches/${first.id}/persons`)).json()).data[0];
+            expect(
+                (await api.post(`/api/v1/churches/${first.id}/ministries/${ministry.id}/people`, { data: { personId: me.id } })).status(),
+            ).toBe(201);
+            const service = await (
+                await api.post(`/api/v1/churches/${first.id}/services`, {
+                    data: {
+                        name: "Sabbath Worship",
+                        localDate: "2029-06-16",
+                        startTime: "09:00",
+                        endTime: "11:00",
+                        endsNextDay: false,
+                        ministries: [{ ministryId: ministry.id, positions: [{ positionId: `implicit:${ministry.id}` }] }],
+                    },
+                })
+            ).json();
+            expect(
+                (
+                    await api.post(`/api/v1/churches/${first.id}/schedules/${service.id}/${ministry.id}/assignments`, {
+                        data: { personId: me.id, positionId: `implicit:${ministry.id}` },
+                    })
+                ).status(),
+            ).toBe(201);
+            expect((await api.post(`/api/v1/churches/${first.id}/schedules/${service.id}/${ministry.id}/publish`)).status()).toBe(200);
+
+            const keyAfter = await (await keyContext.request.get("/api/v1/me/church-contexts")).json();
+            expect(keyAfter.data.find((c: { id: string }) => c.id === first.id)?.hasPendingPersonalAction).toBe(true);
+            expect(keyAfter.data.find((c: { id: string }) => c.id === second.id)?.hasPendingPersonalAction).toBe(false);
+        } finally {
+            await keyContext.close();
+        }
+
+        // Desktop: on `first` (the only pending Church), trigger dot is hidden, dropdown still marks `first` as Pending
+        await page.goto(`/${first.slug}`);
+        const trigger = page.getByRole("button", { name: /Switch Church/ });
+        await expect(trigger).toBeVisible();
+        await expect(trigger).not.toHaveAccessibleName(/pending actions in another Church/);
+        await expect(trigger.locator("[data-pending-indicator='true']")).toHaveCount(0);
+
+        await trigger.click();
+        const firstItem = page.getByRole("menuitem", { name: new RegExp(first.name) });
+        const secondItem = page.getByRole("menuitem", { name: new RegExp(second.name) });
+        await expect(firstItem).toContainText("Pending");
+        await expect(firstItem.locator("[data-pending-indicator='true']")).toHaveCount(1);
+        await expect(secondItem).not.toContainText("Pending");
+
+        // Navigate to `second`: trigger dot is now shown before the Church name
+        await secondItem.click();
+        await expect(page).toHaveURL(`/${second.slug}`);
+        await expect(trigger).toHaveAccessibleName(/pending actions in another Church/);
+        await expect(trigger.locator("[data-pending-indicator='true']")).toHaveCount(1);
+
+        // Non-Church route (/settings): trigger dot is shown because `first` is pending
+        await page.goto("/settings");
+        await expect(trigger).toHaveAccessibleName(/pending actions in another Church/);
+        await expect(trigger.locator("[data-pending-indicator='true']")).toHaveCount(1);
+
+        // Accessibility (WCAG 2.2 AA) with pending switcher trigger and open dropdown
+        await trigger.click();
+        await expect(page.getByRole("menuitem", { name: new RegExp(first.name) })).toBeVisible();
+        await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
+        const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+        expect(axe.violations).toEqual([]);
+
+        // Mobile viewport: leading dot remains visible before the truncated Church name
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.goto(`/${second.slug}`);
+        const mobileTrigger = page.getByRole("button", { name: /Switch Church/ });
+        await expect(mobileTrigger).toHaveAccessibleName(/pending actions in another Church/);
+        const dotBox = await mobileTrigger.locator("[data-pending-indicator='true']").boundingBox();
+        const nameBox = await mobileTrigger.locator("span.truncate").boundingBox();
+        expect(dotBox).not.toBeNull();
+        expect(nameBox).not.toBeNull();
+        expect(dotBox!.x).toBeLessThan(nameBox!.x);
+
+        // Instance administrator visiting another Church read-only or `/churches` sees the trigger dot when their own Church is pending
+        const instanceAdmin = await newInstanceAdministrator(request, browser, baseURL!);
+        const ownChurch = await (
+            await instanceAdmin.context.request.post("/api/v1/churches", {
+                data: { ...kenyaChurch(`io${id}`, instanceAdmin.user.email), name: `Instance Own ${id}` },
+            })
+        ).json();
+        const visitedChurch = await (
+            await instanceAdmin.context.request.post("/api/v1/churches", {
+                data: { ...kenyaChurch(`iv${id}`), name: `Visited ReadOnly ${id}` },
+            })
+        ).json();
+        expect(
+            (
+                await instanceAdmin.context.request.patch(`/api/v1/churches/${ownChurch.id}`, {
+                    data: { dataProtectionContact: { name: "Privacy Desk", email: "privacy@example.com" } },
+                })
+            ).status(),
+        ).toBe(200);
+        expect(
+            (await instanceAdmin.context.request.post(`/api/v1/churches/${ownChurch.id}/privacy-notice/publish`, { data: {} })).status(),
+        ).toBe(201);
+
+        const adminPage = await instanceAdmin.context.newPage();
+        await adminPage.goto("/churches");
+        await expect(adminPage.getByRole("button", { name: /pending actions in another Church/ })).toBeVisible();
+        await adminPage.goto(`/${visitedChurch.slug}`);
+        await expect(adminPage.getByRole("button", { name: /pending actions in another Church/ })).toBeVisible();
+
+        await instanceAdmin.context.close();
+        await context.close();
     });
 });
 

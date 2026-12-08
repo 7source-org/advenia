@@ -9,7 +9,12 @@ import { type BellNotification, NotificationBell } from "./notification-bell";
 import type { SessionUser } from "./user-menu";
 
 /** One of the person's own Churches, with their roles in it as its Church context resolves them (the menu shows them). */
-export type ShellChurch = { slug: string; name: string; churchRoles: readonly ChurchRole[] };
+export type ShellChurch = {
+    slug: string;
+    name: string;
+    churchRoles: readonly ChurchRole[];
+    hasPendingPersonalAction: boolean;
+};
 
 type AppShellProps = {
     user: SessionUser;

@@ -1023,7 +1023,9 @@
         "noChurch": "Escolha uma igreja",
         "yourChurches": "Suas igrejas",
         "allChurches": "Todas as igrejas",
-        "label": "Trocar de igreja: {name}"
+        "label": "Trocar de igreja: {name}",
+        "labelWithPending": "Trocar de igreja: {name} (ações pendentes em outra igreja)",
+        "pending": "Pendente"
     },
     "ChurchSettings": {
         "metaTitle": "Configurações da igreja",

@@ -1023,7 +1023,9 @@
         "noChurch": "Choose a Church",
         "yourChurches": "Your Churches",
         "allChurches": "All Churches",
-        "label": "Switch Church: {name}"
+        "label": "Switch Church: {name}",
+        "labelWithPending": "Switch Church: {name} (pending actions in another Church)",
+        "pending": "Pending"
     },
     "ChurchSettings": {
         "metaTitle": "Church settings",

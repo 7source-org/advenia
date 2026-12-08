@@ -110,7 +110,7 @@ registry.registerPath({
     tags: ["Churches"],
     summary: "The caller's active Church contexts",
     description:
-        "Active Churches where the caller has an active Link, with whether they administer each and when they last opened it (`lastUsedAt`: the most recent is where they land after signing in). An Instance administrator gets only their own too.",
+        "Active Churches where the caller has an active Link, with whether they administer each, when they last opened it (`lastUsedAt`: the most recent is where they land after signing in), and `hasPendingPersonalAction` (strictly read-only: true when the caller has a pending published Assignment needing response, a received Pending Swap or Handover whose involved Services have not started yet, or — for interactive sessions only — an active own Consent prompt; never triggered by leader or administrator operational items). An Instance administrator gets only their own too.",
     security: authenticated,
     request: { query: myChurchContextsQuery },
     responses: {

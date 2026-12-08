@@ -16,10 +16,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     // The Church switcher and menu: the person's own Churches (active Link, active Church) with their roles in each, as
     // the Church context resolves them; the Instance administrator also reaches every other one, read-only
     const churches = (await listMyChurchContexts(actor, myChurchContextsQuery.parse({ pageSize: 100 }))).data.map(
-        ({ slug, name, churchAdministrator, ministryLeader }) => ({
+        ({ slug, name, churchAdministrator, ministryLeader, hasPendingPersonalAction }) => ({
             slug,
             name,
             churchRoles: churchRolesOf({ churchAdministrator, ministryLeader }, actor),
+            hasPendingPersonalAction,
         }),
     );
 
