@@ -10,6 +10,7 @@ const fakeQr = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFc
 
 async function fakeEvolution(apiKey: string) {
     let paired = false;
+    let qrRequested = false;
     let name: string | undefined;
     const server = createServer((request, response) => {
         response.setHeader("content-type", "application/json");
@@ -25,12 +26,16 @@ async function fakeEvolution(apiKey: string) {
                 .on("end", () => {
                     const data = JSON.parse(chunks);
                     name = data.instanceName;
-                    response.writeHead(201).end(JSON.stringify({ instance: { instanceName: name }, qrcode: { base64: fakeQr } }));
+                    // EvolutionAPI waits five seconds on creation when QR pairing is requested.
+                    setTimeout(() => {
+                        response.writeHead(201).end(JSON.stringify({ instance: { instanceName: name }, qrcode: { count: 0 } }));
+                    }, 5200);
                 });
             return;
         }
-        if (!name) {
-            response.writeHead(404).end("{}");
+        if (!name && request.url?.startsWith("/instance/connectionState/")) {
+            const instanceName = request.url.split("/").at(-1);
+            response.end(JSON.stringify({ instance: { instanceName } }));
             return;
         }
         if (request.url === `/instance/connectionState/${name}`) {
@@ -38,7 +43,8 @@ async function fakeEvolution(apiKey: string) {
             return;
         }
         if (request.url === `/instance/connect/${name}`) {
-            response.end(JSON.stringify({ base64: fakeQr }));
+            response.end(JSON.stringify(qrRequested ? { base64: fakeQr, count: 1 } : { count: 0 }));
+            qrRequested = true;
             return;
         }
         response.writeHead(404).end("{}");

@@ -23,7 +23,7 @@ export function ChurchWhatsAppSettings({ churchId, initial }: { churchId: string
     const [selection, setSelection] = useState(initial.provider);
     const items = { off: t("off"), evolution: t("evolution") };
     const canPair = settings.provider === "evolution" && settings.choices.includes("evolution");
-    const pairing = !!settings.qr;
+    const [pairing, setPairing] = useState(!!initial.qr);
 
     useEffect(() => {
         if (!pairing || pending) return;
@@ -33,7 +33,9 @@ export function ChurchWhatsAppSettings({ churchId, initial }: { churchId: string
                 if (result.ok) {
                     setSettings(result.data);
                     setSelection(result.data.provider);
+                    if (result.data.status !== "awaitingConnection" || result.data.connectionProblem) setPairing(false);
                 } else {
+                    setPairing(false);
                     setSettings((current) => ({ ...current, qr: null }));
                     toast.error(result.error);
                 }
@@ -49,6 +51,7 @@ export function ChurchWhatsAppSettings({ churchId, initial }: { churchId: string
                 toast.error(result.error);
                 return;
             }
+            setPairing(false);
             setSettings(result.data);
             toast.success(t("saved"));
         });
@@ -57,8 +60,10 @@ export function ChurchWhatsAppSettings({ churchId, initial }: { churchId: string
     function pair() {
         startTransition(async () => {
             const result = await beginEvolutionPairing(churchId, settings.updatedAt);
-            if (result.ok) setSettings(result.data);
-            else toast.error(result.error);
+            if (result.ok) {
+                setSettings(result.data);
+                setPairing(result.data.status === "awaitingConnection");
+            } else toast.error(result.error);
         });
     }
 
@@ -94,7 +99,7 @@ export function ChurchWhatsAppSettings({ churchId, initial }: { churchId: string
                         </span>
                         {canPair && settings.status !== "connected" && (
                             <Button variant="outline" disabled={pending} onClick={pair}>
-                                {t(pairing ? "refreshQr" : settings.connectionProblem ? "reconnect" : "connect")}
+                                {t(settings.qr ? "refreshQr" : settings.connectionProblem ? "reconnect" : "connect")}
                             </Button>
                         )}
                     </div>

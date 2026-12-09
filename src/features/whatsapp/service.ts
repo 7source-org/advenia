@@ -118,6 +118,20 @@ async function recordEvolutionState(
     });
 }
 
+async function requireCurrentPairingSettings(id: string, churchVersion: Date, providerVersion: Date) {
+    const [church, provider] = await Promise.all([
+        db.church.findFirst({
+            where: { id, ...notDeleted, active: true, whatsappProvider: "evolution", updatedAt: churchVersion },
+            select: { id: true },
+        }),
+        db.evolutionSettings.findUnique({
+            where: { id: EVOLUTION_SETTINGS_ID },
+            select: { updatedAt: true },
+        }),
+    ]);
+    if (!church || provider?.updatedAt.getTime() !== providerVersion.getTime()) throw ApiError.preconditionFailed();
+}
+
 const evolutionName = (id: string) => `advenia-${id}`;
 const pairingBudget = (id: string) => consumeRateLimit(`evolution-status:${id}`, { points: 40, duration: 60 });
 const noPairing = { qr: null, connectionProblem: null };
@@ -138,6 +152,7 @@ export async function getChurchWhatsAppSettings(context: ChurchContext) {
         const qr = state === "connecting" ? await connectEvolutionInstance(credentials, name) : null;
         const evolutionConnected = state === "open";
         const updatedAt = await recordEvolutionState(id, row, config.updatedAt, evolutionConnected);
+        if (qr) await requireCurrentPairingSettings(id, updatedAt, config.updatedAt);
         return {
             ...churchSettings({ ...row, evolutionConnected, updatedAt }, enabled),
             qr,
@@ -166,11 +181,7 @@ export async function startEvolutionPairing(context: ChurchContext, expected?: D
     const state = previous === "open" ? previous : await evolutionConnectionState(credentials, name);
     const evolutionConnected = state === "open";
     const updatedAt = await recordEvolutionState(id, row, config.updatedAt, evolutionConnected);
-    const [current, settings] = await Promise.all([
-        db.church.findFirst({ where: { id, ...notDeleted, active: true, updatedAt }, select: { id: true } }),
-        readEvolutionSettings(),
-    ]);
-    if (!current || settings.updatedAt.getTime() !== config.updatedAt.getTime()) throw ApiError.preconditionFailed();
+    await requireCurrentPairingSettings(id, updatedAt, config.updatedAt);
     await audit({
         action: "church.whatsapp-pairing-started",
         userId: context.actor.userId,

@@ -18,7 +18,8 @@ async function request(credentials: Credentials, operation: string, path: string
             body: data ? JSON.stringify(data) : undefined,
             headers: { apikey: credentials.apiKey, accept: "application/json" },
             allowPrivate: env.EVOLUTION_ALLOW_LOCAL_URLS,
-            timeoutMs: 5000,
+            // Creating with qrcode enabled waits five seconds in EvolutionAPI 2.3.8 before replying.
+            timeoutMs: data ? 12000 : 6000,
             responseLimit: 200_000,
         });
         log.info({ provider: "evolution", operation, method, status: response.status, duration: Date.now() - start });
@@ -43,7 +44,7 @@ export async function evolutionConnectionState(credentials: Credentials, name: s
     if (response.status !== 200) throw unavailable();
     const result = connectionStateSchema.safeParse(json(response.body));
     if (!result.success || result.data.instance.instanceName !== name) throw unavailable();
-    return result.data.instance.state;
+    return result.data.instance.state ?? null;
 }
 
 export async function createEvolutionInstance(credentials: Credentials, name: string) {
@@ -53,7 +54,7 @@ export async function createEvolutionInstance(credentials: Credentials, name: st
         qrcode: true,
     });
     // Concurrent attempts or an earlier timed-out create can leave the same instance registered.
-    if (response.status === 403 || response.status === 409) {
+    if (response.status === 400 || response.status === 403 || response.status === 409) {
         if (await evolutionConnectionState(credentials, name)) return null;
         throw unavailable();
     }
@@ -69,5 +70,5 @@ export async function connectEvolutionInstance(credentials: Credentials, name: s
     const result = connectResponseSchema.safeParse(json(response.body));
     if (!result.success) throw unavailable();
     if ("instance" in result.data && result.data.instance.instanceName !== name) throw unavailable();
-    return "base64" in result.data ? result.data.base64 : null;
+    return "instance" in result.data ? null : (result.data.base64 ?? null);
 }
