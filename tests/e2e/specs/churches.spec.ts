@@ -39,6 +39,7 @@ test.describe("Church list (UI)", () => {
             "Active persons",
             "Administrators",
             "Status",
+            "WhatsApp",
             "Country",
             "Address",
             "Created",

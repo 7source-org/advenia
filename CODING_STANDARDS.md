@@ -34,7 +34,8 @@ colors, no `process.env` or `console`). The conventions behind each item are in 
 - Data owned by others is protected by `authorize()` with a permission from `permissions.ts` (never a role name), and
   pages call `notFound()` without it; a test proves the denial.
 - Credential and destructive account actions refuse API keys when they should (`actor.via === "session"`).
-- Requests to user-provided URLs go only through `postWebhook`; uploads are checked by content, never SVG from users.
+- Requests to user-provided URLs use the SSRF-protected transport in `src/lib/webhooks/http.ts`. Uploads are checked
+  by content, and user-supplied SVG uploads are rejected.
 - No secrets in code, logs or responses; new config in `env.ts` and `.env.example`.
 - Every input is validated with zod on the server, external data included.
 

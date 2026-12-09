@@ -34,7 +34,8 @@ paths:
   `src/lib/jobs/maintenance.ts`.
 - E-mail: `queueEmail({ template, to, locale, props })` — templates in `src/lib/email/templates.tsx` +
   `src/emails/`, texts in the `Emails` namespace, in the recipient's language (`recipientLocale(user)`).
-- Outgoing HTTP to user-provided URLs: only through `postWebhook` (`src/lib/webhooks/http.ts`, SSRF protection).
+- Outgoing HTTP to user-provided URLs uses the SSRF-protected transport in `src/lib/webhooks/http.ts`. Use
+  `postWebhook` for webhooks and `requestOutbound` for provider APIs that need other methods or response limits.
 - Tracing: OpenTelemetry turns on with `OTEL_EXPORTER_OTLP_ENDPOINT`; logs already carry the trace id.
 - File fields in features: `<FileUpload>` sends the file to `POST /api/v1/uploads` (streamed, up to
   `STORAGE_MAX_FILE_SIZE_MB`); the feature's service attaches it with `claimUpload(actor, uploadId, tx)` and saves the

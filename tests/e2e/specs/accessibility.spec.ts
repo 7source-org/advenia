@@ -18,7 +18,17 @@ async function scan(page: Page) {
 const summarize = (violations: Awaited<ReturnType<typeof scan>>["violations"]) =>
     violations.map(({ id, impact, nodes }) => `${impact} ${id}: ${nodes.map((node) => node.html).join(" | ")}`);
 
-const signedInPages = ["/", "/churches", "/users", "/api-keys", "/audit-log", "/settings", "/settings/churches", "/settings/export"];
+const signedInPages = [
+    "/",
+    "/churches",
+    "/churches/whatsapp-settings",
+    "/users",
+    "/api-keys",
+    "/audit-log",
+    "/settings",
+    "/settings/churches",
+    "/settings/export",
+];
 const signedOutPages = [
     "/sign-in",
     "/sign-up",
@@ -111,6 +121,10 @@ for (const colorScheme of ["light", "dark"] as const) {
                 else await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
                 expect(summarize((await scan(page)).violations), path).toEqual([]);
             }
+            await page.goto(`/${church.slug}/settings`);
+            await page.getByRole("tab", { name: "WhatsApp" }).click();
+            await expect(page.getByRole("tabpanel", { name: "WhatsApp" })).toBeVisible();
+            expect(summarize((await scan(page)).violations), "WhatsApp settings").toEqual([]);
             await page.goto(`/${church.slug}/ministries/${ministry.id}`);
             await page.getByRole("button", { name: "New Position" }).click();
             await expect(page.getByRole("dialog", { name: "New Position" })).toBeVisible();

@@ -1,3 +1,4 @@
+import { whatsAppSummarySchema } from "@/features/whatsapp/schemas";
 import type { useTranslations } from "next-intl";
 import { z } from "zod";
 import { ministryCatalogKeysSchema } from "@/features/ministries/schemas";
@@ -70,6 +71,7 @@ export const churchListItemSchema = churchSchema.extend({
     activePersonCount: z.number().int().min(0),
     /** Active Church administrators — 0 means the Church needs one named */
     administratorCount: z.number().int().min(0),
+    whatsApp: whatsAppSummarySchema.optional(),
 });
 
 export type ChurchListItem = z.infer<typeof churchListItemSchema>;

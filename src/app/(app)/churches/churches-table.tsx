@@ -54,6 +54,7 @@ function AdministratorCount({ count }: { count: number }) {
 }
 
 export function ChurchesTable({ data, pagination, sort, countryNames, emptyMessage }: ChurchesTableProps) {
+    const t = useTranslations("WhatsApp");
     const columns: DataTableColumn<ChurchListItem>[] = [
         {
             accessorKey: "name",
@@ -79,6 +80,20 @@ export function ChurchesTable({ data, pagination, sort, countryNames, emptyMessa
             accessorKey: "active",
             header: () => <Header column="status" />,
             cell: ({ row }) => <StatusBadge active={row.original.active} />,
+        },
+        {
+            id: "whatsapp",
+            header: t("tab"),
+            cell: ({ row }) => {
+                const summary = row.original.whatsApp;
+                if (!summary) return null;
+                return (
+                    <div className="flex flex-col items-start gap-1">
+                        <Badge variant={summary.status === "connected" ? "default" : "outline"}>{t(summary.status)}</Badge>
+                        {summary.provider === "evolution" && <span className="text-muted-foreground">{t("evolution")}</span>}
+                    </div>
+                );
+            },
         },
         {
             accessorKey: "country",

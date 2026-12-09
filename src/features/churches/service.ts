@@ -1,3 +1,4 @@
+import { evolutionAvailable, whatsAppSummary } from "@/features/whatsapp/evolution-settings";
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { ApiError } from "@/lib/api/errors";
@@ -151,14 +152,16 @@ export async function listChurches(actor: Actor, query: ListChurchesQuery): Prom
             OR: [{ name: { contains: query.search, mode: "insensitive" } }, { slug: { contains: query.search, mode: "insensitive" } }],
         }),
     };
-    const [rows, total] = await Promise.all([
+    const isInstanceAdministrator = can(actor, "churches:manage");
+    const [rows, total, whatsappAvailable] = await Promise.all([
         db.church.findMany({
             where,
-            select: churchSelect,
+            select: { ...churchSelect, whatsappProvider: true, evolutionConnected: true },
             orderBy: toPrismaOrderBy(query.sort),
             ...toPrismaPage(query),
         }),
         db.church.count({ where }),
+        isInstanceAdministrator ? evolutionAvailable() : false,
     ]);
 
     const churchIds = rows.map((row) => row.id);
@@ -180,10 +183,11 @@ export async function listChurches(actor: Actor, query: ListChurchesQuery): Prom
     }
 
     return {
-        data: rows.map((row) => ({
+        data: rows.map(({ whatsappProvider, evolutionConnected, ...row }) => ({
             ...toChurch(row),
             activePersonCount: activePersonsByChurch.get(row.id) ?? 0,
             administratorCount: administratorsByChurch.get(row.id) ?? 0,
+            ...(isInstanceAdministrator && { whatsApp: whatsAppSummary({ whatsappProvider, evolutionConnected }, whatsappAvailable) }),
         })),
         pagination: { page: query.page, pageSize: query.pageSize, total },
     };

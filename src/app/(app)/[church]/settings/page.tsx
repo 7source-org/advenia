@@ -1,4 +1,7 @@
 import type { Metadata } from "next";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { getChurchWhatsAppSettings } from "@/features/whatsapp/service";
+import { ChurchWhatsAppSettings } from "./church-whatsapp-settings";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
@@ -31,7 +34,11 @@ export default async function ChurchSettingsPage({ params }: ChurchSettingsPageP
 
     const t = await getTranslations("ChurchSettings");
     const { church } = context;
-    const draft = canEdit ? await getNoticeDraft(context) : null;
+    const [draft, whatsapp, tabs] = await Promise.all([
+        canEdit ? getNoticeDraft(context) : null,
+        canEdit ? getChurchWhatsAppSettings(context) : null,
+        getTranslations("WhatsApp"),
+    ]);
     const detected = (await cookies()).get(TIME_ZONE_COOKIE)?.value;
     // Plain data for the client forms (dates don't cross the boundary as Date)
     const settings = {
@@ -41,15 +48,11 @@ export default async function ChurchSettingsPage({ params }: ChurchSettingsPageP
         country: church.country,
         timeZone: church.timeZone,
         defaultLanguage: church.defaultLanguage,
-        version: church.updatedAt.toISOString(),
+        version: (whatsapp?.updatedAt ?? church.updatedAt).toISOString(),
     };
 
-    return (
-        <>
-            <div className="flex flex-col gap-1">
-                <h1 className="type-title">{t("title")}</h1>
-                <p className="text-muted-foreground">{t("description", { name: church.name })}</p>
-            </div>
+    const general = (
+        <div className="space-y-4">
             <ChurchSettingsForm
                 church={settings}
                 countries={countryOptions(await getLocale())}
@@ -81,6 +84,32 @@ export default async function ChurchSettingsPage({ params }: ChurchSettingsPageP
                 canEdit={canEdit}
             />
             {canChangeSlug && <ChurchSlugForm church={settings} appUrl={env.NEXT_PUBLIC_APP_URL} />}
+        </div>
+    );
+
+    return (
+        <>
+            <div className="flex flex-col gap-1">
+                <h1 className="type-title">{t("title")}</h1>
+                <p className="text-muted-foreground">{t("description", { name: church.name })}</p>
+            </div>
+            {whatsapp ? (
+                <Tabs defaultValue="general">
+                    <TabsList aria-label={t("title")} variant="line">
+                        <TabsTrigger value="general">{tabs("generalTab")}</TabsTrigger>
+                        <TabsTrigger value="whatsapp">{tabs("tab")}</TabsTrigger>
+                    </TabsList>
+                    <TabsContent value="general">{general}</TabsContent>
+                    <TabsContent value="whatsapp">
+                        <ChurchWhatsAppSettings
+                            churchId={church.id}
+                            initial={{ ...whatsapp, updatedAt: whatsapp.updatedAt.toISOString() }}
+                        />
+                    </TabsContent>
+                </Tabs>
+            ) : (
+                general
+            )}
         </>
     );
 }

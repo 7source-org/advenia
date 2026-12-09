@@ -50,10 +50,24 @@ export class BlockedAddressError extends Error {
 
 export type WebhookResponse = { status: number; body: string };
 
-type PostOptions = { headers: Record<string, string>; timeoutMs: number; allowPrivate: boolean };
+type RequestOptions = { headers: Record<string, string>; timeoutMs: number; allowPrivate: boolean };
+
+type OutboundRequestOptions = RequestOptions & {
+    method: "GET" | "POST";
+    body?: string;
+    responseLimit: number;
+};
 
 /** POSTs a JSON body. Doesn't follow redirects (a redirect could point to an internal address). */
-export function postWebhook(url: URL, body: string, { headers, timeoutMs, allowPrivate }: PostOptions): Promise<WebhookResponse> {
+export function postWebhook(url: URL, body: string, options: RequestOptions): Promise<WebhookResponse> {
+    return requestOutbound(url, { ...options, method: "POST", body, responseLimit: 1024 });
+}
+
+/** Makes a bounded HTTP request with DNS checked on the socket's actual lookup. */
+export function requestOutbound(
+    url: URL,
+    { method, body, headers, timeoutMs, allowPrivate, responseLimit }: OutboundRequestOptions,
+): Promise<WebhookResponse> {
     const client = url.protocol === "https:" ? https : http;
     // IP literals (http://10.0.0.1/) skip DNS — and so the lookup below — check them here
     const literal = url.hostname.replace(/^\[|\]$/g, "");
@@ -65,9 +79,12 @@ export function postWebhook(url: URL, body: string, { headers, timeoutMs, allowP
         const request = client.request(
             url,
             {
-                method: "POST",
-                headers: { ...headers, "content-type": "application/json", "content-length": Buffer.byteLength(body) },
-                timeout: timeoutMs,
+                method,
+                headers:
+                    body === undefined
+                        ? headers
+                        : { ...headers, "content-type": "application/json", "content-length": Buffer.byteLength(body) },
+                signal: AbortSignal.timeout(timeoutMs),
                 lookup: (hostname, options, callback) =>
                     lookup(hostname, { ...options, all: true }, (error, addresses) => {
                         if (error) return callback(error, "", 0);
@@ -81,14 +98,13 @@ export function postWebhook(url: URL, body: string, { headers, timeoutMs, allowP
             (response) => {
                 let received = "";
                 response.setEncoding("utf8");
-                // Keep only the start of the answer (shown in the delivery history)
                 response.on("data", (chunk: string) => {
-                    if (received.length < 1024) received += chunk;
+                    if (received.length < responseLimit) received += chunk.slice(0, responseLimit - received.length);
                 });
-                response.on("end", () => resolve({ status: response.statusCode ?? 0, body: received.slice(0, 1024) }));
+                response.on("error", reject);
+                response.on("end", () => resolve({ status: response.statusCode ?? 0, body: received }));
             },
         );
-        request.on("timeout", () => request.destroy(new Error(`Timed out after ${timeoutMs} ms`)));
         request.on("error", reject);
         request.end(body);
     });

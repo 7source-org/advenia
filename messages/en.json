@@ -221,7 +221,10 @@
             "SWAP_CHURCH_INACTIVE": "This Church is inactive: Swaps and Handovers cannot be changed.",
             "SWAP_NOT_PENDING": "This Swap or Handover request has already been resolved.",
             "SWAP_NOT_RECIPIENT": "Only the recipient can accept or refuse this request.",
-            "SWAP_NOT_REQUESTER": "Only the requester can withdraw this request."
+            "SWAP_NOT_REQUESTER": "Only the requester can withdraw this request.",
+            "EVOLUTION_SETTINGS_INCOMPLETE": "Enter the server URL and API key before enabling EvolutionAPI.",
+            "EVOLUTION_REQUEST_FAILED": "EvolutionAPI did not respond as expected. Check its settings and try again.",
+            "WHATSAPP_PROVIDER_UNAVAILABLE": "The WhatsApp provider is unavailable. Check the settings and try again."
         }
     },
     "SignIn": {
@@ -2298,5 +2301,34 @@
         "handoverPendingBadge": "Handover pending",
         "homeBlockedTimePending": "Swaps and Handovers paused while hours are under review.",
         "homeBlockedServiceStarted": "Swaps and Handovers closed because this Service has already started."
+    },
+    "WhatsApp": {
+        "instanceTitle": "Instance WhatsApp settings",
+        "churchTitle": "Church WhatsApp settings",
+        "instanceLink": "WhatsApp settings",
+        "backToChurches": "Back to churches",
+        "generalTab": "General",
+        "tab": "WhatsApp",
+        "provider": "Provider",
+        "evolution": "EvolutionAPI",
+        "off": "Off",
+        "awaitingConnection": "Awaiting connection",
+        "connected": "Connected",
+        "unavailable": "Unavailable",
+        "serverUrl": "Server URL",
+        "apiKey": "API key",
+        "keySaved": "A key is saved. Enter a new one to replace it.",
+        "keyNeeded": "Enter the server’s API key to enable EvolutionAPI.",
+        "enableEvolution": "Make EvolutionAPI available to churches",
+        "invalidUrl": "Enter an HTTP or HTTPS address without credentials, a query or a fragment.",
+        "invalidKey": "Check the API key and try again.",
+        "save": "Save changes",
+        "saved": "WhatsApp settings saved.",
+        "connect": "Connect WhatsApp",
+        "reconnect": "Reconnect WhatsApp",
+        "refreshQr": "Refresh QR code",
+        "disconnected": "The church number is disconnected. Reconnect it to use WhatsApp.",
+        "qrInstructions": "Open Linked devices in WhatsApp on the church phone and scan this code.",
+        "qrAlt": "QR code for connecting the church’s WhatsApp number"
     }
 }

@@ -65,6 +65,23 @@ model IdempotencyKey {
   @@map("idempotencyKey")
 }
 
+// The Instance-wide EvolutionAPI configuration. The API key is only read by the provider client.
+model EvolutionSettings {
+  id        String   @id @default(uuid(7))
+  enabled   Boolean  @default(false)
+  serverUrl String?
+  apiKey    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("evolutionSettings")
+}
+
+enum WhatsAppProvider {
+  off
+  evolution
+}
+
 // ── Churches (src/features/churches) ─────────────────────────────────────────
 
 /// A local congregation: the unit whose data the Instance keeps apart from every other Church's (GLOSSARY.md).
@@ -82,6 +99,8 @@ model Church {
   defaultLanguage            String
   /// false = deactivated by the Instance administrator: hidden from its people, data intact
   active                     Boolean                @default(true)
+  whatsappProvider           WhatsAppProvider       @default(off)
+  evolutionConnected         Boolean                @default(false)
   /// Automatically request consent on registration; turning it on sends nothing
   requireConsent             Boolean                @default(true)
   /// Months to keep inactive Links; null means never

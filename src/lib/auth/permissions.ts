@@ -14,6 +14,8 @@ const permissions = {
     "users:manage": ["admin"],
     /** Read the instance-level audit log (what happens inside a Church is in that Church's: `church:audit`) */
     "audit:read": ["admin"],
+    /** Configure the Instance-managed WhatsApp providers. */
+    "instance:manage-whatsapp": ["admin"],
     /** Instance administrator: list every Church, create, configure, deactivate and delete Churches */
     "churches:manage": ["admin"],
 } satisfies Record<string, Role[]>;

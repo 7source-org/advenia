@@ -1,0 +1,221 @@
+import type { ChurchContext } from "@/features/churches/service";
+import { nextUpdatedAt } from "@/lib/api/concurrency";
+import { ApiError } from "@/lib/api/errors";
+import { audit } from "@/lib/audit";
+import type { Actor } from "@/lib/auth";
+import { authorize } from "@/lib/auth/authorize";
+import { db, notDeleted } from "@/lib/db";
+import { connectEvolutionInstance, createEvolutionInstance, evolutionConnectionState } from "@/lib/integrations/evolution/client";
+import { consumeRateLimit } from "@/lib/rate-limit";
+import { EVOLUTION_SETTINGS_ID, initialEvolutionSettings, readEvolutionSettings, whatsAppSummary } from "./evolution-settings";
+import type { UpdateChurchWhatsAppSettings, UpdateEvolutionSettings, WhatsAppSummary } from "./schemas";
+
+function requireSession(actor: Actor) {
+    if (actor.via !== "session") {
+        throw ApiError.forbidden("WhatsApp settings require a signed-in session", "SESSION_REQUIRED");
+    }
+}
+
+function publicEvolutionSettings({ apiKey, ...settings }: Awaited<ReturnType<typeof readEvolutionSettings>>) {
+    return { ...settings, hasApiKey: !!apiKey };
+}
+
+export async function getEvolutionSettings(actor: Actor) {
+    authorize(actor, "instance:manage-whatsapp");
+    requireSession(actor);
+    return publicEvolutionSettings(await readEvolutionSettings());
+}
+
+export async function updateEvolutionSettings(actor: Actor, input: UpdateEvolutionSettings, expected?: Date) {
+    authorize(actor, "instance:manage-whatsapp");
+    requireSession(actor);
+    return db.$transaction(async (tx) => {
+        // The singleton may be unset on an existing installation. Create it atomically with the first write.
+        await tx.evolutionSettings.createMany({ data: { id: EVOLUTION_SETTINGS_ID, ...initialEvolutionSettings }, skipDuplicates: true });
+        const current = await readEvolutionSettings(tx);
+        if (expected && expected.getTime() !== current.updatedAt.getTime()) throw ApiError.preconditionFailed();
+        const serverUrl = input.serverUrl === undefined ? current.serverUrl : (input.serverUrl?.replace(/\/+$/, "") ?? null);
+        const addressChanged = serverUrl !== current.serverUrl;
+        const apiKey = input.apiKey === undefined ? (addressChanged ? null : current.apiKey) : input.apiKey;
+        const enabled = input.enabled ?? current.enabled;
+        if (enabled && (!serverUrl || !apiKey)) {
+            throw ApiError.badRequest("Provide an EvolutionAPI server URL and API key before enabling it", "EVOLUTION_SETTINGS_INCOMPLETE");
+        }
+
+        const row = await tx.evolutionSettings.updateManyAndReturn({
+            where: { id: EVOLUTION_SETTINGS_ID, updatedAt: current.updatedAt },
+            data: { enabled, serverUrl, apiKey, updatedAt: nextUpdatedAt(current.updatedAt) },
+            select: { enabled: true, serverUrl: true, apiKey: true, updatedAt: true },
+        });
+        if (!row[0]) throw ApiError.preconditionFailed();
+        if (addressChanged) {
+            await tx.church.updateMany({
+                where: { ...notDeleted, whatsappProvider: "evolution", evolutionConnected: true },
+                data: { evolutionConnected: false },
+            });
+        }
+        await audit(
+            {
+                action: "instance.whatsapp-settings-updated",
+                userId: actor.userId,
+                entity: "instance",
+                metadata: { enabled, addressChanged, apiKeyChanged: apiKey !== current.apiKey },
+            },
+            tx,
+        );
+        return publicEvolutionSettings(row[0]);
+    });
+}
+
+const churchWhatsAppSelect = { whatsappProvider: true, evolutionConnected: true, updatedAt: true };
+const churchNotFound = () => ApiError.notFound("Church not found", "CHURCH_NOT_FOUND");
+
+function authorizeChurchWhatsApp(context: ChurchContext) {
+    authorize(context, "church:administer");
+    requireSession(context.actor);
+}
+
+function churchSettings(row: { updatedAt: Date } & Parameters<typeof whatsAppSummary>[0], available: boolean) {
+    const choices: WhatsAppSummary["provider"][] = available ? ["off", "evolution"] : ["off"];
+    return {
+        ...whatsAppSummary(row, available),
+        choices,
+        updatedAt: row.updatedAt,
+    };
+}
+
+async function readSelectedProvider(context: ChurchContext) {
+    authorizeChurchWhatsApp(context);
+    const { id } = context.church;
+    const [row, config] = await Promise.all([
+        db.church.findFirst({ where: { id, ...notDeleted, active: true }, select: churchWhatsAppSelect }),
+        readEvolutionSettings(),
+    ]);
+    if (!row) throw churchNotFound();
+    return { row, config };
+}
+
+async function recordEvolutionState(
+    id: string,
+    row: { updatedAt: Date; evolutionConnected: boolean },
+    configVersion: Date,
+    connected: boolean,
+) {
+    if (row.evolutionConnected === connected) return row.updatedAt;
+    return db.$transaction(async (tx) => {
+        // Serialize the observation with Instance settings changes, then compare the Church settings version.
+        const config = await tx.$queryRaw<{ updatedAt: Date }[]>`
+            SELECT "updatedAt" FROM "evolutionSettings" WHERE id = ${EVOLUTION_SETTINGS_ID} FOR SHARE
+        `;
+        if (config[0]?.updatedAt.getTime() !== configVersion.getTime()) throw ApiError.preconditionFailed();
+        const version = nextUpdatedAt(row.updatedAt);
+        const { count } = await tx.church.updateMany({
+            where: { id, ...notDeleted, active: true, whatsappProvider: "evolution", updatedAt: row.updatedAt },
+            data: { evolutionConnected: connected, updatedAt: version },
+        });
+        if (!count) throw ApiError.preconditionFailed();
+        return version;
+    });
+}
+
+const evolutionName = (id: string) => `advenia-${id}`;
+const pairingBudget = (id: string) => consumeRateLimit(`evolution-status:${id}`, { points: 40, duration: 60 });
+const noPairing = { qr: null, connectionProblem: null };
+
+export async function getChurchWhatsAppSettings(context: ChurchContext) {
+    const { row, config } = await readSelectedProvider(context);
+    const { id } = context.church;
+    const { serverUrl, apiKey, enabled } = config;
+    const settings = churchSettings(row, enabled);
+    if (row.whatsappProvider === "off" || !enabled || !serverUrl || !apiKey) {
+        return { ...settings, ...noPairing };
+    }
+    await pairingBudget(id);
+    const credentials = { serverUrl, apiKey };
+    const name = evolutionName(id);
+    try {
+        const state = await evolutionConnectionState(credentials, name);
+        const qr = state === "connecting" ? await connectEvolutionInstance(credentials, name) : null;
+        const evolutionConnected = state === "open";
+        const updatedAt = await recordEvolutionState(id, row, config.updatedAt, evolutionConnected);
+        return {
+            ...churchSettings({ ...row, evolutionConnected, updatedAt }, enabled),
+            qr,
+            connectionProblem: state === "close" || state === "refused" ? ("disconnected" as const) : null,
+        };
+    } catch (error) {
+        if (!(error instanceof ApiError && error.code === "EVOLUTION_REQUEST_FAILED")) throw error;
+        return { ...settings, ...noPairing, status: "unavailable" as const };
+    }
+}
+
+export async function startEvolutionPairing(context: ChurchContext, expected?: Date) {
+    const { row, config } = await readSelectedProvider(context);
+    const { id } = context.church;
+    if (expected && expected.getTime() !== row.updatedAt.getTime()) throw ApiError.preconditionFailed();
+    const { serverUrl, apiKey, enabled } = config;
+    if (row.whatsappProvider !== "evolution" || !enabled || !serverUrl || !apiKey) {
+        throw ApiError.conflict("EvolutionAPI must be selected and available to pair", "WHATSAPP_PROVIDER_UNAVAILABLE");
+    }
+    await pairingBudget(id);
+    const credentials = { serverUrl, apiKey };
+    const name = evolutionName(id);
+    const previous = await evolutionConnectionState(credentials, name);
+    const qr = previous === null ? await createEvolutionInstance(credentials, name) : null;
+    const pairingQr = previous === "open" ? null : (qr ?? (await connectEvolutionInstance(credentials, name)));
+    const state = previous === "open" ? previous : await evolutionConnectionState(credentials, name);
+    const evolutionConnected = state === "open";
+    const updatedAt = await recordEvolutionState(id, row, config.updatedAt, evolutionConnected);
+    const [current, settings] = await Promise.all([
+        db.church.findFirst({ where: { id, ...notDeleted, active: true, updatedAt }, select: { id: true } }),
+        readEvolutionSettings(),
+    ]);
+    if (!current || settings.updatedAt.getTime() !== config.updatedAt.getTime()) throw ApiError.preconditionFailed();
+    await audit({
+        action: "church.whatsapp-pairing-started",
+        userId: context.actor.userId,
+        entity: "church",
+        entityId: id,
+        churchId: id,
+    });
+    return {
+        ...churchSettings({ ...row, evolutionConnected, updatedAt }, enabled),
+        ...noPairing,
+        qr: evolutionConnected ? null : pairingQr,
+    };
+}
+
+export async function updateChurchWhatsAppSettings(context: ChurchContext, input: UpdateChurchWhatsAppSettings, expected?: Date) {
+    authorizeChurchWhatsApp(context);
+    const { id } = context.church;
+
+    return db.$transaction(async (tx) => {
+        const { enabled } = await readEvolutionSettings(tx);
+        const current = await tx.church.findFirst({ where: { id, ...notDeleted, active: true }, select: churchWhatsAppSelect });
+        if (!current) throw churchNotFound();
+        if (expected && expected.getTime() !== current.updatedAt.getTime()) throw ApiError.preconditionFailed();
+        if (input.provider !== "off" && input.provider !== current.whatsappProvider && !enabled) {
+            throw ApiError.conflict("The selected WhatsApp provider is not available", "WHATSAPP_PROVIDER_UNAVAILABLE");
+        }
+        if (input.provider === current.whatsappProvider) return { ...churchSettings(current, enabled), ...noPairing };
+
+        const rows = await tx.church.updateManyAndReturn({
+            where: { id, ...notDeleted, active: true, updatedAt: current.updatedAt },
+            data: { whatsappProvider: input.provider, evolutionConnected: false, updatedAt: nextUpdatedAt(current.updatedAt) },
+            select: churchWhatsAppSelect,
+        });
+        if (!rows[0]) throw ApiError.preconditionFailed();
+        await audit(
+            {
+                action: "church.whatsapp-settings-updated",
+                userId: context.actor.userId,
+                entity: "church",
+                entityId: id,
+                churchId: id,
+                metadata: { provider: input.provider },
+            },
+            tx,
+        );
+        return { ...churchSettings(rows[0], enabled), ...noPairing };
+    });
+}

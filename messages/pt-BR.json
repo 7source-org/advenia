@@ -221,7 +221,10 @@
             "SWAP_CHURCH_INACTIVE": "Esta igreja está inativa: trocas e repasses não podem ser alterados.",
             "SWAP_NOT_PENDING": "Este pedido de troca ou repasse já foi resolvido.",
             "SWAP_NOT_RECIPIENT": "Apenas o destinatário pode aceitar ou recusar este pedido.",
-            "SWAP_NOT_REQUESTER": "Apenas o solicitante pode retirar este pedido."
+            "SWAP_NOT_REQUESTER": "Apenas o solicitante pode retirar este pedido.",
+            "EVOLUTION_SETTINGS_INCOMPLETE": "Informe a URL do servidor e a chave de API antes de habilitar a EvolutionAPI.",
+            "EVOLUTION_REQUEST_FAILED": "A EvolutionAPI não respondeu como esperado. Confira as configurações e tente novamente.",
+            "WHATSAPP_PROVIDER_UNAVAILABLE": "O provedor de WhatsApp está indisponível. Confira as configurações e tente novamente."
         }
     },
     "SignIn": {
@@ -2298,5 +2301,34 @@
         "handoverPendingBadge": "Repasse pendente",
         "homeBlockedTimePending": "Trocas e repasses pausados enquanto o horário está em revisão.",
         "homeBlockedServiceStarted": "Trocas e repasses encerrados porque este culto já começou."
+    },
+    "WhatsApp": {
+        "instanceTitle": "Configurações de WhatsApp da instância",
+        "churchTitle": "Configurações de WhatsApp da igreja",
+        "instanceLink": "Configurar WhatsApp",
+        "backToChurches": "Voltar para igrejas",
+        "generalTab": "Geral",
+        "tab": "WhatsApp",
+        "provider": "Provedor",
+        "evolution": "EvolutionAPI",
+        "off": "Desligado",
+        "awaitingConnection": "Aguardando conexão",
+        "connected": "Conectado",
+        "unavailable": "Indisponível",
+        "serverUrl": "URL do servidor",
+        "apiKey": "Chave de API",
+        "keySaved": "Já há uma chave salva. Digite uma nova para substituí-la.",
+        "keyNeeded": "Digite a chave de API do servidor para habilitar a EvolutionAPI.",
+        "enableEvolution": "Disponibilizar a EvolutionAPI para as igrejas",
+        "invalidUrl": "Digite um endereço HTTP ou HTTPS sem credenciais, parâmetros ou fragmento.",
+        "invalidKey": "Confira a chave de API e tente novamente.",
+        "save": "Salvar alterações",
+        "saved": "Configurações de WhatsApp salvas.",
+        "connect": "Conectar WhatsApp",
+        "reconnect": "Reconectar WhatsApp",
+        "refreshQr": "Atualizar código QR",
+        "disconnected": "O número da igreja está desconectado. Reconecte-o para usar o WhatsApp.",
+        "qrInstructions": "Abra Aparelhos conectados no WhatsApp do celular da igreja e escaneie este código.",
+        "qrAlt": "Código QR para conectar o WhatsApp da igreja"
     }
 }

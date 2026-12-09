@@ -36,3 +36,5 @@ import "@/app/api/v1/churches/[id]/retention-preview/openapi";
 import "@/app/api/v1/churches/[id]/delivery-log/openapi";
 import "@/app/api/v1/churches/[id]/swaps/openapi";
 import "@/app/api/v1/churches/[id]/home/openapi";
+import "@/app/api/v1/instance/whatsapp-providers/evolution/openapi";
+import "@/app/api/v1/churches/[id]/whatsapp-settings/openapi";
