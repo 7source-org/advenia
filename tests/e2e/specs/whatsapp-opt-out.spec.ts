@@ -41,7 +41,7 @@ test("a Person sets channel preferences through Settings and the session API", a
         const updated = await context.request.patch(preferences, { data: { receiveEmail: false, receiveWhatsApp: true } });
         expect(updated.status()).toBe(200);
         expect(await updated.json()).toMatchObject({ receiveEmail: false, receiveWhatsApp: true });
-        const key = await createReadKey(page, "Channel preferences");
+        const key = await createReadKey(page, "Channels");
         const legacy = await context.request.get(preferences, { headers: { "x-api-key": key } });
         expect(legacy.status()).toBe(200);
         const publicPreferences = await legacy.json();
