@@ -9,6 +9,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { TypedConfirmDialog } from "@/components/typed-confirm-dialog";
 import type { ConsentManagement } from "@/features/privacy/schemas";
 import { removeManagedDataAction, revokeManagedConsentAction } from "./actions";
+import { WhatsAppDestinationsForm } from "./whatsapp-destinations-form";
 export function ManagementCard({ token, data }: { token: string; data: ConsentManagement }) {
     const t = useTranslations("ConsentManagement");
     const consent = useTranslations("Consent");
@@ -34,6 +35,9 @@ export function ManagementCard({ token, data }: { token: string; data: ConsentMa
                         <h2 className="text-lg font-semibold">{t("currentNotice")}</h2>
                         <PrivacyNoticeView notice={data.notice} />
                     </section>
+                    {data.whatsAppDestinations && (
+                        <WhatsAppDestinationsForm token={token} name={data.person.name} initial={data.whatsAppDestinations} />
+                    )}
                     <div className="flex flex-wrap gap-2">
                         <Link className={buttonVariants({ variant: "outline" })} href={`/consent-management/${token}/data`}>
                             {t("seeData")}

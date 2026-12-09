@@ -14,6 +14,10 @@ Every transition runs inside a transaction under `lockChurch(tx, churchId)`:
 | `Require consent` turned back on (`false -> true`)          | `updateChurch` in `src/features/churches/service.ts` (reads `previous.requireConsent`) |
 | Shared `isAwaitingConsent` predicate                        | `isAwaitingConsent` in `src/features/schedules/drafts.ts`                              |
 
+A Guardian change or removal also clears the minor's WhatsApp destinations (the former Guardian's choice) in
+`prepareConsentAfterEdit`; queued WhatsApp deliveries recheck them, with the current numbers, when sent
+(`whatsAppRecipients` in `src/features/notifications/whatsapp-recipient.ts`).
+
 ## Removal (all 5 privacy paths)
 
 Every Removal path — administrator removal (`removePerson`), person leaving (`leaveChurch`), retention

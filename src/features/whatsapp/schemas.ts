@@ -63,6 +63,8 @@ export const whatsAppOptOutSchema = z
         person: z.object({ name: z.string() }),
         receiveWhatsApp: z.boolean(),
         optedOut: z.boolean(),
+        /** A Guardian's link: it stops only the Guardian's copies of the minor's messages, in one Church */
+        guardian: z.boolean(),
     })
     .meta({ id: "WhatsAppOptOut" });
 

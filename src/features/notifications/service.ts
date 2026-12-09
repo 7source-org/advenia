@@ -1143,21 +1143,28 @@ export async function notNotifiedAssignmentIds(tx: Tx, assignmentIds: readonly s
     }
     const linked = [...latest].flatMap(([assignmentId, { notificationId }]) => (notificationId ? [{ assignmentId, notificationId }] : []));
     if (!linked.length) return new Set();
+    const whatsAppReaching: Prisma.NotificationDeliveryWhereInput[] = [
+        { channel: "whatsapp", status: "sent" },
+        // Not yet attempted: a lost job stops counting after the confirmation window, as an attempt would
+        {
+            channel: "whatsapp",
+            status: "pending",
+            confirmationUntil: null,
+            createdAt: { gt: new Date(now.getTime() - CONFIRMATION_WINDOW_MS) },
+        },
+        { channel: "whatsapp", status: { in: ["pending", "accepted", "unknown"] }, confirmationUntil: { gt: now } },
+    ];
     const reached = await tx.notificationDelivery.findMany({
         where: {
             notificationId: { in: [...new Set(linked.map(({ notificationId }) => notificationId))] },
-            recipient: "person",
             OR: [
-                { channel: "email", status: { in: ["pending", "sent"] } },
-                { channel: "whatsapp", status: "sent" },
-                // Not yet attempted: a lost job stops counting after the confirmation window, as an attempt would
+                { recipient: "person", OR: [{ channel: "email", status: { in: ["pending", "sent"] } }, ...whatsAppReaching] },
+                // A Guardian's WhatsApp copy counts when the Guardian's number was the sole WhatsApp destination
                 {
-                    channel: "whatsapp",
-                    status: "pending",
-                    confirmationUntil: null,
-                    createdAt: { gt: new Date(now.getTime() - CONFIRMATION_WINDOW_MS) },
+                    recipient: "guardian",
+                    notification: { deliveries: { none: { channel: "whatsapp", recipient: "person" } } },
+                    OR: whatsAppReaching,
                 },
-                { channel: "whatsapp", status: { in: ["pending", "accepted", "unknown"] }, confirmationUntil: { gt: now } },
             ],
         },
         select: { notificationId: true },

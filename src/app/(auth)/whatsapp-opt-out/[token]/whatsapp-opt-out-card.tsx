@@ -25,7 +25,7 @@ export function WhatsAppOptOutCard({ token, initial }: { token: string; initial:
         <Card className="w-full">
             <CardHeader>
                 <h1 className="type-title">{t("title")}</h1>
-                <p>{t("intro", { name: initial.person.name })}</p>
+                <p>{t(initial.guardian ? "guardianIntro" : "intro", { name: initial.person.name })}</p>
             </CardHeader>
             <CardContent>
                 {!optedOut ? (

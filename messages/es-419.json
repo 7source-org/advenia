@@ -226,7 +226,9 @@
             "EVOLUTION_SETTINGS_INCOMPLETE": "Ingresa la URL del servidor y la clave de API antes de habilitar EvolutionAPI.",
             "EVOLUTION_REQUEST_FAILED": "EvolutionAPI no respondió como se esperaba. Revisa su configuración e inténtalo de nuevo.",
             "WHATSAPP_PROVIDER_UNAVAILABLE": "El proveedor de WhatsApp no está disponible. Revisa la configuración e inténtalo de nuevo.",
-            "WHATSAPP_OPT_OUT_NOT_FOUND": "Este enlace no es válido o ya no está disponible."
+            "WHATSAPP_OPT_OUT_NOT_FOUND": "Este enlace no es válido o ya no está disponible.",
+            "WHATSAPP_DESTINATION_UNAVAILABLE": "Un número elegido no está registrado. Pide a la iglesia que lo registre o elige otro destino",
+            "WHATSAPP_DESTINATIONS_MINOR_ONLY": "Solo el responsable de un menor elige adónde van sus mensajes de WhatsApp"
         }
     },
     "SignIn": {
@@ -1980,7 +1982,14 @@
         "revoked": "Tu consentimiento fue revocado. Este enlace ya no es válido.",
         "removed": "Tus datos se eliminaron de esta iglesia. Este enlace ya no es válido.",
         "invalid": "Este enlace ya no es válido. Pide ayuda a la iglesia.",
-        "expired": "Este enlace ya no es válido. Pide ayuda a la iglesia."
+        "expired": "Este enlace ya no es válido. Pide ayuda a la iglesia.",
+        "whatsAppTitle": "Mensajes de WhatsApp",
+        "whatsAppDescription": "Elige adónde van los mensajes de WhatsApp de esta iglesia para {name}. Hasta que elijas, no se envía ninguno.",
+        "whatsAppMinor": "Número de {name}",
+        "whatsAppGuardian": "Mi número",
+        "whatsAppSameNumber": "Si los dos números son iguales, se envía un solo mensaje.",
+        "whatsAppSave": "Guardar elección",
+        "whatsAppSaved": "Elección guardada."
     },
     "MyChurches": {
         "title": "Mis iglesias",
@@ -2355,6 +2364,7 @@
     "WhatsAppOptOut": {
         "title": "Dejar de recibir notificaciones por WhatsApp",
         "intro": "Desactiva las notificaciones por WhatsApp de {name} en todas las iglesias de esta instalación.",
+        "guardianIntro": "Deja de recibir en tu número las notificaciones de WhatsApp de esta iglesia para {name}.",
         "confirm": "Desactivar WhatsApp",
         "off": "Las notificaciones por WhatsApp están desactivadas.",
         "invalid": "Este enlace no es válido o ya no está disponible.",

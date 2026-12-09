@@ -294,6 +294,10 @@ model Link {
   guardianName               String?
   guardianPhone              String?
   guardianEmail              String?
+  /// The Guardian's choice of where the minor's WhatsApp Notifications go: the minor's number, the Guardian's, both or
+  /// neither (the default, until the Guardian chooses). Cleared when the Guardian changes or is removed.
+  whatsAppToMinor            Boolean          @default(false)
+  whatsAppToGuardian         Boolean          @default(false)
   consentState               String           @default("notRequested")
   consentDate                DateTime?
   consentVersion             Int?

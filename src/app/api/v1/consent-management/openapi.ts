@@ -1,5 +1,12 @@
 import { z } from "zod";
-import { churchDataBlockSchema, consentManagementSchema, privacyNoticeQuery, removePersonSchema } from "@/features/privacy/schemas";
+import {
+    chooseWhatsAppDestinationsSchema,
+    churchDataBlockSchema,
+    consentManagementSchema,
+    privacyNoticeQuery,
+    removePersonSchema,
+    whatsAppDestinationsSchema,
+} from "@/features/privacy/schemas";
 /** The body's contract, without translated messages (the docs show the shape only). */
 const confirmationBody = removePersonSchema(((key: string) => key) as never);
 import { ErrorResponseSchema, registry } from "@/lib/openapi";
@@ -39,3 +46,26 @@ for (const action of ["", "data", "revoke", "remove"] as const) {
         },
     });
 }
+
+registry.registerPath({
+    method: "put",
+    path: "/api/v1/consent-management/{token}/whatsapp-destinations",
+    tags: ["Privacy"],
+    security: [],
+    summary: "Choose where a minor's WhatsApp Notifications go",
+    description:
+        "Private manage token held by a minor's Guardian, public access; never an API key. Replaces the choice: the minor's number, the Guardian's, both or neither (the default). The Guardian confirms each time (`guardianConfirmed: true`); each number chosen must be registered. Equal numbers receive one copy. Queued messages follow the current choice and numbers when sent; a Guardian change clears the choice.",
+    request: {
+        params: z.object({ token: z.string() }),
+        body: { content: { "application/json": { schema: chooseWhatsAppDestinationsSchema } } },
+    },
+    responses: {
+        200: json("The current choice", whatsAppDestinationsSchema),
+        400: json("Invalid input, GUARDIAN_CONFIRMATION_REQUIRED or WHATSAPP_DESTINATION_UNAVAILABLE", ErrorResponseSchema),
+        401: json("Invalid authentication", ErrorResponseSchema),
+        403: json("SESSION_REQUIRED for API keys", ErrorResponseSchema),
+        404: json("CONSENT_LINK_NOT_FOUND", ErrorResponseSchema),
+        409: json("WHATSAPP_DESTINATIONS_MINOR_ONLY: the Person is not a minor answered for by a Guardian", ErrorResponseSchema),
+        429: json("Rate limit exceeded", ErrorResponseSchema),
+    },
+});

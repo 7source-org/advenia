@@ -78,13 +78,13 @@ export function PersonConsent({ churchId, person, canRequest = true }: { churchI
                         {t("copy")}
                     </Button>
                     <Button
-                        // An adult with only a phone may be asked on WhatsApp: the service checks the Church's channel
+                        // A phone (the adult's, or a minor's Guardian's) may be asked on WhatsApp: the service checks the Church's channel
                         disabled={
                             pending ||
                             !(person.minor
                                 ? person.guardian === undefined
                                     ? person.email !== undefined
-                                    : person.guardian?.email
+                                    : person.guardian?.email || person.guardian?.phone
                                 : person.email || person.phone)
                         }
                         variant="outline"

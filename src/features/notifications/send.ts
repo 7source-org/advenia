@@ -1,5 +1,5 @@
 // Writing one Notification of a Person in a Church: the in-app copy, a Response link per Assignment it asks an answer
-// for, and one e-mail delivery per recipient (the Person, and a minor's Guardian), queued in the same transaction.
+// for, and one delivery per channel and recipient (the Person, and a minor's Guardian), queued in the same transaction.
 import type { Prisma } from "@prisma/client";
 import type { EffectiveIdentity } from "@/features/persons/schemas";
 import { isLocale, type Locale } from "@/i18n/config";
@@ -42,8 +42,9 @@ export function ministryNotes(ministries: readonly { name: string; note: string 
 }
 
 /**
- * Writes a Notification for the Person (in the app when they have a login) and queues its e-mails: to the Person's
- * address, and a copy to the Link's Guardian e-mail for a minor (none without one). Returns its id.
+ * Writes a Notification for the Person (in the app when they have a login) and queues its e-mails (to the Person's
+ * address, and a copy to the Link's Guardian e-mail for a minor) and WhatsApp messages (`whatsAppRecipients`). Returns
+ * its id, and whether a WhatsApp copy decides what the Person was told.
  */
 export async function writeNotification(
     tx: Tx,
@@ -74,14 +75,14 @@ export async function writeNotification(
         select: { id: true, createdAt: true },
     });
     if (identity.userId) await recordInAppDeliveries(tx, [notification]);
-    const phone = (await whatsAppRecipients(tx, churchId, [identity])).get(personId);
+    const destinations = (await whatsAppRecipients(tx, churchId, [identity])).get(personId) ?? [];
     const emailRecipients = [
         ...(identity.email && identity.receiveEmail ? [{ recipient: "person" as const, address: identity.email }] : []),
         ...(guardian?.guardianName && guardian.guardianEmail ? [{ recipient: "guardian" as const, address: guardian.guardianEmail }] : []),
     ];
     const recipients = [
         ...emailRecipients.map((recipient) => ({ ...recipient, channel: "email" as const })),
-        ...(phone ? [{ recipient: "person" as const, channel: "whatsapp" as const, address: phone }] : []),
+        ...destinations.map(({ recipient, phone }) => ({ recipient, channel: "whatsapp" as const, address: phone })),
     ];
     // Each Assignment it asks an answer for gets a Response link per recipient, tied to the publication it states
     if (answerable.length && recipients.length) {
@@ -114,7 +115,7 @@ export async function writeNotification(
             transactionJobOptions(tx),
         );
     }
-    return { id: notification.id, whatsapp: !!phone };
+    return { id: notification.id, whatsapp: destinations.length > 0 };
 }
 
 export type BatchNotificationEntry = {
@@ -164,8 +165,8 @@ export async function writeNotificationsBatch(tx: Tx, entries: readonly BatchNot
     for (let i = 0; i < entries.length; i += 1) {
         const { churchId, identity, guardian } = entries[i]!;
         const notificationId = created[i]!.id;
-        if (phones.get(churchId)?.has(identity.personId)) {
-            rows.push({ notificationId, channel: "whatsapp", recipient: "person" });
+        for (const { recipient } of phones.get(churchId)?.get(identity.personId) ?? []) {
+            rows.push({ notificationId, channel: "whatsapp", recipient });
         }
         if (identity.email && identity.receiveEmail) {
             rows.push({ notificationId, channel: "email", address: identity.email.toLowerCase(), recipient: "person" });

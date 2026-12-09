@@ -226,7 +226,9 @@
             "EVOLUTION_SETTINGS_INCOMPLETE": "Enter the server URL and API key before enabling EvolutionAPI.",
             "EVOLUTION_REQUEST_FAILED": "EvolutionAPI did not respond as expected. Check its settings and try again.",
             "WHATSAPP_PROVIDER_UNAVAILABLE": "The WhatsApp provider is unavailable. Check the settings and try again.",
-            "WHATSAPP_OPT_OUT_NOT_FOUND": "This link is invalid or no longer available."
+            "WHATSAPP_OPT_OUT_NOT_FOUND": "This link is invalid or no longer available.",
+            "WHATSAPP_DESTINATION_UNAVAILABLE": "A number chosen is not registered. Ask the Church to register it, or choose another destination",
+            "WHATSAPP_DESTINATIONS_MINOR_ONLY": "Only the Guardian of a minor chooses where their WhatsApp messages go"
         }
     },
     "SignIn": {
@@ -1980,7 +1982,14 @@
         "revoked": "Your consent was revoked. This link is no longer valid.",
         "removed": "Your data was removed from this Church. This link is no longer valid.",
         "invalid": "This link is no longer valid. Ask the Church for help.",
-        "expired": "This link is no longer valid. Ask the Church for help."
+        "expired": "This link is no longer valid. Ask the Church for help.",
+        "whatsAppTitle": "WhatsApp messages",
+        "whatsAppDescription": "Choose where {name}'s WhatsApp messages from this Church go. Until you choose, none are sent.",
+        "whatsAppMinor": "{name}'s number",
+        "whatsAppGuardian": "My number",
+        "whatsAppSameNumber": "If both numbers are the same, one message is sent.",
+        "whatsAppSave": "Save choice",
+        "whatsAppSaved": "Choice saved."
     },
     "MyChurches": {
         "title": "My Churches",
@@ -2355,6 +2364,7 @@
     "WhatsAppOptOut": {
         "title": "Stop WhatsApp notifications",
         "intro": "Turn off WhatsApp notifications for {name} across all churches in this instance.",
+        "guardianIntro": "Stop sending {name}'s WhatsApp notifications from this church to your number.",
         "confirm": "Turn off WhatsApp",
         "off": "WhatsApp notifications are off.",
         "invalid": "This link is invalid or no longer available.",

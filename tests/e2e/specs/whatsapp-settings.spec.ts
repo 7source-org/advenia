@@ -464,3 +464,79 @@ test("A phone-only adult is asked for Consent on WhatsApp through the UI and API
         await visitor.close();
     }
 });
+
+test("A Guardian asked on WhatsApp chooses the minor's destinations through the UI and API", async ({ browser, baseURL, request }) => {
+    const apiKey = `test-${randomUUID()}`;
+    const evolution = await fakeEvolution(apiKey);
+    const administrator = await newUserContext(browser, baseURL!);
+    const guardian = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    try {
+        const church = await createChurchRunBy(request, administrator);
+        const api = administrator.context.request;
+        const base = `/api/v1/churches/${church.id}`;
+        expect(
+            (await api.patch(base, { data: { dataProtectionContact: { name: "Privacy desk", email: "privacy@example.com" } } })).ok(),
+        ).toBe(true);
+        expect((await api.post(`${base}/privacy-notice/publish`, { data: {} })).ok()).toBe(true);
+        await connectThroughApi(request, api, church.id, evolution, apiKey);
+
+        const registered = await api.post(`${base}/persons`, {
+            data: { name: "Kamau Minor", phone: "+254712345611", guardian: { name: "Kamau Parent", phone: "+254712345612" } },
+        });
+        expect(registered.status()).toBe(201);
+        const tokenIn = (page: string) =>
+            evolution.messages.flatMap(({ text }) => [...text.matchAll(new RegExp(`/${page}/([\\w.-]+)`, "g"))].map(([, token]) => token!));
+        await expect.poll(() => tokenIn("consent").length, { timeout: 30_000 }).toBe(1);
+
+        const page = await guardian.newPage();
+        await page.goto(`/consent/${tokenIn("consent")[0]}`);
+        await expect(page.getByText(/Kamau Minor/)).toBeVisible();
+        await page.getByRole("checkbox", { name: "I confirm I am their Guardian" }).check();
+        await page.getByRole("button", { name: "Consent", exact: true }).click();
+        await expect(page.getByText("Your consent was recorded.", { exact: true })).toBeVisible();
+        await expect.poll(() => tokenIn("consent-management").length, { timeout: 30_000 }).toBe(1);
+        const manageToken = tokenIn("consent-management")[0]!;
+        const path = `/api/v1/consent-management/${manageToken}`;
+        expect((await (await guardian.request.get(path)).json()).whatsAppDestinations).toEqual({ minor: false, guardian: false });
+
+        await page.goto(`/consent-management/${manageToken}`);
+        const section = page.getByRole("region", { name: "WhatsApp messages" });
+        await section.getByRole("checkbox", { name: "My number" }).check();
+        const save = section.getByRole("button", { name: "Save choice" });
+        await expect(save).toBeDisabled();
+        await section.getByRole("checkbox", { name: "I confirm I am their Guardian" }).check();
+        for (const colorScheme of ["light", "dark"] as const) {
+            await page.emulateMedia({ colorScheme });
+            const { violations } = await new AxeBuilder({ page })
+                .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+                .analyze();
+            expect(
+                violations.map(({ id }) => id),
+                colorScheme,
+            ).toEqual([]);
+        }
+        await save.click();
+        await expect(page.getByText("Choice saved.", { exact: true })).toBeVisible();
+        expect((await (await guardian.request.get(path)).json()).whatsAppDestinations).toEqual({ minor: false, guardian: true });
+
+        const destinations = `${path}/whatsapp-destinations`;
+        const unconfirmed = await guardian.request.put(destinations, { data: { minor: true, guardian: true } });
+        expect(unconfirmed.status()).toBe(400);
+        expect((await unconfirmed.json()).error.code).toBe("GUARDIAN_CONFIRMATION_REQUIRED");
+        expect(
+            (
+                await guardian.request.put(`/api/v1/consent-management/forged/whatsapp-destinations`, {
+                    data: { minor: true, guardian: true, guardianConfirmed: true },
+                })
+            ).status(),
+        ).toBe(404);
+        const both = await guardian.request.put(destinations, { data: { minor: true, guardian: true, guardianConfirmed: true } });
+        expect(both.status()).toBe(200);
+        expect(await both.json()).toEqual({ minor: true, guardian: true });
+    } finally {
+        await forgetEvolution(request, evolution.url);
+        await evolution.close();
+        await administrator.context.close();
+        await guardian.close();
+    }
+});

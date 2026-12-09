@@ -18,6 +18,8 @@ import {
     releaseHeldNotifications,
 } from "@/features/notifications/service";
 import { whatsAppRecipients } from "@/features/notifications/whatsapp-recipient";
+import { lockNotificationRecipient } from "@/features/notifications/assignment-state";
+import { normalizePhone } from "@/lib/phone";
 import { endLinkLeaderships, announceEndedLeaderships } from "@/features/ministries/service";
 import { churchUnavailabilitiesForPrivacy } from "@/features/unavailability/service";
 import { freeFutureAssignmentsForLinks, personAssignmentsAcrossChurches } from "@/features/schedules/links";
@@ -63,6 +65,8 @@ import {
     type ConsentPage,
     type ConsentAnswer,
     type ConsentManagement,
+    type ChooseWhatsAppDestinations,
+    type WhatsAppDestinations,
     type MyChurch,
     type MyChurchDetails,
     type DataProtectionContact,
@@ -619,6 +623,8 @@ function parseConsentToken(token: string): ConsentToken {
 const guardianSelect = { guardianName: true, guardianPhone: true, guardianEmail: true } as const;
 const consentLinkSelect = {
     ...guardianSelect,
+    whatsAppToMinor: true,
+    whatsAppToGuardian: true,
     id: true,
     personId: true,
     person: { select: { userId: true, email: true, phone: true } },
@@ -733,7 +739,7 @@ function consentNotification({
     return { personId, kind, address: recipient, ...target, ...(whatsApp && { whatsAppUrl: whatsApp }) };
 }
 
-/** Where a Consent request can go: an e-mail and, when EvolutionAPI may reach the Person, their WhatsApp number. */
+/** Where a Consent request can go: an e-mail and, when EvolutionAPI may reach the Person (or a minor's Guardian), a WhatsApp number. */
 type ConsentDestination = { email: string | null; phone: string | null };
 const isPhoneRecipient = (recipient: string | null) => recipient?.startsWith("+") ?? false;
 /** The request's recorded recipient: the e-mail when there is one, otherwise the WhatsApp number. */
@@ -744,17 +750,14 @@ async function consentDestinations(
     links: readonly Pick<ConsentLink, "personId" | "guardianName" | "guardianEmail">[],
     identities: ReadonlyMap<string, EffectiveIdentity>,
 ): Promise<Map<string, ConsentDestination>> {
-    const adults = links.flatMap(({ personId, guardianName }) => {
-        const identity = identities.get(personId);
-        return identity && guardianName === null ? [identity] : [];
-    });
-    const phones = await whatsAppRecipients(tx, churchId, adults, { consentRequest: "new" });
+    // A minor's request goes to the Guardian's number, an adult's to their own
+    const phones = await whatsAppRecipients(tx, churchId, [...identities.values()], { consentMessage: "new" });
     return new Map(
         links.map(({ personId, guardianName, guardianEmail }) => [
             personId,
             {
                 email: (guardianName ? guardianEmail : identities.get(personId)?.email) ?? null,
-                phone: phones.get(personId) ?? null,
+                phone: phones.get(personId)?.[0]?.phone ?? null,
             },
         ]),
     );
@@ -780,7 +783,8 @@ async function recordConsentConfirmation(link: ConsentLink, token: string | null
     if (!identity) return;
     const byWhatsApp = channel === "whatsapp" || isPhoneRecipient(link.consentRecipient);
     const minor = link.guardianName !== null;
-    const whatsApp = byWhatsApp && !minor && (await whatsAppRecipients(tx, link.churchId, [identity])).has(link.personId);
+    const whatsApp =
+        byWhatsApp && (await whatsAppRecipients(tx, link.churchId, [identity], { consentMessage: "confirmation" })).has(link.personId);
     const email = isPhoneRecipient(link.consentRecipient) ? null : link.consentRecipient;
     if (!email && !whatsApp) return;
     await recordPrivacyNotifications(tx, link.church, [
@@ -1158,6 +1162,9 @@ export async function prepareConsentAfterEdit(
             active: true,
         },
     });
+    // The destinations are the former Guardian's choice: a new Guardian (or none) starts from neither
+    if (change.guardianChanged || change.guardianRemoved)
+        await tx.link.update({ where: { id: linkId }, data: { whatsAppToMinor: false, whatsAppToGuardian: false }, select: { id: true } });
     const sentToPhone = change.phoneChanged === true && isPhoneRecipient(link.consentRecipient);
     const renewingOwnRequest = awaitingPersonAfterGuardian(link) && (change.emailChanged || (change.reactivated && !link.consentNonce));
     if (change.guardianRemoved || renewingOwnRequest) {
@@ -1297,6 +1304,7 @@ const eligibleConsent = (churchId: string, whatsApp: boolean): Prisma.LinkWhereI
         {
             OR: [
                 { guardianName: { not: null }, guardianEmail: { not: null } },
+                ...(whatsApp ? [{ guardianName: { not: null }, guardianPhone: { not: null } }] : []),
                 {
                     guardianName: null,
                     OR: [
@@ -1603,7 +1611,59 @@ export async function getConsentManagement(
     const notice = await getPrivacyNotice(link.churchId, readerLanguage);
     const consentedNotice = await consentedNoticeOf(link, notice);
     if (!consentedNotice) throw invalidConsentLink();
-    return { person: { name: identity.name }, consent: consentOf(link), notice, consentedNotice };
+    return {
+        person: { name: identity.name },
+        consent: consentOf(link),
+        notice,
+        consentedNotice,
+        whatsAppDestinations: destinationsOf(link),
+    };
+}
+
+const destinationsOf = (link: Pick<ConsentLink, "guardianName" | "whatsAppToMinor" | "whatsAppToGuardian">): WhatsAppDestinations | null =>
+    link.guardianName === null ? null : { minor: link.whatsAppToMinor, guardian: link.whatsAppToGuardian };
+
+/**
+ * The Guardian holding the manage link chooses where the minor's WhatsApp Notifications go, confirming each time that
+ * they are the Guardian. A number must exist (and be a valid E.164 one) for each destination chosen; queued messages
+ * follow the new choice when they are sent.
+ */
+export async function chooseWhatsAppDestinations(
+    actor: Actor | null,
+    token: string,
+    input: ChooseWhatsAppDestinations,
+): Promise<WhatsAppDestinations> {
+    refuseConsentApiKey(actor);
+    const held = await heldManagement(token);
+    return db.$transaction(async (tx) => {
+        await lockChurch(tx, held.churchId);
+        const link = await heldManagement(token, tx);
+        if (link.guardianName === null || link.consentGivenBy !== "guardian")
+            throw ApiError.conflict("Only a minor's Guardian chooses where their WhatsApp messages go", "WHATSAPP_DESTINATIONS_MINOR_ONLY");
+        if (input.guardianConfirmed !== true)
+            throw ApiError.badRequest("Confirm you are the minor’s Guardian", "GUARDIAN_CONFIRMATION_REQUIRED");
+        const usable = (phone: string | null) => !!phone && normalizePhone(phone) === phone;
+        if ((input.minor && !usable(link.person.phone)) || (input.guardian && !usable(link.guardianPhone)))
+            throw ApiError.badRequest("There is no WhatsApp number for a destination chosen", "WHATSAPP_DESTINATION_UNAVAILABLE");
+        await lockNotificationRecipient(tx, link.churchId, link.personId);
+        const updated = await tx.link.update({
+            where: { id: link.id },
+            data: { whatsAppToMinor: input.minor, whatsAppToGuardian: input.guardian },
+            select: { guardianName: true, whatsAppToMinor: true, whatsAppToGuardian: true },
+        });
+        await audit(
+            {
+                action: "person.whatsapp-destinations",
+                userId: null,
+                entity: "person",
+                entityId: link.personId,
+                churchId: link.churchId,
+                metadata: { via: "consentManagement", minor: input.minor, guardian: input.guardian },
+            },
+            tx,
+        );
+        return destinationsOf(updated)!;
+    });
 }
 
 async function consentedNoticeOf(link: ConsentLink, notice: PrivacyNotice): Promise<PrivacyNotice | null> {

@@ -364,12 +364,27 @@ export function consentChannelKind(channel: string | null | undefined) {
 }
 
 /** The proof and both notices available to the holder of a private manage token. */
+/** Where a minor's WhatsApp Notifications go, as their Guardian chose: neither, until they choose. */
+export const whatsAppDestinationsSchema = z
+    .object({
+        /** The minor's own number */
+        minor: z.boolean(),
+        /** The Guardian's number */
+        guardian: z.boolean(),
+    })
+    .meta({ id: "WhatsAppDestinations" });
+export type WhatsAppDestinations = z.infer<typeof whatsAppDestinationsSchema>;
+export const chooseWhatsAppDestinationsSchema = whatsAppDestinationsSchema.extend({ guardianConfirmed: z.boolean().optional() });
+export type ChooseWhatsAppDestinations = z.infer<typeof chooseWhatsAppDestinationsSchema>;
+
 export const consentManagementSchema = z
     .object({
         person: z.object({ name: z.string() }),
         consent: consentSchema,
         notice: privacyNoticeSchema,
         consentedNotice: privacyNoticeSchema,
+        /** A minor's WhatsApp destinations, chosen by their Guardian; null for an adult */
+        whatsAppDestinations: whatsAppDestinationsSchema.nullable(),
     })
     .meta({ id: "ConsentManagement" });
 export type ConsentManagement = z.infer<typeof consentManagementSchema>;

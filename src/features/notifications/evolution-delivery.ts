@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { effectiveIdentity } from "@/features/persons/service";
 import { EVOLUTION_SETTINGS_ID, evolutionName, readEvolutionSettings } from "@/features/whatsapp/evolution-settings";
-import { whatsAppOptOutToken } from "@/features/whatsapp/opt-out-token";
+import { guardianWhatsAppOptOutToken, whatsAppOptOutToken } from "@/features/whatsapp/opt-out-token";
 import { ApiError } from "@/lib/api/errors";
 import { db, notDeleted } from "@/lib/db";
 import { env } from "@/lib/env";
@@ -36,6 +36,7 @@ const attemptSelect = {
         select: {
             id: true,
             notificationId: true,
+            recipient: true,
             confirmationUntil: true,
             notification: { select: { personId: true, churchId: true } },
         },
@@ -47,6 +48,7 @@ const deliverySelect = {
     id: true,
     status: true,
     attempts: true,
+    recipient: true,
     evolutionAttempts: { select: { id: true, scope: true, status: true }, orderBy: { number: "desc" }, take: 1 },
     notification: {
         select: { personId: true, churchId: true, kind: true, content: true },
@@ -72,9 +74,10 @@ async function destination(tx: Tx, delivery: Delivery, now: Date): Promise<Desti
     const identity = await effectiveIdentity(personId, tx);
     const parsedKind = notificationKindSchema.parse(kind);
     if (!identity || (isReminderKind(parsedKind) && !identity.receiveReminders)) return "ineligible";
-    const phone = (
-        await whatsAppRecipients(tx, churchId, [identity], { consentRequest: parsedKind === "consentRequest" ? "open" : undefined })
-    ).get(personId);
+    const consentMessage = parsedKind === "consentRequest" ? "open" : parsedKind === "consentConfirmation" ? "confirmation" : undefined;
+    const phone = (await whatsAppRecipients(tx, churchId, [identity], { consentMessage }))
+        .get(personId)
+        ?.find(({ recipient }) => recipient === delivery.recipient)?.phone;
     if (!phone) return "ineligible";
     const config = await readEvolutionSettings(tx);
     const church = await tx.church.findFirst({
@@ -167,7 +170,9 @@ export async function deliverEvolutionNotification(
     const { attemptId } = claimed;
     // EvolutionAPI's SEND_MESSAGE event echoes the text. Its opaque fragment is ignored by the opt-out page and
     // lets us bind the provider message ID even when the HTTP response is lost.
-    const optOut = `${env.NEXT_PUBLIC_APP_URL}/whatsapp-opt-out/${whatsAppOptOutToken(personId)}#delivery=${attemptTokens.tokenOf(attemptId)}`;
+    // A Guardian's copy stops only the Guardian's number, never the minor's own preference
+    const optOutToken = delivery.recipient === "guardian" ? guardianWhatsAppOptOutToken(churchId, personId) : whatsAppOptOutToken(personId);
+    const optOut = `${env.NEXT_PUBLIC_APP_URL}/whatsapp-opt-out/${optOutToken}#delivery=${attemptTokens.tokenOf(attemptId)}`;
     const result = await sendEvolutionText(claimed, name, claimed.phone, `${text}\n\n${optOutLabel} ${optOut}`);
     if (result.status === "accepted") {
         await bindEvolutionMessage(scope, attemptId, messageKeyOf(scope, result.instanceId, result.messageId));
@@ -235,6 +240,18 @@ const signalStatus: Record<string, "sent" | "failed"> = {
     PLAYED: "sent",
 };
 
+/**
+ * The Person's own copy decides what they were told; a Guardian's copy only when the Guardian's number is the sole
+ * WhatsApp destination of that Notification, otherwise it follows the copy rule and counts for nothing.
+ */
+export async function countsForAssignments(tx: Tx, delivery: { notificationId: string; recipient: string }) {
+    if (delivery.recipient === "person") return true;
+    const own = await tx.notificationDelivery.count({
+        where: { notificationId: delivery.notificationId, channel: "whatsapp", recipient: "person" },
+    });
+    return own === 0;
+}
+
 /** Transitions only the original attempt. */
 async function updateAttempt(tx: Tx, attempt: Attempt, status: ProviderStatus, now: Date) {
     const { churchId, personId } = attempt.delivery.notification;
@@ -248,7 +265,7 @@ async function updateAttempt(tx: Tx, attempt: Attempt, status: ProviderStatus, n
         where: { id: attempt.delivery.id, attempts: attempt.number },
         data: { status, ...(status === "sent" && { sentAt: now }), error: status === "failed" ? "providerFailure" : null },
     });
-    if (changed.count && status === "sent" && personId)
+    if (changed.count && status === "sent" && personId && (await countsForAssignments(tx, attempt.delivery)))
         await applyAssignmentNotification(tx, attempt.delivery.notificationId, personId, now);
 }
 
