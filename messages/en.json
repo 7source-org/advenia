@@ -285,7 +285,8 @@
         "churchSwaps": "Swaps and handovers",
         "churchMinistries": "Ministries",
         "churchPeople": "People",
-        "churchPrivacyNotice": "Privacy notice"
+        "churchPrivacyNotice": "Privacy notice",
+        "whatsAppSettings": "WhatsApp settings"
     },
     "UserMenu": {
         "label": "User menu",
@@ -2306,7 +2307,6 @@
     "WhatsApp": {
         "instanceTitle": "Instance WhatsApp settings",
         "churchTitle": "Church WhatsApp settings",
-        "instanceLink": "WhatsApp settings",
         "backToChurches": "Back to churches",
         "generalTab": "General",
         "tab": "WhatsApp",

@@ -1,9 +1,8 @@
-import Link from "next/link";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { listChurchesQuery } from "@/features/churches/schemas";
 import { listChurches } from "@/features/churches/service";
@@ -31,7 +30,6 @@ export default async function ChurchesPage({ searchParams }: ChurchesPageProps) 
     if (!can(actor, "churches:manage")) notFound();
 
     const t = await getTranslations("Churches");
-    const whatsapp = await getTranslations("WhatsApp");
     const locale = await getLocale();
     // Same service as GET /api/v1/churches — invalid params fall back to page 1
     const query = listChurchesQuery.catch(listChurchesQuery.parse({})).parse(await searchParams);
@@ -64,12 +62,7 @@ export default async function ChurchesPage({ searchParams }: ChurchesPageProps) 
                     <h1 className="type-title">{t("title")}</h1>
                     <p className="text-muted-foreground">{t("description")}</p>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                    <Link href="/churches/whatsapp-settings" className={buttonVariants({ variant: "outline" })}>
-                        {whatsapp("instanceLink")}
-                    </Link>
-                    {dialog}
-                </div>
+                {dialog}
             </div>
             {isEmpty ? (
                 <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed p-10 text-center">

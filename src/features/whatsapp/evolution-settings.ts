@@ -1,3 +1,5 @@
+import { ApiError } from "@/lib/api/errors";
+import { listEvolutionConnectedInstances } from "@/lib/integrations/evolution/client";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import type { WhatsAppSummary } from "./schemas";
@@ -19,12 +21,18 @@ export async function readEvolutionSettings(client: Prisma.TransactionClient = d
     );
 }
 
-export async function evolutionAvailable() {
-    const config = await db.evolutionSettings.findUnique({
-        where: { id: EVOLUTION_SETTINGS_ID },
-        select: { enabled: true },
-    });
-    return config?.enabled ?? false;
+export const evolutionName = (churchId: string) => `advenia-${churchId}`;
+
+/** One live lookup for the Church list. null means the provider is suspended or unreachable. */
+export async function connectedEvolutionInstances(): Promise<Set<string> | null> {
+    const { enabled, serverUrl, apiKey } = await readEvolutionSettings();
+    if (!enabled || !serverUrl || !apiKey) return null;
+    try {
+        return await listEvolutionConnectedInstances({ serverUrl, apiKey });
+    } catch (error) {
+        if (error instanceof ApiError && error.code === "EVOLUTION_REQUEST_FAILED") return null;
+        throw error;
+    }
 }
 
 export function whatsAppSummary(

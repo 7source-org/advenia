@@ -6,6 +6,7 @@ import {
     HouseIcon,
     KeyRoundIcon,
     MailCheckIcon,
+    MessageCircleIcon,
     type LucideIcon,
     ScrollTextIcon,
     SettingsIcon,
@@ -59,6 +60,7 @@ export const churchNavigation: ChurchNavItem[] = [
 /** Operating the Instance itself (outside any Church). */
 export const instanceNavigation: NavItem[] = [
     { titleKey: "churches", href: "/churches", icon: ChurchIcon, permission: "churches:manage" },
+    { titleKey: "whatsAppSettings", href: "/churches/whatsapp-settings", icon: MessageCircleIcon, permission: "instance:manage-whatsapp" },
     { titleKey: "users", href: "/users", icon: UserRoundCogIcon, permission: "users:read" },
     { titleKey: "auditLog", href: "/audit-log", icon: ScrollTextIcon, permission: "audit:read" },
 ];

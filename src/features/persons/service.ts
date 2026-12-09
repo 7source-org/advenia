@@ -1121,6 +1121,13 @@ async function mergeIntoLogin(
         await tx.webhookDelivery.updateMany({ where: { personId: mergedPersonId }, data: { personId } });
         await recordInvitationConsent(tx, church.id, personId, login.id, consent);
         await tx.invitation.delete({ where: { id: invitation.id } });
+        // A concurrent opt-out either follows the verified identity or sees the old Person as removed.
+        const [previous] = await tx.$queryRaw<{ receiveWhatsApp: boolean | null }[]>`
+            SELECT "receiveWhatsApp" FROM "person" WHERE id = ${mergedPersonId} FOR UPDATE
+        `;
+        if (previous?.receiveWhatsApp === false) {
+            await tx.person.update({ where: { id: personId }, data: { receiveWhatsApp: false }, select: { id: true } });
+        }
         await tx.person.delete({ where: { id: mergedPersonId }, select: { id: true } });
 
         const onPerson = { userId: login.id, entity: "person", entityId: personId, churchId: church.id };

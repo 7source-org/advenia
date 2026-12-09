@@ -715,7 +715,7 @@ export type PrivacyNotificationInput = {
 /**
  * Records, in the transaction of the change, the Consent requests, consent confirmations and Privacy notice changes
  * of a Church: one Notification per Person, sent at once, in the app for a login and by e-mail with its delivery
- * recorded for eligible addresses. The Person's channel choice applies only to their own copy.
+ * recorded. Recipients and links are the caller's, unchanged.
  */
 export async function recordPrivacyNotifications(
     tx: Tx,
@@ -747,16 +747,9 @@ export async function recordPrivacyNotifications(
         tx,
         created.filter(({ userId }) => userId !== null),
     );
-    const directRecipients = inputs.filter(({ recipient }) => recipient === "person").map(({ personId }) => personId);
-    const disabled = directRecipients.length
-        ? await tx.person.findMany({ where: { id: { in: directRecipients }, receiveEmail: false }, select: { id: true } })
-        : [];
-    const disabledIds = new Set(disabled.map(({ id }) => id));
-    const withEmail = inputs.filter(({ recipient, personId }) => recipient !== "person" || !disabledIds.has(personId));
-    if (!withEmail.length) return;
     const notificationOf = new Map(created.map(({ id, personId }) => [personId, id]));
     const deliveries = await tx.notificationDelivery.createManyAndReturn({
-        data: withEmail.map((input) => ({
+        data: inputs.map((input) => ({
             notificationId: notificationOf.get(input.personId)!,
             channel: "email",
             address: input.address.toLowerCase(),

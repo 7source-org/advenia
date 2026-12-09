@@ -66,7 +66,7 @@ export function AppSidebar({ user, churches, visitingChurchRoles }: AppSidebarPr
     const personalEntries = personalNavigation.filter(allowed);
 
     // Home pages are active only on themselves; any other screen also on the pages below it
-    const isActive = (href: string) => pathname === href || (href !== "/" && href !== churchHome && pathname.startsWith(`${href}/`));
+    const matches = (href: string) => pathname === href || (href !== "/" && href !== churchHome && pathname.startsWith(`${href}/`));
 
     const group = (key: string, entries: MenuEntry[], label?: string) =>
         entries.length > 0 && (
@@ -79,7 +79,9 @@ export function AppSidebar({ user, churches, visitingChurchRoles }: AppSidebarPr
                                 <SidebarMenuButton
                                     // The design system tells hovering (nav-hover-bg) from the current page (nav-active-bg)
                                     className="hover:bg-sidebar-hover hover:text-sidebar-foreground data-active:hover:bg-sidebar-accent data-active:hover:text-sidebar-accent-foreground"
-                                    isActive={isActive(item.href)}
+                                    isActive={
+                                        matches(item.href) && !entries.some(({ href }) => href.length > item.href.length && matches(href))
+                                    }
                                     tooltip={t(item.titleKey)}
                                     render={<Link href={item.href} prefetch={item.prefetch} />}>
                                     <item.icon />

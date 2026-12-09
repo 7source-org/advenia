@@ -1,6 +1,11 @@
 import { administeredChurch, instanceAdministrator } from "@test/db/factories";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { connectEvolutionInstance, createEvolutionInstance, evolutionConnectionState } from "@/lib/integrations/evolution/client";
+import {
+    connectEvolutionInstance,
+    createEvolutionInstance,
+    evolutionConnectionState,
+    listEvolutionConnectedInstances,
+} from "@/lib/integrations/evolution/client";
 import { listChurches, resolveChurchContext } from "@/features/churches/service";
 import { getInstance } from "@/features/instance/service";
 import {
@@ -15,11 +20,13 @@ vi.mock("@/lib/integrations/evolution/client", () => ({
     connectEvolutionInstance: vi.fn(),
     createEvolutionInstance: vi.fn(),
     evolutionConnectionState: vi.fn(),
+    listEvolutionConnectedInstances: vi.fn(),
 }));
 
 beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(evolutionConnectionState).mockResolvedValue(null);
+    vi.mocked(listEvolutionConnectedInstances).mockResolvedValue(new Set());
 });
 
 describe("WhatsApp provider settings", () => {
@@ -86,7 +93,8 @@ it("pairs the authorized Church and exposes its status to Instance administrator
         `advenia-${id}`,
     );
     vi.mocked(evolutionConnectionState).mockResolvedValue("open");
-    expect(await getChurchWhatsAppSettings(context)).toMatchObject({ status: "connected", qr: null });
+    expect(await getChurchWhatsAppSettings(context)).toMatchObject({ status: "connected", qr: null, updatedAt: selected.updatedAt });
+    vi.mocked(listEvolutionConnectedInstances).mockResolvedValue(new Set([`advenia-${id}`]));
     const query = { page: 1, pageSize: 20, sort: "name:asc" } as const;
     const list = await listChurches(actor, query);
     expect(list.data).toEqual(
@@ -98,6 +106,11 @@ it("pairs the authorized Church and exposes its status to Instance administrator
     await updateEvolutionSettings(actor, { enabled: false });
     expect(await getChurchWhatsAppSettings(context)).toMatchObject({ status: "unavailable", qr: null });
     await updateEvolutionSettings(actor, { enabled: true });
+    vi.mocked(listEvolutionConnectedInstances).mockResolvedValue(new Set());
+    expect((await listChurches(actor, query)).data.find((church) => church.id === id)?.whatsApp).toEqual({
+        provider: "evolution",
+        status: "awaitingConnection",
+    });
     vi.mocked(evolutionConnectionState).mockResolvedValue("close");
     expect(await getChurchWhatsAppSettings(context)).toMatchObject({
         status: "awaitingConnection",

@@ -1,4 +1,4 @@
-import { evolutionAvailable, whatsAppSummary } from "@/features/whatsapp/evolution-settings";
+import { connectedEvolutionInstances, evolutionName, whatsAppSummary } from "@/features/whatsapp/evolution-settings";
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { ApiError } from "@/lib/api/errors";
@@ -153,17 +153,20 @@ export async function listChurches(actor: Actor, query: ListChurchesQuery): Prom
         }),
     };
     const isInstanceAdministrator = can(actor, "churches:manage");
-    const [rows, total, whatsappAvailable] = await Promise.all([
+    const [rows, total] = await Promise.all([
         db.church.findMany({
             where,
-            select: { ...churchSelect, whatsappProvider: true, evolutionConnected: true },
+            select: { ...churchSelect, whatsappProvider: true },
             orderBy: toPrismaOrderBy(query.sort),
             ...toPrismaPage(query),
         }),
         db.church.count({ where }),
-        isInstanceAdministrator ? evolutionAvailable() : false,
     ]);
 
+    const connections =
+        isInstanceAdministrator && rows.some(({ whatsappProvider }) => whatsappProvider === "evolution")
+            ? connectedEvolutionInstances()
+            : Promise.resolve(null);
     const churchIds = rows.map((row) => row.id);
     const linkCounts =
         churchIds.length > 0
@@ -182,12 +185,18 @@ export async function listChurches(actor: Actor, query: ListChurchesQuery): Prom
         }
     }
 
+    const connected = await connections;
     return {
-        data: rows.map(({ whatsappProvider, evolutionConnected, ...row }) => ({
+        data: rows.map(({ whatsappProvider, ...row }) => ({
             ...toChurch(row),
             activePersonCount: activePersonsByChurch.get(row.id) ?? 0,
             administratorCount: administratorsByChurch.get(row.id) ?? 0,
-            ...(isInstanceAdministrator && { whatsApp: whatsAppSummary({ whatsappProvider, evolutionConnected }, whatsappAvailable) }),
+            ...(isInstanceAdministrator && {
+                whatsApp: whatsAppSummary(
+                    { whatsappProvider, evolutionConnected: connected?.has(evolutionName(row.id)) ?? false },
+                    connected !== null,
+                ),
+            }),
         })),
         pagination: { page: query.page, pageSize: query.pageSize, total },
     };

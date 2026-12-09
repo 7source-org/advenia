@@ -9,6 +9,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Instance administrators can configure EvolutionAPI, and Church administrators can pair their WhatsApp number by QR
+  code. People can choose their notification channels in Settings. A signed link lets them turn off WhatsApp without
+  signing in.
+
 - Church Home gives Ministry leaders and Church administrators a four-week view of planning, vacancies, declines and
   live follow-up for the Schedules they manage. Each Service links directly to its Schedule. The same information is
   available at `GET /api/v1/churches/{id}/home`.

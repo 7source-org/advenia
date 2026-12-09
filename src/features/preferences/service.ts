@@ -3,8 +3,8 @@ import { isTimeZone } from "@/i18n/time-zone";
 import { ApiError } from "@/lib/api/errors";
 import { audit } from "@/lib/audit";
 import type { Actor } from "@/lib/auth";
-import { resolveWhatsAppPreference } from "@/features/whatsapp/channel-preference";
-import { db, notDeleted } from "@/lib/db";
+import { activeGuardianLink, resolveWhatsAppPreference } from "@/features/whatsapp/channel-preference";
+import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import type { Preferences, UpdatePreferencesInput } from "./schemas";
 
@@ -22,7 +22,7 @@ export async function getPreferences(actor: Actor): Promise<Preferences> {
             receiveEmail: true,
             receiveWhatsApp: true,
             links: {
-                where: { active: true, guardianName: { not: null }, church: { ...notDeleted, active: true } },
+                where: activeGuardianLink,
                 select: { id: true },
                 take: 1,
             },
@@ -34,8 +34,10 @@ export async function getPreferences(actor: Actor): Promise<Preferences> {
         locale: isLocale(user.locale) ? user.locale : null,
         timeZone: isTimeZone(user.timeZone) ? user.timeZone : null,
         receiveReminders: person?.receiveReminders ?? true,
-        receiveEmail: person?.receiveEmail ?? !!user.email,
-        receiveWhatsApp: person ? resolveWhatsAppPreference(person.receiveWhatsApp, person.phone, person.links.length > 0) : false,
+        ...(actor.via === "session" && {
+            receiveEmail: person?.receiveEmail ?? !!user.email,
+            receiveWhatsApp: person ? resolveWhatsAppPreference(person.receiveWhatsApp, person.phone, person.links.length > 0) : false,
+        }),
         defaults: { locale: env.APP_DEFAULT_LOCALE, timeZone: env.APP_DEFAULT_TIMEZONE },
     };
 }

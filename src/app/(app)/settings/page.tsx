@@ -58,9 +58,12 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                         detectedTimeZone={isTimeZone(detected) ? detected : null}
                     />
                 </TabsContent>
-                <TabsContent value="channels">
+                <TabsContent value="channels" keepMounted>
                     <NotificationChannelsForm
-                        preferences={{ receiveEmail: preferences.receiveEmail, receiveWhatsApp: preferences.receiveWhatsApp }}
+                        preferences={{
+                            receiveEmail: preferences.receiveEmail ?? true,
+                            receiveWhatsApp: preferences.receiveWhatsApp ?? false,
+                        }}
                     />
                 </TabsContent>
             </Tabs>

@@ -1,3 +1,6 @@
+import { getPreferences } from "@/features/preferences/service";
+import { whatsAppOptOutToken } from "@/features/whatsapp/opt-out-token";
+import { confirmWhatsAppOptOut } from "@/features/whatsapp/service";
 import { queuedEmails } from "@test/db/emails";
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
@@ -2032,6 +2035,16 @@ describe("an Invitation's link, when the e-mail already has a login", () => {
         expect(await db.invitation.count()).toBe(0);
         await failure(getInvitationByToken(token), 404, "INVITATION_NOT_FOUND");
         expect(await loginsWithoutPerson()).toEqual([]);
+    });
+
+    it("keeps an opt-out when the Church Person merges into their existing Login", async () => {
+        const { own, davi, token } = await invitedWithLogin(false);
+        expect(await getPreferences(own.actor)).toMatchObject({ receiveWhatsApp: true });
+        await confirmWhatsAppOptOut(null, whatsAppOptOutToken(davi.id));
+
+        await acceptInvitation(own.actor, token, {});
+
+        expect(await getPreferences(own.actor)).toMatchObject({ receiveWhatsApp: false });
     });
 
     it("keeps the Guest mark and applies the Church administrator role it was sent with", async () => {

@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { createReadKey } from "../setup/api-keys";
 import { createChurchRunBy } from "../setup/churches";
 import { stopRemindersToken } from "../setup/reminders";
 import { newUserContext } from "../setup/users";
@@ -40,6 +41,13 @@ test("a Person sets channel preferences through Settings and the session API", a
         const updated = await context.request.patch(preferences, { data: { receiveEmail: false, receiveWhatsApp: true } });
         expect(updated.status()).toBe(200);
         expect(await updated.json()).toMatchObject({ receiveEmail: false, receiveWhatsApp: true });
+        const key = await createReadKey(page, "Channel preferences");
+        const legacy = await context.request.get(preferences, { headers: { "x-api-key": key } });
+        expect(legacy.status()).toBe(200);
+        const publicPreferences = await legacy.json();
+        expect(publicPreferences).toHaveProperty("receiveReminders");
+        expect(publicPreferences).not.toHaveProperty("receiveEmail");
+        expect(publicPreferences).not.toHaveProperty("receiveWhatsApp");
     } finally {
         await context.close();
     }
@@ -87,6 +95,9 @@ test("a phone-only Person opts out only after confirming, without signing in", a
         expect(await (await state()).json()).toMatchObject({ receiveWhatsApp: false });
         expect(await (await recipient.request.post(api + token + "/confirm")).json()).toMatchObject({ receiveWhatsApp: false });
         expect(await (await recipient.request.get(api + other)).json()).toMatchObject({ receiveWhatsApp: true });
+        const confirmed = await recipient.request.post(api + other + "/confirm");
+        expect(confirmed.status()).toBe(200);
+        expect(await confirmed.json()).toMatchObject({ receiveWhatsApp: false, optedOut: true });
     } finally {
         await recipient.close();
         await administrator.context.close();

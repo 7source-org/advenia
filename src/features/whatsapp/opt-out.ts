@@ -5,7 +5,7 @@ import { ApiError } from "@/lib/api/errors";
 import { audit } from "@/lib/audit";
 import type { Actor } from "@/lib/auth";
 import { db, notDeleted } from "@/lib/db";
-import { resolveWhatsAppPreference } from "./channel-preference";
+import { activeGuardianLink, resolveWhatsAppPreference } from "./channel-preference";
 import { personIdOfWhatsAppOptOut } from "./opt-out-token";
 import type { WhatsAppOptOut } from "./schemas";
 
@@ -26,12 +26,16 @@ async function viewOf(personId: string, client: Prisma.TransactionClient = db): 
     const link = await client.link.findFirst({
         where: { personId, church: notDeleted },
         orderBy: [{ active: "desc" }, { createdAt: "asc" }, { id: "asc" }],
-        select: { guardianName: true, church: { select: { defaultLanguage: true } } },
+        select: { church: { select: { defaultLanguage: true } } },
     });
+    const guardian =
+        identity.receiveWhatsApp === null && !!identity.phone
+            ? await client.link.findFirst({ where: { personId, ...activeGuardianLink }, select: { id: true } })
+            : null;
     return {
         language: notificationLocale(identity.language, link?.church.defaultLanguage ?? ""),
         person: { name: identity.name },
-        receiveWhatsApp: resolveWhatsAppPreference(identity.receiveWhatsApp, identity.phone, !!link?.guardianName),
+        receiveWhatsApp: resolveWhatsAppPreference(identity.receiveWhatsApp, identity.phone, !!guardian),
         optedOut: identity.receiveWhatsApp === false,
     };
 }

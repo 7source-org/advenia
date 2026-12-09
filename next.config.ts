@@ -17,6 +17,8 @@ const nextConfig: NextConfig = {
     // Emits .next/standalone with only what is needed to run in a container (Docker/Kubernetes).
     output: "standalone",
     poweredByHeader: false,
+    // The opt-out URL and its confirmation carry the same signed capability.
+    logging: { incomingRequests: { ignore: [/^\/(?:api\/v1\/)?whatsapp-opt-out(?:\/|\?|$)/] } },
     // `next build` checks the app's types only: a test still red never blocks a production build (`npm run typecheck`
     // checks the tests).
     typescript: { tsconfigPath: "tsconfig.build.json" },

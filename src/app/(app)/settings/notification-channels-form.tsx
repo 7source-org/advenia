@@ -7,10 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
-import type { Preferences } from "@/features/preferences/schemas";
+import type { ChannelPreferences } from "@/features/preferences/schemas";
 import { savePreferencesAction } from "./actions";
 
-export function NotificationChannelsForm({ preferences }: { preferences: Pick<Preferences, "receiveEmail" | "receiveWhatsApp"> }) {
+export function NotificationChannelsForm({ preferences }: { preferences: ChannelPreferences }) {
     const t = useTranslations("WhatsApp");
     const [saved, setSaved] = useState(preferences);
     const [values, setValues] = useState(preferences);
@@ -27,7 +27,7 @@ export function NotificationChannelsForm({ preferences }: { preferences: Pick<Pr
                 toast.error(result.error);
                 return;
             }
-            const { receiveEmail, receiveWhatsApp } = result.data;
+            const { receiveEmail = values.receiveEmail, receiveWhatsApp = values.receiveWhatsApp } = result.data;
             setSaved({ receiveEmail, receiveWhatsApp });
             setValues({ receiveEmail, receiveWhatsApp });
             toast.success(t("channelsSaved"));

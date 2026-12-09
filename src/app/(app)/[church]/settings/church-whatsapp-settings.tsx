@@ -24,25 +24,35 @@ export function ChurchWhatsAppSettings({ churchId, initial }: { churchId: string
     const items = { off: t("off"), evolution: t("evolution") };
     const canPair = settings.provider === "evolution" && settings.choices.includes("evolution");
     const [pairing, setPairing] = useState(!!initial.qr);
+    const [needsInitialRead, setNeedsInitialRead] = useState(initial.provider === "evolution");
 
     useEffect(() => {
-        if (!pairing || pending) return;
-        const timeout = setTimeout(() => {
-            startTransition(async () => {
-                const result = await readChurchWhatsAppSettings(churchId);
-                if (result.ok) {
-                    setSettings(result.data);
-                    setSelection(result.data.provider);
-                    if (result.data.status !== "awaitingConnection" || result.data.connectionProblem) setPairing(false);
-                } else {
-                    setPairing(false);
-                    setSettings((current) => ({ ...current, qr: null }));
-                    toast.error(result.error);
-                }
-            });
-        }, 3000);
+        if ((!pairing && !needsInitialRead) || pending) return;
+        const timeout = setTimeout(
+            () => {
+                startTransition(async () => {
+                    const result = await readChurchWhatsAppSettings(churchId);
+                    setNeedsInitialRead(false);
+                    if (result.ok) {
+                        setSettings(result.data);
+                        setSelection(result.data.provider);
+                        setPairing(
+                            (previous) =>
+                                result.data.status === "awaitingConnection" &&
+                                !result.data.connectionProblem &&
+                                (previous || !!result.data.qr),
+                        );
+                    } else {
+                        setPairing(false);
+                        setSettings((current) => ({ ...current, qr: null }));
+                        toast.error(result.error);
+                    }
+                });
+            },
+            needsInitialRead ? 0 : 3000,
+        );
         return () => clearTimeout(timeout);
-    }, [churchId, pairing, pending]);
+    }, [churchId, needsInitialRead, pairing, pending]);
 
     function save() {
         startTransition(async () => {

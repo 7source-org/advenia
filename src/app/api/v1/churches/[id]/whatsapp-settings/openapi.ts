@@ -40,7 +40,14 @@ registry.registerPath({
     summary: "Select a WhatsApp provider or turn WhatsApp off",
     security,
     request: { params, headers, body: { content: { "application/json": { schema: updateChurchWhatsAppSettingsSchema } } } },
-    responses: { ...responses, 400: error("Invalid provider"), 409: error("Provider unavailable"), 412: error("Stale settings") },
+    responses: {
+        ...responses,
+        400: error("Invalid provider or version"),
+        409: error("Provider unavailable or a request with this idempotency key is in progress"),
+        412: error("Stale settings"),
+        422: error("The idempotency key was used with different input"),
+        429: error("Rate limit exceeded"),
+    },
 });
 
 registry.registerPath({
@@ -52,6 +59,7 @@ registry.registerPath({
     request: { params, headers },
     responses: {
         ...responses,
+        400: error("Invalid version"),
         409: error("EvolutionAPI is not selected or unavailable"),
         412: error("Stale settings"),
         429: error("Provider operation limit reached"),

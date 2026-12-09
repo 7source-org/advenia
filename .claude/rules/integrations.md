@@ -8,7 +8,8 @@ paths:
 ## Outbound: calling another system
 
 1. **Config**: base URL, credentials and timeouts as variables in `src/lib/env.ts` + `.env.example` (secrets never in
-   code or logs).
+   code or logs). When the Instance administrator manages credentials in Settings, the feature service owns their
+   storage. Credentials are write-only inputs and responses report setup state.
 2. **Client** in `src/lib/integrations/<provider>/client.ts`:
     - `fetch` with `AbortSignal.timeout(...)` on every call;
     - retries with exponential backoff only for idempotent requests and retryable failures (network, 429, 5xx);

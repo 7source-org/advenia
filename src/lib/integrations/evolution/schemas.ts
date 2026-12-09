@@ -27,3 +27,10 @@ export const connectResponseSchema = z.union([
     connectionStateSchema,
     z.object({ instance: z.object({ instanceName: z.string(), status: z.literal("refused") }), qrcode: qrResponseSchema.nullish() }),
 ]);
+
+export const evolutionInstanceListSchema = z.array(
+    z.object({
+        name: z.string(),
+        connectionStatus: z.string(),
+    }),
+);

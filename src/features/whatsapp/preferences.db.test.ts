@@ -1,7 +1,8 @@
-import { administeredChurch, linkLogin, regularLogin } from "@test/db/factories";
+import { administeredChurch, apiKeyActorFor, linkLogin, regularLogin } from "@test/db/factories";
 import { describe, expect, it } from "vitest";
 import { registerPerson, updateMyProfile } from "@/features/persons/service";
 import { getPreferences, updatePreferences } from "@/features/preferences/service";
+import { db } from "@/lib/db";
 import { stopRemindersToken } from "@/features/notifications/stop-token";
 import { confirmWhatsAppOptOut, getWhatsAppOptOut } from "./service";
 import { whatsAppOptOutToken } from "./opt-out-token";
@@ -22,6 +23,9 @@ describe("WhatsApp channel preferences", () => {
         });
         await updateMyProfile(actor, { phone: "+254700334455" });
         expect(await getPreferences(actor)).toMatchObject({ receiveEmail: false, receiveWhatsApp: false });
+        const keyActor = apiKeyActorFor(login);
+        expect(await getPreferences(keyActor)).not.toHaveProperty("receiveWhatsApp");
+        await expect(updatePreferences(keyActor, { receiveWhatsApp: true })).rejects.toMatchObject({ code: "SESSION_REQUIRED" });
     });
 
     it("stops only the phone-only Person proved by the token, with an explicit, repeatable confirmation", async () => {
@@ -51,4 +55,16 @@ it("keeps the explicit opt-out available when the Person no longer has a phone",
     const token = whatsAppOptOutToken(person.id);
     await expect(getWhatsAppOptOut(null, token)).resolves.toMatchObject({ receiveWhatsApp: false, optedOut: false });
     await expect(confirmWhatsAppOptOut(null, token)).resolves.toMatchObject({ receiveWhatsApp: false, optedOut: true });
+});
+
+it("resolves the same Guardian default in the session and the scoped view", async () => {
+    const { actor, login } = await regularLogin();
+    const first = await administeredChurch();
+    const second = await administeredChurch();
+    await linkLogin(login, first.church);
+    const guarded = await linkLogin(login, second.church);
+    await db.link.update({ where: { id: guarded.id }, data: { guardianName: "Guardian", guardianEmail: "guardian@example.com" } });
+    await updateMyProfile(actor, { phone: "+254700223344" });
+    expect(await getPreferences(actor)).toMatchObject({ receiveWhatsApp: false });
+    expect(await getWhatsAppOptOut(null, whatsAppOptOutToken(login.personId))).toMatchObject({ receiveWhatsApp: false });
 });

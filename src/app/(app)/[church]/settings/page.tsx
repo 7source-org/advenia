@@ -36,7 +36,7 @@ export default async function ChurchSettingsPage({ params }: ChurchSettingsPageP
     const { church } = context;
     const [draft, whatsapp, tabs] = await Promise.all([
         canEdit ? getNoticeDraft(context) : null,
-        canEdit ? getChurchWhatsAppSettings(context) : null,
+        canEdit ? getChurchWhatsAppSettings(context, { observe: false }) : null,
         getTranslations("WhatsApp"),
     ]);
     const detected = (await cookies()).get(TIME_ZONE_COOKIE)?.value;
@@ -48,7 +48,7 @@ export default async function ChurchSettingsPage({ params }: ChurchSettingsPageP
         country: church.country,
         timeZone: church.timeZone,
         defaultLanguage: church.defaultLanguage,
-        version: (whatsapp?.updatedAt ?? church.updatedAt).toISOString(),
+        version: church.updatedAt.toISOString(),
     };
 
     const general = (
@@ -100,7 +100,7 @@ export default async function ChurchSettingsPage({ params }: ChurchSettingsPageP
                         <TabsTrigger value="whatsapp">{tabs("tab")}</TabsTrigger>
                     </TabsList>
                     <TabsContent value="general">{general}</TabsContent>
-                    <TabsContent value="whatsapp">
+                    <TabsContent value="whatsapp" keepMounted>
                         <ChurchWhatsAppSettings
                             churchId={church.id}
                             initial={{ ...whatsapp, updatedAt: whatsapp.updatedAt.toISOString() }}
