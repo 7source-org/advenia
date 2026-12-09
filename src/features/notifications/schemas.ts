@@ -198,12 +198,21 @@ export const unreadNotificationsSchema = z.object({ unread: z.number().int() }).
 export const markedNotificationsSchema = z.object({ updated: z.number().int() }).meta({ id: "MarkedNotifications" });
 
 /** The channels a Notification goes out on: e-mail, and the app for a login (stored directly: sent at once). */
-export const NOTIFICATION_CHANNELS = ["email", "inApp"] as const;
+export const NOTIFICATION_CHANNELS = ["email", "inApp", "whatsapp"] as const;
 export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
 
 /** A delivery's state: waiting for the provider (or its retries), accepted by it, or failed after the last retry. */
-export const DELIVERY_STATUSES = ["pending", "sent", "failed"] as const;
+export const DELIVERY_STATUSES = ["pending", "accepted", "sent", "failed", "unknown"] as const;
 export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
+
+export const WHATSAPP_DELIVERY_REASONS = [
+    "ineligible",
+    "webhookUnavailable",
+    "confirmationMissing",
+    "rejected",
+    "providerFailure",
+] as const;
+export const whatsAppDeliveryReason = z.enum(WHATSAPP_DELIVERY_REASONS);
 
 /** The kinds that state the recipient's own Assignments: the only ones a resend can repeat. */
 export const RESENDABLE_KINDS = ["assignments", "reminder", "deadlineReminder"] as const;

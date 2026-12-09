@@ -3,9 +3,9 @@ import { unique } from "./churches";
 
 /**
  * Turns Require consent off in the Church (`api`: one of its administrators), creates a Ministry and assigns
- * `personId` to one Service per date, each Schedule published at once. Returns the Ministry and Services.
+ * `personId` to one Service per date, leaving each Schedule ready to publish. Returns the Ministry and Services.
  */
-export async function publishAssignments(api: APIRequestContext, church: { id: string }, personId: string, dates: string[]) {
+export async function draftAssignments(api: APIRequestContext, church: { id: string }, personId: string, dates: string[]) {
     const base = `/api/v1/churches/${church.id}`;
     expect((await api.patch(base, { data: { requireConsent: false } })).ok()).toBe(true);
     const ministry = await (await api.post(`${base}/ministries`, { data: { name: `Music ${unique()}` } })).json();
@@ -26,8 +26,16 @@ export async function publishAssignments(api: APIRequestContext, church: { id: s
         ).json();
         const path = `${base}/schedules/${service.id}/${ministry.id}`;
         expect((await api.post(`${path}/assignments`, { data: { personId, positionId } })).status()).toBe(201);
-        expect((await api.post(`${path}/publish`)).ok()).toBe(true);
         services.push(service);
+    }
+    return { ministry, services };
+}
+
+export async function publishAssignments(api: APIRequestContext, church: { id: string }, personId: string, dates: string[]) {
+    const { ministry, services } = await draftAssignments(api, church, personId, dates);
+    for (const service of services) {
+        const path = `/api/v1/churches/${church.id}/schedules/${service.id}/${ministry.id}`;
+        expect((await api.post(`${path}/publish`)).ok()).toBe(true);
     }
     return { ministry, services };
 }

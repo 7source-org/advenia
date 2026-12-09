@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { createChurchRunBy } from "../setup/churches";
+import { draftAssignments } from "../setup/notifications";
 import { newUserContext } from "../setup/users";
 
 const instancePath = "/api/v1/instance/whatsapp-providers/evolution";
@@ -13,6 +14,9 @@ async function fakeEvolution(apiKey: string) {
     let state: "connecting" | "open" | "close" = "close";
     let qrRequested = false;
     let name: string | undefined;
+    let webhookToken = "";
+    const messages: { id: string; text: string }[] = [];
+    const instanceId = "e2e-evolution-instance";
     const server = createServer((request, response) => {
         response.setHeader("content-type", "application/json");
         if (request.headers.apikey !== apiKey) {
@@ -58,11 +62,34 @@ async function fakeEvolution(apiKey: string) {
             qrRequested = true;
             return;
         }
+        if (request.method === "POST" && (request.url === `/webhook/set/${name}` || request.url === `/message/sendText/${name}`)) {
+            let body = "";
+            request.setEncoding("utf8").on("data", (chunk) => {
+                body += chunk;
+            });
+            request.on("end", () => {
+                const data = JSON.parse(body);
+                if (request.url?.startsWith("/webhook/")) {
+                    webhookToken = data.webhook.headers["x-advenia-evolution-token"];
+                    response.writeHead(201).end("{}");
+                    return;
+                }
+                const id = randomUUID();
+                messages.push({ id, text: data.text });
+                response.writeHead(201).end(JSON.stringify({ instanceId, key: { id, fromMe: true }, status: "PENDING" }));
+            });
+            return;
+        }
         response.writeHead(404).end("{}");
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     return {
         url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+        messages,
+        receipt: (id: string, status: string) => ({
+            headers: { "x-advenia-evolution-token": webhookToken },
+            data: { event: "messages.update", instance: name, data: { instanceId, keyId: id, status, fromMe: true } },
+        }),
         pair: () => {
             state = "open";
         },
@@ -73,7 +100,7 @@ async function fakeEvolution(apiKey: string) {
     };
 }
 
-test("Instance setup, Church pairing, suspension and off work through the UI and API", async ({
+test("Instance setup, pairing, published WhatsApp delivery, suspension and off work through the UI and API", async ({
     browser,
     baseURL,
     page,
@@ -147,6 +174,84 @@ test("Instance setup, Church pairing, suspension and off work through the UI and
         }
         evolution.pair();
         await expect(panel.getByRole("status")).toHaveText("Connected", { timeout: 10_000 });
+
+        await test.step("publish Assignments and reconcile the WhatsApp delivery through the public callback", async () => {
+            const api = administrator.context.request;
+            const base = `/api/v1/churches/${church.id}`;
+            expect((await api.patch(base, { data: { requireConsent: false } })).ok()).toBe(true);
+            const registered = await api.post(`${base}/persons`, { data: { name: "Amara WhatsApp", phone: "+254712345678" } });
+            expect(registered.status()).toBe(201);
+            const person = await registered.json();
+            const { ministry, services } = await draftAssignments(api, church, person.id, ["2028-11-04", "2028-11-11"]);
+            const preview = await api.get(`${base}/schedules/publish-preview`, { params: { month: "2028-11", ministryId: ministry.id } });
+            expect(preview.ok()).toBe(true);
+            const { ready } = await preview.json();
+            expect(
+                (
+                    await api.post(`${base}/schedules/publish-month`, {
+                        data: {
+                            month: "2028-11",
+                            ministryId: ministry.id,
+                            selection: ready.map(({ scheduleId, fingerprint }: { scheduleId: string; fingerprint: string }) => ({
+                                scheduleId,
+                                fingerprint,
+                            })),
+                        },
+                    })
+                ).ok(),
+            ).toBe(true);
+            const entry = async () =>
+                (await (await api.get(`${base}/delivery-log`)).json()).data.find(
+                    (delivery: { channel: string; recipient: { personId: string } }) =>
+                        delivery.channel === "whatsapp" && delivery.recipient.personId === person.id,
+                );
+            await expect.poll(async () => (await entry())?.status, { timeout: 90_000 }).toBe("accepted");
+            expect(evolution.messages).toHaveLength(1);
+            expect(await entry()).toMatchObject({
+                channel: "whatsapp",
+                status: "accepted",
+                canResend: true,
+                recipient: { address: "+254712345678" },
+                assignments: expect.arrayContaining(
+                    services.map(({ name }) => expect.objectContaining({ service: name, ministry: ministry.name })),
+                ),
+            });
+            const { id, text } = evolution.messages[0]!;
+            const links = [...text.matchAll(/\/respond\/([\w.-]+)/g)].map(([, token]) => token!);
+            expect(links).toHaveLength(2);
+            const response = await signedOut.get(`/api/v1/response-links/${links[0]}`);
+            expect(response.status()).toBe(200);
+            expect(await response.json()).toMatchObject({ assignment: { status: "pending" } });
+            const publicBrowser = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+            try {
+                const responsePage = await publicBrowser.newPage();
+                await responsePage.goto(`${baseURL}/respond/${links[1]}`);
+                await expect(responsePage.getByRole("button", { name: "Confirm", exact: true })).toBeVisible();
+            } finally {
+                await publicBrowser.close();
+            }
+            const endpoint = "/api/v1/webhooks/evolution";
+            const callback = evolution.receipt(id, "DELIVERY_ACK");
+            expect((await signedOut.post(endpoint, { data: callback.data })).status()).toBe(401);
+            expect((await signedOut.post(endpoint, callback)).status()).toBe(204);
+            expect((await signedOut.post(endpoint, callback)).status()).toBe(204);
+            expect((await entry()).status).toBe("sent");
+
+            await adminPage.goto(`/${church.slug}/delivery-log`);
+            const row = adminPage.getByRole("row").filter({ hasText: "Amara WhatsApp" });
+            await expect(row.getByText("WhatsApp", { exact: true })).toBeVisible();
+            await expect(row.getByText("Sent", { exact: true })).toBeVisible();
+            for (const colorScheme of ["light", "dark"] as const) {
+                await adminPage.emulateMedia({ colorScheme });
+                const { violations } = await new AxeBuilder({ page: adminPage })
+                    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+                    .analyze();
+                expect(
+                    violations.map(({ id }) => id),
+                    colorScheme,
+                ).toEqual([]);
+            }
+        });
 
         await page.goto(`/churches?search=${church.slug}`);
         await expect(page.getByRole("row", { name: new RegExp(church.name) })).toContainText("Connected");

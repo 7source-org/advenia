@@ -1,0 +1,83 @@
+import type { Prisma } from "@prisma/client";
+import { notDeleted } from "@/lib/db";
+
+type Tx = Prisma.TransactionClient;
+
+export const lockNotificationRecipient = (tx: Tx, churchId: string, personId: string) =>
+    tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`notifications:${churchId}:${personId}`}))`;
+
+/** Applies the snapshot delivered by this Notification, serialized with dispatch, resend and Removal. */
+export async function applyAssignmentNotification(tx: Tx, notificationId: string, personId: string, now: Date) {
+    const snapshots = await tx.notificationAssignmentState.findMany({
+        where: { notificationId, appliedAt: null, notification: { personId } },
+        select: {
+            id: true,
+            assignmentId: true,
+            replacesAssignmentId: true,
+            startsAt: true,
+            endsAt: true,
+            positionId: true,
+            status: true,
+            createdAt: true,
+            notification: { select: { createdAt: true } },
+        },
+    });
+    if (!snapshots.length) return;
+    const ids = snapshots.flatMap(({ assignmentId, replacesAssignmentId }) =>
+        replacesAssignmentId ? [assignmentId, replacesAssignmentId] : [assignmentId],
+    );
+    const [states, qualified, current] = await Promise.all([
+        tx.communicatedAssignment.findMany({
+            where: { assignmentId: { in: ids } },
+            select: { assignmentId: true, notificationId: true, communicatedAt: true },
+        }),
+        tx.notificationAssignmentState.findMany({
+            where: { assignmentId: { in: ids }, appliedAt: { not: null }, notification: { personId } },
+            select: { assignmentId: true, notificationId: true, createdAt: true },
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            distinct: ["assignmentId"],
+        }),
+        tx.assignment.findMany({
+            where: {
+                id: { in: ids },
+                ...notDeleted,
+                status: { not: "declined" },
+                link: { personId, active: true },
+                schedule: { ...notDeleted, status: "published", service: { ...notDeleted, cancelledAt: null } },
+            },
+            select: { id: true },
+        }),
+    ]);
+    const stateById = new Map(states.map((state) => [state.assignmentId, state]));
+    const qualifiedById = new Map(qualified.map((state) => [state.assignmentId, state]));
+    const currentIds = new Set(current.map(({ id }) => id));
+    for (const snapshot of snapshots) {
+        const { assignmentId, replacesAssignmentId, status, startsAt, endsAt, positionId } = snapshot;
+        const superseded = (id: string) => {
+            const state = stateById.get(id);
+            const newer = qualifiedById.get(id);
+            // UUIDv7 Notification ids preserve insertion order within the same dispatcher clock tick.
+            return (
+                (state &&
+                    (state.notificationId
+                        ? state.notificationId > notificationId
+                        : state.communicatedAt >= snapshot.notification.createdAt)) ||
+                (newer && newer.notificationId > notificationId)
+            );
+        };
+        if (superseded(assignmentId) || (replacesAssignmentId && superseded(replacesAssignmentId))) continue;
+        if (!status || replacesAssignmentId) {
+            // eslint-disable-next-line advenia/no-query-in-loop -- the previously communicated state may follow a replacement Assignment
+            await tx.communicatedAssignment.deleteMany({ where: { assignmentId: replacesAssignmentId ?? assignmentId, personId } });
+        }
+        if (status && startsAt && endsAt && positionId && currentIds.has(assignmentId)) {
+            const data = { personId, notificationId, communicatedAt: now, startsAt, endsAt, positionId, status };
+            // eslint-disable-next-line advenia/no-query-in-loop -- each Assignment has its own stated snapshot
+            await tx.communicatedAssignment.upsert({ where: { assignmentId }, update: data, create: { assignmentId, ...data } });
+        }
+    }
+    await tx.notificationAssignmentState.updateMany({
+        where: { id: { in: snapshots.map(({ id }) => id) } },
+        data: { appliedAt: now },
+    });
+}

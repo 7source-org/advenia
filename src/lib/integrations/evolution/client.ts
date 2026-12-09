@@ -3,19 +3,30 @@ import { ApiError } from "@/lib/api/errors";
 import { env } from "@/lib/env";
 import { getLogger } from "@/lib/logger";
 import { BlockedAddressError, requestOutbound } from "@/lib/webhooks/http";
-import { connectionStateSchema, connectResponseSchema, createResponseSchema, evolutionInstanceListSchema } from "./schemas";
+import {
+    connectionStateSchema,
+    connectResponseSchema,
+    createResponseSchema,
+    evolutionInstanceListSchema,
+    evolutionSendResponseSchema,
+} from "./schemas";
 
 type Credentials = { serverUrl: string; apiKey: string };
 
 const unavailable = () => new ApiError(502, "EVOLUTION_REQUEST_FAILED", "EvolutionAPI did not return a usable response");
 
-async function request(credentials: Credentials, operation: "state" | "list" | "create" | "connect", path: string, data?: object) {
+async function request(
+    credentials: Credentials,
+    operation: "state" | "list" | "create" | "connect" | "webhook" | "send",
+    path: string,
+    data?: object,
+) {
     const start = Date.now();
     const log = await getLogger();
     const method = data ? "POST" : "GET";
     const readOnly = operation === "state" || operation === "list";
     async function attempt() {
-        const response = await requestOutbound(new URL(`${credentials.serverUrl}/instance/${path}`), {
+        const response = await requestOutbound(new URL(`${credentials.serverUrl}/${path}`), {
             method,
             body: data ? JSON.stringify(data) : undefined,
             headers: { apikey: credentials.apiKey, accept: "application/json" },
@@ -55,7 +66,7 @@ function json(body: string): unknown {
 }
 
 export async function evolutionConnectionState(credentials: Credentials, name: string) {
-    const response = await request(credentials, "state", `connectionState/${encodeURIComponent(name)}`);
+    const response = await request(credentials, "state", `instance/connectionState/${encodeURIComponent(name)}`);
     if (response.status === 404) return null;
     if (response.status !== 200) throw unavailable();
     const result = connectionStateSchema.safeParse(json(response.body));
@@ -64,7 +75,7 @@ export async function evolutionConnectionState(credentials: Credentials, name: s
 }
 
 export async function createEvolutionInstance(credentials: Credentials, name: string) {
-    const response = await request(credentials, "create", "create", {
+    const response = await request(credentials, "create", "instance/create", {
         instanceName: name,
         integration: "WHATSAPP-BAILEYS",
         qrcode: true,
@@ -81,7 +92,7 @@ export async function createEvolutionInstance(credentials: Credentials, name: st
 }
 
 export async function connectEvolutionInstance(credentials: Credentials, name: string) {
-    const response = await request(credentials, "connect", `connect/${encodeURIComponent(name)}`);
+    const response = await request(credentials, "connect", `instance/connect/${encodeURIComponent(name)}`);
     if (response.status !== 200) throw unavailable();
     const result = connectResponseSchema.safeParse(json(response.body));
     if (!result.success) throw unavailable();
@@ -90,9 +101,48 @@ export async function connectEvolutionInstance(credentials: Credentials, name: s
 }
 
 export async function listEvolutionConnectedInstances(credentials: Credentials) {
-    const response = await request(credentials, "list", "fetchInstances");
+    const response = await request(credentials, "list", "instance/fetchInstances");
     if (response.status !== 200) throw unavailable();
     const result = evolutionInstanceListSchema.safeParse(json(response.body));
     if (!result.success) throw unavailable();
     return new Set(result.data.filter(({ connectionStatus }) => connectionStatus === "open").map(({ name }) => name));
+}
+
+export async function configureEvolutionDeliveryWebhook(credentials: Credentials, name: string, url: string, token: string) {
+    const response = await request(credentials, "webhook", `webhook/set/${encodeURIComponent(name)}`, {
+        webhook: {
+            enabled: true,
+            url,
+            headers: { "x-advenia-evolution-token": token },
+            byEvents: false,
+            base64: false,
+            events: ["SEND_MESSAGE", "MESSAGES_UPDATE"],
+        },
+    });
+    if (response.status !== 201 && response.status !== 200) throw unavailable();
+}
+
+export type EvolutionSendResult =
+    { status: "accepted"; messageId: string; instanceId: string } | { status: "unknown" } | { status: "rejected"; transient: boolean };
+
+/** A lost or unusable response after submitting the message is ambiguous. Never replay it here. */
+export async function sendEvolutionText(credentials: Credentials, name: string, phone: string, text: string): Promise<EvolutionSendResult> {
+    try {
+        const response = await request(credentials, "send", `message/sendText/${encodeURIComponent(name)}`, {
+            number: phone.slice(1),
+            text,
+            linkPreview: false,
+        });
+        // Evolution's send controller wraps downstream errors as 400, even after handing the message to Baileys.
+        // Authentication and missing-instance errors are handled before reaching the send controller.
+        if (response.status === 401 || response.status === 404) return { status: "rejected", transient: false };
+        if (response.status === 429) return { status: "rejected", transient: true };
+        if (response.status !== 201) return { status: "unknown" };
+        const result = evolutionSendResponseSchema.safeParse(json(response.body));
+        return result.success
+            ? { status: "accepted", messageId: result.data.key.id, instanceId: result.data.instanceId }
+            : { status: "unknown" };
+    } catch {
+        return { status: "unknown" };
+    }
 }

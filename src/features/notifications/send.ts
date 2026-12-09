@@ -5,6 +5,7 @@ import type { EffectiveIdentity } from "@/features/persons/schemas";
 import { isLocale, type Locale } from "@/i18n/config";
 import { env } from "@/lib/env";
 import { enqueueMany, transactionJobOptions } from "@/lib/jobs";
+import { whatsAppRecipients } from "./whatsapp-recipient";
 import type { NotificationContent, NotificationKind } from "./schemas";
 
 type Tx = Prisma.TransactionClient;
@@ -66,21 +67,26 @@ export async function writeNotification(
         ministryIds: readonly string[];
         answerable?: readonly AnswerableAssignment[];
     },
-): Promise<string> {
+): Promise<{ id: string; whatsapp: boolean }> {
     const { personId } = identity;
     const notification = await tx.notification.create({
         data: { churchId, personId, userId: identity.userId, kind, locale, content, ministryIds: [...new Set(ministryIds)] },
         select: { id: true, createdAt: true },
     });
     if (identity.userId) await recordInAppDeliveries(tx, [notification]);
-    const recipients = [
+    const phone = (await whatsAppRecipients(tx, churchId, [identity])).get(personId);
+    const emailRecipients = [
         ...(identity.email && identity.receiveEmail ? [{ recipient: "person" as const, address: identity.email }] : []),
         ...(guardian?.guardianName && guardian.guardianEmail ? [{ recipient: "guardian" as const, address: guardian.guardianEmail }] : []),
+    ];
+    const recipients = [
+        ...emailRecipients.map((recipient) => ({ ...recipient, channel: "email" as const })),
+        ...(phone ? [{ recipient: "person" as const, channel: "whatsapp" as const, address: phone }] : []),
     ];
     // Each Assignment it asks an answer for gets a Response link per recipient, tied to the publication it states
     if (answerable.length && recipients.length) {
         await tx.responseLink.createMany({
-            data: recipients.flatMap(({ recipient }) =>
+            data: [...new Set(recipients.map(({ recipient }) => recipient))].flatMap((recipient) =>
                 answerable.map((row) => ({
                     assignmentId: row.id,
                     personId,
@@ -94,10 +100,10 @@ export async function writeNotification(
     }
     if (recipients.length) {
         const deliveries = await tx.notificationDelivery.createManyAndReturn({
-            data: recipients.map(({ recipient, address }) => ({
+            data: recipients.map(({ recipient, channel, address }) => ({
                 notificationId: notification.id,
-                channel: "email",
-                address: address.toLowerCase(),
+                channel,
+                address: channel === "email" ? address.toLowerCase() : null,
                 recipient,
             })),
             select: { id: true },
@@ -108,7 +114,7 @@ export async function writeNotification(
             transactionJobOptions(tx),
         );
     }
-    return notification.id;
+    return { id: notification.id, whatsapp: !!phone };
 }
 
 export type BatchNotificationEntry = {
@@ -143,15 +149,29 @@ export async function writeNotificationsBatch(tx: Tx, entries: readonly BatchNot
         tx,
         created.filter(({ userId }) => userId !== null),
     );
-    const emailRows: { notificationId: string; channel: "email"; address: string; recipient: "person" | "guardian" }[] = [];
+    const rows: Prisma.NotificationDeliveryCreateManyInput[] = [];
+    const churches = new Map<string, EffectiveIdentity[]>();
+    for (const { churchId, identity } of entries) {
+        const identities = churches.get(churchId) ?? [];
+        identities.push(identity);
+        churches.set(churchId, identities);
+    }
+    const phones = new Map(
+        await Promise.all(
+            [...churches].map(async ([churchId, identities]) => [churchId, await whatsAppRecipients(tx, churchId, identities)] as const),
+        ),
+    );
     for (let i = 0; i < entries.length; i += 1) {
-        const { identity, guardian } = entries[i]!;
+        const { churchId, identity, guardian } = entries[i]!;
         const notificationId = created[i]!.id;
+        if (phones.get(churchId)?.has(identity.personId)) {
+            rows.push({ notificationId, channel: "whatsapp", recipient: "person" });
+        }
         if (identity.email && identity.receiveEmail) {
-            emailRows.push({ notificationId, channel: "email", address: identity.email.toLowerCase(), recipient: "person" });
+            rows.push({ notificationId, channel: "email", address: identity.email.toLowerCase(), recipient: "person" });
         }
         if (guardian?.guardianName && guardian.guardianEmail) {
-            emailRows.push({
+            rows.push({
                 notificationId,
                 channel: "email",
                 address: guardian.guardianEmail.toLowerCase(),
@@ -159,9 +179,9 @@ export async function writeNotificationsBatch(tx: Tx, entries: readonly BatchNot
             });
         }
     }
-    if (emailRows.length) {
+    if (rows.length) {
         const deliveries = await tx.notificationDelivery.createManyAndReturn({
-            data: emailRows,
+            data: rows,
             select: { id: true },
         });
         await enqueueMany(

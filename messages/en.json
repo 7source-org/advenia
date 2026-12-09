@@ -2096,11 +2096,14 @@
         "statuses": {
             "pending": "Sending",
             "sent": "Sent",
-            "failed": "Failed"
+            "failed": "Failed",
+            "accepted": "Accepted by provider",
+            "unknown": "Unknown"
         },
         "channels": {
             "email": "E-mail",
-            "inApp": "In the app"
+            "inApp": "In the app",
+            "whatsapp": "WhatsApp"
         },
         "kinds": {
             "assignments": "Assignments",
@@ -2122,7 +2125,14 @@
         "resend": "Resend",
         "resendTitle": "Resend this Notification?",
         "resendDescription": "{name} receives its Assignments again now, as they stand. Fix their e-mail first if it was wrong.",
-        "resent": "{count, plural, one {Resent with # Assignment} other {Resent with # Assignments}}"
+        "resent": "{count, plural, one {Resent with # Assignment} other {Resent with # Assignments}}",
+        "reasons": {
+            "ineligible": "The recipient or WhatsApp connection is no longer eligible.",
+            "webhookUnavailable": "EvolutionAPI could not register delivery updates.",
+            "confirmationMissing": "EvolutionAPI has not confirmed the outcome.",
+            "rejected": "EvolutionAPI rejected the message.",
+            "providerFailure": "EvolutionAPI reported a delivery failure."
+        }
     },
     "Unavailability": {
         "title": "When I can't serve",
@@ -2343,5 +2353,8 @@
         "off": "WhatsApp notifications are off.",
         "invalid": "This link is invalid or no longer available.",
         "failed": "The change could not be saved. Try again."
+    },
+    "WhatsAppDelivery": {
+        "optOut": "Turn off WhatsApp messages"
     }
 }

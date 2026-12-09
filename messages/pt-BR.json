@@ -2096,11 +2096,14 @@
         "statuses": {
             "pending": "Enviando",
             "sent": "Enviado",
-            "failed": "Falhou"
+            "failed": "Falhou",
+            "accepted": "Aceito pelo provedor",
+            "unknown": "Desconhecido"
         },
         "channels": {
             "email": "E-mail",
-            "inApp": "No app"
+            "inApp": "No app",
+            "whatsapp": "WhatsApp"
         },
         "kinds": {
             "assignments": "Escalações",
@@ -2122,7 +2125,14 @@
         "resend": "Reenviar",
         "resendTitle": "Reenviar esta notificação?",
         "resendDescription": "{name} recebe as escalações de novo agora, como estão. Corrija o e-mail antes, se estava errado.",
-        "resent": "{count, plural, one {Reenviada com # escalação} other {Reenviada com # escalações}}"
+        "resent": "{count, plural, one {Reenviada com # escalação} other {Reenviada com # escalações}}",
+        "reasons": {
+            "ineligible": "O destinatário ou a conexão do WhatsApp deixou de atender aos requisitos de envio.",
+            "webhookUnavailable": "O EvolutionAPI não conseguiu configurar as atualizações de entrega.",
+            "confirmationMissing": "O EvolutionAPI ainda não confirmou o resultado.",
+            "rejected": "O EvolutionAPI rejeitou a mensagem.",
+            "providerFailure": "O EvolutionAPI informou uma falha na entrega."
+        }
     },
     "Unavailability": {
         "title": "Quando não posso servir",
@@ -2343,5 +2353,8 @@
         "off": "As notificações pelo WhatsApp estão desativadas.",
         "invalid": "Este link é inválido ou não está mais disponível.",
         "failed": "Não foi possível salvar a alteração. Tente novamente."
+    },
+    "WhatsAppDelivery": {
+        "optOut": "Desativar mensagens pelo WhatsApp"
     }
 }

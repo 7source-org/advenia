@@ -933,6 +933,7 @@ model Notification {
   updatedAt   DateTime               @updatedAt
   deliveries  NotificationDelivery[]
   reminders   SentReminder[]
+  assignmentStates NotificationAssignmentState[]
 
   @@index([userId, createdAt])
   @@index([churchId, createdAt])
@@ -947,16 +948,18 @@ model NotificationDelivery {
   id             String       @id @default(uuid(7))
   notificationId String
   notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
-  /// email | inApp (stored directly: sent)
+  /// email | inApp (stored directly: sent) | whatsapp
   channel        String
   /// Where it went (lower-cased e-mail); null in the app (inApp) and once its Person is removed from the Church
   address        String?
   /// Who it went to: the Person (person) or, for a minor, the Link's Guardian (guardian), whose copy never counts as
   /// reaching the Person
   recipient      String       @default("person")
-  /// pending | sent | failed
+  /// pending | accepted | sent | failed | unknown
   status         String       @default("pending")
   attempts       Int          @default(0)
+  confirmationUntil DateTime?
+  evolutionAttempts EvolutionDeliveryAttempt[]
   error          String?
   sentAt         DateTime?
   createdAt      DateTime     @default(now())
@@ -965,6 +968,51 @@ model NotificationDelivery {
   @@index([notificationId])
   @@index([createdAt])
   @@map("notificationDelivery")
+}
+
+/// Correlation for one EvolutionAPI submission, retained with the delivery after recipient Removal.
+model EvolutionDeliveryAttempt {
+  id             String               @id @default(uuid(7))
+  deliveryId     String
+  delivery       NotificationDelivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  scope          String
+  messageKey     String?              @unique
+  status         String
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  @@index([deliveryId])
+  @@index([scope, createdAt])
+  @@map("evolutionDeliveryAttempt")
+}
+
+/// An authenticated receipt that can arrive before either the send response or the SEND_MESSAGE event.
+model EvolutionDeliveryReceipt {
+  id        String   @id
+  status    String
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("evolutionDeliveryReceipt")
+}
+
+/// Assignment state a Notification intends to communicate, independent of the actual qualifying delivery.
+model NotificationAssignmentState {
+  id                 String       @id @default(uuid(7))
+  notificationId     String
+  notification       Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  assignmentId       String
+  replacesAssignmentId String?
+  startsAt           DateTime?
+  endsAt             DateTime?
+  positionId         String?
+  status             String?
+  appliedAt          DateTime?
+  createdAt          DateTime     @default(now())
+
+  @@index([notificationId])
+  @@index([assignmentId, createdAt])
+  @@map("notificationAssignmentState")
 }
 
 /// What a Person was last told about an Assignment, so a later Notification carries only the net change.

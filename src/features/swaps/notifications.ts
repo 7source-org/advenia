@@ -134,7 +134,7 @@ async function sendToParty(
     const identity = identities.get(target.personId);
     if (!identity) return null;
     const counterpartIdentity = counterpart ? (identities.get(counterpart.personId) ?? null) : null;
-    return writeNotification(tx, {
+    const { id } = await writeNotification(tx, {
         churchId: church.id,
         identity,
         guardian: target,
@@ -151,6 +151,7 @@ async function sendToParty(
         },
         ministryIds: [row.ministryId],
     });
+    return id;
 }
 
 /** Immediate `swapRequested` Notification to the recipient (and their Guardian if a minor). */
@@ -199,7 +200,7 @@ export async function notifySwapAccepted(
 
     let requesterNotificationId: string | null = null;
     if (row.requesterLink && requesterIdentity && isEligibleParty(row.requesterLink, church.requireConsent)) {
-        requesterNotificationId = await writeNotification(tx, {
+        const { id } = await writeNotification(tx, {
             churchId: church.id,
             identity: requesterIdentity,
             guardian: row.requesterLink,
@@ -215,6 +216,7 @@ export async function notifySwapAccepted(
             },
             ministryIds: [row.ministryId],
         });
+        requesterNotificationId = id;
     }
 
     // Minor accepting as recipient: Guardian-only swapAccepted (userId: null, guardian email delivery only)

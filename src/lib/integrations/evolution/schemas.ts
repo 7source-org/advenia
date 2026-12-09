@@ -34,3 +34,29 @@ export const evolutionInstanceListSchema = z.array(
         connectionStatus: z.string(),
     }),
 );
+
+const externalId = z.string().min(1).max(200);
+const outboundKey = z.object({ id: externalId, fromMe: z.literal(true) });
+
+export const evolutionSendResponseSchema = z.object({ key: outboundKey, instanceId: externalId });
+
+const webhookInstance = z.string().regex(/^advenia-[0-9a-f-]{36}$/);
+export const evolutionDeliveryWebhookSchema = z.discriminatedUnion("event", [
+    z.object({
+        event: z.literal("send.message"),
+        instance: webhookInstance,
+        data: evolutionSendResponseSchema.extend({
+            message: z.object({
+                conversation: z.string().max(100_000).optional(),
+                extendedTextMessage: z.object({ text: z.string().max(100_000) }).optional(),
+            }),
+        }),
+    }),
+    z.object({
+        event: z.literal("messages.update"),
+        instance: webhookInstance,
+        data: z.object({ keyId: externalId, instanceId: externalId, fromMe: z.boolean(), status: z.string().max(40) }),
+    }),
+]);
+
+export type EvolutionDeliveryWebhook = z.infer<typeof evolutionDeliveryWebhookSchema>;

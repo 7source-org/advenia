@@ -1,5 +1,7 @@
 // Notifications (GLOSSARY.md): written with the change that causes them (ADR 0008), grouped per Person and Church
 // after a quiet window, then delivered per channel by background jobs that record the outcome.
+import { render } from "@react-email/render";
+import { createTranslator } from "next-intl";
 import type { Prisma } from "@prisma/client";
 import type { ChurchContext } from "@/features/churches/service";
 import { effectiveIdentities, effectiveIdentity, effectiveNames } from "@/features/persons/service";
@@ -8,6 +10,9 @@ import { responseLinkUrl } from "@/features/response-links/token";
 import { stopRemindersPostUrl, stopRemindersUrl } from "./stop-token";
 import { isAwaitingConsent } from "@/features/schedules/drafts";
 import { communicatedPositionName } from "@/features/schedules/schemas";
+import { messagesFor } from "@/i18n/messages";
+import { applyAssignmentNotification, lockNotificationRecipient } from "./assignment-state";
+import { deliverEvolutionNotification } from "./evolution-delivery";
 import { isLocale, type Locale } from "@/i18n/config";
 import { ministryNotes, notificationLocale, recordInAppDeliveries, writeNotification } from "./send";
 import { db, notDeleted } from "@/lib/db";
@@ -37,6 +42,8 @@ import {
     type NotificationRecipient,
     type PrivacyNotificationKind,
     MAX_DELIVERY_ATTEMPTS,
+    DELIVERY_STATUSES,
+    NOTIFICATION_CHANNELS,
     PRIVACY_NOTIFICATION_KINDS,
     SWAP_NOTIFICATION_KINDS,
     isPrivacyKind,
@@ -274,7 +281,7 @@ export async function handoffAcceptedAssignments(
     const sortedPersonIds = [...new Set(partyPersonIds)].toSorted();
     for (const personId of sortedPersonIds) {
         // eslint-disable-next-line advenia/no-query-in-loop -- one advisory lock per party in deterministic order
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`notifications:${churchId}:${personId}`}))`;
+        await lockNotificationRecipient(tx, churchId, personId);
     }
     if (removedAssignmentIds.length) {
         await tx.communicatedAssignment.deleteMany({ where: { assignmentId: { in: [...removedAssignmentIds] } } });
@@ -330,7 +337,12 @@ export async function runDueNotifications(now = new Date()): Promise<number> {
 /** Records as failed the deliveries whose job was lost before their last attempt could record an outcome. */
 async function failStalledDeliveries(now: Date) {
     await db.notificationDelivery.updateMany({
-        where: { status: "pending", attempts: { gt: 0 }, updatedAt: { lt: new Date(now.getTime() - STALLED_DELIVERY_MS) } },
+        where: {
+            channel: "email",
+            status: "pending",
+            attempts: { gt: 0 },
+            updatedAt: { lt: new Date(now.getTime() - STALLED_DELIVERY_MS) },
+        },
         data: { status: "failed", error: "The delivery did not complete" },
     });
 }
@@ -393,7 +405,7 @@ async function dispatchGroup(churchId: string, personId: string, kind: PendingKi
     return db.$transaction(async (tx) => {
         // Serialises every dispatcher of this Person in the Church (each reads and writes what they were told) and a
         // change extending the window: the rows are read and erased under this lock
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`notifications:${churchId}:${personId}`}))`;
+        await lockNotificationRecipient(tx, churchId, personId);
         const locked = await tx.$queryRaw<{ id: string; kind: PendingKind; dueAt: Date; assignmentIds: string[] }[]>`
             SELECT "id", "kind", "dueAt", "assignmentIds" FROM "pendingNotification"
             WHERE "churchId" = ${churchId} AND "personId" = ${personId} AND "kind" = ANY(${windowKinds(kind)}::TEXT[])
@@ -446,7 +458,7 @@ async function dispatchGroup(churchId: string, personId: string, kind: PendingKi
                 : [],
         );
         const notes = kind === "declines" ? [] : ministryNotes(answerable.map(({ schedule }) => schedule.ministry));
-        const notificationId = await writeNotification(tx, {
+        const notification = await writeNotification(tx, {
             churchId,
             identity,
             guardian: recipientLink,
@@ -457,9 +469,57 @@ async function dispatchGroup(churchId: string, personId: string, kind: PendingKi
             ministryIds: statedRows(rows, items).map(({ schedule }) => schedule.ministryId),
             answerable,
         });
-        await recordTold(tx, personId, notificationId, outcomes, now);
+        await recordNotificationStates(tx, personId, notification, outcomes, now);
         return true;
     });
+}
+
+/** A WhatsApp submission waits for qualifying delivery before changing the communicated state. */
+async function recordNotificationStates(
+    tx: Tx,
+    personId: string,
+    notification: { id: string; whatsapp: boolean },
+    outcomes: readonly Outcome[],
+    now: Date,
+) {
+    if (!notification.whatsapp) return recordTold(tx, personId, notification.id, outcomes, now);
+    const previousIds = outcomes.flatMap(({ told }) => (told && told.kind !== "create" ? [told.id] : []));
+    const previous = await tx.communicatedAssignment.findMany({
+        where: { id: { in: previousIds } },
+        select: { id: true, assignmentId: true, startsAt: true, endsAt: true, positionId: true, status: true },
+    });
+    const byId = new Map(previous.map((row) => [row.id, row]));
+    const snapshots = outcomes.flatMap(({ told }): Prisma.NotificationAssignmentStateCreateManyInput[] => {
+        if (!told || told.kind === "move") return [];
+        const before = told.kind === "create" ? undefined : byId.get(told.id);
+        const base = { notificationId: notification.id, createdAt: now };
+        if (told.kind === "delete") return before ? [{ ...base, assignmentId: before.assignmentId }] : [];
+        const {
+            id,
+            positionId,
+            status,
+            schedule: { service },
+        } = told.row;
+        return [
+            {
+                ...base,
+                assignmentId: id,
+                positionId,
+                status,
+                startsAt: service.startsAt,
+                endsAt: service.endsAt,
+                replacesAssignmentId: before && before.assignmentId !== id ? before.assignmentId : null,
+            },
+        ];
+    });
+    if (snapshots.length) await tx.notificationAssignmentState.createMany({ data: snapshots });
+    await recordTold(
+        tx,
+        personId,
+        null,
+        outcomes.filter(({ told }) => told?.kind === "move"),
+        now,
+    );
 }
 
 /** Writes what the Person was told by this Notification, Assignment by Assignment. */
@@ -765,6 +825,7 @@ export async function recordPrivacyNotifications(
 }
 
 const deliverySelect = {
+    channel: true,
     status: true,
     attempts: true,
     address: true,
@@ -882,10 +943,10 @@ function headersOf(delivery: DeliveryRow): Record<string, string> | undefined {
 /** The e-mail a queued delivery job sends, as the worker would build it now (null: no such delivery). */
 export async function notificationEmailOf({ deliveryId, url }: JobPayloads["notification.deliver"]): Promise<EmailJob | null> {
     const delivery = await db.notificationDelivery.findUnique({ where: { id: deliveryId }, select: deliverySelect });
-    return delivery?.address ? emailOf(delivery, delivery.address, url) : null;
+    return delivery?.channel === "email" && delivery.address ? emailOf(delivery, delivery.address, url) : null;
 }
 
-export type DeliveryOutcome = "sent" | "failed" | "skipped";
+export type DeliveryOutcome = "sent" | "failed" | "skipped" | "accepted" | "unknown";
 
 /**
  * Job handler: sends one channel of a Notification. A provider error is rethrown for the queue to retry, until the
@@ -894,6 +955,19 @@ export type DeliveryOutcome = "sent" | "failed" | "skipped";
 export async function deliverNotification({ deliveryId, url }: JobPayloads["notification.deliver"]): Promise<DeliveryOutcome> {
     const delivery = await db.notificationDelivery.findUnique({ where: { id: deliveryId }, select: deliverySelect });
     // No address: an in-app copy, or the Person was removed while it waited
+    if (delivery?.channel === "whatsapp") {
+        return deliverEvolutionNotification(deliveryId, async (to) => {
+            const message = await emailOf(delivery, to, url);
+            const { subject, element } = await buildEmail(message.template, message.locale, message.props as never);
+            const text = await render(element, { plainText: true });
+            const t = createTranslator({
+                locale: message.locale,
+                messages: await messagesFor(message.locale),
+                namespace: "WhatsAppDelivery",
+            });
+            return { text: `${subject}\n\n${text}`, optOutLabel: t("optOut") };
+        });
+    }
     if (!delivery?.address || delivery.status !== "pending") return "skipped";
     const to = delivery.address;
     // Counted before anything else can fail, so the last attempt is always the one that records the failure
@@ -908,7 +982,17 @@ export async function deliverNotification({ deliveryId, url }: JobPayloads["noti
         const email = await emailOf(delivery, to, url);
         const { subject, element } = await buildEmail(email.template, email.locale, email.props as never);
         await deliverEmail({ to: email.to, locale: email.locale, subject, element }, headersOf(delivery));
-        await db.notificationDelivery.update({ where: { id: deliveryId }, data: { status: "sent", sentAt: new Date(), error: null } });
+        const now = new Date();
+        const { personId, churchId } = delivery.notification;
+        if (personId && delivery.recipient === "person") {
+            await db.$transaction(async (tx) => {
+                await lockNotificationRecipient(tx, churchId, personId);
+                await tx.notificationDelivery.update({ where: { id: deliveryId }, data: { status: "sent", sentAt: now, error: null } });
+                await applyAssignmentNotification(tx, delivery.notificationId, personId, now);
+            });
+        } else {
+            await db.notificationDelivery.update({ where: { id: deliveryId }, data: { status: "sent", sentAt: now, error: null } });
+        }
         return "sent";
     } catch (error) {
         const message = (error instanceof Error ? error.message : String(error)).slice(0, 500);
@@ -1007,32 +1091,43 @@ export async function markAllNotificationsRead(actor: Actor): Promise<{ updated:
 /** Maintenance: erases Notifications older than the retention period, with their deliveries. Returns how many. */
 export async function expireNotifications(now = new Date()): Promise<number> {
     const before = new Date(now.getTime() - NOTIFICATION_RETENTION_DAYS * 24 * 60 * 60_000);
+    await db.evolutionDeliveryReceipt.deleteMany({ where: { createdAt: { lt: before } } });
     const { count } = await db.notification.deleteMany({ where: { createdAt: { lt: before } } });
     return count;
 }
 
 // ── Delivery log, not notified and resend ────────────────────────────────────
 
-/**
- * The Assignments among these whose latest Notification to their Person (what they were last told) reached no
- * delivery channel: no e-mail to the Person, or every one failed. The app and a Guardian's copy don't count; one still
- * being sent does.
- */
-export async function notNotifiedAssignmentIds(tx: Tx, assignmentIds: readonly string[]): Promise<Set<string>> {
+/** The latest Notification about each Assignment needs a qualifying delivery to the Person. */
+export async function notNotifiedAssignmentIds(tx: Tx, assignmentIds: readonly string[], now = new Date()): Promise<Set<string>> {
     if (!assignmentIds.length) return new Set();
-    const told = await tx.communicatedAssignment.findMany({
-        where: { assignmentId: { in: [...assignmentIds] } },
-        select: { assignmentId: true, notificationId: true },
-    });
-    // notificationId === null means acknowledged directly in-app (e.g. Swap/Handover accepter): never flagged notNotified
-    const linked = told.filter((row): row is { assignmentId: string; notificationId: string } => row.notificationId !== null);
+    const where = { assignmentId: { in: [...assignmentIds] } };
+    const [told, snapshots] = await Promise.all([
+        tx.communicatedAssignment.findMany({ where, select: { assignmentId: true, notificationId: true, communicatedAt: true } }),
+        tx.notificationAssignmentState.findMany({
+            where,
+            select: { assignmentId: true, notificationId: true, createdAt: true },
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            distinct: ["assignmentId"],
+        }),
+    ]);
+    const latest = new Map(told.map(({ assignmentId, ...state }) => [assignmentId, state]));
+    for (const { assignmentId, notificationId, createdAt } of snapshots) {
+        const current = latest.get(assignmentId);
+        if (current && (current.notificationId ? current.notificationId > notificationId : current.communicatedAt >= createdAt)) continue;
+        latest.set(assignmentId, { notificationId, communicatedAt: createdAt });
+    }
+    const linked = [...latest].flatMap(([assignmentId, { notificationId }]) => (notificationId ? [{ assignmentId, notificationId }] : []));
     if (!linked.length) return new Set();
     const reached = await tx.notificationDelivery.findMany({
         where: {
             notificationId: { in: [...new Set(linked.map(({ notificationId }) => notificationId))] },
-            channel: "email",
             recipient: "person",
-            status: { in: ["pending", "sent"] },
+            OR: [
+                { channel: "email", status: { in: ["pending", "sent"] } },
+                { channel: "whatsapp", status: { in: ["pending", "sent"] } },
+                { channel: "whatsapp", status: { in: ["accepted", "unknown"] }, confirmationUntil: { gt: now } },
+            ],
         },
         select: { notificationId: true },
     });
@@ -1047,7 +1142,7 @@ const nothingToResend = () => ApiError.conflict("None of its Assignments still a
  * that still apply), and records it as what they were last told. Returns how many it states.
  */
 async function resendTo(tx: Tx, churchId: string, personId: string, assignmentIds: readonly string[], now: Date): Promise<number> {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`notifications:${churchId}:${personId}`}))`;
+    await lockNotificationRecipient(tx, churchId, personId);
     const church = await tx.church.findFirst({
         where: { id: churchId, active: true, ...notDeleted },
         select: { name: true, slug: true, defaultLanguage: true, requireConsent: true },
@@ -1069,7 +1164,7 @@ async function resendTo(tx: Tx, churchId: string, personId: string, assignmentId
         .map((row) => stated(row, "added"))
         .sort((a, b) => (a.startsAt ?? "").localeCompare(b.startsAt ?? "") || a.ministry.localeCompare(b.ministry));
     const notes = ministryNotes(current.map(({ schedule }) => schedule.ministry));
-    const notificationId = await writeNotification(tx, {
+    const notification = await writeNotification(tx, {
         churchId,
         identity,
         guardian: recipientLink,
@@ -1084,10 +1179,10 @@ async function resendTo(tx: Tx, churchId: string, personId: string, assignmentId
         select: { id: true, assignmentId: true },
     });
     const toldOf = new Map(told.map(({ id, assignmentId }) => [assignmentId, id]));
-    await recordTold(
+    await recordNotificationStates(
         tx,
         personId,
-        notificationId,
+        notification,
         current.map((row): Outcome => {
             const id = toldOf.get(row.id);
             return { item: null, told: id ? { kind: "update", id, row } : { kind: "create", row } };
@@ -1142,12 +1237,13 @@ async function ledMinistryIds(context: ChurchContext): Promise<string[]> {
  * the Instance administrator), else (a Ministry leader) only the entries about the Ministries they lead, never the
  * Consent and Privacy notice ones.
  */
-async function logScope(context: ChurchContext) {
+async function logScope(context: ChurchContext, now = new Date()) {
     authorize(context, "church:delivery-log");
     const everything = can(context, "church:people-details");
     const led = everything ? null : await ledMinistryIds(context);
     const where: Prisma.NotificationWhereInput = {
         churchId: context.church.id,
+        createdAt: { gte: new Date(now.getTime() - NOTIFICATION_RETENTION_DAYS * 24 * 60 * 60_000) },
         ...(led && { ministryIds: { hasSome: led }, kind: { notIn: [...PRIVACY_NOTIFICATION_KINDS] } }),
     };
     return { everything, led: led ? new Set(led) : null, where, resends: can(context, "church:resend-notifications") };
@@ -1156,8 +1252,8 @@ async function logScope(context: ChurchContext) {
 /** A delivery's channel, status and recipient as the contracts state them. */
 function deliveryFacts(row: { channel: string; status: string; recipient: string }) {
     return {
-        channel: row.channel === "inApp" ? ("inApp" as const) : ("email" as const),
-        status: row.status === "sent" ? ("sent" as const) : row.status === "failed" ? ("failed" as const) : ("pending" as const),
+        channel: NOTIFICATION_CHANNELS.find((channel) => channel === row.channel) ?? "email",
+        status: DELIVERY_STATUSES.find((status) => status === row.status) ?? "pending",
         recipient: row.recipient === "guardian" ? ("guardian" as const) : ("person" as const),
     };
 }
@@ -1256,7 +1352,7 @@ export async function listDeliveryLog(context: ChurchContext, query: DeliveryLog
  * removed; `409 NOTHING_TO_RESEND` when none still applies). Audited as `notification.resend`.
  */
 export async function resendDeliveryLogEntry(context: ChurchContext, deliveryId: string, now = new Date()): Promise<ResendResult> {
-    const scope = await logScope(context);
+    const scope = await logScope(context, now);
     authorize(context, "church:resend-notifications");
     const row = await db.notificationDelivery.findFirst({
         where: { id: deliveryId, notification: scope.where },
@@ -1322,7 +1418,7 @@ export type RemovedFromNotifications = { personId: string; churchId: string; ass
 export async function eraseRemovedFromNotifications(tx: Tx, removed: readonly RemovedFromNotifications[]): Promise<void> {
     for (const { personId, churchId } of removed) {
         // eslint-disable-next-line advenia/no-query-in-loop -- one lock per Person
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`notifications:${churchId}:${personId}`}))`;
+        await lockNotificationRecipient(tx, churchId, personId);
     }
     const pairs = removed.map(({ personId, churchId }) => ({ personId, churchId }));
     if (!pairs.length) return;
@@ -1334,12 +1430,17 @@ export async function eraseRemovedFromNotifications(tx: Tx, removed: readonly Re
         where: { OR: [{ notificationId: { in: notificationIds } }, { assignmentId: { in: assignmentIds } }] },
     });
     await tx.sentReminder.deleteMany({ where: { notificationId: { in: notificationIds } } });
+    await tx.notificationAssignmentState.deleteMany({ where: { notificationId: { in: notificationIds } } });
     await tx.communicatedAssignment.deleteMany({
         where: { OR: [{ notificationId: { in: notificationIds } }, { assignmentId: { in: assignmentIds } }] },
     });
     await tx.notificationDelivery.updateMany({
-        where: { notificationId: { in: notificationIds }, status: "pending" },
+        where: { notificationId: { in: notificationIds }, status: "pending", channel: { not: "whatsapp" } },
         data: { status: "failed", error: "The person was removed before it went out" },
+    });
+    await tx.notificationDelivery.updateMany({
+        where: { notificationId: { in: notificationIds }, status: "pending", channel: "whatsapp" },
+        data: { status: "failed", error: "ineligible" },
     });
     await tx.notificationDelivery.updateMany({ where: { notificationId: { in: notificationIds } }, data: { address: null } });
     await tx.notification.updateMany({ where: { id: { in: notificationIds } }, data: { personId: null, userId: null, readAt: null } });

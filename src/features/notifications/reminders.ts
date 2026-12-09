@@ -211,7 +211,7 @@ async function sendReminder(church: ReminderChurch, due: Due): Promise<boolean> 
             ...(due.days !== undefined && { days: due.days }),
             ...(due.deadline !== undefined && { deadline: due.deadline }),
         };
-        const notificationId = await writeNotification(tx, {
+        const { id: notificationId } = await writeNotification(tx, {
             churchId: church.id,
             identity,
             guardian: rows[0]!.link,

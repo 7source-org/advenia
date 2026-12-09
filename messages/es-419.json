@@ -2096,11 +2096,14 @@
         "statuses": {
             "pending": "Enviando",
             "sent": "Enviado",
-            "failed": "Falló"
+            "failed": "Falló",
+            "accepted": "Aceptado por el proveedor",
+            "unknown": "Desconocido"
         },
         "channels": {
             "email": "Correo",
-            "inApp": "En la app"
+            "inApp": "En la app",
+            "whatsapp": "WhatsApp"
         },
         "kinds": {
             "assignments": "Asignaciones",
@@ -2122,7 +2125,14 @@
         "resend": "Reenviar",
         "resendTitle": "¿Reenviar esta notificación?",
         "resendDescription": "{name} recibe sus asignaciones de nuevo ahora, tal como están. Corrige el correo antes, si estaba mal.",
-        "resent": "{count, plural, one {Reenviada con # asignación} other {Reenviada con # asignaciones}}"
+        "resent": "{count, plural, one {Reenviada con # asignación} other {Reenviada con # asignaciones}}",
+        "reasons": {
+            "ineligible": "El destinatario o la conexión de WhatsApp ya no cumple los requisitos de envío.",
+            "webhookUnavailable": "EvolutionAPI no pudo configurar las actualizaciones de entrega.",
+            "confirmationMissing": "EvolutionAPI aún no confirmó el resultado.",
+            "rejected": "EvolutionAPI rechazó el mensaje.",
+            "providerFailure": "EvolutionAPI informó un fallo en la entrega."
+        }
     },
     "Unavailability": {
         "title": "Cuándo no puedo servir",
@@ -2343,5 +2353,8 @@
         "off": "Las notificaciones por WhatsApp están desactivadas.",
         "invalid": "Este enlace no es válido o ya no está disponible.",
         "failed": "No se pudo guardar el cambio. Inténtalo de nuevo."
+    },
+    "WhatsAppDelivery": {
+        "optOut": "Desactivar mensajes por WhatsApp"
     }
 }
