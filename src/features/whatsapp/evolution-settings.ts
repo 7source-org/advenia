@@ -41,5 +41,7 @@ export function whatsAppSummary(
 ): WhatsAppSummary {
     if (row.whatsappProvider === "off") return { provider: "off", status: "off" };
     if (!available) return { provider: row.whatsappProvider, status: "unavailable" };
+    // The shared Meta sender needs no pairing: available means the Church can send through it
+    if (row.whatsappProvider === "meta") return { provider: "meta", status: "connected" };
     return { provider: row.whatsappProvider, status: row.evolutionConnected ? "connected" : "awaitingConnection" };
 }

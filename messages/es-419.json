@@ -228,7 +228,14 @@
             "WHATSAPP_PROVIDER_UNAVAILABLE": "El proveedor de WhatsApp no está disponible. Revisa la configuración e inténtalo de nuevo.",
             "WHATSAPP_OPT_OUT_NOT_FOUND": "Este enlace no es válido o ya no está disponible.",
             "WHATSAPP_DESTINATION_UNAVAILABLE": "Un número elegido no está registrado. Pide a la iglesia que lo registre o elige otro destino",
-            "WHATSAPP_DESTINATIONS_MINOR_ONLY": "Solo el responsable de un menor elige adónde van sus mensajes de WhatsApp"
+            "WHATSAPP_DESTINATIONS_MINOR_ONLY": "Solo el responsable de un menor elige adónde van sus mensajes de WhatsApp",
+            "META_REQUEST_FAILED": "Meta Cloud API no respondió como se esperaba. Revisa la configuración e inténtalo de nuevo.",
+            "META_CREDENTIALS_REJECTED": "Meta rechazó las credenciales. Revisa el ID del número y el token de acceso.",
+            "META_SETTINGS_INCOMPLETE": "Primero completa todas las credenciales de Meta Cloud API.",
+            "META_ORIGIN_NOT_HTTPS": "Los botones de las plantillas necesitan una dirección pública HTTPS para esta Instancia.",
+            "META_TEMPLATE_NOT_SUBMITTABLE": "Esta plantilla ya fue enviada. Actualiza para ver su estado.",
+            "META_WEBHOOK_REJECTED": "La verificación del webhook falló.",
+            "META_TEMPLATE_NOT_FOUND": "Esta variante de plantilla no existe."
         }
     },
     "SignIn": {
@@ -2359,7 +2366,57 @@
         "channels": "Canales de notificación",
         "receiveEmail": "Notificaciones por correo electrónico",
         "receiveWhatsApp": "Notificaciones por WhatsApp",
-        "channelsSaved": "Se guardaron los canales de notificación."
+        "channelsSaved": "Se guardaron los canales de notificación.",
+        "meta": "Meta Cloud API",
+        "businessAccountId": "ID de la cuenta de WhatsApp Business",
+        "phoneNumberId": "ID del número de teléfono",
+        "accessToken": "Token de acceso",
+        "appSecret": "Clave secreta de la app",
+        "verifyToken": "Token de verificación del webhook",
+        "secretSaved": "Hay un valor guardado. Escribe uno nuevo para reemplazarlo.",
+        "secretNeeded": "Obligatorio para poner Meta Cloud API a disposición.",
+        "invalidMetaId": "Escribe el ID numérico que aparece en WhatsApp Manager de Meta.",
+        "enableMeta": "Poner Meta Cloud API a disposición de las iglesias",
+        "webhookUrl": "URL de retorno del webhook",
+        "webhookHelp": "En la app de Meta, suscribe esta URL a los campos message_template_status_update, template_category_update y messages con el token de verificación de arriba.",
+        "senderNumber": "Número remitente: {number}",
+        "templatesTitle": "Plantillas de mensaje",
+        "templatesDescription": "Envía cada plantilla de Utilidad a revisión de Meta. WhatsApp solo usa una variante mientras Meta la aprueba como Utilidad.",
+        "templatesOrigin": "Los botones abren {origin}.",
+        "templatesOriginMissing": "Los botones de las plantillas necesitan una dirección pública HTTPS para esta Instancia.",
+        "templatesNeedCredentials": "Guarda el ID de la cuenta y el token de acceso para enviar plantillas.",
+        "template": "Plantilla",
+        "language": "Idioma",
+        "status": "Estado",
+        "category": "Categoría",
+        "note": "Nota",
+        "submit": "Enviar",
+        "resubmit": "Enviar de nuevo",
+        "submitted": "Plantilla enviada a revisión.",
+        "templateNames": {
+            "assignments": "Cambios de asignaciones",
+            "reminder": "Recordatorio",
+            "consent_request": "Solicitud de consentimiento",
+            "consent_recorded": "Consentimiento registrado"
+        },
+        "templateStatus": {
+            "notSubmitted": "Sin enviar",
+            "pending": "En revisión",
+            "approved": "Aprobada",
+            "rejected": "Rechazada",
+            "paused": "Pausada",
+            "disabled": "Desactivada"
+        },
+        "templateReason": {
+            "notSubmitted": "Envíala para mandar este mensaje por WhatsApp.",
+            "pending": "Meta la está revisando.",
+            "rejected": "Meta la rechazó. Revisa el motivo y envíala de nuevo.",
+            "paused": "Meta la pausó por comentarios de los destinatarios.",
+            "disabled": "Meta la desactivó.",
+            "marketing": "Meta la clasificó como Marketing, así que WhatsApp no la usa. Envíala de nuevo a revisión como Utilidad.",
+            "originChanged": "La dirección de la Instancia cambió. Envíala de nuevo para que su botón abra la nueva dirección."
+        },
+        "templateVariant": "{template} en {language}"
     },
     "WhatsAppOptOut": {
         "title": "Dejar de recibir notificaciones por WhatsApp",
@@ -2372,5 +2429,27 @@
     },
     "WhatsAppDelivery": {
         "optOut": "Desactivar mensajes por WhatsApp"
+    },
+    "MetaTemplates": {
+        "examples": {
+            "church": "Iglesia Central",
+            "count": "3",
+            "date": "14 de diciembre"
+        },
+        "assignments": {
+            "body": "¡Hola! {church} tiene {count} cambios de asignaciones para ti. Abre los detalles para ver tus servicios y responder.",
+            "button": "Abrir detalles"
+        },
+        "reminder": {
+            "body": "Recordatorio de {church}: tienes asignado servir el {date}. Abre los detalles para ver horarios, notas y responder.",
+            "button": "Abrir detalles"
+        },
+        "consentRequest": {
+            "body": "{church} te pide consentimiento para guardar tus datos de contacto para los horarios de sus ministerios. Abre la solicitud para leer el aviso de privacidad y responder.",
+            "button": "Abrir solicitud"
+        },
+        "consentRecorded": {
+            "body": "{church} registró tu respuesta a su solicitud de consentimiento. Gracias."
+        }
     }
 }

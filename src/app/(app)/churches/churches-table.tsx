@@ -90,7 +90,7 @@ export function ChurchesTable({ data, pagination, sort, countryNames, emptyMessa
                 return (
                     <div className="flex flex-col items-start gap-1">
                         <Badge variant={summary.status === "connected" ? "default" : "outline"}>{t(summary.status)}</Badge>
-                        {summary.provider === "evolution" && <span className="text-muted-foreground">{t("evolution")}</span>}
+                        {summary.provider !== "off" && <span className="text-muted-foreground">{t(summary.provider)}</span>}
                     </div>
                 );
             },

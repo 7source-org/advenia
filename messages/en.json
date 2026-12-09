@@ -228,7 +228,14 @@
             "WHATSAPP_PROVIDER_UNAVAILABLE": "The WhatsApp provider is unavailable. Check the settings and try again.",
             "WHATSAPP_OPT_OUT_NOT_FOUND": "This link is invalid or no longer available.",
             "WHATSAPP_DESTINATION_UNAVAILABLE": "A number chosen is not registered. Ask the Church to register it, or choose another destination",
-            "WHATSAPP_DESTINATIONS_MINOR_ONLY": "Only the Guardian of a minor chooses where their WhatsApp messages go"
+            "WHATSAPP_DESTINATIONS_MINOR_ONLY": "Only the Guardian of a minor chooses where their WhatsApp messages go",
+            "META_REQUEST_FAILED": "Meta Cloud API did not respond as expected. Check its settings and try again.",
+            "META_CREDENTIALS_REJECTED": "Meta rejected the credentials. Check the phone number ID and access token.",
+            "META_SETTINGS_INCOMPLETE": "Enter every Meta Cloud API credential first.",
+            "META_ORIGIN_NOT_HTTPS": "Template buttons need an HTTPS public address for this Instance.",
+            "META_TEMPLATE_NOT_SUBMITTABLE": "This template is already submitted. Refresh to see its status.",
+            "META_WEBHOOK_REJECTED": "The webhook verification failed.",
+            "META_TEMPLATE_NOT_FOUND": "This template variant does not exist."
         }
     },
     "SignIn": {
@@ -2359,7 +2366,57 @@
         "channels": "Notification channels",
         "receiveEmail": "E-mail notifications",
         "receiveWhatsApp": "WhatsApp notifications",
-        "channelsSaved": "Notification channels saved."
+        "channelsSaved": "Notification channels saved.",
+        "meta": "Meta Cloud API",
+        "businessAccountId": "WhatsApp Business Account ID",
+        "phoneNumberId": "Phone number ID",
+        "accessToken": "Access token",
+        "appSecret": "App secret",
+        "verifyToken": "Webhook verify token",
+        "secretSaved": "A value is saved. Enter a new one to replace it.",
+        "secretNeeded": "Required to make Meta Cloud API available.",
+        "invalidMetaId": "Enter the numeric ID shown in Meta’s WhatsApp Manager.",
+        "enableMeta": "Make Meta Cloud API available to churches",
+        "webhookUrl": "Webhook callback URL",
+        "webhookHelp": "In the Meta app, subscribe this URL to the message_template_status_update, template_category_update and messages fields with the verify token above.",
+        "senderNumber": "Sender number: {number}",
+        "templatesTitle": "Message templates",
+        "templatesDescription": "Submit each Utility template for Meta’s review. WhatsApp uses a variant only while Meta approves it as Utility.",
+        "templatesOrigin": "Buttons open {origin}.",
+        "templatesOriginMissing": "Template buttons need an HTTPS public address for this Instance.",
+        "templatesNeedCredentials": "Save the business account ID and access token to submit templates.",
+        "template": "Template",
+        "language": "Language",
+        "status": "Status",
+        "category": "Category",
+        "note": "Note",
+        "submit": "Submit",
+        "resubmit": "Submit again",
+        "submitted": "Template submitted for review.",
+        "templateNames": {
+            "assignments": "Assignment updates",
+            "reminder": "Reminder",
+            "consent_request": "Consent request",
+            "consent_recorded": "Consent recorded"
+        },
+        "templateStatus": {
+            "notSubmitted": "Not submitted",
+            "pending": "In review",
+            "approved": "Approved",
+            "rejected": "Rejected",
+            "paused": "Paused",
+            "disabled": "Disabled"
+        },
+        "templateReason": {
+            "notSubmitted": "Submit it to send this message on WhatsApp.",
+            "pending": "Meta is reviewing it.",
+            "rejected": "Meta rejected it. Check the reason and submit it again.",
+            "paused": "Meta paused it after feedback from recipients.",
+            "disabled": "Meta disabled it.",
+            "marketing": "Meta classified it as Marketing, so WhatsApp does not use it. Submit it again for review as Utility.",
+            "originChanged": "The Instance address changed. Submit it again so its button opens the new address."
+        },
+        "templateVariant": "{template} in {language}"
     },
     "WhatsAppOptOut": {
         "title": "Stop WhatsApp notifications",
@@ -2372,5 +2429,27 @@
     },
     "WhatsAppDelivery": {
         "optOut": "Turn off WhatsApp messages"
+    },
+    "MetaTemplates": {
+        "examples": {
+            "church": "Central Church",
+            "count": "3",
+            "date": "December 14"
+        },
+        "assignments": {
+            "body": "Hello! {church} has {count} assignment updates for you. Open the details to see your services and respond.",
+            "button": "Open details"
+        },
+        "reminder": {
+            "body": "Reminder from {church}: you are scheduled to serve on {date}. Open the details for the times, notes and your response.",
+            "button": "Open details"
+        },
+        "consentRequest": {
+            "body": "{church} asks for your consent to keep your contact details for its ministry schedules. Open the request to read the privacy notice and answer.",
+            "button": "Open request"
+        },
+        "consentRecorded": {
+            "body": "{church} recorded your answer to its consent request. Thank you."
+        }
     }
 }

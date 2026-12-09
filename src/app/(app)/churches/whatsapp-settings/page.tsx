@@ -2,10 +2,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { buttonVariants } from "@/components/ui/button";
-import { getEvolutionSettings } from "@/features/whatsapp/service";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { getEvolutionSettings, getMetaSettings, listMetaTemplates } from "@/features/whatsapp/service";
 import { requireActor } from "@/lib/auth";
 import { can } from "@/lib/auth/permissions";
 import { EvolutionSettingsForm } from "./evolution-settings-form";
+import { MetaSettingsForm } from "./meta-settings-form";
+import { MetaTemplatesTable } from "./meta-templates-table";
 
 export async function generateMetadata() {
     const t = await getTranslations("WhatsApp");
@@ -15,15 +18,35 @@ export async function generateMetadata() {
 export default async function InstanceWhatsAppSettings() {
     const actor = await requireActor();
     if (!can(actor, "instance:manage-whatsapp")) notFound();
-    const settings = await getEvolutionSettings(actor);
-    const t = await getTranslations("WhatsApp");
+    const [evolution, meta, templates, t] = await Promise.all([
+        getEvolutionSettings(actor),
+        getMetaSettings(actor),
+        listMetaTemplates(actor),
+        getTranslations("WhatsApp"),
+    ]);
     return (
         <div className="space-y-4">
             <Link href="/churches" className={buttonVariants({ variant: "outline" })}>
                 {t("backToChurches")}
             </Link>
             <h1 className="type-title">{t("instanceTitle")}</h1>
-            <EvolutionSettingsForm initial={{ ...settings, updatedAt: settings.updatedAt.toISOString() }} />
+            <Tabs defaultValue="evolution">
+                <TabsList aria-label={t("instanceTitle")} variant="line">
+                    <TabsTrigger value="evolution">{t("evolution")}</TabsTrigger>
+                    <TabsTrigger value="meta">{t("meta")}</TabsTrigger>
+                </TabsList>
+                <TabsContent value="evolution">
+                    <EvolutionSettingsForm initial={{ ...evolution, updatedAt: evolution.updatedAt.toISOString() }} />
+                </TabsContent>
+                <TabsContent value="meta" className="space-y-4">
+                    <MetaSettingsForm initial={{ ...meta, updatedAt: meta.updatedAt.toISOString() }} />
+                    <MetaTemplatesTable
+                        key={meta.updatedAt.toISOString()}
+                        catalogue={templates}
+                        needsCredentials={!meta.businessAccountId || !meta.hasAccessToken}
+                    />
+                </TabsContent>
+            </Tabs>
         </div>
     );
 }

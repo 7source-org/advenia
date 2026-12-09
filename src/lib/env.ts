@@ -81,6 +81,10 @@ const schema = z.object({
     /** Lets webhooks target http:// and private/local addresses (development and tests only — SSRF risk) */
     WEBHOOKS_ALLOW_LOCAL_URLS: bool.default(false),
     EVOLUTION_ALLOW_LOCAL_URLS: bool.default(false),
+    /** Meta Graph API base, with its version. Point it at a local fake only in tests */
+    META_GRAPH_API_URL: z.url().default("https://graph.facebook.com/v23.0"),
+    /** Lets the Graph API base and the public origin of Meta template links be http:// or private (tests only) */
+    META_ALLOW_LOCAL_URLS: bool.default(false),
     /** Days of webhook delivery history kept for troubleshooting */
     WEBHOOK_DELIVERY_RETENTION_DAYS: z.coerce.number().int().positive().default(30),
     /** Seconds a Person's changes wait for more before their Notification goes out (default 10 minutes; tests: a few) */

@@ -77,9 +77,65 @@ model EvolutionSettings {
   @@map("evolutionSettings")
 }
 
+// The Instance-wide Meta Cloud API sender, shared by every Church that selects Meta. The access token, app secret and
+// webhook verify token are write-only: only the provider client and webhook verification read them.
+model MetaSettings {
+  id                 String   @id @default(uuid(7))
+  enabled            Boolean  @default(false)
+  /// WhatsApp Business Account that owns the templates and the sender number
+  businessAccountId  String?
+  /// The shared sender number's Cloud API id
+  phoneNumberId      String?
+  /// The sender number as Meta displays it, read when the credentials were last checked
+  displayPhoneNumber String?
+  accessToken        String?
+  appSecret          String?
+  verifyToken        String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@map("metaSettings")
+}
+
+/// The latest Meta submission of one shipped Utility template variant (name and Advenia locale). A variant with a link
+/// is approved for the public origin it was submitted with; another origin needs a new submission.
+model MetaTemplate {
+  id               String    @id @default(uuid(7))
+  /// Shipped template name (META_TEMPLATES)
+  name             String
+  /// en | pt-BR | es-419
+  locale           String
+  /// The WhatsApp Business Account it was submitted to: another account has not reviewed it
+  businessAccountId String
+  /// Name and language code the variant was submitted under at Meta
+  metaName         String
+  metaLanguage     String
+  /// Public origin of the URL button prefix; null for a variant without a link
+  origin           String?
+  /// Meta's template id
+  metaTemplateId   String
+  /// pending | approved | rejected | paused | disabled
+  status           String
+  /// UTILITY | MARKETING | AUTHENTICATION, as Meta last classified it
+  category         String
+  /// Meta's reason for a rejection, pause or disabling
+  providerReason   String?
+  /// When Meta reported the status or category applied, so an older event cannot replace a newer one
+  statusEventAt    DateTime?
+  categoryEventAt  DateTime?
+  submittedAt      DateTime
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@unique([name, locale])
+  @@index([metaTemplateId])
+  @@map("metaTemplate")
+}
+
 enum WhatsAppProvider {
   off
   evolution
+  meta
 }
 
 // ── Churches (src/features/churches) ─────────────────────────────────────────

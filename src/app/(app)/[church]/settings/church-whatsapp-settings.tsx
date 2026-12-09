@@ -21,7 +21,7 @@ export function ChurchWhatsAppSettings({ churchId, initial }: { churchId: string
     const [pending, startTransition] = useTransition();
     const [settings, setSettings] = useState(initial);
     const [selection, setSelection] = useState(initial.provider);
-    const items = { off: t("off"), evolution: t("evolution") };
+    const items = { off: t("off"), evolution: t("evolution"), meta: t("meta") };
     const canPair = settings.provider === "evolution" && settings.choices.includes("evolution");
     const [pairing, setPairing] = useState(!!initial.qr);
     const [needsInitialRead, setNeedsInitialRead] = useState(initial.provider === "evolution");
@@ -92,10 +92,13 @@ export function ChurchWhatsAppSettings({ churchId, initial }: { churchId: string
                             </SelectTrigger>
                             <SelectContent>
                                 <SelectItem value="off">{items.off}</SelectItem>
-                                {(settings.choices.includes("evolution") || settings.provider === "evolution") && (
-                                    <SelectItem value="evolution" disabled={!settings.choices.includes("evolution")}>
-                                        {items.evolution}
-                                    </SelectItem>
+                                {(["evolution", "meta"] as const).map(
+                                    (provider) =>
+                                        (settings.choices.includes(provider) || settings.provider === provider) && (
+                                            <SelectItem key={provider} value={provider} disabled={!settings.choices.includes(provider)}>
+                                                {items[provider]}
+                                            </SelectItem>
+                                        ),
                                 )}
                             </SelectContent>
                         </Select>

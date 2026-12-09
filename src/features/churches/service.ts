@@ -1,4 +1,5 @@
 import { connectedEvolutionInstances, evolutionName, whatsAppSummary } from "@/features/whatsapp/evolution-settings";
+import { metaAvailable, readMetaSettings } from "@/features/whatsapp/meta-settings";
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { ApiError } from "@/lib/api/errors";
@@ -185,7 +186,7 @@ export async function listChurches(actor: Actor, query: ListChurchesQuery): Prom
         }
     }
 
-    const connected = await connections;
+    const [connected, meta] = await Promise.all([connections, isInstanceAdministrator ? readMetaSettings() : null]);
     return {
         data: rows.map(({ whatsappProvider, ...row }) => ({
             ...toChurch(row),
@@ -194,7 +195,7 @@ export async function listChurches(actor: Actor, query: ListChurchesQuery): Prom
             ...(isInstanceAdministrator && {
                 whatsApp: whatsAppSummary(
                     { whatsappProvider, evolutionConnected: connected?.has(evolutionName(row.id)) ?? false },
-                    connected !== null,
+                    whatsappProvider === "meta" ? !!meta && metaAvailable(meta) : connected !== null,
                 ),
             }),
         })),
