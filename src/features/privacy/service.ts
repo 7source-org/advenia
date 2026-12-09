@@ -17,9 +17,8 @@ import {
     recordPrivacyNotifications,
     releaseHeldNotifications,
 } from "@/features/notifications/service";
-import { whatsAppRecipients } from "@/features/notifications/whatsapp-recipient";
+import { isWhatsAppNumber, whatsAppRecipients } from "@/features/notifications/whatsapp-recipient";
 import { lockNotificationRecipient } from "@/features/notifications/assignment-state";
-import { normalizePhone } from "@/lib/phone";
 import { endLinkLeaderships, announceEndedLeaderships } from "@/features/ministries/service";
 import { churchUnavailabilitiesForPrivacy } from "@/features/unavailability/service";
 import { freeFutureAssignmentsForLinks, personAssignmentsAcrossChurches } from "@/features/schedules/links";
@@ -1642,8 +1641,7 @@ export async function chooseWhatsAppDestinations(
             throw ApiError.conflict("Only a minor's Guardian chooses where their WhatsApp messages go", "WHATSAPP_DESTINATIONS_MINOR_ONLY");
         if (input.guardianConfirmed !== true)
             throw ApiError.badRequest("Confirm you are the minor’s Guardian", "GUARDIAN_CONFIRMATION_REQUIRED");
-        const usable = (phone: string | null) => !!phone && normalizePhone(phone) === phone;
-        if ((input.minor && !usable(link.person.phone)) || (input.guardian && !usable(link.guardianPhone)))
+        if ((input.minor && !isWhatsAppNumber(link.person.phone)) || (input.guardian && !isWhatsAppNumber(link.guardianPhone)))
             throw ApiError.badRequest("There is no WhatsApp number for a destination chosen", "WHATSAPP_DESTINATION_UNAVAILABLE");
         await lockNotificationRecipient(tx, link.churchId, link.personId);
         const updated = await tx.link.update({

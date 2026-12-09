@@ -446,6 +446,12 @@ test("A phone-only adult is asked for Consent on WhatsApp through the UI and API
         await expect
             .poll(() => evolution.messages.some(({ text }) => text.includes("/consent-management/")), { timeout: 30_000 })
             .toBe(true);
+        const manageToken = evolution.messages.flatMap(({ text }) => text.match(/\/consent-management\/([\w.-]+)/)?.[1] ?? [])[0];
+        const adultChoice = await visitor.request.put(`/api/v1/consent-management/${manageToken}/whatsapp-destinations`, {
+            data: { minor: true, guardian: false, guardianConfirmed: true },
+        });
+        expect(adultChoice.status()).toBe(409);
+        expect((await adultChoice.json()).error.code).toBe("WHATSAPP_DESTINATIONS_MINOR_ONLY");
 
         const settingsPath = `${base}/whatsapp-settings`;
         const connected = await api.get(settingsPath);

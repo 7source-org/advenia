@@ -6,12 +6,13 @@ import { audit } from "@/lib/audit";
 import type { Actor } from "@/lib/auth";
 import { db, notDeleted } from "@/lib/db";
 import { activeGuardianLink, resolveWhatsAppPreference } from "./channel-preference";
-import { linkOfGuardianWhatsAppOptOut, personIdOfWhatsAppOptOut } from "./opt-out-token";
+import { type GuardianOfLink, linkOfGuardianWhatsAppOptOut, personIdOfWhatsAppOptOut } from "./opt-out-token";
 import type { WhatsAppOptOut } from "./schemas";
 
 const linkNotFound = () => ApiError.notFound("This WhatsApp opt-out link is not valid", "WHATSAPP_OPT_OUT_NOT_FOUND");
 
-type OptOutHolder = { personId: string; guardianOf?: undefined } | { personId: string; guardianOf: string };
+type GuardianHolder = { personId: string; guardianOf: string; isCurrent: (guardian: GuardianOfLink) => boolean };
+type OptOutHolder = { personId: string; guardianOf?: undefined } | GuardianHolder;
 
 /** The Person a token stops, or the Church whose Link's Guardian number it removes from a minor's destinations. */
 function holderProvedBy(actor: Actor | null, token: string): OptOutHolder {
@@ -22,19 +23,29 @@ function holderProvedBy(actor: Actor | null, token: string): OptOutHolder {
     if (personId) return { personId };
     const guardian = linkOfGuardianWhatsAppOptOut(token);
     if (!guardian) throw linkNotFound();
-    return { personId: guardian.personId, guardianOf: guardian.churchId };
+    return { personId: guardian.personId, guardianOf: guardian.churchId, isCurrent: guardian.isCurrent };
+}
+
+/** The active Link whose current Guardian (name and number) the token was made for. */
+async function guardianLinkOf(holder: GuardianHolder, client: Prisma.TransactionClient) {
+    const link = await client.link.findFirst({
+        where: { personId: holder.personId, churchId: holder.guardianOf, active: true, church: notDeleted, guardianName: { not: null } },
+        select: {
+            id: true,
+            guardianName: true,
+            guardianPhone: true,
+            whatsAppToMinor: true,
+            whatsAppToGuardian: true,
+            church: { select: { defaultLanguage: true } },
+        },
+    });
+    return link && holder.isCurrent(link) ? link : null;
 }
 
 /** A Guardian stops their copies of the minor's messages in one Church: the minor's own number is the Guardian's choice too. */
-async function guardianViewOf(
-    holder: { personId: string; guardianOf: string },
-    client: Prisma.TransactionClient = db,
-): Promise<WhatsAppOptOut> {
+async function guardianViewOf(holder: GuardianHolder, client: Prisma.TransactionClient = db): Promise<WhatsAppOptOut> {
     const identity = await effectiveIdentity(holder.personId, client);
-    const link = await client.link.findFirst({
-        where: { personId: holder.personId, churchId: holder.guardianOf, church: notDeleted, guardianName: { not: null } },
-        select: { whatsAppToGuardian: true, church: { select: { defaultLanguage: true } } },
-    });
+    const link = await guardianLinkOf(holder, client);
     if (!identity || !link) throw linkNotFound();
     return {
         language: notificationLocale(null, link.church.defaultLanguage),
@@ -96,10 +107,14 @@ export async function confirmWhatsAppOptOut(actor: Actor | null, token: string):
     });
 }
 
-async function confirmGuardianOptOut(holder: { personId: string; guardianOf: string }): Promise<WhatsAppOptOut> {
+async function confirmGuardianOptOut(holder: GuardianHolder): Promise<WhatsAppOptOut> {
     return db.$transaction(async (tx) => {
+        // Serialised with a Guardian change on the same Link: the token acts only for the Guardian current at the write
+        await tx.$executeRaw`SELECT 1 FROM "link" WHERE "personId" = ${holder.personId} AND "churchId" = ${holder.guardianOf} FOR UPDATE`;
+        const link = await guardianLinkOf(holder, tx);
+        if (!link) throw linkNotFound();
         const { count } = await tx.link.updateMany({
-            where: { personId: holder.personId, churchId: holder.guardianOf, guardianName: { not: null }, whatsAppToGuardian: true },
+            where: { id: link.id, whatsAppToGuardian: true },
             data: { whatsAppToGuardian: false },
         });
         const view = await guardianViewOf(holder, tx);
@@ -110,7 +125,7 @@ async function confirmGuardianOptOut(holder: { personId: string; guardianOf: str
                     entity: "person",
                     entityId: holder.personId,
                     churchId: holder.guardianOf,
-                    metadata: { via: "whatsappOptOut", guardian: false },
+                    metadata: { via: "whatsappOptOut", minor: link.whatsAppToMinor, guardian: false },
                 },
                 tx,
             );

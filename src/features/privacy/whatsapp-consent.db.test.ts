@@ -1,7 +1,7 @@
 import { queuedJobs } from "@test/db/factories";
 import { at, captureEmails, serviceFor } from "@test/db/notifications";
 import { queuedEmails } from "@test/db/emails";
-import { type ConnectedChurch, connectedChurch } from "@test/db/whatsapp";
+import { type ConnectedChurch, acceptedByProvider, connectedChurch } from "@test/db/whatsapp";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { deliverNotification, runDueNotifications } from "@/features/notifications/service";
 import { getPerson, registerPerson, updatePerson } from "@/features/persons/service";
@@ -129,6 +129,23 @@ describe("Consent requests through EvolutionAPI", () => {
         await deliverAll();
         expect(state.messages).toHaveLength(1);
         expect(await getConsentPage(null, consentTokenIn(state.messages[0]!.text)!)).toMatchObject({ state: "pending" });
+        expect((await state.log()).map(({ status, error }) => [status, error]).sort()).toEqual([
+            ["accepted", null],
+            ["failed", "superseded"],
+        ]);
+    });
+
+    it("never retries a refused request once a newer one replaced it", async () => {
+        const state = await connectedChurch({ requireConsent: true });
+        state.sendWith(async () => ({ status: 429, body: "{}" }));
+        const person = await registerPerson(state.context, { name: "Phone Only", phone });
+        await deliverAll();
+        expect((await state.log()).map(({ status, error }) => [status, error])).toEqual([["pending", "retryScheduled"]]);
+        state.sendWith(async (id) => acceptedByProvider(id));
+        await requestConsent(state.context, person.id);
+        await deliverAll();
+        expect(state.messages).toHaveLength(2);
+        expect(await getConsentPage(null, consentTokenIn(state.messages[1]!.text)!)).toMatchObject({ state: "pending" });
         expect((await state.log()).map(({ status, error }) => [status, error]).sort()).toEqual([
             ["accepted", null],
             ["failed", "superseded"],

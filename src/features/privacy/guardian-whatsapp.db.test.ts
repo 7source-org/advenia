@@ -218,6 +218,9 @@ describe("A minor's WhatsApp destinations", () => {
         const optOut = optOutTokenIn(assignmentMessages(state)[0]!.text)!;
         expect(await confirmWhatsAppOptOut(null, optOut)).toMatchObject({ person: { name: "Young Singer" }, optedOut: true });
         expect((await getConsentManagement(null, manageToken)).whatsAppDestinations).toEqual({ minor: false, guardian: false });
+        await choose(manageToken, { minor: false, guardian: true });
+        await updatePerson(state.context, person.id, { guardian: { name: "Other Parent", phone: guardianPhone, email: null } });
+        await expect(confirmWhatsAppOptOut(null, optOut)).rejects.toMatchObject({ status: 404 });
     });
 
     it("requires the Guardian's confirmation, a minor and a number for each destination chosen", async () => {

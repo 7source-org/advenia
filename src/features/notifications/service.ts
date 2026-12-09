@@ -15,6 +15,7 @@ import { applyAssignmentNotification, isNewerState, lockNotificationRecipient } 
 import { CONFIRMATION_WINDOW_MS, deliverEvolutionNotification, expireEvolutionReceipts } from "./evolution-delivery";
 import { isLocale, type Locale } from "@/i18n/config";
 import { ministryNotes, notificationLocale, recordInAppDeliveries, writeNotification } from "./send";
+import { countingWhatsAppCopy } from "./whatsapp-recipient";
 import { db, notDeleted } from "@/lib/db";
 import { type EmailJob, deliverEmail, emailConfigured } from "@/lib/email";
 import { buildEmail } from "@/lib/email/templates";
@@ -800,14 +801,14 @@ export async function recordPrivacyNotifications(
     }));
     // Every Person once per call (each caller lists a Person once): their Notification is found by their id
     if (new Set(inputs.map(({ personId }) => personId)).size !== inputs.length) throw new Error("A Person is listed twice in one call");
-    // A new Consent request voids the former one's token: its WhatsApp copies not yet attempted never go out
+    // A new Consent request voids the former one's token: its WhatsApp copies still waiting (a first attempt or a
+    // scheduled retry) never go out. A claimed attempt has left `pending` and is not touched.
     const requested = inputs.flatMap(({ kind, personId }) => (kind === "consentRequest" ? [personId] : []));
     if (requested.length)
         await tx.notificationDelivery.updateMany({
             where: {
                 channel: "whatsapp",
                 status: "pending",
-                attempts: 0,
                 notification: { churchId: church.id, kind: "consentRequest", personId: { in: requested } },
             },
             data: { status: "failed", error: "superseded" },
@@ -1158,13 +1159,8 @@ export async function notNotifiedAssignmentIds(tx: Tx, assignmentIds: readonly s
         where: {
             notificationId: { in: [...new Set(linked.map(({ notificationId }) => notificationId))] },
             OR: [
-                { recipient: "person", OR: [{ channel: "email", status: { in: ["pending", "sent"] } }, ...whatsAppReaching] },
-                // A Guardian's WhatsApp copy counts when the Guardian's number was the sole WhatsApp destination
-                {
-                    recipient: "guardian",
-                    notification: { deliveries: { none: { channel: "whatsapp", recipient: "person" } } },
-                    OR: whatsAppReaching,
-                },
+                { recipient: "person", channel: "email", status: { in: ["pending", "sent"] } },
+                { AND: [countingWhatsAppCopy, { OR: whatsAppReaching }] },
             ],
         },
         select: { notificationId: true },

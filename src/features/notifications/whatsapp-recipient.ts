@@ -9,7 +9,20 @@ type Tx = Prisma.TransactionClient;
 /** One number a Person's WhatsApp Notification goes to, and whose it is: the Person's own, or their Guardian's. */
 export type WhatsAppDestination = { recipient: "person" | "guardian"; phone: string };
 
-const valid = (phone: string | null): phone is string => !!phone && normalizePhone(phone) === phone;
+/** A number WhatsApp can be sent to: stored in E.164, as `normalizePhone` writes it. */
+export const isWhatsAppNumber = (phone: string | null): phone is string => !!phone && normalizePhone(phone) === phone;
+
+/**
+ * The WhatsApp deliveries whose confirmed send decides what the Person was told: their own copy, and a Guardian's
+ * copy only when no copy of that Notification went to the minor's number (the Guardian's was the sole destination);
+ * otherwise a Guardian's copy follows the copy rule and counts for nothing.
+ */
+export const countingWhatsAppCopy: Prisma.NotificationDeliveryWhereInput = {
+    OR: [
+        { recipient: "person" },
+        { recipient: "guardian", notification: { deliveries: { none: { channel: "whatsapp", recipient: "person" } } } },
+    ],
+};
 
 /**
  * Where each Person's WhatsApp Notifications go now, in a Church using EvolutionAPI (none: not reachable). Eligibility
@@ -61,7 +74,7 @@ export async function whatsAppRecipients(
     for (const identity of identities) {
         const link = linkOf.get(identity.personId);
         if (!link) continue;
-        const own = valid(identity.phone) ? identity.phone : null;
+        const own = isWhatsAppNumber(identity.phone) ? identity.phone : null;
         let found: WhatsAppDestination[];
         if (!link.person.links.length) {
             found = own && resolveWhatsAppPreference(identity.receiveWhatsApp, own, false) ? [{ recipient: "person", phone: own }] : [];
@@ -69,7 +82,7 @@ export async function whatsAppRecipients(
             // A minor through another Church's Guardian: nobody here chooses for them
             found = [];
         } else {
-            const guardian = valid(link.guardianPhone) ? link.guardianPhone : null;
+            const guardian = isWhatsAppNumber(link.guardianPhone) ? link.guardianPhone : null;
             if (consentMessage) {
                 found = guardian ? [{ recipient: "guardian", phone: guardian }] : [];
             } else {

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { effectiveIdentity } from "@/features/persons/service";
 import { EVOLUTION_SETTINGS_ID, evolutionName, readEvolutionSettings } from "@/features/whatsapp/evolution-settings";
-import { guardianWhatsAppOptOutToken, whatsAppOptOutToken } from "@/features/whatsapp/opt-out-token";
+import { type GuardianOfLink, guardianWhatsAppOptOutToken, whatsAppOptOutToken } from "@/features/whatsapp/opt-out-token";
 import { ApiError } from "@/lib/api/errors";
 import { db, notDeleted } from "@/lib/db";
 import { env } from "@/lib/env";
@@ -12,7 +12,7 @@ import { enqueue, transactionJobOptions } from "@/lib/jobs";
 import { signedIds } from "@/lib/security/signed-id";
 import { applyAssignmentNotification, lockNotificationRecipient } from "./assignment-state";
 import { MAX_DELIVERY_ATTEMPTS, isReminderKind, notificationContentSchema, notificationKindSchema } from "./schemas";
-import { whatsAppRecipients } from "./whatsapp-recipient";
+import { countingWhatsAppCopy, whatsAppRecipients } from "./whatsapp-recipient";
 
 type Tx = Prisma.TransactionClient;
 
@@ -63,7 +63,14 @@ function matchesPendingJob(delivery: Delivery | null, retryOf: string | undefine
     return attempt?.id === retryOf && attempt.status === "rejected";
 }
 
-type Destination = { phone: string; serverUrl: string; apiKey: string; confirmationUntil: Date };
+type Destination = {
+    phone: string;
+    /** The Link's current Guardian, whose opt-out a Guardian copy carries */
+    guardian: GuardianOfLink;
+    serverUrl: string;
+    apiKey: string;
+    confirmationUntil: Date;
+};
 
 /** Where the delivery goes now, or why it cannot: the recipient, the Church provider or the message itself expired. */
 async function destination(tx: Tx, delivery: Delivery, now: Date): Promise<Destination | "ineligible" | "expired"> {
@@ -85,7 +92,11 @@ async function destination(tx: Tx, delivery: Delivery, now: Date): Promise<Desti
         select: { id: true },
     });
     if (!church || !config.enabled || !config.serverUrl || !config.apiKey) return "ineligible";
-    return { phone, serverUrl: config.serverUrl, apiKey: config.apiKey, confirmationUntil };
+    const guardian = await tx.link.findUniqueOrThrow({
+        where: { personId_churchId: { personId, churchId } },
+        select: { guardianName: true, guardianPhone: true },
+    });
+    return { phone, guardian, serverUrl: config.serverUrl, apiKey: config.apiKey, confirmationUntil };
 }
 
 /**
@@ -171,7 +182,10 @@ export async function deliverEvolutionNotification(
     // EvolutionAPI's SEND_MESSAGE event echoes the text. Its opaque fragment is ignored by the opt-out page and
     // lets us bind the provider message ID even when the HTTP response is lost.
     // A Guardian's copy stops only the Guardian's number, never the minor's own preference
-    const optOutToken = delivery.recipient === "guardian" ? guardianWhatsAppOptOutToken(churchId, personId) : whatsAppOptOutToken(personId);
+    const optOutToken =
+        delivery.recipient === "guardian"
+            ? guardianWhatsAppOptOutToken(churchId, personId, claimed.guardian)
+            : whatsAppOptOutToken(personId);
     const optOut = `${env.NEXT_PUBLIC_APP_URL}/whatsapp-opt-out/${optOutToken}#delivery=${attemptTokens.tokenOf(attemptId)}`;
     const result = await sendEvolutionText(claimed, name, claimed.phone, `${text}\n\n${optOutLabel} ${optOut}`);
     if (result.status === "accepted") {
@@ -240,16 +254,9 @@ const signalStatus: Record<string, "sent" | "failed"> = {
     PLAYED: "sent",
 };
 
-/**
- * The Person's own copy decides what they were told; a Guardian's copy only when the Guardian's number is the sole
- * WhatsApp destination of that Notification, otherwise it follows the copy rule and counts for nothing.
- */
-export async function countsForAssignments(tx: Tx, delivery: { notificationId: string; recipient: string }) {
-    if (delivery.recipient === "person") return true;
-    const own = await tx.notificationDelivery.count({
-        where: { notificationId: delivery.notificationId, channel: "whatsapp", recipient: "person" },
-    });
-    return own === 0;
+/** Whether this confirmed copy decides what the Person was told (`countingWhatsAppCopy`). */
+async function countsForAssignments(tx: Tx, deliveryId: string) {
+    return (await tx.notificationDelivery.count({ where: { id: deliveryId, ...countingWhatsAppCopy } })) > 0;
 }
 
 /** Transitions only the original attempt. */
@@ -265,7 +272,7 @@ async function updateAttempt(tx: Tx, attempt: Attempt, status: ProviderStatus, n
         where: { id: attempt.delivery.id, attempts: attempt.number },
         data: { status, ...(status === "sent" && { sentAt: now }), error: status === "failed" ? "providerFailure" : null },
     });
-    if (changed.count && status === "sent" && personId && (await countsForAssignments(tx, attempt.delivery)))
+    if (changed.count && status === "sent" && personId && (await countsForAssignments(tx, attempt.delivery.id)))
         await applyAssignmentNotification(tx, attempt.delivery.notificationId, personId, now);
 }
 
