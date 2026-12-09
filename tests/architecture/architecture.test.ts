@@ -226,6 +226,8 @@ describe("Logical deletion (ADR 0004)", () => {
         communicatedAssignment:
             "platform: what a Person was told, dropped once they are told the Assignment is gone; privacy: a removed Person's",
         unavailability: "privacy (ADR 0004, as amended): deleted, expired once past, or removed with its Person or Link",
+        whatsAppAuthorization:
+            "privacy: withdrawn by the Person or Guardian, voided when a new Guardian takes over, or removed with its Link",
         sentReminder: "privacy: a removed Person's reminder records in that Church (their Notifications stay, anonymised)",
     };
     const sources = [...filesUnder("src/features", /\.tsx?$/), ...filesUnder("src/lib", /\.tsx?$/)].filter(

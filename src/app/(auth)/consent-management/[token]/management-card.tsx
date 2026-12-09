@@ -7,10 +7,19 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { PrivacyNoticeView } from "@/components/privacy-notice-view";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { TypedConfirmDialog } from "@/components/typed-confirm-dialog";
-import type { ConsentManagement } from "@/features/privacy/schemas";
-import { removeManagedDataAction, revokeManagedConsentAction } from "./actions";
+import { WhatsAppAuthorizationForm, showsWhatsAppAuthorization } from "@/components/privacy/whatsapp-authorization-form";
+import type { ConsentManagement, WhatsAppAuthorization } from "@/features/privacy/schemas";
+import { authorizeManagedWhatsAppAction, removeManagedDataAction, revokeManagedConsentAction } from "./actions";
 import { WhatsAppDestinationsForm } from "./whatsapp-destinations-form";
-export function ManagementCard({ token, data }: { token: string; data: ConsentManagement }) {
+export function ManagementCard({
+    token,
+    data,
+    authorization,
+}: {
+    token: string;
+    data: ConsentManagement;
+    authorization: WhatsAppAuthorization;
+}) {
     const t = useTranslations("ConsentManagement");
     const consent = useTranslations("Consent");
     const myChurches = useTranslations("MyChurches");
@@ -35,6 +44,15 @@ export function ManagementCard({ token, data }: { token: string; data: ConsentMa
                         <h2 className="text-lg font-semibold">{t("currentNotice")}</h2>
                         <PrivacyNoticeView notice={data.notice} />
                     </section>
+                    {showsWhatsAppAuthorization(authorization) && (
+                        <WhatsAppAuthorizationForm
+                            church={church}
+                            name={data.person.name}
+                            minor={data.whatsAppDestinations !== null}
+                            initial={authorization}
+                            save={(input) => authorizeManagedWhatsAppAction(token, input)}
+                        />
+                    )}
                     {data.whatsAppDestinations && (
                         <WhatsAppDestinationsForm token={token} name={data.person.name} initial={data.whatsAppDestinations} />
                     )}

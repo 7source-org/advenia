@@ -382,6 +382,7 @@ model Link {
   updatedAt                  DateTime         @updatedAt
   ministryLeaders            MinistryLeader[]
   ministryPeople             MinistryPerson[]
+  whatsAppAuthorizations     WhatsAppAuthorization[]
 
   assignments      Assignment[]
   /// The Unavailabilities this Church recorded for the Person
@@ -396,6 +397,31 @@ model Link {
   @@index([churchId, active, retentionWarnedAt, id])
   @@index([churchId, retentionWarningId])
   @@map("link")
+}
+
+/// A WhatsApp authorization (GLOSSARY.md): permission for the Link's Church to send WhatsApp through Meta Cloud API to
+/// one number. Another Link or another number is not authorized. Erased when withdrawn, when a new Guardian takes over a
+/// minor's Link, and with the Link on Removal.
+model WhatsAppAuthorization {
+  id           String   @id @default(uuid(7))
+  linkId       String
+  link         Link     @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  /// Whose number: the Person's own (person) or, for a minor, the Guardian's (guardian)
+  recipient    String
+  /// The E.164 number authorized, as it was then
+  phone        String
+  /// Who authorized: the Person (person), the minor's Guardian (guardian), or a Church administrator recording an
+  /// authorization obtained earlier while Require consent was off (administrator)
+  grantedBy    String
+  /// When it was given; for a recorded one, the date the administrator entered
+  authorizedAt DateTime
+  /// Where a recorded authorization came from, as the administrator described it; null when given through Advenia
+  source       String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([linkId, recipient])
+  @@map("whatsAppAuthorization")
 }
 
 // ── Ministries (src/features/ministries) ─────────────────────────────────────

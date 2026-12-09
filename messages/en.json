@@ -235,7 +235,9 @@
             "META_ORIGIN_NOT_HTTPS": "Template buttons need an HTTPS public address for this Instance.",
             "META_TEMPLATE_NOT_SUBMITTABLE": "This template is already submitted. Refresh to see its status.",
             "META_WEBHOOK_REJECTED": "The webhook verification failed.",
-            "META_TEMPLATE_NOT_FOUND": "This template variant does not exist."
+            "META_TEMPLATE_NOT_FOUND": "This template variant does not exist.",
+            "CONSENT_MANUAL_LINK_REQUIRED": "This Church sends WhatsApp through Meta, which can't carry a consent request: copy the consent link and share it with the Person yourself",
+            "WHATSAPP_AUTHORIZATION_CONSENT_REQUIRED": "With Require consent on, the Person or their Guardian authorizes WhatsApp through Advenia"
         }
     },
     "SignIn": {
@@ -2451,5 +2453,29 @@
         "consentRecorded": {
             "body": "{church} recorded your answer to its consent request. Thank you."
         }
+    },
+    "WhatsAppAuthorization": {
+        "title": "WhatsApp authorization",
+        "description": "{church} sends WhatsApp messages through Meta. Authorize each number you want to receive them on; you can withdraw it at any time.",
+        "descriptionInactive": "{church} no longer sends WhatsApp messages through Meta. You can still withdraw an authorization given before.",
+        "own": "Your number ending in {ending}",
+        "minor": "{name}'s number ending in {ending}",
+        "guardian": "Your number as Guardian, ending in {ending}",
+        "ownNoNumber": "You have no WhatsApp number in this Church",
+        "minorNoNumber": "{name} has no WhatsApp number in this Church",
+        "guardianNoNumber": "No Guardian number in this Church",
+        "notAuthorized": "Not authorized",
+        "authorizedOn": "Authorized on {date}",
+        "recordedOn": "Recorded by the Church on {date}",
+        "authorize": "Authorize",
+        "withdraw": "Withdraw",
+        "authorized": "WhatsApp authorized",
+        "withdrawn": "WhatsApp authorization withdrawn",
+        "requireConsentOn": "Require consent is on: the Person or their Guardian authorizes WhatsApp through Advenia.",
+        "recordFor": "Record an authorization for {label}",
+        "authorizedAt": "Day it was given",
+        "source": "How it was obtained",
+        "record": "Record authorization",
+        "recorded": "WhatsApp authorization recorded"
     }
 }

@@ -66,6 +66,10 @@ import {
     type ConsentManagement,
     type ChooseWhatsAppDestinations,
     type WhatsAppDestinations,
+    type AuthorizeWhatsApp,
+    type RecordWhatsAppAuthorization,
+    type WhatsAppAuthorization,
+    type PersonWhatsAppAuthorization,
     type MyChurch,
     type MyChurchDetails,
     type DataProtectionContact,
@@ -137,6 +141,7 @@ export async function removeLinks(
     await tx.ministryLeader.deleteMany({ where: { linkId: { in: linkIds } } });
     await tx.unavailability.deleteMany({ where: { linkId: { in: linkIds } } });
     await tx.invitation.deleteMany({ where: { OR: pairs } });
+    await tx.whatsAppAuthorization.deleteMany({ where: { linkId: { in: linkIds } } });
     await tx.webhookDelivery.deleteMany({ where: { OR: pairs.map(({ personId, churchId }) => ({ personId, endpoint: { churchId } })) } });
     await tx.link.deleteMany({ where: { id: { in: linkIds } } });
     // A Person without a login is the Church's alone: it goes with its only Link
@@ -643,6 +648,7 @@ const consentLinkSelect = {
             active: true,
             defaultLanguage: true,
             requireConsent: true,
+            whatsappProvider: true,
             ...contactSelect,
         },
     },
@@ -833,6 +839,18 @@ async function writeConsentRequest(
     const link = await consentTarget(tx, church.id, personId, preserveGiven);
     const { identity, ...destination } = await consentDestination(tx, link);
     const recipient = consentRecipientOf(destination);
+    // Meta reaches nobody without their WhatsApp authorization: the Church shares the audited Consent link instead
+    if (
+        identity &&
+        !recipient &&
+        link.church.whatsappProvider === "meta" &&
+        isWhatsAppNumber(link.guardianName ? link.guardianPhone : identity.phone)
+    ) {
+        throw ApiError.conflict(
+            "Without a WhatsApp authorization, copy the Consent link and share it with the recipient",
+            "CONSENT_MANUAL_LINK_REQUIRED",
+        );
+    }
     if (!identity || !recipient) {
         throw ApiError.badRequest(
             "An e-mail address or a WhatsApp number is required to send a Consent request",
@@ -1162,8 +1180,11 @@ export async function prepareConsentAfterEdit(
         },
     });
     // The destinations are the former Guardian's choice: a new Guardian (or none) starts from neither
-    if (change.guardianChanged || change.guardianRemoved)
+    if (change.guardianChanged || change.guardianRemoved) {
         await tx.link.update({ where: { id: linkId }, data: { whatsAppToMinor: false, whatsAppToGuardian: false }, select: { id: true } });
+        // Only the Person's own authorization outlives the Guardian who gave or recorded the others
+        await tx.whatsAppAuthorization.deleteMany({ where: { linkId, grantedBy: { not: "person" } } });
+    }
     const sentToPhone = change.phoneChanged === true && isPhoneRecipient(link.consentRecipient);
     const renewingOwnRequest = awaitingPersonAfterGuardian(link) && (change.emailChanged || (change.reactivated && !link.consentNonce));
     if (change.guardianRemoved || renewingOwnRequest) {
@@ -1661,6 +1682,185 @@ export async function chooseWhatsAppDestinations(
             tx,
         );
         return destinationsOf(updated)!;
+    });
+}
+
+// ── WhatsApp authorization (Meta Cloud API) ──────────────────────────────────
+
+type AuthorizationGrant = {
+    grantedBy: "person" | "guardian" | "administrator";
+    via: "consentManagement" | "session" | "administrator";
+    userId: string | null;
+    authorizedAt?: Date;
+    source?: string;
+};
+
+/** The numbers a Link may authorize now: the Person's own and, on a minor's Link, also the Guardian's. */
+function authorizableNumbers(link: Pick<ConsentLink, "guardianName" | "guardianPhone" | "person">) {
+    const own = isWhatsAppNumber(link.person.phone) ? link.person.phone : null;
+    const numbers: Partial<Record<AuthorizeWhatsApp["recipient"], string | null>> = { person: own };
+    if (link.guardianName !== null) numbers.guardian = isWhatsAppNumber(link.guardianPhone) ? link.guardianPhone : null;
+    return numbers;
+}
+
+async function whatsAppAuthorizationOf(tx: Tx, link: ConsentLink): Promise<WhatsAppAuthorization> {
+    const rows = await tx.whatsAppAuthorization.findMany({
+        where: { linkId: link.id },
+        select: { recipient: true, phone: true, grantedBy: true, authorizedAt: true },
+    });
+    return {
+        required: link.church.whatsappProvider === "meta",
+        destinations: Object.entries(authorizableNumbers(link)).map(([recipient, phone]) => {
+            // An authorization of an earlier number does not carry over to the current one
+            const row = phone ? rows.find((candidate) => candidate.recipient === recipient && candidate.phone === phone) : undefined;
+            return {
+                recipient: recipient as AuthorizeWhatsApp["recipient"],
+                numberEnding: phone?.slice(-4) ?? null,
+                authorized: !!row,
+                authorizedAt: row?.authorizedAt.toISOString() ?? null,
+                grantedBy: (row?.grantedBy as AuthorizationGrant["grantedBy"] | undefined) ?? null,
+            };
+        }),
+    };
+}
+
+/**
+ * Authorizes the current number of one destination for this Link, or withdraws it. Serialized with queued WhatsApp
+ * sends, which check the authorization again when they are claimed.
+ */
+async function writeWhatsAppAuthorization(
+    tx: Tx,
+    link: ConsentLink,
+    { recipient, authorized }: Pick<AuthorizeWhatsApp, "recipient" | "authorized">,
+    grant: AuthorizationGrant,
+): Promise<WhatsAppAuthorization> {
+    const numbers = authorizableNumbers(link);
+    if (!(recipient in numbers))
+        throw ApiError.conflict("Only a minor's Guardian authorizes the Guardian's number", "WHATSAPP_DESTINATIONS_MINOR_ONLY");
+    const phone = numbers[recipient];
+    if (authorized && !phone)
+        throw ApiError.badRequest("There is no WhatsApp number for a destination chosen", "WHATSAPP_DESTINATION_UNAVAILABLE");
+    await lockNotificationRecipient(tx, link.churchId, link.personId);
+    if (authorized) {
+        const data = {
+            phone: phone!,
+            grantedBy: grant.grantedBy,
+            authorizedAt: grant.authorizedAt ?? new Date(),
+            source: grant.source ?? null,
+        };
+        await tx.whatsAppAuthorization.upsert({
+            where: { linkId_recipient: { linkId: link.id, recipient } },
+            create: { linkId: link.id, recipient, ...data },
+            update: data,
+            select: { id: true },
+        });
+    } else {
+        await tx.whatsAppAuthorization.deleteMany({ where: { linkId: link.id, recipient } });
+    }
+    await audit(
+        {
+            action: authorized ? "person.whatsapp-authorized" : "person.whatsapp-authorization-withdrawn",
+            userId: grant.userId,
+            entity: "person",
+            entityId: link.personId,
+            churchId: link.churchId,
+            metadata: { via: grant.via, recipient },
+        },
+        tx,
+    );
+    return whatsAppAuthorizationOf(tx, link);
+}
+
+/** The manage link's holder: the Person without a login, or the minor's Guardian. */
+export async function getManagedWhatsAppAuthorization(actor: Actor | null, token: string): Promise<WhatsAppAuthorization> {
+    refuseConsentApiKey(actor);
+    return whatsAppAuthorizationOf(db, await heldManagement(token));
+}
+
+export async function authorizeManagedWhatsApp(
+    actor: Actor | null,
+    token: string,
+    input: AuthorizeWhatsApp,
+): Promise<WhatsAppAuthorization> {
+    refuseConsentApiKey(actor);
+    const held = await heldManagement(token);
+    return db.$transaction(async (tx) => {
+        await lockChurch(tx, held.churchId);
+        const link = await heldManagement(token, tx);
+        const minor = link.guardianName !== null;
+        if (minor && link.consentGivenBy !== "guardian")
+            throw ApiError.conflict("Only a minor's Guardian authorizes WhatsApp for them", "WHATSAPP_DESTINATIONS_MINOR_ONLY");
+        if (minor && input.guardianConfirmed !== true)
+            throw ApiError.badRequest("Confirm you are the minor’s Guardian", "GUARDIAN_CONFIRMATION_REQUIRED");
+        return writeWhatsAppAuthorization(tx, link, input, {
+            grantedBy: minor ? "guardian" : "person",
+            via: "consentManagement",
+            userId: null,
+        });
+    });
+}
+
+/** A signed-in adult's own Link; a minor's Guardian decides through their manage link. */
+export async function getOwnWhatsAppAuthorization(actor: Actor, churchId: string): Promise<WhatsAppAuthorization> {
+    return whatsAppAuthorizationOf(db, await ownConsentLink(actor, churchId));
+}
+
+export async function authorizeOwnWhatsApp(actor: Actor, churchId: string, input: AuthorizeWhatsApp): Promise<WhatsAppAuthorization> {
+    requireOwnSession(actor);
+    return db.$transaction(async (tx) => {
+        await lockChurch(tx, churchId);
+        const link = await ownConsentLink(actor, churchId, tx);
+        assertAdultConsent(link);
+        return writeWhatsAppAuthorization(tx, link, input, { grantedBy: "person", via: "session", userId: actor.userId });
+    });
+}
+
+async function churchPersonLink(tx: Tx, context: ChurchContext, personId: string) {
+    authorize(context, "church:manage-people");
+    if (context.actor.via !== "session") throw ApiError.forbidden("This requires a signed-in session", "SESSION_REQUIRED");
+    const link = await tx.link.findUnique({
+        where: { personId_churchId: { personId, churchId: context.church.id } },
+        select: consentLinkSelect,
+    });
+    if (!link || link.church.deletedAt) throw personNotFound();
+    return link;
+}
+
+export async function getPersonWhatsAppAuthorization(context: ChurchContext, personId: string): Promise<PersonWhatsAppAuthorization> {
+    const link = await churchPersonLink(db, context, personId);
+    return { ...(await whatsAppAuthorizationOf(db, link)), recordable: !link.church.requireConsent };
+}
+
+/**
+ * Records an authorization the Church obtained earlier, with its date and source, for the current number. Only while
+ * Require consent is off: with it on, the Person or Guardian authorizes through Advenia.
+ */
+export async function recordWhatsAppAuthorization(
+    context: ChurchContext,
+    personId: string,
+    input: RecordWhatsAppAuthorization,
+): Promise<PersonWhatsAppAuthorization> {
+    return db.$transaction(async (tx) => {
+        await lockChurch(tx, context.church.id);
+        const link = await churchPersonLink(tx, context, personId);
+        if (link.church.requireConsent)
+            throw ApiError.conflict(
+                "With Require consent on, the Person or Guardian authorizes WhatsApp through Advenia",
+                "WHATSAPP_AUTHORIZATION_CONSENT_REQUIRED",
+            );
+        const authorization = await writeWhatsAppAuthorization(
+            tx,
+            link,
+            { recipient: input.recipient, authorized: true },
+            {
+                grantedBy: "administrator",
+                via: "administrator",
+                userId: context.actor.userId,
+                authorizedAt: new Date(`${input.authorizedAt}T00:00:00Z`),
+                source: input.source,
+            },
+        );
+        return { ...authorization, recordable: true };
     });
 }
 

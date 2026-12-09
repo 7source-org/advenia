@@ -377,6 +377,61 @@ export type WhatsAppDestinations = z.infer<typeof whatsAppDestinationsSchema>;
 export const chooseWhatsAppDestinationsSchema = whatsAppDestinationsSchema.extend({ guardianConfirmed: z.boolean().optional() });
 export type ChooseWhatsAppDestinations = z.infer<typeof chooseWhatsAppDestinationsSchema>;
 
+export const whatsAppAuthorizationRecipientSchema = z.enum(["person", "guardian"]);
+export const whatsAppAuthorizationSchema = z
+    .object({
+        /** Whether the Church sends WhatsApp through Meta Cloud API now, where delivery needs this authorization */
+        required: z.boolean(),
+        /** The numbers this Link may authorize: the Person's own, and for a minor also the Guardian's */
+        destinations: z.array(
+            z.object({
+                recipient: whatsAppAuthorizationRecipientSchema,
+                /** The last digits of the current number; null when there is no WhatsApp number to authorize */
+                numberEnding: z.string().nullable(),
+                /** Authorized for this Link and the current number (another number needs a new authorization) */
+                authorized: z.boolean(),
+                authorizedAt: z.iso.datetime().nullable(),
+                grantedBy: z.enum(["person", "guardian", "administrator"]).nullable(),
+            }),
+        ),
+    })
+    .meta({ id: "WhatsAppAuthorization" });
+export type WhatsAppAuthorization = z.infer<typeof whatsAppAuthorizationSchema>;
+export const personWhatsAppAuthorizationSchema = whatsAppAuthorizationSchema
+    .extend({
+        /** Whether a Church administrator may record an earlier authorization now (Require consent is off) */
+        recordable: z.boolean(),
+    })
+    .meta({ id: "PersonWhatsAppAuthorization" });
+export type PersonWhatsAppAuthorization = z.infer<typeof personWhatsAppAuthorizationSchema>;
+export const authorizeWhatsAppSchema = z
+    .strictObject({
+        recipient: whatsAppAuthorizationRecipientSchema,
+        /** true authorizes the current number for this Link; false withdraws it */
+        authorized: z.boolean(),
+        /** Required for a minor: the holder confirms they are the Guardian */
+        guardianConfirmed: z.boolean().optional(),
+    })
+    .meta({ id: "AuthorizeWhatsApp" });
+export type AuthorizeWhatsApp = z.infer<typeof authorizeWhatsAppSchema>;
+export const recordWhatsAppAuthorizationSchema = (t: ValidationT) =>
+    z
+        .strictObject({
+            recipient: whatsAppAuthorizationRecipientSchema,
+            /** The day the authorization was obtained, never in the future */
+            authorizedAt: z.iso
+                .date(t("dateInvalid"))
+                .refine((value) => !value.startsWith("0000") && value <= new Date().toISOString().slice(0, 10), t("dateInvalid")),
+            /** How it was obtained (a signed form, a message...): free text the Church keeps as proof */
+            source: z
+                .string()
+                .trim()
+                .min(1, t("required"))
+                .max(200, t("maxLength", { max: 200 })),
+        })
+        .meta({ id: "RecordWhatsAppAuthorization" });
+export type RecordWhatsAppAuthorization = z.infer<ReturnType<typeof recordWhatsAppAuthorizationSchema>>;
+
 export const consentManagementSchema = z
     .object({
         person: z.object({ name: z.string() }),

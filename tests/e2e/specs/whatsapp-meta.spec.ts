@@ -2,7 +2,7 @@ import { createHmac, randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import { createChurchRunBy } from "../setup/churches";
+import { churchRunByNewLogin, createChurchRunBy, linkToChurch, unique } from "../setup/churches";
 import { newUserContext } from "../setup/users";
 
 const settingsPath = "/api/v1/instance/whatsapp-providers/meta";
@@ -233,5 +233,146 @@ test("Instance administrators configure the Meta sender and track template appro
         await outsider.context.close();
         await administrator.context.close();
         await signedOut.dispose();
+    }
+});
+
+test("People authorize Meta WhatsApp by Link and number; staff record it only while Require consent is off", async ({
+    browser,
+    baseURL,
+    request,
+    playwright,
+}) => {
+    const credentials = {
+        businessAccountId: String(Date.now()),
+        phoneNumberId: "2000003",
+        accessToken: `token-${randomUUID()}`,
+        appSecret: `secret-${randomUUID()}`,
+        verifyToken: `verify-${randomUUID()}`,
+    };
+    const graph = await fakeGraph(credentials.accessToken, credentials.phoneNumberId, credentials.businessAccountId);
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const outsider = await newUserContext(browser, baseURL!);
+    const member = await newUserContext(browser, baseURL!);
+    const visitor = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    const signedOut = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    const api = administrator.context.request;
+    const base = `/api/v1/churches/${church.id}`;
+    try {
+        expect((await request.patch(settingsPath, { data: { ...credentials, enabled: true } })).status()).toBe(200);
+        expect(
+            (await api.patch(base, { data: { dataProtectionContact: { name: "Privacy desk", email: "privacy@example.com" } } })).ok(),
+        ).toBe(true);
+        expect((await api.post(`${base}/privacy-notice/publish`, { data: {} })).ok()).toBe(true);
+        expect((await api.patch(`${base}/whatsapp-settings`, { data: { provider: "meta" } })).status()).toBe(200);
+
+        const phone = `+2547${String(Date.now()).slice(-8)}`;
+        const created = await api.post(`${base}/persons`, { data: { name: `Phone Only ${unique()}`, phone } });
+        expect(created.status()).toBe(201);
+        const person = await created.json();
+        const personPath = `${base}/persons/${person.id}/whatsapp-authorization`;
+        let manageToken = "";
+
+        await test.step("a phone-only first request offers the manual Consent link instead", async () => {
+            const refused = await api.post(`${base}/persons/${person.id}/consent-request`);
+            expect(refused.status()).toBe(409);
+            expect((await refused.json()).error.code).toBe("CONSENT_MANUAL_LINK_REQUIRED");
+            const copied = await api.post(`${base}/persons/${person.id}/consent-link`);
+            expect(copied.status()).toBe(200);
+            const token = new URL((await copied.json()).url).pathname.split("/").at(-1)!;
+            const given = await visitor.request.post(`/api/v1/consent/${token}/give`, { data: { version: 1, language: "en" } });
+            expect(given.status()).toBe(200);
+            manageToken = (await given.json()).manageToken;
+        });
+
+        await test.step("the Person authorizes their number signed out, separately from Consent", async () => {
+            const url = `/api/v1/consent-management/${manageToken}/whatsapp-authorization`;
+            const read = await visitor.request.get(url);
+            expect(read.status()).toBe(200);
+            expect(read.headers()["cache-control"]).toBe("no-store");
+            expect(await read.json()).toEqual({
+                required: true,
+                destinations: [
+                    { recipient: "person", numberEnding: phone.slice(-4), authorized: false, authorizedAt: null, grantedBy: null },
+                ],
+            });
+            expect((await visitor.request.put(url, { data: { recipient: "nobody", authorized: true } })).status()).toBe(400);
+            expect((await visitor.request.get("/api/v1/consent-management/unknown/whatsapp-authorization")).status()).toBe(404);
+
+            const page = await visitor.newPage();
+            await page.goto(`/consent-management/${manageToken}`);
+            const section = page.getByRole("region", { name: "WhatsApp authorization" });
+            const number = section.getByRole("listitem").filter({ hasText: `Your number ending in ${phone.slice(-4)}` });
+            await expect(number).toContainText("Not authorized");
+            await number.getByRole("button", { name: `Authorize Your number ending in ${phone.slice(-4)}` }).click();
+            await expect(page.getByText("WhatsApp authorized", { exact: true })).toBeVisible();
+            await expect(number).toContainText("Authorized on ");
+            await page.reload();
+            await expect(number).toContainText("Authorized on ");
+            await expectAccessible(page);
+            expect((await (await visitor.request.get(url)).json()).destinations[0]).toMatchObject({
+                authorized: true,
+                grantedBy: "person",
+            });
+            expect((await (await api.get(`${base}/persons/${person.id}`)).json()).consent).toMatchObject({ state: "given" });
+
+            const withdrawn = await visitor.request.put(url, { data: { recipient: "person", authorized: false } });
+            expect(withdrawn.status()).toBe(200);
+            expect((await withdrawn.json()).destinations[0]).toMatchObject({ authorized: false, authorizedAt: null });
+            await page.close();
+        });
+
+        await test.step("staff read it, and record one only while Require consent is off", async () => {
+            const record = { recipient: "person", authorizedAt: "2026-01-15", source: "Signed paper form" };
+            expect((await signedOut.get(personPath)).status()).toBe(401);
+            expect((await outsider.context.request.get(personPath)).status()).toBe(404);
+            expect(await (await api.get(personPath)).json()).toMatchObject({ required: true, recordable: false });
+            const strict = await api.put(personPath, { data: record });
+            expect(strict.status()).toBe(409);
+            expect((await strict.json()).error.code).toBe("WHATSAPP_AUTHORIZATION_CONSENT_REQUIRED");
+            expect((await api.put(personPath, { data: { ...record, authorizedAt: "2999-01-01" } })).status()).toBe(400);
+
+            expect((await api.patch(base, { data: { requireConsent: false } })).status()).toBe(200);
+            const page = await administrator.context.newPage();
+            await page.goto(`/${church.slug}/people?person=${person.id}&tab=privacy`);
+            const form = page.getByRole("dialog").getByRole("form", { name: /Record an authorization for/ });
+            await form.getByLabel("Day it was given").fill(record.authorizedAt);
+            await form.getByLabel("How it was obtained").fill(record.source);
+            await form.getByRole("button", { name: "Record authorization" }).click();
+            await expect(page.getByText("WhatsApp authorization recorded", { exact: true })).toBeVisible();
+            await page.reload();
+            await expect(page.getByRole("dialog").getByText("Recorded by the Church on January 15, 2026")).toBeVisible();
+            await expectAccessible(page);
+            expect((await (await api.get(personPath)).json()).destinations[0]).toMatchObject({
+                authorized: true,
+                grantedBy: "administrator",
+                authorizedAt: "2026-01-15T00:00:00.000Z",
+            });
+            await page.close();
+        });
+
+        await test.step("a signed-in adult manages their own Link from My Churches", async () => {
+            await linkToChurch(api, church, member);
+            const own = `/api/v1/me/churches/${church.id}/whatsapp-authorization`;
+            expect((await signedOut.get(own)).status()).toBe(401);
+            expect((await outsider.context.request.get(own)).status()).toBe(404);
+            expect(await (await member.context.request.get(own)).json()).toEqual({
+                required: true,
+                destinations: [{ recipient: "person", numberEnding: null, authorized: false, authorizedAt: null, grantedBy: null }],
+            });
+            const page = await member.context.newPage();
+            await page.goto(`/settings/churches/${church.id}`);
+            await expect(
+                page.getByRole("region", { name: "WhatsApp authorization" }).getByText("You have no WhatsApp number in this Church"),
+            ).toBeVisible();
+            await page.close();
+        });
+    } finally {
+        await request.patch(settingsPath, { data: { enabled: false } });
+        await graph.close();
+        await visitor.close();
+        await signedOut.dispose();
+        await outsider.context.close();
+        await member.context.close();
+        await administrator.context.close();
     }
 });

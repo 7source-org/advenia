@@ -235,7 +235,9 @@
             "META_ORIGIN_NOT_HTTPS": "Os botões dos modelos precisam de um endereço público HTTPS para esta Instância.",
             "META_TEMPLATE_NOT_SUBMITTABLE": "Este modelo já foi enviado. Atualize para ver a situação.",
             "META_WEBHOOK_REJECTED": "A verificação do webhook falhou.",
-            "META_TEMPLATE_NOT_FOUND": "Esta variante de modelo não existe."
+            "META_TEMPLATE_NOT_FOUND": "Esta variante de modelo não existe.",
+            "CONSENT_MANUAL_LINK_REQUIRED": "Esta Igreja envia WhatsApp pela Meta, que não leva pedidos de consentimento: copie o link de consentimento e compartilhe-o você mesmo com a Pessoa",
+            "WHATSAPP_AUTHORIZATION_CONSENT_REQUIRED": "Com Solicitar consentimento ativado, a Pessoa ou seu responsável autoriza o WhatsApp pelo Advenia"
         }
     },
     "SignIn": {
@@ -2451,5 +2453,29 @@
         "consentRecorded": {
             "body": "{church} registrou sua resposta ao pedido de consentimento. Obrigado."
         }
+    },
+    "WhatsAppAuthorization": {
+        "title": "Autorização do WhatsApp",
+        "description": "{church} envia mensagens de WhatsApp pela Meta. Autorize cada número em que deseja recebê-las; você pode retirar a autorização quando quiser.",
+        "descriptionInactive": "{church} não envia mais mensagens de WhatsApp pela Meta. Você ainda pode retirar uma autorização dada antes.",
+        "own": "Seu número terminado em {ending}",
+        "minor": "Número de {name} terminado em {ending}",
+        "guardian": "Seu número de responsável, terminado em {ending}",
+        "ownNoNumber": "Você não tem número de WhatsApp nesta Igreja",
+        "minorNoNumber": "{name} não tem número de WhatsApp nesta Igreja",
+        "guardianNoNumber": "Nenhum número de responsável nesta Igreja",
+        "notAuthorized": "Não autorizado",
+        "authorizedOn": "Autorizado em {date}",
+        "recordedOn": "Registrado pela Igreja em {date}",
+        "authorize": "Autorizar",
+        "withdraw": "Retirar",
+        "authorized": "WhatsApp autorizado",
+        "withdrawn": "Autorização do WhatsApp retirada",
+        "requireConsentOn": "Solicitar consentimento está ativado: a Pessoa ou seu responsável autoriza o WhatsApp pelo Advenia.",
+        "recordFor": "Registrar uma autorização para {label}",
+        "authorizedAt": "Dia em que foi dada",
+        "source": "Como foi obtida",
+        "record": "Registrar autorização",
+        "recorded": "Autorização do WhatsApp registrada"
     }
 }

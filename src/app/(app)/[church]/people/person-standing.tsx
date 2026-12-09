@@ -13,6 +13,7 @@ import type { PersonStandingInput } from "@/features/persons/schemas";
 import { cancelInvitationAction, removePersonAction, sendInvitationAction, setPersonStandingAction } from "./actions";
 import { PersonExport } from "./person-export";
 import { PersonConsent } from "./person-consent";
+import { PersonWhatsAppAuthorization } from "./person-whatsapp-authorization";
 import { INVITATION_TEXT, type PersonView, peopleHref } from "./person-view";
 
 type StandingProps = { churchId: string; person: PersonView };
@@ -51,6 +52,7 @@ export function PrivacyTab(props: StandingProps) {
                 <p>{t("willBeRemoved", { date: format.dateTime(new Date(person.removalDate), { dateStyle: "long" }) })}</p>
             )}
             <PersonConsent {...props} />
+            <PersonWhatsAppAuthorization churchId={props.churchId} person={person} />
             <PersonExport churchId={props.churchId} personId={person.id} />
             <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{t("standing")}</h3>
             {person.active ? (

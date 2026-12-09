@@ -25,7 +25,8 @@ export const countingWhatsAppCopy: Prisma.NotificationDeliveryWhereInput = {
 };
 
 /**
- * Where each Person's WhatsApp Notifications go now, in a Church using EvolutionAPI (none: not reachable). Eligibility
+ * Where each Person's WhatsApp Notifications go now, in a Church using EvolutionAPI or Meta Cloud API (none: not
+ * reachable). Through Meta, a number qualifies only with this Link's WhatsApp authorization for that same number. Eligibility
  * is specific to a Person and Link, even when two People share a number.
  *
  * An adult is reached on their own number when their preference allows. A minor (a Guardian on any active Link) is
@@ -46,8 +47,8 @@ export async function whatsAppRecipients(
 ): Promise<Map<string, WhatsAppDestination[]>> {
     if (!identities.length) return new Map();
     const church = await tx.church.findFirst({
-        where: { id: churchId, ...notDeleted, active: true, whatsappProvider: "evolution" },
-        select: { requireConsent: true },
+        where: { id: churchId, ...notDeleted, active: true, whatsappProvider: { in: ["evolution", "meta"] } },
+        select: { requireConsent: true, whatsappProvider: true },
     });
     if (!church) return new Map();
     const consent: Prisma.LinkWhereInput =
@@ -66,6 +67,7 @@ export async function whatsAppRecipients(
             guardianPhone: true,
             whatsAppToMinor: true,
             whatsAppToGuardian: true,
+            whatsAppAuthorizations: { select: { recipient: true, phone: true } },
             person: { select: { links: { where: activeGuardianLink, select: { id: true }, take: 1 } } },
         },
     });
@@ -74,20 +76,30 @@ export async function whatsAppRecipients(
     for (const identity of identities) {
         const link = linkOf.get(identity.personId);
         if (!link) continue;
+        // Meta reaches a number only with this Link's authorization for it: another Link's or an earlier number's is not enough
+        const authorized = (recipient: WhatsAppDestination["recipient"], phone: string | null) =>
+            !!phone &&
+            (church.whatsappProvider !== "meta" ||
+                link.whatsAppAuthorizations.some(
+                    (authorization) => authorization.recipient === recipient && authorization.phone === phone,
+                ));
         const own = isWhatsAppNumber(identity.phone) ? identity.phone : null;
         let found: WhatsAppDestination[];
         if (!link.person.links.length) {
-            found = own && resolveWhatsAppPreference(identity.receiveWhatsApp, own, false) ? [{ recipient: "person", phone: own }] : [];
+            found =
+                own && resolveWhatsAppPreference(identity.receiveWhatsApp, own, false) && authorized("person", own)
+                    ? [{ recipient: "person", phone: own }]
+                    : [];
         } else if (!link.guardianName) {
             // A minor through another Church's Guardian: nobody here chooses for them
             found = [];
         } else {
             const guardian = isWhatsAppNumber(link.guardianPhone) ? link.guardianPhone : null;
             if (consentMessage) {
-                found = guardian ? [{ recipient: "guardian", phone: guardian }] : [];
+                found = guardian && authorized("guardian", guardian) ? [{ recipient: "guardian", phone: guardian }] : [];
             } else {
-                const toMinor = link.whatsAppToMinor && own && identity.receiveWhatsApp !== false ? own : null;
-                const toGuardian = link.whatsAppToGuardian ? guardian : null;
+                const toMinor = link.whatsAppToMinor && own && identity.receiveWhatsApp !== false && authorized("person", own) ? own : null;
+                const toGuardian = link.whatsAppToGuardian && authorized("guardian", guardian) ? guardian : null;
                 found = [
                     ...(toMinor ? [{ recipient: "person" as const, phone: toMinor }] : []),
                     ...(toGuardian && toGuardian !== toMinor ? [{ recipient: "guardian" as const, phone: toGuardian }] : []),
