@@ -26,7 +26,8 @@ import type { MetaTemplateVariant, UpdateMetaSettings } from "./schemas";
 
 type Tx = Prisma.TransactionClient;
 
-function requireSession(actor: Actor) {
+/** WhatsApp settings are managed by a person: never through an API key. */
+export function requireSession(actor: Actor) {
     if (actor.via !== "session") {
         throw ApiError.forbidden("WhatsApp settings require a signed-in session", "SESSION_REQUIRED");
     }
@@ -162,7 +163,9 @@ function variantView(
     };
 }
 
-const canSubmitWith = (settings: MetaSettingsRow) => !!settings.businessAccountId && !!settings.accessToken;
+const canSubmitWith = <T extends Pick<MetaSettingsRow, "businessAccountId" | "accessToken">>(
+    settings: T,
+): settings is T & { businessAccountId: string; accessToken: string } => !!settings.businessAccountId && !!settings.accessToken;
 
 export async function listMetaTemplates(actor: Actor) {
     authorize(actor, "instance:manage-whatsapp");
@@ -175,6 +178,7 @@ export async function listMetaTemplates(actor: Actor) {
     const byVariant = new Map(rows.map((row) => [`${row.name}:${row.locale}`, row]));
     return {
         origin,
+        canSubmit: canSubmitWith(settings),
         variants: metaVariants.map(({ name, locale }) =>
             variantView(name, locale, byVariant.get(`${name}:${locale}`) ?? null, {
                 origin,
@@ -208,7 +212,7 @@ export async function submitMetaTemplate(actor: Actor, { name, locale }: { name:
     authorize(actor, "instance:manage-whatsapp");
     requireSession(actor);
     const settings = await readMetaSettings();
-    if (!settings.businessAccountId || !settings.accessToken) {
+    if (!canSubmitWith(settings)) {
         throw ApiError.conflict("Save the Meta business account and access token before submitting templates", "META_SETTINGS_INCOMPLETE");
     }
     const { link } = META_TEMPLATES[name];
@@ -244,6 +248,11 @@ export async function submitMetaTemplate(actor: Actor, { name, locale }: { name:
                 submitted = remote;
             }
             const now = new Date();
+            // An edited or adopted template keeps its id, so Meta may still redeliver events from before this
+            // submission: only later ones apply. The floor allows a minute of clock difference with Meta.
+            const sameTemplate = row?.metaTemplateId === submitted.id;
+            const floor = (applied: Date | null | undefined) =>
+                new Date(Math.max(now.getTime() - 60_000, sameTemplate && applied ? applied.getTime() + 1 : 0));
             const data = {
                 businessAccountId: account.businessAccountId,
                 metaName,
@@ -253,8 +262,8 @@ export async function submitMetaTemplate(actor: Actor, { name, locale }: { name:
                 status: metaStatuses[submitted.status] ?? "pending",
                 category: submitted.category,
                 providerReason: null,
-                statusEventAt: null,
-                categoryEventAt: null,
+                statusEventAt: floor(row?.statusEventAt),
+                categoryEventAt: floor(row?.categoryEventAt),
                 submittedAt: now,
             };
             const saved = await tx.metaTemplate.upsert({

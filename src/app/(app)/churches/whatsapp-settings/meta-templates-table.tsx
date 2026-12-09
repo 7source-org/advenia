@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { MetaTemplateVariant } from "@/features/whatsapp/schemas";
 import { localeNames } from "@/i18n/config";
-import { submitTemplateVariant } from "./actions";
+import { submitTemplateVariantAction } from "./actions";
 
 type Catalogue = { origin: string | null; variants: MetaTemplateVariant[] };
 
@@ -24,7 +24,7 @@ function SubmitButton({ variant, onSubmitted }: { variant: MetaTemplateVariant; 
             disabled={pending}
             onClick={() =>
                 startTransition(async () => {
-                    const result = await submitTemplateVariant(variant.name, variant.locale);
+                    const result = await submitTemplateVariantAction(variant.name, variant.locale);
                     if (!result.ok) {
                         toast.error(result.error);
                         return;

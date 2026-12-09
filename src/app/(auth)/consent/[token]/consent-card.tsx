@@ -8,9 +8,10 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import type { ConsentPage } from "@/features/privacy/schemas";
-import { answerConsentAction } from "./actions";
-export function ConsentCard({ token, data }: { token: string; data: ConsentPage }) {
+import { WhatsAppAuthorizationForm, showsWhatsAppAuthorization } from "@/components/privacy/whatsapp-authorization-form";
+import type { ConsentPage, WhatsAppAuthorization } from "@/features/privacy/schemas";
+import { answerConsentAction, authorizeRequestedWhatsAppAction } from "./actions";
+export function ConsentCard({ token, data, authorization }: { token: string; data: ConsentPage; authorization: WhatsAppAuthorization }) {
     const t = useTranslations("Consent");
     const [guardianConfirmed, setGuardianConfirmed] = useState(false);
     const [pending, start] = useTransition();
@@ -70,6 +71,15 @@ export function ConsentCard({ token, data }: { token: string; data: ConsentPage 
                             destructive
                             onConfirm={() => submit(false)}
                         />
+                        {showsWhatsAppAuthorization(authorization) && (
+                            <WhatsAppAuthorizationForm
+                                church={data.notice.church.name}
+                                name={data.person.name}
+                                minor={data.minor}
+                                initial={authorization}
+                                save={(input) => authorizeRequestedWhatsAppAction(token, input)}
+                            />
+                        )}
                     </>
                 ) : (
                     <div role="status" className="flex flex-col gap-4">

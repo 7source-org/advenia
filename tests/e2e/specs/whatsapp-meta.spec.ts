@@ -279,6 +279,29 @@ test("People authorize Meta WhatsApp by Link and number; staff record it only wh
             const copied = await api.post(`${base}/persons/${person.id}/consent-link`);
             expect(copied.status()).toBe(200);
             const token = new URL((await copied.json()).url).pathname.split("/").at(-1)!;
+
+            // Authorization is independent of Consent: the request page offers it before the answer
+            const page = await visitor.newPage();
+            await page.goto(`/consent/${token}`);
+            const number = page
+                .getByRole("region", { name: "WhatsApp authorization" })
+                .getByRole("listitem")
+                .filter({ hasText: `Your number ending in ${phone.slice(-4)}` });
+            await number.getByRole("button", { name: `Authorize Your number ending in ${phone.slice(-4)}` }).click();
+            await expect(page.getByText("WhatsApp authorized", { exact: true })).toBeVisible();
+            await expect(number).toContainText("Authorized on ");
+            await page.reload();
+            await expect(number).toContainText("Authorized on ");
+            await expectAccessible(page);
+            await page.close();
+            const requested = `/api/v1/consent/${token}/whatsapp-authorization`;
+            expect((await (await visitor.request.get(requested)).json()).destinations[0]).toMatchObject({
+                authorized: true,
+                grantedBy: "person",
+            });
+            expect((await visitor.request.put(requested, { data: { recipient: "person", authorized: false } })).status()).toBe(200);
+            expect((await visitor.request.get("/api/v1/consent/unknown/whatsapp-authorization")).status()).toBe(404);
+
             const given = await visitor.request.post(`/api/v1/consent/${token}/give`, { data: { version: 1, language: "en" } });
             expect(given.status()).toBe(200);
             manageToken = (await given.json()).manageToken;

@@ -313,6 +313,12 @@ describe("Meta template approval", () => {
         });
         expect(graph.templates).toHaveLength(1);
         expect(graph.requests.filter(({ method, path }) => method === "POST" && path.endsWith(`/${remote.id}`))).toHaveLength(1);
+        // The edit keeps the template id: events from before it, redelivered, cannot undo the new review
+        for (const stale of [marketing, paused, reinstated]) await reconcileMetaWebhook(stale.body, stale.signature);
+        expect(await variant()).toMatchObject({ status: "pending", category: "UTILITY", reason: "pending" });
+        const reviewed = templateEvent("message_template_status_update", { ...ref, event: "APPROVED" }, 1_800_000_700);
+        await reconcileMetaWebhook(reviewed.body, reviewed.signature);
+        expect(await variant()).toMatchObject({ status: "approved", category: "UTILITY", sendable: true });
     });
 
     it("needs an approved replacement for a new public origin, and adopts a submission whose answer was lost", async () => {

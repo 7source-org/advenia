@@ -15,6 +15,9 @@ import {
     getManagedWhatsAppAuthorization,
     getOwnWhatsAppAuthorization,
     getPersonWhatsAppAuthorization,
+    getRequestedWhatsAppAuthorization,
+    authorizeRequestedWhatsApp,
+    giveConsent,
     recordWhatsAppAuthorization,
     removePerson,
     requestConsent,
@@ -208,6 +211,73 @@ describe("Meta WhatsApp authorization by Link and number", () => {
         const page = await getConsentPage(null, url.split("/").at(-1)!);
         expect(Object.keys(page).sort()).toEqual(["minor", "notice", "person", "state"]);
         expect(await reached(context, person.id)).toEqual([]);
+    });
+
+    it("never revives an earlier number's authorization when the number changes back", async () => {
+        const context = await church("meta", { requireConsent: true });
+        const member = await regularLogin();
+        await linkLogin(member.login, context.church);
+        await updateMyProfile(member.actor, { phone: ownPhone });
+        await authorizeOwnWhatsApp(member.actor, context.church.id, authorize);
+        await updateMyProfile(member.actor, { phone: newPhone });
+        await updateMyProfile(member.actor, { phone: ownPhone });
+        expect(await getOwnWhatsAppAuthorization(member.actor, context.church.id)).toMatchObject({
+            destinations: [{ numberEnding: "4455", authorized: false }],
+        });
+
+        // The same for a number the Church edits: the Person's and the Guardian's
+        const { person, manageToken } = await managedPerson(context, {
+            name: "Young Reader",
+            phone: "+5511955554444",
+            guardian: { name: "Parent", phone: guardianPhone, email: "parent@example.com" },
+        });
+        for (const recipient of ["person", "guardian"] as const)
+            await authorizeManagedWhatsApp(null, manageToken, { recipient, authorized: true, guardianConfirmed: true });
+        await updatePerson(context, person.id, { phone: "+5511933336666" });
+        await updatePerson(context, person.id, { phone: "+5511955554444" });
+        const guardian = { name: "Parent", email: "parent@example.com" };
+        await updatePerson(context, person.id, { guardian: { ...guardian, phone: "+5511922221111" } });
+        await updatePerson(context, person.id, { guardian: { ...guardian, phone: guardianPhone } });
+        expect(await getPersonWhatsAppAuthorization(context, person.id)).toMatchObject({
+            destinations: [{ authorized: false }, { authorized: false }],
+        });
+    });
+
+    it("lets the Consent request link authorize WhatsApp before, and apart from, the answer", async () => {
+        const context = await church("meta", { requireConsent: true });
+        const person = await registerPerson(context, { name: "Phone Only", phone: ownPhone });
+        const token = (await copyConsentLink(context, person.id)).url.split("/").at(-1)!;
+        expect(await getRequestedWhatsAppAuthorization(null, token)).toMatchObject({
+            required: true,
+            destinations: [{ recipient: "person", numberEnding: "4455", authorized: false }],
+        });
+        const login = await regularLogin();
+        await expect(authorizeRequestedWhatsApp({ ...login.actor, via: "apiKey" }, token, authorize)).rejects.toMatchObject({
+            code: "SESSION_REQUIRED",
+        });
+        expect(await authorizeRequestedWhatsApp(null, token, authorize)).toMatchObject({
+            destinations: [{ authorized: true, grantedBy: "person" }],
+        });
+        // The Consent hold still applies until the Person answers
+        expect(await reached(context, person.id)).toEqual([]);
+        await giveConsent(null, token, { version: 1, language: "en" });
+        expect(await reached(context, person.id)).toEqual([{ recipient: "person", phone: ownPhone }]);
+
+        // A minor's request goes to the Guardian, who confirms each time
+        const minor = await registerPerson(context, {
+            name: "Young Member",
+            phone: newPhone,
+            guardian: { name: "Parent", phone: guardianPhone, email: "parent@example.com" },
+        });
+        const minorToken = (await copyConsentLink(context, minor.id)).url.split("/").at(-1)!;
+        await expect(authorizeRequestedWhatsApp(null, minorToken, { recipient: "guardian", authorized: true })).rejects.toMatchObject({
+            code: "GUARDIAN_CONFIRMATION_REQUIRED",
+        });
+        expect(
+            await authorizeRequestedWhatsApp(null, minorToken, { recipient: "guardian", authorized: true, guardianConfirmed: true }),
+        ).toMatchObject({ destinations: [{ authorized: false }, { authorized: true, grantedBy: "guardian" }] });
+        await removePerson(context, minor.id, { confirmation: "Young Member" });
+        await expect(getRequestedWhatsAppAuthorization(null, minorToken)).rejects.toMatchObject({ code: "CONSENT_LINK_NOT_FOUND" });
     });
 
     it("erases the Link's authorization on Removal, and an older token cannot bring it back", async () => {

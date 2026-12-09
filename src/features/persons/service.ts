@@ -6,6 +6,7 @@ import {
     getPrivacyPage,
     privacyEmailFooter,
     prepareConsentAfterEdit,
+    voidChangedWhatsAppAuthorizations,
     renewConsentAfterEdit,
     renewLoginConsentRecipient,
 } from "@/features/privacy/service";
@@ -1669,6 +1670,8 @@ export async function updatePerson(
                 await freeFutureAssignmentsForLinks(tx, [current.id], "linkDeactivated", actor.userId);
                 await voidSwapsForUnavailableLinks(tx, church.id, [current.id], { userId: actor.userId });
             }
+            if (person.phone !== undefined || current.guardianPhone !== guardian.guardianPhone)
+                await voidChangedWhatsAppAuthorizations(tx, personId);
             const consentRenewal = await prepareConsentAfterEdit(tx, current.id, {
                 emailChanged: !guardian.guardianName && person.email !== undefined,
                 phoneChanged: !guardian.guardianName && person.phone !== undefined,
@@ -1861,6 +1864,7 @@ export async function updateMyProfile(actor: Actor, input: UpdateProfileInput): 
         if (loginChanges.name) await tx.user.update({ where: { id: actor.userId }, data: loginChanges, select: { id: true } });
         if (Object.keys(personChanges).length) {
             await tx.person.update({ where: { id: person.id }, data: personChanges, select: { id: true } });
+            if (personChanges.phone !== undefined) await voidChangedWhatsAppAuthorizations(tx, person.id);
         }
         // Field names only, in the Instance log: the change is the person's own, in no Church in particular
         await audit(

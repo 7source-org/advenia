@@ -43,5 +43,6 @@ import "@/app/api/v1/whatsapp-opt-out/openapi";
 import "@/app/api/v1/webhooks/evolution/openapi";
 import "@/app/api/v1/webhooks/meta/openapi";
 import "@/app/api/v1/consent-management/[token]/whatsapp-authorization/openapi";
+import "@/app/api/v1/consent/[token]/whatsapp-authorization/openapi";
 import "@/app/api/v1/me/churches/[churchId]/whatsapp-authorization/openapi";
 import "@/app/api/v1/churches/[id]/persons/[personId]/whatsapp-authorization/openapi";

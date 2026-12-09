@@ -28,7 +28,9 @@ export function PersonWhatsAppAuthorization({ churchId, person }: { churchId: st
     useEffect(() => {
         let current = true;
         void readPersonWhatsAppAuthorizationAction(churchId, person.id).then((result) => {
-            if (current && result.ok) setAuthorization(result.data);
+            if (!current) return;
+            if (result.ok) setAuthorization(result.data);
+            else toast.error(result.error);
         });
         return () => {
             current = false;

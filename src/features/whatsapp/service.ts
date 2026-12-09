@@ -16,14 +16,9 @@ import {
     readEvolutionSettings,
     whatsAppSummary,
 } from "./evolution-settings";
+import { requireSession } from "./meta";
 import { metaAvailable, readMetaSettings } from "./meta-settings";
 import type { UpdateChurchWhatsAppSettings, UpdateEvolutionSettings, WhatsAppSummary } from "./schemas";
-
-function requireSession(actor: Actor) {
-    if (actor.via !== "session") {
-        throw ApiError.forbidden("WhatsApp settings require a signed-in session", "SESSION_REQUIRED");
-    }
-}
 
 function publicEvolutionSettings({ apiKey, ...settings }: Awaited<ReturnType<typeof readEvolutionSettings>>) {
     return { ...settings, hasApiKey: !!apiKey };

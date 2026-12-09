@@ -114,6 +114,8 @@ export const metaTemplateCatalogueSchema = z
     .object({
         /** The public origin new variants with a link are submitted for; null when it is not HTTPS */
         origin: z.string().nullable(),
+        /** Whether the business account and access token are saved, so variants can be submitted */
+        canSubmit: z.boolean(),
         /** Every shipped variant, by template and language: a fixed, bounded catalogue */
         variants: z.array(metaTemplateVariantSchema),
     })

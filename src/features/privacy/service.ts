@@ -1689,7 +1689,7 @@ export async function chooseWhatsAppDestinations(
 
 type AuthorizationGrant = {
     grantedBy: "person" | "guardian" | "administrator";
-    via: "consentManagement" | "session" | "administrator";
+    via: "consentRequest" | "consentManagement" | "session" | "administrator";
     userId: string | null;
     authorizedAt?: Date;
     source?: string;
@@ -1787,17 +1787,62 @@ export async function authorizeManagedWhatsApp(
     return db.$transaction(async (tx) => {
         await lockChurch(tx, held.churchId);
         const link = await heldManagement(token, tx);
-        const minor = link.guardianName !== null;
-        if (minor && link.consentGivenBy !== "guardian")
+        if (link.guardianName !== null && link.consentGivenBy !== "guardian")
             throw ApiError.conflict("Only a minor's Guardian authorizes WhatsApp for them", "WHATSAPP_DESTINATIONS_MINOR_ONLY");
-        if (minor && input.guardianConfirmed !== true)
-            throw ApiError.badRequest("Confirm you are the minor’s Guardian", "GUARDIAN_CONFIRMATION_REQUIRED");
-        return writeWhatsAppAuthorization(tx, link, input, {
-            grantedBy: minor ? "guardian" : "person",
-            via: "consentManagement",
-            userId: null,
-        });
+        return authorizeAsHolder(tx, link, input, "consentManagement");
     });
+}
+
+/**
+ * The Consent request's holder (the Person, or a minor's Guardian) may authorize before answering, or apart from the
+ * answer: authorization is independent of Consent, whose hold still applies to Assignment Notifications.
+ */
+export async function getRequestedWhatsAppAuthorization(actor: Actor | null, token: string): Promise<WhatsAppAuthorization> {
+    refuseConsentApiKey(actor);
+    return whatsAppAuthorizationOf(db, (await heldConsent(token)).link);
+}
+
+export async function authorizeRequestedWhatsApp(
+    actor: Actor | null,
+    token: string,
+    input: AuthorizeWhatsApp,
+): Promise<WhatsAppAuthorization> {
+    refuseConsentApiKey(actor);
+    const held = await heldConsent(token);
+    return db.$transaction(async (tx) => {
+        await lockChurch(tx, held.link.churchId);
+        const { link } = await heldConsent(token, tx);
+        return authorizeAsHolder(tx, link, input, "consentRequest");
+    });
+}
+
+/** A link token's holder: a minor's Guardian confirms each time, and authorizes as the Guardian. */
+function authorizeAsHolder(tx: Tx, link: ConsentLink, input: AuthorizeWhatsApp, via: "consentRequest" | "consentManagement") {
+    const minor = link.guardianName !== null;
+    if (minor && input.guardianConfirmed !== true)
+        throw ApiError.badRequest("Confirm you are the minor’s Guardian", "GUARDIAN_CONFIRMATION_REQUIRED");
+    return writeWhatsAppAuthorization(tx, link, input, { grantedBy: minor ? "guardian" : "person", via, userId: null });
+}
+
+/**
+ * Erases the authorizations of a number that is no longer the Person's or the Guardian's on any of the Person's Links:
+ * Meta needs a new authorization even when an earlier number comes back. Called with every edit of those numbers.
+ */
+export async function voidChangedWhatsAppAuthorizations(tx: Tx, personId: string) {
+    const links = await tx.link.findMany({
+        where: { personId, whatsAppAuthorizations: { some: {} } },
+        select: {
+            guardianPhone: true,
+            person: { select: { phone: true } },
+            whatsAppAuthorizations: { select: { id: true, recipient: true, phone: true } },
+        },
+    });
+    const stale = links.flatMap((link) =>
+        link.whatsAppAuthorizations
+            .filter(({ recipient, phone }) => phone !== (recipient === "guardian" ? link.guardianPhone : link.person.phone))
+            .map(({ id }) => id),
+    );
+    if (stale.length) await tx.whatsAppAuthorization.deleteMany({ where: { id: { in: stale } } });
 }
 
 /** A signed-in adult's own Link; a minor's Guardian decides through their manage link. */
