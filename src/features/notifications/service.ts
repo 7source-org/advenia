@@ -946,17 +946,21 @@ export async function notificationEmailOf({ deliveryId, url }: JobPayloads["noti
     return delivery?.channel === "email" && delivery.address ? emailOf(delivery, delivery.address, url) : null;
 }
 
-export type DeliveryOutcome = "sent" | "failed" | "skipped" | "accepted" | "unknown";
+export type DeliveryOutcome = "pending" | "sent" | "failed" | "skipped" | "accepted" | "unknown";
 
 /**
  * Job handler: sends one channel of a Notification. A provider error is rethrown for the queue to retry, until the
  * last attempt records the delivery as failed with that error. A delivery no longer pending is skipped (idempotent).
  */
-export async function deliverNotification({ deliveryId, url }: JobPayloads["notification.deliver"]): Promise<DeliveryOutcome> {
+export async function deliverNotification({
+    deliveryId,
+    url,
+    whatsAppRetryOf,
+}: JobPayloads["notification.deliver"]): Promise<DeliveryOutcome> {
     const delivery = await db.notificationDelivery.findUnique({ where: { id: deliveryId }, select: deliverySelect });
     // No address: an in-app copy, or the Person was removed while it waited
     if (delivery?.channel === "whatsapp") {
-        return deliverEvolutionNotification(deliveryId, async (to) => {
+        return deliverEvolutionNotification(deliveryId, whatsAppRetryOf, async (to) => {
             const message = await emailOf(delivery, to, url);
             const { subject, element } = await buildEmail(message.template, message.locale, message.props as never);
             const text = await render(element, { plainText: true });
@@ -1125,8 +1129,9 @@ export async function notNotifiedAssignmentIds(tx: Tx, assignmentIds: readonly s
             recipient: "person",
             OR: [
                 { channel: "email", status: { in: ["pending", "sent"] } },
-                { channel: "whatsapp", status: { in: ["pending", "sent"] } },
-                { channel: "whatsapp", status: { in: ["accepted", "unknown"] }, confirmationUntil: { gt: now } },
+                { channel: "whatsapp", status: "sent" },
+                { channel: "whatsapp", status: "pending", confirmationUntil: null },
+                { channel: "whatsapp", status: { in: ["pending", "accepted", "unknown"] }, confirmationUntil: { gt: now } },
             ],
         },
         select: { notificationId: true },

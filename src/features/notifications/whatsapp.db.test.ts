@@ -2,9 +2,10 @@ import { instanceAdministrator, personWithoutLogin, queuedJobs } from "@test/db/
 import { at, captureEmails, churchWithTwoMinistries, serviceFor } from "@test/db/notifications";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { updateMinistry } from "@/features/ministries/service";
+import { updatePerson } from "@/features/persons/service";
 import { removePerson } from "@/features/privacy/service";
 import { getResponseLink } from "@/features/response-links/service";
-import { addAssignment, publishSchedule } from "@/features/schedules/service";
+import { addAssignment, getSchedule, publishSchedule } from "@/features/schedules/service";
 import { implicitPositionId } from "@/features/services/plan";
 import { updateService } from "@/features/services/service";
 import {
@@ -17,7 +18,7 @@ import { whatsAppOptOutToken } from "@/features/whatsapp/opt-out-token";
 import { requestOutbound } from "@/lib/webhooks/http";
 import { reconcileEvolutionDelivery } from "./evolution-delivery";
 import { deliveryLogQuery } from "./schemas";
-import { deliverNotification, listDeliveryLog, runDueNotifications } from "./service";
+import { deliverNotification, listDeliveryLog, resendDeliveryLogEntry, runDueNotifications } from "./service";
 
 vi.mock("@/lib/webhooks/http", { spy: true });
 captureEmails();
@@ -36,11 +37,7 @@ async function connectedChurch() {
     const instance = `advenia-${state.church.id}`;
     const messages: { id: string; number: string; text: string }[] = [];
     let token = "";
-    let send = (id: string) =>
-        Promise.resolve({
-            status: 201,
-            body: JSON.stringify({ key: { id, fromMe: true }, instanceId, status: "PENDING" }),
-        });
+    let send = (id: string) => Promise.resolve(acceptedByProvider(id));
     provider.mockImplementation(async (url, options) => {
         if (url.pathname.startsWith("/instance/connectionState/")) {
             return { status: 200, body: JSON.stringify({ instance: { instanceName: instance, state: "open" } }) };
@@ -95,6 +92,18 @@ async function published(state: Awaited<ReturnType<typeof connectedChurch>>, peo
     at("2028-10-15T12:11:00Z");
     await runDueNotifications();
     return service;
+}
+
+function acceptedByProvider(id: string) {
+    return { status: 201, body: JSON.stringify({ key: { id, fromMe: true }, instanceId, status: "PENDING" }) };
+}
+
+async function notNotified(
+    context: Awaited<ReturnType<typeof connectedChurch>>["context"],
+    key: { serviceId: string; ministryId: string },
+) {
+    const schedule = await getSchedule(context, key);
+    return schedule.positions.flatMap(({ assignments }) => assignments)[0]?.notNotified;
 }
 
 describe("WhatsApp Notifications", () => {
@@ -212,5 +221,154 @@ describe("WhatsApp Notifications", () => {
                 }),
             ]),
         );
+    });
+});
+
+describe("Reconciling EvolutionAPI delivery attempts", () => {
+    it("keeps an uncertain 09:00 submission pending until its 12:00 expiry and accepts a late matched confirmation", async () => {
+        const state = await connectedChurch();
+        const { church, music, context, messages, outbound, receipt, log } = state;
+        const { person } = await personWithoutLogin(church, { phone });
+        const service = await serviceFor(context, [music.id], "2028-11-04");
+        await updateService(context, service.id, { startTime: "08:00", endTime: "09:00" });
+        const key = { serviceId: service.id, ministryId: music.id };
+        await addAssignment(context, key, { personId: person.id, positionId: implicitPositionId(music.id) });
+        await publishSchedule(context, key);
+        at("2028-11-04T09:00:00Z");
+        await runDueNotifications();
+        state.sendWith(async () => {
+            throw Error("connection lost after submitting sendText");
+        });
+        const [job] = await queuedJobs("notification.deliver");
+        expect(await deliverNotification(job!)).toBe("unknown");
+        expect(await deliverNotification(job!)).toBe("skipped");
+        expect(await log()).toEqual([expect.objectContaining({ status: "unknown", sentAt: null })]);
+        at("2028-11-04T11:59:59Z");
+        expect(await notNotified(context, key)).toBe(false);
+        at("2028-11-04T12:00:00Z");
+        expect(await notNotified(context, key)).toBe(true);
+        expect((await log())[0]?.status).toBe("unknown");
+
+        const { id, text } = messages[0]!;
+        await receipt(id, "DELIVERY_ACK");
+        expect((await log())[0]?.status).toBe("unknown");
+        await outbound(id, text);
+        expect(await notNotified(context, key)).toBe(false);
+        expect((await log())[0]?.status).toBe("sent");
+        expect(messages).toHaveLength(1);
+        expect(await queuedJobs("notification.deliver")).toHaveLength(1);
+    });
+
+    it("ends the confirmation wait after 24 hours when the Assignment is still upcoming", async () => {
+        const state = await connectedChurch();
+        const { person } = await personWithoutLogin(state.church, { phone });
+        const service = await published(state, [person.id]);
+        const key = { serviceId: service.id, ministryId: state.music.id };
+        state.sendWith(async () => {
+            throw Error("lost send response");
+        });
+        const [job] = await queuedJobs("notification.deliver");
+        expect(await deliverNotification(job!)).toBe("unknown");
+        at("2028-10-16T12:10:59Z");
+        expect(await notNotified(state.context, key)).toBe(false);
+        at("2028-10-16T12:11:00Z");
+        expect(await notNotified(state.context, key)).toBe(true);
+        at("2028-10-16T12:15:00Z");
+        const { id, text } = state.messages[0]!;
+        await state.receipt(id, "DELIVERY_ACK");
+        await state.outbound(id, text);
+        expect(await notNotified(state.context, key)).toBe(false);
+        expect(state.messages).toHaveLength(1);
+    });
+
+    it("retries a definitive transient refusal once per attempt after rechecking current eligibility", async () => {
+        const state = await connectedChurch();
+        const { church, log, messages, receipt } = state;
+        const eligible = await personWithoutLogin(church, { name: "Still eligible", phone });
+        const optedOut = await personWithoutLogin(church, { name: "Opts out", phone });
+        await published(state, [eligible.person.id, optedOut.person.id]);
+        state.sendWith(async () => ({ status: 429, body: "{}" }));
+        const original = await queuedJobs("notification.deliver");
+        await Promise.all(original.flatMap((job) => [deliverNotification(job), deliverNotification(job)]));
+        expect(messages).toHaveLength(2);
+        expect((await log()).map(({ status }) => status)).toEqual(["pending", "pending"]);
+
+        await confirmWhatsAppOptOut(null, whatsAppOptOutToken(optedOut.person.id));
+        state.sendWith(async (id) => acceptedByProvider(id));
+        // A replay of the original jobs does not run the retries.
+        await Promise.all(original.map(deliverNotification));
+        expect(messages).toHaveLength(2);
+        const retries = (await queuedJobs("notification.deliver")).filter((job) => job.whatsAppRetryOf);
+        expect(retries).toHaveLength(2);
+        at("2028-10-15T12:12:00Z");
+        await Promise.all(retries.flatMap((job) => [deliverNotification(job), deliverNotification(job)]));
+        expect(messages).toHaveLength(3);
+        expect(messages[2]!.text).toContain("Still eligible");
+        await Promise.all([receipt(messages[2]!.id, "DELIVERY_ACK"), receipt(messages[2]!.id, "DELIVERY_ACK")]);
+        expect(await log()).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ status: "sent", recipient: expect.objectContaining({ personId: eligible.person.id }) }),
+                expect.objectContaining({ status: "failed", recipient: expect.objectContaining({ personId: optedOut.person.id }) }),
+            ]),
+        );
+        expect(await queuedJobs("notification.deliver")).toHaveLength(4);
+    });
+
+    it("does not move a scheduled retry to a replacement EvolutionAPI server", async () => {
+        const state = await connectedChurch();
+        const { person } = await personWithoutLogin(state.church, { phone });
+        await published(state, [person.id]);
+        state.sendWith(async () => ({ status: 429, body: "{}" }));
+        const [original] = await queuedJobs("notification.deliver");
+        expect(await deliverNotification(original!)).toBe("pending");
+        const { actor } = await instanceAdministrator();
+        await updateEvolutionSettings(actor, { serverUrl: "https://new-evolution.example.org", apiKey: "replacement-key" });
+        await getChurchWhatsAppSettings(state.context);
+        const retry = (await queuedJobs("notification.deliver")).find((job) => job.whatsAppRetryOf)!;
+        at("2028-10-15T12:12:00Z");
+        expect(await deliverNotification(retry)).toBe("failed");
+        expect((await state.log())[0]).toMatchObject({ status: "failed", error: "providerChanged" });
+        expect(state.messages).toHaveLength(1);
+    });
+
+    it("resends current details to the current number and prevents an older callback from replacing newer communicated details", async () => {
+        const state = await connectedChurch();
+        const { church, context, log, messages, outbound, receipt } = state;
+        const { person } = await personWithoutLogin(church, { phone });
+        const service = await published(state, [person.id]);
+        state.sendWith(async () => {
+            throw Error("lost send response");
+        });
+        const [original] = await queuedJobs("notification.deliver");
+        expect(await deliverNotification(original!)).toBe("unknown");
+        const originalEntry = (await log())[0]!;
+
+        at("2028-10-15T12:20:00Z");
+        await updateService(context, service.id, { startTime: "11:00", endTime: "12:30" });
+        await updatePerson(context, person.id, { phone: "+5511987654322" });
+        expect(await queuedJobs("notification.deliver")).toEqual([original]);
+        state.sendWith(async (id) => acceptedByProvider(id));
+        expect(await resendDeliveryLogEntry(context, originalEntry.id)).toEqual({ resent: 1 });
+        const resentEntry = (await log()).find(({ id }) => id !== originalEntry.id)!;
+        expect(await deliverNotification({ deliveryId: resentEntry.id })).toBe("accepted");
+        const [older, newer] = messages;
+        expect(newer).toMatchObject({ number: "5511987654322", text: expect.stringContaining("11:00") });
+        await receipt(newer!.id, "DELIVERY_ACK");
+        await outbound(older!.id, older!.text);
+        await receipt(older!.id, "DELIVERY_ACK");
+
+        at("2028-10-15T13:00:00Z");
+        await updateService(context, service.id, { startTime: "15:00", endTime: "16:30" });
+        at("2028-10-15T13:11:00Z");
+        await runDueNotifications();
+        const next = (await log())[0]!;
+        expect(next.assignments).toEqual([
+            expect.objectContaining({
+                change: "changed",
+                startsAt: "2028-11-04T18:00:00.000Z",
+                previous: expect.objectContaining({ startsAt: "2028-11-04T14:00:00.000Z" }),
+            }),
+        ]);
+        expect((await log()).find(({ id }) => id === originalEntry.id)?.status).toBe("sent");
     });
 });

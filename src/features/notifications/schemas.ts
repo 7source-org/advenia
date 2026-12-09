@@ -211,6 +211,8 @@ export const WHATSAPP_DELIVERY_REASONS = [
     "confirmationMissing",
     "rejected",
     "providerFailure",
+    "providerChanged",
+    "retryScheduled",
 ] as const;
 export const whatsAppDeliveryReason = z.enum(WHATSAPP_DELIVERY_REASONS);
 

@@ -450,6 +450,7 @@ async function buildSchedule(
             ? await notNotifiedAssignmentIds(
                   tx,
                   roster.map(({ id }) => id),
+                  now,
               )
             : new Set<string>();
     const serviceSwapOpen = isPublished && service.status === "scheduled" && !service.hasStarted && service.timeStatus === "resolved";

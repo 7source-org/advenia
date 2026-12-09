@@ -2131,7 +2131,9 @@
             "webhookUnavailable": "O EvolutionAPI não conseguiu configurar as atualizações de entrega.",
             "confirmationMissing": "O EvolutionAPI ainda não confirmou o resultado.",
             "rejected": "O EvolutionAPI rejeitou a mensagem.",
-            "providerFailure": "O EvolutionAPI informou uma falha na entrega."
+            "providerFailure": "O EvolutionAPI informou uma falha na entrega.",
+            "providerChanged": "O provedor do WhatsApp mudou desde a primeira tentativa.",
+            "retryScheduled": "O EvolutionAPI pediu uma nova tentativa mais tarde."
         }
     },
     "Unavailability": {

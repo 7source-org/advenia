@@ -15,6 +15,7 @@ async function fakeEvolution(apiKey: string) {
     let qrRequested = false;
     let name: string | undefined;
     let webhookToken = "";
+    let loseResponse = false;
     const messages: { id: string; text: string }[] = [];
     const instanceId = "e2e-evolution-instance";
     const server = createServer((request, response) => {
@@ -76,6 +77,11 @@ async function fakeEvolution(apiKey: string) {
                 }
                 const id = randomUUID();
                 messages.push({ id, text: data.text });
+                if (loseResponse) {
+                    loseResponse = false;
+                    response.destroy();
+                    return;
+                }
                 response.writeHead(201).end(JSON.stringify({ instanceId, key: { id, fromMe: true }, status: "PENDING" }));
             });
             return;
@@ -86,6 +92,17 @@ async function fakeEvolution(apiKey: string) {
     return {
         url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
         messages,
+        loseNextResponse: () => {
+            loseResponse = true;
+        },
+        outbound: ({ id, text }: (typeof messages)[number]) => ({
+            headers: { "x-advenia-evolution-token": webhookToken },
+            data: {
+                event: "send.message",
+                instance: name,
+                data: { instanceId, key: { id, fromMe: true }, message: { conversation: text } },
+            },
+        }),
         receipt: (id: string, status: string) => ({
             headers: { "x-advenia-evolution-token": webhookToken },
             data: { event: "messages.update", instance: name, data: { instanceId, keyId: id, status, fromMe: true } },
@@ -175,7 +192,7 @@ test("Instance setup, pairing, published WhatsApp delivery, suspension and off w
         evolution.pair();
         await expect(panel.getByRole("status")).toHaveText("Connected", { timeout: 10_000 });
 
-        await test.step("publish Assignments and reconcile the WhatsApp delivery through the public callback", async () => {
+        await test.step("publish Assignments, reconcile callbacks and resend current details", async () => {
             const api = administrator.context.request;
             const base = `/api/v1/churches/${church.id}`;
             expect((await api.patch(base, { data: { requireConsent: false } })).ok()).toBe(true);
@@ -200,10 +217,10 @@ test("Instance setup, pairing, published WhatsApp delivery, suspension and off w
                     })
                 ).ok(),
             ).toBe(true);
-            const entry = async () =>
+            const entry = async (id?: string) =>
                 (await (await api.get(`${base}/delivery-log`)).json()).data.find(
-                    (delivery: { channel: string; recipient: { personId: string } }) =>
-                        delivery.channel === "whatsapp" && delivery.recipient.personId === person.id,
+                    (delivery: { id: string; channel: string; recipient: { personId: string } }) =>
+                        delivery.channel === "whatsapp" && delivery.recipient.personId === person.id && (!id || delivery.id === id),
                 );
             await expect.poll(async () => (await entry())?.status, { timeout: 90_000 }).toBe("accepted");
             expect(evolution.messages).toHaveLength(1);
@@ -251,6 +268,46 @@ test("Instance setup, pairing, published WhatsApp delivery, suspension and off w
                     colorScheme,
                 ).toEqual([]);
             }
+
+            const originalDelivery = await entry();
+            expect((await signedOut.post(endpoint, evolution.receipt(id, "ERROR"))).status()).toBe(204);
+            expect((await entry(originalDelivery.id)).status).toBe("failed");
+            const serviceId = services[0]!.id;
+            const schedulePath = `${base}/schedules/${serviceId}/${ministry.id}`;
+            const schedule = async () => (await (await api.get(schedulePath)).json()).positions[0].assignments[0];
+            expect(await schedule()).toMatchObject({ notNotified: true, canResend: true });
+            await adminPage.goto(`/${church.slug}/schedules/${serviceId}/${ministry.id}`);
+            await expect(adminPage.getByText("Not notified", { exact: true })).toBeVisible();
+            expect((await api.patch(`${base}/persons/${person.id}`, { data: { phone: "+254712345679" } })).ok()).toBe(true);
+            expect((await schedule()).notNotified).toBe(true);
+            expect(evolution.messages).toHaveLength(1);
+
+            evolution.loseNextResponse();
+            await adminPage.getByRole("button", { name: "Resend to Amara WhatsApp" }).click();
+            await adminPage.getByRole("alertdialog").getByRole("button", { name: "Resend" }).click();
+            await expect.poll(async () => (await entry())?.status, { timeout: 30_000 }).toBe("unknown");
+            expect(await entry()).toMatchObject({
+                id: expect.not.stringMatching(originalDelivery.id),
+                recipient: { address: "+254712345679" },
+            });
+            await expect.poll(() => evolution.messages.length).toBe(2);
+            const uncertain = evolution.messages[1]!;
+            await adminPage.goto(`/${church.slug}/delivery-log?status=unknown`);
+            await expect(
+                adminPage.getByRole("row").filter({ hasText: "Amara WhatsApp" }).getByText("Unknown", { exact: true }),
+            ).toBeVisible();
+            expect((await signedOut.post(endpoint, evolution.receipt(uncertain.id, "DELIVERY_ACK"))).status()).toBe(204);
+            expect((await signedOut.post(endpoint, evolution.outbound(uncertain))).status()).toBe(204);
+            expect((await entry())?.status).toBe("sent");
+            expect((await schedule()).notNotified).toBe(false);
+            expect(evolution.messages).toHaveLength(2);
+
+            const resend = await api.post(`${base}/delivery-log/${originalDelivery.id}/resend`);
+            expect(resend.status()).toBe(200);
+            expect(await resend.json()).toEqual({ resent: 2 });
+            await expect.poll(async () => (await entry())?.status, { timeout: 30_000 }).toBe("accepted");
+            expect(await entry()).toMatchObject({ recipient: { address: "+254712345679" } });
+            expect(evolution.messages).toHaveLength(3);
         });
 
         await page.goto(`/churches?search=${church.slug}`);

@@ -977,11 +977,12 @@ model EvolutionDeliveryAttempt {
   delivery       NotificationDelivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
   scope          String
   messageKey     String?              @unique
+  number         Int                  @default(1)
   status         String
   createdAt      DateTime             @default(now())
   updatedAt      DateTime             @updatedAt
 
-  @@index([deliveryId])
+  @@unique([deliveryId, number])
   @@index([scope, createdAt])
   @@map("evolutionDeliveryAttempt")
 }

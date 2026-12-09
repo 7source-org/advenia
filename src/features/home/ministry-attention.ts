@@ -157,7 +157,7 @@ async function appendLiveAttention(
             entries.map(({ service, schedule }) => ({ service, roster: schedule.assignments })),
             now,
         ),
-        notNotifiedAssignmentIds(tx, notificationCandidates),
+        notNotifiedAssignmentIds(tx, notificationCandidates, now),
         retiredIds.size
             ? tx.position.findMany({
                   where: { id: { in: [...retiredIds] }, ministry: { churchId, ...notDeleted } },

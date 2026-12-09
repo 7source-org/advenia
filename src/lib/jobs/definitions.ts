@@ -16,7 +16,7 @@ export type JobPayloads = {
     "notifications.dispatch": Record<string, never>;
     "notifications.reminders": Record<string, never>;
     /** `url`: a Consent link the e-mail carries, a credential kept only in the job, never stored with the delivery */
-    "notification.deliver": { deliveryId: string; url?: string };
+    "notification.deliver": { deliveryId: string; url?: string; whatsAppRetryOf?: string };
     "swaps.expire": Record<string, never>;
 };
 
