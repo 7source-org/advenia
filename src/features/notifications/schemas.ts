@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { locales } from "@/i18n/config";
 import { swapKindSchema, swapVoidReasonSchema } from "@/features/swaps/schemas";
 import { paginatedSchema, paginationQuery } from "@/lib/api/pagination";
 
@@ -215,6 +216,11 @@ export const WHATSAPP_DELIVERY_REASONS = [
     "providerChanged",
     "retryScheduled",
     "superseded",
+    "templateMissing",
+    "templateUnavailable",
+    "templatePaused",
+    "templateMarketing",
+    "templateOriginChanged",
 ] as const;
 export const whatsAppDeliveryReason = z.enum(WHATSAPP_DELIVERY_REASONS);
 
@@ -275,6 +281,44 @@ export const resendResultSchema = z
     .object({ resent: z.number().int().describe("How many Assignments the new Notification states") })
     .meta({ id: "ResendResult" });
 export type ResendResult = z.infer<typeof resendResultSchema>;
+
+/**
+ * What a Meta template button opens on this Instance, by the token it carries: the grouped details of the Notification
+ * as sent to that recipient (each Assignment with its Response link token, answered through `/response-links`), or the
+ * page the message stands for (a Consent request by its token, or a login's own Church page, which needs signing in).
+ */
+export const whatsAppActionSchema = z
+    .discriminatedUnion("type", [
+        z.object({
+            type: z.literal("details"),
+            /** The language the Notification was written in */
+            language: z.enum(locales),
+            kind: notificationKindSchema,
+            church: z.object({ name: z.string() }),
+            /** The Person it is about, as named now */
+            person: z.object({ name: z.string() }),
+            /** Whether it went to the minor's Guardian (who answers for the minor) */
+            guardian: z.boolean(),
+            assignments: z.array(
+                notifiedAssignmentSchema.extend({
+                    /** The Response link token for this Assignment (`/api/v1/response-links/{token}`); null: nothing to answer */
+                    responseToken: z.string().nullable(),
+                }),
+            ),
+            notes: z.array(z.object({ ministry: z.string(), note: z.string() })),
+            /** `reminder`: how many days before the Service; null otherwise */
+            days: z.number().int().nullable(),
+            /** `deadlineReminder`: the confirmation deadline date (YYYY-MM-DD); null otherwise */
+            deadline: z.string().nullable(),
+            /** Turns this recipient's WhatsApp off (`/api/v1/whatsapp-opt-out/{token}`) */
+            optOutToken: z.string(),
+            createdAt: z.date(),
+        }),
+        z.object({ type: z.literal("consent"), /** The Consent request's token (`/api/v1/consent/{token}`) */ consentToken: z.string() }),
+        z.object({ type: z.literal("church"), /** The signed-in person's own Church page (My Churches) */ churchId: z.string() }),
+    ])
+    .meta({ id: "WhatsAppAction" });
+export type WhatsAppAction = z.infer<typeof whatsAppActionSchema>;
 
 /** One Notification a Person was sent, as their data exports hold it: what it said and how each channel went. */
 export const personNotificationExportSchema = z

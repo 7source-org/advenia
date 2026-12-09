@@ -1046,6 +1046,7 @@ model NotificationDelivery {
   attempts       Int          @default(0)
   confirmationUntil DateTime?
   evolutionAttempts EvolutionDeliveryAttempt[]
+  metaAttempts   MetaDeliveryAttempt[]
   error          String?
   sentAt         DateTime?
   createdAt      DateTime     @default(now())
@@ -1073,6 +1074,27 @@ model EvolutionDeliveryAttempt {
   @@unique([deliveryId, number])
   @@index([scope, createdAt])
   @@map("evolutionDeliveryAttempt")
+}
+
+/// Correlation for one Meta Cloud API submission, retained with the delivery after recipient Removal. Meta echoes a
+/// signed reference to it in every status, so a status that arrives before the send response still finds it.
+model MetaDeliveryAttempt {
+  id         String               @id @default(uuid(7))
+  deliveryId String
+  delivery   NotificationDelivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  /// Digest of the business account and sender number it went through: never the recipient
+  scope      String
+  /// Digest of the scope and Meta's message id
+  messageKey String?              @unique
+  /// Ordinal of this attempt within its delivery (1 = first submission)
+  number     Int                  @default(1)
+  /// unknown | accepted | sent | failed | rejected
+  status     String
+  createdAt  DateTime             @default(now())
+  updatedAt  DateTime             @updatedAt
+
+  @@unique([deliveryId, number])
+  @@map("metaDeliveryAttempt")
 }
 
 /// An authenticated receipt that can arrive before either the send response or the SEND_MESSAGE event.

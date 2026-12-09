@@ -4,7 +4,9 @@ import { env } from "@/lib/env";
 import { getLogger } from "@/lib/logger";
 import { BlockedAddressError, requestOutbound } from "@/lib/webhooks/http";
 import {
+    metaErrorSchema,
     metaPhoneNumberSchema,
+    metaSentSchema,
     metaTemplateCreatedSchema,
     metaTemplateEditedSchema,
     metaTemplateListSchema,
@@ -20,7 +22,7 @@ const rejected = () => ApiError.badRequest("Meta Cloud API rejected the credenti
 
 async function request(
     { accessToken }: Token,
-    operation: "sender" | "findTemplate" | "createTemplate" | "editTemplate",
+    operation: "sender" | "findTemplate" | "createTemplate" | "editTemplate" | "send",
     path: string,
     data?: object,
 ) {
@@ -115,4 +117,69 @@ export async function editMetaTemplate(account: Account, id: string, components:
     const response = await request(account, "editTemplate", encodeURIComponent(id), { category: "UTILITY", components });
     if (credentialsRejected(response.status) && response.status !== 400) throw rejected();
     if (response.status !== 200 || !metaTemplateEditedSchema.safeParse(json(response.body)).success) throw unavailable();
+}
+
+export type MetaTemplateMessage = {
+    to: string;
+    name: string;
+    language: string;
+    /** Named body parameters */
+    params: Record<string, string>;
+    /** The URL button's suffix, for a template with a link */
+    buttonSuffix?: string;
+    /** Echoed in every status of this message: correlates them even when the response is lost */
+    callbackData: string;
+};
+
+export type MetaSendResult =
+    { status: "accepted"; messageId: string } | { status: "unknown" } | { status: "rejected"; transient: boolean; credentials: boolean };
+
+function parsed(body: string): unknown {
+    try {
+        return JSON.parse(body);
+    } catch {
+        return null;
+    }
+}
+
+/** Throughput and spam rate limits: Meta did not take the message, and asks to try again later. */
+const transientCodes = new Set([4, 80007, 130429, 131048, 131056]);
+/** An invalid or expired token, a missing permission, or a restricted account: the sender needs the administrator. */
+const credentialCodes = new Set([0, 10, 190, 200, 368]);
+
+/**
+ * Sends an approved template. A definite error answer means Meta did not take the message; a lost or unusable answer,
+ * or a server error, is ambiguous and is never replayed here.
+ */
+export async function sendMetaTemplate(sender: Sender, message: MetaTemplateMessage): Promise<MetaSendResult> {
+    const components: object[] = [
+        {
+            type: "body",
+            parameters: Object.entries(message.params).map(([name, text]) => ({ type: "text", parameter_name: name, text })),
+        },
+    ];
+    if (message.buttonSuffix !== undefined) {
+        components.push({ type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: message.buttonSuffix }] });
+    }
+    try {
+        const response = await request(sender, "send", `${encodeURIComponent(sender.phoneNumberId)}/messages`, {
+            messaging_product: "whatsapp",
+            recipient_type: "individual",
+            to: message.to.replace(/^\+/, ""),
+            type: "template",
+            template: { name: message.name, language: { code: message.language }, components },
+            biz_opaque_callback_data: message.callbackData,
+        });
+        if (response.status === 200) {
+            const sent = metaSentSchema.safeParse(parsed(response.body));
+            return sent.success ? { status: "accepted", messageId: sent.data.messages[0]!.id } : { status: "unknown" };
+        }
+        if (response.status >= 500) return { status: "unknown" };
+        const code = metaErrorSchema.safeParse(parsed(response.body)).data?.error.code;
+        const credentials = response.status === 401 || response.status === 403 || (code !== undefined && credentialCodes.has(code));
+        const transient = response.status === 429 || (code !== undefined && transientCodes.has(code));
+        return { status: "rejected", transient: transient && !credentials, credentials };
+    } catch {
+        return { status: "unknown" };
+    }
 }

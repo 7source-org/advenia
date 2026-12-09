@@ -195,6 +195,7 @@
             "NOT_RESENDABLE": "Only a Notification about its recipient's Assignments can be resent.",
             "NOTHING_TO_RESEND": "None of its Assignments still applies: there is nothing to resend.",
             "RESPONSE_LINK_NOT_FOUND": "This response link is not valid. Use the link in your latest e-mail.",
+            "WHATSAPP_ACTION_NOT_FOUND": "This WhatsApp link is not valid. Use the link in your latest message.",
             "RESPONSE_LINK_NO_LONGER_APPLIES": "This Assignment no longer applies: there is nothing to answer.",
             "STOP_REMINDERS_LINK_NOT_FOUND": "This link to stop reminders is not valid",
             "UNAVAILABILITY_START_DATE_REQUIRED": "Choose the first day of the period.",
@@ -2150,12 +2151,17 @@
             "ineligible": "The recipient or WhatsApp connection is no longer eligible.",
             "expired": "The Notification expired before it could be sent.",
             "webhookUnavailable": "EvolutionAPI could not register delivery updates.",
-            "confirmationMissing": "EvolutionAPI did not confirm the outcome in time.",
-            "rejected": "EvolutionAPI rejected the message.",
-            "providerFailure": "EvolutionAPI reported a delivery failure.",
+            "confirmationMissing": "The WhatsApp provider did not confirm the outcome in time.",
+            "rejected": "The WhatsApp provider rejected the message.",
+            "providerFailure": "The WhatsApp provider reported a delivery failure.",
             "providerChanged": "The WhatsApp provider changed since the first attempt.",
-            "retryScheduled": "EvolutionAPI asked to try again later.",
-            "superseded": "A newer Consent request replaced this one before it was sent."
+            "retryScheduled": "The WhatsApp provider asked to try again later.",
+            "superseded": "A newer Consent request replaced this one before it was sent.",
+            "templateMissing": "No approved Meta template carries this kind of Notification.",
+            "templateUnavailable": "The Meta template for this language is not approved.",
+            "templatePaused": "Meta paused the template for this language.",
+            "templateMarketing": "Meta classified the template for this language as Marketing.",
+            "templateOriginChanged": "The Meta template awaits approval for the Instance's new address."
         }
     },
     "Unavailability": {
@@ -2477,5 +2483,23 @@
         "source": "How it was obtained",
         "record": "Record authorization",
         "recorded": "WhatsApp authorization recorded"
+    },
+    "WhatsAppAction": {
+        "title": "Your Notification",
+        "intro": "{church} sent this to {name}.",
+        "guardianIntro": "{church} sent this to you as {name}'s Guardian.",
+        "invalid": "This WhatsApp link is not valid. Use the link in your latest message.",
+        "assignments": "Assignments",
+        "respond": "Respond for {role}",
+        "notes": "Ministry notes",
+        "optOut": "Stop WhatsApp messages",
+        "changes": {
+            "added": "New",
+            "changed": "Changed",
+            "removed": "Removed",
+            "cancelled": "Cancelled",
+            "declined": "Declined",
+            "kept": "Kept"
+        }
     }
 }

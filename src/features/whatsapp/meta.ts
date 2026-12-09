@@ -9,7 +9,8 @@ import { authorize } from "@/lib/auth/authorize";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { createMetaTemplate, editMetaTemplate, findMetaTemplate, metaSenderNumber } from "@/lib/integrations/meta/client";
-import { metaTemplateChanges, metaWebhookSchema, type MetaTemplateChange } from "@/lib/integrations/meta/schemas";
+import { reconcileMetaStatus } from "@/features/notifications/meta-delivery";
+import { metaMessageStatuses, metaTemplateChanges, metaWebhookSchema, type MetaTemplateChange } from "@/lib/integrations/meta/schemas";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { META_SETTINGS_ID, initialMetaSettings, metaSettingsSelect, readMetaSettings, type MetaSettingsRow } from "./meta-settings";
 import {
@@ -22,7 +23,8 @@ import {
     metaVariants,
     type MetaTemplateName,
 } from "./meta-templates";
-import type { MetaTemplateVariant, UpdateMetaSettings } from "./schemas";
+import { metaStatuses, variantSelect, variantView } from "./meta-availability";
+import type { UpdateMetaSettings } from "./schemas";
 
 type Tx = Prisma.TransactionClient;
 
@@ -98,71 +100,6 @@ export async function updateMetaSettings(actor: Actor, input: UpdateMetaSettings
 
 // ── Templates ───────────────────────────────────────────────────────────────
 
-const variantSelect = {
-    businessAccountId: true,
-    metaName: true,
-    metaLanguage: true,
-    origin: true,
-    metaTemplateId: true,
-    status: true,
-    category: true,
-    providerReason: true,
-    statusEventAt: true,
-    categoryEventAt: true,
-    submittedAt: true,
-} satisfies Prisma.MetaTemplateSelect;
-type VariantRow = Prisma.MetaTemplateGetPayload<{ select: typeof variantSelect }>;
-
-/** Meta's template statuses, from its API and its status events; anything else leaves the recorded status. */
-const metaStatuses: Record<string, Exclude<MetaTemplateVariant["status"], "notSubmitted">> = {
-    APPROVED: "approved",
-    REINSTATED: "approved",
-    PENDING: "pending",
-    IN_APPEAL: "pending",
-    REJECTED: "rejected",
-    PAUSED: "paused",
-    LIMIT_EXCEEDED: "paused",
-    DISABLED: "disabled",
-    PENDING_DELETION: "disabled",
-    DELETED: "disabled",
-    ARCHIVED: "disabled",
-};
-
-function variantView(
-    name: MetaTemplateName,
-    locale: Locale,
-    row: VariantRow | null,
-    { origin, account, canSubmit }: { origin: string | null; account: string | null; canSubmit: boolean },
-): MetaTemplateVariant {
-    const { link } = META_TEMPLATES[name];
-    // A submission to another business account was never reviewed by the current one
-    if (row && row.businessAccountId !== account) row = null;
-    const originChanged = !!row && link && row.origin !== origin;
-    const reason: MetaTemplateVariant["reason"] = !row
-        ? "notSubmitted"
-        : originChanged
-          ? "originChanged"
-          : row.status !== "approved"
-            ? (row.status as Exclude<MetaTemplateVariant["status"], "notSubmitted" | "approved">)
-            : row.category !== "UTILITY"
-              ? "marketing"
-              : null;
-    const resubmittable = reason === "notSubmitted" || reason === "originChanged" || reason === "rejected" || reason === "marketing";
-    return {
-        name,
-        locale,
-        metaLanguage: META_LANGUAGES[locale],
-        link,
-        status: (row?.status as MetaTemplateVariant["status"]) ?? "notSubmitted",
-        category: row?.category ?? null,
-        sendable: reason === null,
-        reason,
-        providerReason: row?.providerReason ?? null,
-        submittable: canSubmit && resubmittable && (!link || !!origin),
-        submittedAt: row?.submittedAt.toISOString() ?? null,
-    };
-}
-
 const canSubmitWith = <T extends Pick<MetaSettingsRow, "businessAccountId" | "accessToken">>(
     settings: T,
 ): settings is T & { businessAccountId: string; accessToken: string } => !!settings.businessAccountId && !!settings.accessToken;
@@ -187,21 +124,6 @@ export async function listMetaTemplates(actor: Actor) {
             }),
         ),
     };
-}
-
-/**
- * Whether new sends may use this variant now: approved, classified Utility and, with a link, approved for the current
- * public origin. Otherwise the reason the WhatsApp send is skipped.
- */
-export async function metaTemplateAvailability(name: MetaTemplateName, locale: Locale, client: Tx = db) {
-    const [row, { businessAccountId }] = await Promise.all([
-        client.metaTemplate.findUnique({ where: { name_locale: { name, locale } }, select: variantSelect }),
-        readMetaSettings(client),
-    ]);
-    const view = variantView(name, locale, row, { origin: metaPublicOrigin(), account: businessAccountId, canSubmit: false });
-    return view.sendable && row
-        ? { sendable: true as const, metaName: row.metaName, metaLanguage: row.metaLanguage, origin: row.origin }
-        : { sendable: false as const, reason: view.reason! };
 }
 
 /** Serializes submissions and status events of one variant. */
@@ -360,7 +282,9 @@ async function applyTemplateChange(businessAccountId: string, change: MetaTempla
 
 /**
  * Applies an authenticated Meta delivery: template approval, pause and category changes of this Instance's business
- * account. Signed with the app secret over the raw body; events of other accounts or unknown templates are ignored.
+ * account, and the statuses of messages sent through it. Signed with the app secret over the raw body; events of other
+ * accounts or unknown templates are ignored. A message status applies only to the attempt it reports on, through the
+ * account and number that attempt was sent from, even after the sender changed.
  */
 export async function reconcileMetaWebhook(rawBody: string, signature: string | null, now = new Date()) {
     const { appSecret, businessAccountId } = await readMetaSettings();
@@ -373,6 +297,7 @@ export async function reconcileMetaWebhook(rawBody: string, signature: string | 
     }
     const delivery = metaWebhookSchema.parse(body);
     for (const entry of delivery.entry) {
+        for (const status of metaMessageStatuses(entry.changes)) await reconcileMetaStatus(entry.id, status, now);
         if (!businessAccountId || entry.id !== businessAccountId) continue;
         const eventAt = entry.time ? new Date(entry.time * 1000) : now;
         for (const change of metaTemplateChanges(entry.changes)) await applyTemplateChange(businessAccountId, change, eventAt);

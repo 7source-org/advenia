@@ -40,6 +40,7 @@ const signedOutPages = [
     "/consent-management/invalid",
     "/respond/invalid",
     "/whatsapp-opt-out/invalid",
+    "/whatsapp-action/invalid",
 ];
 
 for (const colorScheme of ["light", "dark"] as const) {
@@ -191,6 +192,9 @@ for (const colorScheme of ["light", "dark"] as const) {
             await page.getByRole("button", { name: "Add person" }).click();
             const schedulePicker = page.getByRole("dialog", { name: "Add person" });
             await expect(schedulePicker.getByRole("button", { name: /^Add / }).first()).toBeVisible();
+            // The picker searches as it opens: scanned mid-search, its buttons fade back from disabled
+            await expect(schedulePicker.locator('[aria-busy="true"]')).toHaveCount(0);
+            await expect(schedulePicker.getByRole("button", { name: /^Add / }).first()).toBeEnabled();
             expect(summarize((await scan(page)).violations), "Schedule Person picker").toEqual([]);
             await page.keyboard.press("Escape");
             const draft = await context.request.patch(`/api/v1/churches/${church.id}/schedules/${plannedService.id}/${ministry.id}`, {

@@ -195,6 +195,7 @@
             "NOT_RESENDABLE": "Solo se puede reenviar una notificación sobre las asignaciones de quien la recibió.",
             "NOTHING_TO_RESEND": "Ninguna de sus asignaciones sigue vigente: no hay nada que reenviar.",
             "RESPONSE_LINK_NOT_FOUND": "Este enlace de respuesta no es válido. Usa el enlace de tu correo más reciente.",
+            "WHATSAPP_ACTION_NOT_FOUND": "Este enlace de WhatsApp no es válido. Usa el enlace de tu mensaje más reciente.",
             "RESPONSE_LINK_NO_LONGER_APPLIES": "Esta asignación ya no aplica: no hay nada que responder.",
             "STOP_REMINDERS_LINK_NOT_FOUND": "Este enlace para dejar los recordatorios no es válido",
             "UNAVAILABILITY_START_DATE_REQUIRED": "Elige el primer día del período.",
@@ -2150,12 +2151,17 @@
             "ineligible": "El destinatario o la conexión de WhatsApp ya no cumple los requisitos de envío.",
             "expired": "La notificación venció antes de poder enviarse.",
             "webhookUnavailable": "EvolutionAPI no pudo configurar las actualizaciones de entrega.",
-            "confirmationMissing": "EvolutionAPI no confirmó el resultado a tiempo.",
-            "rejected": "EvolutionAPI rechazó el mensaje.",
-            "providerFailure": "EvolutionAPI informó un fallo en la entrega.",
+            "confirmationMissing": "El proveedor de WhatsApp no confirmó el resultado a tiempo.",
+            "rejected": "El proveedor de WhatsApp rechazó el mensaje.",
+            "providerFailure": "El proveedor de WhatsApp informó un fallo en la entrega.",
             "providerChanged": "El proveedor de WhatsApp cambió desde el primer intento.",
-            "retryScheduled": "EvolutionAPI solicitó volver a intentarlo más tarde.",
-            "superseded": "Una solicitud de consentimiento más reciente reemplazó esta antes del envío."
+            "retryScheduled": "El proveedor de WhatsApp solicitó volver a intentarlo más tarde.",
+            "superseded": "Una solicitud de consentimiento más reciente reemplazó esta antes del envío.",
+            "templateMissing": "Ninguna plantilla aprobada de Meta transmite este tipo de notificación.",
+            "templateUnavailable": "La plantilla de Meta para este idioma no está aprobada.",
+            "templatePaused": "Meta pausó la plantilla para este idioma.",
+            "templateMarketing": "Meta clasificó la plantilla para este idioma como Marketing.",
+            "templateOriginChanged": "La plantilla de Meta espera aprobación para la nueva dirección de la instancia."
         }
     },
     "Unavailability": {
@@ -2477,5 +2483,23 @@
         "source": "Cómo se obtuvo",
         "record": "Registrar autorización",
         "recorded": "Autorización de WhatsApp registrada"
+    },
+    "WhatsAppAction": {
+        "title": "Tu notificación",
+        "intro": "{church} envió esto a {name}.",
+        "guardianIntro": "{church} te envió esto como responsable de {name}.",
+        "invalid": "Este enlace de WhatsApp no es válido. Usa el enlace de tu mensaje más reciente.",
+        "assignments": "Asignaciones",
+        "respond": "Responder por {role}",
+        "notes": "Notas de los ministerios",
+        "optOut": "Dejar de recibir mensajes por WhatsApp",
+        "changes": {
+            "added": "Nueva",
+            "changed": "Modificada",
+            "removed": "Quitada",
+            "cancelled": "Cancelada",
+            "declined": "Rechazada",
+            "kept": "Mantenida"
+        }
     }
 }

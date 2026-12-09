@@ -17,6 +17,7 @@ import {
     whatsAppSummary,
 } from "./evolution-settings";
 import { requireSession } from "./meta";
+export { metaTemplateAvailability } from "./meta-availability";
 import { metaAvailable, readMetaSettings } from "./meta-settings";
 import type { UpdateChurchWhatsAppSettings, UpdateEvolutionSettings, WhatsAppSummary } from "./schemas";
 
@@ -268,7 +269,6 @@ export { confirmWhatsAppOptOut, getWhatsAppOptOut } from "./opt-out";
 export {
     getMetaSettings,
     listMetaTemplates,
-    metaTemplateAvailability,
     reconcileMetaWebhook,
     submitMetaTemplate,
     updateMetaSettings,

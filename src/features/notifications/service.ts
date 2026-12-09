@@ -15,6 +15,7 @@ import { applyAssignmentNotification, isNewerState, lockNotificationRecipient } 
 import { CONFIRMATION_WINDOW_MS, deliverEvolutionNotification, expireEvolutionReceipts } from "./evolution-delivery";
 import { isLocale, type Locale } from "@/i18n/config";
 import { ministryNotes, notificationLocale, recordInAppDeliveries, writeNotification } from "./send";
+import { deliverMetaNotification, isMetaAttempt } from "./meta-delivery";
 import { countingWhatsAppCopy } from "./whatsapp-recipient";
 import { db, notDeleted } from "@/lib/db";
 import { type EmailJob, deliverEmail, emailConfigured } from "@/lib/email";
@@ -983,6 +984,8 @@ export type DeliveryOutcome = "pending" | "sent" | "failed" | "skipped" | "accep
  * Job handler: sends one channel of a Notification. A provider error is rethrown for the queue to retry, until the
  * last attempt records the delivery as failed with that error. A delivery no longer pending is skipped (idempotent).
  */
+export { getWhatsAppAction } from "./whatsapp-action";
+
 export async function deliverNotification({
     deliveryId,
     url,
@@ -991,6 +994,16 @@ export async function deliverNotification({
     const delivery = await db.notificationDelivery.findUnique({ where: { id: deliveryId }, select: deliverySelect });
     // No address: an in-app copy, or the Person was removed while it waited
     if (delivery?.channel === "whatsapp") {
+        // The first attempt goes through the Church's provider at that moment; a retry stays with its attempt's provider
+        const meta = whatsAppRetryOf
+            ? await isMetaAttempt(whatsAppRetryOf)
+            : (
+                  await db.church.findFirst({
+                      where: { id: delivery.notification.churchId, ...notDeleted },
+                      select: { whatsappProvider: true },
+                  })
+              )?.whatsappProvider === "meta";
+        if (meta) return deliverMetaNotification(deliveryId, whatsAppRetryOf, url);
         return deliverEvolutionNotification(deliveryId, whatsAppRetryOf, (to) => whatsAppTextOf(delivery, to, url));
     }
     if (!delivery?.address || delivery.status !== "pending") return "skipped";

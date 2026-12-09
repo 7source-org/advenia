@@ -21,6 +21,11 @@ export const metaTemplateCreatedSchema = z.object({
 });
 export const metaTemplateEditedSchema = z.object({ success: z.literal(true) });
 
+/** The answer to an accepted send: Meta's message id (wamid). */
+export const metaSentSchema = z.object({ messages: z.array(z.object({ id: z.string().min(1).max(200) })).min(1) });
+/** An error answer; only its code is read. */
+export const metaErrorSchema = z.object({ error: z.object({ code: z.number().int() }) });
+
 export type MetaRemoteTemplate = z.infer<typeof remoteTemplate>;
 
 const templateRef = {
@@ -28,6 +33,22 @@ const templateRef = {
     message_template_name: z.string().max(512),
     message_template_language: z.string().max(20),
 };
+
+/** One status of a message this Instance sent; anything but its correlation and outcome is dropped. */
+const messageStatus = z.object({
+    id: z.string().min(1).max(200),
+    status: z.string().max(40),
+    timestamp: z
+        .union([
+            z
+                .string()
+                .regex(/^\d{1,12}$/)
+                .transform(Number),
+            z.number().int().nonnegative(),
+        ])
+        .optional(),
+    biz_opaque_callback_data: z.string().max(512).optional(),
+});
 
 /** The template lifecycle fields this Instance reads; any other field of the same delivery is ignored here. */
 const change = z.discriminatedUnion("field", [
@@ -48,6 +69,14 @@ const change = z.discriminatedUnion("field", [
         }),
     }),
 ]);
+
+const messagesChange = z.object({
+    field: z.literal("messages"),
+    value: z.object({
+        metadata: z.object({ phone_number_id: metaId }),
+        statuses: z.array(z.unknown()).max(1000).optional(),
+    }),
+});
 
 export const metaWebhookSchema = z.object({
     object: z.literal("whatsapp_business_account"),
@@ -71,5 +100,19 @@ export function metaTemplateChanges(changes: unknown[]) {
     });
 }
 
+/** The statuses of messages sent from each sender number in an authenticated delivery; malformed ones are dropped. */
+export function metaMessageStatuses(changes: unknown[]) {
+    return changes.flatMap((value) => {
+        const result = messagesChange.safeParse(value);
+        if (!result.success) return [];
+        const phoneNumberId = result.data.value.metadata.phone_number_id;
+        return (result.data.value.statuses ?? []).flatMap((status) => {
+            const parsed = messageStatus.safeParse(status);
+            return parsed.success ? [{ phoneNumberId, ...parsed.data }] : [];
+        });
+    });
+}
+
+export type MetaMessageStatus = ReturnType<typeof metaMessageStatuses>[number];
 export type MetaWebhook = z.infer<typeof metaWebhookSchema>;
 export type MetaTemplateChange = ReturnType<typeof metaTemplateChanges>[number];

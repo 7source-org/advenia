@@ -2,7 +2,9 @@ import { createHmac, randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { createReadKey } from "../setup/api-keys";
 import { churchRunByNewLogin, createChurchRunBy, linkToChurch, unique } from "../setup/churches";
+import { publishAssignments } from "../setup/notifications";
 import { newUserContext } from "../setup/users";
 
 const settingsPath = "/api/v1/instance/whatsapp-providers/meta";
@@ -12,10 +14,12 @@ const templatesPath = `${settingsPath}/templates`;
 test.describe.configure({ mode: "serial" });
 
 type Remote = { id: string; name: string; language: string; status: string; category: string; components: unknown[] };
+type Sent = { id: string; to: string; template: string; buttonSuffix: string | null; callbackData: string };
 
 /** A fake Graph API on the port tests/e2e/server.env points the server at. */
 async function fakeGraph(accessToken: string, phoneNumberId: string, businessAccountId: string) {
     const templates: Remote[] = [];
+    const messages: Sent[] = [];
     const server: Server = createServer((request, response) => {
         response.setHeader("content-type", "application/json");
         if (request.headers.authorization !== `Bearer ${accessToken}`) {
@@ -25,6 +29,24 @@ async function fakeGraph(accessToken: string, phoneNumberId: string, businessAcc
         const url = new URL(request.url!, "http://graph.test");
         if (request.method === "GET" && url.pathname === `/v23.0/${phoneNumberId}`) {
             response.end(JSON.stringify({ id: phoneNumberId, display_phone_number: "+1 555 0100" }));
+            return;
+        }
+        if (request.method === "POST" && url.pathname === `/v23.0/${phoneNumberId}/messages`) {
+            let body = "";
+            request.setEncoding("utf8").on("data", (chunk) => (body += chunk));
+            request.on("end", () => {
+                const data = JSON.parse(body);
+                const id = `wamid.${randomUUID()}`;
+                const button = data.template.components.find(({ type }: { type: string }) => type === "button");
+                messages.push({
+                    id,
+                    to: data.to,
+                    template: data.template.name,
+                    buttonSuffix: button?.parameters[0].text ?? null,
+                    callbackData: data.biz_opaque_callback_data,
+                });
+                response.end(JSON.stringify({ messaging_product: "whatsapp", messages: [{ id }] }));
+            });
             return;
         }
         if (url.pathname === `/v23.0/${businessAccountId}/message_templates`) {
@@ -52,7 +74,7 @@ async function fakeGraph(accessToken: string, phoneNumberId: string, businessAcc
         response.writeHead(404).end("{}");
     });
     await new Promise<void>((resolve) => server.listen(4590, "127.0.0.1", resolve));
-    return { templates, close: () => new Promise<void>((resolve) => server.close(() => resolve())) };
+    return { templates, messages, close: () => new Promise<void>((resolve) => server.close(() => resolve())) };
 }
 
 function signed(payload: unknown, secret: string) {
@@ -396,6 +418,152 @@ test("People authorize Meta WhatsApp by Link and number; staff record it only wh
         await signedOut.dispose();
         await outsider.context.close();
         await member.context.close();
+        await administrator.context.close();
+    }
+});
+
+test("A Person receives a Meta summary whose button opens the details and explicit actions without a login", async ({
+    browser,
+    baseURL,
+    page,
+    request,
+    playwright,
+}) => {
+    const credentials = {
+        businessAccountId: String(Date.now()),
+        phoneNumberId: "2000004",
+        accessToken: `token-${randomUUID()}`,
+        appSecret: `secret-${randomUUID()}`,
+        verifyToken: `verify-${randomUUID()}`,
+    };
+    const graph = await fakeGraph(credentials.accessToken, credentials.phoneNumberId, credentials.businessAccountId);
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const visitor = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    const signedOut = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    const api = administrator.context.request;
+    const base = `/api/v1/churches/${church.id}`;
+    try {
+        expect((await request.patch(settingsPath, { data: { ...credentials, enabled: true } })).status()).toBe(200);
+        for (const locale of ["en", "pt-BR", "es-419"]) {
+            expect((await request.post(`${templatesPath}/assignments/${locale}/submission`)).status()).toBe(200);
+            const remote = graph.templates.find(({ language }) => language === { en: "en", "pt-BR": "pt_BR", "es-419": "es" }[locale])!;
+            const approved = signed(
+                {
+                    object: "whatsapp_business_account",
+                    entry: [
+                        {
+                            id: credentials.businessAccountId,
+                            time: 1_900_000_000,
+                            changes: [
+                                {
+                                    field: "message_template_status_update",
+                                    value: {
+                                        event: "APPROVED",
+                                        message_template_id: remote.id,
+                                        message_template_name: remote.name,
+                                        message_template_language: remote.language,
+                                    },
+                                },
+                            ],
+                        },
+                    ],
+                },
+                credentials.appSecret,
+            );
+            expect((await signedOut.post("/api/v1/webhooks/meta", approved)).status()).toBe(200);
+        }
+        expect((await api.patch(base, { data: { requireConsent: false } })).ok()).toBe(true);
+        expect((await api.patch(`${base}/whatsapp-settings`, { data: { provider: "meta" } })).status()).toBe(200);
+        const phone = `+2547${String(Date.now()).slice(-8)}`;
+        const person = await (await api.post(`${base}/persons`, { data: { name: `Meta Reader ${unique()}`, phone } })).json();
+        const authorization = { recipient: "person", authorizedAt: "2026-01-15", source: "Signed paper form" };
+        expect((await api.put(`${base}/persons/${person.id}/whatsapp-authorization`, { data: authorization })).status()).toBe(200);
+        const { ministry, services } = await publishAssignments(api, church, person.id, ["2028-11-04"]);
+
+        await expect.poll(() => graph.messages.filter(({ to }) => to === phone.slice(1)).length, { timeout: 30_000 }).toBe(1);
+        const sent = graph.messages.find(({ to }) => to === phone.slice(1))!;
+        expect(sent.template).toMatch(/^advenia_assignments_[0-9a-f]{10}$/);
+        const suffix = sent.buttonSuffix!;
+
+        await test.step("the API reads the details by the button's token, and nothing else", async () => {
+            const read = await signedOut.get(`/api/v1/whatsapp-actions/${suffix}`);
+            expect(read.status()).toBe(200);
+            expect(read.headers()["cache-control"]).toBe("no-store");
+            const details = await read.json();
+            expect(details).toMatchObject({
+                type: "details",
+                guardian: false,
+                person: { name: person.name },
+                church: { name: church.name },
+            });
+            expect(details.assignments).toEqual([expect.objectContaining({ ministry: ministry.name, responseToken: expect.any(String) })]);
+            const answer = await signedOut.get(`/api/v1/response-links/${details.assignments[0].responseToken}`);
+            expect(await answer.json()).toMatchObject({ assignment: { status: "pending" } });
+            expect((await signedOut.get(`/api/v1/whatsapp-actions/${suffix}x`)).status()).toBe(404);
+            expect((await signedOut.get("/api/v1/whatsapp-actions/unknown~token")).status()).toBe(404);
+            const keyed = await playwright.request.newContext({
+                baseURL,
+                storageState: { cookies: [], origins: [] },
+                extraHTTPHeaders: { "x-api-key": await createReadKey(page, "WhatsApp action") },
+            });
+            expect((await keyed.get(`/api/v1/whatsapp-actions/${suffix}`)).status()).toBe(403);
+            await keyed.dispose();
+        });
+
+        await test.step("the page opens without a login; only the explicit answer changes the Assignment", async () => {
+            const reader = await visitor.newPage();
+            await reader.goto(`/whatsapp-action/${suffix}`);
+            await expect(reader.getByRole("heading", { name: "Your Notification" })).toBeVisible();
+            await expect(reader.getByText(`${church.name} sent this to ${person.name}.`)).toBeVisible();
+            await expect(reader.getByRole("list", { name: "Assignments" })).toContainText(ministry.name);
+            await expectAccessible(reader);
+            await reader.getByRole("link", { name: `Respond for ${ministry.name}` }).click();
+            await reader.getByRole("button", { name: "Confirm" }).click();
+            await expect(reader.getByText(/confirmed/i).first()).toBeVisible();
+            await reader.goto("/whatsapp-action/not-a-valid-token");
+            await expect(reader.getByText("This WhatsApp link is not valid.", { exact: false })).toBeVisible();
+            await reader.close();
+            const schedule = await (await api.get(`${base}/schedules/${services[0].id}/${ministry.id}`)).json();
+            expect(schedule.positions[0].assignments[0].status).toBe("confirmed");
+        });
+
+        await test.step("Meta's delivery status confirms the send in the Delivery log", async () => {
+            const statusOf = async () =>
+                (await (await api.get(`${base}/delivery-log`)).json()).data.find(
+                    ({ channel, recipient }: { channel: string; recipient: { personId: string } }) =>
+                        channel === "whatsapp" && recipient.personId === person.id,
+                )?.status;
+            await expect.poll(statusOf, { timeout: 15_000 }).toBe("accepted");
+            const delivered = signed(
+                {
+                    object: "whatsapp_business_account",
+                    entry: [
+                        {
+                            id: credentials.businessAccountId,
+                            changes: [
+                                {
+                                    field: "messages",
+                                    value: {
+                                        messaging_product: "whatsapp",
+                                        metadata: { display_phone_number: "15550100", phone_number_id: credentials.phoneNumberId },
+                                        statuses: [{ id: sent.id, status: "delivered", biz_opaque_callback_data: sent.callbackData }],
+                                    },
+                                },
+                            ],
+                        },
+                    ],
+                },
+                credentials.appSecret,
+            );
+            expect((await signedOut.post("/api/v1/webhooks/meta", delivered)).status()).toBe(200);
+            expect((await signedOut.post("/api/v1/webhooks/meta", delivered)).status()).toBe(200);
+            expect(await statusOf()).toBe("sent");
+        });
+    } finally {
+        await request.patch(settingsPath, { data: { enabled: false } });
+        await graph.close();
+        await visitor.close();
+        await signedOut.dispose();
         await administrator.context.close();
     }
 });

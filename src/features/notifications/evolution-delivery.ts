@@ -10,9 +10,18 @@ import { configureEvolutionDeliveryWebhook, sendEvolutionText } from "@/lib/inte
 import type { EvolutionDeliveryWebhook } from "@/lib/integrations/evolution/schemas";
 import { enqueue, transactionJobOptions } from "@/lib/jobs";
 import { signedIds } from "@/lib/security/signed-id";
-import { applyAssignmentNotification, lockNotificationRecipient } from "./assignment-state";
-import { MAX_DELIVERY_ATTEMPTS, isReminderKind, notificationContentSchema, notificationKindSchema } from "./schemas";
-import { countingWhatsAppCopy, whatsAppRecipients } from "./whatsapp-recipient";
+import { lockNotificationRecipient } from "./assignment-state";
+import { MAX_DELIVERY_ATTEMPTS, isReminderKind, notificationKindSchema } from "./schemas";
+import {
+    CONFIRMATION_WINDOW_MS,
+    type ProviderStatus,
+    confirmationDeadline,
+    failPending,
+    recordProviderStatus,
+    replaces,
+    retryDelaySeconds,
+} from "./whatsapp-attempt";
+import { whatsAppRecipients } from "./whatsapp-recipient";
 
 type Tx = Prisma.TransactionClient;
 
@@ -23,9 +32,6 @@ const digest = (...parts: string[]) => createHash("sha256").update(JSON.stringif
 const providerScope = (serverUrl: string, churchId: string) => digest(serverUrl, churchId);
 /** Correlates a provider message without keeping the recipient, the JID or the text. */
 const messageKeyOf = (scope: string, instanceId: string, messageId: string) => digest(scope, instanceId, messageId);
-/** How long an attempt waits for the provider to confirm it, at most. */
-export const CONFIRMATION_WINDOW_MS = 24 * 60 * 60_000;
-const retryDelaySeconds = (attempt: number) => 30 * 2 ** (attempt - 1);
 
 const attemptSelect = {
     id: true,
@@ -97,30 +103,6 @@ async function destination(tx: Tx, delivery: Delivery, now: Date): Promise<Desti
         select: { guardianName: true, guardianPhone: true },
     });
     return { phone, guardian, serverUrl: config.serverUrl, apiKey: config.apiKey, confirmationUntil };
-}
-
-/**
- * Notification expiry: a reminder is useful until its Service begins, other dated messages until the last stated
- * Service ends. Confirmation waits 24 hours after the attempt at most, or until that expiry if earlier.
- */
-function confirmationDeadline(notification: Delivery["notification"], now: Date) {
-    const reminder = isReminderKind(notificationKindSchema.parse(notification.kind));
-    const { assignments } = notificationContentSchema.parse(notification.content);
-    const deadlines = assignments.flatMap(({ change, startsAt, endsAt }) => {
-        if (change === "cancelled" || change === "removed") return [];
-        const deadline = reminder ? startsAt : endsAt;
-        return deadline ? [Date.parse(deadline)] : [];
-    });
-    const expiresAt = deadlines.length ? Math.max(...deadlines) : Infinity;
-    return new Date(Math.min(now.getTime() + CONFIRMATION_WINDOW_MS, expiresAt));
-}
-
-async function failPending(deliveryId: string, reason: string, attempts: number) {
-    const { count } = await db.notificationDelivery.updateMany({
-        where: { id: deliveryId, status: "pending", attempts },
-        data: { status: "failed", error: reason },
-    });
-    return count ? ("failed" as const) : ("skipped" as const);
 }
 
 /** Claims before sending, so a crashed worker or duplicate job cannot replay an uncertain submission. */
@@ -234,18 +216,6 @@ async function rejectAttempt(attemptId: string, transient: boolean) {
     });
 }
 
-type ProviderStatus = "accepted" | "sent" | "failed";
-
-/**
- * The attempt states each provider status may replace. A confirmed failure is recorded even after a sent confirmation;
- * a duplicate or earlier success cannot overwrite it.
- */
-const replaces: Record<ProviderStatus, string[]> = {
-    accepted: ["unknown", "rejected"],
-    sent: ["unknown", "accepted", "rejected"],
-    failed: ["unknown", "accepted", "sent", "rejected"],
-};
-
 /** The provider status a callback signal reports, if any. SERVER_ACK is also EvolutionAPI's fallback for unmapped updates. */
 const signalStatus: Record<string, "sent" | "failed"> = {
     ERROR: "failed",
@@ -253,11 +223,6 @@ const signalStatus: Record<string, "sent" | "failed"> = {
     READ: "sent",
     PLAYED: "sent",
 };
-
-/** Whether this confirmed copy decides what the Person was told (`countingWhatsAppCopy`). */
-async function countsForAssignments(tx: Tx, deliveryId: string) {
-    return (await tx.notificationDelivery.count({ where: { id: deliveryId, ...countingWhatsAppCopy } })) > 0;
-}
 
 /** Transitions only the original attempt. */
 async function updateAttempt(tx: Tx, attempt: Attempt, status: ProviderStatus, now: Date) {
@@ -267,13 +232,7 @@ async function updateAttempt(tx: Tx, attempt: Attempt, status: ProviderStatus, n
         where: { id: attempt.id, status: { in: replaces[status] } },
         data: { status },
     });
-    if (!count) return;
-    const changed = await tx.notificationDelivery.updateMany({
-        where: { id: attempt.delivery.id, attempts: attempt.number },
-        data: { status, ...(status === "sent" && { sentAt: now }), error: status === "failed" ? "providerFailure" : null },
-    });
-    if (changed.count && status === "sent" && personId && (await countsForAssignments(tx, attempt.delivery.id)))
-        await applyAssignmentNotification(tx, attempt.delivery.notificationId, personId, now);
+    if (count) await recordProviderStatus(tx, attempt, status, now);
 }
 
 const lockMessage = (tx: Tx, key: string) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`evolution-message:${key}`}))`;
@@ -338,6 +297,8 @@ export async function reconcileEvolutionDelivery(token: string, event: Evolution
 }
 
 /** Maintenance: erases receipts no attempt claimed within a day of their arrival. Returns how many. */
+export { CONFIRMATION_WINDOW_MS };
+
 export async function expireEvolutionReceipts(now = new Date()): Promise<number> {
     const { count } = await db.evolutionDeliveryReceipt.deleteMany({
         where: { createdAt: { lt: new Date(now.getTime() - CONFIRMATION_WINDOW_MS) } },

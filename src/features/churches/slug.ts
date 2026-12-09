@@ -32,6 +32,7 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
     "users",
     "webhooks",
     "whatsapp-opt-out",
+    "whatsapp-action",
     // Not pages (yet), but names a Church must not take
     "admin",
     "help",
