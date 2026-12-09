@@ -1671,6 +1671,7 @@ export async function updatePerson(
             }
             const consentRenewal = await prepareConsentAfterEdit(tx, current.id, {
                 emailChanged: !guardian.guardianName && person.email !== undefined,
+                phoneChanged: !guardian.guardianName && person.phone !== undefined,
                 guardianChanged: current.guardianName !== guardian.guardianName,
                 guardianRemoved: current.guardianName !== null && guardian.guardianName === null,
                 guardianContactChanged:

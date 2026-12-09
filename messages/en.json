@@ -157,6 +157,7 @@
             "PERSON_HAS_LOGIN": "Name and contacts of a person with a login are kept by them: they change them in their own profile",
             "PERSON_INACTIVE": "This person is inactive in the Church: reactivate them first",
             "PERSON_WITHOUT_LOGIN": "Only a person with a login can have this role",
+            "CONSENT_RECIPIENT_REQUIRED": "Register an e-mail for this person, or a phone that can receive WhatsApp, before requesting consent",
             "EMAIL_REQUIRED": "Register an e-mail for this person first, then invite them",
             "INVITATION_NOT_FOUND": "This invitation no longer exists: it was used or cancelled",
             "INVALID_JSON": "The request body isn't valid JSON",
@@ -1837,7 +1838,7 @@
         "manage": "Manage consent",
         "invalid": "This link is no longer valid. Ask the church that sent it for a new one.",
         "expired": "This link has expired. Ask the church that sent it for a new one.",
-        "request": "Request by e-mail",
+        "request": "Request consent",
         "resend": "Resend",
         "sent": "Consent request sent",
         "states": {
@@ -1865,6 +1866,7 @@
         "guardianConfirmation": "I confirm I am their Guardian",
         "channels": {
             "email": "E-mail",
+            "whatsapp": "WhatsApp",
             "link": "Copied link",
             "invitation": "Invitation",
             "app": "In the app",
@@ -2134,7 +2136,8 @@
             "rejected": "EvolutionAPI rejected the message.",
             "providerFailure": "EvolutionAPI reported a delivery failure.",
             "providerChanged": "The WhatsApp provider changed since the first attempt.",
-            "retryScheduled": "EvolutionAPI asked to try again later."
+            "retryScheduled": "EvolutionAPI asked to try again later.",
+            "superseded": "A newer Consent request replaced this one before it was sent."
         }
     },
     "Unavailability": {

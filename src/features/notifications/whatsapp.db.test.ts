@@ -1,5 +1,6 @@
 import { deactivateLink, instanceAdministrator, personWithoutLogin, queuedJobs } from "@test/db/factories";
-import { at, captureEmails, churchWithTwoMinistries, loginIn, serviceFor } from "@test/db/notifications";
+import { at, captureEmails, loginIn, serviceFor } from "@test/db/notifications";
+import { acceptedByProvider, connectedChurch } from "@test/db/whatsapp";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveChurchContext } from "@/features/churches/service";
 import { nameMinistryLeader, updateMinistry } from "@/features/ministries/service";
@@ -18,7 +19,6 @@ import {
 import { whatsAppOptOutToken } from "@/features/whatsapp/opt-out-token";
 import { db } from "@/lib/db";
 import { requestOutbound } from "@/lib/webhooks/http";
-import { reconcileEvolutionDelivery } from "./evolution-delivery";
 import { deliveryLogQuery } from "./schemas";
 import { deliverNotification, expireNotifications, listDeliveryLog, resendDeliveryLogEntry, runDueNotifications } from "./service";
 
@@ -26,61 +26,11 @@ vi.mock("@/lib/webhooks/http", { spy: true });
 captureEmails();
 
 const phone = "+5511987654321";
-const instanceId = "sender-instance";
 const provider = vi.mocked(requestOutbound);
 
 beforeEach(() => {
     provider.mockReset();
 });
-
-async function connectedChurch() {
-    const state = await churchWithTwoMinistries();
-    const { actor } = await instanceAdministrator();
-    const instance = `advenia-${state.church.id}`;
-    const messages: { id: string; number: string; text: string }[] = [];
-    let token = "";
-    let send = (id: string) => Promise.resolve(acceptedByProvider(id));
-    provider.mockImplementation(async (url, options) => {
-        if (url.pathname.startsWith("/instance/connectionState/")) {
-            return { status: 200, body: JSON.stringify({ instance: { instanceName: instance, state: "open" } }) };
-        }
-        if (url.pathname === `/webhook/set/${instance}`) {
-            const { webhook } = JSON.parse(options.body!);
-            token = webhook.headers["x-advenia-evolution-token"];
-            return { status: 201, body: "{}" };
-        }
-        if (url.pathname === `/message/sendText/${instance}`) {
-            const { number, text } = JSON.parse(options.body!);
-            const id = `outbound-${messages.length + 1}`;
-            messages.push({ id, number, text });
-            return send(id);
-        }
-        throw Error("Unexpected EvolutionAPI request");
-    });
-    await updateEvolutionSettings(actor, { enabled: true, serverUrl: "https://whatsapp.example.com", apiKey: "test-key" });
-    await updateChurchWhatsAppSettings(state.context, { provider: "evolution" });
-    await getChurchWhatsAppSettings(state.context);
-    return {
-        ...state,
-        messages,
-        sendWith(handler: typeof send) {
-            send = handler;
-        },
-        receipt: (keyId: string, status: string, authorization = token) =>
-            reconcileEvolutionDelivery(authorization, {
-                instance,
-                event: "messages.update",
-                data: { keyId, status, instanceId, fromMe: true },
-            }),
-        outbound: (id: string, text: string) =>
-            reconcileEvolutionDelivery(token, {
-                instance,
-                event: "send.message",
-                data: { key: { id, fromMe: true }, instanceId, message: { conversation: text } },
-            }),
-        log: async () => (await listDeliveryLog(state.context, deliveryLogQuery.parse({}))).data,
-    };
-}
 
 async function published(state: Awaited<ReturnType<typeof connectedChurch>>, people: string[], ministries = [state.music.id]) {
     const service = await serviceFor(state.context, ministries, "2028-11-04");
@@ -94,10 +44,6 @@ async function published(state: Awaited<ReturnType<typeof connectedChurch>>, peo
     at("2028-10-15T12:11:00Z");
     await runDueNotifications();
     return service;
-}
-
-function acceptedByProvider(id: string) {
-    return { status: 201, body: JSON.stringify({ key: { id, fromMe: true }, instanceId, status: "PENDING" }) };
 }
 
 async function notNotified(

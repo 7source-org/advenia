@@ -153,7 +153,7 @@ it("an administrator's deactivation keeps consent proof and a missing recipient 
     await updatePerson(context, p.id, { active: true });
     expect((await getPerson(context, p.id)).consent).toEqual(proof);
     const phoneOnly = await registerPerson(context, { name: "Phone", phone: "+5511988884444" });
-    await expect(requestConsent(context, phoneOnly.id)).rejects.toMatchObject({ code: "EMAIL_REQUIRED" });
+    await expect(requestConsent(context, phoneOnly.id)).rejects.toMatchObject({ code: "CONSENT_RECIPIENT_REQUIRED" });
 });
 
 it("copying records the copier's channel without killing the e-mailed request", async () => {

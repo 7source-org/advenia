@@ -157,6 +157,7 @@
             "PERSON_HAS_LOGIN": "El nombre y los contactos de quien tiene login los mantiene la propia persona: los cambia en su perfil",
             "PERSON_INACTIVE": "Esta persona está inactiva en la Iglesia: reactívala primero",
             "PERSON_WITHOUT_LOGIN": "Solo una persona con inicio de sesión puede tener este rol",
+            "CONSENT_RECIPIENT_REQUIRED": "Registra un correo para esta persona, o un teléfono que pueda recibir WhatsApp, antes de pedir el consentimiento",
             "EMAIL_REQUIRED": "Registra un correo para esta persona antes de invitarla",
             "INVITATION_NOT_FOUND": "Esta invitación ya no existe: se usó o se canceló",
             "INVALID_JSON": "El cuerpo de la solicitud no es un JSON válido",
@@ -1837,7 +1838,7 @@
         "manage": "Administrar consentimiento",
         "invalid": "Este enlace ya no es válido. Pide uno nuevo a la iglesia que lo envió.",
         "expired": "Este enlace venció. Pide uno nuevo a la iglesia que lo envió.",
-        "request": "Solicitar por correo",
+        "request": "Solicitar consentimiento",
         "resend": "Reenviar",
         "sent": "Solicitud de consentimiento enviada",
         "states": {
@@ -1865,6 +1866,7 @@
         "guardianConfirmation": "Confirmo que soy su responsable",
         "channels": {
             "email": "Correo electrónico",
+            "whatsapp": "WhatsApp",
             "link": "Enlace copiado",
             "invitation": "Invitación",
             "app": "En la aplicación",
@@ -2134,7 +2136,8 @@
             "rejected": "EvolutionAPI rechazó el mensaje.",
             "providerFailure": "EvolutionAPI informó un fallo en la entrega.",
             "providerChanged": "El proveedor de WhatsApp cambió desde el primer intento.",
-            "retryScheduled": "EvolutionAPI solicitó volver a intentarlo más tarde."
+            "retryScheduled": "EvolutionAPI solicitó volver a intentarlo más tarde.",
+            "superseded": "Una solicitud de consentimiento más reciente reemplazó esta antes del envío."
         }
     },
     "Unavailability": {

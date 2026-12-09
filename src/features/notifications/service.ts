@@ -762,11 +762,13 @@ export type PrivacyNotificationInput = {
     userId: string | null;
     /** The Person's own language, if any */
     language: string | null;
-    /** The e-mail it goes to: the Person's, or a minor's Guardian's */
-    address: string;
+    /** The e-mail it goes to: the Person's, or a minor's Guardian's; null: no e-mail copy */
+    address: string | null;
     recipient: NotificationRecipient;
     /** The page the e-mail opens (a Consent link carries its token: it stays in the delivery job, never stored) */
     url: string;
+    /** The page a WhatsApp copy opens; set only when the caller found the recipient eligible for WhatsApp */
+    whatsAppUrl?: string;
     minor?: boolean;
     /** `privacyNotice`: the Church's summary of what changed */
     summary?: string;
@@ -774,8 +776,8 @@ export type PrivacyNotificationInput = {
 
 /**
  * Records, in the transaction of the change, the Consent requests, consent confirmations and Privacy notice changes
- * of a Church: one Notification per Person, sent at once, in the app for a login and by e-mail with its delivery
- * recorded. Recipients and links are the caller's, unchanged.
+ * of a Church: one Notification per Person, sent at once, in the app for a login, by e-mail and, when the caller gives
+ * a WhatsApp link, on WhatsApp, each with its delivery recorded. Recipients and links are the caller's, unchanged.
  */
 export async function recordPrivacyNotifications(
     tx: Tx,
@@ -797,8 +799,19 @@ export async function recordPrivacyNotifications(
         } satisfies NotificationContent,
     }));
     // Every Person once per call (each caller lists a Person once): their Notification is found by their id
-    const urlOf = new Map(inputs.map(({ personId, url }) => [personId, url]));
-    if (urlOf.size !== inputs.length) throw new Error("A Person is listed twice in one call");
+    if (new Set(inputs.map(({ personId }) => personId)).size !== inputs.length) throw new Error("A Person is listed twice in one call");
+    // A new Consent request voids the former one's token: its WhatsApp copies not yet attempted never go out
+    const requested = inputs.flatMap(({ kind, personId }) => (kind === "consentRequest" ? [personId] : []));
+    if (requested.length)
+        await tx.notificationDelivery.updateMany({
+            where: {
+                channel: "whatsapp",
+                status: "pending",
+                attempts: 0,
+                notification: { churchId: church.id, kind: "consentRequest", personId: { in: requested } },
+            },
+            data: { status: "failed", error: "superseded" },
+        });
     const created = await tx.notification.createManyAndReturn({
         data: rows,
         select: { id: true, personId: true, userId: true, createdAt: true },
@@ -808,18 +821,26 @@ export async function recordPrivacyNotifications(
         created.filter(({ userId }) => userId !== null),
     );
     const notificationOf = new Map(created.map(({ id, personId }) => [personId, id]));
+    const copies = inputs.flatMap((input) =>
+        [
+            ...(input.address
+                ? [{ channel: "email" as const, address: input.address.toLowerCase(), recipient: input.recipient, url: input.url }]
+                : []),
+            // The destination is resolved and rechecked when the job runs
+            ...(input.whatsAppUrl
+                ? [{ channel: "whatsapp" as const, address: null, recipient: input.recipient, url: input.whatsAppUrl }]
+                : []),
+        ].map((copy) => ({ ...copy, notificationId: notificationOf.get(input.personId)! })),
+    );
+    if (!copies.length) return;
     const deliveries = await tx.notificationDelivery.createManyAndReturn({
-        data: inputs.map((input) => ({
-            notificationId: notificationOf.get(input.personId)!,
-            channel: "email",
-            address: input.address.toLowerCase(),
-            recipient: input.recipient,
-        })),
-        select: { id: true, notification: { select: { personId: true } } },
+        data: copies.map(({ url: _url, ...copy }) => copy),
+        select: { id: true, channel: true, notificationId: true },
     });
+    const urlOf = new Map(copies.map(({ notificationId, channel, url }) => [`${notificationId}:${channel}`, url]));
     await enqueueMany(
         "notification.deliver",
-        deliveries.map(({ id, notification }) => ({ deliveryId: id, url: urlOf.get(notification.personId!)! })),
+        deliveries.map(({ id, channel, notificationId }) => ({ deliveryId: id, url: urlOf.get(`${notificationId}:${channel}`)! })),
         transactionJobOptions(tx),
     );
 }

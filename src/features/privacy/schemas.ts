@@ -358,7 +358,9 @@ export type ChurchDataBlock = z.infer<typeof churchDataBlockSchema>;
 export function consentChannelKind(channel: string | null | undefined) {
     if (!channel) return null;
     if (channel.startsWith("link:")) return "link";
-    return channel === "email" || channel === "link" || channel === "invitation" || channel === "app" ? channel : "other";
+    return channel === "email" || channel === "whatsapp" || channel === "link" || channel === "invitation" || channel === "app"
+        ? channel
+        : "other";
 }
 
 /** The proof and both notices available to the holder of a private manage token. */

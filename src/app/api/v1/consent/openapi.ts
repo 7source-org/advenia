@@ -11,7 +11,7 @@ import {
 import { ErrorResponseSchema, authenticated, registry } from "@/lib/openapi";
 const json = (description: string, schema: z.ZodType) => ({ description, content: { "application/json": { schema } } });
 const errors = {
-    400: json("Invalid input; EMAIL_REQUIRED or GUARDIAN_CONFIRMATION_REQUIRED", ErrorResponseSchema),
+    400: json("Invalid input; CONSENT_RECIPIENT_REQUIRED (requests) or GUARDIAN_CONFIRMATION_REQUIRED (answers)", ErrorResponseSchema),
     401: json("Invalid authentication", ErrorResponseSchema),
     403: json("Forbidden; SESSION_REQUIRED for API keys on token routes", ErrorResponseSchema),
     404: json("CHURCH_NOT_FOUND, PERSON_NOT_FOUND or CONSENT_LINK_NOT_FOUND (unknown, replaced or used link)", ErrorResponseSchema),
@@ -27,7 +27,7 @@ registry.registerPath({
     tags: ["Privacy"],
     summary: "Send or resend a Consent request",
     description:
-        "Church administrators, or Ministry leaders for their Ministries’ people and themselves, including their API keys. Leaders receive state and request dates only. Requires a published notice, an active Person without given consent, and an e-mail. Resending invalidates all previous request links. 30 sends per sender per hour across UI and API.",
+        "Church administrators, or Ministry leaders for their Ministries’ people and themselves, including their API keys. Leaders receive state and request dates only. Requires a published notice, an active Person without given consent, and a recipient (`CONSENT_RECIPIENT_REQUIRED` otherwise): an e-mail, or for an adult with a phone a WhatsApp copy when the Church uses EvolutionAPI and the Person has not turned WhatsApp off; both go out when both apply. Resending invalidates all previous request links. 30 sends per sender per hour across UI and API.",
     security: authenticated,
     request: { params: z.object({ id: z.string(), personId: z.string() }) },
     responses: { 200: json("Consent request sent", consentSchema), ...errors },
@@ -83,7 +83,7 @@ registry.registerPath({
     tags: ["Privacy"],
     summary: "Send Consent requests to all pending people",
     description:
-        "Church administrators, including API keys. Queues active Links whose state is not requested or expired and whose recipient has an e-mail. One bulk operation per Church per hour; current pending and given consents are untouched. Requires a published notice. Each request and its e-mail job commit together, so retries skip requests already started.",
+        "Church administrators, including API keys. Queues active Links whose state is not requested or expired and whose recipient has an e-mail, or (adults, when the Church uses EvolutionAPI) a phone that can receive WhatsApp. One bulk operation per Church per hour; current pending and given consents are untouched. Requires a published notice. Each request and its e-mail job commit together, so retries skip requests already started.",
     security: authenticated,
     request: { params: z.object({ id: z.string() }) },
     responses: { 202: json("Number of eligible requests queued", consentRequestsQueuedSchema), ...errors },

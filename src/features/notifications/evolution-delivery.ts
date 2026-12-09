@@ -70,8 +70,11 @@ async function destination(tx: Tx, delivery: Delivery, now: Date): Promise<Desti
     if (confirmationUntil <= now) return "expired";
     if (!personId) return "ineligible";
     const identity = await effectiveIdentity(personId, tx);
-    if (!identity || (isReminderKind(notificationKindSchema.parse(kind)) && !identity.receiveReminders)) return "ineligible";
-    const phone = (await whatsAppRecipients(tx, churchId, [identity])).get(personId);
+    const parsedKind = notificationKindSchema.parse(kind);
+    if (!identity || (isReminderKind(parsedKind) && !identity.receiveReminders)) return "ineligible";
+    const phone = (
+        await whatsAppRecipients(tx, churchId, [identity], { consentRequest: parsedKind === "consentRequest" ? "open" : undefined })
+    ).get(personId);
     if (!phone) return "ineligible";
     const config = await readEvolutionSettings(tx);
     const church = await tx.church.findFirst({

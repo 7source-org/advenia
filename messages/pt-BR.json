@@ -157,6 +157,7 @@
             "PERSON_HAS_LOGIN": "Nome e contatos de quem tem login ficam com a própria pessoa: ela os altera no perfil dela",
             "PERSON_INACTIVE": "Esta pessoa está inativa na Igreja: reative-a primeiro",
             "PERSON_WITHOUT_LOGIN": "Só uma pessoa com login pode ter este papel",
+            "CONSENT_RECIPIENT_REQUIRED": "Cadastre um e-mail para esta pessoa, ou um telefone que possa receber WhatsApp, antes de pedir o consentimento",
             "EMAIL_REQUIRED": "Cadastre um e-mail para esta pessoa antes de convidá-la",
             "INVITATION_NOT_FOUND": "Este convite não existe mais: já foi usado ou cancelado",
             "INVALID_JSON": "O corpo da requisição não é um JSON válido",
@@ -1837,7 +1838,7 @@
         "manage": "Gerenciar consentimento",
         "invalid": "Este link não é mais válido. Peça um novo à igreja que o enviou.",
         "expired": "Este link expirou. Peça um novo à igreja que o enviou.",
-        "request": "Pedir por e-mail",
+        "request": "Pedir consentimento",
         "resend": "Reenviar",
         "sent": "Pedido de consentimento enviado",
         "states": {
@@ -1865,6 +1866,7 @@
         "guardianConfirmation": "Confirmo que sou seu responsável",
         "channels": {
             "email": "E-mail",
+            "whatsapp": "WhatsApp",
             "link": "Link copiado",
             "invitation": "Convite",
             "app": "No aplicativo",
@@ -2134,7 +2136,8 @@
             "rejected": "O EvolutionAPI rejeitou a mensagem.",
             "providerFailure": "O EvolutionAPI informou uma falha na entrega.",
             "providerChanged": "O provedor do WhatsApp mudou desde a primeira tentativa.",
-            "retryScheduled": "O EvolutionAPI pediu uma nova tentativa mais tarde."
+            "retryScheduled": "O EvolutionAPI pediu uma nova tentativa mais tarde.",
+            "superseded": "Um pedido de consentimento mais recente substituiu este antes do envio."
         }
     },
     "Unavailability": {

@@ -6,8 +6,18 @@ import { normalizePhone } from "@/lib/phone";
 
 type Tx = Prisma.TransactionClient;
 
-/** Eligibility is specific to a Person and Link, even when two People share a number. */
-export async function whatsAppRecipients(tx: Tx, churchId: string, identities: readonly EffectiveIdentity[]) {
+/**
+ * Eligibility is specific to a Person and Link, even when two People share a number. Every Notification needs the
+ * Consent the Church requires, except a Consent request: a `new` one may go to any active adult Link (the request is
+ * being written), and an `open` one to a Link whose request still stands (pending, or a former minor's own request over
+ * the Guardian's proof), as a queued send finds it.
+ */
+export async function whatsAppRecipients(
+    tx: Tx,
+    churchId: string,
+    identities: readonly EffectiveIdentity[],
+    { consentRequest }: { consentRequest?: "new" | "open" } = {},
+) {
     const candidates = identities.filter(
         ({ phone, receiveWhatsApp }) =>
             phone && normalizePhone(phone) === phone && resolveWhatsAppPreference(receiveWhatsApp, phone, false),
@@ -18,11 +28,17 @@ export async function whatsAppRecipients(tx: Tx, churchId: string, identities: r
         select: { requireConsent: true },
     });
     if (!church) return new Map<string, string>();
+    const consent: Prisma.LinkWhereInput =
+        consentRequest === "new"
+            ? {}
+            : consentRequest === "open"
+              ? { consentState: { in: ["pending", "given"] }, consentNonce: { not: null }, consentExpiresAt: { gt: new Date() } }
+              : { consentState: church.requireConsent ? "given" : { notIn: ["refused", "revoked"] } };
     const links = await tx.link.findMany({
         where: {
             churchId,
             active: true,
-            consentState: church.requireConsent ? "given" : { notIn: ["refused", "revoked"] },
+            ...consent,
             personId: { in: candidates.map(({ personId }) => personId) },
             person: { links: { none: activeGuardianLink } },
         },

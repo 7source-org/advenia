@@ -17,6 +17,7 @@ import {
     recordPrivacyNotifications,
     releaseHeldNotifications,
 } from "@/features/notifications/service";
+import { whatsAppRecipients } from "@/features/notifications/whatsapp-recipient";
 import { endLinkLeaderships, announceEndedLeaderships } from "@/features/ministries/service";
 import { churchUnavailabilitiesForPrivacy } from "@/features/unavailability/service";
 import { freeFutureAssignmentsForLinks, personAssignmentsAcrossChurches } from "@/features/schedules/links";
@@ -620,7 +621,7 @@ const consentLinkSelect = {
     ...guardianSelect,
     id: true,
     personId: true,
-    person: { select: { userId: true, email: true } },
+    person: { select: { userId: true, email: true, phone: true } },
     churchId: true,
     active: true,
     churchAdministrator: true,
@@ -659,12 +660,17 @@ async function heldConsent(token: string, tx: Tx = db) {
     )
         throw invalidConsentLink();
     if (link.consentRecipient) {
-        const email = link.guardianName
-            ? link.guardianEmail
-            : link.person.userId
-              ? (await tx.user.findUnique({ where: { id: link.person.userId }, select: { email: true } }))?.email
-              : link.person.email;
-        if (email !== link.consentRecipient) throw invalidConsentLink();
+        // A request sent to a number holds while that number is still the Person's
+        const current = isPhoneRecipient(link.consentRecipient)
+            ? link.guardianName
+                ? link.guardianPhone
+                : link.person.phone
+            : link.guardianName
+              ? link.guardianEmail
+              : link.person.userId
+                ? (await tx.user.findUnique({ where: { id: link.person.userId }, select: { email: true } }))?.email
+                : link.person.email;
+        if (current !== link.consentRecipient) throw invalidConsentLink();
     }
     if (!link.consentExpiresAt || consentRequestExpired(link.consentExpiresAt))
         throw ApiError.conflict("This consent link has expired: ask the Church for a new one", "CONSENT_LINK_EXPIRED");
@@ -703,44 +709,92 @@ function consentNotification({
     identity,
     recipient,
     token,
+    whatsAppToken,
     minor = false,
 }: {
     kind: "consentRequest" | "consentConfirmation";
     churchId: string;
     personId: string;
     identity: Pick<EffectiveIdentity, "userId" | "language">;
-    recipient: string;
+    /** The e-mail copy's address; null: WhatsApp only */
+    recipient: string | null;
     /** null only for a login's own confirmation, which links to "My Churches" instead */
     token: string | null;
+    /** The WhatsApp copy's token, when the recipient may get one */
+    whatsAppToken?: string | null;
     minor?: boolean;
 }): PrivacyNotificationInput {
+    const page = kind === "consentRequest" ? "consent" : "consent-management";
+    const target = privacyTarget(churchId, identity, minor, () => `${env.NEXT_PUBLIC_APP_URL}/${page}/${token}`);
+    const whatsApp =
+        whatsAppToken === undefined
+            ? undefined
+            : privacyTarget(churchId, identity, minor, () => `${env.NEXT_PUBLIC_APP_URL}/${page}/${whatsAppToken}`).url;
+    return { personId, kind, address: recipient, ...target, ...(whatsApp && { whatsAppUrl: whatsApp }) };
+}
+
+/** Where a Consent request can go: an e-mail and, when EvolutionAPI may reach the Person, their WhatsApp number. */
+type ConsentDestination = { email: string | null; phone: string | null };
+const isPhoneRecipient = (recipient: string | null) => recipient?.startsWith("+") ?? false;
+/** The request's recorded recipient: the e-mail when there is one, otherwise the WhatsApp number. */
+const consentRecipientOf = ({ email, phone }: ConsentDestination) => email ?? phone;
+async function consentDestinations(
+    tx: Tx,
+    churchId: string,
+    links: readonly Pick<ConsentLink, "personId" | "guardianName" | "guardianEmail">[],
+    identities: ReadonlyMap<string, EffectiveIdentity>,
+): Promise<Map<string, ConsentDestination>> {
+    const adults = links.flatMap(({ personId, guardianName }) => {
+        const identity = identities.get(personId);
+        return identity && guardianName === null ? [identity] : [];
+    });
+    const phones = await whatsAppRecipients(tx, churchId, adults, { consentRequest: "new" });
+    return new Map(
+        links.map(({ personId, guardianName, guardianEmail }) => [
+            personId,
+            {
+                email: (guardianName ? guardianEmail : identities.get(personId)?.email) ?? null,
+                phone: phones.get(personId) ?? null,
+            },
+        ]),
+    );
+}
+async function consentDestination(tx: Tx, link: Pick<ConsentLink, "churchId" | "personId" | "guardianName" | "guardianEmail">) {
+    const identity = await effectiveIdentity(link.personId, tx);
+    const identities = new Map(identity ? [[link.personId, identity]] : []);
+    return { identity, ...(await consentDestinations(tx, link.churchId, [link], identities)).get(link.personId)! };
+}
+/** The request tokens of each copy: the channel records how the answer arrived. */
+function consentRequestTokens(linkId: string, nonce: string, { email, phone }: ConsentDestination) {
     return {
-        personId,
-        kind,
-        address: recipient,
-        ...privacyTarget(
-            churchId,
-            identity,
-            minor,
-            () => `${env.NEXT_PUBLIC_APP_URL}/${kind === "consentRequest" ? "consent" : "consent-management"}/${token}`,
-        ),
+        token: email ? signedConsentToken({ id: linkId, nonce, channel: "email", kind: "request" }) : null,
+        whatsAppToken: phone ? signedConsentToken({ id: linkId, nonce, channel: "whatsapp", kind: "request" }) : undefined,
     };
 }
-async function recordConsentNotification(link: ConsentLink, token: string | null, kind: "consentRequest" | "consentConfirmation", tx: Tx) {
+/** Audited per request: the channels it went to, never the address. */
+const requestChannels = ({ email, phone }: ConsentDestination) => ({ channel: email ? "email" : "whatsapp", whatsapp: phone !== null });
+
+async function recordConsentConfirmation(link: ConsentLink, token: string | null, channel: string, tx: Tx) {
     if (!link.consentRecipient) return;
     const identity = await effectiveIdentity(link.personId, tx);
-    if (identity)
-        await recordPrivacyNotifications(tx, link.church, [
-            consentNotification({
-                kind,
-                churchId: link.churchId,
-                personId: link.personId,
-                identity,
-                recipient: link.consentRecipient,
-                token,
-                minor: link.guardianName !== null,
-            }),
-        ]);
+    if (!identity) return;
+    const byWhatsApp = channel === "whatsapp" || isPhoneRecipient(link.consentRecipient);
+    const minor = link.guardianName !== null;
+    const whatsApp = byWhatsApp && !minor && (await whatsAppRecipients(tx, link.churchId, [identity])).has(link.personId);
+    const email = isPhoneRecipient(link.consentRecipient) ? null : link.consentRecipient;
+    if (!email && !whatsApp) return;
+    await recordPrivacyNotifications(tx, link.church, [
+        consentNotification({
+            kind: "consentConfirmation",
+            churchId: link.churchId,
+            personId: link.personId,
+            identity,
+            recipient: email,
+            token,
+            whatsAppToken: whatsApp ? token : undefined,
+            minor,
+        }),
+    ]);
 }
 function newConsentRequest(consentSentAt = new Date()) {
     return { consentNonce: randomBytes(24).toString("hex"), consentSentAt, consentExpiresAt: consentRequestExpiresAt(consentSentAt) };
@@ -774,10 +828,13 @@ async function writeConsentRequest(
     const church = { id: sender.churchId };
     const actor = { userId: sender.userId };
     const link = await consentTarget(tx, church.id, personId, preserveGiven);
-    const identity = await effectiveIdentity(personId, tx);
-    const recipient = link.guardianName ? link.guardianEmail : identity?.email;
-    if (!recipient) {
-        throw ApiError.badRequest("An e-mail address is required to send a Consent request", "EMAIL_REQUIRED");
+    const { identity, ...destination } = await consentDestination(tx, link);
+    const recipient = consentRecipientOf(destination);
+    if (!identity || !recipient) {
+        throw ApiError.badRequest(
+            "An e-mail address or a WhatsApp number is required to send a Consent request",
+            "CONSENT_RECIPIENT_REQUIRED",
+        );
     }
     if (consumeBudget) await consumeRateLimit(`consent:${actor.userId}`, { points: 30, duration: 3600 });
     const keepingProof = (preserveGiven && link.consentState === "given") || awaitingPersonAfterGuardian(link);
@@ -802,7 +859,7 @@ async function writeConsentRequest(
             entityId: personId,
             churchId: church.id,
             metadata: {
-                channel: "email",
+                ...requestChannels(destination),
                 version: link.noticeVersion,
                 recipient: link.guardianName ? "guardian" : "person",
                 resend: link.consentState === "pending",
@@ -811,12 +868,17 @@ async function writeConsentRequest(
         },
         tx,
     );
-    await recordConsentNotification(
-        updated,
-        signedConsentToken({ id: link.id, nonce: request.consentNonce, channel: "email", kind: "request" }),
-        "consentRequest",
-        tx,
-    );
+    await recordPrivacyNotifications(tx, link.church, [
+        consentNotification({
+            kind: "consentRequest",
+            churchId: link.churchId,
+            personId,
+            identity,
+            recipient: destination.email,
+            ...consentRequestTokens(link.id, request.consentNonce, destination),
+            minor: link.guardianName !== null,
+        }),
+    ]);
     return updated;
 }
 async function sendConsentRequest(context: ChurchContext, personId: string) {
@@ -836,9 +898,9 @@ export async function automaticallyRequestConsent(tx: Tx, context: ChurchContext
     if (!church?.requireConsent || !church.privacyNoticeVersions.length) return;
     const link = await tx.link.findUniqueOrThrow({
         where: { personId_churchId: { personId, churchId: context.church.id } },
-        select: guardianSelect,
+        select: { ...guardianSelect, churchId: true, personId: true },
     });
-    if (!(link.guardianName ? link.guardianEmail : (await effectiveIdentity(personId, tx))?.email)) return;
+    if (!consentRecipientOf(await consentDestination(tx, link))) return;
     await writeConsentRequest(tx, { churchId: context.church.id, userId: context.actor.userId }, personId);
 }
 
@@ -886,16 +948,19 @@ export async function requestConsentForScheduledPeople(tx: Tx, context: ChurchCo
         tx,
     );
     const requestedAt = new Date();
+    const destinations = await consentDestinations(tx, church.id, eligible, identities);
     const records = eligible.flatMap((link) => {
         const identity = identities.get(link.personId);
-        const email = link.guardianName ? link.guardianEmail : identity?.email;
-        if (!identity || !email) return [];
+        const destination = destinations.get(link.personId)!;
+        const recipient = consentRecipientOf(destination);
+        if (!identity || !recipient) return [];
         const keepingProof = awaitingPersonAfterGuardian(link);
         return [
             {
                 ...link,
                 identity,
-                email,
+                destination,
+                recipient,
                 nextState: keepingProof ? "given" : "pending",
                 manageNonce: keepingProof ? link.consentManageNonce : null,
                 request: newConsentRequest(requestedAt),
@@ -904,7 +969,7 @@ export async function requestConsentForScheduledPeople(tx: Tx, context: ChurchCo
     });
     if (!records.length) return [];
     const values = Prisma.join(
-        records.map((row) => Prisma.sql`(${row.id}, ${row.nextState}, ${row.request.consentNonce}, ${row.email}, ${row.manageNonce})`),
+        records.map((row) => Prisma.sql`(${row.id}, ${row.nextState}, ${row.request.consentNonce}, ${row.recipient}, ${row.manageNonce})`),
     );
     const expiresAt = consentRequestExpiresAt(requestedAt);
     await tx.$executeRaw`UPDATE "link" AS l
@@ -926,7 +991,7 @@ export async function requestConsentForScheduledPeople(tx: Tx, context: ChurchCo
             entityId: row.personId,
             churchId: context.church.id,
             metadata: {
-                channel: "email",
+                ...requestChannels(row.destination),
                 version: notice.number,
                 recipient: row.guardianName ? "guardian" : "person",
                 resend: row.consentState === "pending",
@@ -945,8 +1010,8 @@ export async function requestConsentForScheduledPeople(tx: Tx, context: ChurchCo
                 personId: row.personId,
                 identity: row.identity,
                 minor: row.guardianName !== null,
-                recipient: row.email,
-                token: signedConsentToken({ id: row.id, nonce: row.request.consentNonce, kind: "request", channel: "email" }),
+                recipient: row.destination.email,
+                ...consentRequestTokens(row.id, row.request.consentNonce, row.destination),
             }),
         ),
     );
@@ -1027,7 +1092,7 @@ async function answerConsent(actor: Actor | null, token: string, input: ConsentA
         const manageToken = manageNonce
             ? signedConsentToken({ id: link.id, nonce: manageNonce, channel: parsed.channel, kind: "manage" })
             : null;
-        if (give) await recordConsentNotification(updated, manageToken, "consentConfirmation", tx);
+        if (give) await recordConsentConfirmation(updated, manageToken, parsed.channel, tx);
         return { updated, ended, manageToken };
     });
     await announceConsentOutcome(result, give ? "person.updated" : "person.deactivated");
@@ -1072,12 +1137,15 @@ export async function prepareConsentAfterEdit(
     change: {
         reactivated: boolean;
         emailChanged: boolean;
+        /** The Person's own phone: it renews a pending request only when the request went to that number */
+        phoneChanged?: boolean;
         guardianChanged?: boolean;
         guardianRemoved?: boolean;
         guardianContactChanged?: boolean;
     },
 ): Promise<"automatic" | "recipient" | "guardian" | "unmarked" | null> {
-    if (!change.reactivated && !change.emailChanged && !change.guardianChanged && !change.guardianContactChanged) return null;
+    if (!change.reactivated && !change.emailChanged && !change.phoneChanged && !change.guardianChanged && !change.guardianContactChanged)
+        return null;
     const link = await tx.link.findUniqueOrThrow({
         where: { id: linkId },
         select: {
@@ -1085,10 +1153,12 @@ export async function prepareConsentAfterEdit(
             consentNonce: true,
             consentManageNonce: true,
             consentGivenBy: true,
+            consentRecipient: true,
             guardianName: true,
             active: true,
         },
     });
+    const sentToPhone = change.phoneChanged === true && isPhoneRecipient(link.consentRecipient);
     const renewingOwnRequest = awaitingPersonAfterGuardian(link) && (change.emailChanged || (change.reactivated && !link.consentNonce));
     if (change.guardianRemoved || renewingOwnRequest) {
         await tx.link.update({
@@ -1111,7 +1181,7 @@ export async function prepareConsentAfterEdit(
     const reset = change.guardianChanged || (change.reactivated && ["refused", "revoked"].includes(link.consentState));
     const recipient =
         link.consentState === "pending" &&
-        (change.emailChanged || change.guardianContactChanged || (change.reactivated && !link.consentNonce));
+        (change.emailChanged || sentToPhone || change.guardianContactChanged || (change.reactivated && !link.consentNonce));
     if (!reset && !recipient) return null;
     await tx.link.update({
         where: { id: linkId },
@@ -1140,7 +1210,7 @@ export async function renewConsentAfterEdit(
         where: { personId_churchId: { personId, churchId: context.church.id } },
         select: { ...guardianSelect, consentState: true },
     });
-    const recipient = link.guardianName ? link.guardianEmail : (await effectiveIdentity(personId, tx))?.email;
+    const recipient = consentRecipientOf(await consentDestination(tx, { ...link, churchId: context.church.id, personId }));
     const published = await tx.privacyNoticeVersion.count({ where: { churchId: context.church.id }, take: 1 });
     if (!published) return;
     if (recipient) {
@@ -1218,7 +1288,8 @@ export async function copyConsentLink(context: ChurchContext, personId: string) 
 
 /** The Church's hourly bulk operation snapshots eligible recipients and queues their requests together. */
 const CONSENT_BATCH_SIZE = 100;
-const eligibleConsent = (churchId: string): Prisma.LinkWhereInput => ({
+/** Snapshot of who may be asked; the job then checks each recipient, WhatsApp eligibility included. */
+const eligibleConsent = (churchId: string, whatsApp: boolean): Prisma.LinkWhereInput => ({
     churchId,
     active: true,
     AND: [
@@ -1226,7 +1297,14 @@ const eligibleConsent = (churchId: string): Prisma.LinkWhereInput => ({
         {
             OR: [
                 { guardianName: { not: null }, guardianEmail: { not: null } },
-                { guardianName: null, OR: [{ person: { userId: { not: null } } }, { person: { userId: null, email: { not: null } } }] },
+                {
+                    guardianName: null,
+                    OR: [
+                        { person: { userId: { not: null } } },
+                        { person: { userId: null, email: { not: null } } },
+                        ...(whatsApp ? [{ person: { phone: { not: null } } }] : []),
+                    ],
+                },
             ],
         },
     ],
@@ -1240,7 +1318,8 @@ export async function requestAllConsent(context: ChurchContext) {
             throw ApiError.conflict("Publish the Privacy notice before requesting consent", "PRIVACY_NOTICE_REQUIRED");
         await consumeRateLimit(`consent-all:${church.id}`, { points: 1, duration: 3600 });
         const batchId = randomBytes(24).toString("hex");
-        const { count } = await tx.link.updateMany({ where: eligibleConsent(church.id), data: { consentBatchId: batchId } });
+        const whatsApp = await tx.church.count({ where: { id: church.id, ...notDeleted, whatsappProvider: "evolution" } });
+        const { count } = await tx.link.updateMany({ where: eligibleConsent(church.id, whatsApp > 0), data: { consentBatchId: batchId } });
         if (count)
             await enqueue("privacy.consent-requests", { churchId: church.id, userId: actor.userId, batchId }, transactionJobOptions(tx));
         await audit(
@@ -1291,11 +1370,13 @@ export async function runConsentRequests(raw: unknown): Promise<void> {
             tx,
         );
         const requestedAt = new Date();
+        const destinations = await consentDestinations(tx, input.churchId, links, identities);
         const records = links.flatMap((link) => {
             const identity = identities.get(link.personId);
-            const email = link.guardianName ? link.guardianEmail : identity?.email;
-            return link.active && ["notRequested", "expired"].includes(consentOf(link).state) && identity && email
-                ? [{ ...link, identity, email, request: newConsentRequest(requestedAt) }]
+            const destination = destinations.get(link.personId)!;
+            const recipient = consentRecipientOf(destination);
+            return link.active && ["notRequested", "expired"].includes(consentOf(link).state) && identity && recipient
+                ? [{ ...link, identity, destination, recipient, request: newConsentRequest(requestedAt) }]
                 : [];
         });
         const notice = await tx.privacyNoticeVersion.findFirstOrThrow({
@@ -1304,7 +1385,7 @@ export async function runConsentRequests(raw: unknown): Promise<void> {
             select: { number: true },
         });
         if (records.length) {
-            const values = Prisma.join(records.map((row) => Prisma.sql`(${row.id}, ${row.request.consentNonce}, ${row.email})`));
+            const values = Prisma.join(records.map((row) => Prisma.sql`(${row.id}, ${row.request.consentNonce}, ${row.recipient})`));
             const sentAt = records[0]!.request.consentSentAt;
             const expiresAt = consentRequestExpiresAt(sentAt);
             await tx.$executeRaw`UPDATE "link" AS l SET "consentState" = 'pending', "consentNonce" = r.nonce, "consentRecipient" = r.email, "consentSentAt" = ${sentAt}, "consentExpiresAt" = ${expiresAt}, "consentManageNonce" = NULL, "updatedAt" = ${sentAt} FROM (VALUES ${values}) AS r(id, nonce, email) WHERE l.id = r.id`;
@@ -1316,7 +1397,7 @@ export async function runConsentRequests(raw: unknown): Promise<void> {
                     entityId: row.personId,
                     churchId: input.churchId,
                     metadata: {
-                        channel: "email",
+                        ...requestChannels(row.destination),
                         version: notice.number,
                         recipient: row.guardianName ? "guardian" : "person",
                         resend: row.consentState === "pending",
@@ -1335,8 +1416,8 @@ export async function runConsentRequests(raw: unknown): Promise<void> {
                         personId: row.personId,
                         identity: row.identity,
                         minor: row.guardianName !== null,
-                        recipient: row.email,
-                        token: signedConsentToken({ id: row.id, nonce: row.request.consentNonce, kind: "request", channel: "email" }),
+                        recipient: row.destination.email,
+                        ...consentRequestTokens(row.id, row.request.consentNonce, row.destination),
                     }),
                 ),
             );
@@ -1667,7 +1748,7 @@ export async function recordInvitationConsent(
 /** A login's confirmation goes to its own e-mail and points to "My Churches", not to a manage link. */
 async function queueLoginConfirmation(tx: Tx, userId: string, link: ConsentLink) {
     const login = await tx.user.findUnique({ where: { id: userId }, select: { email: true } });
-    if (login) await recordConsentNotification({ ...link, consentRecipient: login.email }, null, "consentConfirmation", tx);
+    if (login) await recordConsentConfirmation({ ...link, consentRecipient: login.email }, null, "invitation", tx);
 }
 
 /** "My Churches" is the person's own act and view: a signed-in session, never an API key (a leaked key can't answer for them). */

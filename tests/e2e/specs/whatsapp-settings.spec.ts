@@ -2,12 +2,15 @@ import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { type APIRequestContext, expect, test } from "@playwright/test";
 import { createChurchRunBy } from "../setup/churches";
 import { draftAssignments } from "../setup/notifications";
 import { newUserContext } from "../setup/users";
 
 const instancePath = "/api/v1/instance/whatsapp-providers/evolution";
+
+// The Instance has one EvolutionAPI server: each test points it at its own fake one, so they cannot overlap.
+test.describe.configure({ mode: "serial" });
 const fakeQr = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg==";
 
 async function fakeEvolution(apiKey: string) {
@@ -352,5 +355,112 @@ test("Instance setup, pairing, published WhatsApp delivery, suspension and off w
         await administrator.context.close();
         await outsider.context.close();
         await signedOut.dispose();
+    }
+});
+
+/** Points the Instance at `evolution`, selects EvolutionAPI in the Church and pairs it, through the API. */
+async function connectThroughApi(
+    request: APIRequestContext,
+    api: APIRequestContext,
+    churchId: string,
+    evolution: Awaited<ReturnType<typeof fakeEvolution>>,
+    apiKey: string,
+) {
+    expect((await request.patch(instancePath, { data: { enabled: true, serverUrl: evolution.url, apiKey } })).status()).toBe(200);
+    const settingsPath = `/api/v1/churches/${churchId}/whatsapp-settings`;
+    const current = await api.get(settingsPath);
+    expect(
+        (await api.patch(settingsPath, { headers: { "If-Match": current.headers().etag }, data: { provider: "evolution" } })).status(),
+    ).toBe(200);
+    expect((await api.post(`${settingsPath}/pairing`)).status()).toBe(200);
+    evolution.pair();
+    await expect.poll(async () => (await (await api.get(settingsPath)).json()).status, { timeout: 20_000 }).toBe("connected");
+}
+
+async function forgetEvolution(request: APIRequestContext, url: string) {
+    const current = await request.get(instancePath);
+    if (current.ok() && (await current.json()).serverUrl === url) {
+        await request.patch(instancePath, {
+            headers: { "If-Match": current.headers().etag },
+            data: { enabled: false, serverUrl: null, apiKey: null },
+        });
+    }
+}
+
+test("A phone-only adult is asked for Consent on WhatsApp through the UI and API, and answers signed out", async ({
+    browser,
+    baseURL,
+    request,
+}) => {
+    const apiKey = `test-${randomUUID()}`;
+    const evolution = await fakeEvolution(apiKey);
+    const administrator = await newUserContext(browser, baseURL!);
+    const visitor = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    try {
+        const church = await createChurchRunBy(request, administrator);
+        const api = administrator.context.request;
+        const base = `/api/v1/churches/${church.id}`;
+        expect(
+            (await api.patch(base, { data: { dataProtectionContact: { name: "Privacy desk", email: "privacy@example.com" } } })).ok(),
+        ).toBe(true);
+        expect((await api.post(`${base}/privacy-notice/publish`, { data: {} })).ok()).toBe(true);
+        await connectThroughApi(request, api, church.id, evolution, apiKey);
+        const consentTokens = () =>
+            evolution.messages.flatMap(({ text }) => [...text.matchAll(/\/consent\/([\w.-]+)/g)].map(([, token]) => token!));
+
+        const registered = await api.post(`${base}/persons`, { data: { name: "Wanjiru Phone", phone: "+254712345601" } });
+        expect(registered.status()).toBe(201);
+        const person = await registered.json();
+        await expect.poll(() => consentTokens().length, { timeout: 30_000 }).toBe(1);
+        expect((await (await api.get(`${base}/persons/${person.id}`)).json()).consent.state).toBe("pending");
+
+        const page = await administrator.context.newPage();
+        await page.goto(`/${church.slug}/people?person=${person.id}&tab=privacy`);
+        await page.getByRole("dialog").getByRole("button", { name: "Resend", exact: true }).click();
+        await expect(page.getByText("Consent request sent", { exact: true })).toBeVisible();
+        await expect.poll(() => consentTokens().length, { timeout: 30_000 }).toBe(2);
+
+        const requested = await api.post(`${base}/persons/${person.id}/consent-request`);
+        expect(requested.status()).toBe(200);
+        await expect.poll(() => consentTokens().length, { timeout: 30_000 }).toBe(3);
+        const log = await (await api.get(`${base}/delivery-log`)).json();
+        expect(
+            log.data.filter(
+                (entry: { kind: string; channel: string; recipient: { personId: string } }) =>
+                    entry.kind === "consentRequest" && entry.channel === "whatsapp" && entry.recipient.personId === person.id,
+            ),
+        ).toHaveLength(3);
+        // Each request replaces the one before it: only the last link still works.
+        const [first, , latest] = consentTokens();
+        expect((await visitor.request.get(`/api/v1/consent/${first}`)).ok()).toBe(false);
+
+        const answer = await visitor.newPage();
+        await answer.goto(`/consent/${latest}`);
+        await expect(answer.getByRole("heading", { name: "Your consent", exact: true })).toBeVisible();
+        await answer.getByRole("button", { name: "Consent", exact: true }).click();
+        await expect(answer.getByText("Your consent was recorded.", { exact: true })).toBeVisible();
+        expect((await (await api.get(`${base}/persons/${person.id}`)).json()).consent).toMatchObject({
+            state: "given",
+            channel: "whatsapp",
+        });
+        await expect
+            .poll(() => evolution.messages.some(({ text }) => text.includes("/consent-management/")), { timeout: 30_000 })
+            .toBe(true);
+
+        const settingsPath = `${base}/whatsapp-settings`;
+        const connected = await api.get(settingsPath);
+        expect(
+            (await api.patch(settingsPath, { headers: { "If-Match": connected.headers().etag }, data: { provider: "off" } })).status(),
+        ).toBe(200);
+        const unreachable = await (await api.post(`${base}/persons`, { data: { name: "Otieno Phone", phone: "+254712345602" } })).json();
+        expect(unreachable.consent.state).toBe("notRequested");
+        const refused = await api.post(`${base}/persons/${unreachable.id}/consent-request`);
+        expect(refused.status()).toBe(400);
+        expect((await refused.json()).error.code).toBe("CONSENT_RECIPIENT_REQUIRED");
+    } finally {
+        await forgetEvolution(request, evolution.url);
+        await evolution.close();
+        await administrator.context.close();
+        await visitor.close();
     }
 });
