@@ -2128,8 +2128,9 @@
         "resent": "{count, plural, one {Reenviada con # asignación} other {Reenviada con # asignaciones}}",
         "reasons": {
             "ineligible": "El destinatario o la conexión de WhatsApp ya no cumple los requisitos de envío.",
+            "expired": "La notificación venció antes de poder enviarse.",
             "webhookUnavailable": "EvolutionAPI no pudo configurar las actualizaciones de entrega.",
-            "confirmationMissing": "EvolutionAPI aún no confirmó el resultado.",
+            "confirmationMissing": "EvolutionAPI no confirmó el resultado a tiempo.",
             "rejected": "EvolutionAPI rechazó el mensaje.",
             "providerFailure": "EvolutionAPI informó un fallo en la entrega.",
             "providerChanged": "El proveedor de WhatsApp cambió desde el primer intento.",

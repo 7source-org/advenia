@@ -1,7 +1,8 @@
-import { instanceAdministrator, personWithoutLogin, queuedJobs } from "@test/db/factories";
-import { at, captureEmails, churchWithTwoMinistries, serviceFor } from "@test/db/notifications";
+import { deactivateLink, instanceAdministrator, personWithoutLogin, queuedJobs } from "@test/db/factories";
+import { at, captureEmails, churchWithTwoMinistries, loginIn, serviceFor } from "@test/db/notifications";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { updateMinistry } from "@/features/ministries/service";
+import { resolveChurchContext } from "@/features/churches/service";
+import { nameMinistryLeader, updateMinistry } from "@/features/ministries/service";
 import { updatePerson } from "@/features/persons/service";
 import { removePerson } from "@/features/privacy/service";
 import { getResponseLink } from "@/features/response-links/service";
@@ -15,10 +16,11 @@ import {
     updateEvolutionSettings,
 } from "@/features/whatsapp/service";
 import { whatsAppOptOutToken } from "@/features/whatsapp/opt-out-token";
+import { db } from "@/lib/db";
 import { requestOutbound } from "@/lib/webhooks/http";
 import { reconcileEvolutionDelivery } from "./evolution-delivery";
 import { deliveryLogQuery } from "./schemas";
-import { deliverNotification, listDeliveryLog, resendDeliveryLogEntry, runDueNotifications } from "./service";
+import { deliverNotification, expireNotifications, listDeliveryLog, resendDeliveryLogEntry, runDueNotifications } from "./service";
 
 vi.mock("@/lib/webhooks/http", { spy: true });
 captureEmails();
@@ -187,6 +189,73 @@ describe("WhatsApp Notifications", () => {
         );
     });
 
+    type Queued = Awaited<ReturnType<typeof connectedChurch>> & Awaited<ReturnType<typeof personWithoutLogin>>;
+    it.each<[string, (state: Queued) => Promise<unknown>]>([
+        ["the Link is deactivated", ({ link }) => deactivateLink(link)],
+        // Set directly: the Consent flow itself is the privacy service's, tested there
+        ["Consent is revoked", ({ link }) => db.link.update({ where: { id: link.id }, data: { consentState: "revoked" } })],
+        [
+            "the phone is replaced by an e-mail",
+            ({ context, person }) => updatePerson(context, person.id, { phone: null, email: "maria@example.com" }),
+        ],
+        ["the Church turns WhatsApp off", ({ context }) => updateChurchWhatsAppSettings(context, { provider: "off" })],
+    ])("does not send a queued delivery when %s before its first attempt", async (_, change) => {
+        const state = await connectedChurch();
+        const recipient = await personWithoutLogin(state.church, { name: "Maria", phone });
+        await published(state, [recipient.person.id]);
+        await change({ ...state, ...recipient });
+        const [job] = await queuedJobs("notification.deliver");
+        expect(await deliverNotification(job!)).toBe("failed");
+        expect(state.messages).toEqual([]);
+        expect((await state.log())[0]).toMatchObject({ channel: "whatsapp", status: "failed", error: "ineligible" });
+    });
+
+    it("sends a queued delivery to the phone the Person has at the first attempt", async () => {
+        const state = await connectedChurch();
+        const { person } = await personWithoutLogin(state.church, { name: "Maria", phone });
+        await published(state, [person.id]);
+        await updatePerson(state.context, person.id, { phone: "+5511987654322" });
+        const [job] = await queuedJobs("notification.deliver");
+        expect(await deliverNotification(job!)).toBe("accepted");
+        expect(state.messages).toEqual([expect.objectContaining({ number: "5511987654322" })]);
+    });
+
+    it("does not send once the Notification expired, and says so", async () => {
+        const state = await connectedChurch();
+        const { person } = await personWithoutLogin(state.church, { phone });
+        await published(state, [person.id]);
+        // The 09:00–10:30 Service (UTC-3) ends at 13:30Z
+        at("2028-11-04T13:30:00Z");
+        const [job] = await queuedJobs("notification.deliver");
+        expect(await deliverNotification(job!)).toBe("failed");
+        expect(state.messages).toEqual([]);
+        expect((await state.log())[0]).toMatchObject({ status: "failed", error: "expired" });
+    });
+
+    it("shows a Ministry leader WhatsApp entries of their Ministry without the number or other Ministries", async () => {
+        const state = await connectedChurch();
+        const { church, context, music, welcome } = state;
+        const lia = await loginIn(church, "Lia Leader", "lia@example.com");
+        await nameMinistryLeader(context, music.id, { personId: lia.person.id });
+        const { person } = await personWithoutLogin(church, { name: "Maria", phone });
+        await published(state, [person.id], [music.id, welcome.id]);
+        const [job] = await queuedJobs("notification.deliver");
+        expect(await deliverNotification(job!)).toBe("accepted");
+        expect((await state.log())[0]).toMatchObject({ channel: "whatsapp", recipient: { address: phone } });
+
+        const leader = await resolveChurchContext(lia.actor, { id: church.id });
+        const { data } = await listDeliveryLog(leader, deliveryLogQuery.parse({}));
+        expect(data).toEqual([
+            expect.objectContaining({
+                channel: "whatsapp",
+                status: "accepted",
+                recipient: expect.objectContaining({ name: "Maria", address: null }),
+                ministries: [{ id: music.id, name: "Music" }],
+            }),
+        ]);
+        expect(data[0]!.assignments.map(({ ministry }) => ministry)).toEqual(["Music"]);
+    });
+
     it("cancels pending deliveries on Removal and keeps already started callbacks anonymous", async () => {
         const state = await connectedChurch();
         const { church, context, messages, log, receipt } = state;
@@ -269,10 +338,12 @@ describe("Reconciling EvolutionAPI delivery attempts", () => {
         });
         const [job] = await queuedJobs("notification.deliver");
         expect(await deliverNotification(job!)).toBe("unknown");
+        expect((await state.log())[0]).toMatchObject({ status: "unknown", error: null });
         at("2028-10-16T12:10:59Z");
         expect(await notNotified(state.context, key)).toBe(false);
         at("2028-10-16T12:11:00Z");
         expect(await notNotified(state.context, key)).toBe(true);
+        expect((await state.log())[0]).toMatchObject({ status: "unknown", error: "confirmationMissing" });
         at("2028-10-16T12:15:00Z");
         const { id, text } = state.messages[0]!;
         await state.receipt(id, "DELIVERY_ACK");
@@ -370,5 +441,40 @@ describe("Reconciling EvolutionAPI delivery attempts", () => {
             }),
         ]);
         expect((await log()).find(({ id }) => id === originalEntry.id)?.status).toBe("sent");
+    });
+});
+
+describe("Waiting deliveries and buffered receipts", () => {
+    it("stops counting a delivery never attempted 24 hours after it was queued", async () => {
+        const state = await connectedChurch();
+        const { person } = await personWithoutLogin(state.church, { phone });
+        const service = await published(state, [person.id]);
+        const key = { serviceId: service.id, ministryId: state.music.id };
+        at("2028-10-16T12:10:59Z");
+        expect(await notNotified(state.context, key)).toBe(false);
+        at("2028-10-16T12:11:00Z");
+        expect(await notNotified(state.context, key)).toBe(true);
+        expect((await state.log())[0]).toMatchObject({ status: "pending" });
+    });
+
+    it("keeps a receipt that arrives before its message is bound for a day only", async () => {
+        const state = await connectedChurch();
+        const { person } = await personWithoutLogin(state.church, { phone });
+        await published(state, [person.id]);
+        state.sendWith(async () => {
+            throw Error("lost send response");
+        });
+        const [job] = await queuedJobs("notification.deliver");
+        expect(await deliverNotification(job!)).toBe("unknown");
+        const { id, text } = state.messages[0]!;
+        await state.receipt(id, "DELIVERY_ACK");
+        // A status about a message the Church sent itself is buffered the same way, never matched
+        await state.receipt("sent-by-the-church", "DELIVERY_ACK");
+        expect(await db.evolutionDeliveryReceipt.count()).toBe(2);
+        at("2028-10-16T12:11:01Z");
+        await expireNotifications();
+        expect(await db.evolutionDeliveryReceipt.count()).toBe(0);
+        await state.outbound(id, text);
+        expect((await state.log())[0]).toMatchObject({ status: "accepted" });
     });
 });

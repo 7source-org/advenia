@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { requestOutbound } from "@/lib/webhooks/http";
-import { connectEvolutionInstance, createEvolutionInstance, evolutionConnectionState, listEvolutionConnectedInstances } from "./client";
+import {
+    configureEvolutionDeliveryWebhook,
+    connectEvolutionInstance,
+    createEvolutionInstance,
+    evolutionConnectionState,
+    listEvolutionConnectedInstances,
+    sendEvolutionText,
+} from "./client";
 
 vi.mock("@/lib/logger", () => ({ getLogger: async () => ({ info: vi.fn() }) }));
 vi.mock(import("@/lib/webhooks/http"), async (original) => ({
@@ -40,5 +47,48 @@ describe("EvolutionAPI pairing boundary", () => {
             ]),
         );
         await expect(listEvolutionConnectedInstances(credential)).resolves.toEqual(new Set([name]));
+    });
+});
+
+describe("EvolutionAPI delivery boundary", () => {
+    it("registers the delivery callback with its scoped header, without retrying a failure", async () => {
+        provider.mockResolvedValueOnce(reply(201, {}));
+        await configureEvolutionDeliveryWebhook(credential, name, "https://advenia.example.com/api/v1/webhooks/evolution", "scoped");
+        const [url, options] = provider.mock.calls[0]!;
+        expect(url.pathname).toBe(`/webhook/set/${name}`);
+        expect(JSON.parse(options.body!)).toEqual({
+            webhook: expect.objectContaining({
+                url: "https://advenia.example.com/api/v1/webhooks/evolution",
+                headers: { "x-advenia-evolution-token": "scoped" },
+                events: ["SEND_MESSAGE", "MESSAGES_UPDATE"],
+            }),
+        });
+        provider.mockResolvedValueOnce(reply(503, {}));
+        await expect(configureEvolutionDeliveryWebhook(credential, name, "https://a.example", "t")).rejects.toMatchObject({ status: 502 });
+        provider.mockRejectedValueOnce(Error("timeout"));
+        await expect(configureEvolutionDeliveryWebhook(credential, name, "https://a.example", "t")).rejects.toMatchObject({ status: 502 });
+        expect(provider).toHaveBeenCalledTimes(3);
+    });
+
+    it("sends once to the number without its plus sign and reads the provider message identity", async () => {
+        provider.mockResolvedValueOnce(reply(201, { key: { id: "message-1", fromMe: true }, instanceId: "instance-1", status: "PENDING" }));
+        await expect(sendEvolutionText(credential, name, "+5511987654321", "Hello")).resolves.toEqual({
+            status: "accepted",
+            messageId: "message-1",
+            instanceId: "instance-1",
+        });
+        expect(JSON.parse(provider.mock.calls[0]![1].body!)).toEqual({ number: "5511987654321", text: "Hello", linkPreview: false });
+    });
+
+    it.each([
+        ["a timeout", () => provider.mockRejectedValueOnce(Error("timeout")), { status: "unknown" }],
+        ["a wrapped downstream error", () => provider.mockResolvedValueOnce(reply(400, {})), { status: "unknown" }],
+        ["an unusable success body", () => provider.mockResolvedValueOnce(reply(201, { key: {} })), { status: "unknown" }],
+        ["rate limiting", () => provider.mockResolvedValueOnce(reply(429, {})), { status: "rejected", transient: true }],
+        ["a missing Instance", () => provider.mockResolvedValueOnce(reply(404, {})), { status: "rejected", transient: false }],
+    ])("never replays a send after %s", async (_, respond, outcome) => {
+        respond();
+        await expect(sendEvolutionText(credential, name, "+5511987654321", "Hello")).resolves.toEqual(outcome);
+        expect(provider).toHaveBeenCalledTimes(1);
     });
 });

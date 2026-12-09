@@ -977,7 +977,9 @@ model EvolutionDeliveryAttempt {
   delivery       NotificationDelivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
   scope          String
   messageKey     String?              @unique
+  /// Ordinal of this attempt within its delivery (1 = first submission)
   number         Int                  @default(1)
+  /// unknown | accepted | sent | failed | rejected
   status         String
   createdAt      DateTime             @default(now())
   updatedAt      DateTime             @updatedAt
@@ -989,9 +991,13 @@ model EvolutionDeliveryAttempt {
 
 /// An authenticated receipt that can arrive before either the send response or the SEND_MESSAGE event.
 model EvolutionDeliveryReceipt {
-  id        String   @id
-  status    String
-  createdAt DateTime @default(now())
+  id         String   @id @default(uuid(7))
+  /// Digest of the provider scope, instance and message id: never the recipient or the message
+  messageKey String   @unique
+  /// sent | failed
+  status     String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   @@index([createdAt])
   @@map("evolutionDeliveryReceipt")
@@ -1010,6 +1016,7 @@ model NotificationAssignmentState {
   status             String?
   appliedAt          DateTime?
   createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
 
   @@index([notificationId])
   @@index([assignmentId, createdAt])

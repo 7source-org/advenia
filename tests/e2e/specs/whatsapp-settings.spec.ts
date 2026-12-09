@@ -278,6 +278,16 @@ test("Instance setup, pairing, published WhatsApp delivery, suspension and off w
             expect(await schedule()).toMatchObject({ notNotified: true, canResend: true });
             await adminPage.goto(`/${church.slug}/schedules/${serviceId}/${ministry.id}`);
             await expect(adminPage.getByText("Not notified", { exact: true })).toBeVisible();
+            for (const colorScheme of ["light", "dark"] as const) {
+                await adminPage.emulateMedia({ colorScheme });
+                const { violations } = await new AxeBuilder({ page: adminPage })
+                    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+                    .analyze();
+                expect(
+                    violations.map(({ id }) => id),
+                    `schedule ${colorScheme}`,
+                ).toEqual([]);
+            }
             expect((await api.patch(`${base}/persons/${person.id}`, { data: { phone: "+254712345679" } })).ok()).toBe(true);
             expect((await schedule()).notNotified).toBe(true);
             expect(evolution.messages).toHaveLength(1);

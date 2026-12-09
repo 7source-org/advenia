@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import type { EffectiveIdentity } from "@/features/persons/schemas";
 import { activeGuardianLink, resolveWhatsAppPreference } from "@/features/whatsapp/channel-preference";
 import { notDeleted } from "@/lib/db";
+import { normalizePhone } from "@/lib/phone";
 
 type Tx = Prisma.TransactionClient;
 
@@ -9,7 +10,7 @@ type Tx = Prisma.TransactionClient;
 export async function whatsAppRecipients(tx: Tx, churchId: string, identities: readonly EffectiveIdentity[]) {
     const candidates = identities.filter(
         ({ phone, receiveWhatsApp }) =>
-            phone && /^\+[1-9][0-9]{7,14}$/.test(phone) && resolveWhatsAppPreference(receiveWhatsApp, phone, false),
+            phone && normalizePhone(phone) === phone && resolveWhatsAppPreference(receiveWhatsApp, phone, false),
     );
     if (!candidates.length) return new Map<string, string>();
     const church = await tx.church.findFirst({

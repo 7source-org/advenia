@@ -207,6 +207,7 @@ export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
 
 export const WHATSAPP_DELIVERY_REASONS = [
     "ineligible",
+    "expired",
     "webhookUnavailable",
     "confirmationMissing",
     "rejected",

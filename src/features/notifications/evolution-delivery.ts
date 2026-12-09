@@ -19,8 +19,12 @@ type Tx = Prisma.TransactionClient;
 const webhookTokens = signedIds("advenia:evolution-webhook:v1");
 const attemptTokens = signedIds("advenia:evolution-attempt:v1");
 const digest = (...parts: string[]) => createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+/** Identifies one EvolutionAPI server for one Church: a callback or retry never crosses to another server. */
 const providerScope = (serverUrl: string, churchId: string) => digest(serverUrl, churchId);
-const confirmationWindow = 24 * 60 * 60_000;
+/** Correlates a provider message without keeping the recipient, the JID or the text. */
+const messageKeyOf = (scope: string, instanceId: string, messageId: string) => digest(scope, instanceId, messageId);
+/** How long an attempt waits for the provider to confirm it, at most. */
+export const CONFIRMATION_WINDOW_MS = 24 * 60 * 60_000;
 const retryDelaySeconds = (attempt: number) => 30 * 2 ** (attempt - 1);
 
 const attemptSelect = {
@@ -57,25 +61,31 @@ function matchesPendingJob(delivery: Delivery | null, retryOf: string | undefine
     return attempt?.id === retryOf && attempt.status === "rejected";
 }
 
-async function destination(tx: Tx, delivery: Delivery, now: Date) {
+type Destination = { phone: string; serverUrl: string; apiKey: string; confirmationUntil: Date };
+
+/** Where the delivery goes now, or why it cannot: the recipient, the Church provider or the message itself expired. */
+async function destination(tx: Tx, delivery: Delivery, now: Date): Promise<Destination | "ineligible" | "expired"> {
     const { personId, churchId, kind } = delivery.notification;
-    if (!personId) return null;
+    const confirmationUntil = confirmationDeadline(delivery.notification, now);
+    if (confirmationUntil <= now) return "expired";
+    if (!personId) return "ineligible";
     const identity = await effectiveIdentity(personId, tx);
-    if (!identity || (isReminderKind(notificationKindSchema.parse(kind)) && !identity.receiveReminders)) return null;
-    const number = (await whatsAppRecipients(tx, churchId, [identity])).get(personId);
-    if (!number) return null;
+    if (!identity || (isReminderKind(notificationKindSchema.parse(kind)) && !identity.receiveReminders)) return "ineligible";
+    const phone = (await whatsAppRecipients(tx, churchId, [identity])).get(personId);
+    if (!phone) return "ineligible";
     const config = await readEvolutionSettings(tx);
     const church = await tx.church.findFirst({
         where: { id: churchId, ...notDeleted, active: true, whatsappProvider: "evolution", evolutionConnected: true },
         select: { id: true },
     });
-    if (!church || !config.enabled || !config.serverUrl || !config.apiKey) return null;
-    const confirmationUntil = confirmationDeadline(delivery.notification, now);
-    if (confirmationUntil <= now) return null;
-    return { number, serverUrl: config.serverUrl, apiKey: config.apiKey, confirmationUntil };
+    if (!church || !config.enabled || !config.serverUrl || !config.apiKey) return "ineligible";
+    return { phone, serverUrl: config.serverUrl, apiKey: config.apiKey, confirmationUntil };
 }
 
-/** A reminder is useful until its Service begins. Other dated messages wait at most until the last stated Service ends. */
+/**
+ * Notification expiry: a reminder is useful until its Service begins, other dated messages until the last stated
+ * Service ends. Confirmation waits 24 hours after the attempt at most, or until that expiry if earlier.
+ */
 function confirmationDeadline(notification: Delivery["notification"], now: Date) {
     const reminder = isReminderKind(notificationKindSchema.parse(notification.kind));
     const { assignments } = notificationContentSchema.parse(notification.content);
@@ -85,7 +95,7 @@ function confirmationDeadline(notification: Delivery["notification"], now: Date)
         return deadline ? [Date.parse(deadline)] : [];
     });
     const expiresAt = deadlines.length ? Math.max(...deadlines) : Infinity;
-    return new Date(Math.min(now.getTime() + confirmationWindow, expiresAt));
+    return new Date(Math.min(now.getTime() + CONFIRMATION_WINDOW_MS, expiresAt));
 }
 
 async function failPending(deliveryId: string, reason: string, attempts: number) {
@@ -106,8 +116,8 @@ export async function deliverEvolutionNotification(
     if (!matchesPendingJob(delivery, retryOf) || !delivery.notification.personId) return "skipped";
     const { churchId, personId } = delivery.notification;
     const target = await destination(db, delivery, new Date());
-    if (!target) return failPending(deliveryId, "ineligible", delivery.attempts);
-    const { text, optOutLabel } = await render(target.number);
+    if (typeof target === "string") return failPending(deliveryId, target, delivery.attempts);
+    const { text, optOutLabel } = await render(target.phone);
     const name = evolutionName(churchId);
     const scope = providerScope(target.serverUrl, churchId);
     if (retryOf && delivery.evolutionAttempts[0]?.scope !== scope) return failPending(deliveryId, "providerChanged", delivery.attempts);
@@ -128,8 +138,9 @@ export async function deliverEvolutionNotification(
             return null;
         await tx.$executeRaw`SELECT 1 FROM "person" WHERE id = ${personId} FOR SHARE`;
         const current = await destination(tx, latest, now);
-        if (!current || current.serverUrl !== target.serverUrl || current.apiKey !== target.apiKey) {
-            await tx.notificationDelivery.update({ where: { id: deliveryId }, data: { status: "failed", error: "ineligible" } });
+        if (typeof current === "string" || current.serverUrl !== target.serverUrl || current.apiKey !== target.apiKey) {
+            const error = typeof current === "string" ? current : "ineligible";
+            await tx.notificationDelivery.update({ where: { id: deliveryId }, data: { status: "failed", error } });
             return null;
         }
         await tx.notificationDelivery.update({
@@ -137,9 +148,10 @@ export async function deliverEvolutionNotification(
             data: {
                 status: "unknown",
                 confirmationUntil: current.confirmationUntil,
-                address: current.number,
+                address: current.phone,
                 attempts: { increment: 1 },
-                error: "confirmationMissing",
+                // The log reads confirmationMissing only once confirmationUntil passes
+                error: null,
             },
         });
         const { id } = await tx.evolutionDeliveryAttempt.create({
@@ -153,9 +165,9 @@ export async function deliverEvolutionNotification(
     // EvolutionAPI's SEND_MESSAGE event echoes the text. Its opaque fragment is ignored by the opt-out page and
     // lets us bind the provider message ID even when the HTTP response is lost.
     const optOut = `${env.NEXT_PUBLIC_APP_URL}/whatsapp-opt-out/${whatsAppOptOutToken(personId)}#delivery=${attemptTokens.tokenOf(attemptId)}`;
-    const result = await sendEvolutionText(claimed, name, claimed.number, `${text}\n\n${optOutLabel} ${optOut}`);
+    const result = await sendEvolutionText(claimed, name, claimed.phone, `${text}\n\n${optOutLabel} ${optOut}`);
     if (result.status === "accepted") {
-        await bindEvolutionMessage(scope, attemptId, digest(scope, result.instanceId, result.messageId));
+        await bindEvolutionMessage(scope, attemptId, messageKeyOf(scope, result.instanceId, result.messageId));
         return "accepted";
     }
     if (result.status === "rejected") return rejectAttempt(attemptId, result.transient);
@@ -202,24 +214,36 @@ async function rejectAttempt(attemptId: string, transient: boolean) {
 
 type ProviderStatus = "accepted" | "sent" | "failed";
 
-/** Transitions only the original attempt. A duplicate or earlier success cannot overwrite a reported failure. */
-async function updateAttempt(tx: Tx, attempt: Attempt, status: ProviderStatus, now: Date, reason?: string) {
+/**
+ * The attempt states each provider status may replace. A confirmed failure is recorded even after a sent confirmation;
+ * a duplicate or earlier success cannot overwrite it.
+ */
+const replaces: Record<ProviderStatus, string[]> = {
+    accepted: ["unknown", "rejected"],
+    sent: ["unknown", "accepted", "rejected"],
+    failed: ["unknown", "accepted", "sent", "rejected"],
+};
+
+/** The provider status a callback signal reports, if any. SERVER_ACK is also EvolutionAPI's fallback for unmapped updates. */
+const signalStatus: Record<string, "sent" | "failed"> = {
+    ERROR: "failed",
+    DELIVERY_ACK: "sent",
+    READ: "sent",
+    PLAYED: "sent",
+};
+
+/** Transitions only the original attempt. */
+async function updateAttempt(tx: Tx, attempt: Attempt, status: ProviderStatus, now: Date) {
     const { churchId, personId } = attempt.delivery.notification;
     if (personId) await lockNotificationRecipient(tx, churchId, personId);
-    const allowed =
-        status === "accepted"
-            ? ["unknown", "rejected"]
-            : status === "sent"
-              ? ["unknown", "accepted", "rejected"]
-              : ["unknown", "accepted", "sent", "rejected"];
     const { count } = await tx.evolutionDeliveryAttempt.updateMany({
-        where: { id: attempt.id, status: { in: allowed } },
+        where: { id: attempt.id, status: { in: replaces[status] } },
         data: { status },
     });
     if (!count) return;
     const changed = await tx.notificationDelivery.updateMany({
         where: { id: attempt.delivery.id, attempts: attempt.number },
-        data: { status, ...(status === "sent" && { sentAt: now }), error: reason ?? null },
+        data: { status, ...(status === "sent" && { sentAt: now }), error: status === "failed" ? "providerFailure" : null },
     });
     if (changed.count && status === "sent" && personId)
         await applyAssignmentNotification(tx, attempt.delivery.notificationId, personId, now);
@@ -241,46 +265,55 @@ async function bindEvolutionMessage(scope: string, attemptId: string, messageKey
             data: { messageKey },
         });
         if (!count) return;
-        const receipt = await tx.evolutionDeliveryReceipt.findUnique({ where: { id: messageKey }, select: { status: true } });
+        const receipt = await tx.evolutionDeliveryReceipt.findUnique({ where: { messageKey }, select: { status: true } });
         const status = receipt?.status === "failed" ? "failed" : receipt?.status === "sent" ? "sent" : "accepted";
-        await updateAttempt(tx, attempt, status, now, status === "failed" ? "providerFailure" : undefined);
-        if (receipt) await tx.evolutionDeliveryReceipt.delete({ where: { id: messageKey } });
+        await updateAttempt(tx, attempt, status, now);
+        if (receipt) await tx.evolutionDeliveryReceipt.delete({ where: { messageKey } });
     });
 }
 
 /** Authenticates the registered per-Church header without persisting provider payloads, JIDs or message text. */
-export async function reconcileEvolutionDelivery(token: string | null, event: EvolutionDeliveryWebhook, now = new Date()): Promise<void> {
-    const [churchId, scope] = (token ? webhookTokens.idOf(token) : null)?.split(":") ?? [];
+export async function reconcileEvolutionDelivery(token: string, event: EvolutionDeliveryWebhook, now = new Date()): Promise<void> {
+    const [churchId, scope] = webhookTokens.idOf(token)?.split(":") ?? [];
     if (!churchId || !scope || event.instance !== evolutionName(churchId)) throw ApiError.unauthorized();
     if (event.event === "send.message") {
         const text = event.data.message.conversation ?? event.data.message.extendedTextMessage?.text ?? "";
         const marker = text.match(/#delivery=([\w.-]+)\s*$/)?.[1];
         const attemptId = marker && attemptTokens.idOf(marker);
-        if (attemptId) await bindEvolutionMessage(scope, attemptId, digest(scope, event.data.instanceId, event.data.key.id), now);
+        if (attemptId) await bindEvolutionMessage(scope, attemptId, messageKeyOf(scope, event.data.instanceId, event.data.key.id), now);
         return;
     }
     if (!event.data.fromMe) return;
-    // SERVER_ACK is also EvolutionAPI's fallback for unmapped updates. A delivery ACK does not require reading.
-    const signal = event.data.status;
-    const status = signal === "ERROR" ? "failed" : ["DELIVERY_ACK", "READ", "PLAYED"].includes(signal) ? "sent" : null;
+    // A delivery ACK counts without a read receipt
+    const status = signalStatus[event.data.status];
     if (!status) return;
-    const messageKey = digest(scope, event.data.instanceId, event.data.keyId);
+    const messageKey = messageKeyOf(scope, event.data.instanceId, event.data.keyId);
     await db.$transaction(async (tx) => {
         await lockMessage(tx, messageKey);
         const attempt = await tx.evolutionDeliveryAttempt.findUnique({ where: { messageKey }, select: attemptSelect });
         if (attempt) {
-            await updateAttempt(tx, attempt, status, now, status === "failed" ? "providerFailure" : undefined);
+            await updateAttempt(tx, attempt, status, now);
         } else {
+            // Buffered only while an unbound attempt can still be matched (until the Delivery log expires), and only for
+            // a day (expireEvolutionReceipts): the message-sent event that binds an attempt follows its send closely
             const waiting = await tx.evolutionDeliveryAttempt.findFirst({
                 where: { scope, messageKey: null, status: { in: ["unknown", "rejected"] } },
                 select: { id: true },
             });
             if (!waiting) return;
             await tx.evolutionDeliveryReceipt.upsert({
-                where: { id: messageKey },
-                create: { id: messageKey, status, createdAt: now },
+                where: { messageKey },
+                create: { messageKey, status, createdAt: now },
                 update: status === "failed" ? { status } : {},
             });
         }
     });
+}
+
+/** Maintenance: erases receipts no attempt claimed within a day of their arrival. Returns how many. */
+export async function expireEvolutionReceipts(now = new Date()): Promise<number> {
+    const { count } = await db.evolutionDeliveryReceipt.deleteMany({
+        where: { createdAt: { lt: new Date(now.getTime() - CONFIRMATION_WINDOW_MS) } },
+    });
+    return count;
 }

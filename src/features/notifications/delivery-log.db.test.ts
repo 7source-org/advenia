@@ -173,13 +173,15 @@ describe("Delivery log", () => {
         await expect(log(member)).rejects.toMatchObject({ status: 403 });
     });
 
-    it("deletes entries 90 days after their Notification", async () => {
+    it("hides entries 90 days after their Notification, before maintenance deletes them", async () => {
         const setup = await churchWithTwoMinistries();
         await publishedService(setup);
         at("2028-10-15T12:11:00Z");
         await deliverAll(new Set());
+        at("2029-01-13T12:10:59Z");
         expect((await log(setup.context)).pagination.total).toBe(3);
         at("2029-01-13T12:12:00Z");
+        expect((await log(setup.context)).pagination.total).toBe(0);
         await expireNotifications();
         expect((await log(setup.context)).pagination.total).toBe(0);
     });

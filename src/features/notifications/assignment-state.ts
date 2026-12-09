@@ -3,6 +3,19 @@ import { notDeleted } from "@/lib/db";
 
 type Tx = Prisma.TransactionClient;
 
+/**
+ * Whether the communicated state already reflects a Notification newer than this one. UUIDv7 Notification ids follow
+ * creation order for one recipient, whose Notifications are written under `lockNotificationRecipient`; a state recorded
+ * without a Notification (acknowledged in the app) compares by time.
+ */
+export function isNewerState(
+    state: { notificationId: string | null; communicatedAt: Date },
+    notificationId: string,
+    notificationCreatedAt: Date,
+) {
+    return state.notificationId ? state.notificationId > notificationId : state.communicatedAt >= notificationCreatedAt;
+}
+
 export const lockNotificationRecipient = (tx: Tx, churchId: string, personId: string) =>
     tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`notifications:${churchId}:${personId}`}))`;
 
@@ -56,18 +69,14 @@ export async function applyAssignmentNotification(tx: Tx, notificationId: string
         const superseded = (id: string) => {
             const state = stateById.get(id);
             const newer = qualifiedById.get(id);
-            // UUIDv7 Notification ids preserve insertion order within the same dispatcher clock tick.
             return (
-                (state &&
-                    (state.notificationId
-                        ? state.notificationId > notificationId
-                        : state.communicatedAt >= snapshot.notification.createdAt)) ||
+                (state && isNewerState(state, notificationId, snapshot.notification.createdAt)) ||
                 (newer && newer.notificationId > notificationId)
             );
         };
         if (superseded(assignmentId) || (replacesAssignmentId && superseded(replacesAssignmentId))) continue;
         if (!status || replacesAssignmentId) {
-            // eslint-disable-next-line advenia/no-query-in-loop -- the previously communicated state may follow a replacement Assignment
+            // eslint-disable-next-line advenia/no-query-in-loop -- only some snapshots erase, each after its own superseded check, and before the upsert below
             await tx.communicatedAssignment.deleteMany({ where: { assignmentId: replacesAssignmentId ?? assignmentId, personId } });
         }
         if (status && startsAt && endsAt && positionId && currentIds.has(assignmentId)) {

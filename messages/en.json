@@ -2128,8 +2128,9 @@
         "resent": "{count, plural, one {Resent with # Assignment} other {Resent with # Assignments}}",
         "reasons": {
             "ineligible": "The recipient or WhatsApp connection is no longer eligible.",
+            "expired": "The Notification expired before it could be sent.",
             "webhookUnavailable": "EvolutionAPI could not register delivery updates.",
-            "confirmationMissing": "EvolutionAPI has not confirmed the outcome.",
+            "confirmationMissing": "EvolutionAPI did not confirm the outcome in time.",
             "rejected": "EvolutionAPI rejected the message.",
             "providerFailure": "EvolutionAPI reported a delivery failure.",
             "providerChanged": "The WhatsApp provider changed since the first attempt.",

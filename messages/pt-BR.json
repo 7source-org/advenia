@@ -2128,8 +2128,9 @@
         "resent": "{count, plural, one {Reenviada com # escalação} other {Reenviada com # escalações}}",
         "reasons": {
             "ineligible": "O destinatário ou a conexão do WhatsApp deixou de atender aos requisitos de envio.",
+            "expired": "A notificação expirou antes de poder ser enviada.",
             "webhookUnavailable": "O EvolutionAPI não conseguiu configurar as atualizações de entrega.",
-            "confirmationMissing": "O EvolutionAPI ainda não confirmou o resultado.",
+            "confirmationMissing": "O EvolutionAPI não confirmou o resultado a tempo.",
             "rejected": "O EvolutionAPI rejeitou a mensagem.",
             "providerFailure": "O EvolutionAPI informou uma falha na entrega.",
             "providerChanged": "O provedor do WhatsApp mudou desde a primeira tentativa.",

@@ -11,8 +11,8 @@ import { stopRemindersPostUrl, stopRemindersUrl } from "./stop-token";
 import { isAwaitingConsent } from "@/features/schedules/drafts";
 import { communicatedPositionName } from "@/features/schedules/schemas";
 import { messagesFor } from "@/i18n/messages";
-import { applyAssignmentNotification, lockNotificationRecipient } from "./assignment-state";
-import { deliverEvolutionNotification } from "./evolution-delivery";
+import { applyAssignmentNotification, isNewerState, lockNotificationRecipient } from "./assignment-state";
+import { CONFIRMATION_WINDOW_MS, deliverEvolutionNotification, expireEvolutionReceipts } from "./evolution-delivery";
 import { isLocale, type Locale } from "@/i18n/config";
 import { ministryNotes, notificationLocale, recordInAppDeliveries, writeNotification } from "./send";
 import { db, notDeleted } from "@/lib/db";
@@ -940,6 +940,15 @@ function headersOf(delivery: DeliveryRow): Record<string, string> | undefined {
     return { "List-Unsubscribe": `<${stopRemindersPostUrl(personId)}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" };
 }
 
+/** The WhatsApp text of a delivery: the e-mail's subject and plain-text body, in the same locale and with the same links. */
+async function whatsAppTextOf(delivery: DeliveryRow, to: string, url: string | undefined) {
+    const message = await emailOf(delivery, to, url);
+    const { subject, element } = await buildEmail(message.template, message.locale, message.props as never);
+    const text = await render(element, { plainText: true });
+    const t = createTranslator({ locale: message.locale, messages: await messagesFor(message.locale), namespace: "WhatsAppDelivery" });
+    return { text: `${subject}\n\n${text}`, optOutLabel: t("optOut") };
+}
+
 /** The e-mail a queued delivery job sends, as the worker would build it now (null: no such delivery). */
 export async function notificationEmailOf({ deliveryId, url }: JobPayloads["notification.deliver"]): Promise<EmailJob | null> {
     const delivery = await db.notificationDelivery.findUnique({ where: { id: deliveryId }, select: deliverySelect });
@@ -960,17 +969,7 @@ export async function deliverNotification({
     const delivery = await db.notificationDelivery.findUnique({ where: { id: deliveryId }, select: deliverySelect });
     // No address: an in-app copy, or the Person was removed while it waited
     if (delivery?.channel === "whatsapp") {
-        return deliverEvolutionNotification(deliveryId, whatsAppRetryOf, async (to) => {
-            const message = await emailOf(delivery, to, url);
-            const { subject, element } = await buildEmail(message.template, message.locale, message.props as never);
-            const text = await render(element, { plainText: true });
-            const t = createTranslator({
-                locale: message.locale,
-                messages: await messagesFor(message.locale),
-                namespace: "WhatsAppDelivery",
-            });
-            return { text: `${subject}\n\n${text}`, optOutLabel: t("optOut") };
-        });
+        return deliverEvolutionNotification(deliveryId, whatsAppRetryOf, (to) => whatsAppTextOf(delivery, to, url));
     }
     if (!delivery?.address || delivery.status !== "pending") return "skipped";
     const to = delivery.address;
@@ -1095,7 +1094,7 @@ export async function markAllNotificationsRead(actor: Actor): Promise<{ updated:
 /** Maintenance: erases Notifications older than the retention period, with their deliveries. Returns how many. */
 export async function expireNotifications(now = new Date()): Promise<number> {
     const before = new Date(now.getTime() - NOTIFICATION_RETENTION_DAYS * 24 * 60 * 60_000);
-    await db.evolutionDeliveryReceipt.deleteMany({ where: { createdAt: { lt: before } } });
+    await expireEvolutionReceipts(now);
     const { count } = await db.notification.deleteMany({ where: { createdAt: { lt: before } } });
     return count;
 }
@@ -1118,7 +1117,7 @@ export async function notNotifiedAssignmentIds(tx: Tx, assignmentIds: readonly s
     const latest = new Map(told.map(({ assignmentId, ...state }) => [assignmentId, state]));
     for (const { assignmentId, notificationId, createdAt } of snapshots) {
         const current = latest.get(assignmentId);
-        if (current && (current.notificationId ? current.notificationId > notificationId : current.communicatedAt >= createdAt)) continue;
+        if (current && isNewerState(current, notificationId, createdAt)) continue;
         latest.set(assignmentId, { notificationId, communicatedAt: createdAt });
     }
     const linked = [...latest].flatMap(([assignmentId, { notificationId }]) => (notificationId ? [{ assignmentId, notificationId }] : []));
@@ -1130,7 +1129,13 @@ export async function notNotifiedAssignmentIds(tx: Tx, assignmentIds: readonly s
             OR: [
                 { channel: "email", status: { in: ["pending", "sent"] } },
                 { channel: "whatsapp", status: "sent" },
-                { channel: "whatsapp", status: "pending", confirmationUntil: null },
+                // Not yet attempted: a lost job stops counting after the confirmation window, as an attempt would
+                {
+                    channel: "whatsapp",
+                    status: "pending",
+                    confirmationUntil: null,
+                    createdAt: { gt: new Date(now.getTime() - CONFIRMATION_WINDOW_MS) },
+                },
                 { channel: "whatsapp", status: { in: ["pending", "accepted", "unknown"] }, confirmationUntil: { gt: now } },
             ],
         },
@@ -1254,6 +1259,10 @@ async function logScope(context: ChurchContext, now = new Date()) {
     return { everything, led: led ? new Set(led) : null, where, resends: can(context, "church:resend-notifications") };
 }
 
+/** An unknown outcome whose confirmation window closed: the log says the provider never confirmed it. */
+const unconfirmed = (row: { status: string; confirmationUntil: Date | null }, now: Date) =>
+    row.status === "unknown" && row.confirmationUntil !== null && row.confirmationUntil <= now;
+
 /** A delivery's channel, status and recipient as the contracts state them. */
 function deliveryFacts(row: { channel: string; status: string; recipient: string }) {
     return {
@@ -1268,6 +1277,7 @@ const logEntrySelect = {
     channel: true,
     status: true,
     error: true,
+    confirmationUntil: true,
     address: true,
     recipient: true,
     createdAt: true,
@@ -1281,7 +1291,8 @@ const logEntrySelect = {
  * hidden; addresses only to those who read people's contacts.
  */
 export async function listDeliveryLog(context: ChurchContext, query: DeliveryLogQuery): Promise<Paginated<DeliveryLogEntry>> {
-    const scope = await logScope(context);
+    const now = new Date();
+    const scope = await logScope(context, now);
     // A leader filters only by the Ministries they lead: another's entries are not theirs to read
     if (query.ministryId && scope.led && !scope.led.has(query.ministryId)) {
         return { data: [], pagination: { page: query.page, pageSize: query.pageSize, total: 0 } };
@@ -1330,7 +1341,7 @@ export async function listDeliveryLog(context: ChurchContext, query: DeliveryLog
                 kind,
                 channel: facts.channel,
                 status: facts.status,
-                error: row.error,
+                error: row.error ?? (unconfirmed(row, now) ? "confirmationMissing" : null),
                 recipient: {
                     personId: notification.personId,
                     name: notification.personId ? (names.get(notification.personId) ?? null) : null,
