@@ -358,6 +358,8 @@ export type EffectiveIdentity = {
     language: Locale | null;
     /** false = no reminders (essential Notifications still arrive) */
     receiveReminders: boolean;
+    receiveEmail: boolean;
+    receiveWhatsApp: boolean | null;
     /** Only a login has one: a Person without a login takes the Church's */
     timeZone: string | null;
     /** E.164 */

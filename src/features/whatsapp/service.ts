@@ -219,3 +219,5 @@ export async function updateChurchWhatsAppSettings(context: ChurchContext, input
         return { ...churchSettings(rows[0], enabled), ...noPairing };
     });
 }
+
+export { confirmWhatsAppOptOut, getWhatsAppOptOut } from "./opt-out";

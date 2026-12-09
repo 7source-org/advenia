@@ -224,7 +224,8 @@
             "SWAP_NOT_REQUESTER": "Apenas o solicitante pode retirar este pedido.",
             "EVOLUTION_SETTINGS_INCOMPLETE": "Informe a URL do servidor e a chave de API antes de habilitar a EvolutionAPI.",
             "EVOLUTION_REQUEST_FAILED": "A EvolutionAPI não respondeu como esperado. Confira as configurações e tente novamente.",
-            "WHATSAPP_PROVIDER_UNAVAILABLE": "O provedor de WhatsApp está indisponível. Confira as configurações e tente novamente."
+            "WHATSAPP_PROVIDER_UNAVAILABLE": "O provedor de WhatsApp está indisponível. Confira as configurações e tente novamente.",
+            "WHATSAPP_OPT_OUT_NOT_FOUND": "Este link é inválido ou não está mais disponível."
         }
     },
     "SignIn": {
@@ -2303,7 +2304,7 @@
         "homeBlockedServiceStarted": "Trocas e repasses encerrados porque este culto já começou."
     },
     "WhatsApp": {
-        "instanceTitle": "Configurações de WhatsApp da instância",
+        "instanceTitle": "Configurações de WhatsApp da instalação",
         "churchTitle": "Configurações de WhatsApp da igreja",
         "instanceLink": "Configurar WhatsApp",
         "backToChurches": "Voltar para igrejas",
@@ -2329,6 +2330,18 @@
         "refreshQr": "Atualizar código QR",
         "disconnected": "O número da igreja está desconectado. Reconecte-o para usar o WhatsApp.",
         "qrInstructions": "Abra Aparelhos conectados no WhatsApp do celular da igreja e escaneie este código.",
-        "qrAlt": "Código QR para conectar o WhatsApp da igreja"
+        "qrAlt": "Código QR para conectar o WhatsApp da igreja",
+        "channels": "Canais de notificação",
+        "receiveEmail": "Notificações por e-mail",
+        "receiveWhatsApp": "Notificações pelo WhatsApp",
+        "channelsSaved": "Canais de notificação salvos."
+    },
+    "WhatsAppOptOut": {
+        "title": "Parar de receber notificações pelo WhatsApp",
+        "intro": "Desative as notificações pelo WhatsApp de {name} em todas as igrejas desta instalação.",
+        "confirm": "Desativar WhatsApp",
+        "off": "As notificações pelo WhatsApp estão desativadas.",
+        "invalid": "Este link é inválido ou não está mais disponível.",
+        "failed": "Não foi possível salvar a alteração. Tente novamente."
     }
 }

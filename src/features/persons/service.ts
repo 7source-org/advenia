@@ -160,6 +160,8 @@ const personSelect = {
     birthDate: true,
     photoKey: true,
     receiveReminders: true,
+    receiveEmail: true,
+    receiveWhatsApp: true,
 } satisfies Prisma.PersonSelect;
 
 const loginSelect = { id: true, name: true, email: true, image: true, locale: true, timeZone: true } satisfies Prisma.UserSelect;
@@ -181,6 +183,8 @@ const toIdentity = (person: PersonRow, login: LoginRow | undefined): EffectiveId
         photoVersion: login ? storedAvatarVersion(login.id, login.image) : person.photoKey && photoVersionOf(person.photoKey),
         language: isLocale(language) ? language : null,
         receiveReminders: person.receiveReminders,
+        receiveEmail: person.receiveEmail ?? !!(login ? login.email : person.email),
+        receiveWhatsApp: person.receiveWhatsApp,
         timeZone: login?.timeZone ?? null,
         phone: person.phone,
         birthDate: person.birthDate,

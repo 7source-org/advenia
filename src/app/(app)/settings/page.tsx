@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { cookies } from "next/headers";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { getMyProfile } from "@/features/persons/service";
 import { getPreferences } from "@/features/preferences/service";
 import { listSessions } from "@/features/sessions/service";
@@ -9,6 +10,7 @@ import { TIME_ZONE_COOKIE, isTimeZone, listTimeZones } from "@/i18n/time-zone";
 import { getSession, requireActor } from "@/lib/auth";
 import { AccountData } from "./account-data";
 import { ChangePasswordForm } from "./change-password-form";
+import { NotificationChannelsForm } from "./notification-channels-form";
 import { PreferencesForm } from "./preferences-form";
 import { ProfileCard } from "./profile-card";
 import { SessionsCard } from "./sessions-card";
@@ -21,7 +23,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ error?: string | string[] }> }) {
-    const t = await getTranslations("Settings");
+    const [t, tWhatsApp] = await Promise.all([getTranslations("Settings"), getTranslations("WhatsApp")]);
     const actor = await requireActor();
     const [preferences, sessions, profile, unavailabilities, churches] = await Promise.all([
         getPreferences(actor),
@@ -44,11 +46,24 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             </div>
             <ProfileCard profile={profile} emailChangeError={typeof error === "string" ? error : null} />
             <UnavailabilityCard unavailabilities={unavailabilities.data} churches={churches.map(({ name }) => name)} />
-            <PreferencesForm
-                preferences={preferences}
-                timeZones={listTimeZones()}
-                detectedTimeZone={isTimeZone(detected) ? detected : null}
-            />
+            <Tabs defaultValue="general">
+                <TabsList aria-label={t("preferencesTitle")} variant="line">
+                    <TabsTrigger value="general">{tWhatsApp("generalTab")}</TabsTrigger>
+                    <TabsTrigger value="channels">{tWhatsApp("channels")}</TabsTrigger>
+                </TabsList>
+                <TabsContent value="general">
+                    <PreferencesForm
+                        preferences={preferences}
+                        timeZones={listTimeZones()}
+                        detectedTimeZone={isTimeZone(detected) ? detected : null}
+                    />
+                </TabsContent>
+                <TabsContent value="channels">
+                    <NotificationChannelsForm
+                        preferences={{ receiveEmail: preferences.receiveEmail, receiveWhatsApp: preferences.receiveWhatsApp }}
+                    />
+                </TabsContent>
+            </Tabs>
             <ChangePasswordForm />
             <TwoFactorCard enabled={session!.user.twoFactorEnabled === true} />
             <SessionsCard sessions={sessions} />

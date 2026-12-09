@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { locales } from "@/i18n/config";
 
 export const whatsAppProviderSchema = z.enum(["off", "evolution"]);
 export const whatsAppStatusSchema = z.enum(["off", "awaitingConnection", "connected", "unavailable"]);
@@ -55,3 +56,14 @@ export const updateChurchWhatsAppSettingsSchema = z
 export type WhatsAppSummary = z.infer<typeof whatsAppSummarySchema>;
 export type UpdateEvolutionSettings = z.infer<typeof updateEvolutionSettingsSchema>;
 export type UpdateChurchWhatsAppSettings = z.infer<typeof updateChurchWhatsAppSettingsSchema>;
+
+export const whatsAppOptOutSchema = z
+    .object({
+        language: z.enum(locales),
+        person: z.object({ name: z.string() }),
+        receiveWhatsApp: z.boolean(),
+        optedOut: z.boolean(),
+    })
+    .meta({ id: "WhatsAppOptOut" });
+
+export type WhatsAppOptOut = z.infer<typeof whatsAppOptOutSchema>;

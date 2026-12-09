@@ -222,6 +222,9 @@ model Person {
   /// false = no reminders (essential Notifications still arrive); set by the login's person, or a Church
   /// administrator for a Person without one
   receiveReminders Boolean          @default(true)
+  /// Null follows the channel default for the current contact and Link.
+  receiveEmail     Boolean?
+  receiveWhatsApp  Boolean?
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
   links            Link[]

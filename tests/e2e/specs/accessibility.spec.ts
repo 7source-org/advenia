@@ -39,6 +39,7 @@ const signedOutPages = [
     "/consent/invalid",
     "/consent-management/invalid",
     "/respond/invalid",
+    "/whatsapp-opt-out/invalid",
 ];
 
 for (const colorScheme of ["light", "dark"] as const) {
@@ -52,6 +53,13 @@ for (const colorScheme of ["light", "dark"] as const) {
                 expect(summarize((await scan(page)).violations)).toEqual([]);
             });
         }
+
+        test("notification channel preferences have no WCAG violations", async ({ page }) => {
+            await page.goto("/settings");
+            await page.getByRole("tab", { name: "Notification channels" }).click();
+            await expect(page.getByRole("tabpanel", { name: "Notification channels" })).toBeVisible();
+            expect(summarize((await scan(page)).violations)).toEqual([]);
+        });
 
         test("a Church's pages have no WCAG violations", async ({ page, request }) => {
             const slug = `a11y-${colorScheme}-${Date.now()}`;

@@ -10,6 +10,8 @@ export const preferencesSchema = z.object({
     timeZone: z.string().refine(isTimeZone, "must be an IANA time zone, e.g. America/Sao_Paulo").nullable(),
     /** false = no reminders before Services and confirmation deadlines; essential Notifications still arrive */
     receiveReminders: z.boolean(),
+    receiveEmail: z.boolean(),
+    receiveWhatsApp: z.boolean(),
 });
 
 /** PATCH semantics: only the fields sent are changed; send null to go back to the default. */

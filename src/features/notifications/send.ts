@@ -74,7 +74,7 @@ export async function writeNotification(
     });
     if (identity.userId) await recordInAppDeliveries(tx, [notification]);
     const recipients = [
-        ...(identity.email ? [{ recipient: "person" as const, address: identity.email }] : []),
+        ...(identity.email && identity.receiveEmail ? [{ recipient: "person" as const, address: identity.email }] : []),
         ...(guardian?.guardianName && guardian.guardianEmail ? [{ recipient: "guardian" as const, address: guardian.guardianEmail }] : []),
     ];
     // Each Assignment it asks an answer for gets a Response link per recipient, tied to the publication it states
@@ -147,7 +147,7 @@ export async function writeNotificationsBatch(tx: Tx, entries: readonly BatchNot
     for (let i = 0; i < entries.length; i += 1) {
         const { identity, guardian } = entries[i]!;
         const notificationId = created[i]!.id;
-        if (identity.email) {
+        if (identity.email && identity.receiveEmail) {
             emailRows.push({ notificationId, channel: "email", address: identity.email.toLowerCase(), recipient: "person" });
         }
         if (guardian?.guardianName && guardian.guardianEmail) {

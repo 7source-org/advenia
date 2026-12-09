@@ -132,6 +132,8 @@ describe("effective identity", () => {
             photoVersion: "42",
             language: "es-419",
             receiveReminders: true,
+            receiveEmail: true,
+            receiveWhatsApp: null,
             timeZone: "Africa/Nairobi",
             phone: "+5511999990000",
             birthDate: new Date("1990-05-17"),

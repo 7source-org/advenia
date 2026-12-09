@@ -98,6 +98,21 @@ describe("Notifying a published Schedule", () => {
         expect(byRecipient.get("lucas@example.com")!.text).toMatch(/sábado, 4 de noviembre/i);
     });
 
+    it("keeps the in-app copy when the Person has turned off e-mail notifications", async () => {
+        const { church, context, music } = await churchWithTwoMinistries();
+        const { actor, login } = await regularLogin({ name: "Morgan" });
+        await linkLogin(login, church);
+        const service = await serviceFor(context, [music.id], "2028-11-04");
+        const key = { serviceId: service.id, ministryId: music.id };
+        await addAssignment(context, key, { personId: login.personId, positionId: implicitPositionId(music.id) });
+        await publishSchedule(context, key);
+        await updatePreferences(actor, { receiveEmail: false });
+
+        at("2028-10-15T12:11:00Z");
+        expect(await dispatchAndDeliver()).toEqual([]);
+        expect(await countUnreadNotifications(actor)).toEqual({ unread: 1 });
+    });
+
     it("skips a Person without an e-mail address and a Person awaiting Consent", async () => {
         const { church, context, music } = await churchWithTwoMinistries({ requireConsent: true });
         const noEmail = await personWithoutLogin(church, { name: "No Email", email: null, phone: "+5511999990000" });

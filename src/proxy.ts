@@ -17,6 +17,7 @@ const PUBLIC_PAGES = [
     "/consent-management",
     "/respond",
     "/stop-reminders",
+    "/whatsapp-opt-out",
 ];
 const API_DOCS_PATHS = ["/api/docs", "/api-docs"];
 /** A Church's public Privacy notice (`/<slug>/privacy`): anyone reads it, signed in or not. */

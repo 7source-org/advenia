@@ -224,7 +224,8 @@
             "SWAP_NOT_REQUESTER": "Only the requester can withdraw this request.",
             "EVOLUTION_SETTINGS_INCOMPLETE": "Enter the server URL and API key before enabling EvolutionAPI.",
             "EVOLUTION_REQUEST_FAILED": "EvolutionAPI did not respond as expected. Check its settings and try again.",
-            "WHATSAPP_PROVIDER_UNAVAILABLE": "The WhatsApp provider is unavailable. Check the settings and try again."
+            "WHATSAPP_PROVIDER_UNAVAILABLE": "The WhatsApp provider is unavailable. Check the settings and try again.",
+            "WHATSAPP_OPT_OUT_NOT_FOUND": "This link is invalid or no longer available."
         }
     },
     "SignIn": {
@@ -2329,6 +2330,18 @@
         "refreshQr": "Refresh QR code",
         "disconnected": "The church number is disconnected. Reconnect it to use WhatsApp.",
         "qrInstructions": "Open Linked devices in WhatsApp on the church phone and scan this code.",
-        "qrAlt": "QR code for connecting the church’s WhatsApp number"
+        "qrAlt": "QR code for connecting the church’s WhatsApp number",
+        "channels": "Notification channels",
+        "receiveEmail": "E-mail notifications",
+        "receiveWhatsApp": "WhatsApp notifications",
+        "channelsSaved": "Notification channels saved."
+    },
+    "WhatsAppOptOut": {
+        "title": "Stop WhatsApp notifications",
+        "intro": "Turn off WhatsApp notifications for {name} across all churches in this instance.",
+        "confirm": "Turn off WhatsApp",
+        "off": "WhatsApp notifications are off.",
+        "invalid": "This link is invalid or no longer available.",
+        "failed": "The change could not be saved. Try again."
     }
 }
