@@ -1,5 +1,5 @@
-import AxeBuilder from "@axe-core/playwright";
-import { type Page, expect, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { expectAccessible } from "../setup/axe";
 import { churchRunByNewLogin, createChurchRunBy, linkToChurch, unique } from "../setup/churches";
 import { waitForEmail } from "../setup/mailpit";
 import { publishAssignments, waitForUnread } from "../setup/notifications";
@@ -8,15 +8,6 @@ import { newUserContext } from "../setup/users";
 
 // Automated WCAG 2.2 AA checks (axe-core) on every screen, light and dark. Automated tools catch roughly a third
 // of accessibility problems — keyboard and screen-reader checks by a person are still needed.
-
-/** Scans once animations and transitions settle: mid-fade (a dialog opening, a tab's colour) colours read wrong. */
-async function scan(page: Page) {
-    await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
-    return new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
-}
-
-const summarize = (violations: Awaited<ReturnType<typeof scan>>["violations"]) =>
-    violations.map(({ id, impact, nodes }) => `${impact} ${id}: ${nodes.map((node) => node.html).join(" | ")}`);
 
 const signedInPages = [
     "/",
@@ -51,7 +42,7 @@ for (const colorScheme of ["light", "dark"] as const) {
             test(`${path} has no WCAG violations`, async ({ page }) => {
                 await page.goto(path);
                 await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
-                expect(summarize((await scan(page)).violations)).toEqual([]);
+                await expectAccessible(page);
             });
         }
 
@@ -59,7 +50,7 @@ for (const colorScheme of ["light", "dark"] as const) {
             await page.goto("/settings");
             await page.getByRole("tab", { name: "Notification channels" }).click();
             await expect(page.getByRole("tabpanel", { name: "Notification channels" })).toBeVisible();
-            expect(summarize((await scan(page)).violations)).toEqual([]);
+            await expectAccessible(page);
         });
 
         test("a Church's pages have no WCAG violations", async ({ page, request }) => {
@@ -72,7 +63,7 @@ for (const colorScheme of ["light", "dark"] as const) {
             for (const path of [`/${slug}`, `/${slug}/settings`, `/${slug}/audit-log`, `/${slug}/people`, `/${slug}/privacy-notice`]) {
                 await page.goto(path);
                 await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-                expect(summarize((await scan(page)).violations), path).toEqual([]);
+                await expectAccessible(page, { label: path });
             }
         });
 
@@ -128,26 +119,26 @@ for (const colorScheme of ["light", "dark"] as const) {
                 // for the dialog's tab itself, so the scan covers the open dialog rather than the list before it opens
                 if (path.includes("person=")) await expect(page.getByRole("dialog").getByRole("tabpanel")).toBeVisible();
                 else await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-                expect(summarize((await scan(page)).violations), path).toEqual([]);
+                await expectAccessible(page, { label: path });
             }
             await page.goto(`/${church.slug}/settings`);
             await page.getByRole("tab", { name: "WhatsApp" }).click();
             await expect(page.getByRole("tabpanel", { name: "WhatsApp" })).toBeVisible();
-            expect(summarize((await scan(page)).violations), "WhatsApp settings").toEqual([]);
+            await expectAccessible(page, { label: "WhatsApp settings" });
             await page.goto(`/${church.slug}/ministries/${ministry.id}`);
             await page.getByRole("button", { name: "New Position" }).click();
             await expect(page.getByRole("dialog", { name: "New Position" })).toBeVisible();
-            expect(summarize((await scan(page)).violations), "new Position").toEqual([]);
+            await expectAccessible(page, { label: "new Position" });
             await page.goto(`/${church.slug}/services`);
             await page.getByRole("button", { name: "New weekly series" }).click();
             const newSeries = page.getByRole("dialog", { name: "New weekly series" });
             await expect(newSeries).toBeVisible();
-            expect(summarize((await scan(page)).violations), "new weekly Service series").toEqual([]);
+            await expectAccessible(page, { label: "new weekly Service series" });
             await page.keyboard.press("Escape");
             await expect(newSeries).toBeHidden();
             await page.getByRole("button", { name: "New Service" }).click();
             await expect(page.getByRole("dialog", { name: "New Service" })).toBeVisible();
-            expect(summarize((await scan(page)).violations), "new Service").toEqual([]);
+            await expectAccessible(page, { label: "new Service" });
             await context.request.patch(`/api/v1/churches/${church.id}`, { data: { timeZone: "America/New_York" } });
             const pending = await context.request.post(`/api/v1/churches/${church.id}/services`, {
                 data: { name: "Early worship", localDate: "2027-11-07", startTime: "01:15", endTime: "02:30", endsNextDay: false },
@@ -156,17 +147,17 @@ for (const colorScheme of ["light", "dark"] as const) {
             await page.goto(`/${church.slug}/services?month=2027-11`);
             await page.getByRole("button", { name: "Resolve time" }).click();
             await expect(page.getByRole("dialog", { name: "Resolve time for Early worship" })).toBeVisible();
-            expect(summarize((await scan(page)).violations), "resolve Service time").toEqual([]);
+            await expectAccessible(page, { label: "resolve Service time" });
             await page.keyboard.press("Escape");
             await page.getByRole("button", { name: "Edit", exact: true }).click();
             await expect(page.getByRole("dialog", { name: "Edit Early worship" })).toBeVisible();
-            expect(summarize((await scan(page)).violations), "edit Service").toEqual([]);
+            await expectAccessible(page, { label: "edit Service" });
             await page.keyboard.press("Escape");
             for (const action of ["Cancel Service", "Delete Service"]) {
                 await page.getByRole("button", { name: action }).click();
                 const confirmation = page.getByRole("alertdialog");
                 await expect(confirmation).toBeVisible();
-                expect(summarize((await scan(page)).violations), action).toEqual([]);
+                await expectAccessible(page, { label: action });
                 await confirmation.getByRole("button", { name: "Cancel", exact: true }).click();
                 await expect(confirmation).toBeHidden();
             }
@@ -188,14 +179,13 @@ for (const colorScheme of ["light", "dark"] as const) {
             ).toBe(201);
             await page.goto(`/${church.slug}/schedules/${plannedService.id}/${ministry.id}`);
             await expect(page.getByRole("heading", { name: "Music" })).toBeVisible();
-            expect(summarize((await scan(page)).violations), "Schedule editor").toEqual([]);
+            await expectAccessible(page, { label: "Schedule editor" });
             await page.getByRole("button", { name: "Add person" }).click();
             const schedulePicker = page.getByRole("dialog", { name: "Add person" });
             await expect(schedulePicker.getByRole("button", { name: /^Add / }).first()).toBeVisible();
-            // The picker searches as it opens: scanned mid-search, its buttons fade back from disabled
-            await expect(schedulePicker.locator('[aria-busy="true"]')).toHaveCount(0);
+            // The picker searches as it opens (aria-busy, which expectAccessible waits out) and its buttons fade back from disabled
             await expect(schedulePicker.getByRole("button", { name: /^Add / }).first()).toBeEnabled();
-            expect(summarize((await scan(page)).violations), "Schedule Person picker").toEqual([]);
+            await expectAccessible(page, { label: "Schedule Person picker" });
             await page.keyboard.press("Escape");
             const draft = await context.request.patch(`/api/v1/churches/${church.id}/schedules/${plannedService.id}/${ministry.id}`, {
                 data: { positionId: `implicit:${ministry.id}`, targetOverride: 2 },
@@ -205,7 +195,7 @@ for (const colorScheme of ["light", "dark"] as const) {
             await page.getByRole("button", { name: "Discard Draft" }).click();
             const discard = page.getByRole("alertdialog");
             await expect(discard).toBeVisible();
-            expect(summarize((await scan(page)).violations), "Discard Schedule Draft").toEqual([]);
+            await expectAccessible(page, { label: "Discard Schedule Draft" });
             await discard.getByRole("button", { name: "Cancel", exact: true }).click();
             await expect(discard).toBeHidden();
             expect(
@@ -218,37 +208,37 @@ for (const colorScheme of ["light", "dark"] as const) {
             await page.reload();
             await expect(page.getByText(/^Unavailable: /).first()).toBeVisible();
             await expect(page.getByRole("heading", { name: "Conflicts to review (1)" })).toBeVisible();
-            expect(summarize((await scan(page)).violations), "Schedule editor with a Conflict").toEqual([]);
+            await expectAccessible(page, { label: "Schedule editor with a Conflict" });
             await page.getByRole("button", { name: "Publish Schedule" }).click();
             const publishConfirm = page.getByRole("alertdialog");
             await expect(publishConfirm).toBeVisible();
-            expect(summarize((await scan(page)).violations), "Publish Schedule confirmation").toEqual([]);
+            await expectAccessible(page, { label: "Publish Schedule confirmation" });
             await publishConfirm.getByRole("button", { name: "Publish Schedule" }).click();
             await expect(page.getByText("Published", { exact: true })).toBeVisible();
             await page.reload();
             await expect(page.getByText("Published", { exact: true })).toBeVisible();
-            expect(summarize((await scan(page)).violations), "Published Schedule").toEqual([]);
+            await expectAccessible(page, { label: "Published Schedule" });
             await page.getByRole("button", { name: "Decline" }).click();
             const declineConfirm = page.getByRole("alertdialog");
             await expect(declineConfirm).toBeVisible();
-            expect(summarize((await scan(page)).violations), "Decline Assignment confirmation").toEqual([]);
+            await expectAccessible(page, { label: "Decline Assignment confirmation" });
             await declineConfirm.getByRole("button", { name: "Cancel", exact: true }).click();
             await expect(declineConfirm).toBeHidden();
             await page.getByRole("button", { name: "Remove Schedule" }).click();
             const removeScheduleConfirm = page.getByRole("alertdialog");
             await expect(removeScheduleConfirm).toBeVisible();
-            expect(summarize((await scan(page)).violations), "Remove published Schedule confirmation").toEqual([]);
+            await expectAccessible(page, { label: "Remove published Schedule confirmation" });
             await removeScheduleConfirm.getByRole("button", { name: "Cancel", exact: true }).click();
             await expect(removeScheduleConfirm).toBeHidden();
             await page.goto(`/${church.slug}`);
             await expect(page.getByRole("region", { name: "Your upcoming Assignments" })).toBeVisible();
             await expect(page.getByText("You are unavailable then")).toBeVisible();
-            expect(summarize((await scan(page)).violations), "Home with upcoming Assignments").toEqual([]);
+            await expectAccessible(page, { label: "Home with upcoming Assignments" });
             await page.goto(`/${church.slug}/schedules?month=2028-11`);
             await page.getByRole("button", { name: "Publish month" }).click();
             const publishMonthDialog = page.getByRole("dialog");
             await expect(publishMonthDialog.getByText("Ready to publish (0)")).toBeVisible();
-            expect(summarize((await scan(page)).violations), "Publish month preview").toEqual([]);
+            await expectAccessible(page, { label: "Publish month preview" });
             await page.keyboard.press("Escape");
             await expect(publishMonthDialog).toBeHidden();
             await page.goto(`/${church.slug}/services?month=2027-11`);
@@ -257,7 +247,7 @@ for (const colorScheme of ["light", "dark"] as const) {
             await page.reload();
             await page.getByRole("button", { name: "Reopen Service" }).click();
             await expect(page.getByRole("alertdialog")).toBeVisible();
-            expect(summarize((await scan(page)).violations), "reopen Service").toEqual([]);
+            await expectAccessible(page, { label: "reopen Service" });
             const createdSeries = await context.request.post(`/api/v1/churches/${church.id}/service-series`, {
                 data: {
                     name: "Weekly worship",
@@ -275,11 +265,11 @@ for (const colorScheme of ["light", "dark"] as const) {
             const seriesRegion = page.getByRole("region", { name: "Weekly Service series" });
             await seriesRegion.getByRole("button", { name: "Edit", exact: true }).click();
             await expect(page.getByRole("dialog", { name: "Edit Weekly worship" })).toBeVisible();
-            expect(summarize((await scan(page)).violations), "edit Service series").toEqual([]);
+            await expectAccessible(page, { label: "edit Service series" });
             await page.keyboard.press("Escape");
             await seriesRegion.getByRole("button", { name: "Pause", exact: true }).click();
             await expect(page.getByRole("dialog", { name: "Pause Weekly worship" })).toBeVisible();
-            expect(summarize((await scan(page)).violations), "pause Service series").toEqual([]);
+            await expectAccessible(page, { label: "pause Service series" });
             await page.keyboard.press("Escape");
             expect(
                 (
@@ -289,17 +279,17 @@ for (const colorScheme of ["light", "dark"] as const) {
                 ).status(),
             ).toBe(200);
             await page.reload();
-            expect(summarize((await scan(page)).violations), "paused Service series").toEqual([]);
+            await expectAccessible(page, { label: "paused Service series" });
             await seriesRegion.getByRole("button", { name: "Resume", exact: true }).click();
             await expect(page.getByRole("dialog", { name: "Resume Weekly worship" })).toBeVisible();
-            expect(summarize((await scan(page)).violations), "resume Service series").toEqual([]);
+            await expectAccessible(page, { label: "resume Service series" });
             await page.keyboard.press("Escape");
             await page.goto(`/${church.slug}/ministries`);
             await page.getByRole("button", { name: "Actions for Music" }).click();
             await page.getByRole("menuitem", { name: "Delete" }).click();
             await page.getByRole("alertdialog").getByRole("button", { name: "Delete Ministry" }).click();
             await expect(page.getByRole("dialog", { name: "Cannot delete Music" })).toBeVisible();
-            expect(summarize((await scan(page)).violations), "blocked Ministry deletion").toEqual([]);
+            await expectAccessible(page, { label: "blocked Ministry deletion" });
             await page.keyboard.press("Escape");
             // Published: the notice with its versions, and the public page anyone reads
             await context.request.patch(`/api/v1/churches/${church.id}`, {
@@ -308,15 +298,15 @@ for (const colorScheme of ["light", "dark"] as const) {
             expect((await context.request.post(`/api/v1/churches/${church.id}/privacy-notice/publish`, { data: {} })).status()).toBe(201);
             await page.goto(`/${church.slug}/privacy-notice`);
             await expect(page.getByText("Published versions")).toBeVisible();
-            expect(summarize((await scan(page)).violations), "privacy-notice published").toEqual([]);
+            await expectAccessible(page, { label: "privacy-notice published" });
             await page.getByRole("button", { name: "Read version 1" }).click();
             await expect(page.getByRole("dialog", { name: "Version 1" })).toBeVisible();
-            expect(summarize((await scan(page)).violations), "privacy-notice version").toEqual([]);
+            await expectAccessible(page, { label: "privacy-notice version" });
             const anonymous = await browser.newContext({ storageState: { cookies: [], origins: [] }, colorScheme });
             const reader = await anonymous.newPage();
             await reader.goto(`/${church.slug}/privacy`);
             await expect(reader.getByRole("heading", { level: 1 })).toBeVisible();
-            expect(summarize((await scan(reader)).violations), "public privacy").toEqual([]);
+            await expectAccessible(reader, { label: "public privacy" });
             await anonymous.close();
             // Deleting the Church deletes its endpoint
             await request.delete(`/api/v1/churches/${church.id}`, { data: { name: church.name } });
@@ -336,7 +326,7 @@ for (const colorScheme of ["light", "dark"] as const) {
             const page = await context.newPage();
             await page.goto(new URL(link!).pathname);
             await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-            expect(summarize((await scan(page)).violations)).toEqual([]);
+            await expectAccessible(page);
             await context.close();
         });
 
@@ -347,7 +337,7 @@ for (const colorScheme of ["light", "dark"] as const) {
                 test(`${path} has no WCAG violations`, async ({ page }) => {
                     await page.goto(path);
                     await expect(page.getByRole("button").or(page.getByRole("link")).first()).toBeVisible();
-                    expect(summarize((await scan(page)).violations)).toEqual([]);
+                    await expectAccessible(page);
                 });
             }
         });
@@ -364,10 +354,10 @@ for (const colorScheme of ["light", "dark"] as const) {
             const page = await context.newPage();
             await page.goto("/settings");
             await expect(page.getByText("Every Wednesday · 7:00 PM–9:00 PM")).toBeVisible();
-            expect(summarize((await scan(page)).violations), "Unavailability card").toEqual([]);
+            await expectAccessible(page, { label: "Unavailability card" });
             await page.getByRole("button", { name: "Edit Every Wednesday · 7:00 PM–9:00 PM" }).click();
             await expect(page.getByRole("dialog", { name: "Edit Unavailability" })).toBeVisible();
-            expect(summarize((await scan(page)).violations), "Unavailability form").toEqual([]);
+            await expectAccessible(page, { label: "Unavailability form" });
         } finally {
             await context.close();
         }
@@ -394,7 +384,7 @@ for (const colorScheme of ["light", "dark"] as const) {
             await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
             const offer = page.getByRole("dialog", { name: "You are scheduled at these times" });
             await expect(offer.getByRole("checkbox")).toHaveCount(2);
-            expect(summarize((await scan(page)).violations), "offer to decline").toEqual([]);
+            await expectAccessible(page, { label: "offer to decline" });
         } finally {
             await Promise.all([administrator.context.close(), member.context.close()]);
         }
@@ -413,7 +403,7 @@ for (const colorScheme of ["light", "dark"] as const) {
             await page.goto("/settings");
             await page.getByRole("button", { name: "Notifications, 1 unread" }).click();
             await expect(page.getByRole("menu")).toBeVisible();
-            expect(summarize((await scan(page)).violations), "notification bell").toEqual([]);
+            await expectAccessible(page, { label: "notification bell" });
         } finally {
             await Promise.all([administrator.context.close(), member.context.close()]);
         }
@@ -435,16 +425,16 @@ for (const colorScheme of ["light", "dark"] as const) {
             const page = await visitor.newPage();
             await page.goto(link);
             await expect(page.getByRole("heading", { level: 1, name: "Your Assignment" })).toBeVisible();
-            expect(summarize((await scan(page)).violations), "Response link").toEqual([]);
+            await expectAccessible(page, { label: "Response link" });
             await page.getByRole("button", { name: "Decline" }).click();
             await expect(page.getByRole("alertdialog")).toBeVisible();
-            expect(summarize((await scan(page)).violations), "decline dialog").toEqual([]);
+            await expectAccessible(page, { label: "decline dialog" });
             await page.keyboard.press("Escape");
 
             expect((await api.post(`${base}/services/${services[0].id}/cancel`)).ok()).toBe(true);
             await page.reload();
             await expect(page.getByRole("heading", { level: 1, name: "This Assignment no longer applies" })).toBeVisible();
-            expect(summarize((await scan(page)).violations), "no longer applies").toEqual([]);
+            await expectAccessible(page, { label: "no longer applies" });
         } finally {
             await Promise.all([administrator.context.close(), visitor.close()]);
         }
@@ -462,13 +452,13 @@ for (const colorScheme of ["light", "dark"] as const) {
             const page = await visitor.newPage();
             await page.goto(`/stop-reminders/${await stopRemindersToken(person.id)}`);
             await expect(page.getByRole("heading", { level: 1, name: "Stop reminders" })).toBeVisible();
-            expect(summarize((await scan(page)).violations), "stop reminders").toEqual([]);
+            await expectAccessible(page, { label: "stop reminders" });
             await page.getByRole("button", { name: "Stop reminders" }).click();
             await expect(page.getByRole("status")).toHaveText(/Reminders are off/);
-            expect(summarize((await scan(page)).violations), "reminders stopped").toEqual([]);
+            await expectAccessible(page, { label: "reminders stopped" });
             await page.goto(`/stop-reminders/${person.id}.forged`);
             await expect(page.getByText("This link is not valid")).toBeVisible();
-            expect(summarize((await scan(page)).violations), "invalid stop link").toEqual([]);
+            await expectAccessible(page, { label: "invalid stop link" });
         } finally {
             await Promise.all([administrator.context.close(), visitor.close()]);
         }
@@ -533,23 +523,23 @@ for (const colorScheme of ["light", "dark"] as const) {
             const bobPage = await bob.context.newPage();
             await bobPage.goto(`/${church.slug}`);
             await expect(bobPage.getByRole("region", { name: "Swaps and handovers awaiting your answer" })).toBeVisible();
-            expect(summarize((await scan(bobPage)).violations), "Church Home with inline received Swap").toEqual([]);
+            await expectAccessible(bobPage, { label: "Church Home with inline received Swap" });
             await bobPage.goto(`/${church.slug}/swaps`);
             await expect(bobPage.getByText("Your conflicts for this Service")).toBeVisible();
-            expect(summarize((await scan(bobPage)).violations), "Swaps split view with Conflict and action bar").toEqual([]);
+            await expectAccessible(bobPage, { label: "Swaps split view with Conflict and action bar" });
             const adminSwapsPage = await administrator.context.newPage();
             await adminSwapsPage.goto(`/${church.slug}/swaps?scope=church`);
             await expect(adminSwapsPage.getByText("Read-only (leadership)")).toBeVisible();
-            expect(summarize((await scan(adminSwapsPage)).violations), "Swaps leadership view with scope switch").toEqual([]);
+            await expectAccessible(adminSwapsPage, { label: "Swaps leadership view with scope switch" });
             const page = await alice.context.newPage();
             await page.goto(`/${church.slug}/swaps`);
             await expect(page.getByRole("heading", { level: 2, name: "Alice A11y → Bob A11y" })).toBeVisible();
-            expect(summarize((await scan(page)).violations), "Swaps split view").toEqual([]);
+            await expectAccessible(page, { label: "Swaps split view" });
             await page.getByRole("button", { name: "New request" }).click();
             await expect(page.getByRole("heading", { level: 1, name: "New Swap or Handover request" })).toBeVisible();
             await page.getByRole("button", { name: "Handover", exact: true }).click();
             await expect(page.getByRole("button", { name: "Bob A11y", exact: true })).toBeVisible();
-            expect(summarize((await scan(page)).violations), "Swaps inline Composer").toEqual([]);
+            await expectAccessible(page, { label: "Swaps inline Composer" });
             void s3;
         } finally {
             await Promise.all([administrator.context.close(), alice.context.close(), bob.context.close()]);

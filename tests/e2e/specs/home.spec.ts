@@ -1,5 +1,5 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { expectAccessible } from "../setup/axe";
 import { ADMIN, CHURCH } from "../setup/accounts";
 import { createReadKey } from "../setup/api-keys";
 import { churchRunByNewLogin, linkToChurch } from "../setup/churches";
@@ -264,9 +264,7 @@ test.describe("Unified Church Home — personal section and API parity", () => {
         await expect(inTwoDaysCard).toContainText("Operator");
 
         // Axe WCAG 2.2 AA check on populated personal Church Home
-        await bobPage.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
-        const axe = await new AxeBuilder({ page: bobPage }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
-        expect(axe.violations).toEqual([]);
+        await expectAccessible(bobPage);
 
         // "Load more" fetches page 2 from /my-assignments (20 -> 21 items)
         await expect(assignmentsRegion.getByRole("listitem")).toHaveCount(20);
@@ -511,11 +509,7 @@ test.describe("Next Service card and API parity", () => {
         await expect(nextCard).not.toContainText(awaitingPerson.user.name);
 
         // Axe WCAG 2.2 AA check on populated Next Service card
-        await viewerPage.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
-        const viewerAxe = await new AxeBuilder({ page: viewerPage })
-            .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-            .analyze();
-        expect(viewerAxe.violations).toEqual([]);
+        await expectAccessible(viewerPage);
 
         // Ministry strip deep-link to /<church>/schedules/<serviceId>/<ministryId>
         const soundLink = nextCard.getByRole("link", { name: "Sound", exact: true });
@@ -548,11 +542,7 @@ test.describe("Next Service card and API parity", () => {
         await expect(adminNext).toContainText("Awaiting consent");
         await expect(adminNext).not.toContainText(awaitingPerson.user.name);
 
-        await adminPage.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
-        const adminAxe = await new AxeBuilder({ page: adminPage })
-            .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-            .analyze();
-        expect(adminAxe.violations).toEqual([]);
+        await expectAccessible(adminPage);
 
         // API parity for nextService across regular viewer and Sound leader (contact-free)
         const viewerHomeJson = await (await regularViewer.context.request.get(`${base}/home`)).json();
@@ -691,11 +681,7 @@ test.describe("Church administrator attention queue and API parity", () => {
         await expect(peopleLink).toHaveAttribute("href", `/${church.slug}/people?filter=consent-pending`);
 
         // Accessibility check (WCAG 2.2 AA) on populated Church attention queue
-        await adminPage.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
-        const populatedAxe = await new AxeBuilder({ page: adminPage })
-            .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-            .analyze();
-        expect(populatedAxe.violations).toEqual([]);
+        await expectAccessible(adminPage);
 
         // Verify deep-link navigation to /<church>/people?filter=consent-pending and /<church>/ministries/<id>
         await musicLink.click();
@@ -757,11 +743,7 @@ test.describe("Church administrator attention queue and API parity", () => {
             whatsAppDisconnectedSince: null,
         });
 
-        await adminPage.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
-        const caughtUpAxe = await new AxeBuilder({ page: adminPage })
-            .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-            .analyze();
-        expect(caughtUpAxe.violations).toEqual([]);
+        await expectAccessible(adminPage);
 
         await Promise.all([soundLeader.context.close(), pendingPerson.context.close(), administrator.context.close()]);
     });
@@ -832,14 +814,7 @@ test("Ministry attention scopes planning by leadership and links each Service to
         },
         { ministry: { id: music.id }, isOwnLed: false, missingOrDraftSchedules: [{ status: "absent", service: { id: service.id } }] },
     ]);
-    expect(
-        (
-            await new AxeBuilder({ page: adminPage })
-                .include("#home-ministry-attention")
-                .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-                .analyze()
-        ).violations,
-    ).toEqual([]);
+    await expectAccessible(adminPage, { include: "#home-ministry-attention" });
 
     const leaderPage = await leader.context.newPage();
     await leaderPage.goto(`/${church.slug}`);
@@ -966,10 +941,7 @@ test("Ministry attention combines live follow-up and coverage in a single Servic
         });
         await page.reload();
         await expect(queue.getByRole("article", { name: "Music" })).toContainText("Awaiting consent");
-        await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
-        expect(
-            (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations,
-        ).toEqual([]);
+        await expectAccessible(page);
     } finally {
         await Promise.all([participant.context.close(), administrator.context.close()]);
     }

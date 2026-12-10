@@ -1,5 +1,5 @@
-import AxeBuilder from "@axe-core/playwright";
 import { type APIRequestContext, expect, test } from "@playwright/test";
+import { expectAccessible } from "../setup/axe";
 import { createReadKey } from "../setup/api-keys";
 import { acceptInvitationFrom, createChurchRunBy, kenyaChurch, unique } from "../setup/churches";
 import { CHURCH } from "../setup/accounts";
@@ -314,9 +314,7 @@ test.describe("Church switcher and last-used Church", () => {
         // Accessibility (WCAG 2.2 AA) with pending switcher trigger and open dropdown
         await trigger.click();
         await expect(page.getByRole("menuitem", { name: new RegExp(first.name) })).toBeVisible();
-        await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
-        const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
-        expect(axe.violations).toEqual([]);
+        await expectAccessible(page);
 
         // Mobile viewport: leading dot remains visible before the truncated Church name
         await page.setViewportSize({ width: 390, height: 844 });

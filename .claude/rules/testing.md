@@ -14,7 +14,8 @@ paths:
   Postgres test database (`TEST_DATABASE_URL`, default: `DATABASE_URL`'s database + `_test`, plus worker clones
   `<name>_w2..wN` provisioned by `tests/db/global-setup.ts` so files run in parallel; override worker count with
   `DB_TEST_WORKERS`). Every test starts from empty tables; build only the rows the rule needs with the
-  factories of `tests/db/factories.ts` (logins, actors) and add new ones there. Assert on returned values, `ApiError`
+  factories of `tests/db/factories.ts` (logins, actors) and add new ones there. Their Churches default to `pt-BR`,
+  so e-mails, notices and Meta template variants come out in Portuguese unless the test sets the language. Assert on returned values, `ApiError`
   `status`/`code` and state read back through the service; `queuedEmails()` (`tests/db/emails.ts`) shows every e-mail
   a service queued, plain ones and Notification deliveries alike, and `queuedJobs(name)` the jobs. Never mock the
   database or Prisma.
@@ -31,7 +32,9 @@ paths:
       (`tests/e2e/setup/users.ts`) — it is a regular user, use it to test permissions (404 page, 403 API);
     - e-mails: `waitForEmail(to, { subject })` (`tests/e2e/setup/mailpit.ts`) returns the message and its first link;
     - webhooks: `startWebhookReceiver()` (`tests/e2e/setup/webhook-receiver.ts`) — delete the endpoints you create;
-    - new screens go into the list of `accessibility.spec.ts` (axe, WCAG 2.2 AA);
+    - new screens go into the list of `accessibility.spec.ts` (axe, WCAG 2.2 AA); every scan goes through
+      `expectAccessible(page, { label, colorSchemes })` (`tests/e2e/setup/axe.ts`), which waits for toasts, `aria-busy`
+      and animations to settle and lists the failing elements;
     - every feature has UI **and** API tests; `playwright.request.newContext()` inherits the session — pass
       `storageState: { cookies: [], origins: [] }` to call the API as another system;
     - unique data (`Date.now()`), exact matchers when names overlap (`{ exact: true }`), and never assert exact global
@@ -39,16 +42,18 @@ paths:
       concurrently — poll for the target `kind`/entity instead.
     - two-factor codes: `totp(secret)` (`tests/e2e/setup/totp.ts`) plays the authenticator app.
 - Before finishing: `npm run check:fix` (formats, fixes Markdown, then runs lint, typecheck and unit/architecture tests;
-  CI runs `npm run check` with coverage); when services changed, also `npm run test:db`; for features, also
-  `npm run test:e2e` (the last two need `docker compose up -d`). Playwright starts the dev server with the test settings
-  of `tests/e2e/server.env` (rate limits off, local webhooks, CORS, API docs), logs its output to
-  `.next/e2e-dev-server.log`, and uses the `list` reporter automatically in non-interactive shells: stop your own
-  `npm run dev` first, or it is reused without them. `E2E_BASE_URL=<url>` tests a running server instead (the CI runs
-  the production image with the same `server.env`). `npm run test:e2e:prod [-- --no-build] [-- <specs>]` builds, starts
-  `next start` on port 3000 with `server.env` (logging to `.next/e2e-server.log`), runs the suite and stops the server:
-  no page compiles on first access, so it is the faster way to run the whole suite (pass `--no-build` to reuse `.next`
-  when only `tests/e2e/` changed or when repeating specs). A failure that shows only on one server is a real bug, never
-  a reason to skip the run on the other.
+  CI runs `npm run check` with coverage); when services changed, also `npm run test:db`; for features, also the e2e
+  specs (the last two need `docker compose up -d`).
+- Run e2e specs with `npm run test:e2e:prod [-- --no-build] [-- <specs>]`, as the CI does with its production image: it
+  builds, starts `next start` on port 3000 with the test settings of `tests/e2e/server.env` (rate limits off, local
+  webhooks, CORS, API docs), logs to `.next/e2e-server.log`, runs the specs and stops the server. Pass `--no-build` to
+  reuse `.next` when only `tests/e2e/` changed or when repeating specs. `npm run test:e2e` runs the same specs against
+  the dev server (logging to `.next/e2e-dev-server.log`; stop your own `npm run dev` first, or it is reused without
+  the test settings), whose first-access compiles can time specs out: use it to chase a dev-only
+  problem. `E2E_BASE_URL=<url>` tests a running server instead. A failure that shows only on one server is a real bug.
+- Services: with a remote Docker daemon (`DOCKER_HOST=tcp://<host>:2375`) the compose ports open on that host, and
+  `npm run setup` writes those URLs into `.env`. When a `localhost:<port>` does not answer, reach the service at
+  `<host>:<port>` (Mailpit for e2e: `E2E_MAILPIT_URL=http://<host>:8025`).
 - A Playwright failure outside the change under test: repeat the test (`--repeat-each`). If it fails again, it is a
   real bug.
 - The Playwright MCP server (`.mcp.json`) drives a browser step by step; it never runs the suite. Run specs only through

@@ -364,6 +364,54 @@ describe("Logical deletion (ADR 0004)", () => {
         }
         expect(violations).toEqual([]);
     });
+
+    it("raw SQL ($queryRaw, $executeRaw, Prisma.sql) filters deletedAt IS NULL on soft-deletable tables or documents adr-0004: allow-deleted", () => {
+        const schema = read("prisma/schema.prisma");
+        const softDeletableTables = new Set<string>();
+        for (const match of schema.matchAll(/model\s+(\w+)\s*\{([\s\S]*?)^\}/gm)) {
+            const [, modelName, body] = match;
+            if (!/^\s*deletedAt\s+DateTime\?/m.test(body!)) continue;
+            softDeletableTables.add(body!.match(/@@map\("([^"]+)"\)/)?.[1] ?? modelName!);
+        }
+
+        const violations: string[] = [];
+        let templates = 0;
+        for (const file of [...sources, ...filesUnder("src/app", /\.tsx?$/)].filter((file) => !/\.test\.tsx?$/.test(file))) {
+            const text = read(file);
+            for (const match of text.matchAll(/(?:\$queryRaw|\$executeRaw|Prisma\.sql)\s*`/g)) {
+                templates += 1;
+                // the template literal, skipping `${...}` interpolations
+                let end = match.index! + match[0].length;
+                let depth = 0;
+                while (end < text.length) {
+                    const ch = text[end];
+                    if (depth === 0 && ch === "`") break;
+                    if (ch === "$" && text[end + 1] === "{") {
+                        depth += 1;
+                        end += 1;
+                    } else if (depth > 0 && ch === "}") depth -= 1;
+                    end += 1;
+                }
+                const sql = text.slice(match.index!, end);
+                const prefix = text.slice(Math.max(0, match.index! - 300), match.index!);
+                if (/adr-0004:\s*allow-deleted/i.test(prefix) || /adr-0004:\s*allow-deleted/i.test(sql)) continue;
+                // A row lock that returns nothing (`SELECT 1 ... FOR UPDATE`) reads no data: the reads after it filter
+                const body = sql.slice(sql.indexOf("`") + 1);
+                if (/^\s*SELECT\s+(?:1|"id")\s+FROM\b[\s\S]*\bFOR\s+(?:NO\s+KEY\s+)?(?:UPDATE|SHARE)\s*$/i.test(body)) continue;
+                const referenced = new Set<string>();
+                for (const ref of sql.matchAll(/\b(?:FROM|JOIN|UPDATE)\s+(?:public\.)?"([^"]+)"/gi)) {
+                    if (softDeletableTables.has(ref[1]!)) referenced.add(ref[1]!);
+                }
+                if (!referenced.size) continue;
+                if ([...sql.matchAll(/"deletedAt"\s+IS\s+NULL/gi)].length < referenced.size) {
+                    const line = text.slice(0, match.index!).split("\n").length;
+                    violations.push(`${file}:${line} (${[...referenced].join(", ")})`);
+                }
+            }
+        }
+        expect(templates).toBeGreaterThan(0);
+        expect(violations).toEqual([]);
+    });
 });
 
 describe("Database schema", () => {

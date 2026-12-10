@@ -1,6 +1,6 @@
 import { newUserContext } from "../setup/users";
 import { expect, test } from "@playwright/test";
-import AxeBuilder from "@axe-core/playwright";
+import { expectAccessible } from "../setup/axe";
 import { churchRunByNewLogin, linkToChurch, unique } from "../setup/churches";
 import { waitForEmail } from "../setup/mailpit";
 
@@ -38,7 +38,7 @@ test("Consent request from Mailpit: read the notice, consent, and see proof in t
     await page.goto(message.link!);
     await expect(page.getByRole("heading", { name: "Your consent", exact: true })).toBeVisible();
     await expect(page.getByText("Privacy desk", { exact: true })).toBeVisible();
-    expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations).toEqual([]);
+    await expectAccessible(page);
     await page.getByRole("button", { name: "Consent", exact: true }).click();
     await expect(page.getByText("Your consent was recorded.", { exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Manage consent" })).toHaveAttribute("href", /\/consent-management\//);
@@ -234,7 +234,7 @@ test("A Guardian receives and confirms a minor's consent request", async ({ requ
     const consent = page.getByRole("button", { name: "Consent", exact: true });
     await expect(consent).toBeDisabled();
     await page.getByRole("checkbox", { name: "I confirm I am their Guardian" }).check();
-    expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations).toEqual([]);
+    await expectAccessible(page);
     await consent.click();
     await expect(page.getByText("Your consent was recorded.", { exact: true })).toBeVisible();
     expect(
@@ -272,14 +272,10 @@ test("Manage consent: notices, private JSON and print view, removal confirmation
         const page = await visitor.newPage();
         await page.goto(`/consent-management/${manageToken}`);
         await expect(page.getByRole("heading", { name: "Manage consent", exact: true })).toBeVisible();
-        expect(
-            (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations,
-        ).toEqual([]);
+        await expectAccessible(page);
         await page.getByRole("link", { name: "See my data", exact: true }).click();
         await expect(page.getByText("My private notes", { exact: true })).toBeVisible();
-        expect(
-            (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations,
-        ).toEqual([]);
+        await expectAccessible(page);
         await page.goBack();
         await page
             .getByRole("button", { name: action === "remove" ? "Remove my data from this Church" : "Revoke consent", exact: true })

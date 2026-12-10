@@ -3,9 +3,10 @@
 Judgement calls the reviewer checks in every diff. Mechanical rules are not repeated here: ESLint,
 `tests/architecture/architecture.test.ts` and `npm run check` already enforce them (no database or `next/*` in services,
 every UI service call and v1 handler covered by `/api/v1` and OpenAPI, every permission used and checked via
-`authorize()`/`can()`, every error code translated, Prisma FK indexes and ADR 0004 `notDeleted` filters, no direct or
-helper queries in loops, no `<Button render={<Link />}>` or controlled native `<select>`, no hardcoded text or fixed
-colors, no `process.env` or `console`). The conventions behind each item are in `.claude/rules/`.
+`authorize()`/`can()`, every error code translated, Prisma FK indexes, ADR 0004 `notDeleted` / `"deletedAt" IS NULL`
+filters in Prisma queries, raw SQL and migrations, no direct or helper queries in loops, no `<Button render={<Link />}>`
+or controlled native `<select>`, no hardcoded text or fixed colors, no `process.env` or `console`, Server Actions named
+`…Action`, no defaulted parameter before a required one, accessibility scans only through `expectAccessible`). The conventions behind each item are in `.claude/rules/`.
 
 ## A feature is complete when
 

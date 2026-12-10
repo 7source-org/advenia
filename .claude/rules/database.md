@@ -25,8 +25,9 @@ paths:
   model has a nullable `deletedAt`, deleting sets it, and **every read filters `deletedAt: null`** (lists, lookups by
   id, relations used as filters, jobs). A deleted row answers "not found" to everyone, the Instance administrator
   included; there is no restore.
-- Spread `notDeleted` (`@/lib/db`) into those `where`s, writes included. Both Prisma queries on soft-deletable models
-  in `src/features/` and SQL trigger/helper functions in `prisma/migrations/` must filter `notDeleted` /
+- Spread `notDeleted` (`@/lib/db`) into those `where`s, writes included. Prisma queries on soft-deletable models in
+  `src/features/`, raw SQL in `src/` (`$queryRaw`, `$executeRaw`, `Prisma.sql`; a bare `SELECT 1 ... FOR UPDATE` row
+  lock is exempt) and SQL trigger/helper functions in `prisma/migrations/` must filter `notDeleted` /
   `"deletedAt" IS NULL` (enforced by `tests/architecture/architecture.test.ts`; annotate intentional exceptions with
   `adr-0004: allow-deleted`). A service read that must see deleted rows to tell what is gone (an Assignment someone was
   told about, now removed) carries that `adr-0004: allow-deleted` note in a comment and checks `deletedAt` itself.

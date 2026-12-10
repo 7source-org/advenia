@@ -1,7 +1,7 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
-import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { expectAccessible } from "../setup/axe";
 import { ADMIN } from "../setup/accounts";
 import { createReadKey } from "../setup/api-keys";
 import { churchRunByNewLogin, createChurchRunBy, linkToChurch, unique } from "../setup/churches";
@@ -101,18 +101,6 @@ function signed(payload: unknown, secret: string) {
             "x-hub-signature-256": `sha256=${createHmac("sha256", secret).update(data).digest("hex")}`,
         },
     };
-}
-
-async function expectAccessible(page: Page) {
-    for (const colorScheme of ["light", "dark"] as const) {
-        await page.emulateMedia({ colorScheme });
-        await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
-        const findings = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
-        expect(
-            findings.violations.map(({ id }) => id),
-            colorScheme,
-        ).toEqual([]);
-    }
 }
 
 test("Instance administrators configure the Meta sender and track template approval; Churches can select Meta", async ({
@@ -224,7 +212,7 @@ test("Instance administrators configure the Meta sender and track template appro
             await page.getByRole("tab", { name: "Meta Cloud API" }).click();
             await expect(row).toContainText("Meta classified it as Marketing");
             await expect(row.getByRole("button", { name: "Submit again Assignment updates in Português (Brasil)" })).toBeVisible();
-            await expectAccessible(page);
+            await expectAccessible(page, { colorSchemes: ["light", "dark"] });
 
             const handshake = await signedOut.get("/api/v1/webhooks/meta", {
                 params: { "hub.mode": "subscribe", "hub.verify_token": credentials.verifyToken, "hub.challenge": "challenge-42" },
@@ -329,7 +317,7 @@ test("People authorize Meta WhatsApp by Link and number; staff record it only wh
             await expect(number).toContainText("Authorized on ");
             await page.reload();
             await expect(number).toContainText("Authorized on ");
-            await expectAccessible(page);
+            await expectAccessible(page, { colorSchemes: ["light", "dark"] });
             await page.close();
             const requested = `/api/v1/consent/${token}/whatsapp-authorization`;
             expect((await (await visitor.request.get(requested)).json()).destinations[0]).toMatchObject({
@@ -368,7 +356,7 @@ test("People authorize Meta WhatsApp by Link and number; staff record it only wh
             await expect(number).toContainText("Authorized on ");
             await page.reload();
             await expect(number).toContainText("Authorized on ");
-            await expectAccessible(page);
+            await expectAccessible(page, { colorSchemes: ["light", "dark"] });
             expect((await (await visitor.request.get(url)).json()).destinations[0]).toMatchObject({
                 authorized: true,
                 grantedBy: "person",
@@ -401,7 +389,7 @@ test("People authorize Meta WhatsApp by Link and number; staff record it only wh
             await expect(page.getByText("WhatsApp authorization recorded", { exact: true })).toBeVisible();
             await page.reload();
             await expect(page.getByRole("dialog").getByText("Recorded by the Church on January 15, 2026")).toBeVisible();
-            await expectAccessible(page);
+            await expectAccessible(page, { colorSchemes: ["light", "dark"] });
             expect((await (await api.get(personPath)).json()).destinations[0]).toMatchObject({
                 authorized: true,
                 grantedBy: "administrator",
@@ -531,7 +519,7 @@ test("A Person receives a Meta summary whose button opens the details and explic
             await expect(reader.getByRole("heading", { name: "Your Notification" })).toBeVisible();
             await expect(reader.getByText(`${church.name} sent this to ${person.name}.`)).toBeVisible();
             await expect(reader.getByRole("list", { name: "Assignments" })).toContainText(ministry.name);
-            await expectAccessible(reader);
+            await expectAccessible(reader, { colorSchemes: ["light", "dark"] });
             await reader.getByRole("link", { name: `Respond for ${ministry.name}` }).click();
             await reader.getByRole("button", { name: "Confirm" }).click();
             await expect(reader.getByText(/confirmed/i).first()).toBeVisible();
@@ -605,7 +593,7 @@ test("A Person receives a Meta summary whose button opens the details and explic
                 .getByRole("list", { name: "WhatsApp attempts" });
             await expect(attempts).toContainText("Meta Cloud API");
             await expect(attempts).toContainText("delivered");
-            await expectAccessible(reader);
+            await expectAccessible(reader, { colorSchemes: ["light", "dark"] });
             await reader.close();
         });
     } finally {
@@ -681,16 +669,7 @@ test("Meta refusing the shared credentials makes WhatsApp Unavailable, tells the
         await page.goto("/churches/whatsapp-settings");
         await page.getByRole("tab", { name: "Meta Cloud API" }).click();
         await expect(page.getByRole("alert").filter({ hasText: "Meta refused these credentials" })).toBeVisible();
-        for (const colorScheme of ["light", "dark"] as const) {
-            await page.emulateMedia({ colorScheme });
-            const { violations } = await new AxeBuilder({ page })
-                .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-                .analyze();
-            expect(
-                violations.map(({ id }) => id),
-                colorScheme,
-            ).toEqual([]);
-        }
+        await expectAccessible(page, { colorSchemes: ["light", "dark"] });
         // The Church administrator sees Unavailable but cannot reach the shared credentials or their incident
         expect((await api.get(settingsPath)).status()).toBe(403);
         await page.goto(`/churches?search=${church.slug}`);

@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { expectAccessible } from "../setup/axe";
 import { createReadKey } from "../setup/api-keys";
 import { createChurchRunBy } from "../setup/churches";
 import { stopRemindersToken } from "../setup/reminders";
@@ -81,15 +81,7 @@ test("a phone-only Person opts out only after confirming, without signing in", a
         expect((await recipient.request.post(api + wrongScope + "/confirm")).status()).toBe(404);
         expect((await recipient.request.post(api + token.replace(first.id, second.id) + "/confirm")).status()).toBe(404);
 
-        for (const colorScheme of ["light", "dark"] as const) {
-            await page.emulateMedia({ colorScheme });
-            await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
-            const findings = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
-            expect(
-                findings.violations.map(({ id }) => id),
-                colorScheme,
-            ).toEqual([]);
-        }
+        await expectAccessible(page, { colorSchemes: ["light", "dark"] });
         await page.getByRole("button", { name: "Turn off WhatsApp" }).click();
         await expect(page.getByRole("status")).toHaveText("WhatsApp notifications are off.");
         expect(await (await state()).json()).toMatchObject({ receiveWhatsApp: false });

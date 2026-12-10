@@ -13,6 +13,9 @@ are this repo's adaptations and take precedence over a skill's own steps.
 - Turn relevant boundary cases into concrete acceptance examples in every ticket. Use those examples in the ticket's
   first service tests against Postgres, including transitions, concurrent changes and writes by an older version when
   the ticket affects them.
+- `/to-tickets` ends by writing the batch plan, `.scratch/<plan>/batches.md` (consecutive tickets of 2–3 per batch in
+  dependency order, in the local tracker), committed with the
+  tickets, so `/implement` starts from it.
 - Commit each completed planning deliverable. At the end of a planning stage or a completed or interrupted batch, record
   the checkpoint in the [local tracker](issue-tracker.md#session-checkpoints).
 
@@ -32,13 +35,17 @@ tight or a ticket outgrows its estimate, stop the batch there and leave the rest
     - Use the feature's service (`npm run test:db`) as the **pre-agreed** TDD seam for business rules (do not pause to
       ask the user for seam confirmation); write browser and API e2e tests once the behaviour works, never first.
     - Before committing, run `npm run typecheck` for fast feedback, then pass `npm run check:fix`, the touched service
-      test files, and the e2e specs touched or affected (`npx playwright test <specs>`, or
-      `npm run test:e2e:prod -- --no-build <specs>` when reusing an existing build for test-only edits or repeats).
+      test files, and the e2e specs touched or affected (`npm run test:e2e:prod -- <specs>`, adding `--no-build` when
+      reusing the build for test-only edits or repeats).
+    - While a ticket's suites run, read and plan the next ticket; edit its files after the current ticket's commit, so
+      the working tree holds one ticket at a time.
     - Commit the ticket on its own (one ticket per commit). An acceptance criterion met another way than its wording
       says goes into the ticket's `## Comments` in that commit, with the reason, so the spec review reads a decision.
 3. At the end of the batch, run `/code-review` alongside the full service (`npm run test:db`) and production e2e
    (`npm run test:e2e:prod`) suites on the same committed batch tip. Give reviewers the starting commit as base, the
-   batch tip as end, and every batch ticket as the spec. Keep the working tree at that tip while the suites run.
+   batch tip as end, and every batch ticket as the spec. Keep the working tree at that tip while the suites run. Save
+   each reviewer's report as it arrives to `.scratch/<plan>/reviews/batch-<N>.md` (Standards, then Spec), so a session
+   cut short resumes from the findings instead of reviewing again; commit it with the review fixes.
 4. Commit the review fixes and rerun `npm run check:fix` plus the affected service and e2e checks before closing tickets.
 5. Close each ticket per [issue-tracker.md](issue-tracker.md#when-work-on-a-ticket-is-finished): tick criteria met,
    set `Status: done`, and append a `## Comments` entry naming the commits. Record the batch checkpoint.

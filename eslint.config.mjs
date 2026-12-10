@@ -140,6 +140,17 @@ const config = [
             "playwright/no-conditional-in-test": "off",
         },
     },
+    {
+        // every accessibility scan waits for a still page and lists the failing elements (tests/e2e/setup/axe.ts)
+        files: ["tests/e2e/**/*.ts"],
+        ignores: ["tests/e2e/setup/axe.ts"],
+        rules: {
+            "no-restricted-imports": [
+                "error",
+                { paths: [{ name: "@axe-core/playwright", message: "Use expectAccessible from tests/e2e/setup/axe.ts." }] },
+            ],
+        },
+    },
     // 11. Architecture and conventions — enforced here so they don't depend on anyone reading docs
     {
         files: ["src/**/*.{ts,tsx}"],
@@ -147,6 +158,8 @@ const config = [
         rules: {
             // server logs go through getLogger() (JSON + requestId)
             "no-console": "error",
+            // a defaulted parameter before a required one can never use its default
+            "default-param-last": "error",
             // environment variables are validated in src/lib/env.ts
             "no-restricted-properties": [
                 "error",
@@ -160,6 +173,25 @@ const config = [
         ignores: ["src/lib/auth/permissions.ts", "src/lib/auth/index.ts", "src/**/*.test.{ts,tsx}"],
         rules: {
             "no-restricted-syntax": ["error", ...noDirectRoleChecks],
+        },
+    },
+    {
+        // Server Actions end in `Action`, so a page reads which calls cross to the server (src/app/**/actions.ts)
+        files: ["src/app/**/actions.ts"],
+        rules: {
+            "no-restricted-syntax": [
+                "error",
+                ...noDirectRoleChecks,
+                {
+                    selector: "ExportNamedDeclaration > FunctionDeclaration[id.name!=/Action$/]",
+                    message: "Name exported Server Actions with the `Action` suffix (e.g. updateChurchAction).",
+                },
+                {
+                    selector:
+                        "ExportNamedDeclaration > VariableDeclaration > VariableDeclarator[id.name!=/Action$/][init.type=/FunctionExpression$/]",
+                    message: "Name exported Server Actions with the `Action` suffix (e.g. updateChurchAction).",
+                },
+            ],
         },
     },
     {

@@ -62,7 +62,7 @@ else
 fi
 
 # Its own process group (setsid): `next start` forks `next-server`, and the whole group is stopped together
-setsid npx next start --port "${PORT}" > .next/e2e-server.log 2>&1 &
+setsid npx next start --port "${PORT}" --keepAliveTimeout "${KEEP_ALIVE_TIMEOUT}" > .next/e2e-server.log 2>&1 &
 SERVER_PID=$!
 echo "${SERVER_PID}" > "${PID_FILE}"
 # Stopped however the run ends (success, failure, Ctrl+C)

@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import AxeBuilder from "@axe-core/playwright";
 import { type APIRequestContext, expect, test } from "@playwright/test";
+import { expectAccessible } from "../setup/axe";
 import { createChurchRunBy, linkToChurch } from "../setup/churches";
 import { waitForEmail } from "../setup/mailpit";
 import { draftAssignments } from "../setup/notifications";
@@ -186,17 +186,7 @@ test("Instance setup, pairing, published WhatsApp delivery, suspension and off w
         const pairedThroughApi = await administrator.context.request.post(`${settingsPath}/pairing`);
         expect(pairedThroughApi.status()).toBe(200);
         expect(await pairedThroughApi.json()).toMatchObject({ provider: "evolution", qr: fakeQr });
-        for (const colorScheme of ["light", "dark"] as const) {
-            await adminPage.emulateMedia({ colorScheme });
-            await adminPage.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
-            const findings = await new AxeBuilder({ page: adminPage })
-                .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-                .analyze();
-            expect(
-                findings.violations.map(({ id }) => id),
-                colorScheme,
-            ).toEqual([]);
-        }
+        await expectAccessible(adminPage, { colorSchemes: ["light", "dark"] });
         evolution.pair();
         await expect(panel.getByRole("status")).toHaveText("Connected", { timeout: 10_000 });
 
@@ -266,16 +256,7 @@ test("Instance setup, pairing, published WhatsApp delivery, suspension and off w
             const row = adminPage.getByRole("row").filter({ hasText: "Amara WhatsApp" });
             await expect(row.getByText("WhatsApp", { exact: true })).toBeVisible();
             await expect(row.getByText("Sent", { exact: true })).toBeVisible();
-            for (const colorScheme of ["light", "dark"] as const) {
-                await adminPage.emulateMedia({ colorScheme });
-                const { violations } = await new AxeBuilder({ page: adminPage })
-                    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-                    .analyze();
-                expect(
-                    violations.map(({ id }) => id),
-                    colorScheme,
-                ).toEqual([]);
-            }
+            await expectAccessible(adminPage, { colorSchemes: ["light", "dark"] });
 
             const originalDelivery = await entry();
             expect((await signedOut.post(endpoint, evolution.receipt(id, "ERROR"))).status()).toBe(204);
@@ -286,16 +267,7 @@ test("Instance setup, pairing, published WhatsApp delivery, suspension and off w
             expect(await schedule()).toMatchObject({ notNotified: true, canResend: true });
             await adminPage.goto(`/${church.slug}/schedules/${serviceId}/${ministry.id}`);
             await expect(adminPage.getByText("Not notified", { exact: true })).toBeVisible();
-            for (const colorScheme of ["light", "dark"] as const) {
-                await adminPage.emulateMedia({ colorScheme });
-                const { violations } = await new AxeBuilder({ page: adminPage })
-                    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-                    .analyze();
-                expect(
-                    violations.map(({ id }) => id),
-                    `schedule ${colorScheme}`,
-                ).toEqual([]);
-            }
+            await expectAccessible(adminPage, { label: "schedule", colorSchemes: ["light", "dark"] });
             expect((await api.patch(`${base}/persons/${person.id}`, { data: { phone: "+254712345679" } })).ok()).toBe(true);
             expect((await schedule()).notNotified).toBe(true);
             expect(evolution.messages).toHaveLength(1);
@@ -516,16 +488,7 @@ test("A Guardian asked on WhatsApp chooses the minor's destinations through the 
         const save = section.getByRole("button", { name: "Save choice" });
         await expect(save).toBeDisabled();
         await section.getByRole("checkbox", { name: "I confirm I am their Guardian" }).check();
-        for (const colorScheme of ["light", "dark"] as const) {
-            await page.emulateMedia({ colorScheme });
-            const { violations } = await new AxeBuilder({ page })
-                .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-                .analyze();
-            expect(
-                violations.map(({ id }) => id),
-                colorScheme,
-            ).toEqual([]);
-        }
+        await expectAccessible(page, { colorSchemes: ["light", "dark"] });
         await save.click();
         await expect(page.getByText("Choice saved.", { exact: true })).toBeVisible();
         expect((await (await guardian.request.get(path)).json()).whatsAppDestinations).toEqual({ minor: false, guardian: true });
@@ -599,16 +562,7 @@ test("A lost EvolutionAPI connection notifies the Church administrators once and
         const page = await administrator.context.newPage();
         await page.goto(`/${church.slug}`);
         await expect(page.getByText(/^WhatsApp disconnected since/)).toBeVisible();
-        for (const colorScheme of ["light", "dark"] as const) {
-            await page.emulateMedia({ colorScheme });
-            const { violations } = await new AxeBuilder({ page })
-                .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-                .analyze();
-            expect(
-                violations.map(({ id }) => id),
-                colorScheme,
-            ).toEqual([]);
-        }
+        await expectAccessible(page, { colorSchemes: ["light", "dark"] });
         await page.getByRole("link", { name: "Reconnect WhatsApp", exact: true }).click();
         await expect(page).toHaveURL(new RegExp(`/${church.slug}/settings`));
 
