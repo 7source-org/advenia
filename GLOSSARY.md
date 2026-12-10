@@ -188,3 +188,17 @@ _Avoid_: Magic link, token, confirmation link
 The Church's record of each Notification it sent, per channel, with whether it went out, kept for 90 days
 (_registro de envios_).
 _Avoid_: Notification log, history
+
+**Report**:
+A read-only summary of a Church's Published Schedules over a period, computed when asked and never saved, which its
+viewer may download (_relatório_).
+_Avoid_: Statistics, analytics, dashboard
+
+**Church export**:
+A complete file of one Church's data, made for backup or to move the Church to another Instance; not the export of a
+single Person's data (_exportação da igreja_).
+_Avoid_: Backup, dump, data export
+
+**Church import**:
+Creating a Church on an Instance from a Church export (_importação da igreja_).
+_Avoid_: Restore, migration
