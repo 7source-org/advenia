@@ -2,7 +2,7 @@
 // incident, so an incident produces exactly one.
 import type { Prisma } from "@prisma/client";
 import { effectiveIdentities } from "@/features/persons/service";
-import { db, notDeleted } from "@/lib/db";
+import { notDeleted } from "@/lib/db";
 import { enqueueMany, transactionJobOptions } from "@/lib/jobs";
 import type { NotificationContent } from "./schemas";
 import { notificationLocale, recordInAppDeliveries } from "./send";
@@ -13,7 +13,7 @@ type Tx = Prisma.TransactionClient;
  * Tells each administrator of the Church, in the app and by e-mail, that its WhatsApp number disconnected after
  * working. Call it in the transaction that opened the incident.
  */
-export async function recordWhatsAppDisconnectedNotices(tx: Tx = db, churchId: string) {
+export async function recordWhatsAppDisconnectedNotices(tx: Tx, churchId: string) {
     const church = await tx.church.findFirst({
         where: { id: churchId, ...notDeleted, active: true },
         select: { name: true, slug: true, defaultLanguage: true },

@@ -210,6 +210,7 @@ export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
 
 export const WHATSAPP_DELIVERY_REASONS = [
     "ineligible",
+    "providerUnavailable",
     "expired",
     "webhookUnavailable",
     "confirmationMissing",
@@ -323,6 +324,13 @@ export const whatsAppActionSchema = z
 export type WhatsAppAction = z.infer<typeof whatsAppActionSchema>;
 
 /** One Notification a Person was sent, as their data exports hold it: what it said and how each channel went. */
+/**
+ * Where a WhatsApp attempt stands with its provider: `unknown` until the provider answers, `rejected` when it refused the
+ * submission, then `accepted`, `sent` (delivered) or `failed` as it reports.
+ */
+export const whatsAppAttemptStatusSchema = z.enum(["unknown", "accepted", "sent", "failed", "rejected"]);
+export type WhatsAppAttemptStatus = z.infer<typeof whatsAppAttemptStatusSchema>;
+
 export const personNotificationExportSchema = z
     .object({
         id: z.string(),
@@ -349,8 +357,7 @@ export const personNotificationExportSchema = z
                     z.object({
                         provider: z.enum(["evolution", "meta"]),
                         number: z.number().int(),
-                        /** unknown | accepted | sent | failed | rejected */
-                        status: z.string(),
+                        status: whatsAppAttemptStatusSchema,
                         createdAt: z.date(),
                         updatedAt: z.date(),
                     }),

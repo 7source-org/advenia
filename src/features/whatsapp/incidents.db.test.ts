@@ -154,11 +154,13 @@ describe("Meta credential incidents", () => {
         at("2028-10-15T12:11:00Z");
         await runDueNotifications();
         state.sendWith(async () => ({ status: 401, body: JSON.stringify({ error: { code: 190 } }) }));
-        await deliverAll();
+        // One after the other: the refusal opens the incident, and the next copy is not even submitted
+        for (const job of await queuedJobs("notification.deliver")) await deliverNotification(job);
 
-        expect(await (await whatsAppLog(state)).map(({ status, error }) => [status, error])).toEqual(
-            expect.arrayContaining([["failed", "rejected"]]),
-        );
+        expect((await whatsAppLog(state)).map(({ status, error }) => [status, error]).toSorted()).toEqual([
+            ["failed", "providerUnavailable"],
+            ["failed", "rejected"],
+        ]);
         for (const context of [state.context, other.context])
             expect(await getChurchWhatsAppSettings(context, { observe: false })).toMatchObject({ provider: "meta", status: "unavailable" });
         const { data } = await listChurches(state.instanceAdministrator, listChurchesQuery.parse({ search: "Other" }));

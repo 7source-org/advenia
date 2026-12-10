@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { effectiveIdentity } from "@/features/persons/service";
 import { EVOLUTION_SETTINGS_ID, evolutionName, readEvolutionSettings } from "@/features/whatsapp/evolution-settings";
@@ -9,10 +8,9 @@ import { db, notDeleted } from "@/lib/db";
 import { env } from "@/lib/env";
 import { configureEvolutionDeliveryWebhook, sendEvolutionText } from "@/lib/integrations/evolution/client";
 import type { EvolutionDeliveryWebhook } from "@/lib/integrations/evolution/schemas";
-import { enqueue, transactionJobOptions } from "@/lib/jobs";
 import { signedIds } from "@/lib/security/signed-id";
 import { lockNotificationRecipient } from "./assignment-state";
-import { MAX_DELIVERY_ATTEMPTS, isReminderKind, notificationKindSchema } from "./schemas";
+import { isReminderKind, notificationKindSchema } from "./schemas";
 import {
     CONFIRMATION_WINDOW_MS,
     type ProviderStatus,
@@ -20,7 +18,10 @@ import {
     failPending,
     recordProviderStatus,
     replaces,
-    retryDelaySeconds,
+    digest,
+    lockProviderMessage,
+    matchesPendingJob,
+    settleRejectedAttempt,
 } from "./whatsapp-attempt";
 import { whatsAppRecipients } from "./whatsapp-recipient";
 
@@ -28,7 +29,6 @@ type Tx = Prisma.TransactionClient;
 
 const webhookTokens = signedIds("advenia:evolution-webhook:v1");
 const attemptTokens = signedIds("advenia:evolution-attempt:v1");
-const digest = (...parts: string[]) => createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 /** Identifies one EvolutionAPI server for one Church: a callback or retry never crosses to another server. */
 const providerScope = (serverUrl: string, churchId: string) => digest(serverUrl, churchId);
 /** Correlates a provider message without keeping the recipient, the JID or the text. */
@@ -63,12 +63,7 @@ const deliverySelect = {
 } satisfies Prisma.NotificationDeliverySelect;
 type Delivery = Prisma.NotificationDeliveryGetPayload<{ select: typeof deliverySelect }>;
 
-function matchesPendingJob(delivery: Delivery | null, retryOf: string | undefined): delivery is Delivery {
-    if (!delivery || delivery.status !== "pending") return false;
-    if (!retryOf) return delivery.attempts === 0;
-    const attempt = delivery.evolutionAttempts[0];
-    return attempt?.id === retryOf && attempt.status === "rejected";
-}
+const latestAttempt = (delivery: Delivery) => delivery.evolutionAttempts[0];
 
 type Destination = {
     phone: string;
@@ -80,7 +75,7 @@ type Destination = {
 };
 
 /** Where the delivery goes now, or why it cannot: the recipient, the Church provider or the message itself expired. */
-async function destination(tx: Tx, delivery: Delivery, now: Date): Promise<Destination | "ineligible" | "expired"> {
+async function destination(tx: Tx, delivery: Delivery, now: Date): Promise<Destination | "ineligible" | "providerUnavailable" | "expired"> {
     const { personId, churchId, kind } = delivery.notification;
     const confirmationUntil = confirmationDeadline(delivery.notification, now);
     if (confirmationUntil <= now) return "expired";
@@ -95,10 +90,12 @@ async function destination(tx: Tx, delivery: Delivery, now: Date): Promise<Desti
     if (!phone) return "ineligible";
     const config = await readEvolutionSettings(tx);
     const church = await tx.church.findFirst({
-        where: { id: churchId, ...notDeleted, active: true, whatsappProvider: "evolution", evolutionConnected: true },
-        select: { id: true },
+        where: { id: churchId, ...notDeleted, active: true, whatsappProvider: "evolution" },
+        select: { evolutionConnected: true },
     });
-    if (!church || !config.enabled || !config.serverUrl || !config.apiKey) return "ineligible";
+    if (!church) return "ineligible";
+    // The Church still uses EvolutionAPI, but its number is disconnected or the server is off
+    if (!church.evolutionConnected || !config.enabled || !config.serverUrl || !config.apiKey) return "providerUnavailable";
     const guardian = await tx.link.findUniqueOrThrow({
         where: { personId_churchId: { personId, churchId } },
         select: { guardianName: true, guardianPhone: true },
@@ -127,7 +124,7 @@ export async function deliverEvolutionNotification(
     render: (to: string) => Promise<{ text: string; optOutLabel: string }>,
 ) {
     const delivery = await db.notificationDelivery.findUnique({ where: { id: deliveryId }, select: deliverySelect });
-    if (!matchesPendingJob(delivery, retryOf) || !delivery.notification.personId) return "skipped";
+    if (!matchesPendingJob(delivery, latestAttempt, retryOf) || !delivery.notification.personId) return "skipped";
     const { churchId, personId } = delivery.notification;
     const target = await destination(db, delivery, new Date());
     if (typeof target === "string") return failPending(deliveryId, target, delivery.attempts);
@@ -147,7 +144,11 @@ export async function deliverEvolutionNotification(
         await lockNotificationRecipient(tx, churchId, personId);
         const now = new Date();
         const latest = await tx.notificationDelivery.findUnique({ where: { id: deliveryId }, select: deliverySelect });
-        if (!matchesPendingJob(latest, retryOf) || latest.attempts !== delivery.attempts || latest.notification.personId !== personId)
+        if (
+            !matchesPendingJob(latest, latestAttempt, retryOf) ||
+            latest.attempts !== delivery.attempts ||
+            latest.notification.personId !== personId
+        )
             return null;
         await tx.$executeRaw`SELECT 1 FROM "person" WHERE id = ${personId} FOR SHARE`;
         const current = await destination(tx, latest, now);
@@ -197,36 +198,14 @@ async function rejectAttempt(attemptId: string, transient: boolean) {
     return db.$transaction(async (tx) => {
         const attempt = await tx.evolutionDeliveryAttempt.findUnique({ where: { id: attemptId }, select: attemptSelect });
         if (!attempt) return "skipped" as const;
-        const { id, notification, notificationId, confirmationUntil } = attempt.delivery;
-        const { churchId, personId } = notification;
+        const { churchId, personId } = attempt.delivery.notification;
         if (personId) await lockNotificationRecipient(tx, churchId, personId);
         const { count } = await tx.evolutionDeliveryAttempt.updateMany({
             where: { id: attemptId, status: "unknown", messageKey: null },
             data: { status: "rejected" },
         });
         if (!count) return "skipped" as const;
-        const recipient = await tx.notification.findUnique({ where: { id: notificationId }, select: { personId: true } });
-        const now = new Date();
-        const startAfter = retryDelaySeconds(attempt.number);
-        const retry =
-            transient &&
-            !!recipient?.personId &&
-            attempt.number < MAX_DELIVERY_ATTEMPTS &&
-            !!confirmationUntil &&
-            now.getTime() + startAfter * 1000 < confirmationUntil.getTime();
-        const changed = await tx.notificationDelivery.updateMany({
-            where: { id, attempts: attempt.number, status: "unknown" },
-            data: { status: retry ? "pending" : "failed", error: retry ? "retryScheduled" : "rejected" },
-        });
-        if (retry && changed.count) {
-            await enqueue(
-                "notification.deliver",
-                { deliveryId: id, whatsAppRetryOf: attemptId },
-                { ...transactionJobOptions(tx), startAfter },
-            );
-            return "pending" as const;
-        }
-        return changed.count ? ("failed" as const) : ("skipped" as const);
+        return settleRejectedAttempt(tx, { id: attemptId, number: attempt.number, delivery: attempt.delivery }, transient);
     });
 }
 
@@ -249,7 +228,7 @@ async function updateAttempt(tx: Tx, attempt: Attempt, status: ProviderStatus, n
     if (count) await recordProviderStatus(tx, attempt, status, now);
 }
 
-const lockMessage = (tx: Tx, key: string) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`evolution-message:${key}`}))`;
+const lockMessage = (tx: Tx, key: string) => lockProviderMessage(tx, "evolution", key);
 
 async function bindEvolutionMessage(scope: string, attemptId: string, messageKey: string, now = new Date()) {
     await db.$transaction(async (tx) => {
@@ -319,8 +298,6 @@ export async function reconcileEvolutionDelivery(token: string, event: Evolution
 }
 
 /** Maintenance: erases receipts no attempt claimed within a day of their arrival. Returns how many. */
-export { CONFIRMATION_WINDOW_MS };
-
 export async function expireEvolutionReceipts(now = new Date()): Promise<number> {
     const { count } = await db.evolutionDeliveryReceipt.deleteMany({
         where: { createdAt: { lt: new Date(now.getTime() - CONFIRMATION_WINDOW_MS) } },

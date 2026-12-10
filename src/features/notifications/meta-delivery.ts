@@ -1,7 +1,6 @@
 // Notifications through the Instance's shared Meta Cloud API sender: one approved Utility template per Notification,
 // whose button opens the details on this Instance. Correlated by a signed reference to the attempt that Meta echoes in
 // every status, and by the message id once known; neither keeps the recipient.
-import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { createFormatter } from "next-intl";
 import { effectiveIdentity } from "@/features/persons/service";
@@ -14,11 +13,9 @@ import { db, notDeleted } from "@/lib/db";
 import { env } from "@/lib/env";
 import { sendMetaTemplate } from "@/lib/integrations/meta/client";
 import type { MetaMessageStatus } from "@/lib/integrations/meta/schemas";
-import { enqueue, transactionJobOptions } from "@/lib/jobs";
 import { signedIds } from "@/lib/security/signed-id";
 import { lockNotificationRecipient } from "./assignment-state";
 import {
-    MAX_DELIVERY_ATTEMPTS,
     type NotificationContent,
     type NotificationKind,
     isReminderKind,
@@ -32,14 +29,16 @@ import {
     failPending,
     recordProviderStatus,
     replaces,
-    retryDelaySeconds,
+    digest,
+    lockProviderMessage,
+    matchesPendingJob,
+    settleRejectedAttempt,
 } from "./whatsapp-attempt";
 import { whatsAppRecipients } from "./whatsapp-recipient";
 
 type Tx = Prisma.TransactionClient;
 
 const attemptTokens = signedIds("advenia:meta-attempt:v1");
-const digest = (...parts: string[]) => createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 /** Identifies the shared sender: a status reported for another account or number never applies to an attempt. */
 const senderScope = (businessAccountId: string, phoneNumberId: string) => digest("meta", businessAccountId, phoneNumberId);
 const messageKeyOf = (scope: string, messageId: string) => digest(scope, messageId);
@@ -89,12 +88,7 @@ const deliverySelect = {
 } satisfies Prisma.NotificationDeliverySelect;
 type Delivery = Prisma.NotificationDeliveryGetPayload<{ select: typeof deliverySelect }>;
 
-function matchesPendingJob(delivery: Delivery | null, retryOf: string | undefined): delivery is Delivery {
-    if (!delivery || delivery.status !== "pending") return false;
-    if (!retryOf) return delivery.attempts === 0;
-    const attempt = delivery.metaAttempts[0];
-    return attempt?.id === retryOf && attempt.status === "rejected";
-}
+const latestAttempt = (delivery: Delivery) => delivery.metaAttempts[0];
 
 /** Whether a retry continues a Meta attempt: an attempt stays with the provider it was made through. */
 export async function isMetaAttempt(attemptId: string) {
@@ -125,9 +119,10 @@ async function destination(tx: Tx, delivery: Delivery, now: Date): Promise<Desti
         select: { id: true },
     });
     const settings = await readMetaSettings(tx);
+    if (!church) return "ineligible";
     // An open incident makes the shared sender unavailable until working credentials are saved
-    if (!church || !metaAvailable(settings) || !settings.accessToken || !settings.phoneNumberId || !settings.businessAccountId)
-        return "ineligible";
+    if (!metaAvailable(settings) || !settings.accessToken || !settings.phoneNumberId || !settings.businessAccountId)
+        return "providerUnavailable";
     const phone = (await whatsAppRecipients(tx, churchId, [identity], { consentMessage }))
         .get(personId)
         ?.find(({ recipient }) => recipient === delivery.recipient)?.phone;
@@ -175,7 +170,7 @@ function messageOf(delivery: Delivery, target: Destination, url: string | undefi
 /** Claims before sending, so a crashed worker or duplicate job cannot replay an uncertain submission. */
 export async function deliverMetaNotification(deliveryId: string, retryOf: string | undefined, url: string | undefined) {
     const delivery = await db.notificationDelivery.findUnique({ where: { id: deliveryId }, select: deliverySelect });
-    if (!matchesPendingJob(delivery, retryOf) || !delivery.notification.personId) return "skipped";
+    if (!matchesPendingJob(delivery, latestAttempt, retryOf) || !delivery.notification.personId) return "skipped";
     const { churchId, personId } = delivery.notification;
     const target = await destination(db, delivery, new Date());
     if (typeof target === "string") return failPending(deliveryId, target, delivery.attempts);
@@ -189,7 +184,11 @@ export async function deliverMetaNotification(deliveryId: string, retryOf: strin
         await lockNotificationRecipient(tx, churchId, personId);
         const now = new Date();
         const latest = await tx.notificationDelivery.findUnique({ where: { id: deliveryId }, select: deliverySelect });
-        if (!matchesPendingJob(latest, retryOf) || latest.attempts !== delivery.attempts || latest.notification.personId !== personId)
+        if (
+            !matchesPendingJob(latest, latestAttempt, retryOf) ||
+            latest.attempts !== delivery.attempts ||
+            latest.notification.personId !== personId
+        )
             return null;
         await tx.$executeRaw`SELECT 1 FROM "person" WHERE id = ${personId} FOR SHARE`;
         const current = await destination(tx, latest, now);
@@ -246,38 +245,18 @@ async function rejectAttempt(attemptId: string, transient: boolean) {
     return db.$transaction(async (tx) => {
         const attempt = await tx.metaDeliveryAttempt.findUnique({ where: { id: attemptId }, select: attemptSelect });
         if (!attempt) return "skipped" as const;
-        const { id, notification, confirmationUntil } = attempt.delivery;
+        const { notification } = attempt.delivery;
         if (notification.personId) await lockNotificationRecipient(tx, notification.churchId, notification.personId);
         const { count } = await tx.metaDeliveryAttempt.updateMany({
             where: { id: attemptId, status: "unknown", messageKey: null },
             data: { status: "rejected" },
         });
         if (!count) return "skipped" as const;
-        const recipient = await tx.notification.findUnique({ where: { id: attempt.delivery.notificationId }, select: { personId: true } });
-        const startAfter = retryDelaySeconds(attempt.number);
-        const retry =
-            transient &&
-            !!recipient?.personId &&
-            attempt.number < MAX_DELIVERY_ATTEMPTS &&
-            !!confirmationUntil &&
-            Date.now() + startAfter * 1000 < confirmationUntil.getTime();
-        const changed = await tx.notificationDelivery.updateMany({
-            where: { id, attempts: attempt.number, status: "unknown" },
-            data: { status: retry ? "pending" : "failed", error: retry ? "retryScheduled" : "rejected" },
-        });
-        if (retry && changed.count) {
-            await enqueue(
-                "notification.deliver",
-                { deliveryId: id, whatsAppRetryOf: attemptId },
-                { ...transactionJobOptions(tx), startAfter },
-            );
-            return "pending" as const;
-        }
-        return changed.count ? ("failed" as const) : ("skipped" as const);
+        return settleRejectedAttempt(tx, { id: attemptId, number: attempt.number, delivery: attempt.delivery }, transient);
     });
 }
 
-const lockMessage = (tx: Tx, key: string) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`meta-message:${key}`}))`;
+const lockMessage = (tx: Tx, key: string) => lockProviderMessage(tx, "meta", key);
 
 /**
  * Binds the message to its attempt (by the message id, or the echoed attempt reference when the response was lost or

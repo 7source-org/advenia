@@ -12,7 +12,8 @@ import { isAwaitingConsent } from "@/features/schedules/drafts";
 import { communicatedPositionName } from "@/features/schedules/schemas";
 import { messagesFor } from "@/i18n/messages";
 import { applyAssignmentNotification, isNewerState, lockNotificationRecipient } from "./assignment-state";
-import { CONFIRMATION_WINDOW_MS, deliverEvolutionNotification, expireEvolutionReceipts } from "./evolution-delivery";
+import { deliverEvolutionNotification, expireEvolutionReceipts } from "./evolution-delivery";
+import { CONFIRMATION_WINDOW_MS } from "./whatsapp-attempt";
 import { isLocale, type Locale } from "@/i18n/config";
 import { ministryNotes, notificationLocale, recordInAppDeliveries, writeNotification } from "./send";
 import { deliverMetaNotification, isMetaAttempt } from "./meta-delivery";
@@ -59,6 +60,7 @@ import {
     notificationKindSchema,
     type NotifiedSwap,
     type StoredNotifiedSwap,
+    whatsAppAttemptStatusSchema,
 } from "./schemas";
 
 type Tx = Prisma.TransactionClient;
@@ -987,11 +989,12 @@ export async function notificationEmailOf({ deliveryId, url }: JobPayloads["noti
 
 export type DeliveryOutcome = "pending" | "sent" | "failed" | "skipped" | "accepted" | "unknown";
 
+export { getWhatsAppAction } from "./whatsapp-action";
+
 /**
  * Job handler: sends one channel of a Notification. A provider error is rethrown for the queue to retry, until the
  * last attempt records the delivery as failed with that error. A delivery no longer pending is skipped (idempotent).
  */
-export { getWhatsAppAction } from "./whatsapp-action";
 
 export async function deliverNotification({
     deliveryId,
@@ -1622,8 +1625,8 @@ export async function personNotificationsAcrossChurches(
                 createdAt: delivery.createdAt,
                 sentAt: delivery.sentAt,
                 attempts: [
-                    ...delivery.evolutionAttempts.map((attempt) => ({ provider: "evolution" as const, ...attempt })),
-                    ...delivery.metaAttempts.map((attempt) => ({ provider: "meta" as const, ...attempt })),
+                    ...delivery.evolutionAttempts.map((attempt) => exportedAttempt("evolution", attempt)),
+                    ...delivery.metaAttempts.map((attempt) => exportedAttempt("meta", attempt)),
                 ].toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.number - b.number),
             })),
         });
@@ -1632,3 +1635,7 @@ export async function personNotificationsAcrossChurches(
 }
 
 const attemptExportSelect = { number: true, status: true, createdAt: true, updatedAt: true } as const;
+const exportedAttempt = (
+    provider: "evolution" | "meta",
+    attempt: { number: number; status: string; createdAt: Date; updatedAt: Date },
+) => ({ provider, ...attempt, status: whatsAppAttemptStatusSchema.parse(attempt.status) });

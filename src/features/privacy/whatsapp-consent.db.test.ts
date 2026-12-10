@@ -162,14 +162,15 @@ describe("Consent requests through EvolutionAPI", () => {
         expect(await getConsentPage(null, consentTokenIn(state.messages[0]!.text)!)).toMatchObject({ state: "pending" });
     });
 
-    it.each<[string, (state: ConnectedChurch, personId: string) => Promise<unknown>]>([
-        ["the Person turns WhatsApp off", (_, personId) => confirmWhatsAppOptOut(null, whatsAppOptOutToken(personId))],
-        ["the Church turns WhatsApp off", ({ context }) => updateChurchWhatsAppSettings(context, { provider: "off" })],
+    it.each<[string, (state: ConnectedChurch, personId: string) => Promise<unknown>, string]>([
+        ["the Person turns WhatsApp off", (_, personId) => confirmWhatsAppOptOut(null, whatsAppOptOutToken(personId)), "ineligible"],
+        ["the Church turns WhatsApp off", ({ context }) => updateChurchWhatsAppSettings(context, { provider: "off" }), "ineligible"],
         [
             "the Instance makes EvolutionAPI unavailable",
             ({ instanceAdministrator }) => updateEvolutionSettings(instanceAdministrator, { enabled: false }),
+            "providerUnavailable",
         ],
-    ])("keeps the e-mail but skips WhatsApp when %s before the attempt", async (_, change) => {
+    ])("keeps the e-mail but skips WhatsApp when %s before the attempt", async (_, change, reason) => {
         const state = await connectedChurch({ requireConsent: true });
         const person = await registerPerson(state.context, { name: "Both", phone, email: "both@example.org" });
         await change(state, person.id);
@@ -179,7 +180,7 @@ describe("Consent requests through EvolutionAPI", () => {
         expect(await state.log()).toEqual(
             expect.arrayContaining([
                 expect.objectContaining({ channel: "email", status: "sent" }),
-                expect.objectContaining({ channel: "whatsapp", status: "failed", error: "ineligible" }),
+                expect.objectContaining({ channel: "whatsapp", status: "failed", error: reason }),
             ]),
         );
     });

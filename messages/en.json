@@ -2189,6 +2189,7 @@
         "resent": "{count, plural, one {Resent with # Assignment} other {Resent with # Assignments}}",
         "reasons": {
             "ineligible": "The recipient or WhatsApp connection is no longer eligible.",
+            "providerUnavailable": "The WhatsApp provider was unavailable: the number is disconnected or the provider refused the credentials.",
             "expired": "The Notification expired before it could be sent.",
             "webhookUnavailable": "EvolutionAPI could not register delivery updates.",
             "confirmationMissing": "The WhatsApp provider did not confirm the outcome in time.",

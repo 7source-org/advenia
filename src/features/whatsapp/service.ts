@@ -17,11 +17,12 @@ import {
     whatsAppSummary,
 } from "./evolution-settings";
 import { registerEvolutionWebhook } from "@/features/notifications/evolution-delivery";
-import { closeEvolutionIncident, openEvolutionIncident } from "./incidents";
+import { closeEvolutionIncidents, openEvolutionIncident } from "./incidents";
 import { requireSession } from "./meta";
-export { metaTemplateAvailability } from "./meta-availability";
 import { metaAvailable, readMetaSettings } from "./meta-settings";
 import type { UpdateChurchWhatsAppSettings, UpdateEvolutionSettings, WhatsAppSummary } from "./schemas";
+
+export { metaTemplateAvailability } from "./meta-availability";
 
 function publicEvolutionSettings({ apiKey, ...settings }: Awaited<ReturnType<typeof readEvolutionSettings>>) {
     return { ...settings, hasApiKey: !!apiKey };
@@ -56,14 +57,18 @@ export async function updateEvolutionSettings(actor: Actor, input: UpdateEvoluti
         });
         if (!row[0]) throw ApiError.preconditionFailed();
         if (addressChanged) {
+            // Another server is a new pairing, not an incident of the former one
+            const incidents = await tx.church.findMany({
+                where: { ...notDeleted, whatsappProvider: "evolution", whatsappIncidentAt: { not: null } },
+                select: { id: true },
+            });
+            await closeEvolutionIncidents(
+                tx,
+                incidents.map(({ id }) => id),
+            );
             await tx.church.updateMany({
-                where: {
-                    ...notDeleted,
-                    whatsappProvider: "evolution",
-                    OR: [{ evolutionConnected: true }, { whatsappIncidentAt: { not: null } }],
-                },
-                // Another server is a new pairing, not an incident of the former one
-                data: { evolutionConnected: false, whatsappIncidentAt: null },
+                where: { ...notDeleted, whatsappProvider: "evolution", evolutionConnected: true },
+                data: { evolutionConnected: false },
             });
         }
         await audit(
@@ -146,7 +151,7 @@ async function recordEvolutionState(
                 tx,
             );
             // A number that worked and is now confirmed disconnected needs its administrators; awaiting a first pairing does not
-            if (connected) await closeEvolutionIncident(tx, id);
+            if (connected) await closeEvolutionIncidents(tx, [id]);
             else if (row.evolutionConnected) await openEvolutionIncident(tx, id, new Date());
         } else {
             const recorded = await tx.church.findFirst({
@@ -261,16 +266,12 @@ export async function updateChurchWhatsAppSettings(context: ChurchContext, input
 
         const rows = await tx.church.updateManyAndReturn({
             where: { id, ...notDeleted, active: true, updatedAt: current.updatedAt },
-            // Leaving the provider ends its incident: nothing is left to reconnect
-            data: {
-                whatsappProvider: input.provider,
-                evolutionConnected: false,
-                whatsappIncidentAt: null,
-                updatedAt: nextUpdatedAt(current.updatedAt),
-            },
+            data: { whatsappProvider: input.provider, evolutionConnected: false, updatedAt: nextUpdatedAt(current.updatedAt) },
             select: churchWhatsAppSelect,
         });
         if (!rows[0]) throw ApiError.preconditionFailed();
+        // Leaving the provider ends its incident: nothing is left to reconnect
+        await closeEvolutionIncidents(tx, [id]);
         await audit(
             {
                 action: "church.whatsapp-settings-updated",
@@ -282,17 +283,6 @@ export async function updateChurchWhatsAppSettings(context: ChurchContext, input
             },
             tx,
         );
-        if (current.whatsappIncidentAt)
-            await audit(
-                {
-                    action: "church.whatsapp-incident-closed",
-                    entity: "church",
-                    entityId: id,
-                    churchId: id,
-                    metadata: { provider: "evolution" },
-                },
-                tx,
-            );
         const { church: changedChurch } = await resolveChurchContext(context.actor, { id }, tx);
         return { settings: { ...churchSettings(rows[0], available), ...noPairing }, changedChurch };
     });

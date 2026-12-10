@@ -177,6 +177,9 @@ describe.each(["meta", "evolution"] as const)("WhatsApp in Removal (%s)", (provi
             { id: accepted!.id, status: "sent", error: null, address: null, notification: { personId: null } },
             { id: waiting!.id, status: "failed", error: "ineligible", address: null, notification: { personId: null } },
         ]);
+        // The audited WhatsApp changes kept no personal value of the removed Person
+        const metadata = JSON.stringify(await db.auditLog.findMany({ select: { metadata: true } }));
+        for (const value of [phone, phone.slice(1), email, "Rafael"]) expect(metadata).not.toContain(value);
     });
 
     it("expires attempts with the Delivery log after 90 days, and a later status changes nothing", async () => {

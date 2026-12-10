@@ -90,8 +90,6 @@ export function UnavailabilityRecords({ records }: { records: readonly Unavailab
     );
 }
 
-const ATTEMPT_STATUSES = ["unknown", "accepted", "sent", "failed", "rejected"] as const;
-
 /** The same readable block is used on screen and on paper; no private metadata or request tokens enter the view. */
 export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
     const t = useTranslations("PrivacyExport");
@@ -115,10 +113,6 @@ export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
         const reason = delivery.channel === "whatsapp" ? whatsAppDeliveryReason.safeParse(delivery.error) : null;
         return reason?.success ? deliveryLog(`reasons.${reason.data}`) : delivery.error;
     };
-    const attemptStatus = (status: string) =>
-        ATTEMPT_STATUSES.includes(status as (typeof ATTEMPT_STATUSES)[number])
-            ? t(`attemptStatuses.${status as (typeof ATTEMPT_STATUSES)[number]}`)
-            : status;
     const actionLabel = (action: string) => {
         const key = HISTORY_ACTIONS[action as keyof typeof HISTORY_ACTIONS];
         return key ? t(`actions.${key}`) : action;
@@ -397,7 +391,7 @@ export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
                                                                 {t("attempt", {
                                                                     provider: t(`providers.${attempt.provider}`),
                                                                     date: date(attempt.createdAt),
-                                                                    status: attemptStatus(attempt.status),
+                                                                    status: t(`attemptStatuses.${attempt.status}`),
                                                                 })}
                                                             </li>
                                                         ))}

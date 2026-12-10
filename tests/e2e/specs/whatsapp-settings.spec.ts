@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import AxeBuilder from "@axe-core/playwright";
 import { type APIRequestContext, expect, test } from "@playwright/test";
-import { createChurchRunBy } from "../setup/churches";
+import { createChurchRunBy, linkToChurch } from "../setup/churches";
 import { waitForEmail } from "../setup/mailpit";
 import { draftAssignments } from "../setup/notifications";
 import { newUserContext } from "../setup/users";
@@ -561,15 +561,17 @@ test("A lost EvolutionAPI connection notifies the Church administrators once and
     const apiKey = `test-${randomUUID()}`;
     const evolution = await fakeEvolution(apiKey);
     const administrator = await newUserContext(browser, baseURL!);
+    const member = await newUserContext(browser, baseURL!);
     const signedOut = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
     try {
         const church = await createChurchRunBy(request, administrator);
         const api = administrator.context.request;
+        await linkToChurch(api, church, member);
         const base = `/api/v1/churches/${church.id}`;
         await connectThroughApi(request, api, church.id, evolution, apiKey);
         const endpoint = "/api/v1/webhooks/evolution";
-        const disconnectedNotices = async () =>
-            (await (await api.get("/api/v1/me/notifications")).json()).data.filter(
+        const disconnectedNotices = async (client: APIRequestContext = api) =>
+            (await (await client.get("/api/v1/me/notifications")).json()).data.filter(
                 ({ kind, church: { id } }: { kind: string; church: { id: string } }) => kind === "whatsappDisconnected" && id === church.id,
             );
 
@@ -585,9 +587,28 @@ test("A lost EvolutionAPI connection notifies the Church administrators once and
         const home = await (await api.get(`${base}/home`)).json();
         expect(home.churchAttention.whatsAppDisconnectedSince).not.toBeNull();
 
+        // Only those who can reconnect it are told: a member gets no notice and no Home attention
+        expect(await disconnectedNotices(member.context.request)).toEqual([]);
+        const memberHome = await (await member.context.request.get(`${base}/home`)).json();
+        expect(memberHome.churchAttention?.whatsAppDisconnectedSince ?? null).toBeNull();
+        const memberPage = await member.context.newPage();
+        await memberPage.goto(`/${church.slug}`);
+        await expect(memberPage.getByRole("heading", { level: 1 })).toBeVisible();
+        await expect(memberPage.getByText(/^WhatsApp disconnected since/)).toHaveCount(0);
+
         const page = await administrator.context.newPage();
         await page.goto(`/${church.slug}`);
         await expect(page.getByText(/^WhatsApp disconnected since/)).toBeVisible();
+        for (const colorScheme of ["light", "dark"] as const) {
+            await page.emulateMedia({ colorScheme });
+            const { violations } = await new AxeBuilder({ page })
+                .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+                .analyze();
+            expect(
+                violations.map(({ id }) => id),
+                colorScheme,
+            ).toEqual([]);
+        }
         await page.getByRole("link", { name: "Reconnect WhatsApp", exact: true }).click();
         await expect(page).toHaveURL(new RegExp(`/${church.slug}/settings`));
 
@@ -608,6 +629,7 @@ test("A lost EvolutionAPI connection notifies the Church administrators once and
         await forgetEvolution(request, evolution.url);
         await evolution.close();
         await administrator.context.close();
+        await member.context.close();
         await signedOut.dispose();
     }
 });

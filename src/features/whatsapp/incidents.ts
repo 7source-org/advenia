@@ -2,7 +2,7 @@
 // people who can fix it once, and closes on verified recovery; a later incident is a new one.
 import type { Prisma } from "@prisma/client";
 import { recordWhatsAppDisconnectedNotices } from "@/features/notifications/operator-notices";
-import { audit } from "@/lib/audit";
+import { audit, auditMany } from "@/lib/audit";
 import { db, notDeleted } from "@/lib/db";
 import { recipientLocale } from "@/lib/email";
 import { env } from "@/lib/env";
@@ -30,21 +30,23 @@ export async function openEvolutionIncident(tx: Tx, churchId: string, now: Date)
     await recordWhatsAppDisconnectedNotices(tx, churchId);
 }
 
-/** Closes the Church's open incident, if any: the connection works again, or the Church left the provider. */
-export async function closeEvolutionIncident(tx: Tx, churchId: string) {
-    const closed = await tx.$executeRaw`
-        UPDATE "church" SET "whatsappIncidentAt" = NULL WHERE id = ${churchId} AND "whatsappIncidentAt" IS NOT NULL`;
-    if (closed)
-        await audit(
-            {
-                action: "church.whatsapp-incident-closed",
-                entity: "church",
-                entityId: churchId,
-                churchId,
-                metadata: { provider: "evolution" },
-            },
-            tx,
-        );
+/** Closes the open incident of each Church, if any: the connection works again, or the Church left the provider or server. */
+export async function closeEvolutionIncidents(tx: Tx, churchIds: readonly string[]) {
+    if (!churchIds.length) return;
+    const closed = await tx.$queryRaw<{ id: string }[]>`
+        UPDATE "church" SET "whatsappIncidentAt" = NULL
+        WHERE id = ANY(${churchIds}::text[]) AND "deletedAt" IS NULL AND "whatsappIncidentAt" IS NOT NULL
+        RETURNING id`;
+    await auditMany(
+        closed.map(({ id }) => ({
+            action: "church.whatsapp-incident-closed",
+            entity: "church",
+            entityId: id,
+            churchId: id,
+            metadata: { provider: "evolution" },
+        })),
+        tx,
+    );
 }
 
 /**
@@ -91,13 +93,13 @@ export async function observeEvolutionConnection(churchId: string, connected: bo
         if (!row) return;
         const changed = await tx.$executeRaw`
             UPDATE "church" SET "evolutionConnected" = ${connected}
-            WHERE id = ${churchId} AND "evolutionConnected" = ${!connected}`;
+            WHERE id = ${churchId} AND "deletedAt" IS NULL AND "evolutionConnected" = ${!connected}`;
         if (changed)
             await audit(
                 { action: "church.whatsapp-connection-observed", entity: "church", entityId: churchId, churchId, metadata: { connected } },
                 tx,
             );
-        if (connected) await closeEvolutionIncident(tx, churchId);
+        if (connected) await closeEvolutionIncidents(tx, [churchId]);
         else if (changed) await openEvolutionIncident(tx, churchId, now);
     });
 }

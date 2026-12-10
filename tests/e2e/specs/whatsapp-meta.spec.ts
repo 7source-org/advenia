@@ -681,6 +681,18 @@ test("Meta refusing the shared credentials makes WhatsApp Unavailable, tells the
         await page.goto("/churches/whatsapp-settings");
         await page.getByRole("tab", { name: "Meta Cloud API" }).click();
         await expect(page.getByRole("alert").filter({ hasText: "Meta refused these credentials" })).toBeVisible();
+        for (const colorScheme of ["light", "dark"] as const) {
+            await page.emulateMedia({ colorScheme });
+            const { violations } = await new AxeBuilder({ page })
+                .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+                .analyze();
+            expect(
+                violations.map(({ id }) => id),
+                colorScheme,
+            ).toEqual([]);
+        }
+        // The Church administrator sees Unavailable but cannot reach the shared credentials or their incident
+        expect((await api.get(settingsPath)).status()).toBe(403);
         await page.goto(`/churches?search=${church.slug}`);
         await expect(page.getByRole("row", { name: new RegExp(church.name) })).toContainText("Unavailable");
 
