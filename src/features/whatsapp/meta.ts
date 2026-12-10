@@ -69,15 +69,20 @@ export async function updateMetaSettings(actor: Actor, input: UpdateMetaSettings
     }
     const senderChanged = changed.some((field) => field === "phoneNumberId" || field === "accessToken");
     if (senderChanged) next.displayPhoneNumber = null;
-    if (next.enabled && (senderChanged || !current.enabled)) {
+    // An open incident is recovered only by credentials Meta accepts again
+    if (next.enabled && (senderChanged || !current.enabled || current.incidentAt)) {
         await consumeRateLimit("meta-settings", { points: 20, duration: 60 });
         next.displayPhoneNumber = await metaSenderNumber({ accessToken: next.accessToken!, phoneNumberId: next.phoneNumberId! });
+        next.incidentAt = null;
     }
+    const verified = current.incidentAt !== null && next.incidentAt === null;
 
     return db.$transaction(async (tx) => {
         // The singleton may be unset on an existing installation. Create it atomically with the first write.
         await tx.metaSettings.createMany({ data: { id: META_SETTINGS_ID, ...initialMetaSettings }, skipDuplicates: true });
-        const { updatedAt: _, ...data } = next;
+        // An incident opened meanwhile stays open unless these credentials were just verified
+        const { updatedAt: _, incidentAt, ...rest } = next;
+        const data = verified ? { ...rest, incidentAt } : rest;
         const rows = await tx.metaSettings.updateManyAndReturn({
             // Checked against the version read before the provider call, so the verified credentials are the ones saved
             where: { id: META_SETTINGS_ID, updatedAt: current.updatedAt },
@@ -90,7 +95,7 @@ export async function updateMetaSettings(actor: Actor, input: UpdateMetaSettings
                 action: "instance.whatsapp-meta-settings-updated",
                 userId: actor.userId,
                 entity: "instance",
-                metadata: { enabled: next.enabled, changed },
+                metadata: { enabled: next.enabled, changed, recovered: verified },
             },
             tx,
         );

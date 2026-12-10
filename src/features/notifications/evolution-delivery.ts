@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { effectiveIdentity } from "@/features/persons/service";
 import { EVOLUTION_SETTINGS_ID, evolutionName, readEvolutionSettings } from "@/features/whatsapp/evolution-settings";
+import { observeEvolutionConnection } from "@/features/whatsapp/incidents";
 import { type GuardianOfLink, guardianWhatsAppOptOutToken, whatsAppOptOutToken } from "@/features/whatsapp/opt-out-token";
 import { ApiError } from "@/lib/api/errors";
 import { db, notDeleted } from "@/lib/db";
@@ -105,6 +106,20 @@ async function destination(tx: Tx, delivery: Delivery, now: Date): Promise<Desti
     return { phone, guardian, serverUrl: config.serverUrl, apiKey: config.apiKey, confirmationUntil };
 }
 
+/**
+ * Points the Church's EvolutionAPI instance at this Instance's webhook, with a header proving the Church and server:
+ * message updates reconcile deliveries, connection updates open and close incidents.
+ */
+export async function registerEvolutionWebhook(credentials: { serverUrl: string; apiKey: string }, churchId: string) {
+    const token = webhookTokens.tokenOf(`${churchId}:${providerScope(credentials.serverUrl, churchId)}`);
+    await configureEvolutionDeliveryWebhook(
+        credentials,
+        evolutionName(churchId),
+        `${env.NEXT_PUBLIC_APP_URL}/api/v1/webhooks/evolution`,
+        token,
+    );
+}
+
 /** Claims before sending, so a crashed worker or duplicate job cannot replay an uncertain submission. */
 export async function deliverEvolutionNotification(
     deliveryId: string,
@@ -120,9 +135,8 @@ export async function deliverEvolutionNotification(
     const name = evolutionName(churchId);
     const scope = providerScope(target.serverUrl, churchId);
     if (retryOf && delivery.evolutionAttempts[0]?.scope !== scope) return failPending(deliveryId, "providerChanged", delivery.attempts);
-    const token = webhookTokens.tokenOf(`${churchId}:${scope}`);
     try {
-        await configureEvolutionDeliveryWebhook(target, name, `${env.NEXT_PUBLIC_APP_URL}/api/v1/webhooks/evolution`, token);
+        await registerEvolutionWebhook(target, churchId);
     } catch {
         return failPending(deliveryId, "webhookUnavailable", delivery.attempts);
     }
@@ -262,6 +276,14 @@ async function bindEvolutionMessage(scope: string, attemptId: string, messageKey
 export async function reconcileEvolutionDelivery(token: string, event: EvolutionDeliveryWebhook, now = new Date()): Promise<void> {
     const [churchId, scope] = webhookTokens.idOf(token)?.split(":") ?? [];
     if (!churchId || !scope || event.instance !== evolutionName(churchId)) throw ApiError.unauthorized();
+    if (event.event === "connection.update") {
+        // Only the server the Church uses now speaks for its connection
+        const { serverUrl } = await readEvolutionSettings();
+        if (!serverUrl || providerScope(serverUrl, churchId) !== scope) return;
+        if (event.data.state === "open") await observeEvolutionConnection(churchId, true, now);
+        else if (event.data.state === "close" || event.data.state === "refused") await observeEvolutionConnection(churchId, false, now);
+        return;
+    }
     if (event.event === "send.message") {
         const text = event.data.message.conversation ?? event.data.message.extendedTextMessage?.text ?? "";
         const marker = text.match(/#delivery=([\w.-]+)\s*$/)?.[1];

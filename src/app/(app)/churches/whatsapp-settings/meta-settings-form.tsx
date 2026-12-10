@@ -83,7 +83,12 @@ export function MetaSettingsForm({ initial }: { initial: Settings }) {
                     <CardDescription>{t("senderNumber", { number: settings.displayPhoneNumber })}</CardDescription>
                 )}
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-4">
+                {settings.incidentAt && (
+                    <p role="alert" className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
+                        {t("metaIncident")}
+                    </p>
+                )}
                 <form method="post" onSubmit={submit} key={settings.updatedAt}>
                     <FieldGroup>
                         {ids.map((field) => (

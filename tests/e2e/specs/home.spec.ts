@@ -754,6 +754,7 @@ test.describe("Church administrator attention queue and API parity", () => {
             timePendingServices: { items: [], total: 0, hasMore: false },
             leaderlessMinistries: { items: [], total: 0, hasMore: false },
             consentPendingCount: null,
+            whatsAppDisconnectedSince: null,
         });
 
         await adminPage.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));

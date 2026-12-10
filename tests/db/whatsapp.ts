@@ -33,10 +33,11 @@ export async function connectedChurch(options: Parameters<typeof churchWithTwoMi
     const instance = `advenia-${state.church.id}`;
     const messages: { id: string; number: string; text: string }[] = [];
     let token = "";
+    let connectionState = "open";
     let send = (id: string) => Promise.resolve(acceptedByProvider(id));
     vi.mocked(requestOutbound).mockImplementation(async (url, options) => {
         if (url.pathname.startsWith("/instance/connectionState/")) {
-            return { status: 200, body: JSON.stringify({ instance: { instanceName: instance, state: "open" } }) };
+            return { status: 200, body: JSON.stringify({ instance: { instanceName: instance, state: connectionState } }) };
         }
         if (url.pathname === `/webhook/set/${instance}`) {
             const { webhook } = JSON.parse(options.body!);
@@ -61,6 +62,15 @@ export async function connectedChurch(options: Parameters<typeof churchWithTwoMi
         sendWith(handler: typeof send) {
             send = handler;
         },
+        /** The connection state EvolutionAPI reports from now on (`open`, `close`, `connecting`...). */
+        connectionWith(next: string) {
+            connectionState = next;
+        },
+        /** The webhook header registered for the Church (empty until a send or pairing registered it). */
+        webhookToken: () => token,
+        /** EvolutionAPI's connection event for the Church. */
+        connection: (next: string, authorization = token) =>
+            reconcileEvolutionDelivery(authorization, { instance, event: "connection.update", data: { state: next } }),
         receipt: (keyId: string, status: string, authorization = token) =>
             reconcileEvolutionDelivery(authorization, {
                 instance,

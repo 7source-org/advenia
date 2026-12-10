@@ -15,7 +15,8 @@ export const assignmentRole = ({ ministry, position }: { ministry: string; posit
  * the Assignments kept over an Unavailability in its window, and `unavailabilityKept` when there are only those),
  * reminders before a Service (`reminder`) and before a confirmation deadline (`deadlineReminder`), and about the
  * Person's Consent in a Church (`consentRequest`, `consentConfirmation`) or a change to its Privacy notice
- * (`privacyNotice`). Every kind but the reminders is essential: turning reminders off never holds one back.
+ * (`privacyNotice`), and to a Church's administrators when its WhatsApp number disconnected after working
+ * (`whatsappDisconnected`). Every kind but the reminders is essential: turning reminders off never holds one back.
  */
 export const NOTIFICATION_KINDS = [
     "assignments",
@@ -32,6 +33,7 @@ export const NOTIFICATION_KINDS = [
     "swapWithdrawn",
     "swapVoided",
     "swapCompleted",
+    "whatsappDisconnected",
 ] as const;
 export const notificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof notificationKindSchema>;

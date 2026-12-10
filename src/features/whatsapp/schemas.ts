@@ -59,6 +59,11 @@ export const metaSettingsSchema = z
         hasVerifyToken: z.boolean(),
         /** Where Meta delivers template and message events for this Instance */
         webhookUrl: z.url(),
+        /**
+         * Since when Meta refuses the shared credentials or account: Churches using Meta show Unavailable until working
+         * credentials are saved again (null: no incident)
+         */
+        incidentAt: z.iso.datetime().nullable(),
         updatedAt: z.iso.datetime(),
     })
     .meta({ id: "MetaSettings" });

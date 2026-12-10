@@ -756,6 +756,18 @@
                 "body": "Hola, {name}. En {church}, {requester} traspasó una asignación a {recipient} en {ministry}:",
                 "guardianBody": "Recibes esta copia como responsable de {name}. En {church}, {requester} traspasó una asignación a {recipient} en {ministry}:"
             }
+        },
+        "whatsappDisconnected": {
+            "subject": "{church}: WhatsApp desconectado",
+            "body": "El número de WhatsApp desde el que {church} envía notificaciones se desconectó. Hasta que lo vuelvas a conectar, las personas solo reciben notificaciones por correo y en la aplicación.",
+            "button": "Reconectar WhatsApp",
+            "footer": "Recibiste este correo porque administras {church} en {app}."
+        },
+        "whatsappProviderIncident": {
+            "subject": "{app}: Meta rechazó las credenciales de WhatsApp",
+            "body": "Meta Cloud API rechazó las credenciales compartidas de WhatsApp o la cuenta comercial. Todas las iglesias que usan Meta muestran WhatsApp como no disponible hasta que se vuelvan a guardar credenciales válidas.",
+            "button": "Revisar la configuración de Meta",
+            "footer": "Recibiste este correo porque administras {app}."
         }
     },
     "ForgotPassword": {
@@ -1093,7 +1105,9 @@
         "churchAttentionLeaderlessTitle": "{count, plural, one {# ministerio sin líder activo} other {# ministerios sin líder activo}}",
         "churchAttentionViewAllMinistries": "Ver todos los ministerios",
         "churchAttentionConsentPending": "{count, plural, one {# persona activa esperando consentimiento} other {# personas activas esperando consentimiento}}",
-        "churchAttentionReviewPeople": "Ver personas"
+        "churchAttentionReviewPeople": "Ver personas",
+        "churchAttentionWhatsAppDisconnected": "WhatsApp desconectado desde el {date}",
+        "churchAttentionReconnectWhatsApp": "Reconectar WhatsApp"
     },
     "ChurchSwitcher": {
         "noChurch": "Elige una iglesia",
@@ -2057,7 +2071,8 @@
         "swapCompleted": {
             "swap": "Cambio completado en tu ministerio",
             "handover": "Traspaso completado en tu ministerio"
-        }
+        },
+        "whatsappDisconnected": "WhatsApp desconectado"
     },
     "ResponseLink": {
         "title": "Tu asignación",
@@ -2140,7 +2155,8 @@
             "swapRefused": "Cambio o traspaso rechazado",
             "swapWithdrawn": "Solicitud de cambio o traspaso retirada",
             "swapVoided": "Solicitud de cambio o traspaso anulada",
-            "swapCompleted": "Cambio o traspaso completado"
+            "swapCompleted": "Cambio o traspaso completado",
+            "whatsappDisconnected": "WhatsApp desconectado"
         },
         "empty": "No se envió nada en este período.",
         "resend": "Reenviar",
@@ -2424,7 +2440,8 @@
             "marketing": "Meta la clasificó como Marketing, así que WhatsApp no la usa. Envíala de nuevo a revisión como Utilidad.",
             "originChanged": "La dirección de la Instancia cambió. Envíala de nuevo para que su botón abra la nueva dirección."
         },
-        "templateVariant": "{template} en {language}"
+        "templateVariant": "{template} en {language}",
+        "metaIncident": "Meta rechazó estas credenciales o la cuenta comercial. Las iglesias que usan Meta muestran WhatsApp como no disponible. Guarda credenciales válidas para restablecerlo."
     },
     "WhatsAppOptOut": {
         "title": "Dejar de recibir notificaciones por WhatsApp",

@@ -756,6 +756,18 @@
                 "body": "Olá, {name}. Na {church}, {requester} repassou uma escalação para {recipient} em {ministry}:",
                 "guardianBody": "Você recebe esta cópia como responsável por {name}. Na {church}, {requester} repassou uma escalação para {recipient} em {ministry}:"
             }
+        },
+        "whatsappDisconnected": {
+            "subject": "{church}: WhatsApp desconectado",
+            "body": "O número de WhatsApp pelo qual {church} envia notificações foi desconectado. Até você reconectá-lo, as pessoas recebem apenas notificações por e-mail e no aplicativo.",
+            "button": "Reconectar WhatsApp",
+            "footer": "Você recebeu este e-mail porque administra {church} no {app}."
+        },
+        "whatsappProviderIncident": {
+            "subject": "{app}: a Meta recusou as credenciais do WhatsApp",
+            "body": "A Meta Cloud API recusou as credenciais compartilhadas do WhatsApp ou a conta comercial. Todas as igrejas que usam a Meta mostram o WhatsApp como indisponível até que credenciais válidas sejam salvas novamente.",
+            "button": "Revisar configurações da Meta",
+            "footer": "Você recebeu este e-mail porque administra o {app}."
         }
     },
     "ForgotPassword": {
@@ -1093,7 +1105,9 @@
         "churchAttentionLeaderlessTitle": "{count, plural, one {# ministério sem líder ativo} other {# ministérios sem líder ativo}}",
         "churchAttentionViewAllMinistries": "Ver todos os ministérios",
         "churchAttentionConsentPending": "{count, plural, one {# pessoa ativa aguardando consentimento} other {# pessoas ativas aguardando consentimento}}",
-        "churchAttentionReviewPeople": "Ver pessoas"
+        "churchAttentionReviewPeople": "Ver pessoas",
+        "churchAttentionWhatsAppDisconnected": "WhatsApp desconectado desde {date}",
+        "churchAttentionReconnectWhatsApp": "Reconectar WhatsApp"
     },
     "ChurchSwitcher": {
         "noChurch": "Escolha uma igreja",
@@ -2057,7 +2071,8 @@
         "swapCompleted": {
             "swap": "Troca concluída no seu ministério",
             "handover": "Repasse concluído no seu ministério"
-        }
+        },
+        "whatsappDisconnected": "WhatsApp desconectado"
     },
     "ResponseLink": {
         "title": "Sua escalação",
@@ -2140,7 +2155,8 @@
             "swapRefused": "Troca ou repasse recusado",
             "swapWithdrawn": "Pedido de troca ou repasse retirado",
             "swapVoided": "Pedido de troca ou repasse anulado",
-            "swapCompleted": "Troca ou repasse concluído"
+            "swapCompleted": "Troca ou repasse concluído",
+            "whatsappDisconnected": "WhatsApp desconectado"
         },
         "empty": "Nada foi enviado neste período.",
         "resend": "Reenviar",
@@ -2424,7 +2440,8 @@
             "marketing": "A Meta o classificou como Marketing, então o WhatsApp não o usa. Envie novamente para revisão como Utilidade.",
             "originChanged": "O endereço da Instância mudou. Envie novamente para que o botão abra o novo endereço."
         },
-        "templateVariant": "{template} em {language}"
+        "templateVariant": "{template} em {language}",
+        "metaIncident": "A Meta recusou estas credenciais ou a conta comercial. As igrejas que usam a Meta mostram o WhatsApp como indisponível. Salve credenciais válidas para restabelecê-lo."
     },
     "WhatsAppOptOut": {
         "title": "Parar de receber notificações pelo WhatsApp",

@@ -53,6 +53,11 @@ export const evolutionDeliveryWebhookSchema = z.discriminatedUnion("event", [
         }),
     }),
     z.object({
+        event: z.literal("connection.update"),
+        instance: webhookInstance,
+        data: z.object({ state: z.string().max(40) }),
+    }),
+    z.object({
         event: z.literal("messages.update"),
         instance: webhookInstance,
         data: z.object({ keyId: externalId, instanceId: externalId, fromMe: z.boolean(), status: z.string().max(40) }),

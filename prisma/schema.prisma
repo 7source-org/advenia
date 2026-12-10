@@ -91,6 +91,9 @@ model MetaSettings {
   accessToken        String?
   appSecret          String?
   verifyToken        String?
+  /// Since when Meta refuses the shared credentials or account (an incident the Instance administrators were told
+  /// about once); null: none open. Churches using Meta show Unavailable meanwhile
+  incidentAt         DateTime?
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
@@ -157,6 +160,9 @@ model Church {
   active                     Boolean                @default(true)
   whatsappProvider           WhatsAppProvider       @default(off)
   evolutionConnected         Boolean                @default(false)
+  /// Since when its EvolutionAPI connection, once working, is confirmed disconnected (an incident its
+  /// administrators were told about once); null: none open
+  whatsappIncidentAt         DateTime?
   /// Automatically request consent on registration; turning it on sends nothing
   requireConsent             Boolean                @default(true)
   /// Months to keep inactive Links; null means never

@@ -16,6 +16,8 @@ import {
     readEvolutionSettings,
     whatsAppSummary,
 } from "./evolution-settings";
+import { registerEvolutionWebhook } from "@/features/notifications/evolution-delivery";
+import { closeEvolutionIncident, openEvolutionIncident } from "./incidents";
 import { requireSession } from "./meta";
 export { metaTemplateAvailability } from "./meta-availability";
 import { metaAvailable, readMetaSettings } from "./meta-settings";
@@ -55,8 +57,13 @@ export async function updateEvolutionSettings(actor: Actor, input: UpdateEvoluti
         if (!row[0]) throw ApiError.preconditionFailed();
         if (addressChanged) {
             await tx.church.updateMany({
-                where: { ...notDeleted, whatsappProvider: "evolution", evolutionConnected: true },
-                data: { evolutionConnected: false },
+                where: {
+                    ...notDeleted,
+                    whatsappProvider: "evolution",
+                    OR: [{ evolutionConnected: true }, { whatsappIncidentAt: { not: null } }],
+                },
+                // Another server is a new pairing, not an incident of the former one
+                data: { evolutionConnected: false, whatsappIncidentAt: null },
             });
         }
         await audit(
@@ -72,7 +79,7 @@ export async function updateEvolutionSettings(actor: Actor, input: UpdateEvoluti
     });
 }
 
-const churchWhatsAppSelect = { whatsappProvider: true, evolutionConnected: true, updatedAt: true };
+const churchWhatsAppSelect = { whatsappProvider: true, evolutionConnected: true, whatsappIncidentAt: true, updatedAt: true };
 const churchNotFound = () => ApiError.notFound("Church not found", "CHURCH_NOT_FOUND");
 
 function authorizeChurchWhatsApp(context: ChurchContext) {
@@ -138,6 +145,9 @@ async function recordEvolutionState(
                 },
                 tx,
             );
+            // A number that worked and is now confirmed disconnected needs its administrators; awaiting a first pairing does not
+            if (connected) await closeEvolutionIncident(tx, id);
+            else if (row.evolutionConnected) await openEvolutionIncident(tx, id, new Date());
         } else {
             const recorded = await tx.church.findFirst({
                 where: { ...where, ...notDeleted, evolutionConnected: connected },
@@ -165,6 +175,9 @@ async function requireCurrentPairingSettings(id: string, churchVersion: Date, pr
 
 const pairingBudget = (id: string) => consumeRateLimit(`evolution-status:${id}`, { points: 40, duration: 60 });
 const noPairing = { qr: null, connectionProblem: null };
+/** The confirmed disconnection of a number that worked, while its incident is open. */
+const problemOf = (row: { whatsappProvider: string; whatsappIncidentAt: Date | null }) =>
+    row.whatsappProvider === "evolution" && row.whatsappIncidentAt ? ("disconnected" as const) : null;
 
 export async function getChurchWhatsAppSettings(context: ChurchContext, { observe = true } = {}) {
     const { row, config, available } = await readSelectedProvider(context);
@@ -172,7 +185,7 @@ export async function getChurchWhatsAppSettings(context: ChurchContext, { observ
     const { serverUrl, apiKey, enabled } = config;
     const settings = churchSettings(row, available);
     if (!observe || row.whatsappProvider !== "evolution" || !enabled || !serverUrl || !apiKey) {
-        return { ...settings, ...noPairing };
+        return { ...settings, ...noPairing, connectionProblem: problemOf(row) };
     }
     await pairingBudget(id);
     const credentials = { serverUrl, apiKey };
@@ -186,11 +199,14 @@ export async function getChurchWhatsAppSettings(context: ChurchContext, { observ
         return {
             ...churchSettings({ ...row, evolutionConnected, updatedAt }, available),
             qr,
-            connectionProblem: state === "close" || state === "refused" ? ("disconnected" as const) : null,
+            connectionProblem:
+                state === "close" || state === "refused" || (!evolutionConnected && row.whatsappIncidentAt)
+                    ? ("disconnected" as const)
+                    : null,
         };
     } catch (error) {
         if (!(error instanceof ApiError && error.code === "EVOLUTION_REQUEST_FAILED")) throw error;
-        return { ...settings, ...noPairing, status: "unavailable" as const };
+        return { ...settings, ...noPairing, connectionProblem: problemOf(row), status: "unavailable" as const };
     }
 }
 
@@ -212,6 +228,8 @@ export async function startEvolutionPairing(context: ChurchContext, expected?: D
     const evolutionConnected = state === "open";
     const updatedAt = await recordEvolutionState(id, row, config.updatedAt, evolutionConnected);
     await requireCurrentPairingSettings(id, updatedAt, config.updatedAt);
+    // Connection events then reach the Church before its first send; a send registers it again if this fails
+    await registerEvolutionWebhook(credentials, id).catch(() => undefined);
     await audit({
         action: "church.whatsapp-pairing-started",
         userId: context.actor.userId,
@@ -243,7 +261,13 @@ export async function updateChurchWhatsAppSettings(context: ChurchContext, input
 
         const rows = await tx.church.updateManyAndReturn({
             where: { id, ...notDeleted, active: true, updatedAt: current.updatedAt },
-            data: { whatsappProvider: input.provider, evolutionConnected: false, updatedAt: nextUpdatedAt(current.updatedAt) },
+            // Leaving the provider ends its incident: nothing is left to reconnect
+            data: {
+                whatsappProvider: input.provider,
+                evolutionConnected: false,
+                whatsappIncidentAt: null,
+                updatedAt: nextUpdatedAt(current.updatedAt),
+            },
             select: churchWhatsAppSelect,
         });
         if (!rows[0]) throw ApiError.preconditionFailed();
@@ -258,6 +282,17 @@ export async function updateChurchWhatsAppSettings(context: ChurchContext, input
             },
             tx,
         );
+        if (current.whatsappIncidentAt)
+            await audit(
+                {
+                    action: "church.whatsapp-incident-closed",
+                    entity: "church",
+                    entityId: id,
+                    churchId: id,
+                    metadata: { provider: "evolution" },
+                },
+                tx,
+            );
         const { church: changedChurch } = await resolveChurchContext(context.actor, { id }, tx);
         return { settings: { ...churchSettings(rows[0], available), ...noPairing }, changedChurch };
     });

@@ -866,6 +866,7 @@ describe("getChurchHome — Church administrator attention queue", () => {
             timePendingServices: { items: [], total: 0, hasMore: false },
             leaderlessMinistries: { items: [], total: 0, hasMore: false },
             consentPendingCount: expect.any(Number),
+            whatsAppDisconnectedSince: null,
         });
         expect("retentionMismatch" in (adminBefore.churchAttention ?? {})).toBe(false);
 

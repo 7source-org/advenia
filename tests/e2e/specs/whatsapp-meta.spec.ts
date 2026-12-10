@@ -2,8 +2,10 @@ import { createHmac, randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { ADMIN } from "../setup/accounts";
 import { createReadKey } from "../setup/api-keys";
 import { churchRunByNewLogin, createChurchRunBy, linkToChurch, unique } from "../setup/churches";
+import { waitForEmail } from "../setup/mailpit";
 import { publishAssignments } from "../setup/notifications";
 import { newUserContext } from "../setup/users";
 
@@ -20,6 +22,7 @@ type Sent = { id: string; to: string; template: string; buttonSuffix: string | n
 async function fakeGraph(accessToken: string, phoneNumberId: string, businessAccountId: string) {
     const templates: Remote[] = [];
     const messages: Sent[] = [];
+    let refuseSends = false;
     const server: Server = createServer((request, response) => {
         response.setHeader("content-type", "application/json");
         if (request.headers.authorization !== `Bearer ${accessToken}`) {
@@ -29,6 +32,10 @@ async function fakeGraph(accessToken: string, phoneNumberId: string, businessAcc
         const url = new URL(request.url!, "http://graph.test");
         if (request.method === "GET" && url.pathname === `/v23.0/${phoneNumberId}`) {
             response.end(JSON.stringify({ id: phoneNumberId, display_phone_number: "+1 555 0100" }));
+            return;
+        }
+        if (request.method === "POST" && url.pathname === `/v23.0/${phoneNumberId}/messages` && refuseSends) {
+            response.writeHead(401).end(JSON.stringify({ error: { message: "Error validating access token", code: 190 } }));
             return;
         }
         if (request.method === "POST" && url.pathname === `/v23.0/${phoneNumberId}/messages`) {
@@ -74,7 +81,15 @@ async function fakeGraph(accessToken: string, phoneNumberId: string, businessAcc
         response.writeHead(404).end("{}");
     });
     await new Promise<void>((resolve) => server.listen(4590, "127.0.0.1", resolve));
-    return { templates, messages, close: () => new Promise<void>((resolve) => server.close(() => resolve())) };
+    return {
+        templates,
+        messages,
+        /** Meta starts refusing sends as it does when the access token was revoked. */
+        refuseSends: (refuse: boolean) => {
+            refuseSends = refuse;
+        },
+        close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+    };
 }
 
 function signed(payload: unknown, secret: string) {
@@ -559,10 +574,128 @@ test("A Person receives a Meta summary whose button opens the details and explic
             expect((await signedOut.post("/api/v1/webhooks/meta", delivered)).status()).toBe(200);
             expect(await statusOf()).toBe("sent");
         });
+
+        await test.step("the Church's export about the Person shows the authorization and each WhatsApp attempt", async () => {
+            const exported = await (await api.get(`${base}/persons/${person.id}/export`)).json();
+            expect(exported.whatsAppAuthorizations).toEqual([
+                {
+                    recipient: "person",
+                    phone,
+                    grantedBy: "administrator",
+                    authorizedAt: "2026-01-15T00:00:00.000Z",
+                    source: "Signed paper form",
+                },
+            ]);
+            const whatsApp = exported.notifications
+                .flatMap(({ deliveries }: { deliveries: { channel: string }[] }) => deliveries)
+                .filter(({ channel }: { channel: string }) => channel === "whatsapp");
+            expect(whatsApp).toEqual([
+                expect.objectContaining({
+                    status: "sent",
+                    attempts: [expect.objectContaining({ provider: "meta", number: 1, status: "sent" })],
+                }),
+            ]);
+            const reader = await administrator.context.newPage();
+            await reader.goto(`/${church.slug}/people/${person.id}/export`);
+            const authorizations = reader.getByRole("region", { name: "WhatsApp authorizations", exact: true });
+            await expect(authorizations).toContainText(`Own number ${phone}`);
+            await expect(authorizations).toContainText("Source: Signed paper form");
+            const attempts = reader
+                .getByRole("region", { name: "Notifications", exact: true })
+                .getByRole("list", { name: "WhatsApp attempts" });
+            await expect(attempts).toContainText("Meta Cloud API");
+            await expect(attempts).toContainText("delivered");
+            await expectAccessible(reader);
+            await reader.close();
+        });
     } finally {
         await request.patch(settingsPath, { data: { enabled: false } });
         await graph.close();
         await visitor.close();
+        await signedOut.dispose();
+        await administrator.context.close();
+    }
+});
+
+test("Meta refusing the shared credentials makes WhatsApp Unavailable, tells the Instance administrators, and recovers on save", async ({
+    browser,
+    baseURL,
+    page,
+    request,
+    playwright,
+}) => {
+    const credentials = {
+        businessAccountId: String(Date.now()),
+        phoneNumberId: "2000005",
+        accessToken: `token-${randomUUID()}`,
+        appSecret: `secret-${randomUUID()}`,
+        verifyToken: `verify-${randomUUID()}`,
+    };
+    const graph = await fakeGraph(credentials.accessToken, credentials.phoneNumberId, credentials.businessAccountId);
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const signedOut = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    const api = administrator.context.request;
+    const base = `/api/v1/churches/${church.id}`;
+    try {
+        expect((await request.patch(settingsPath, { data: { ...credentials, enabled: true } })).status()).toBe(200);
+        expect((await request.post(`${templatesPath}/assignments/en/submission`)).status()).toBe(200);
+        const remote = graph.templates.find(({ language }) => language === "en")!;
+        const approved = signed(
+            {
+                object: "whatsapp_business_account",
+                entry: [
+                    {
+                        id: credentials.businessAccountId,
+                        time: 1_900_000_000,
+                        changes: [
+                            {
+                                field: "message_template_status_update",
+                                value: {
+                                    event: "APPROVED",
+                                    message_template_id: remote.id,
+                                    message_template_name: remote.name,
+                                    message_template_language: remote.language,
+                                },
+                            },
+                        ],
+                    },
+                ],
+            },
+            credentials.appSecret,
+        );
+        expect((await signedOut.post("/api/v1/webhooks/meta", approved)).status()).toBe(200);
+        expect((await api.patch(base, { data: { requireConsent: false } })).ok()).toBe(true);
+        expect((await api.patch(`${base}/whatsapp-settings`, { data: { provider: "meta" } })).status()).toBe(200);
+        expect((await (await api.get(`${base}/whatsapp-settings`)).json()).status).toBe("connected");
+        const phone = `+2547${String(Date.now()).slice(-8)}`;
+        const person = await (await api.post(`${base}/persons`, { data: { name: `Meta Refused ${unique()}`, phone } })).json();
+        const authorization = { recipient: "person", authorizedAt: "2026-01-15", source: "Signed paper form" };
+        expect((await api.put(`${base}/persons/${person.id}/whatsapp-authorization`, { data: authorization })).status()).toBe(200);
+
+        graph.refuseSends(true);
+        await publishAssignments(api, church, person.id, ["2028-11-11"]);
+        await expect.poll(async () => (await (await request.get(settingsPath)).json()).incidentAt, { timeout: 30_000 }).not.toBeNull();
+        expect((await (await api.get(`${base}/whatsapp-settings`)).json()).status).toBe("unavailable");
+        await waitForEmail(ADMIN.email, { subject: /: Meta refused the WhatsApp credentials$/ });
+
+        await page.goto("/churches/whatsapp-settings");
+        await page.getByRole("tab", { name: "Meta Cloud API" }).click();
+        await expect(page.getByRole("alert").filter({ hasText: "Meta refused these credentials" })).toBeVisible();
+        await page.goto(`/churches?search=${church.slug}`);
+        await expect(page.getByRole("row", { name: new RegExp(church.name) })).toContainText("Unavailable");
+
+        graph.refuseSends(false);
+        const current = await request.get(settingsPath);
+        const saved = await request.patch(settingsPath, { headers: { "If-Match": current.headers().etag }, data: {} });
+        expect(saved.status()).toBe(200);
+        expect((await saved.json()).incidentAt).toBeNull();
+        expect((await (await api.get(`${base}/whatsapp-settings`)).json()).status).toBe("connected");
+        await page.goto("/churches/whatsapp-settings");
+        await page.getByRole("tab", { name: "Meta Cloud API" }).click();
+        await expect(page.getByText("Meta refused these credentials", { exact: false })).toHaveCount(0);
+    } finally {
+        await request.patch(settingsPath, { data: { enabled: false } });
+        await graph.close();
         await signedOut.dispose();
         await administrator.context.close();
     }

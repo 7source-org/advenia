@@ -10,6 +10,7 @@ export const initialMetaSettings = {
     accessToken: null,
     appSecret: null,
     verifyToken: null,
+    incidentAt: null,
     updatedAt: new Date(0),
 };
 
@@ -21,6 +22,8 @@ export type MetaSettingsRow = {
     accessToken: string | null;
     appSecret: string | null;
     verifyToken: string | null;
+    /** Since when Meta refuses the shared credentials or account; null: none */
+    incidentAt: Date | null;
     updatedAt: Date;
 };
 
@@ -32,6 +35,7 @@ export const metaSettingsSelect = {
     accessToken: true,
     appSecret: true,
     verifyToken: true,
+    incidentAt: true,
     updatedAt: true,
 } satisfies Prisma.MetaSettingsSelect;
 
@@ -45,5 +49,8 @@ export async function readMetaSettings(client: Prisma.TransactionClient = db): P
     );
 }
 
-/** Enabling requires every credential, and a credential cannot be cleared while enabled: enabled means usable. */
-export const metaAvailable = (settings: Pick<MetaSettingsRow, "enabled">) => settings.enabled;
+/**
+ * Enabling requires every credential, and a credential cannot be cleared while enabled: enabled means usable, until
+ * Meta refuses the credentials or account (an open incident), which makes Meta unavailable to every Church.
+ */
+export const metaAvailable = (settings: Pick<MetaSettingsRow, "enabled" | "incidentAt">) => settings.enabled && !settings.incidentAt;

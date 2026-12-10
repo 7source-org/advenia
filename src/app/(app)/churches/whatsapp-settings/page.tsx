@@ -39,7 +39,9 @@ export default async function InstanceWhatsAppSettings() {
                     <EvolutionSettingsForm initial={{ ...evolution, updatedAt: evolution.updatedAt.toISOString() }} />
                 </TabsContent>
                 <TabsContent value="meta" className="space-y-4">
-                    <MetaSettingsForm initial={{ ...meta, updatedAt: meta.updatedAt.toISOString() }} />
+                    <MetaSettingsForm
+                        initial={{ ...meta, incidentAt: meta.incidentAt?.toISOString() ?? null, updatedAt: meta.updatedAt.toISOString() }}
+                    />
                     <MetaTemplatesTable key={meta.updatedAt.toISOString()} catalogue={templates} needsCredentials={!templates.canSubmit} />
                 </TabsContent>
             </Tabs>

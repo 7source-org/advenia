@@ -176,32 +176,37 @@ async function loadChurchAttention(context: ChurchContext, now: Date): Promise<H
         leaders: { none: { ...notDeleted, link: { active: true } } },
     };
 
-    const [published, timePendingRows, timePendingTotal, leaderlessRows, leaderlessTotal, consentPendingCount] = await Promise.all([
-        noticePublished(context),
-        db.service.findMany({
-            where: timePendingWhere,
-            select: serviceSummarySelect,
-            orderBy: [...SERVICE_CHRONOLOGICAL_ORDER],
-            take: HOME_CHURCH_ATTENTION_LIMIT,
-        }),
-        db.service.count({ where: timePendingWhere }),
-        db.ministry.findMany({
-            where: leaderlessWhere,
-            select: { id: true, name: true, icon: true, color: true },
-            orderBy: [{ nameKey: "asc" }, { id: "asc" }],
-            take: HOME_CHURCH_ATTENTION_LIMIT,
-        }),
-        db.ministry.count({ where: leaderlessWhere }),
-        context.church.requireConsent
-            ? db.link.count({
-                  where: {
-                      churchId: context.church.id,
-                      active: true,
-                      consentState: { in: ["notRequested", "pending"] },
-                  },
-              })
-            : Promise.resolve(null),
-    ]);
+    const [published, timePendingRows, timePendingTotal, leaderlessRows, leaderlessTotal, consentPendingCount, whatsApp] =
+        await Promise.all([
+            noticePublished(context),
+            db.service.findMany({
+                where: timePendingWhere,
+                select: serviceSummarySelect,
+                orderBy: [...SERVICE_CHRONOLOGICAL_ORDER],
+                take: HOME_CHURCH_ATTENTION_LIMIT,
+            }),
+            db.service.count({ where: timePendingWhere }),
+            db.ministry.findMany({
+                where: leaderlessWhere,
+                select: { id: true, name: true, icon: true, color: true },
+                orderBy: [{ nameKey: "asc" }, { id: "asc" }],
+                take: HOME_CHURCH_ATTENTION_LIMIT,
+            }),
+            db.ministry.count({ where: leaderlessWhere }),
+            context.church.requireConsent
+                ? db.link.count({
+                      where: {
+                          churchId: context.church.id,
+                          active: true,
+                          consentState: { in: ["notRequested", "pending"] },
+                      },
+                  })
+                : Promise.resolve(null),
+            db.church.findFirst({
+                where: { id: context.church.id, ...notDeleted, whatsappProvider: "evolution" },
+                select: { whatsappIncidentAt: true },
+            }),
+        ]);
 
     const timePendingItems = timePendingRows.map((row) => toServiceSummary(row, now));
     const leaderlessItems = leaderlessRows.map(toHomeMinistryHeader);
@@ -219,6 +224,7 @@ async function loadChurchAttention(context: ChurchContext, now: Date): Promise<H
             hasMore: leaderlessTotal > leaderlessItems.length,
         },
         consentPendingCount,
+        whatsAppDisconnectedSince: whatsApp?.whatsappIncidentAt ?? null,
     };
 }
 

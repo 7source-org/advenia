@@ -112,6 +112,10 @@ export type EmailTemplates = {
     "change-email-verify": { name: string; url: string };
     invite: { name: string; url: string; inviter: string };
     /** A Church's Invitation to a login: the same whether or not the address already has one */
+    /** To a Church administrator: the Church's WhatsApp number disconnected after working */
+    "whatsapp-disconnected": { church: string; url: string };
+    /** To an Instance administrator: Meta refuses the shared WhatsApp credentials or account */
+    "whatsapp-provider-incident": { url: string };
     "church-invite": {
         name: string;
         church: string;
@@ -507,6 +511,40 @@ export async function buildEmail<T extends EmailTemplate>(template: T, locale: L
                         note={t("churchInvite.note")}
                         footer={t("churchInvite.footer", { church, app })}
                         privacyFooter={privacyUrl ? { label: t("privacyNotice"), url: privacyUrl, contact: contact ?? null } : undefined}
+                    />
+                ),
+            };
+        }
+        case "whatsapp-disconnected": {
+            const { church, url } = props as EmailTemplates["whatsapp-disconnected"];
+            return {
+                subject: t("whatsappDisconnected.subject", { church }),
+                element: (
+                    <ActionEmail
+                        lang={locale}
+                        preview={t("whatsappDisconnected.subject", { church })}
+                        heading={t("whatsappDisconnected.subject", { church })}
+                        paragraphs={[t("whatsappDisconnected.body", { church })]}
+                        buttonLabel={t("whatsappDisconnected.button")}
+                        url={url}
+                        footer={t("whatsappDisconnected.footer", { church, app })}
+                    />
+                ),
+            };
+        }
+        case "whatsapp-provider-incident": {
+            const { url } = props as EmailTemplates["whatsapp-provider-incident"];
+            return {
+                subject: t("whatsappProviderIncident.subject", { app }),
+                element: (
+                    <ActionEmail
+                        lang={locale}
+                        preview={t("whatsappProviderIncident.subject", { app })}
+                        heading={t("whatsappProviderIncident.subject", { app })}
+                        paragraphs={[t("whatsappProviderIncident.body")]}
+                        buttonLabel={t("whatsappProviderIncident.button")}
+                        url={url}
+                        footer={t("whatsappProviderIncident.footer", { app })}
                     />
                 ),
             };

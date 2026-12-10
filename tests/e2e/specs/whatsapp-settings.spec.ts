@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import AxeBuilder from "@axe-core/playwright";
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { createChurchRunBy } from "../setup/churches";
+import { waitForEmail } from "../setup/mailpit";
 import { draftAssignments } from "../setup/notifications";
 import { newUserContext } from "../setup/users";
 
@@ -109,6 +110,10 @@ async function fakeEvolution(apiKey: string) {
         receipt: (id: string, status: string) => ({
             headers: { "x-advenia-evolution-token": webhookToken },
             data: { event: "messages.update", instance: name, data: { instanceId, keyId: id, status, fromMe: true } },
+        }),
+        connection: (next: "open" | "close") => ({
+            headers: { "x-advenia-evolution-token": webhookToken },
+            data: { event: "connection.update", instance: name, data: { instance: name, state: next } },
         }),
         pair: () => {
             state = "open";
@@ -544,5 +549,65 @@ test("A Guardian asked on WhatsApp chooses the minor's destinations through the 
         await evolution.close();
         await administrator.context.close();
         await guardian.close();
+    }
+});
+
+test("A lost EvolutionAPI connection notifies the Church administrators once and shows on the Church Home until it recovers", async ({
+    browser,
+    baseURL,
+    request,
+    playwright,
+}) => {
+    const apiKey = `test-${randomUUID()}`;
+    const evolution = await fakeEvolution(apiKey);
+    const administrator = await newUserContext(browser, baseURL!);
+    const signedOut = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    try {
+        const church = await createChurchRunBy(request, administrator);
+        const api = administrator.context.request;
+        const base = `/api/v1/churches/${church.id}`;
+        await connectThroughApi(request, api, church.id, evolution, apiKey);
+        const endpoint = "/api/v1/webhooks/evolution";
+        const disconnectedNotices = async () =>
+            (await (await api.get("/api/v1/me/notifications")).json()).data.filter(
+                ({ kind, church: { id } }: { kind: string; church: { id: string } }) => kind === "whatsappDisconnected" && id === church.id,
+            );
+
+        evolution.disconnect();
+        expect((await signedOut.post(endpoint, evolution.connection("close"))).status()).toBe(204);
+        expect((await signedOut.post(endpoint, evolution.connection("close"))).status()).toBe(204);
+        await expect.poll(async () => (await disconnectedNotices()).length, { timeout: 30_000 }).toBe(1);
+        await waitForEmail(administrator.user.email, { subject: new RegExp(`^${church.name}: WhatsApp disconnected$`) });
+        expect(await (await api.get(`${base}/whatsapp-settings`)).json()).toMatchObject({
+            status: "awaitingConnection",
+            connectionProblem: "disconnected",
+        });
+        const home = await (await api.get(`${base}/home`)).json();
+        expect(home.churchAttention.whatsAppDisconnectedSince).not.toBeNull();
+
+        const page = await administrator.context.newPage();
+        await page.goto(`/${church.slug}`);
+        await expect(page.getByText(/^WhatsApp disconnected since/)).toBeVisible();
+        await page.getByRole("link", { name: "Reconnect WhatsApp", exact: true }).click();
+        await expect(page).toHaveURL(new RegExp(`/${church.slug}/settings`));
+
+        evolution.pair();
+        expect((await signedOut.post(endpoint, evolution.connection("open"))).status()).toBe(204);
+        await expect
+            .poll(async () => (await (await api.get(`${base}/home`)).json()).churchAttention?.whatsAppDisconnectedSince ?? null)
+            .toBeNull();
+        expect(await (await api.get(`${base}/whatsapp-settings`)).json()).toMatchObject({ status: "connected", connectionProblem: null });
+        await page.goto(`/${church.slug}`);
+        await expect(page.getByText(/^WhatsApp disconnected since/)).toHaveCount(0);
+
+        // A new loss is a new incident: one more notice.
+        evolution.disconnect();
+        expect((await signedOut.post(endpoint, evolution.connection("close"))).status()).toBe(204);
+        await expect.poll(async () => (await disconnectedNotices()).length, { timeout: 30_000 }).toBe(2);
+    } finally {
+        await forgetEvolution(request, evolution.url);
+        await evolution.close();
+        await administrator.context.close();
+        await signedOut.dispose();
     }
 });

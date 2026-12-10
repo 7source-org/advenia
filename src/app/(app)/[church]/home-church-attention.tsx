@@ -1,4 +1,4 @@
-import { CheckCircle2Icon, ClockIcon, ShieldAlertIcon, UsersIcon } from "lucide-react";
+import { CheckCircle2Icon, ClockIcon, ShieldAlertIcon, UnplugIcon, UsersIcon } from "lucide-react";
 import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { buttonVariants } from "@/components/ui/button";
@@ -26,7 +26,8 @@ export async function HomeChurchAttention({ church, contact, administrator, atte
     const hasTimePending = attention.timePendingServices.items.length > 0;
     const hasLeaderless = attention.leaderlessMinistries.items.length > 0;
     const hasConsentPending = attention.consentPendingCount !== null && attention.consentPendingCount > 0;
-    const hasAny = hasPrivacySetup || hasTimePending || hasLeaderless || hasConsentPending;
+    const disconnectedSince = attention.whatsAppDisconnectedSince;
+    const hasAny = hasPrivacySetup || hasTimePending || hasLeaderless || hasConsentPending || !!disconnectedSince;
 
     return (
         <section aria-labelledby="home-church-attention" className="space-y-3">
@@ -41,6 +42,30 @@ export async function HomeChurchAttention({ church, contact, administrator, atte
                 </div>
             ) : (
                 <div className="divide-y overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-xs">
+                    {disconnectedSince && (
+                        <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4">
+                            <div className="flex items-center gap-2 text-sm font-medium">
+                                <UnplugIcon className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                                <span>
+                                    {t("churchAttentionWhatsAppDisconnected", {
+                                        date: format.dateTime(disconnectedSince, {
+                                            day: "numeric",
+                                            month: "long",
+                                            hour: "2-digit",
+                                            minute: "2-digit",
+                                        }),
+                                    })}
+                                </span>
+                            </div>
+                            <Link
+                                href={`/${church.slug}/settings`}
+                                prefetch={false}
+                                className={buttonVariants({ variant: "outline", size: "sm" })}>
+                                {t("churchAttentionReconnectWhatsApp")}
+                            </Link>
+                        </div>
+                    )}
+
                     {hasPrivacySetup && (
                         <div>
                             <PrivacySetupCard

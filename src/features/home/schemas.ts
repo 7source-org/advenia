@@ -108,6 +108,8 @@ export const homeChurchAttentionSchema = z
         timePendingServices: homeTimePendingServicesSchema,
         leaderlessMinistries: homeLeaderlessMinistriesSchema,
         consentPendingCount: z.number().int().nonnegative().nullable(),
+        /** Since when the Church's EvolutionAPI number, once connected, is disconnected; null: no open incident */
+        whatsAppDisconnectedSince: z.date().nullable(),
     })
     .meta({ id: "HomeChurchAttention" });
 export type HomeChurchAttention = z.infer<typeof homeChurchAttentionSchema>;

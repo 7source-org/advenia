@@ -6,7 +6,8 @@ import type { Prisma } from "@prisma/client";
 import { createFormatter } from "next-intl";
 import { effectiveIdentity } from "@/features/persons/service";
 import { metaTemplateAvailability } from "@/features/whatsapp/meta-availability";
-import { META_SETTINGS_ID, readMetaSettings } from "@/features/whatsapp/meta-settings";
+import { openMetaIncident } from "@/features/whatsapp/incidents";
+import { META_SETTINGS_ID, metaAvailable, readMetaSettings } from "@/features/whatsapp/meta-settings";
 import { META_TEMPLATES, type MetaTemplateName } from "@/features/whatsapp/meta-templates";
 import { isLocale, type Locale } from "@/i18n/config";
 import { db, notDeleted } from "@/lib/db";
@@ -124,7 +125,8 @@ async function destination(tx: Tx, delivery: Delivery, now: Date): Promise<Desti
         select: { id: true },
     });
     const settings = await readMetaSettings(tx);
-    if (!church || !settings.enabled || !settings.accessToken || !settings.phoneNumberId || !settings.businessAccountId)
+    // An open incident makes the shared sender unavailable until working credentials are saved
+    if (!church || !metaAvailable(settings) || !settings.accessToken || !settings.phoneNumberId || !settings.businessAccountId)
         return "ineligible";
     const phone = (await whatsAppRecipients(tx, churchId, [identity], { consentMessage }))
         .get(personId)
@@ -231,7 +233,11 @@ export async function deliverMetaNotification(deliveryId: string, retryOf: strin
         await applyStatus(scope, messageKeyOf(scope, result.messageId), attemptId, "accepted", new Date());
         return "accepted";
     }
-    if (result.status === "rejected") return rejectAttempt(attemptId, result.transient);
+    if (result.status === "rejected") {
+        // Refused credentials or account concern every Church on the shared sender: the Instance administrators act
+        if (result.credentials) await openMetaIncident();
+        return rejectAttempt(attemptId, result.transient);
+    }
     return "unknown";
 }
 

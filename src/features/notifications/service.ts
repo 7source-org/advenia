@@ -897,6 +897,13 @@ async function emailOf(delivery: DeliveryRow, to: string, url: string | undefine
             props: { name, minor: content.minor ?? false, church, url: target, ...footer },
         };
     }
+    if (kind === "whatsappDisconnected")
+        return {
+            template: "whatsapp-disconnected",
+            to,
+            locale,
+            props: { church, url: `${env.NEXT_PUBLIC_APP_URL}/${content.church.slug}/settings` },
+        };
     const guardian = delivery.recipient === "guardian";
     if (isSwapKind(kind)) {
         const swap = content.swap!;

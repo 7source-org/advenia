@@ -116,7 +116,7 @@ export async function configureEvolutionDeliveryWebhook(credentials: Credentials
             headers: { "x-advenia-evolution-token": token },
             byEvents: false,
             base64: false,
-            events: ["SEND_MESSAGE", "MESSAGES_UPDATE"],
+            events: ["SEND_MESSAGE", "MESSAGES_UPDATE", "CONNECTION_UPDATE"],
         },
     });
     if (response.status !== 201 && response.status !== 200) throw unavailable();

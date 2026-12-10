@@ -45,14 +45,22 @@ export function transactionJobOptions(tx: Prisma.TransactionClient): SendOptions
     return { db: { executeSql: async (sql, values = []) => ({ rows: await tx.$queryRawUnsafe<unknown[]>(sql, ...values) }) } };
 }
 
-/** Inserts a bounded group of jobs with one statement, optionally in the caller's transaction. */
-export async function enqueueMany<N extends JobName>(name: N, data: readonly JobPayloads[N][], options?: InsertOptions) {
+/**
+ * Inserts a bounded group of jobs with one statement, optionally in the caller's transaction. `priority` below 0 lets
+ * the queue's other jobs go first (a broadcast must not hold back a person's own e-mail).
+ */
+export async function enqueueMany<N extends JobName>(
+    name: N,
+    data: readonly JobPayloads[N][],
+    options?: InsertOptions,
+    { priority }: { priority?: number } = {},
+) {
     if (data.length)
         await (
             await getBoss()
         ).insert(
             name,
-            data.map((payload) => ({ data: payload })),
+            data.map((payload) => ({ data: payload, ...(priority !== undefined && { priority }) })),
             options,
         );
 }
