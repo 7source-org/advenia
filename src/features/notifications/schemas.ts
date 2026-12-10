@@ -344,6 +344,17 @@ export const personNotificationExportSchema = z
                 error: z.string().nullable(),
                 createdAt: z.date(),
                 sentAt: z.date().nullable(),
+                /** WhatsApp: each submission to the provider, oldest first (none for other channels) */
+                attempts: z.array(
+                    z.object({
+                        provider: z.enum(["evolution", "meta"]),
+                        number: z.number().int(),
+                        /** unknown | accepted | sent | failed | rejected */
+                        status: z.string(),
+                        createdAt: z.date(),
+                        updatedAt: z.date(),
+                    }),
+                ),
             }),
         ),
     })

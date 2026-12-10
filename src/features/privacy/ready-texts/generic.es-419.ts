@@ -7,7 +7,7 @@ export const genericEs419: ReadyTextSource = {
     id: "generic",
     country: null,
     locale: "es-419",
-    version: 3,
+    version: 4,
     retentionPeriod: (months) =>
         months === null
             ? "hasta que la persona, o su responsable, pida que se eliminen"
@@ -23,7 +23,8 @@ export const genericEs419: ReadyTextSource = {
 <li>los ministerios en los que sirves, tus turnos, tus solicitudes de cambio y traspaso (con el motivo, cuando se informa) y tu cargo en la iglesia;</li>
 <li>notas que la administración de la iglesia registra para organizar el servicio;</li>
 <li>los períodos en los que no puedes servir, con un motivo si lo das, borrados cuando pasan;</li>
-<li>para niños y adolescentes, el nombre y el contacto de su responsable.</li>
+<li>para niños y adolescentes, el nombre y el contacto de su responsable;</li>
+<li>cuando la iglesia envía avisos por WhatsApp: las autorizaciones de WhatsApp dadas (número, quién las dio y cuándo) y, durante 90 días, los mensajes enviados y el estado de su entrega.</li>
 </ul>
 <h3>Para qué</h3>
 <ul>
@@ -37,6 +38,7 @@ export const genericEs419: ReadyTextSource = {
 <ul>
 <li>quien opera la instalación de Advenia donde se alojan los datos;</li>
 <li>el proveedor de correo electrónico que entrega los mensajes del sistema;</li>
+<li>cuando la iglesia envía avisos por WhatsApp, el proveedor de WhatsApp que eligió (un servidor EvolutionAPI operado para esta instalación o la plataforma WhatsApp Business de Meta), que recibe el número y el mensaje;</li>
 <li>los sistemas que {{churchName}} conecta a Advenia (por webhooks o por la API), bajo su responsabilidad.</li>
 </ul>
 <p>Nunca vendemos tus datos ni los cedemos para publicidad.</p>

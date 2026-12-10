@@ -350,6 +350,17 @@ export const churchDataBlockSchema = z
         unavailabilities: z.array(unavailabilityRecordSchema),
         /** Every Swap or Handover in this Church where the Person was requester or recipient (Pending and historical) */
         swaps: z.array(personSwapExportSchema),
+        /** The WhatsApp authorizations this Link holds (Meta Cloud API), with the number each was given for */
+        whatsAppAuthorizations: z.array(
+            z.object({
+                recipient: z.enum(["person", "guardian"]),
+                phone: z.string(),
+                grantedBy: z.enum(["person", "guardian", "administrator"]),
+                authorizedAt: z.date(),
+                /** Where a recorded authorization came from; null when given through Advenia */
+                source: z.string().nullable(),
+            }),
+        ),
     })
     .meta({ id: "ChurchDataBlock" });
 export type ChurchDataBlock = z.infer<typeof churchDataBlockSchema>;

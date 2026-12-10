@@ -1590,7 +1590,17 @@ export async function personNotificationsAcrossChurches(
             readAt: true,
             createdAt: true,
             deliveries: {
-                select: { channel: true, recipient: true, address: true, status: true, error: true, createdAt: true, sentAt: true },
+                select: {
+                    channel: true,
+                    recipient: true,
+                    address: true,
+                    status: true,
+                    error: true,
+                    createdAt: true,
+                    sentAt: true,
+                    evolutionAttempts: { select: attemptExportSelect, orderBy: { number: "asc" } },
+                    metaAttempts: { select: attemptExportSelect, orderBy: { number: "asc" } },
+                },
                 orderBy: [{ createdAt: "asc" }, { id: "asc" }],
             },
         },
@@ -1611,8 +1621,14 @@ export async function personNotificationsAcrossChurches(
                 error: delivery.error,
                 createdAt: delivery.createdAt,
                 sentAt: delivery.sentAt,
+                attempts: [
+                    ...delivery.evolutionAttempts.map((attempt) => ({ provider: "evolution" as const, ...attempt })),
+                    ...delivery.metaAttempts.map((attempt) => ({ provider: "meta" as const, ...attempt })),
+                ].toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.number - b.number),
             })),
         });
     }
     return result;
 }
+
+const attemptExportSelect = { number: true, status: true, createdAt: true, updatedAt: true } as const;

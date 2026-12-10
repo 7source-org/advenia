@@ -1989,7 +1989,31 @@
         "emptyNotifications": "Ninguna notificación en los últimos 90 días.",
         "noChannel": "No entregada por ningún canal",
         "delivery": "{channel}: {status}",
-        "deliveryToGuardian": "{channel} al responsable: {status}"
+        "deliveryToGuardian": "{channel} al responsable: {status}",
+        "attempts": "Intentos de WhatsApp",
+        "attempt": "{provider}, {date}: {status}",
+        "providers": {
+            "evolution": "EvolutionAPI",
+            "meta": "Meta Cloud API"
+        },
+        "attemptStatuses": {
+            "unknown": "resultado desconocido",
+            "accepted": "aceptado por el proveedor",
+            "sent": "entregado",
+            "failed": "falló",
+            "rejected": "rechazado por el proveedor"
+        },
+        "whatsAppAuthorizations": "Autorizaciones de WhatsApp",
+        "emptyWhatsAppAuthorizations": "Ninguna autorización de WhatsApp.",
+        "whatsAppAuthorizationPerson": "Número propio {phone}",
+        "whatsAppAuthorizationGuardian": "Número del responsable {phone}",
+        "whatsAppAuthorizedBy": "Autorizada por {grantedBy} el {date}",
+        "whatsAppAuthorizationSource": "Origen: {source}",
+        "grantedBy": {
+            "person": "la propia persona",
+            "guardian": "el responsable",
+            "administrator": "un administrador de la iglesia (registrada)"
+        }
     },
     "ConsentManagement": {
         "title": "Administrar consentimiento",

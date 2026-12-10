@@ -1526,7 +1526,7 @@ async function buildChurchDataBlocks(
     viewer: PrivacySwapViewer,
 ): Promise<ChurchDataBlock[]> {
     if (!churchIds.length) return [];
-    const [churches, persons, assignments, histories, notifications, unavailabilities, swaps] = await Promise.all([
+    const [churches, persons, assignments, histories, notifications, unavailabilities, swaps, authorizations] = await Promise.all([
         db.church.findMany({
             where: { id: { in: [...churchIds] }, ...notDeleted },
             select: { id: true, name: true, slug: true },
@@ -1538,6 +1538,18 @@ async function buildChurchDataBlocks(
         personNotificationsAcrossChurches(churchIds, personId),
         churchUnavailabilitiesForPrivacy(churchIds, personId),
         personSwapsAcrossChurches(churchIds, personId, viewer),
+        db.whatsAppAuthorization.findMany({
+            where: { link: { personId, churchId: { in: [...churchIds] } } },
+            select: {
+                recipient: true,
+                phone: true,
+                grantedBy: true,
+                authorizedAt: true,
+                source: true,
+                link: { select: { churchId: true } },
+            },
+            orderBy: [{ recipient: "asc" }],
+        }),
     ]);
     return churches.flatMap((church) => {
         const person = persons.get(church.id);
@@ -1576,6 +1588,9 @@ async function buildChurchDataBlocks(
                 notifications: notifications.get(church.id) ?? [],
                 unavailabilities: unavailabilities.get(church.id) ?? [],
                 swaps: swaps.get(church.id) ?? [],
+                whatsAppAuthorizations: authorizations
+                    .filter(({ link }) => link.churchId === church.id)
+                    .map(({ link: _link, ...authorization }) => authorization),
             }),
         ];
     });

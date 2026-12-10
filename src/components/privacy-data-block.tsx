@@ -2,7 +2,7 @@ import { Fragment, type ReactNode, useId } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { formatNotifiedDate } from "@/components/format-notified-date";
 import { formatServiceHours } from "@/components/format-service-hours";
-import { assignmentRole } from "@/features/notifications/schemas";
+import { assignmentRole, whatsAppDeliveryReason } from "@/features/notifications/schemas";
 import { consentChannelKind, type ChurchDataBlock, type PersonSwapAssignmentExport } from "@/features/privacy/schemas";
 import { localeNames } from "@/i18n/config";
 import { describeUnavailability } from "@/components/unavailability/describe-unavailability";
@@ -90,6 +90,8 @@ export function UnavailabilityRecords({ records }: { records: readonly Unavailab
     );
 }
 
+const ATTEMPT_STATUSES = ["unknown", "accepted", "sent", "failed", "rejected"] as const;
+
 /** The same readable block is used on screen and on paper; no private metadata or request tokens enter the view. */
 export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
     const t = useTranslations("PrivacyExport");
@@ -109,6 +111,14 @@ export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
     const date = (date: Date | null | undefined) =>
         date ? format.dateTime(date, { dateStyle: "long", timeStyle: "short" }) : t("notProvided");
     const yes = (flag: boolean) => t(flag ? "yes" : "no");
+    const deliveryError = (delivery: { channel: string; error: string | null }) => {
+        const reason = delivery.channel === "whatsapp" ? whatsAppDeliveryReason.safeParse(delivery.error) : null;
+        return reason?.success ? deliveryLog(`reasons.${reason.data}`) : delivery.error;
+    };
+    const attemptStatus = (status: string) =>
+        ATTEMPT_STATUSES.includes(status as (typeof ATTEMPT_STATUSES)[number])
+            ? t(`attemptStatuses.${status as (typeof ATTEMPT_STATUSES)[number]}`)
+            : status;
     const actionLabel = (action: string) => {
         const key = HISTORY_ACTIONS[action as keyof typeof HISTORY_ACTIONS];
         return key ? t(`actions.${key}`) : action;
@@ -379,7 +389,20 @@ export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
                                                     status: deliveryLog(`statuses.${delivery.status}`),
                                                 })}
                                                 {delivery.address && ` · ${delivery.address}`}
-                                                {delivery.error && ` · ${delivery.error}`}
+                                                {delivery.error && ` · ${deliveryError(delivery)}`}
+                                                {delivery.attempts.length > 0 && (
+                                                    <ol aria-label={t("attempts")} className="ms-4 list-decimal">
+                                                        {delivery.attempts.map((attempt) => (
+                                                            <li key={`${attempt.provider}:${attempt.number}`}>
+                                                                {t("attempt", {
+                                                                    provider: t(`providers.${attempt.provider}`),
+                                                                    date: date(attempt.createdAt),
+                                                                    status: attemptStatus(attempt.status),
+                                                                })}
+                                                            </li>
+                                                        ))}
+                                                    </ol>
+                                                )}
                                             </li>
                                         ))}
                                     </ul>
@@ -391,6 +414,39 @@ export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
                     </ol>
                 ) : (
                     <p>{t("emptyNotifications")}</p>
+                )}
+            </Section>
+            <Section title={t("whatsAppAuthorizations")}>
+                {data.whatsAppAuthorizations.length ? (
+                    <ul className="space-y-3 text-sm">
+                        {data.whatsAppAuthorizations.map((authorization) => (
+                            <li key={authorization.recipient} className="space-y-0.5">
+                                <p className="font-medium">
+                                    {t(
+                                        authorization.recipient === "guardian"
+                                            ? "whatsAppAuthorizationGuardian"
+                                            : "whatsAppAuthorizationPerson",
+                                        {
+                                            phone: authorization.phone,
+                                        },
+                                    )}
+                                </p>
+                                <p className="text-muted-foreground">
+                                    {t("whatsAppAuthorizedBy", {
+                                        grantedBy: t(`grantedBy.${authorization.grantedBy}`),
+                                        date: date(authorization.authorizedAt),
+                                    })}
+                                </p>
+                                {authorization.source && (
+                                    <p className="text-muted-foreground">
+                                        {t("whatsAppAuthorizationSource", { source: authorization.source })}
+                                    </p>
+                                )}
+                            </li>
+                        ))}
+                    </ul>
+                ) : (
+                    <p>{t("emptyWhatsAppAuthorizations")}</p>
                 )}
             </Section>
         </div>

@@ -6,7 +6,7 @@ export const genericPtBr: ReadyTextSource = {
     id: "generic",
     country: null,
     locale: "pt-BR",
-    version: 3,
+    version: 4,
     retentionPeriod: (months) =>
         months === null
             ? "até que a pessoa, ou o seu responsável, peça a remoção"
@@ -22,7 +22,8 @@ export const genericPtBr: ReadyTextSource = {
 <li>os ministérios em que você serve, as escalas, os pedidos de troca e repasse (com o motivo, quando informado) e os cargos na igreja;</li>
 <li>observações que a administração da igreja registra para organizar o serviço;</li>
 <li>os períodos em que você não pode servir, com um motivo se você der um, apagados depois que passam;</li>
-<li>para crianças e adolescentes, o nome e o contato do responsável.</li>
+<li>para crianças e adolescentes, o nome e o contato do responsável;</li>
+<li>quando a igreja envia avisos pelo WhatsApp: as autorizações de WhatsApp dadas (número, quem autorizou e quando) e, por 90 dias, as mensagens enviadas e a situação da entrega.</li>
 </ul>
 <h3>Para quê</h3>
 <ul>
@@ -36,6 +37,7 @@ export const genericPtBr: ReadyTextSource = {
 <ul>
 <li>quem opera a instalação do Advenia em que os dados ficam hospedados;</li>
 <li>o provedor de e-mail que entrega as mensagens do sistema;</li>
+<li>quando a igreja envia avisos pelo WhatsApp, o provedor de WhatsApp que ela escolheu (um servidor EvolutionAPI operado para esta instalação ou a plataforma WhatsApp Business da Meta), que recebe o número e a mensagem;</li>
 <li>os sistemas que a {{churchName}} conecta ao Advenia (por webhooks ou pela API), sob a responsabilidade dela.</li>
 </ul>
 <p>Não vendemos nem cedemos os seus dados para publicidade.</p>

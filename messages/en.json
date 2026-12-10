@@ -1989,7 +1989,31 @@
         "emptyNotifications": "No Notifications in the last 90 days.",
         "noChannel": "Not delivered by any channel",
         "delivery": "{channel}: {status}",
-        "deliveryToGuardian": "{channel} to the Guardian: {status}"
+        "deliveryToGuardian": "{channel} to the Guardian: {status}",
+        "attempts": "WhatsApp attempts",
+        "attempt": "{provider}, {date}: {status}",
+        "providers": {
+            "evolution": "EvolutionAPI",
+            "meta": "Meta Cloud API"
+        },
+        "attemptStatuses": {
+            "unknown": "outcome unknown",
+            "accepted": "accepted by the provider",
+            "sent": "delivered",
+            "failed": "failed",
+            "rejected": "refused by the provider"
+        },
+        "whatsAppAuthorizations": "WhatsApp authorizations",
+        "emptyWhatsAppAuthorizations": "No WhatsApp authorizations.",
+        "whatsAppAuthorizationPerson": "Own number {phone}",
+        "whatsAppAuthorizationGuardian": "Guardian's number {phone}",
+        "whatsAppAuthorizedBy": "Authorized by {grantedBy} on {date}",
+        "whatsAppAuthorizationSource": "Source: {source}",
+        "grantedBy": {
+            "person": "the person",
+            "guardian": "the Guardian",
+            "administrator": "a Church administrator (recorded)"
+        }
     },
     "ConsentManagement": {
         "title": "Manage consent",
