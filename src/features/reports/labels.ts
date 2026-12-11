@@ -1,7 +1,7 @@
 import { createTranslator } from "next-intl";
 import type { Locale } from "@/i18n/config";
 import { messagesFor } from "@/i18n/messages";
-import type { SwapHistoryRow } from "./schemas";
+import type { HistoryStatus, SwapHistoryRow } from "./schemas";
 
 /**
  * The words a Report file is written in, in the viewer's language: the `Reports` namespace, with the marks every
@@ -28,6 +28,19 @@ export async function reportLabels(locale: Locale) {
         swapKind: (kind: SwapHistoryRow["kind"]) => t(`Swaps.kind.${kind}`),
         swapOutcome: (outcome: SwapHistoryRow["outcome"]) => t(`Swaps.status.${outcome}`),
         voidReason: (reason: NonNullable<SwapHistoryRow["voidReason"]>) => t(`Swaps.voidReason.${reason}`),
+        deactivatedChurch: (name: string) => t("History.deactivatedChurch", { name }),
+        hours: (start: string, end: string, nextDay: boolean) =>
+            nextDay ? t("History.overnightHours", { start, end }) : t("History.hours", { start, end }),
+        historyStatus: (status: HistoryStatus) => t(`History.status.${status}`),
+        history: {
+            church: t("History.columns.church"),
+            ministry: t("History.columns.ministry"),
+            service: t("History.columns.service"),
+            date: t("History.columns.date"),
+            hours: t("History.columns.hours"),
+            position: t("History.columns.position"),
+            status: t("History.columns.status"),
+        },
         swaps: {
             requestedAt: t("Reports.swaps.columns.requestedAt"),
             kind: t("Reports.swaps.columns.kind"),

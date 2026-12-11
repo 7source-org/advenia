@@ -15,6 +15,7 @@ const signedInPages = [
     "/churches/whatsapp-settings",
     "/users",
     "/api-keys",
+    "/history",
     "/audit-log",
     "/settings",
     "/settings/churches",

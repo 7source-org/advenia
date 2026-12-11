@@ -6,7 +6,6 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import type { ReportKind } from "@/features/reports/schemas";
 
 /** The file name the Report route sent (`Content-Disposition: attachment; filename*=UTF-8''...`). */
 function attachmentNameOf(response: Response, fallback: string) {
@@ -15,10 +14,11 @@ function attachmentNameOf(response: Response, fallback: string) {
 }
 
 /**
- * Downloads the Report on screen through its `/api/v1` route, asking for the format with the `Accept` header (the same
- * contract other systems use; a plain link cannot set it), with the filters and order of the page address.
+ * Downloads the Report on screen (or the Assignment history) through its `/api/v1` route, asking for the format with
+ * the `Accept` header (the same contract other systems use; a plain link cannot set it), with the filters and order of
+ * the page address.
  */
-export function ReportDownload({ churchId, report }: { churchId: string; report: ReportKind }) {
+export function ReportDownload({ path, fallbackName }: { path: string; fallbackName: string }) {
     const t = useTranslations("Reports.download");
     const tErrors = useTranslations("Errors");
     const searchParams = useSearchParams();
@@ -27,7 +27,7 @@ export function ReportDownload({ churchId, report }: { churchId: string; report:
     async function download() {
         setBusy(true);
         try {
-            const response = await fetch(`/api/v1/churches/${churchId}/reports/${report}?${searchParams}`, {
+            const response = await fetch(`${path}?${searchParams}`, {
                 headers: { Accept: "text/csv" },
             });
             if (!response.ok) {
@@ -39,7 +39,7 @@ export function ReportDownload({ churchId, report }: { churchId: string; report:
             const url = URL.createObjectURL(await response.blob());
             const link = document.createElement("a");
             link.href = url;
-            link.download = attachmentNameOf(response, `${report}.csv`);
+            link.download = attachmentNameOf(response, fallbackName);
             link.click();
             URL.revokeObjectURL(url);
         } catch {

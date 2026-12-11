@@ -3,6 +3,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { stringify } from "csv-stringify";
 import type { ReportLabels } from "./labels";
 import type {
+    AssignmentHistory,
     FrequencyFigures,
     FrequencyReport,
     ParticipationReport,
@@ -162,6 +163,23 @@ export function swapHistoryCsv(
             ...assignmentCells(row.targetAssignment, labels),
             localInstant(row.resolvedAt, timeZone),
             ...(withReason ? [row.reason ?? ""] : []),
+        ]),
+    );
+}
+
+/** The Assignment history: one row per entry, newest Service first, its date and hours in the Service's time zone. */
+export function assignmentHistoryCsv(history: AssignmentHistory, labels: ReportLabels): Readable {
+    const columns = labels.history;
+    return csvOf(
+        [columns.church, columns.ministry, columns.service, columns.date, columns.hours, columns.position, columns.status],
+        history.entries.map((entry) => [
+            entry.church.deactivated ? labels.deactivatedChurch(entry.church.name) : entry.church.name,
+            entry.ministry.deleted ? labels.deletedMinistry(entry.ministry.name) : entry.ministry.name,
+            entry.service.name,
+            entry.service.localDate,
+            labels.hours(entry.service.startTime, entry.service.endTime, entry.service.endsNextDay),
+            entry.positionName ?? labels.general,
+            labels.historyStatus(entry.status),
         ]),
     );
 }

@@ -310,7 +310,8 @@
         "signOut": "Cerrar sesión",
         "signOutTitle": "¿Cerrar sesión?",
         "signOutDescription": "Tendrás que iniciar sesión de nuevo para acceder al sistema.",
-        "settings": "Configuración"
+        "settings": "Configuración",
+        "history": "Mi historial"
     },
     "Theme": {
         "toggle": "Cambiar tema",
@@ -2659,5 +2660,42 @@
             "empty": "No hay solicitudes de cambio o traspaso para estos filtros",
             "assignment": "{date} · {start}–{end} · {position}"
         }
+    },
+    "History": {
+        "metaTitle": "Mi historial",
+        "title": "Mi historial",
+        "description": "Tus asignaciones en todas las iglesias donde sirves, de las más recientes a las más antiguas.",
+        "deactivatedChurch": "{name} (Desactivada)",
+        "deactivated": "Desactivada",
+        "hours": "{start}–{end}",
+        "overnightHours": "{start}–{end} (día siguiente)",
+        "status": {
+            "served": "Sirvió",
+            "confirmedUpcoming": "Confirmada (por realizar)",
+            "pending": "Pendiente",
+            "noResponse": "Sin respuesta",
+            "declined": "Rechazada",
+            "cancelled": "Cancelada"
+        },
+        "counts": {
+            "label": "Tus números",
+            "served": "Sirvió",
+            "confirmedUpcoming": "Confirmadas (por realizar)",
+            "pending": "Pendientes",
+            "declined": "Rechazadas"
+        },
+        "columns": {
+            "church": "Iglesia",
+            "ministry": "Ministerio",
+            "service": "Culto",
+            "date": "Fecha",
+            "hours": "Horario",
+            "position": "Función",
+            "status": "Estado"
+        },
+        "download": "Descargar CSV",
+        "empty": "Todavía no tienes asignaciones.",
+        "when": "{date} · {hours}",
+        "where": "{church} · {ministry} · {position}"
     }
 }

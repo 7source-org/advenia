@@ -310,7 +310,8 @@
         "signOut": "Sign out",
         "signOutTitle": "Sign out?",
         "signOutDescription": "You will need to sign in again to access the system.",
-        "settings": "Settings"
+        "settings": "Settings",
+        "history": "My history"
     },
     "Theme": {
         "toggle": "Change theme",
@@ -2659,5 +2660,42 @@
             "empty": "No Swap or Handover requests for these filters",
             "assignment": "{date} · {start}–{end} · {position}"
         }
+    },
+    "History": {
+        "metaTitle": "My history",
+        "title": "My history",
+        "description": "Your Assignments in every Church where you serve, newest first.",
+        "deactivatedChurch": "{name} (Deactivated)",
+        "deactivated": "Deactivated",
+        "hours": "{start}–{end}",
+        "overnightHours": "{start}–{end} (next day)",
+        "status": {
+            "served": "Served",
+            "confirmedUpcoming": "Confirmed (upcoming)",
+            "pending": "Pending",
+            "noResponse": "No response",
+            "declined": "Declined",
+            "cancelled": "Cancelled"
+        },
+        "counts": {
+            "label": "Your counts",
+            "served": "Served",
+            "confirmedUpcoming": "Confirmed (upcoming)",
+            "pending": "Pending",
+            "declined": "Declined"
+        },
+        "columns": {
+            "church": "Church",
+            "ministry": "Ministry",
+            "service": "Service",
+            "date": "Date",
+            "hours": "Hours",
+            "position": "Position",
+            "status": "Status"
+        },
+        "download": "Download CSV",
+        "empty": "You have no Assignments yet.",
+        "when": "{date} · {hours}",
+        "where": "{church} · {ministry} · {position}"
     }
 }

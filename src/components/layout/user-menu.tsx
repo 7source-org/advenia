@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronsUpDownIcon, LogOutIcon, SettingsIcon } from "lucide-react";
+import { ChevronsUpDownIcon, HistoryIcon, LogOutIcon, SettingsIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -51,6 +51,9 @@ export function UserMenu({ user }: { user: SessionUser }) {
                             <DropdownMenuLabel className="flex items-center gap-2 font-normal">{userInfo}</DropdownMenuLabel>
                         </DropdownMenuGroup>
                         <DropdownMenuSeparator />
+                        <DropdownMenuItem render={<Link href="/history" />}>
+                            <HistoryIcon /> {t("history")}
+                        </DropdownMenuItem>
                         <DropdownMenuItem render={<Link href="/settings" />}>
                             <SettingsIcon /> {t("settings")}
                         </DropdownMenuItem>

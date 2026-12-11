@@ -2,6 +2,7 @@ import { Readable } from "node:stream";
 import { Temporal } from "@js-temporal/polyfill";
 import type { AssignmentStatus, Prisma } from "@prisma/client";
 import type { ChurchContext } from "@/features/churches/service";
+import type { Actor } from "@/lib/auth";
 import { effectiveNames } from "@/features/persons/service";
 import { isAwaitingConsent } from "@/features/schedules/drafts";
 import { type Locale, isLocale } from "@/i18n/config";
@@ -11,17 +12,21 @@ import { can } from "@/lib/auth/permissions";
 import { db, notDeleted } from "@/lib/db";
 import { env } from "@/lib/env";
 import { consumeRateLimit } from "@/lib/rate-limit";
-import { frequencyCsv, participationCsv, swapHistoryCsv } from "./csv";
+import { assignmentHistoryCsv, frequencyCsv, participationCsv, swapHistoryCsv } from "./csv";
 import { REPORT_MEDIA_TYPES, reportFormatOf } from "./format";
 import { type ReportLabels, reportLabels } from "./labels";
 import { communicatedPositionName, publishedPositionsSchema } from "@/features/schedules/schemas";
 import { implicitPositionId } from "@/features/services/plan";
 import {
+    type AssignmentHistory,
+    type AssignmentHistoryEntry,
     FREQUENCY_SORT_FIELDS,
     type FrequencyFigures,
     type FrequencyMinistry,
     type FrequencyQuery,
     type FrequencyReport,
+    HISTORY_FORMATS,
+    type HistoryStatus,
     MAX_REPORT_DAYS,
     REPORT_FORMATS,
     type ParticipationQuery,
@@ -445,6 +450,35 @@ const swapAssignmentSelect = {
 const swapPartyLinkSelect = { personId: true, active: true, guest: true, consentState: true } satisfies Prisma.LinkSelect;
 
 type SwapAssignmentRow = Prisma.AssignmentGetPayload<{ select: typeof swapAssignmentSelect }>;
+
+/** What naming an Assignment's Position takes. */
+type NamedPosition = {
+    positionId: string;
+    declinedPositionName: string | null;
+    schedule: { ministryId: string; publishedPositions: Prisma.JsonValue };
+};
+
+/**
+ * Names the Positions of some Assignments as people were told: the published name (null, General, for the implicit
+ * Position), the name it had when declined, or, for a Position the publication no longer lists, the Position's own.
+ */
+async function positionNames<A extends NamedPosition>(assignments: A[]): Promise<(assignment: A) => string | null> {
+    const isImplicit = (assignment: A) => assignment.positionId === implicitPositionId(assignment.schedule.ministryId);
+    const published = (assignment: A) =>
+        assignment.schedule.publishedPositions !== null
+            ? communicatedPositionName(assignment.schedule.publishedPositions, assignment.positionId)
+            : assignment.declinedPositionName;
+    const unnamed = [...new Set(assignments.filter((a) => published(a) === null && !isImplicit(a)).map(({ positionId }) => positionId))];
+    const own = new Map(
+        unnamed.length
+            ? (await db.position.findMany({ where: { id: { in: unnamed } }, select: { id: true, name: true } })).map(({ id, name }) => [
+                  id,
+                  name,
+              ])
+            : [],
+    );
+    return (assignment) => published(assignment) ?? own.get(assignment.positionId) ?? null;
+}
 type SwapPartyLink = Prisma.LinkGetPayload<{ select: typeof swapPartyLinkSelect }>;
 
 /** No Guest on this side of a request (a removed person's Guest mark went with their Link: they stay). */
@@ -543,31 +577,16 @@ export async function swapHistoryReport(
         return { person, removed: false, awaitingConsent: false };
     };
 
-    // A Position the publication no longer lists goes by its own name; only the implicit one is General
-    const isImplicit = (assignment: SwapAssignmentRow) => assignment.positionId === implicitPositionId(assignment.schedule.ministryId);
-    const positionNameOf = (assignment: SwapAssignmentRow) =>
-        assignment.schedule.publishedPositions !== null
-            ? communicatedPositionName(assignment.schedule.publishedPositions, assignment.positionId)
-            : assignment.declinedPositionName;
-    const assignments = requests.flatMap(({ requesterAssignment, targetAssignment }) =>
-        targetAssignment ? [requesterAssignment, targetAssignment] : [requesterAssignment],
-    );
-    const unnamed = assignments.filter((assignment) => positionNameOf(assignment) === null && !isImplicit(assignment));
-    const positionNames = new Map(
-        unnamed.length
-            ? (
-                  await db.position.findMany({
-                      where: { id: { in: [...new Set(unnamed.map(({ positionId }) => positionId))] } },
-                      select: { id: true, name: true },
-                  })
-              ).map(({ id, name }) => [id, name])
-            : [],
+    const positionNameOf = await positionNames(
+        requests.flatMap(({ requesterAssignment, targetAssignment }) =>
+            targetAssignment ? [requesterAssignment, targetAssignment] : [requesterAssignment],
+        ),
     );
     const assignmentOf = (assignment: SwapAssignmentRow): SwapHistoryAssignment => {
         const { id, name, localDate, startTime, endTime, timeZone } = assignment.schedule.service;
         return {
             service: { id, name, localDate, startTime, endTime, timeZone },
-            positionName: positionNameOf(assignment) ?? positionNames.get(assignment.positionId) ?? null,
+            positionName: positionNameOf(assignment),
         };
     };
 
@@ -595,35 +614,134 @@ export async function swapHistoryReport(
     };
 }
 
+// ── Assignment history ───────────────────────────────────────────────────────
+
+/** Where an Assignment of the history stands: Cancelled with its Service, else by its answer and whether the Service ended. */
+function historyStatusOf(status: AssignmentStatus, service: { endsAt: Date | null; cancelledAt: Date | null }, now: Date): HistoryStatus {
+    if (service.cancelledAt !== null) return "cancelled";
+    const ended = service.endsAt !== null && service.endsAt <= now;
+    if (status === "declined") return "declined";
+    if (status === "pending") return ended ? "noResponse" : "pending";
+    return ended ? "served" : "confirmedUpcoming";
+}
+
+/**
+ * The person's own Assignment history: every Assignment they hold on a Published Schedule, across every Church where
+ * their Person has a Link (active or not, the Church active or deactivated, never deleted), newest Service first, with
+ * its status and the counts (Served, Confirmed upcoming, Pending without No response, Declined; Cancelled not counted).
+ * A removed Link's Assignments are no longer theirs; an Assignment given away by Swap or Handover is deleted, the one
+ * taken is theirs. Only the login's own Person: never a minor's. No filters, no limit; it shares the Report budget and
+ * is never audited.
+ */
+export async function assignmentHistory(actor: Actor, now = new Date()): Promise<AssignmentHistory> {
+    await consumeRateLimit(`reports:${actor.userId}`, REPORT_RATE_LIMIT);
+    const rows = await db.assignment.findMany({
+        where: {
+            ...notDeleted,
+            status: { in: ["pending", "confirmed", "declined"] },
+            link: { person: { userId: actor.userId }, church: notDeleted },
+            schedule: { ...notDeleted, status: "published", service: { ...notDeleted, pausedAt: null } },
+        },
+        select: {
+            id: true,
+            status: true,
+            positionId: true,
+            declinedPositionName: true,
+            link: { select: { church: { select: { id: true, name: true, slug: true, active: true } } } },
+            schedule: {
+                select: {
+                    ministryId: true,
+                    publishedPositions: true,
+                    // adr-0004: allow-deleted — a deleted Ministry's past Assignments stay in the person's history
+                    ministry: { select: { id: true, name: true, deletedAt: true } },
+                    service: {
+                        select: {
+                            id: true,
+                            name: true,
+                            localDate: true,
+                            startTime: true,
+                            endTime: true,
+                            endsNextDay: true,
+                            timeZone: true,
+                            endsAt: true,
+                            cancelledAt: true,
+                        },
+                    },
+                },
+            },
+        },
+        orderBy: [{ schedule: { service: { localDate: "desc" } } }, { schedule: { service: { startTime: "desc" } } }, { id: "asc" }],
+    });
+
+    const positionNameOf = await positionNames(rows);
+    const counts: AssignmentHistory["counts"] = { served: 0, confirmedUpcoming: 0, pending: 0, declined: 0 };
+    const entries = rows.map((row): AssignmentHistoryEntry => {
+        const { church } = row.link!;
+        const { ministry, service } = row.schedule;
+        const status = historyStatusOf(row.status, service, now);
+        if (status in counts) counts[status as keyof typeof counts] += 1;
+        return {
+            id: row.id,
+            church: { id: church.id, name: church.name, slug: church.slug, deactivated: !church.active },
+            ministry: { id: ministry.id, name: ministry.name, deleted: ministry.deletedAt !== null },
+            service: {
+                id: service.id,
+                name: service.name,
+                localDate: service.localDate,
+                startTime: service.startTime,
+                endTime: service.endTime,
+                endsNextDay: service.endsNextDay,
+                timeZone: service.timeZone,
+            },
+            positionName: positionNameOf(row),
+            status,
+        };
+    });
+    return { counts, entries };
+}
+
+/** The format the Assignment history is served in, from the request's `Accept` header: JSON or CSV only. */
+export const historyFormat = (accept: string | null) => reportFormatOf(accept, HISTORY_FORMATS);
+
 // ── Files ────────────────────────────────────────────────────────────────────
 
 /** A Report as a file, sent as an attachment. */
 export type ReportFile = { body: ReadableStream; contentType: string; fileName: string };
 
-/** The language a Report file is written in: the viewer's preference, else the Instance's default. */
-async function viewerLocale(context: ChurchContext): Promise<Locale> {
-    const user = await db.user.findFirst({ where: { id: context.actor.userId }, select: { locale: true } });
-    return isLocale(user?.locale) ? user.locale : env.APP_DEFAULT_LOCALE;
+/** The language a file is written in, and the time zone of its date: the person's preferences, else the Instance's. */
+async function viewerPreferences(userId: string): Promise<{ locale: Locale; timeZone: string }> {
+    const user = await db.user.findFirst({ where: { id: userId }, select: { locale: true, timeZone: true } });
+    return { locale: isLocale(user?.locale) ? user.locale : env.APP_DEFAULT_LOCALE, timeZone: user?.timeZone ?? env.APP_DEFAULT_TIMEZONE };
 }
 
 /** `<report>-<church slug>-<from>-<to>.<ext>`: a forwarded file says which Church and period it is about. */
 const fileNameOf = (context: ChurchContext, kind: ReportKind, { from, to }: { from: string; to: string }, format: ReportFormat) =>
     `${kind}-${context.church.slug}-${from}-${to}.${format}`;
 
-async function reportFile(
+async function fileOf(
+    userId: string,
+    format: Exclude<ReportFormat, "json">,
+    fileName: (timeZone: string) => string,
+    render: (labels: ReportLabels) => Readable,
+): Promise<ReportFile> {
+    const { locale, timeZone } = await viewerPreferences(userId);
+    const labels = await reportLabels(locale);
+    return {
+        // The web stream type of node:stream/web and the global one are the same object at runtime
+        body: Readable.toWeb(render(labels)) as ReadableStream,
+        contentType: `${REPORT_MEDIA_TYPES[format]}; charset=utf-8`,
+        fileName: fileName(timeZone),
+    };
+}
+
+function reportFile(
     context: ChurchContext,
     kind: ReportKind,
     filters: { from: string; to: string },
     format: Exclude<ReportFormat, "json">,
     render: (labels: ReportLabels) => Readable,
 ): Promise<ReportFile> {
-    const labels = await reportLabels(await viewerLocale(context));
-    return {
-        // The web stream type of node:stream/web and the global one are the same object at runtime
-        body: Readable.toWeb(render(labels)) as ReadableStream,
-        contentType: `${REPORT_MEDIA_TYPES[format]}; charset=utf-8`,
-        fileName: fileNameOf(context, kind, filters, format),
-    };
+    return fileOf(context.actor.userId, format, () => fileNameOf(context, kind, filters, format), render);
 }
 
 /** Participation per Person as a file in the viewer's language (the Report already generated and recorded). */
@@ -648,5 +766,15 @@ export function swapHistoryFile(
 ): Promise<ReportFile> {
     return reportFile(context, "swaps", report.filters, format, (labels) =>
         swapHistoryCsv(report, labels, { timeZone: context.church.timeZone, withReason: can(context, "church:reports-swap-reasons") }),
+    );
+}
+
+/** The Assignment history as CSV in the person's language, named after today in their time zone. */
+export function assignmentHistoryFile(actor: Actor, history: AssignmentHistory): Promise<ReportFile> {
+    return fileOf(
+        actor.userId,
+        "csv",
+        (timeZone) => `assignment-history-${Temporal.Now.plainDateISO(timeZone).toString()}.csv`,
+        (labels) => assignmentHistoryCsv(history, labels),
     );
 }

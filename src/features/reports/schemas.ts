@@ -252,6 +252,56 @@ export const swapHistoryReportSchema = z
 
 export type SwapHistoryReport = z.infer<typeof swapHistoryReportSchema>;
 
+export const HISTORY_STATUSES = ["served", "confirmedUpcoming", "pending", "noResponse", "declined", "cancelled"] as const;
+export type HistoryStatus = (typeof HISTORY_STATUSES)[number];
+
+export const assignmentHistoryEntrySchema = z
+    .object({
+        id: z.string().describe("The Assignment's id"),
+        church: z.object({
+            id: z.string(),
+            name: z.string(),
+            slug: z.string(),
+            deactivated: z.boolean().describe("The Church was deactivated (it may have moved to another Instance)"),
+        }),
+        ministry: reportMinistrySchema,
+        service: z.object({
+            id: z.string(),
+            name: z.string(),
+            localDate: z.iso.date(),
+            startTime: z.string().describe("`HH:mm` in the Service's time zone"),
+            endTime: z.string(),
+            endsNextDay: z.boolean(),
+            timeZone: z.string(),
+        }),
+        positionName: z.string().nullable().describe("The Position as published; null for the Ministry's implicit Position (General)"),
+        status: z
+            .enum(HISTORY_STATUSES)
+            .describe(
+                "`served` (Confirmed, the Service ended), `confirmedUpcoming`, `pending`, `noResponse` (Pending, the Service ended), `declined` or `cancelled` (the Service was cancelled)",
+            ),
+    })
+    .meta({ id: "AssignmentHistoryEntry" });
+
+export type AssignmentHistoryEntry = z.infer<typeof assignmentHistoryEntrySchema>;
+
+export const assignmentHistorySchema = z
+    .object({
+        counts: z.object({
+            served: z.number().int(),
+            confirmedUpcoming: z.number().int(),
+            pending: z.number().int().describe("Pending Assignments of Services still to end (No response excluded)"),
+            declined: z.number().int(),
+        }),
+        entries: z.array(assignmentHistoryEntrySchema).describe("Newest Service first; Cancelled entries are not counted"),
+    })
+    .meta({ id: "AssignmentHistory" });
+
+export type AssignmentHistory = z.infer<typeof assignmentHistorySchema>;
+
+/** The formats the Assignment history is served in: no PDF or xlsx. */
+export const HISTORY_FORMATS = ["json", "csv"] as const satisfies readonly ReportFormat[];
+
 /** A Report request's query string as the filters read it: every `ministryId`, not just the last. */
 export const reportParamsOf = (params: URLSearchParams) => ({
     ...Object.fromEntries(params),

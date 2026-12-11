@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { type APIRequestContext, type Browser, expect, test } from "@playwright/test";
 import { createReadKey } from "../setup/api-keys";
+import { expectAccessible } from "../setup/axe";
 import { churchRunByNewLogin, linkToChurch, unique } from "../setup/churches";
 import { newInstanceAdministrator, newUserContext } from "../setup/users";
 
@@ -580,6 +581,168 @@ test("API: Swap history as JSON or CSV by Accept, with its filters, errors, and 
         await administrator.context.close();
         await member.context.close();
         await instance.context.close();
+        await unsigned.dispose();
+    }
+});
+
+test("a person opens My history from the user menu, sees their timeline by month with counts across Churches, and downloads it as CSV", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const first = await churchRunByNewLogin(request, browser, baseURL!);
+    const second = await churchRunByNewLogin(request, browser, baseURL!);
+    const person = await newUserContext(browser, baseURL!, {}, "Ngozi Adeyemi");
+    try {
+        // Ngozi serves in a Church on two Sabbaths of November 2028, and in another on one in December
+        const assign = async (api: APIRequestContext, church: { id: string; name: string }, dates: string[]) => {
+            const base = `/api/v1/churches/${church.id}`;
+            expect((await api.patch(base, { data: { requireConsent: false } })).ok()).toBe(true);
+            const personId = await linkToChurch(api, church, person);
+            const ministry = await (await api.post(`${base}/ministries`, { data: { name: `Choir ${unique()}` } })).json();
+            expect((await api.post(`${base}/ministries/${ministry.id}/people`, { data: { personId } })).status()).toBe(201);
+            for (const localDate of dates) {
+                const service = await (
+                    await api.post(`${base}/services`, {
+                        data: {
+                            name: `Sabbath ${localDate}`,
+                            localDate,
+                            startTime: "09:00",
+                            endTime: "10:30",
+                            endsNextDay: false,
+                            ministries: [{ ministryId: ministry.id, positions: [{ positionId: `implicit:${ministry.id}` }] }],
+                        },
+                    })
+                ).json();
+                const path = `${base}/schedules/${service.id}/${ministry.id}`;
+                expect(
+                    (await api.post(`${path}/assignments`, { data: { personId, positionId: `implicit:${ministry.id}` } })).status(),
+                ).toBe(201);
+                expect((await api.post(`${path}/publish`)).ok()).toBe(true);
+            }
+        };
+        await assign(first.administrator.context.request, first.church, ["2028-11-04", "2028-11-11"]);
+        await assign(second.administrator.context.request, second.church, ["2028-12-02"]);
+
+        const page = await person.context.newPage();
+        await page.goto("/");
+        await page.getByRole("button", { name: /User menu/ }).click();
+        await page.getByRole("menuitem", { name: "My history" }).click();
+        await expect(page.getByRole("heading", { level: 1, name: "My history" })).toBeVisible({ timeout: 60_000 });
+
+        // Counts: three Pending; months newest first
+        await expect(page.getByRole("definition").nth(2)).toHaveText("3");
+        await expect(page.getByRole("heading", { level: 2 })).toHaveText(["December 2028", "November 2028"]);
+        const december = page.getByRole("region", { name: "December 2028" });
+        await expect(december.getByRole("listitem")).toHaveCount(1);
+        await expect(december).toContainText(second.church.name);
+        await expect(december).toContainText("Pending");
+        await expect(page.getByRole("region", { name: "November 2028" }).getByRole("listitem")).toHaveCount(2);
+        await expectAccessible(page, { label: "My history with entries", colorSchemes: ["light", "dark"] });
+
+        const downloading = page.waitForEvent("download");
+        await page.getByRole("button", { name: "Download CSV" }).click();
+        const download = await downloading;
+        expect(download.suggestedFilename()).toMatch(/^assignment-history-\d{4}-\d{2}-\d{2}\.csv$/);
+        const bytes = await readFile((await download.path())!);
+        expect([...bytes.subarray(0, 3)]).toEqual(BOM);
+        const lines = bytes.subarray(3).toString("utf8").trim().split("\n");
+        expect(lines[0]).toBe("Church,Ministry,Service,Date,Hours,Position,Status");
+        expect(lines.slice(1).map((line) => line.split(",").slice(2).join(","))).toEqual([
+            "Sabbath 2028-12-02,2028-12-02,09:00–10:30,General,Pending",
+            "Sabbath 2028-11-11,2028-11-11,09:00–10:30,General,Pending",
+            "Sabbath 2028-11-04,2028-11-04,09:00–10:30,General,Pending",
+        ]);
+    } finally {
+        await first.administrator.context.close();
+        await second.administrator.context.close();
+        await person.context.close();
+    }
+});
+
+test("API: my Assignment history as JSON or CSV by Accept, 406 for anything else, never audited", async ({
+    request,
+    browser,
+    baseURL,
+    playwright,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const person = await newUserContext(browser, baseURL!, {}, "Tunde Bello");
+    const unsigned = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    try {
+        const api = administrator.context.request;
+        const base = `/api/v1/churches/${church.id}`;
+        const personId = await linkToChurch(api, church, person);
+        const ministry = await (await api.post(`${base}/ministries`, { data: { name: `Ushers ${unique()}` } })).json();
+        expect((await api.post(`${base}/ministries/${ministry.id}/people`, { data: { personId } })).status()).toBe(201);
+        const service = await (
+            await api.post(`${base}/services`, {
+                data: {
+                    name: "Sabbath",
+                    localDate: "2028-11-04",
+                    startTime: "09:00",
+                    endTime: "10:30",
+                    endsNextDay: false,
+                    ministries: [{ ministryId: ministry.id, positions: [{ positionId: `implicit:${ministry.id}` }] }],
+                },
+            })
+        ).json();
+        const schedule = `${base}/schedules/${service.id}/${ministry.id}`;
+        expect((await api.post(`${schedule}/assignments`, { data: { personId, positionId: `implicit:${ministry.id}` } })).status()).toBe(
+            201,
+        );
+        expect((await api.post(`${schedule}/publish`)).ok()).toBe(true);
+        const path = "/api/v1/me/assignment-history";
+        const mine = person.context.request;
+
+        for (const accept of ["application/json", "*/*"]) {
+            const response = await mine.get(path, { headers: { Accept: accept } });
+            expect(response.status()).toBe(200);
+            expect(response.headers()["cache-control"]).toContain("no-store");
+            expect(await response.json()).toEqual({
+                counts: { served: 0, confirmedUpcoming: 0, pending: 1, declined: 0 },
+                entries: [
+                    {
+                        id: expect.any(String),
+                        church: { id: church.id, name: church.name, slug: church.slug, deactivated: false },
+                        ministry: { id: ministry.id, name: ministry.name, deleted: false },
+                        service: {
+                            id: service.id,
+                            name: "Sabbath",
+                            localDate: "2028-11-04",
+                            startTime: "09:00",
+                            endTime: "10:30",
+                            endsNextDay: false,
+                            timeZone: expect.any(String),
+                        },
+                        positionName: null,
+                        status: "pending",
+                    },
+                ],
+            });
+        }
+
+        const csv = await mine.get(path, { headers: { Accept: "text/csv" } });
+        expect(csv.status()).toBe(200);
+        expect(csv.headers()["content-type"]).toBe("text/csv; charset=utf-8");
+        expect(csv.headers()["content-disposition"]).toMatch(/^attachment; filename\*=UTF-8''assignment-history-\d{4}-\d{2}-\d{2}\.csv$/);
+        expect((await csv.text()).trim().split("\n")).toHaveLength(2);
+
+        for (const accept of ["application/pdf", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "text/html"]) {
+            const refused = await mine.get(path, { headers: { Accept: accept } });
+            expect(refused.status()).toBe(406);
+            expect((await refused.json()).error.code).toBe("REPORT_FORMAT_NOT_ACCEPTABLE");
+        }
+        expect((await unsigned.get(path)).status()).toBe(401);
+        // The administrator's own history is theirs only: empty
+        expect((await (await api.get(path)).json()).entries).toEqual([]);
+
+        // Never in the Church's audit log
+        const audit = await (await api.get(`${base}/audit-logs?action=report.generated`)).json();
+        expect(audit.data).toEqual([]);
+    } finally {
+        await administrator.context.close();
+        await person.context.close();
         await unsigned.dispose();
     }
 });

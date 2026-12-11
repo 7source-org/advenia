@@ -1,6 +1,6 @@
 import { getTranslations } from "next-intl/server";
 import type { ReportKind } from "@/features/reports/schemas";
-import { ReportDownload } from "./report-download";
+import { ReportDownload } from "@/components/report-download";
 
 /** A Report's title and description, with its downloads beside them. */
 export async function ReportHeader({ churchId, kind }: { churchId: string; kind: ReportKind }) {
@@ -11,7 +11,7 @@ export async function ReportHeader({ churchId, kind }: { churchId: string; kind:
                 <h2 className="text-xl font-semibold">{t(`kinds.${kind}.title`)}</h2>
                 <p className="max-w-prose text-sm text-muted-foreground">{t(`kinds.${kind}.description`)}</p>
             </div>
-            <ReportDownload churchId={churchId} report={kind} />
+            <ReportDownload path={`/api/v1/churches/${churchId}/reports/${kind}`} fallbackName={`${kind}.csv`} />
         </div>
     );
 }

@@ -310,7 +310,8 @@
         "signOut": "Sair",
         "signOutTitle": "Sair da conta?",
         "signOutDescription": "Você precisará entrar novamente para acessar o sistema.",
-        "settings": "Configurações"
+        "settings": "Configurações",
+        "history": "Meu histórico"
     },
     "Theme": {
         "toggle": "Alterar tema",
@@ -2659,5 +2660,42 @@
             "empty": "Nenhum pedido de troca ou repasse para estes filtros",
             "assignment": "{date} · {start}–{end} · {position}"
         }
+    },
+    "History": {
+        "metaTitle": "Meu histórico",
+        "title": "Meu histórico",
+        "description": "Suas escalações em todas as igrejas onde você serve, das mais recentes às mais antigas.",
+        "deactivatedChurch": "{name} (Desativada)",
+        "deactivated": "Desativada",
+        "hours": "{start}–{end}",
+        "overnightHours": "{start}–{end} (dia seguinte)",
+        "status": {
+            "served": "Serviu",
+            "confirmedUpcoming": "Confirmada (a realizar)",
+            "pending": "Pendente",
+            "noResponse": "Sem resposta",
+            "declined": "Recusada",
+            "cancelled": "Cancelada"
+        },
+        "counts": {
+            "label": "Seus números",
+            "served": "Serviu",
+            "confirmedUpcoming": "Confirmadas (a realizar)",
+            "pending": "Pendentes",
+            "declined": "Recusadas"
+        },
+        "columns": {
+            "church": "Igreja",
+            "ministry": "Ministério",
+            "service": "Culto",
+            "date": "Data",
+            "hours": "Horário",
+            "position": "Função",
+            "status": "Situação"
+        },
+        "download": "Baixar CSV",
+        "empty": "Você ainda não tem escalações.",
+        "when": "{date} · {hours}",
+        "where": "{church} · {ministry} · {position}"
     }
 }
