@@ -25,6 +25,13 @@ describe("reportFormatOf", () => {
         expect(() => reportFormatOf(XLSX, ["json", "csv"])).toThrow(expect.objectContaining({ status: 406 }));
     });
 
+    it("serves PDF for application/pdf, in the header's quality order among several formats", () => {
+        const served = ["json", "csv", "xlsx", "pdf"] as const;
+        expect(reportFormatOf("application/pdf", served)).toBe("pdf");
+        expect(reportFormatOf("text/csv;q=0.3, application/pdf;q=0.7", served)).toBe("pdf");
+        expect(reportFormatOf("application/pdf;q=0.1, application/json", served)).toBe("json");
+    });
+
     it("serves the first format of a type for its wildcard", () => {
         expect(reportFormatOf("text/*", ["json", "csv"])).toBe("csv");
         expect(reportFormatOf("application/*", ["json", "csv"])).toBe("json");

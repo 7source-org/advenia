@@ -17,6 +17,10 @@ const nextConfig: NextConfig = {
     // Emits .next/standalone with only what is needed to run in a container (Docker/Kubernetes).
     output: "standalone",
     poweredByHeader: false,
+    // pdfmake (Report PDFs) runs as plain Node: pdfkit and fontkit read files at runtime, which bundling breaks
+    serverExternalPackages: ["pdfmake"],
+    // src/lib/pdf.ts reads the static Outfit TTFs from the project root at runtime: copy them into the standalone build
+    outputFileTracingIncludes: { "/api/v1/churches/*/reports/*": ["./src/fonts/Outfit-Regular.ttf", "./src/fonts/Outfit-SemiBold.ttf"] },
     // The opt-out URL and its confirmation carry the same signed capability.
     logging: { incomingRequests: { ignore: [/^\/(?:api\/v1\/)?whatsapp-opt-out(?:\/|\?|$)/] } },
     // `next build` checks the app's types only: a test still red never blocks a production build (`npm run typecheck`

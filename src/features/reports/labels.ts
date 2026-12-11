@@ -9,11 +9,20 @@ import type { AssignmentHistoryStatus, ReportKind, SwapHistoryRow } from "./sche
  */
 export async function reportLabels(locale: Locale) {
     const t = createTranslator({ locale, messages: await messagesFor(locale) });
-    const shortDate = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeZone: "UTC" });
+    // The full year: a printed or forwarded file may be read years later
+    const dayMonthYear = { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" } as const;
+    const shortDate = new Intl.DateTimeFormat(locale, dayMonthYear);
+    const shortDateTime = new Intl.DateTimeFormat(locale, { ...dayMonthYear, hour: "2-digit", minute: "2-digit" });
+    const decimal = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
     return {
         locale,
         /** A local date (`YYYY-MM-DD`) as the viewer writes it */
         date: (date: string) => shortDate.format(new Date(`${date}T00:00:00Z`)),
+        /** A local date and time (`YYYY-MM-DDTHH:mm`) as the viewer writes it */
+        dateTime: (local: string) => shortDateTime.format(new Date(`${local}:00Z`)),
+        number: (value: number) => decimal.format(value),
+        page: (page: number, pages: number) => t("Reports.file.page", { page, pages }),
+        noRate: t("Reports.frequency.noRateMark"),
         reportTitle: (kind: ReportKind) => t(`Reports.kinds.${kind}.title`),
         /** A filter as a file states it: "Period: 6/1/28 to 6/30/28" */
         filter: (name: "period" | "ministries" | "outcomes" | "kinds", value: string) =>

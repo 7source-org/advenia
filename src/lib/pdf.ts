@@ -1,0 +1,23 @@
+import path from "node:path";
+import pdfmake from "pdfmake";
+import type { TDocumentDefinitions } from "pdfmake/interfaces";
+
+// PDF files written on the server with pdfmake (layouts are document definitions, plain objects). Every PDF is set in
+// Outfit, the design system's typeface, from static TTFs (src/fonts, SIL Open Font License): the app's variable font
+// renders as Thin in PDF libraries. pdfmake may read only those two files and never fetches a URL, so a document
+// definition carrying a path or a link cannot reach the disk or the network.
+
+// Read from the project root: `next.config.ts` traces them into the standalone build (`outputFileTracingIncludes`)
+const FONT_DIRECTORY = path.join(process.cwd(), "src", "fonts");
+const REGULAR = path.join(FONT_DIRECTORY, "Outfit-Regular.ttf");
+const SEMIBOLD = path.join(FONT_DIRECTORY, "Outfit-SemiBold.ttf");
+const FONT_FILES = new Set([REGULAR, SEMIBOLD]);
+
+pdfmake.setFonts({ Outfit: { normal: REGULAR, bold: SEMIBOLD, italics: REGULAR, bolditalics: SEMIBOLD } });
+pdfmake.setLocalAccessPolicy((file) => FONT_FILES.has(path.resolve(file)));
+pdfmake.setUrlAccessPolicy(() => false);
+
+/** A document laid out and written in memory, in Outfit unless it says otherwise. */
+export function renderPdf(document: TDocumentDefinitions): Promise<Buffer> {
+    return pdfmake.createPdf({ ...document, defaultStyle: { font: "Outfit", ...document.defaultStyle } }).getBuffer();
+}

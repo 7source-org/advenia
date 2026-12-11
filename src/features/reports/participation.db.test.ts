@@ -20,6 +20,7 @@ import {
     regularLogin,
 } from "@test/db/factories";
 import { reportsChurch } from "@test/db/reports";
+import { readPdf } from "@test/helpers/pdf";
 import { readXlsx, valuesOf } from "@test/helpers/xlsx";
 import { participationQuery } from "./schemas";
 import { participationFile, participationReport, reportFormat, reportMinistries } from "./service";
@@ -435,10 +436,8 @@ describe("participationReport", () => {
             const member = await resolveChurchContext(f.alice.context.actor, { id: f.church.id });
 
             expect(reportFormat(f.leaderContext, "text/csv")).toBe("csv");
-            expect(() => reportFormat(f.leaderContext, "application/pdf")).toThrow(expect.objectContaining({ status: 406 }));
-            expect(() => reportFormat(member, "application/pdf")).toThrow(
-                expect.objectContaining({ status: 404, code: "CHURCH_NOT_FOUND" }),
-            );
+            expect(() => reportFormat(f.leaderContext, "text/html")).toThrow(expect.objectContaining({ status: 406 }));
+            expect(() => reportFormat(member, "text/html")).toThrow(expect.objectContaining({ status: 404, code: "CHURCH_NOT_FOUND" }));
         });
 
         it("is not found for a linked person without a role, and for a leader's API key once they no longer lead", async () => {
@@ -653,6 +652,35 @@ describe("participationReport", () => {
                 ["Período: 01/06/2028 a 30/06/2028"],
             ]);
             expect(sheet.rows.slice(7).map(valuesOf)).toEqual([["Alice", null, 0, 0, 1, 0]]);
+        });
+
+        it("serves PDF by its media type, in the viewer's language with the Church in its header", async () => {
+            const f = await churchFixture();
+            const alice = await f.member("Alice", [f.sound.id]);
+            await publishedService(f.admin, {
+                localDate: "2028-06-03",
+                schedules: [
+                    {
+                        ministryId: f.sound.id,
+                        positions: [{ positionId: f.operator.id }],
+                        assignments: [{ personId: alice.personId, positionId: f.operator.id }],
+                    },
+                ],
+            });
+            await db.user.update({ where: { id: f.admin.actor.userId }, data: { locale: "es-419" } });
+            const format = reportFormat(f.admin, "application/pdf, text/csv;q=0.9");
+            expect(format).toBe("pdf");
+            const report = await participationReport(f.admin, query({ from: "2028-06-01", to: "2028-06-30" }), format);
+
+            const file = await participationFile(f.admin, report, "pdf");
+
+            expect(file.contentType).toBe("application/pdf");
+            expect(file.fileName).toBe(`participation-${f.church.slug}-2028-06-01-2028-06-30.pdf`);
+            const [page] = (await readPdf(new Uint8Array(await new Response(file.body).arrayBuffer()))).pages;
+            expect(page).toContain(f.church.name);
+            expect(page).toContain("Participación por persona");
+            expect(page).toContain("Alice 0 0 1 0");
+            expect(page).toContain("Página 1 de 1");
         });
     });
 

@@ -15,6 +15,7 @@ import { consumeRateLimit } from "@/lib/rate-limit";
 import { assignmentHistoryCsv, frequencyCsv, participationCsv, swapHistoryCsv } from "./csv";
 import { reportFormatOf } from "./format";
 import { type ReportLabels, reportLabels } from "./labels";
+import { frequencyPdf, participationPdf, swapHistoryPdf } from "./pdf";
 import { frequencyXlsx, participationXlsx, swapHistoryXlsx } from "./xlsx";
 import { communicatedPositionName, publishedPositionsSchema } from "@/features/schedules/schemas";
 import { implicitPositionId } from "@/features/services/plan";
@@ -48,7 +49,7 @@ import {
 } from "./schemas";
 
 // Reports: computed live from Published Schedules, never saved. Each Report is built here once as
-// plain rows (its JSON contract); the file renderers (./csv.ts, ./xlsx.ts) are pure functions of those rows.
+// plain rows (its JSON contract); the file renderers (./csv.ts, ./xlsx.ts, ./pdf.ts) are pure functions of those rows.
 
 /** Every Report request, any format and the on-screen ones too, shares one budget per login: 20 a minute. */
 const REPORT_RATE_LIMIT = { points: 20, duration: 60 };
@@ -729,7 +730,7 @@ async function viewerPreferences(userId: string): Promise<{ locale: Locale; time
 const fileNameOf = (context: ChurchContext, kind: ReportKind, { from, to }: { from: string; to: string }, format: ReportFormat) =>
     `${kind}-${context.church.slug}-${from}-${to}.${format}`;
 
-/** How a file is written: a stream (CSV) or the whole file at once (xlsx, laid out in memory). */
+/** How a file is written: a stream (CSV) or the whole file at once (xlsx and PDF, laid out in memory). */
 type FileBody = Readable | Promise<Buffer>;
 
 async function viewerFile(
@@ -769,6 +770,7 @@ export function participationFile(
     return reportFile(context, "participation", report.filters, format, {
         csv: (labels) => participationCsv(report, labels),
         xlsx: (labels) => participationXlsx(report, labels, context.church),
+        pdf: (labels) => participationPdf(report, labels, context.church),
     });
 }
 
@@ -777,6 +779,7 @@ export function frequencyFile(context: ChurchContext, report: FrequencyReport, f
     return reportFile(context, "frequency", report.filters, format, {
         csv: (labels) => frequencyCsv(report, labels),
         xlsx: (labels) => frequencyXlsx(report, labels, context.church),
+        pdf: (labels) => frequencyPdf(report, labels, context.church),
     });
 }
 
@@ -790,6 +793,7 @@ export function swapHistoryFile(
     return reportFile(context, "swaps", report.filters, format, {
         csv: (labels) => swapHistoryCsv(report, labels, options),
         xlsx: (labels) => swapHistoryXlsx(report, labels, { church: context.church, ...options }),
+        pdf: (labels) => swapHistoryPdf(report, labels, { church: context.church, ...options }),
     });
 }
 

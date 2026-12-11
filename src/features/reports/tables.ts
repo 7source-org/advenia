@@ -199,9 +199,9 @@ export function swapHistoryTable(
     return {
         columns: [
             column(columns.requestedAt, "dateTime", 16),
-            column(columns.kind, "text", 10),
-            column(columns.outcome, "text", 10),
-            column(columns.voidReason, "text", 24),
+            column(columns.kind, "text", 12),
+            column(columns.outcome, "text", 12),
+            column(columns.voidReason, "text", 22),
             column(columns.ministry, "text", 16),
             column(columns.requester, "text", 20),
             column(columns.requesterService, "text", 16),

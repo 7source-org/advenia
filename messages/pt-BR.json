@@ -2593,6 +2593,7 @@
             "allKinds": "Trocas e repasses"
         },
         "download": {
+            "pdf": "Baixar PDF",
             "csv": "Baixar CSV",
             "xlsx": "Baixar xlsx",
             "failed": "Não foi possível baixar o relatório. Tente de novo.",
@@ -2601,7 +2602,8 @@
         "file": {
             "filter": "{name}: {value}",
             "guests": "{included, select, true {Convidados incluídos} other {Convidados não incluídos}}",
-            "noMinistries": "Nenhum"
+            "noMinistries": "Nenhum",
+            "page": "Página {page} de {pages}"
         },
         "error": "Não foi possível gerar este relatório",
         "empty": "Ninguém para mostrar com estes filtros",

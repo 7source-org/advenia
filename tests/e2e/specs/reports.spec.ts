@@ -4,6 +4,7 @@ import { createReadKey } from "../setup/api-keys";
 import { expectAccessible } from "../setup/axe";
 import { churchRunByNewLogin, linkToChurch, unique } from "../setup/churches";
 import { newInstanceAdministrator, newUserContext } from "../setup/users";
+import { readPdf } from "../../helpers/pdf";
 import { readXlsx, valuesOf } from "../../helpers/xlsx";
 
 const BOM = [0xef, 0xbb, 0xbf];
@@ -16,6 +17,15 @@ async function downloadXlsx(page: Page, fileName: string) {
     const download = await downloading;
     expect(download.suggestedFilename()).toBe(fileName);
     return readXlsx(await readFile((await download.path())!));
+}
+
+/** Downloads the Report on screen as PDF with its button, checks its name and reads its pages back. */
+async function downloadPdf(page: Page, fileName: string) {
+    const downloading = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Download PDF" }).click();
+    const download = await downloading;
+    expect(download.suggestedFilename()).toBe(fileName);
+    return readPdf(await readFile((await download.path())!));
 }
 
 /**
@@ -68,7 +78,7 @@ async function reportedChurch(api: APIRequestContext, church: { id: string }) {
 
 const november = "from=2028-11-01&to=2028-11-30";
 
-test("an administrator opens Participation per Person, filters, sorts and downloads it as CSV; a leader sees their Ministry only", async ({
+test("an administrator opens Participation per Person, filters, sorts and downloads it as CSV, xlsx and PDF; a leader sees their Ministry only", async ({
     request,
     browser,
     baseURL,
@@ -124,7 +134,7 @@ test("an administrator opens Participation per Person, filters, sorts and downlo
         expect(sheet.rows.slice(0, 5).map(valuesOf)).toEqual([
             [church.name],
             ["Participation per Person"],
-            ["Period: 11/1/28 to 11/30/28"],
+            ["Period: 11/01/2028 to 11/30/2028"],
             [`Ministries: ${sound.name}`],
             ["Guests included"],
         ]);
@@ -134,6 +144,15 @@ test("an administrator opens Participation per Person, filters, sorts and downlo
             ["Amara Okafor", null, 0, 0, 1, 0],
             ["Chidi Eze", null, 0, 0, 0, 0],
         ]);
+
+        // The PDF: the same table under the Church, Report, period and filters, in Outfit, with page numbers
+        const pdf = await downloadPdf(page, `participation-${church.slug}-2028-11-01-2028-11-30.pdf`);
+        expect(pdf.fonts).toEqual(["Outfit-Regular", "Outfit-SemiBold"]);
+        expect(pdf.pages).toHaveLength(1);
+        for (const text of [church.name, "Participation per Person", `Ministries: ${sound.name}`, "Amara Okafor 0 0 1 0", "Page 1 of 1"]) {
+            expect(pdf.pages[0]).toContain(text);
+        }
+        expect(pdf.pages[0]).not.toContain("Bongani Dlamini");
 
         // A period too long is explained in place
         await page.goto(`/${church.slug}/reports/participation?from=2028-01-01&to=2029-01-01`);
@@ -172,7 +191,7 @@ test("a person without a role in the Church gets the not-found page and no Repor
     }
 });
 
-test("API: Participation per Person as JSON or CSV by Accept, with its errors, scope and an API key", async ({
+test("API: Participation per Person as JSON, CSV, xlsx or PDF by Accept, with its errors, scope and an API key", async ({
     request,
     browser,
     baseURL,
@@ -242,7 +261,7 @@ test("API: Participation per Person as JSON or CSV by Accept, with its errors, s
         ).toEqual(["Amara Okafor", "Bongani Dlamini", "Chidi Eze"]);
 
         // 406, 400, 404, 401
-        const notAcceptable = await api.get(path, { headers: { Accept: "application/pdf" } });
+        const notAcceptable = await api.get(path, { headers: { Accept: "text/html" } });
         expect(notAcceptable.status()).toBe(406);
         expect((await notAcceptable.json()).error.code).toBe("REPORT_FORMAT_NOT_ACCEPTABLE");
         const tooLong = await api.get(`${base}/reports/participation?from=2028-01-01&to=2029-01-01`);
@@ -280,7 +299,7 @@ test("API: Participation per Person as JSON or CSV by Accept, with its errors, s
     }
 });
 
-test("an administrator opens Frequency per Ministry from the rail, sorts it and downloads it as CSV; a leader sees their Ministry only", async ({
+test("an administrator opens Frequency per Ministry from the rail, sorts it and downloads it as CSV, xlsx and PDF; a leader sees their Ministry only", async ({
     request,
     browser,
     baseURL,
@@ -339,6 +358,12 @@ test("an administrator opens Frequency per Ministry from the rail, sorts it and 
         ]);
         expect(sheet.rows[7]![0]!.bold).toBe(true);
 
+        // The PDF: the same table, rates with a percent column
+        const pdf = await downloadPdf(page, `frequency-${church.slug}-2028-11-01-2028-11-30.pdf`);
+        expect(pdf.pages[0]).toContain("Frequency per Ministry");
+        expect(pdf.pages[0]).toContain("Confirmation rate (%)");
+        expect(pdf.pages[0]!.indexOf(sound.name)).toBeLessThan(pdf.pages[0]!.lastIndexOf(music.name));
+
         // A Music leader sees Music only
         const leaderId = await linkToChurch(api, church, leader);
         expect((await api.post(`${base}/ministries/${music.id}/leaders`, { data: { personId: leaderId } })).status()).toBe(201);
@@ -353,7 +378,7 @@ test("an administrator opens Frequency per Ministry from the rail, sorts it and 
     }
 });
 
-test("API: Frequency per Ministry as JSON or CSV by Accept, with its errors and scope", async ({
+test("API: Frequency per Ministry as JSON, CSV, xlsx or PDF by Accept, with its errors and scope", async ({
     request,
     browser,
     baseURL,
@@ -403,7 +428,14 @@ test("API: Frequency per Ministry as JSON or CSV by Accept, with its errors and 
         );
         expect(readXlsx(await xlsx.body()).rows.slice(7)).toHaveLength(4);
 
-        const notAcceptable = await api.get(path, { headers: { Accept: "application/pdf" } });
+        const pdf = await api.get(path, { headers: { Accept: "application/pdf" } });
+        expect(pdf.headers()["content-type"]).toBe("application/pdf");
+        expect(pdf.headers()["content-disposition"]).toBe(
+            `attachment; filename*=UTF-8''frequency-${church.slug}-2028-11-01-2028-11-30.pdf`,
+        );
+        expect((await readPdf(await pdf.body())).pages[0]).toContain(music.name);
+
+        const notAcceptable = await api.get(path, { headers: { Accept: "text/html" } });
         expect(notAcceptable.status()).toBe(406);
         expect((await (await api.get(`${base}/reports/frequency?from=2028-01-01&to=2029-01-01`)).json()).error.code).toBe(
             "REPORT_PERIOD_TOO_LONG",
@@ -413,7 +445,7 @@ test("API: Frequency per Ministry as JSON or CSV by Accept, with its errors and 
         await linkToChurch(api, church, member);
         expect((await member.context.request.get(path)).status()).toBe(404);
         // Not found comes before not acceptable
-        expect((await member.context.request.get(path, { headers: { Accept: "application/pdf" } })).status()).toBe(404);
+        expect((await member.context.request.get(path, { headers: { Accept: "text/html" } })).status()).toBe(404);
     } finally {
         await administrator.context.close();
         await member.context.close();
@@ -498,7 +530,7 @@ function aroundToday() {
     return { from: day(-30), to: day(30), query: `from=${day(-30)}&to=${day(30)}` };
 }
 
-test("an administrator opens the Swap history, narrows it by outcome, sorts it and downloads it as CSV; a leader of another Ministry sees none", async ({
+test("an administrator opens the Swap history, narrows it by outcome, sorts it and downloads it as CSV, xlsx and PDF; a leader of another Ministry sees none", async ({
     request,
     browser,
     baseURL,
@@ -563,6 +595,12 @@ test("an administrator opens the Swap history, narrows it by outcome, sorts it a
         expect(valuesOf(sheet.rows[9]).slice(1, 6)).toEqual(["Swap", "Refused", null, swapped.sound.name, "Amara Okafor"]);
         expect(valuesOf(sheet.rows[9]).at(-1)).toBe("Family trip");
 
+        // The PDF: the same row, with its filters in the heading
+        const pdf = await downloadPdf(page, `swaps-${church.slug}-${period.from}-${period.to}.pdf`);
+        expect(pdf.pages[0]).toContain("Outcomes: Refused");
+        expect(pdf.pages[0]).toContain("Amara Okafor");
+        expect(pdf.pages[0]).toContain("Family trip");
+
         // A leader of another Ministry sees no request
         const music = await (await api.post(`${swapped.base}/ministries`, { data: { name: `Music ${unique()}` } })).json();
         const leaderId = await linkToChurch(api, church, leader);
@@ -577,7 +615,7 @@ test("an administrator opens the Swap history, narrows it by outcome, sorts it a
     }
 });
 
-test("API: Swap history as JSON or CSV by Accept, with its filters, errors, and no reasons for the Instance administrator", async ({
+test("API: Swap history as JSON, CSV, xlsx or PDF by Accept, with its filters, errors, and no reasons for the Instance administrator", async ({
     request,
     browser,
     baseURL,
@@ -634,6 +672,13 @@ test("API: Swap history as JSON or CSV by Accept, with its filters, errors, and 
         );
         expect(readXlsx(await xlsx.body()).rows.slice(9)).toHaveLength(2);
 
+        const pdf = await api.get(path, { headers: { Accept: "application/pdf" } });
+        expect(pdf.headers()["content-type"]).toBe("application/pdf");
+        expect(pdf.headers()["content-disposition"]).toBe(
+            `attachment; filename*=UTF-8''swaps-${church.slug}-${period.from}-${period.to}.pdf`,
+        );
+        expect((await readPdf(await pdf.body())).pages[0]).toContain("Family trip");
+
         // The Instance administrator reads it without reasons, in JSON and CSV
         const forInstance = await (await instance.context.request.get(path)).json();
         expect(forInstance.rows).toHaveLength(2);
@@ -643,7 +688,7 @@ test("API: Swap history as JSON or CSV by Accept, with its filters, errors, and 
         expect(instanceCsv.split("\n")[0]).not.toContain("Reason");
 
         // 406, 400, 401, 404
-        expect((await api.get(path, { headers: { Accept: "application/pdf" } })).status()).toBe(406);
+        expect((await api.get(path, { headers: { Accept: "text/html" } })).status()).toBe(406);
         expect((await (await api.get(`${swapped.base}/reports/swaps?from=2028-01-01&to=2029-01-01`)).json()).error.code).toBe(
             "REPORT_PERIOD_TOO_LONG",
         );

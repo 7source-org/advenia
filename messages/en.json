@@ -2593,6 +2593,7 @@
             "allKinds": "Swaps and Handovers"
         },
         "download": {
+            "pdf": "Download PDF",
             "csv": "Download CSV",
             "xlsx": "Download xlsx",
             "failed": "The Report could not be downloaded. Try again.",
@@ -2601,7 +2602,8 @@
         "file": {
             "filter": "{name}: {value}",
             "guests": "{included, select, true {Guests included} other {Guests left out}}",
-            "noMinistries": "None"
+            "noMinistries": "None",
+            "page": "Page {page} of {pages}"
         },
         "error": "This Report could not be generated",
         "empty": "Nobody to show for these filters",

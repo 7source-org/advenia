@@ -12,7 +12,7 @@ export async function ReportHeader({ churchId, kind }: { churchId: string; kind:
                 <p className="max-w-prose text-sm text-muted-foreground">{t(`kinds.${kind}.description`)}</p>
             </div>
             <div className="flex flex-wrap gap-2">
-                {(["xlsx", "csv"] as const).map((format) => (
+                {(["pdf", "xlsx", "csv"] as const).map((format) => (
                     <ReportDownload
                         key={format}
                         path={`/api/v1/churches/${churchId}/reports/${kind}`}
