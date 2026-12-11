@@ -11,7 +11,7 @@ export const MAX_REPORT_DAYS = 366;
 export const REPORT_FORMATS = ["json", "csv"] as const;
 export type ReportFormat = (typeof REPORT_FORMATS)[number];
 
-export const REPORT_KINDS = ["participation", "frequency"] as const;
+export const REPORT_KINDS = ["participation", "frequency", "swaps"] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
 
 /** A query value that may repeat (`?ministryId=a&ministryId=b`): one value or several, read as a list. */
@@ -154,5 +154,108 @@ export const frequencyReportSchema = z
 
 export type FrequencyReport = z.infer<typeof frequencyReportSchema>;
 
+export const SWAP_OUTCOMES = ["pending", "accepted", "refused", "withdrawn", "void"] as const;
+export const SWAP_KINDS = ["swap", "handover"] as const;
+export const SWAP_VOID_REASONS = [
+    "assignmentRemoved",
+    "positionChanged",
+    "assignmentDeclined",
+    "scheduleRemoved",
+    "serviceCancelled",
+    "serviceRescheduled",
+    "serviceStarted",
+    "ministryDeleted",
+    "positionAlreadyFilled",
+    "participantUnavailable",
+] as const;
+
+export const SWAP_HISTORY_SORT_FIELDS = [
+    "requestedAt",
+    "resolvedAt",
+    "kind",
+    "outcome",
+    "ministry",
+    "requester",
+    "recipient",
+    "serviceDate",
+] as const;
+
+export const swapHistoryQuery = reportFiltersQuery.extend({
+    /** Outcomes to show (repeatable); none means every outcome */
+    outcome: repeatable(z.enum(SWAP_OUTCOMES)),
+    /** Kinds to show (repeatable); none means Swaps and Handovers */
+    kind: repeatable(z.enum(SWAP_KINDS)),
+    sort: sortQuery(SWAP_HISTORY_SORT_FIELDS, "requestedAt:desc"),
+});
+export type SwapHistoryQuery = z.infer<typeof swapHistoryQuery>;
+
+/** One side of a request, shaped as people are in the other Reports. */
+const swapPartySchema = z
+    .object({
+        person: reportPersonSchema.nullable(),
+        removed: z.boolean().describe("The person was removed from the Church"),
+        awaitingConsent: z.boolean().describe("For the Instance administrator: the person awaits Consent, so is not named"),
+    })
+    .meta({ id: "SwapHistoryParty" });
+
+export type SwapHistoryParty = z.infer<typeof swapPartySchema>;
+
+const swapAssignmentSchema = z
+    .object({
+        service: z.object({
+            id: z.string(),
+            name: z.string(),
+            localDate: z.iso.date(),
+            startTime: z.string().describe("`HH:mm` in the Service's time zone"),
+            endTime: z.string(),
+            timeZone: z.string(),
+        }),
+        positionName: z.string().nullable().describe("The Position as published; null for the Ministry's implicit Position (General)"),
+    })
+    .meta({ id: "SwapHistoryAssignment" });
+
+export type SwapHistoryAssignment = z.infer<typeof swapAssignmentSchema>;
+
+export const swapHistoryRowSchema = z
+    .object({
+        id: z.string(),
+        kind: z.enum(SWAP_KINDS),
+        outcome: z.enum(SWAP_OUTCOMES),
+        voidReason: z.enum(SWAP_VOID_REASONS).nullable().describe("Why a Void request was voided; null otherwise"),
+        requestedAt: z.iso.datetime(),
+        resolvedAt: z.iso.datetime().nullable().describe("When it was accepted, refused, withdrawn or voided; null while Pending"),
+        ministry: reportMinistrySchema,
+        requester: swapPartySchema,
+        recipient: swapPartySchema,
+        requesterAssignment: swapAssignmentSchema,
+        targetAssignment: swapAssignmentSchema.nullable().describe("The Assignment asked for in exchange; null for a Handover"),
+        reason: z
+            .string()
+            .nullable()
+            .optional()
+            .describe("The requester's optional reason: only for Church administrators and leaders of the Ministry"),
+    })
+    .meta({ id: "SwapHistoryRow" });
+
+export type SwapHistoryRow = z.infer<typeof swapHistoryRowSchema>;
+
+export const swapHistoryReportSchema = z
+    .object({
+        filters: reportFiltersSchema.extend({
+            outcome: z.array(z.enum(SWAP_OUTCOMES)),
+            kind: z.array(z.enum(SWAP_KINDS)),
+            sort: z.enum(swapHistoryQuery.shape.sort.unwrap().options),
+        }),
+        rows: z.array(swapHistoryRowSchema),
+    })
+    .meta({ id: "SwapHistoryReport" });
+
+export type SwapHistoryReport = z.infer<typeof swapHistoryReportSchema>;
+
 /** A Report request's query string as the filters read it: every `ministryId`, not just the last. */
-export const reportParamsOf = (params: URLSearchParams) => ({ ...Object.fromEntries(params), ministryId: params.getAll("ministryId") });
+export const reportParamsOf = (params: URLSearchParams) => ({
+    ...Object.fromEntries(params),
+    ministryId: params.getAll("ministryId"),
+    outcome: params.getAll("outcome"),
+    kind: params.getAll("kind"),
+});

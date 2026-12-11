@@ -11,10 +11,10 @@ import { can } from "@/lib/auth/permissions";
 import { db, notDeleted } from "@/lib/db";
 import { env } from "@/lib/env";
 import { consumeRateLimit } from "@/lib/rate-limit";
-import { frequencyCsv, participationCsv } from "./csv";
+import { frequencyCsv, participationCsv, swapHistoryCsv } from "./csv";
 import { REPORT_MEDIA_TYPES, reportFormatOf } from "./format";
 import { type ReportLabels, reportLabels } from "./labels";
-import { publishedPositionsSchema } from "@/features/schedules/schemas";
+import { communicatedPositionName, publishedPositionsSchema } from "@/features/schedules/schemas";
 import { implicitPositionId } from "@/features/services/plan";
 import {
     FREQUENCY_SORT_FIELDS,
@@ -31,6 +31,13 @@ import {
     type ReportFormat,
     type ReportKind,
     type ReportMinistry,
+    SWAP_HISTORY_SORT_FIELDS,
+    SWAP_OUTCOMES,
+    type SwapHistoryAssignment,
+    type SwapHistoryParty,
+    type SwapHistoryQuery,
+    type SwapHistoryReport,
+    type SwapHistoryRow,
 } from "./schemas";
 
 // Reports: computed live from Published Schedules, never saved. Each Report is built here once as
@@ -113,8 +120,14 @@ async function reportScope(context: ChurchContext, query: ReportFiltersQuery) {
 
 type ReportScope = Awaited<ReturnType<typeof reportScope>>;
 
-/** Records a Report request in the Church's audit log: ids and enums only. */
-async function recordReport(context: ChurchContext, report: ReportKind, format: ReportFormat, query: ReportFiltersQuery) {
+/** Records a Report request in the Church's audit log: ids and enums only (`extra`: a Report's own filters). */
+async function recordReport(
+    context: ChurchContext,
+    report: ReportKind,
+    format: ReportFormat,
+    query: ReportFiltersQuery,
+    extra: Record<string, string[]> = {},
+) {
     await audit({
         action: "report.generated",
         userId: context.actor.userId,
@@ -127,6 +140,7 @@ async function recordReport(context: ChurchContext, report: ReportKind, format: 
             to: query.to,
             ministryIds: query.ministryId,
             includeGuests: query.includeGuests,
+            ...extra,
         },
     });
 }
@@ -414,6 +428,173 @@ export async function frequencyReport(
     return { filters: { ...scope.filters, sort: query.sort }, totals: withRates(totals), ministries: sortFrequency(rows, query.sort) };
 }
 
+// ── Swap history ─────────────────────────────────────────────────────────────
+
+const swapAssignmentSelect = {
+    positionId: true,
+    declinedPositionName: true,
+    schedule: {
+        select: {
+            ministryId: true,
+            publishedPositions: true,
+            service: { select: { id: true, name: true, localDate: true, startTime: true, endTime: true, timeZone: true } },
+        },
+    },
+} satisfies Prisma.AssignmentSelect;
+
+const swapPartyLinkSelect = { personId: true, active: true, guest: true, consentState: true } satisfies Prisma.LinkSelect;
+
+type SwapAssignmentRow = Prisma.AssignmentGetPayload<{ select: typeof swapAssignmentSelect }>;
+type SwapPartyLink = Prisma.LinkGetPayload<{ select: typeof swapPartyLinkSelect }>;
+
+/** No Guest on this side of a request (a removed person's Guest mark went with their Link: they stay). */
+const notGuest = (side: "requester" | "recipient"): Prisma.SwapRequestWhereInput => ({
+    OR: [{ [`${side}LinkId`]: null }, { [`${side}Link`]: { guest: false } }],
+});
+
+/** The first instant of a local date in a time zone, and the first instant after another: a period as instants. */
+function periodInstants(timeZone: string, { from, to }: Pick<ReportFiltersQuery, "from" | "to">) {
+    const startOf = (date: Temporal.PlainDate) => new Date(date.toZonedDateTime({ timeZone }).epochMilliseconds);
+    return { gte: startOf(Temporal.PlainDate.from(from)), lt: startOf(Temporal.PlainDate.from(to).add({ days: 1 })) };
+}
+
+/** Requests in the order asked, ties newest first: names unknown to the viewer and requests still open sort last. */
+function sortSwapHistory(rows: SwapHistoryRow[], sort: SwapHistoryQuery["sort"]): SwapHistoryRow[] {
+    const [field, direction] = sort.split(":") as [(typeof SWAP_HISTORY_SORT_FIELDS)[number], "asc" | "desc"];
+    const sign = direction === "asc" ? 1 : -1;
+    const keyOf = (row: SwapHistoryRow): string | number | null => {
+        switch (field) {
+            case "requestedAt":
+                return row.requestedAt;
+            case "resolvedAt":
+                return row.resolvedAt;
+            case "kind":
+                return row.kind;
+            case "outcome":
+                return SWAP_OUTCOMES.indexOf(row.outcome);
+            case "ministry":
+                return row.ministry.name;
+            case "requester":
+            case "recipient":
+                return row[field].person?.name ?? null;
+            case "serviceDate":
+                return `${row.requesterAssignment.service.localDate} ${row.requesterAssignment.service.startTime}`;
+        }
+    };
+    const compare = (x: string | number, y: string | number) =>
+        typeof x === "number" && typeof y === "number" ? x - y : nameOrder.compare(String(x), String(y));
+    return [...rows].sort((a, b) => {
+        const [x, y] = [keyOf(a), keyOf(b)];
+        if (x === null || y === null) {
+            if (x !== y) return Number(x === null) - Number(y === null);
+        } else {
+            const order = sign * compare(x, y);
+            if (order) return order;
+        }
+        return b.requestedAt.localeCompare(a.requestedAt) || a.id.localeCompare(b.id);
+    });
+}
+
+/**
+ * Swap history: every Swap or Handover request made in the period (its `createdAt` read as a date in the Church's time
+ * zone), whatever its outcome, in the Ministries reported on (a deleted one marked), narrowed by outcome and kind, and
+ * without any request a Guest is party to when the Report leaves Guests out. Each party is named as in the other
+ * Reports; the requester's reason only for Church administrators and leaders (`church:reports-swap-reasons`).
+ */
+export async function swapHistoryReport(
+    context: ChurchContext,
+    query: SwapHistoryQuery,
+    format: ReportFormat = "json",
+): Promise<SwapHistoryReport> {
+    const scope = await reportScope(context, query);
+    const requests = await db.swapRequest.findMany({
+        where: {
+            churchId: context.church.id,
+            ministryId: { in: scope.ministryIds },
+            createdAt: periodInstants(context.church.timeZone, query),
+            ...(query.outcome.length > 0 && { status: { in: query.outcome } }),
+            ...(query.kind.length > 0 && { kind: { in: query.kind } }),
+            ...(!query.includeGuests && { AND: [notGuest("requester"), notGuest("recipient")] }),
+        },
+        select: {
+            id: true,
+            kind: true,
+            status: true,
+            voidReason: true,
+            reason: true,
+            createdAt: true,
+            resolvedAt: true,
+            ministryId: true,
+            requesterLink: { select: swapPartyLinkSelect },
+            recipientLink: { select: swapPartyLinkSelect },
+            requesterAssignment: { select: swapAssignmentSelect },
+            targetAssignment: { select: swapAssignmentSelect },
+        },
+    });
+
+    const masked = (link: SwapPartyLink) =>
+        !scope.namesAwaitingConsent && isAwaitingConsent(context.church.requireConsent, link.consentState);
+    const links = requests.flatMap(({ requesterLink, recipientLink }) => [requesterLink, recipientLink]);
+    const names = await effectiveNames([...new Set(links.flatMap((link) => (link && !masked(link) ? [link.personId] : [])))]);
+    const partyOf = (link: SwapPartyLink | null): SwapHistoryParty => {
+        if (!link) return { person: null, removed: true, awaitingConsent: false };
+        if (masked(link)) return { person: null, removed: false, awaitingConsent: true };
+        const person = { id: link.personId, name: names.get(link.personId) ?? "", guest: link.guest, inactive: !link.active };
+        return { person, removed: false, awaitingConsent: false };
+    };
+
+    // A Position the publication no longer lists goes by its own name; only the implicit one is General
+    const isImplicit = (assignment: SwapAssignmentRow) => assignment.positionId === implicitPositionId(assignment.schedule.ministryId);
+    const positionNameOf = (assignment: SwapAssignmentRow) =>
+        assignment.schedule.publishedPositions !== null
+            ? communicatedPositionName(assignment.schedule.publishedPositions, assignment.positionId)
+            : assignment.declinedPositionName;
+    const assignments = requests.flatMap(({ requesterAssignment, targetAssignment }) =>
+        targetAssignment ? [requesterAssignment, targetAssignment] : [requesterAssignment],
+    );
+    const unnamed = assignments.filter((assignment) => positionNameOf(assignment) === null && !isImplicit(assignment));
+    const positionNames = new Map(
+        unnamed.length
+            ? (
+                  await db.position.findMany({
+                      where: { id: { in: [...new Set(unnamed.map(({ positionId }) => positionId))] } },
+                      select: { id: true, name: true },
+                  })
+              ).map(({ id, name }) => [id, name])
+            : [],
+    );
+    const assignmentOf = (assignment: SwapAssignmentRow): SwapHistoryAssignment => {
+        const { id, name, localDate, startTime, endTime, timeZone } = assignment.schedule.service;
+        return {
+            service: { id, name, localDate, startTime, endTime, timeZone },
+            positionName: positionNameOf(assignment) ?? positionNames.get(assignment.positionId) ?? null,
+        };
+    };
+
+    const ministries = new Map(scope.ministries.map((ministry) => [ministry.id, ministry]));
+    const readsReasons = can(context, "church:reports-swap-reasons");
+    const rows = requests.map((request): SwapHistoryRow => ({
+        id: request.id,
+        kind: request.kind,
+        outcome: request.status,
+        voidReason: request.voidReason,
+        requestedAt: request.createdAt.toISOString(),
+        resolvedAt: request.resolvedAt?.toISOString() ?? null,
+        ministry: ministries.get(request.ministryId)!,
+        requester: partyOf(request.requesterLink),
+        recipient: partyOf(request.recipientLink),
+        requesterAssignment: assignmentOf(request.requesterAssignment),
+        targetAssignment: request.targetAssignment ? assignmentOf(request.targetAssignment) : null,
+        ...(readsReasons && { reason: request.reason }),
+    }));
+
+    await recordReport(context, "swaps", format, query, { outcome: query.outcome, kind: query.kind });
+    return {
+        filters: { ...scope.filters, outcome: query.outcome, kind: query.kind, sort: query.sort },
+        rows: sortSwapHistory(rows, query.sort),
+    };
+}
+
 // ── Files ────────────────────────────────────────────────────────────────────
 
 /** A Report as a file, sent as an attachment. */
@@ -457,4 +638,15 @@ export function participationFile(
 /** Frequency per Ministry as a file in the viewer's language (the Report already generated and recorded). */
 export function frequencyFile(context: ChurchContext, report: FrequencyReport, format: Exclude<ReportFormat, "json">): Promise<ReportFile> {
     return reportFile(context, "frequency", report.filters, format, (labels) => frequencyCsv(report, labels));
+}
+
+/** The Swap history as a file in the viewer's language, its instants in the Church's time zone (the Report already recorded). */
+export function swapHistoryFile(
+    context: ChurchContext,
+    report: SwapHistoryReport,
+    format: Exclude<ReportFormat, "json">,
+): Promise<ReportFile> {
+    return reportFile(context, "swaps", report.filters, format, (labels) =>
+        swapHistoryCsv(report, labels, { timeZone: context.church.timeZone, withReason: can(context, "church:reports-swap-reasons") }),
+    );
 }

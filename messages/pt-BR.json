@@ -2562,6 +2562,10 @@
             "frequency": {
                 "title": "Frequência por ministério",
                 "description": "Como cada ministério e função foi coberto: vagas preenchidas e em aberto, taxas de confirmação e de recusa."
+            },
+            "swaps": {
+                "title": "Histórico de trocas",
+                "description": "Todo pedido de troca ou repasse do período, qualquer que seja o desfecho."
             }
         },
         "filters": {
@@ -2580,7 +2584,12 @@
             "allMinistries": "Todos os ministérios",
             "someMinistries": "{count, plural, one {# ministério} other {# ministérios}}",
             "includeGuests": "Incluir convidados",
-            "apply": "Ver relatório"
+            "apply": "Ver relatório",
+            "outcomes": "Desfechos",
+            "allOutcomes": "Todos os desfechos",
+            "someOutcomes": "{count, plural, one {# desfecho} other {# desfechos}}",
+            "kinds": "Tipos",
+            "allKinds": "Trocas e repasses"
         },
         "download": {
             "csv": "Baixar CSV",
@@ -2623,6 +2632,32 @@
             "positionOf": "Função de {ministry}",
             "positionFigures": "{filled} de {target} preenchidas",
             "noRateMark": "—"
+        },
+        "withMarks": "{name} ({marks})",
+        "swaps": {
+            "columns": {
+                "requestedAt": "Pedido em",
+                "kind": "Tipo",
+                "outcome": "Desfecho",
+                "voidReason": "Motivo da anulação",
+                "ministry": "Ministério",
+                "requester": "Pedido por",
+                "requesterService": "Culto de quem pediu",
+                "requesterServiceDate": "Data do culto de quem pediu",
+                "requesterPosition": "Função de quem pediu",
+                "recipient": "Pedido a",
+                "targetService": "Culto pedido em troca",
+                "targetServiceDate": "Data do culto pedido em troca",
+                "targetPosition": "Função pedida em troca",
+                "resolvedAt": "Respondido em",
+                "reason": "Motivo",
+                "serviceDate": "Culto"
+            },
+            "gives": "Entrega",
+            "takes": "Recebe",
+            "handoverOnly": "Repasse: nada em troca",
+            "empty": "Nenhum pedido de troca ou repasse para estes filtros",
+            "assignment": "{date} · {start}–{end} · {position}"
         }
     }
 }

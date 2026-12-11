@@ -1,7 +1,16 @@
 import { Readable } from "node:stream";
+import { Temporal } from "@js-temporal/polyfill";
 import { stringify } from "csv-stringify";
 import type { ReportLabels } from "./labels";
-import type { FrequencyFigures, FrequencyReport, ParticipationReport, ParticipationRow } from "./schemas";
+import type {
+    FrequencyFigures,
+    FrequencyReport,
+    ParticipationReport,
+    ParticipationRow,
+    SwapHistoryAssignment,
+    SwapHistoryParty,
+    SwapHistoryReport,
+} from "./schemas";
 
 // CSV renderers: pure functions of a Report's rows and the viewer's labels, one flat row per entry,
 // UTF-8 with a byte order mark (which spreadsheets need to read accented text) and translated headers.
@@ -86,5 +95,73 @@ export function frequencyCsv(report: FrequencyReport, labels: ReportLabels): Rea
                 ...ministry.positions.map((position) => [name, position.name ?? labels.general, ...frequencyCells(position)]),
             ];
         }),
+    );
+}
+
+/** An instant as `YYYY-MM-DD HH:mm` in a time zone; empty when there is none. */
+function localInstant(iso: string | null, timeZone: string): string {
+    if (iso === null) return "";
+    const local = Temporal.Instant.from(iso).toZonedDateTimeISO(timeZone).toPlainDateTime();
+    return `${local.toPlainDate().toString()} ${local.toPlainTime().toString({ smallestUnit: "minute" })}`;
+}
+
+/** A party of a request: their name with their marks, or "Removed person" / "Awaiting consent". */
+function partyOf(party: SwapHistoryParty, labels: ReportLabels): string {
+    if (!party.person) return party.removed ? labels.removedPerson : labels.awaitingConsent;
+    const marks = [party.person.guest && labels.guest, party.person.inactive && labels.inactive].filter(Boolean).join("; ");
+    return marks ? labels.withMarks(party.person.name, marks) : party.person.name;
+}
+
+/** An Assignment of a request: its Service, the Service's date and hours, and its Position. */
+const assignmentCells = (assignment: SwapHistoryAssignment | null, labels: ReportLabels): Cell[] =>
+    assignment
+        ? [
+              assignment.service.name,
+              `${assignment.service.localDate} ${assignment.service.startTime}–${assignment.service.endTime}`,
+              assignment.positionName ?? labels.general,
+          ]
+        : ["", "", ""];
+
+/**
+ * Swap history: one row per request, in the Report's order; request and answer instants in the Church's time zone. The
+ * reason column only for a viewer allowed to read reasons.
+ */
+export function swapHistoryCsv(
+    report: SwapHistoryReport,
+    labels: ReportLabels,
+    { timeZone, withReason }: { timeZone: string; withReason: boolean },
+): Readable {
+    const columns = labels.swaps;
+    return csvOf(
+        [
+            columns.requestedAt,
+            columns.kind,
+            columns.outcome,
+            columns.voidReason,
+            columns.ministry,
+            columns.requester,
+            columns.requesterService,
+            columns.requesterServiceDate,
+            columns.requesterPosition,
+            columns.recipient,
+            columns.targetService,
+            columns.targetServiceDate,
+            columns.targetPosition,
+            columns.resolvedAt,
+            ...(withReason ? [columns.reason] : []),
+        ],
+        report.rows.map((row) => [
+            localInstant(row.requestedAt, timeZone),
+            labels.swapKind(row.kind),
+            labels.swapOutcome(row.outcome),
+            row.voidReason ? labels.voidReason(row.voidReason) : "",
+            row.ministry.deleted ? labels.deletedMinistry(row.ministry.name) : row.ministry.name,
+            partyOf(row.requester, labels),
+            ...assignmentCells(row.requesterAssignment, labels),
+            partyOf(row.recipient, labels),
+            ...assignmentCells(row.targetAssignment, labels),
+            localInstant(row.resolvedAt, timeZone),
+            ...(withReason ? [row.reason ?? ""] : []),
+        ]),
     );
 }

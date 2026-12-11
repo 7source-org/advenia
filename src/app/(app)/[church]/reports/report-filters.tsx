@@ -19,20 +19,88 @@ import { Label } from "@/components/ui/label";
 import type { ReportPreset } from "@/features/reports/periods";
 import type { ReportMinistry } from "@/features/reports/schemas";
 
-export type ReportFilterValues = { from: string; to: string; ministryId: string[]; includeGuests: boolean };
+/** A Report's own repeatable filter beyond the common ones (the Swap history's outcome and kind). */
+export type ReportChoice = {
+    /** Its query parameter */
+    param: string;
+    label: string;
+    /** What the button says when nothing is chosen (every option) */
+    allLabel: string;
+    /** What it says when several are chosen */
+    someLabel: (count: number) => string;
+    options: { value: string; label: string }[];
+};
+
+export type ReportFilterValues = {
+    from: string;
+    to: string;
+    ministryId: string[];
+    includeGuests: boolean;
+    /** The chosen values of each of the Report's own filters, by query parameter */
+    choices?: Record<string, string[]>;
+};
 
 type ReportFiltersProps = {
     presets: { key: ReportPreset; from: string; to: string }[];
     ministries: ReportMinistry[];
     filters: ReportFilterValues;
+    choices?: ReportChoice[];
 };
+
+/** A filter of several values, none meaning all: a dropdown of checkboxes. */
+function ChoiceMenu({
+    id,
+    choice,
+    selected,
+    onChange,
+}: {
+    id: string;
+    choice: ReportChoice;
+    selected: string[];
+    onChange: (selected: string[]) => void;
+}) {
+    const chosen = choice.options.filter(({ value }) => selected.includes(value));
+    const summary = chosen.length === 0 ? choice.allLabel : chosen.length === 1 ? chosen[0]!.label : choice.someLabel(chosen.length);
+    return (
+        <div className="flex flex-col gap-1.5">
+            <span id={id} className="text-sm leading-none font-medium">
+                {choice.label}
+            </span>
+            <DropdownMenu>
+                <DropdownMenuTrigger
+                    render={<Button variant="outline" className="w-full justify-between sm:w-56" aria-labelledby={`${id} ${id}-value`} />}>
+                    <span id={`${id}-value`} className="truncate">
+                        {summary}
+                    </span>
+                    <ChevronDownIcon />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent className="w-64">
+                    <DropdownMenuGroup>
+                        <DropdownMenuLabel>{choice.label}</DropdownMenuLabel>
+                        {choice.options.map((option) => (
+                            <DropdownMenuCheckboxItem
+                                key={option.value}
+                                closeOnClick={false}
+                                checked={selected.includes(option.value)}
+                                onCheckedChange={(checked) =>
+                                    onChange(checked ? [...selected, option.value] : selected.filter((other) => other !== option.value))
+                                }>
+                                {option.label}
+                            </DropdownMenuCheckboxItem>
+                        ))}
+                    </DropdownMenuGroup>
+                </DropdownMenuContent>
+            </DropdownMenu>
+        </div>
+    );
+}
 
 /**
  * A Report's filters, kept in the page address so a reload or a shared link shows the same Report: period presets
  * with the dates they cover (applied at once), a date range, Ministries and Guests (applied with the button, so typing
  * a date never spends the Reports budget).
  */
-export function ReportFilters({ presets, ministries, filters }: ReportFiltersProps) {
+export function ReportFilters({ presets, ministries, filters, choices = [] }: ReportFiltersProps) {
     const t = useTranslations("Reports.filters");
     const tReports = useTranslations("Reports");
     const format = useFormatter();
@@ -52,17 +120,13 @@ export function ReportFilters({ presets, ministries, filters }: ReportFiltersPro
         for (const ministryId of values.ministryId) next.append("ministryId", ministryId);
         if (values.includeGuests) next.delete("includeGuests");
         else next.set("includeGuests", "false");
+        for (const { param } of choices) {
+            next.delete(param);
+            for (const value of values.choices?.[param] ?? []) next.append(param, value);
+        }
         setDraft(values);
         router.push(`${pathname}?${next}`, { scroll: false });
     }
-
-    const selected = ministries.filter(({ id: ministryId }) => draft.ministryId.includes(ministryId));
-    const ministriesLabel =
-        selected.length === 0
-            ? t("allMinistries")
-            : selected.length === 1
-              ? selected[0]!.name
-              : t("someMinistries", { count: selected.length });
 
     return (
         <div role="search" aria-label={t("period")} className="flex flex-col gap-4 rounded-xl border bg-card p-4">
@@ -109,47 +173,30 @@ export function ReportFilters({ presets, ministries, filters }: ReportFiltersPro
                         onChange={(event) => setDraft({ ...draft, to: event.target.value })}
                     />
                 </div>
-                <div className="flex flex-col gap-1.5">
-                    <span id={`${id}-ministries`} className="text-sm leading-none font-medium">
-                        {t("ministries")}
-                    </span>
-                    <DropdownMenu>
-                        <DropdownMenuTrigger
-                            render={
-                                <Button
-                                    variant="outline"
-                                    className="w-full justify-between sm:w-56"
-                                    aria-labelledby={`${id}-ministries ${id}-ministries-value`}
-                                />
-                            }>
-                            <span id={`${id}-ministries-value`} className="truncate">
-                                {ministriesLabel}
-                            </span>
-                            <ChevronDownIcon />
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent className="w-64">
-                            <DropdownMenuGroup>
-                                <DropdownMenuLabel>{t("ministries")}</DropdownMenuLabel>
-                                {ministries.map((ministry) => (
-                                    <DropdownMenuCheckboxItem
-                                        key={ministry.id}
-                                        closeOnClick={false}
-                                        checked={draft.ministryId.includes(ministry.id)}
-                                        onCheckedChange={(checked) =>
-                                            setDraft({
-                                                ...draft,
-                                                ministryId: checked
-                                                    ? [...draft.ministryId, ministry.id]
-                                                    : draft.ministryId.filter((other) => other !== ministry.id),
-                                            })
-                                        }>
-                                        {ministry.deleted ? tReports("deletedMinistry", { name: ministry.name }) : ministry.name}
-                                    </DropdownMenuCheckboxItem>
-                                ))}
-                            </DropdownMenuGroup>
-                        </DropdownMenuContent>
-                    </DropdownMenu>
-                </div>
+                <ChoiceMenu
+                    id={`${id}-ministries`}
+                    choice={{
+                        param: "ministryId",
+                        label: t("ministries"),
+                        allLabel: t("allMinistries"),
+                        someLabel: (count) => t("someMinistries", { count }),
+                        options: ministries.map((ministry) => ({
+                            value: ministry.id,
+                            label: ministry.deleted ? tReports("deletedMinistry", { name: ministry.name }) : ministry.name,
+                        })),
+                    }}
+                    selected={draft.ministryId}
+                    onChange={(ministryId) => setDraft({ ...draft, ministryId })}
+                />
+                {choices.map((choice) => (
+                    <ChoiceMenu
+                        key={choice.param}
+                        id={`${id}-${choice.param}`}
+                        choice={choice}
+                        selected={draft.choices?.[choice.param] ?? []}
+                        onChange={(selected) => setDraft({ ...draft, choices: { ...draft.choices, [choice.param]: selected } })}
+                    />
+                ))}
                 <div className="flex h-9 items-center gap-2">
                     <Checkbox
                         id={`${id}-guests`}

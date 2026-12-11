@@ -115,6 +115,11 @@ const churchPermissions = {
     "church:reports-all-ministries": ["churchAdministrator", "instanceAdministrator"],
     /** Read the names of people awaiting Consent in Reports, as on Schedules (never the Instance administrator) */
     "church:reports-awaiting-consent-names": ["churchAdministrator", "ministryLeader"],
+    /**
+     * Read the reasons in the Swap history, as `ministry:read-swaps-reasons`: Church administrators, and leaders on the
+     * Ministries they lead (the only ones they report on); never the Instance administrator
+     */
+    "church:reports-swap-reasons": ["churchAdministrator", "ministryLeader"],
 } satisfies Record<string, ChurchRole[]>;
 
 export type ChurchPermission = keyof typeof churchPermissions;

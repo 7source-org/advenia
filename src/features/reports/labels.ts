@@ -1,6 +1,7 @@
 import { createTranslator } from "next-intl";
 import type { Locale } from "@/i18n/config";
 import { messagesFor } from "@/i18n/messages";
+import type { SwapHistoryRow } from "./schemas";
 
 /**
  * The words a Report file is written in, in the viewer's language: the `Reports` namespace, with the marks every
@@ -22,6 +23,27 @@ export async function reportLabels(locale: Locale) {
             confirmedUpcoming: t("Reports.participation.columns.confirmedUpcoming"),
             pendingOrNoResponse: t("Reports.participation.columns.pendingOrNoResponse"),
             declined: t("Reports.participation.columns.declined"),
+        },
+        withMarks: (name: string, marks: string) => t("Reports.withMarks", { name, marks }),
+        swapKind: (kind: SwapHistoryRow["kind"]) => t(`Swaps.kind.${kind}`),
+        swapOutcome: (outcome: SwapHistoryRow["outcome"]) => t(`Swaps.status.${outcome}`),
+        voidReason: (reason: NonNullable<SwapHistoryRow["voidReason"]>) => t(`Swaps.voidReason.${reason}`),
+        swaps: {
+            requestedAt: t("Reports.swaps.columns.requestedAt"),
+            kind: t("Reports.swaps.columns.kind"),
+            outcome: t("Reports.swaps.columns.outcome"),
+            voidReason: t("Reports.swaps.columns.voidReason"),
+            ministry: t("Reports.swaps.columns.ministry"),
+            requester: t("Reports.swaps.columns.requester"),
+            requesterService: t("Reports.swaps.columns.requesterService"),
+            requesterServiceDate: t("Reports.swaps.columns.requesterServiceDate"),
+            requesterPosition: t("Reports.swaps.columns.requesterPosition"),
+            recipient: t("Reports.swaps.columns.recipient"),
+            targetService: t("Reports.swaps.columns.targetService"),
+            targetServiceDate: t("Reports.swaps.columns.targetServiceDate"),
+            targetPosition: t("Reports.swaps.columns.targetPosition"),
+            resolvedAt: t("Reports.swaps.columns.resolvedAt"),
+            reason: t("Reports.swaps.columns.reason"),
         },
         frequency: {
             ministry: t("Reports.frequency.columns.ministry"),

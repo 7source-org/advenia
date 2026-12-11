@@ -1,9 +1,9 @@
 import type { Readable } from "node:stream";
 import { buffer } from "node:stream/consumers";
 import { describe, expect, it } from "vitest";
-import { frequencyCsv, participationCsv } from "./csv";
+import { frequencyCsv, participationCsv, swapHistoryCsv } from "./csv";
 import { reportLabels } from "./labels";
-import type { FrequencyFigures, FrequencyReport, ParticipationReport } from "./schemas";
+import type { FrequencyFigures, FrequencyReport, ParticipationReport, SwapHistoryReport } from "./schemas";
 
 /** The file's bytes: whether it starts with the UTF-8 byte order mark, and its text after it. */
 async function read(stream: Readable) {
@@ -149,5 +149,79 @@ describe("frequencyCsv", () => {
             "Ministerio,Función,Cultos,Meta,Cubiertos,Vacantes,Sobre la meta,Confirmadas,Pendientes,Rechazadas,Tasa de confirmación (%),Tasa de rechazo (%)",
         );
         expect(csv.lines[2]).toBe("Música,General,1,1,1,0,0,1,0,0,100,0");
+    });
+});
+
+const service = (id: string, name: string, localDate: string) => ({
+    id,
+    name,
+    localDate,
+    startTime: "09:00",
+    endTime: "11:00",
+    timeZone: "America/Sao_Paulo",
+});
+
+const swapHistory: SwapHistoryReport = {
+    filters: { from: "2028-06-01", to: "2028-06-30", includeGuests: true, ministries: [], outcome: [], kind: [], sort: "requestedAt:desc" },
+    rows: [
+        {
+            id: "s1",
+            kind: "swap",
+            outcome: "accepted",
+            voidReason: null,
+            // 2028-06-01 23:30 in São Paulo
+            requestedAt: "2028-06-02T02:30:00.000Z",
+            resolvedAt: "2028-06-03T12:00:00.000Z",
+            ministry: { id: "m1", name: "Música", deleted: false },
+            requester: {
+                person: { id: "p1", name: "João Gonçalves", guest: false, inactive: false },
+                removed: false,
+                awaitingConsent: false,
+            },
+            recipient: { person: { id: "p2", name: "Iñaki", guest: true, inactive: true }, removed: false, awaitingConsent: false },
+            requesterAssignment: { service: service("v1", "Culto de Sábado", "2028-06-10"), positionName: null },
+            targetAssignment: { service: service("v2", "Culto Jovem", "2028-06-17"), positionName: "Operação" },
+            reason: "Viagem à família",
+        },
+        {
+            id: "s2",
+            kind: "handover",
+            outcome: "void",
+            voidReason: "serviceCancelled",
+            requestedAt: "2028-06-01T12:00:00.000Z",
+            resolvedAt: null,
+            ministry: { id: "m2", name: "Som", deleted: true },
+            requester: { person: null, removed: true, awaitingConsent: false },
+            recipient: { person: null, removed: false, awaitingConsent: true },
+            requesterAssignment: { service: service("v1", "Culto de Sábado", "2028-06-10"), positionName: "Operador" },
+            targetAssignment: null,
+            reason: null,
+        },
+    ],
+};
+
+describe("swapHistoryCsv", () => {
+    it("writes one row per request with translated kinds, outcomes and Void reasons, instants in the Church's time zone", async () => {
+        const csv = await read(
+            swapHistoryCsv(swapHistory, await reportLabels("pt-BR"), { timeZone: "America/Sao_Paulo", withReason: true }),
+        );
+
+        expect(csv.bom).toBe(true);
+        expect(csv.lines).toEqual([
+            "Pedido em,Tipo,Desfecho,Motivo da anulação,Ministério,Pedido por,Culto de quem pediu,Data do culto de quem pediu,Função de quem pediu,Pedido a,Culto pedido em troca,Data do culto pedido em troca,Função pedida em troca,Respondido em,Motivo",
+            "2028-06-01 23:30,Troca,Aceito,,Música,João Gonçalves,Culto de Sábado,2028-06-10 09:00–11:00,Geral,Iñaki (Convidado; Inativo),Culto Jovem,2028-06-17 09:00–11:00,Operação,2028-06-03 09:00,Viagem à família",
+            "2028-06-01 09:00,Repasse,Anulado,Um culto envolvido foi cancelado.,Som (Excluído),Pessoa removida,Culto de Sábado,2028-06-10 09:00–11:00,Operador,Aguardando consentimento,,,,,",
+            "",
+        ]);
+    });
+
+    it("leaves the reason column out for a viewer who may not read reasons", async () => {
+        const csv = await read(
+            swapHistoryCsv(swapHistory, await reportLabels("es-419"), { timeZone: "America/Sao_Paulo", withReason: false }),
+        );
+
+        expect(csv.lines[0]).not.toContain("Motivo,");
+        expect(csv.lines[0]!.endsWith("Respondido el")).toBe(true);
+        expect(csv.lines.join("\n")).not.toContain("Viagem");
     });
 });

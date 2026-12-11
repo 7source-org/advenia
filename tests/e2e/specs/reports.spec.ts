@@ -1,8 +1,8 @@
 import { readFile } from "node:fs/promises";
-import { type APIRequestContext, expect, test } from "@playwright/test";
+import { type APIRequestContext, type Browser, expect, test } from "@playwright/test";
 import { createReadKey } from "../setup/api-keys";
 import { churchRunByNewLogin, linkToChurch, unique } from "../setup/churches";
-import { newUserContext } from "../setup/users";
+import { newInstanceAdministrator, newUserContext } from "../setup/users";
 
 const BOM = [0xef, 0xbb, 0xbf];
 
@@ -358,6 +358,228 @@ test("API: Frequency per Ministry as JSON or CSV by Accept, with its errors and 
     } finally {
         await administrator.context.close();
         await member.context.close();
+        await unsigned.dispose();
+    }
+});
+
+/**
+ * A Church without Require consent and Sound, where Amara and Bongani (with logins) are each assigned on a Service of
+ * November 2028: Amara asks Bongani for a Swap with a reason and is refused, then Bongani asks Amara for a Handover,
+ * still Pending. Both requests are made today, so the period around today holds them.
+ */
+async function swappedChurch(api: APIRequestContext, browser: Browser, baseURL: string, church: { id: string; name: string }) {
+    const base = `/api/v1/churches/${church.id}`;
+    expect((await api.patch(base, { data: { requireConsent: false } })).ok()).toBe(true);
+    const sound = await (await api.post(`${base}/ministries`, { data: { name: `Sound ${unique()}` } })).json();
+    const amara = await newUserContext(browser, baseURL, {}, "Amara Okafor");
+    const bongani = await newUserContext(browser, baseURL, {}, "Bongani Dlamini");
+    const amaraId = await linkToChurch(api, church, amara);
+    const bonganiId = await linkToChurch(api, church, bongani);
+    for (const personId of [amaraId, bonganiId]) {
+        expect((await api.post(`${base}/ministries/${sound.id}/people`, { data: { personId } })).status()).toBe(201);
+    }
+    const positionId = `implicit:${sound.id}`;
+    const assigned = async (localDate: string, personId: string) => {
+        const service = await (
+            await api.post(`${base}/services`, {
+                data: {
+                    name: `Sabbath ${localDate}`,
+                    localDate,
+                    startTime: "09:00",
+                    endTime: "10:30",
+                    endsNextDay: false,
+                    ministries: [{ ministryId: sound.id, positions: [{ positionId }] }],
+                },
+            })
+        ).json();
+        const path = `${base}/schedules/${service.id}/${sound.id}`;
+        expect((await api.post(`${path}/assignments`, { data: { personId, positionId } })).status()).toBe(201);
+        const schedule = await (await api.post(`${path}/publish`)).json();
+        const assignment = (schedule.positions as { assignments: { id: string; person: { personId: string } | null }[] }[])
+            .flatMap(({ assignments }) => assignments)
+            .find((entry) => entry.person?.personId === personId)!;
+        return { service, assignmentId: assignment.id, publishedAt: schedule.publishedAt as string };
+    };
+    const amaraOn = await assigned("2028-11-04", amaraId);
+    const bonganiOn = await assigned("2028-11-11", bonganiId);
+    const swap = await amara.context.request.post(`${base}/swaps`, {
+        data: {
+            kind: "swap",
+            requesterAssignmentId: amaraOn.assignmentId,
+            requesterSchedulePublishedAt: amaraOn.publishedAt,
+            targetAssignmentId: bonganiOn.assignmentId,
+            targetSchedulePublishedAt: bonganiOn.publishedAt,
+            reason: "Family trip",
+        },
+    });
+    expect(swap.status()).toBe(201);
+    const refused = await swap.json();
+    expect((await bongani.context.request.post(`${base}/swaps/${refused.id}/refuse`)).status()).toBe(200);
+    const handover = await bongani.context.request.post(`${base}/swaps`, {
+        data: {
+            kind: "handover",
+            requesterAssignmentId: bonganiOn.assignmentId,
+            requesterSchedulePublishedAt: bonganiOn.publishedAt,
+            recipientPersonId: amaraId,
+        },
+    });
+    expect(handover.status()).toBe(201);
+    return {
+        base,
+        sound,
+        refused,
+        pending: await handover.json(),
+        close: () => Promise.all([amara.context.close(), bongani.context.close()]),
+    };
+}
+
+/** A period around today, wide enough for any time zone. */
+function aroundToday() {
+    const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+    return { from: day(-30), to: day(30), query: `from=${day(-30)}&to=${day(30)}` };
+}
+
+test("an administrator opens the Swap history, narrows it by outcome, sorts it and downloads it as CSV; a leader of another Ministry sees none", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const api = administrator.context.request;
+    const leader = await newUserContext(browser, baseURL!, {}, "Kofi Leader");
+    const swapped = await swappedChurch(api, browser, baseURL!, church);
+    try {
+        const period = aroundToday();
+        const page = await administrator.context.newPage();
+        // This month (the default period) holds today's requests
+        await page.goto(`/${church.slug}/reports/participation`);
+        await page.getByRole("link", { name: /Swap history/ }).click();
+        await expect(page.getByRole("heading", { name: "Swap history" })).toBeVisible({ timeout: 60_000 });
+        await page.goto(`/${church.slug}/reports/swaps?${period.query}`);
+
+        // Newest first: the Pending Handover, then the refused Swap with its reason
+        const table = page.getByRole("table");
+        const rows = table.getByRole("row");
+        await expect(rows).toHaveCount(3);
+        await expect(rows.nth(1)).toContainText("Handover");
+        await expect(rows.nth(1)).toContainText("Pending");
+        await expect(rows.nth(2)).toContainText("Refused");
+        await expect(rows.nth(2)).toContainText("Amara Okafor");
+        await expect(rows.nth(2)).toContainText("Family trip");
+
+        // Sorting goes through the address
+        await table.getByRole("button", { name: "Requested at" }).click();
+        await expect(page).toHaveURL(/sort=requestedAt%3Aasc/);
+        await expect(rows.nth(1)).toContainText("Refused");
+
+        // Refused only, kept in the address
+        await page.getByRole("button", { name: /Outcomes/ }).click();
+        await page.getByRole("menuitemcheckbox", { name: "Refused" }).click();
+        await page.keyboard.press("Escape");
+        await page.getByRole("button", { name: "Show Report" }).click();
+        await expect(page).toHaveURL(/outcome=refused/);
+        await expect(rows).toHaveCount(2);
+
+        // The CSV follows the filters on screen
+        const downloading = page.waitForEvent("download");
+        await page.getByRole("button", { name: "Download CSV" }).click();
+        const download = await downloading;
+        expect(download.suggestedFilename()).toBe(`swaps-${church.slug}-${period.from}-${period.to}.csv`);
+        const bytes = await readFile((await download.path())!);
+        expect([...bytes.subarray(0, 3)]).toEqual(BOM);
+        const lines = bytes.subarray(3).toString("utf8").trim().split("\n");
+        expect(lines[0]).toBe(
+            "Requested at,Kind,Outcome,Void reason,Ministry,Requested by,Requester's Service,Requester's Service date,Requester's Position,Asked,Service asked for,Date of the Service asked for,Position asked for,Answered at,Reason",
+        );
+        expect(lines).toHaveLength(2);
+        expect(lines[1]).toContain(`,Swap,Refused,,${swapped.sound.name},Amara Okafor,Sabbath 2028-11-04,2028-11-04 09:00–10:30,General,`);
+        expect(lines[1]!.endsWith(",Family trip")).toBe(true);
+
+        // A leader of another Ministry sees no request
+        const music = await (await api.post(`${swapped.base}/ministries`, { data: { name: `Music ${unique()}` } })).json();
+        const leaderId = await linkToChurch(api, church, leader);
+        expect((await api.post(`${swapped.base}/ministries/${music.id}/leaders`, { data: { personId: leaderId } })).status()).toBe(201);
+        const leaderPage = await leader.context.newPage();
+        await leaderPage.goto(`/${church.slug}/reports/swaps?${period.query}`);
+        await expect(leaderPage.getByRole("table").getByText("No Swap or Handover requests for these filters")).toBeVisible();
+    } finally {
+        await swapped.close();
+        await administrator.context.close();
+        await leader.context.close();
+    }
+});
+
+test("API: Swap history as JSON or CSV by Accept, with its filters, errors, and no reasons for the Instance administrator", async ({
+    request,
+    browser,
+    baseURL,
+    playwright,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const api = administrator.context.request;
+    const member = await newUserContext(browser, baseURL!);
+    const instance = await newInstanceAdministrator(request, browser, baseURL!);
+    const unsigned = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    const swapped = await swappedChurch(api, browser, baseURL!, church);
+    try {
+        const period = aroundToday();
+        const path = `${swapped.base}/reports/swaps?${period.query}`;
+
+        const response = await api.get(path);
+        expect(response.status()).toBe(200);
+        expect(response.headers()["cache-control"]).toContain("no-store");
+        const report = await response.json();
+        expect(report.filters).toMatchObject({ from: period.from, to: period.to, outcome: [], kind: [], sort: "requestedAt:desc" });
+        expect(report.rows.map(({ id, kind, outcome }: { id: string; kind: string; outcome: string }) => [id, kind, outcome])).toEqual([
+            [swapped.pending.id, "handover", "pending"],
+            [swapped.refused.id, "swap", "refused"],
+        ]);
+        expect(report.rows[1]).toMatchObject({
+            voidReason: null,
+            ministry: { id: swapped.sound.id, deleted: false },
+            requester: { person: { name: "Amara Okafor", guest: false, inactive: false }, removed: false, awaitingConsent: false },
+            recipient: { person: { name: "Bongani Dlamini" } },
+            requesterAssignment: { service: { localDate: "2028-11-04", startTime: "09:00", endTime: "10:30" }, positionName: null },
+            targetAssignment: { service: { localDate: "2028-11-11" }, positionName: null },
+            reason: "Family trip",
+        });
+        expect(report.rows[0].targetAssignment).toBeNull();
+
+        // Filters by outcome and kind (repeatable)
+        const narrowed = await (await api.get(`${path}&outcome=refused&outcome=void&kind=swap`)).json();
+        expect(narrowed.rows.map(({ id }: { id: string }) => id)).toEqual([swapped.refused.id]);
+        expect((await (await api.get(`${path}&kind=handover`)).json()).rows).toHaveLength(1);
+        expect((await api.get(`${path}&outcome=lost`)).status()).toBe(400);
+
+        // CSV, as an attachment
+        const csv = await api.get(path, { headers: { Accept: "text/csv" } });
+        expect(csv.status()).toBe(200);
+        expect(csv.headers()["content-disposition"]).toBe(
+            `attachment; filename*=UTF-8''swaps-${church.slug}-${period.from}-${period.to}.csv`,
+        );
+        expect((await csv.text()).trim().split("\n")).toHaveLength(3);
+
+        // The Instance administrator reads it without reasons, in JSON and CSV
+        const forInstance = await (await instance.context.request.get(path)).json();
+        expect(forInstance.rows).toHaveLength(2);
+        expect(forInstance.rows.every((row: object) => !("reason" in row))).toBe(true);
+        const instanceCsv = await (await instance.context.request.get(path, { headers: { Accept: "text/csv" } })).text();
+        expect(instanceCsv).not.toContain("Family trip");
+        expect(instanceCsv.split("\n")[0]).not.toContain("Reason");
+
+        // 406, 400, 401, 404
+        expect((await api.get(path, { headers: { Accept: "application/pdf" } })).status()).toBe(406);
+        expect((await (await api.get(`${swapped.base}/reports/swaps?from=2028-01-01&to=2029-01-01`)).json()).error.code).toBe(
+            "REPORT_PERIOD_TOO_LONG",
+        );
+        expect((await unsigned.get(path)).status()).toBe(401);
+        await linkToChurch(api, church, member);
+        expect((await member.context.request.get(path)).status()).toBe(404);
+    } finally {
+        await swapped.close();
+        await administrator.context.close();
+        await member.context.close();
+        await instance.context.close();
         await unsigned.dispose();
     }
 });

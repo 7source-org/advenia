@@ -2562,6 +2562,10 @@
             "frequency": {
                 "title": "Frecuencia por ministerio",
                 "description": "Cómo se cubrió cada ministerio y función: lugares cubiertos y vacantes, tasas de confirmación y de rechazo."
+            },
+            "swaps": {
+                "title": "Historial de cambios",
+                "description": "Cada solicitud de cambio o traspaso del período, cualquiera sea su resultado."
             }
         },
         "filters": {
@@ -2580,7 +2584,12 @@
             "allMinistries": "Todos los ministerios",
             "someMinistries": "{count, plural, one {# ministerio} other {# ministerios}}",
             "includeGuests": "Incluir invitados",
-            "apply": "Ver reporte"
+            "apply": "Ver reporte",
+            "outcomes": "Resultados",
+            "allOutcomes": "Todos los resultados",
+            "someOutcomes": "{count, plural, one {# resultado} other {# resultados}}",
+            "kinds": "Tipos",
+            "allKinds": "Cambios y traspasos"
         },
         "download": {
             "csv": "Descargar CSV",
@@ -2623,6 +2632,32 @@
             "positionOf": "Función de {ministry}",
             "positionFigures": "{filled} de {target} cubiertas",
             "noRateMark": "—"
+        },
+        "withMarks": "{name} ({marks})",
+        "swaps": {
+            "columns": {
+                "requestedAt": "Solicitado el",
+                "kind": "Tipo",
+                "outcome": "Resultado",
+                "voidReason": "Motivo de anulación",
+                "ministry": "Ministerio",
+                "requester": "Solicitado por",
+                "requesterService": "Culto de quien solicitó",
+                "requesterServiceDate": "Fecha del culto de quien solicitó",
+                "requesterPosition": "Función de quien solicitó",
+                "recipient": "Solicitado a",
+                "targetService": "Culto pedido a cambio",
+                "targetServiceDate": "Fecha del culto pedido a cambio",
+                "targetPosition": "Función pedida a cambio",
+                "resolvedAt": "Respondido el",
+                "reason": "Motivo",
+                "serviceDate": "Culto"
+            },
+            "gives": "Entrega",
+            "takes": "Recibe",
+            "handoverOnly": "Traspaso: nada a cambio",
+            "empty": "No hay solicitudes de cambio o traspaso para estos filtros",
+            "assignment": "{date} · {start}–{end} · {position}"
         }
     }
 }

@@ -2562,6 +2562,10 @@
             "frequency": {
                 "title": "Frequency per Ministry",
                 "description": "How each Ministry and Position was covered: places filled and vacant, confirmation and decline rates."
+            },
+            "swaps": {
+                "title": "Swap history",
+                "description": "Every Swap or Handover request of the period, whatever its outcome."
             }
         },
         "filters": {
@@ -2580,7 +2584,12 @@
             "allMinistries": "All Ministries",
             "someMinistries": "{count, plural, one {# Ministry} other {# Ministries}}",
             "includeGuests": "Include Guests",
-            "apply": "Show Report"
+            "apply": "Show Report",
+            "outcomes": "Outcomes",
+            "allOutcomes": "All outcomes",
+            "someOutcomes": "{count, plural, one {# outcome} other {# outcomes}}",
+            "kinds": "Kinds",
+            "allKinds": "Swaps and Handovers"
         },
         "download": {
             "csv": "Download CSV",
@@ -2623,6 +2632,32 @@
             "positionOf": "Position of {ministry}",
             "positionFigures": "{filled} of {target} filled",
             "noRateMark": "—"
+        },
+        "withMarks": "{name} ({marks})",
+        "swaps": {
+            "columns": {
+                "requestedAt": "Requested at",
+                "kind": "Kind",
+                "outcome": "Outcome",
+                "voidReason": "Void reason",
+                "ministry": "Ministry",
+                "requester": "Requested by",
+                "requesterService": "Requester's Service",
+                "requesterServiceDate": "Requester's Service date",
+                "requesterPosition": "Requester's Position",
+                "recipient": "Asked",
+                "targetService": "Service asked for",
+                "targetServiceDate": "Date of the Service asked for",
+                "targetPosition": "Position asked for",
+                "resolvedAt": "Answered at",
+                "reason": "Reason",
+                "serviceDate": "Service"
+            },
+            "gives": "Gives",
+            "takes": "Takes",
+            "handoverOnly": "Handover: nothing in exchange",
+            "empty": "No Swap or Handover requests for these filters",
+            "assignment": "{date} · {start}–{end} · {position}"
         }
     }
 }
