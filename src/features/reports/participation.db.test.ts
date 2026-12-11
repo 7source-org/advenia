@@ -20,8 +20,9 @@ import {
     regularLogin,
 } from "@test/db/factories";
 import { reportsChurch } from "@test/db/reports";
+import { readXlsx, valuesOf } from "@test/helpers/xlsx";
 import { participationQuery } from "./schemas";
-import { participationReport, reportFormat, reportMinistries } from "./service";
+import { participationFile, participationReport, reportFormat, reportMinistries } from "./service";
 
 // Participation per Person: each person's Assignments in Published Schedules of the period, counted
 // as Served, Confirmed (upcoming), Pending/No response and Declined.
@@ -619,6 +620,39 @@ describe("participationReport", () => {
                 status: 400,
                 code: "REPORT_PERIOD_INVALID",
             });
+        });
+    });
+
+    describe("files", () => {
+        it("serves xlsx by its media type and writes it in the viewer's language, the Church and period above the table", async () => {
+            const f = await churchFixture();
+            const alice = await f.member("Alice", [f.sound.id]);
+            await publishedService(f.admin, {
+                localDate: "2028-06-03",
+                schedules: [
+                    {
+                        ministryId: f.sound.id,
+                        positions: [{ positionId: f.operator.id }],
+                        assignments: [{ personId: alice.personId, positionId: f.operator.id }],
+                    },
+                ],
+            });
+            await db.user.update({ where: { id: f.admin.actor.userId }, data: { locale: "pt-BR" } });
+            const format = reportFormat(f.admin, "text/csv;q=0.5, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            const report = await participationReport(f.admin, query({ from: "2028-06-01", to: "2028-06-30" }), format);
+
+            expect(format).toBe("xlsx");
+            const file = await participationFile(f.admin, report, "xlsx");
+
+            expect(file.contentType).toBe("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            expect(file.fileName).toBe(`participation-${f.church.slug}-2028-06-01-2028-06-30.xlsx`);
+            const sheet = readXlsx(new Uint8Array(await new Response(file.body).arrayBuffer()));
+            expect(sheet.rows.slice(0, 3).map(valuesOf)).toEqual([
+                [f.church.name],
+                ["Participação por pessoa"],
+                ["Período: 01/06/2028 a 30/06/2028"],
+            ]);
+            expect(sheet.rows.slice(7).map(valuesOf)).toEqual([["Alice", null, 0, 0, 1, 0]]);
         });
     });
 

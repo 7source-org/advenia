@@ -8,8 +8,15 @@ import { sortQuery } from "@/lib/api/pagination";
 export const MAX_REPORT_DAYS = 366;
 
 /** What a Report is served as: chosen by the `Accept` header of `/api/v1`, recorded in the audit log. */
-export const REPORT_FORMATS = ["json", "csv"] as const;
+export const REPORT_FORMATS = ["json", "csv", "xlsx"] as const;
 export type ReportFormat = (typeof REPORT_FORMATS)[number];
+
+/** The media type of each Report format: what the `Accept` header asks for, and what the file is sent as. */
+export const REPORT_MEDIA_TYPES: Record<ReportFormat, string> = {
+    json: "application/json",
+    csv: "text/csv",
+    xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+};
 
 export const REPORT_KINDS = ["participation", "frequency", "swaps"] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];

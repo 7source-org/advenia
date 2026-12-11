@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { REPORT_MEDIA_TYPES, type ReportFormat } from "@/features/reports/schemas";
 
 /** The file name the Report route sent (`Content-Disposition: attachment; filename*=UTF-8''...`). */
 function attachmentNameOf(response: Response, fallback: string) {
@@ -18,7 +19,15 @@ function attachmentNameOf(response: Response, fallback: string) {
  * the `Accept` header (the same contract other systems use; a plain link cannot set it), with the filters and order of
  * the page address.
  */
-export function ReportDownload({ path, fallbackName }: { path: string; fallbackName: string }) {
+export function ReportDownload({
+    path,
+    format,
+    fallbackName,
+}: {
+    path: string;
+    format: Exclude<ReportFormat, "json">;
+    fallbackName: string;
+}) {
     const t = useTranslations("Reports.download");
     const tErrors = useTranslations("Errors");
     const searchParams = useSearchParams();
@@ -28,7 +37,7 @@ export function ReportDownload({ path, fallbackName }: { path: string; fallbackN
         setBusy(true);
         try {
             const response = await fetch(`${path}?${searchParams}`, {
-                headers: { Accept: "text/csv" },
+                headers: { Accept: REPORT_MEDIA_TYPES[format] },
             });
             if (!response.ok) {
                 const code = ((await response.json().catch(() => null)) as { error?: { code?: string } } | null)?.error?.code;
@@ -52,7 +61,7 @@ export function ReportDownload({ path, fallbackName }: { path: string; fallbackN
     return (
         <Button variant="outline" size="sm" onClick={download} disabled={busy} aria-busy={busy}>
             <DownloadIcon />
-            {t("csv")}
+            {t(format)}
         </Button>
     );
 }

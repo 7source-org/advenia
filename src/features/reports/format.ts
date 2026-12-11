@@ -1,11 +1,5 @@
 import { ApiError } from "@/lib/api/errors";
-import type { ReportFormat } from "./schemas";
-
-/** The media type of each Report format. */
-export const REPORT_MEDIA_TYPES: Record<ReportFormat, string> = {
-    json: "application/json",
-    csv: "text/csv",
-};
+import { REPORT_MEDIA_TYPES, type ReportFormat } from "./schemas";
 
 /**
  * What a media range of the `Accept` header asks for: a format, the formats of a type (`text/*`), or (`*\/*`) every

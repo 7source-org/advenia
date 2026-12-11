@@ -11,7 +11,16 @@ export async function ReportHeader({ churchId, kind }: { churchId: string; kind:
                 <h2 className="text-xl font-semibold">{t(`kinds.${kind}.title`)}</h2>
                 <p className="max-w-prose text-sm text-muted-foreground">{t(`kinds.${kind}.description`)}</p>
             </div>
-            <ReportDownload path={`/api/v1/churches/${churchId}/reports/${kind}`} fallbackName={`${kind}.csv`} />
+            <div className="flex flex-wrap gap-2">
+                {(["xlsx", "csv"] as const).map((format) => (
+                    <ReportDownload
+                        key={format}
+                        path={`/api/v1/churches/${churchId}/reports/${kind}`}
+                        format={format}
+                        fallbackName={`${kind}.${format}`}
+                    />
+                ))}
+            </div>
         </div>
     );
 }

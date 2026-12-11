@@ -2594,8 +2594,14 @@
         },
         "download": {
             "csv": "Descargar CSV",
+            "xlsx": "Descargar xlsx",
             "failed": "No se pudo descargar el reporte. Intenta de nuevo.",
             "tooMany": "Demasiados reportes en un minuto: espera un minuto e intenta de nuevo."
+        },
+        "file": {
+            "filter": "{name}: {value}",
+            "guests": "{included, select, true {Invitados incluidos} other {Invitados no incluidos}}",
+            "noMinistries": "Ninguno"
         },
         "error": "No se pudo generar este reporte",
         "empty": "Nadie para mostrar con estos filtros",

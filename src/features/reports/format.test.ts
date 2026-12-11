@@ -16,6 +16,15 @@ describe("reportFormatOf", () => {
         expect(reportFormatOf("application/pdf, text/csv;q=0.8", ["json", "csv"])).toBe("csv");
     });
 
+    it("serves xlsx for its media type, in the header's quality order among several formats", () => {
+        const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+        const served = ["json", "csv", "xlsx"] as const;
+        expect(reportFormatOf(XLSX, served)).toBe("xlsx");
+        expect(reportFormatOf(`text/csv;q=0.5, ${XLSX};q=0.9`, served)).toBe("xlsx");
+        expect(reportFormatOf(`${XLSX};q=0.2, text/csv`, served)).toBe("csv");
+        expect(() => reportFormatOf(XLSX, ["json", "csv"])).toThrow(expect.objectContaining({ status: 406 }));
+    });
+
     it("serves the first format of a type for its wildcard", () => {
         expect(reportFormatOf("text/*", ["json", "csv"])).toBe("csv");
         expect(reportFormatOf("application/*", ["json", "csv"])).toBe("json");

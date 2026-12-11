@@ -1,11 +1,22 @@
 import { readFile } from "node:fs/promises";
-import { type APIRequestContext, type Browser, expect, test } from "@playwright/test";
+import { type APIRequestContext, type Browser, type Page, expect, test } from "@playwright/test";
 import { createReadKey } from "../setup/api-keys";
 import { expectAccessible } from "../setup/axe";
 import { churchRunByNewLogin, linkToChurch, unique } from "../setup/churches";
 import { newInstanceAdministrator, newUserContext } from "../setup/users";
+import { readXlsx, valuesOf } from "../../helpers/xlsx";
 
 const BOM = [0xef, 0xbb, 0xbf];
+const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+/** Downloads the Report on screen as xlsx with its button, checks its name and reads its sheet back. */
+async function downloadXlsx(page: Page, fileName: string) {
+    const downloading = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Download xlsx" }).click();
+    const download = await downloading;
+    expect(download.suggestedFilename()).toBe(fileName);
+    return readXlsx(await readFile((await download.path())!));
+}
 
 /**
  * A Church without Require consent, Sound and Music, and a Service in November 2028 whose published Schedules assign
@@ -108,6 +119,22 @@ test("an administrator opens Participation per Person, filters, sorts and downlo
         expect(lines[0]).toBe("Person,Notes,Served,Confirmed (upcoming),Pending/No response,Declined");
         expect(lines.slice(1)).toEqual(["Amara Okafor,,0,0,1,0", "Chidi Eze,,0,0,0,0"]);
 
+        // The xlsx: the same rows under the Church, Report, period and filters, its header row frozen
+        const sheet = await downloadXlsx(page, `participation-${church.slug}-2028-11-01-2028-11-30.xlsx`);
+        expect(sheet.rows.slice(0, 5).map(valuesOf)).toEqual([
+            [church.name],
+            ["Participation per Person"],
+            ["Period: 11/1/28 to 11/30/28"],
+            [`Ministries: ${sound.name}`],
+            ["Guests included"],
+        ]);
+        expect(valuesOf(sheet.rows[6])).toEqual(["Person", "Notes", "Served", "Confirmed (upcoming)", "Pending/No response", "Declined"]);
+        expect(sheet.frozenRows).toBe(7);
+        expect(sheet.rows.slice(7).map(valuesOf)).toEqual([
+            ["Amara Okafor", null, 0, 0, 1, 0],
+            ["Chidi Eze", null, 0, 0, 0, 0],
+        ]);
+
         // A period too long is explained in place
         await page.goto(`/${church.slug}/reports/participation?from=2028-01-01&to=2029-01-01`);
         await expect(page.getByRole("alert")).toHaveText("A Report covers at most one year: shorten the period");
@@ -200,6 +227,20 @@ test("API: Participation per Person as JSON or CSV by Accept, with its errors, s
         expect(csv.headers()["cache-control"]).toContain("no-store");
         expect([...(await csv.body()).subarray(0, 3)]).toEqual(BOM);
 
+        // xlsx for its media type, first in the header's quality order
+        const xlsx = await api.get(path, { headers: { Accept: `text/csv;q=0.5, ${XLSX}` } });
+        expect(xlsx.status()).toBe(200);
+        expect(xlsx.headers()["content-type"]).toBe(XLSX);
+        expect(xlsx.headers()["content-disposition"]).toBe(
+            `attachment; filename*=UTF-8''participation-${church.slug}-2028-11-01-2028-11-30.xlsx`,
+        );
+        expect(xlsx.headers()["cache-control"]).toContain("no-store");
+        expect(
+            readXlsx(await xlsx.body())
+                .rows.slice(7)
+                .map((row) => row[0]?.value),
+        ).toEqual(["Amara Okafor", "Bongani Dlamini", "Chidi Eze"]);
+
         // 406, 400, 404, 401
         const notAcceptable = await api.get(path, { headers: { Accept: "application/pdf" } });
         expect(notAcceptable.status()).toBe(406);
@@ -288,6 +329,16 @@ test("an administrator opens Frequency per Ministry from the rail, sorts it and 
             `${music.name},General`,
         ]);
 
+        // The xlsx: the same rows in the same order, each Ministry's in bold
+        const sheet = await downloadXlsx(page, `frequency-${church.slug}-2028-11-01-2028-11-30.xlsx`);
+        expect(sheet.rows.slice(7).map((row) => valuesOf(row).slice(0, 2))).toEqual([
+            [sound.name, null],
+            [sound.name, "General"],
+            [music.name, null],
+            [music.name, "General"],
+        ]);
+        expect(sheet.rows[7]![0]!.bold).toBe(true);
+
         // A Music leader sees Music only
         const leaderId = await linkToChurch(api, church, leader);
         expect((await api.post(`${base}/ministries/${music.id}/leaders`, { data: { personId: leaderId } })).status()).toBe(201);
@@ -344,6 +395,13 @@ test("API: Frequency per Ministry as JSON or CSV by Accept, with its errors and 
             `attachment; filename*=UTF-8''frequency-${church.slug}-2028-11-01-2028-11-30.csv`,
         );
         expect((await csv.text()).trim().split("\n")).toHaveLength(5);
+
+        const xlsx = await api.get(path, { headers: { Accept: XLSX } });
+        expect(xlsx.headers()["content-type"]).toBe(XLSX);
+        expect(xlsx.headers()["content-disposition"]).toBe(
+            `attachment; filename*=UTF-8''frequency-${church.slug}-2028-11-01-2028-11-30.xlsx`,
+        );
+        expect(readXlsx(await xlsx.body()).rows.slice(7)).toHaveLength(4);
 
         const notAcceptable = await api.get(path, { headers: { Accept: "application/pdf" } });
         expect(notAcceptable.status()).toBe(406);
@@ -496,6 +554,15 @@ test("an administrator opens the Swap history, narrows it by outcome, sorts it a
         expect(lines[1]).toContain(`,Swap,Refused,,${swapped.sound.name},Amara Okafor,Sabbath 2028-11-04,2028-11-04 09:00–10:30,General,`);
         expect(lines[1]!.endsWith(",Family trip")).toBe(true);
 
+        // The xlsx: the same row, with the outcome filter in its heading and its instants as dates
+        const sheet = await downloadXlsx(page, `swaps-${church.slug}-${period.from}-${period.to}.xlsx`);
+        expect(valuesOf(sheet.rows[5])).toEqual(["Outcomes: Refused"]);
+        expect(valuesOf(sheet.rows[8])[0]).toBe("Requested at");
+        expect(sheet.rows.slice(9)).toHaveLength(1);
+        expect(sheet.rows[9]![0]!.type).toBe("date");
+        expect(valuesOf(sheet.rows[9]).slice(1, 6)).toEqual(["Swap", "Refused", null, swapped.sound.name, "Amara Okafor"]);
+        expect(valuesOf(sheet.rows[9]).at(-1)).toBe("Family trip");
+
         // A leader of another Ministry sees no request
         const music = await (await api.post(`${swapped.base}/ministries`, { data: { name: `Music ${unique()}` } })).json();
         const leaderId = await linkToChurch(api, church, leader);
@@ -559,6 +626,13 @@ test("API: Swap history as JSON or CSV by Accept, with its filters, errors, and 
             `attachment; filename*=UTF-8''swaps-${church.slug}-${period.from}-${period.to}.csv`,
         );
         expect((await csv.text()).trim().split("\n")).toHaveLength(3);
+
+        const xlsx = await api.get(path, { headers: { Accept: XLSX } });
+        expect(xlsx.headers()["content-type"]).toBe(XLSX);
+        expect(xlsx.headers()["content-disposition"]).toBe(
+            `attachment; filename*=UTF-8''swaps-${church.slug}-${period.from}-${period.to}.xlsx`,
+        );
+        expect(readXlsx(await xlsx.body()).rows.slice(9)).toHaveLength(2);
 
         // The Instance administrator reads it without reasons, in JSON and CSV
         const forInstance = await (await instance.context.request.get(path)).json();

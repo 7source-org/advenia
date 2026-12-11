@@ -1,7 +1,7 @@
 import { createTranslator } from "next-intl";
 import type { Locale } from "@/i18n/config";
 import { messagesFor } from "@/i18n/messages";
-import type { AssignmentHistoryStatus, SwapHistoryRow } from "./schemas";
+import type { AssignmentHistoryStatus, ReportKind, SwapHistoryRow } from "./schemas";
 
 /**
  * The words a Report file is written in, in the viewer's language: the `Reports` namespace, with the marks every
@@ -9,7 +9,20 @@ import type { AssignmentHistoryStatus, SwapHistoryRow } from "./schemas";
  */
 export async function reportLabels(locale: Locale) {
     const t = createTranslator({ locale, messages: await messagesFor(locale) });
+    const shortDate = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeZone: "UTC" });
     return {
+        locale,
+        /** A local date (`YYYY-MM-DD`) as the viewer writes it */
+        date: (date: string) => shortDate.format(new Date(`${date}T00:00:00Z`)),
+        reportTitle: (kind: ReportKind) => t(`Reports.kinds.${kind}.title`),
+        /** A filter as a file states it: "Period: 6/1/28 to 6/30/28" */
+        filter: (name: "period" | "ministries" | "outcomes" | "kinds", value: string) =>
+            t("Reports.file.filter", { name: t(`Reports.filters.${name}`), value }),
+        range: (from: string, to: string) => t("Reports.filters.range", { from, to }),
+        guests: (included: boolean) => t("Reports.file.guests", { included: String(included) }),
+        noMinistries: t("Reports.file.noMinistries"),
+        allOutcomes: t("Reports.filters.allOutcomes"),
+        allKinds: t("Reports.filters.allKinds"),
         guest: t("People.badgeGuest"),
         inactive: t("People.badgeInactive"),
         removedPerson: t("Schedules.removedPerson"),

@@ -18,7 +18,7 @@ import {
 } from "@test/db/factories";
 import { reportsChurch } from "@test/db/reports";
 import { participationQuery } from "./schemas";
-import { assignmentHistory, assignmentHistoryFile, participationReport } from "./service";
+import { assignmentHistory, assignmentHistoryFile, assignmentHistoryFormat, participationReport } from "./service";
 
 // My Assignment history: a person's own Assignments across every Church where they have a Link.
 
@@ -222,6 +222,15 @@ describe("assignmentHistory", () => {
             "Igreja,Ministério,Culto,Data,Horário,Fuso horário,Função,Situação",
             `${f.church.name},Sound,Culto de Sábado,2028-06-03,09:00–11:00,America/Sao_Paulo,Operator,Pendente`,
         ]);
+    });
+
+    it("is served as JSON or CSV only: xlsx and PDF are not acceptable", () => {
+        expect(assignmentHistoryFormat("text/csv")).toBe("csv");
+        for (const accept of ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/pdf"]) {
+            expect(() => assignmentHistoryFormat(accept)).toThrow(
+                expect.objectContaining({ status: 406, code: "REPORT_FORMAT_NOT_ACCEPTABLE" }),
+            );
+        }
     });
 
     it("is never audited and shares the 20-a-minute Report budget of the login", async () => {

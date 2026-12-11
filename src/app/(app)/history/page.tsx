@@ -66,7 +66,7 @@ export default async function HistoryPage() {
                     <h1 className="type-title">{t("title")}</h1>
                     <p className="max-w-prose text-muted-foreground">{t("description")}</p>
                 </div>
-                <ReportDownload path="/api/v1/me/assignment-history" fallbackName="assignment-history.csv" />
+                <ReportDownload path="/api/v1/me/assignment-history" format="csv" fallbackName="assignment-history.csv" />
             </div>
             {tooMany || !history ? (
                 <p role="alert" className="rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
