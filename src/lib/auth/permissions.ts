@@ -106,6 +106,15 @@ const churchPermissions = {
     "church:manage-unavailability": ["churchAdministrator"],
     /** Read and write the private notes the Church keeps on its people (the person can see them; the Instance can't) */
     "church:people-notes": ["churchAdministrator"],
+    /**
+     * Read the Church's Reports: its administrators and the Instance administrator (read-only) about every Ministry, a
+     * Ministry leader about the Ministries they lead (the reports service narrows it)
+     */
+    "church:reports": ["churchAdministrator", "ministryLeader", "instanceAdministrator"],
+    /** Report on every Ministry of the Church, deleted ones included */
+    "church:reports-all-ministries": ["churchAdministrator", "instanceAdministrator"],
+    /** Read the names of people awaiting Consent in Reports, as on Schedules (never the Instance administrator) */
+    "church:reports-awaiting-consent-names": ["churchAdministrator", "ministryLeader"],
 } satisfies Record<string, ChurchRole[]>;
 
 export type ChurchPermission = keyof typeof churchPermissions;

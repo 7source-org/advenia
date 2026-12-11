@@ -1,6 +1,7 @@
 import {
     ArrowLeftRightIcon,
     CalendarDaysIcon,
+    ChartColumnIcon,
     ChurchIcon,
     HeartHandshakeIcon,
     HouseIcon,
@@ -53,6 +54,7 @@ export const churchNavigation: ChurchNavItem[] = [
     { titleKey: "churchPrivacyNotice", path: "/privacy-notice", icon: ShieldCheckIcon, permission: "church:view" },
     { titleKey: "churchSettings", path: "/settings", icon: SettingsIcon, permission: "church:settings" },
     { titleKey: "churchDeliveryLog", path: "/delivery-log", icon: MailCheckIcon, permission: "church:delivery-log" },
+    { titleKey: "churchReports", path: "/reports", icon: ChartColumnIcon, permission: "church:reports" },
     { titleKey: "churchAuditLog", path: "/audit-log", icon: ScrollTextIcon, permission: "church:audit" },
     { titleKey: "churchWebhooks", path: "/webhooks", icon: WebhookIcon, permission: "church:webhooks" },
 ];

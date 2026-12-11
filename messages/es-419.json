@@ -238,7 +238,10 @@
             "META_WEBHOOK_REJECTED": "La verificación del webhook falló.",
             "META_TEMPLATE_NOT_FOUND": "Esta variante de plantilla no existe.",
             "CONSENT_MANUAL_LINK_REQUIRED": "Esta Iglesia envía WhatsApp por Meta, que no lleva solicitudes de consentimiento: copia el enlace de consentimiento y compártelo tú mismo con la Persona",
-            "WHATSAPP_AUTHORIZATION_CONSENT_REQUIRED": "Con Solicitar consentimiento activado, la Persona o su responsable autoriza WhatsApp a través de Advenia"
+            "WHATSAPP_AUTHORIZATION_CONSENT_REQUIRED": "Con Solicitar consentimiento activado, la Persona o su responsable autoriza WhatsApp a través de Advenia",
+            "REPORT_PERIOD_INVALID": "El período termina antes de empezar: elige una fecha final igual o posterior a la inicial",
+            "REPORT_PERIOD_TOO_LONG": "Un reporte abarca como máximo un año: acorta el período",
+            "REPORT_FORMAT_NOT_ACCEPTABLE": "Este reporte no está disponible en el formato pedido"
         }
     },
     "SignIn": {
@@ -288,6 +291,7 @@
         "churches": "Iglesias",
         "churchSettings": "Configuración de la iglesia",
         "churchDeliveryLog": "Registro de envíos",
+        "churchReports": "Reportes",
         "churchAuditLog": "Auditoría de la iglesia",
         "churchWebhooks": "Webhooks de la iglesia",
         "church": "Iglesia",
@@ -2542,6 +2546,54 @@
             "cancelled": "Cancelada",
             "declined": "Rechazada",
             "kept": "Mantenida"
+        }
+    },
+    "Reports": {
+        "metaTitle": "Reportes",
+        "title": "Reportes",
+        "railLabel": "Reportes",
+        "deleted": "Eliminado",
+        "kinds": {
+            "participation": {
+                "title": "Participación por persona",
+                "description": "Cuántas asignaciones cada persona sirvió, tiene por delante, dejó sin respuesta o rechazó."
+            }
+        },
+        "filters": {
+            "period": "Período",
+            "presets": {
+                "thisMonth": "Este mes",
+                "nextMonth": "Próximo mes",
+                "thisQuarter": "Este trimestre",
+                "thisYear": "Este año"
+            },
+            "range": "{from} al {to}",
+            "from": "Desde",
+            "to": "Hasta",
+            "limit": "Hasta un año",
+            "ministries": "Ministerios",
+            "allMinistries": "Todos los ministerios",
+            "someMinistries": "{count, plural, one {# ministerio} other {# ministerios}}",
+            "includeGuests": "Incluir invitados",
+            "apply": "Ver reporte"
+        },
+        "download": {
+            "csv": "Descargar CSV",
+            "failed": "No se pudo descargar el reporte. Intenta de nuevo.",
+            "tooMany": "Demasiados reportes en un minuto: espera un minuto e intenta de nuevo."
+        },
+        "error": "No se pudo generar este reporte",
+        "empty": "Nadie para mostrar con estos filtros",
+        "participation": {
+            "columns": {
+                "person": "Persona",
+                "marks": "Observaciones",
+                "served": "Sirvió",
+                "confirmedUpcoming": "Confirmadas (por realizar)",
+                "pendingOrNoResponse": "Pendientes/Sin respuesta",
+                "declined": "Rechazadas"
+            },
+            "totals": "Totales"
         }
     }
 }

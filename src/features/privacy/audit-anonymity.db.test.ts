@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
 import { addMinistryPerson, createMinistry, nameMinistryLeader } from "@/features/ministries/service";
 import { cancelInvitation, registerPerson, sendInvitation, updateMyProfile, updatePerson } from "@/features/persons/service";
+import { participationQuery } from "@/features/reports/schemas";
+import { participationReport } from "@/features/reports/service";
 import { addAssignment, publishSchedule, removeAssignment, respondToAssignment } from "@/features/schedules/service";
 import { implicitPositionId } from "@/features/services/plan";
 import { createService } from "@/features/services/service";
@@ -202,6 +204,14 @@ describe("audit metadata", () => {
         });
         await deleteMyUnavailability(otavio.actor, away.id);
 
+        // A Report about these people, as a file
+        const today = new Date().toISOString().slice(0, 10);
+        await participationReport(
+            context,
+            participationQuery.parse({ from: today, to: `${Number(today.slice(0, 4)) + 1}${today.slice(4, 8)}01` }),
+            "csv",
+        );
+
         await updateUser((await instanceAdministrator()).actor, otavio.login.id, { role: "admin", active: false });
         await removePerson(context, otavio.login.personId, { confirmation: PERSONAL.loginNewName });
 
@@ -226,6 +236,7 @@ describe("audit metadata", () => {
                 "swap.refuse",
                 "swap.withdraw",
                 "swap.void",
+                "report.generated",
             ]),
         );
         const leaks = entries.flatMap(({ action, metadata }) => {

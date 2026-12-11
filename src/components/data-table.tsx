@@ -40,7 +40,8 @@ type DataTableProps<TData extends RowData> = {
     serverPagination?: { page: number; pageSize: number; total: number };
     /**
      * Server-side sorting: the current `sort` of the list query (`"name:asc"`) and the column ids the service can
-     * sort by (the fields of its `sortQuery`). Clicking a header sets `?sort=` and goes back to page 1.
+     * sort by (the fields of its `sortQuery`). Clicking a header sets `?sort=` and goes back to page 1. Also without
+     * `serverPagination`, for a whole list the service sorts (a Report): the table then never sorts on its own.
      */
     serverSort?: { value: string; fields: readonly string[] };
 };
@@ -58,7 +59,8 @@ function SortIcon({ state }: { state: SortState }) {
 /**
  * Table with two modes:
  * - client-side sorting and pagination (default; lists up to a few thousand rows);
- * - server-side pagination (`serverPagination`), for lists served page by page by a feature service.
+ * - server-side pagination (`serverPagination`), for lists served page by page by a feature service;
+ * - server-side sorting (`serverSort`), with either.
  */
 export function DataTable<TData extends RowData>({
     columns,
@@ -80,7 +82,7 @@ export function DataTable<TData extends RowData>({
             columns,
             data,
             manualPagination: serverMode,
-            enableSorting: !serverMode,
+            enableSorting: !serverMode && !serverSort,
             initialState: { pagination: { pageIndex: 0, pageSize } },
         },
         (state) => ({ sorting: state.sorting, pagination: state.pagination }),
@@ -122,7 +124,7 @@ export function DataTable<TData extends RowData>({
                             <TableRow key={headerGroup.id}>
                                 {headerGroup.headers.map((header) => {
                                     const { column } = header;
-                                    const serverSortable = serverMode && serverSort?.fields.includes(column.id);
+                                    const serverSortable = serverSort?.fields.includes(column.id) ?? false;
                                     const sortable = serverSortable || column.getCanSort();
                                     const state: SortState = serverSortable ? serverSortState(column.id) : column.getIsSorted();
                                     return (

@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { resolveChurchContext } from "@/features/churches/service";
+import { type ChurchContext, resolveChurchContext } from "@/features/churches/service";
+import { addAssignment, publishSchedule, respondToAssignment } from "@/features/schedules/service";
+import { createService } from "@/features/services/service";
 import { type Actor, auth, sessionActor } from "@/lib/auth";
 import type { Role } from "@/lib/auth/permissions";
 import { db } from "@/lib/db";
@@ -219,3 +221,66 @@ export const unavailabilityRow = (
             reason,
         },
     });
+
+export type PublishedScheduleInput = {
+    ministryId: string;
+    /** The Positions of the Ministry at this Service, each with its Coverage target (the Position's default if left out) */
+    positions: { positionId: string; coverage?: number }[];
+    /** Who is assigned where, in order */
+    assignments?: { personId: string; positionId: string }[];
+};
+
+/**
+ * A dated Service with one published Schedule per Ministry given, built through the services as a Church
+ * administrator leaves them (Assignments start Pending). `assignmentOf(ministryId, personId)` finds an Assignment back,
+ * with what answering it needs.
+ */
+export async function publishedService(
+    context: ChurchContext,
+    {
+        name,
+        localDate,
+        startTime = "09:00",
+        endTime = "11:00",
+        schedules,
+    }: { name?: string; localDate: string; startTime?: string; endTime?: string; schedules: PublishedScheduleInput[] },
+) {
+    sequence += 1;
+    const service = await createService(context, {
+        name: name ?? `Service ${sequence}`,
+        localDate,
+        startTime,
+        endTime,
+        endsNextDay: false,
+        ministries: schedules.map(({ ministryId, positions }) => ({
+            ministryId,
+            positions: positions.map(({ positionId, coverage }) => ({
+                positionId,
+                ...(coverage !== undefined && { coverageOverride: coverage }),
+            })),
+        })),
+    });
+    const published = new Map<string, Awaited<ReturnType<typeof publishSchedule>>>();
+    for (const { ministryId, assignments = [] } of schedules) {
+        const key = { serviceId: service.id, ministryId };
+        for (const assignment of assignments) await addAssignment(context, key, assignment);
+        published.set(ministryId, await publishSchedule(context, key));
+    }
+    const assignmentOf = (ministryId: string, personId: string, positionId?: string) => {
+        const schedule = published.get(ministryId)!;
+        const assignment = schedule.positions
+            .filter((position) => positionId === undefined || position.positionId === positionId)
+            .flatMap((position) => position.assignments)
+            .find((entry) => entry.person?.personId === personId);
+        if (!assignment) throw new Error(`No Assignment of ${personId} in ${ministryId}`);
+        return { key: { serviceId: service.id, ministryId }, id: assignment.id, publishedAt: schedule.publishedAt!.toISOString() };
+    };
+    return { service, assignmentOf };
+}
+
+/** Answers an Assignment as its person does (`context` is theirs). */
+export const answer = (
+    context: ChurchContext,
+    assignment: { key: { serviceId: string; ministryId: string }; id: string; publishedAt: string },
+    response: "confirm" | "decline",
+) => respondToAssignment(context, assignment.key, assignment.id, { response, publishedAt: assignment.publishedAt });

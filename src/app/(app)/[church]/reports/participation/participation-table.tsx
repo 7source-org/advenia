@@ -1,0 +1,75 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { DataTable, type DataTableColumn } from "@/components/data-table";
+import { Badge } from "@/components/ui/badge";
+import { PARTICIPATION_SORT_FIELDS, type ParticipationRow } from "@/features/reports/schemas";
+
+const COUNTS = ["served", "confirmedUpcoming", "pendingOrNoResponse", "declined"] as const;
+
+/** Who a row is about, with their marks: a person, or the folded "Removed person" / "Awaiting consent" row. */
+function PersonCell({ row }: { row: ParticipationRow }) {
+    const tPeople = useTranslations("People");
+    const tSchedules = useTranslations("Schedules");
+    if (!row.person) {
+        return (
+            <span className="text-muted-foreground italic">
+                {row.removed ? tSchedules("removedPerson") : tSchedules("awaitingConsent")}
+            </span>
+        );
+    }
+    return (
+        <span className="flex flex-wrap items-center gap-1.5">
+            <span className="font-medium">{row.person.name}</span>
+            {row.person.guest && <Badge variant="outline">{tPeople("badgeGuest")}</Badge>}
+            {row.person.inactive && <Badge variant="secondary">{tPeople("badgeInactive")}</Badge>}
+        </span>
+    );
+}
+
+function useColumns(): DataTableColumn<ParticipationRow>[] {
+    const t = useTranslations("Reports.participation.columns");
+    return [
+        { id: "name", header: t("person"), cell: ({ row }) => <PersonCell row={row.original} /> },
+        ...COUNTS.map((count): DataTableColumn<ParticipationRow> => ({
+            id: count,
+            header: t(count),
+            cell: ({ row }) => <span className="tabular-nums">{row.original[count]}</span>,
+        })),
+    ];
+}
+
+/** Participation per Person: a table sorted by the service through `sort` in the address; one card per row on a phone. */
+export function ParticipationTable({ rows, sort }: { rows: ParticipationRow[]; sort: string }) {
+    const t = useTranslations("Reports");
+    const columns = useColumns();
+    return (
+        <>
+            <div className="hidden sm:block">
+                <DataTable
+                    columns={columns}
+                    data={rows}
+                    pageSize={Math.max(rows.length, 1)}
+                    emptyMessage={t("empty")}
+                    serverSort={{ value: sort, fields: PARTICIPATION_SORT_FIELDS }}
+                />
+            </div>
+            <ul className="flex flex-col gap-2 sm:hidden">
+                {rows.length === 0 && <li className="text-sm text-muted-foreground">{t("empty")}</li>}
+                {rows.map((row, index) => (
+                    <li key={row.person?.id ?? `folded-${index}`} className="flex flex-col gap-1 rounded-lg border bg-card p-3 text-sm">
+                        <PersonCell row={row} />
+                        <dl className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-muted-foreground">
+                            {COUNTS.map((count) => (
+                                <div key={count} className="flex justify-between gap-2">
+                                    <dt>{t(`participation.columns.${count}`)}</dt>
+                                    <dd className="text-foreground tabular-nums">{row[count]}</dd>
+                                </div>
+                            ))}
+                        </dl>
+                    </li>
+                ))}
+            </ul>
+        </>
+    );
+}

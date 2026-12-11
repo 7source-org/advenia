@@ -1,0 +1,38 @@
+import { Temporal } from "@js-temporal/polyfill";
+import { getTranslations } from "next-intl/server";
+import type { ChurchContext } from "@/features/churches/service";
+import { reportPresets } from "@/features/reports/periods";
+import { reportMinistries } from "@/features/reports/service";
+import { ApiError } from "@/lib/api/errors";
+
+export type SearchParams = Record<string, string | string[] | undefined>;
+
+/**
+ * What every Report screen starts from: the period presets from today in the Church's time zone, the Ministries the
+ * caller may filter by, and the address's filters, the period defaulting to this month.
+ */
+export async function reportPage(context: ChurchContext, searchParams: SearchParams) {
+    const presets = reportPresets(Temporal.Now.plainDateISO(context.church.timeZone).toString());
+    const ministries = await reportMinistries(context);
+    const [thisMonth] = presets;
+    const params = { ...searchParams, from: searchParams.from ?? thisMonth!.from, to: searchParams.to ?? thisMonth!.to };
+    return { presets, ministries, params, defaults: { from: thisMonth!.from, to: thisMonth!.to } };
+}
+
+/**
+ * Generates a Report for the screen. A refusal the person can act on (the period, a Ministry, too many Reports in a
+ * minute) becomes its translated message; anything else is an error page.
+ */
+export async function generateForScreen<T>(
+    generate: () => Promise<T>,
+): Promise<{ report: T; error: null } | { report: null; error: string }> {
+    try {
+        return { report: await generate(), error: null };
+    } catch (error) {
+        if (!(error instanceof ApiError) || ![400, 404, 429].includes(error.status)) throw error;
+        if (error.status === 429) return { report: null, error: (await getTranslations("Reports"))("download.tooMany") };
+        const t = await getTranslations("Errors");
+        const key = `codes.${error.code}` as Parameters<typeof t.has>[0];
+        return { report: null, error: t.has(key) ? t(key) : (await getTranslations("Reports"))("error") };
+    }
+}

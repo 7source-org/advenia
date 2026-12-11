@@ -238,7 +238,10 @@
             "META_WEBHOOK_REJECTED": "The webhook verification failed.",
             "META_TEMPLATE_NOT_FOUND": "This template variant does not exist.",
             "CONSENT_MANUAL_LINK_REQUIRED": "This Church sends WhatsApp through Meta, which can't carry a consent request: copy the consent link and share it with the Person yourself",
-            "WHATSAPP_AUTHORIZATION_CONSENT_REQUIRED": "With Require consent on, the Person or their Guardian authorizes WhatsApp through Advenia"
+            "WHATSAPP_AUTHORIZATION_CONSENT_REQUIRED": "With Require consent on, the Person or their Guardian authorizes WhatsApp through Advenia",
+            "REPORT_PERIOD_INVALID": "The period ends before it starts: choose an end date on or after the start date",
+            "REPORT_PERIOD_TOO_LONG": "A Report covers at most one year: shorten the period",
+            "REPORT_FORMAT_NOT_ACCEPTABLE": "This Report can't be served in the format asked for"
         }
     },
     "SignIn": {
@@ -288,6 +291,7 @@
         "churches": "Churches",
         "churchSettings": "Church settings",
         "churchDeliveryLog": "Delivery log",
+        "churchReports": "Reports",
         "churchAuditLog": "Church audit log",
         "churchWebhooks": "Church webhooks",
         "church": "Church",
@@ -2542,6 +2546,54 @@
             "cancelled": "Cancelled",
             "declined": "Declined",
             "kept": "Kept"
+        }
+    },
+    "Reports": {
+        "metaTitle": "Reports",
+        "title": "Reports",
+        "railLabel": "Reports",
+        "deleted": "Deleted",
+        "kinds": {
+            "participation": {
+                "title": "Participation per Person",
+                "description": "How many Assignments each person served, has coming up, left unanswered or declined."
+            }
+        },
+        "filters": {
+            "period": "Period",
+            "presets": {
+                "thisMonth": "This month",
+                "nextMonth": "Next month",
+                "thisQuarter": "This quarter",
+                "thisYear": "This year"
+            },
+            "range": "{from} to {to}",
+            "from": "From",
+            "to": "To",
+            "limit": "Up to one year",
+            "ministries": "Ministries",
+            "allMinistries": "All Ministries",
+            "someMinistries": "{count, plural, one {# Ministry} other {# Ministries}}",
+            "includeGuests": "Include Guests",
+            "apply": "Show Report"
+        },
+        "download": {
+            "csv": "Download CSV",
+            "failed": "The Report could not be downloaded. Try again.",
+            "tooMany": "Too many Reports in a minute: wait a minute and try again."
+        },
+        "error": "This Report could not be generated",
+        "empty": "Nobody to show for these filters",
+        "participation": {
+            "columns": {
+                "person": "Person",
+                "marks": "Notes",
+                "served": "Served",
+                "confirmedUpcoming": "Confirmed (upcoming)",
+                "pendingOrNoResponse": "Pending/No response",
+                "declined": "Declined"
+            },
+            "totals": "Totals"
         }
     }
 }
