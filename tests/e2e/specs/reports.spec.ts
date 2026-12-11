@@ -350,8 +350,11 @@ test("API: Frequency per Ministry as JSON or CSV by Accept, with its errors and 
             "REPORT_PERIOD_TOO_LONG",
         );
         expect((await unsigned.get(path)).status()).toBe(401);
+        expect((await api.get(path, { headers: { Accept: "text/*" } })).headers()["content-type"]).toBe("text/csv; charset=utf-8");
         await linkToChurch(api, church, member);
         expect((await member.context.request.get(path)).status()).toBe(404);
+        // Not found comes before not acceptable
+        expect((await member.context.request.get(path, { headers: { Accept: "application/pdf" } })).status()).toBe(404);
     } finally {
         await administrator.context.close();
         await member.context.close();

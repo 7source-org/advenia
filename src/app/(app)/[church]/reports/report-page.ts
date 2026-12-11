@@ -1,17 +1,21 @@
 import { Temporal } from "@js-temporal/polyfill";
+import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import type { ChurchContext } from "@/features/churches/service";
 import { reportPresets } from "@/features/reports/periods";
 import { reportMinistries } from "@/features/reports/service";
 import { ApiError } from "@/lib/api/errors";
+import { can } from "@/lib/auth/permissions";
 
 export type SearchParams = Record<string, string | string[] | undefined>;
 
 /**
  * What every Report screen starts from: the period presets from today in the Church's time zone, the Ministries the
- * caller may filter by, and the address's filters, the period defaulting to this month.
+ * caller may filter by, and the address's filters, the period defaulting to this month. Not found without
+ * `church:reports` (the layout checks it too, but a page renders alongside its layout).
  */
 export async function reportPage(context: ChurchContext, searchParams: SearchParams) {
+    if (!can(context, "church:reports")) notFound();
     const presets = reportPresets(Temporal.Now.plainDateISO(context.church.timeZone).toString());
     const ministries = await reportMinistries(context);
     const [thisMonth] = presets;

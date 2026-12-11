@@ -16,6 +16,12 @@ describe("reportFormatOf", () => {
         expect(reportFormatOf("application/pdf, text/csv;q=0.8", ["json", "csv"])).toBe("csv");
     });
 
+    it("serves the first format of a type for its wildcard", () => {
+        expect(reportFormatOf("text/*", ["json", "csv"])).toBe("csv");
+        expect(reportFormatOf("application/*", ["json", "csv"])).toBe("json");
+        expect(reportFormatOf("text/*;q=0.9, application/json;q=0.5", ["json", "csv"])).toBe("csv");
+    });
+
     it("answers 406 REPORT_FORMAT_NOT_ACCEPTABLE to anything else", () => {
         for (const accept of ["application/pdf", "text/html", "text/csv;q=0", "image/*"]) {
             expect(() => reportFormatOf(accept, ["json", "csv"])).toThrow(

@@ -4,9 +4,10 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { buttonVariants } from "@/components/ui/button";
+import type { ReportKind } from "@/features/reports/schemas";
 import { cn } from "@/lib/utils";
 
-type RailItem = { kind: string; title: string; description: string };
+type RailItem = { kind: ReportKind; title: string; description: string };
 
 /** The Reports, a vertical rail with their descriptions (a row of chips on a phone); switching keeps the filters. */
 export function ReportsRail({ slug, items }: { slug: string; items: RailItem[] }) {

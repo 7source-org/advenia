@@ -7,6 +7,7 @@ import { updatePosition } from "@/features/positions/service";
 import { removePerson } from "@/features/privacy/service";
 import { changeServiceStatus } from "@/features/services/service";
 import { implicitPositionId } from "@/features/services/plan";
+import { db } from "@/lib/db";
 import { answer, instanceAdministrator, linkLogin, personWithoutLogin, publishedService, regularLogin } from "@test/db/factories";
 import { reportsChurch } from "@test/db/reports";
 import { frequencyQuery } from "./schemas";
@@ -202,6 +203,35 @@ describe("frequencyReport", () => {
         ]);
     });
 
+    it("names an Assignment left on a Position its publication no longer lists after that Position, with target 0", async () => {
+        const f = await reportsChurch();
+        const alice = await f.member("Alice", [f.sound.id]);
+        await publishedService(f.admin, {
+            localDate: "2028-06-10",
+            schedules: [
+                {
+                    ministryId: f.sound.id,
+                    positions: [{ positionId: f.operator.id }],
+                    assignments: [{ personId: alice.personId, positionId: f.operator.id }],
+                },
+            ],
+        });
+        // A publication that lists only the implicit Position (no service path leaves one behind: the report copes)
+        await db.schedule.updateMany({
+            where: { ministryId: f.sound.id },
+            data: { publishedPositions: [{ positionId: implicitPositionId(f.sound.id), name: null, target: 1 }] },
+        });
+
+        const [ministry] = (await frequencyReport(f.admin, query({ ministryId: f.sound.id }))).ministries;
+
+        expect(
+            ministry!.positions.map(({ positionId, name, services, target, pending }) => ({ positionId, name, services, target, pending })),
+        ).toEqual([
+            { positionId: implicitPositionId(f.sound.id), name: null, services: 1, target: 1, pending: 0 },
+            { positionId: f.operator.id, name: "Operator", services: 0, target: 0, pending: 1 },
+        ]);
+    });
+
     it("counts removed people's Assignments in their Ministry and leaves Guests out on request", async () => {
         const f = await reportsChurch();
         const gone = await f.member("Gone", [f.sound.id]);
@@ -264,6 +294,20 @@ describe("frequencyReport", () => {
             code: "MINISTRY_NOT_FOUND",
         });
         expect((await frequencyReport(leaderContext, query({}))).ministries.map(({ name }) => name)).toEqual(["Sound"]);
+    });
+
+    it("gives a leader of two Ministries both by default and only them", async () => {
+        const f = await reportsChurch();
+        const youth = await createMinistry(f.admin, { name: "Youth", icon: "users", description: null });
+        const leader = await regularLogin({ name: "Leader" });
+        await linkLogin(leader.login, f.church);
+        await nameMinistryLeader(f.admin, f.sound.id, { personId: leader.login.personId });
+        await nameMinistryLeader(f.admin, f.music.id, { personId: leader.login.personId });
+        const leaderContext = await resolveChurchContext(leader.actor, { id: f.church.id });
+
+        expect((await frequencyReport(leaderContext, query({}))).ministries.map(({ name }) => name)).toEqual(["Music", "Sound"]);
+        expect((await frequencyReport(f.admin, query({}))).ministries.map(({ name }) => name)).toEqual(["Music", "Sound", "Youth"]);
+        await expect(frequencyReport(leaderContext, query({ ministryId: youth.id }))).rejects.toMatchObject({ status: 404 });
     });
 
     it("sorts Ministries by name or by any figure, rates without a base last, and records report.generated", async () => {

@@ -80,7 +80,7 @@ export function frequencyCsv(report: FrequencyReport, labels: ReportLabels): Rea
             columns.declineRate,
         ],
         report.ministries.flatMap((ministry) => {
-            const name = ministry.deleted ? `${ministry.name} (${labels.deleted})` : ministry.name;
+            const name = ministry.deleted ? labels.deletedMinistry(ministry.name) : ministry.name;
             return [
                 [name, "", ...frequencyCells(ministry)],
                 ...ministry.positions.map((position) => [name, position.name ?? labels.general, ...frequencyCells(position)]),

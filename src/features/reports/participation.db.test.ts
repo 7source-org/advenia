@@ -21,7 +21,7 @@ import {
 } from "@test/db/factories";
 import { reportsChurch } from "@test/db/reports";
 import { participationQuery } from "./schemas";
-import { participationReport, reportMinistries } from "./service";
+import { participationReport, reportFormat, reportMinistries } from "./service";
 
 // Participation per Person: each person's Assignments in Published Schedules of the period, counted
 // as Served, Confirmed (upcoming), Pending/No response and Declined.
@@ -427,6 +427,17 @@ describe("participationReport", () => {
             expect((await reportMinistries(f.leaderContext)).map(({ name }) => name)).toEqual(["Music", "Sound"]);
             expect((await reportMinistries(f.admin)).map(({ name }) => name)).toEqual(["Music", "Sound", "Youth"]);
             await expect(reportMinistries(member)).rejects.toMatchObject({ status: 404, code: "CHURCH_NOT_FOUND" });
+        });
+
+        it("answers a caller who may not read Reports 404 before telling them a format is not served", async () => {
+            const f = await scopeFixture();
+            const member = await resolveChurchContext(f.alice.context.actor, { id: f.church.id });
+
+            expect(reportFormat(f.leaderContext, "text/csv")).toBe("csv");
+            expect(() => reportFormat(f.leaderContext, "application/pdf")).toThrow(expect.objectContaining({ status: 406 }));
+            expect(() => reportFormat(member, "application/pdf")).toThrow(
+                expect.objectContaining({ status: 404, code: "CHURCH_NOT_FOUND" }),
+            );
         });
 
         it("is not found for a linked person without a role, and for a leader's API key once they no longer lead", async () => {

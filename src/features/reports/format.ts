@@ -7,9 +7,13 @@ export const REPORT_MEDIA_TYPES: Record<ReportFormat, string> = {
     csv: "text/csv",
 };
 
-/** What a media range of the `Accept` header asks for: a format, or (`*\/*`) whichever the resource serves first. */
+/**
+ * What a media range of the `Accept` header asks for: a format, the formats of a type (`text/*`), or (`*\/*`) every
+ * format, in the order the resource serves them.
+ */
 function formatsOf(range: string, served: readonly ReportFormat[]): readonly ReportFormat[] {
     if (range === "*/*") return served;
+    if (range.endsWith("/*")) return served.filter((format) => REPORT_MEDIA_TYPES[format].startsWith(range.slice(0, -1)));
     return served.filter((format) => REPORT_MEDIA_TYPES[format] === range);
 }
 

@@ -2553,6 +2553,7 @@
         "title": "Relatórios",
         "railLabel": "Relatórios",
         "deleted": "Excluído",
+        "deletedMinistry": "{name} (Excluído)",
         "kinds": {
             "participation": {
                 "title": "Participação por pessoa",

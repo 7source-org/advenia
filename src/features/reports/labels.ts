@@ -13,7 +13,7 @@ export async function reportLabels(locale: Locale) {
         inactive: t("People.badgeInactive"),
         removedPerson: t("Schedules.removedPerson"),
         awaitingConsent: t("Schedules.awaitingConsent"),
-        deleted: t("Reports.deleted"),
+        deletedMinistry: (name: string) => t("Reports.deletedMinistry", { name }),
         general: t("Positions.implicit"),
         participation: {
             person: t("Reports.participation.columns.person"),

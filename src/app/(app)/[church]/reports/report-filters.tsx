@@ -143,7 +143,7 @@ export function ReportFilters({ presets, ministries, filters }: ReportFiltersPro
                                                     : draft.ministryId.filter((other) => other !== ministry.id),
                                             })
                                         }>
-                                        {ministry.deleted ? `${ministry.name} (${tReports("deleted")})` : ministry.name}
+                                        {ministry.deleted ? tReports("deletedMinistry", { name: ministry.name }) : ministry.name}
                                     </DropdownMenuCheckboxItem>
                                 ))}
                             </DropdownMenuGroup>

@@ -1,6 +1,6 @@
 import { Readable } from "node:stream";
 import { Temporal } from "@js-temporal/polyfill";
-import type { Prisma } from "@prisma/client";
+import type { AssignmentStatus, Prisma } from "@prisma/client";
 import type { ChurchContext } from "@/features/churches/service";
 import { effectiveNames } from "@/features/persons/service";
 import { isAwaitingConsent } from "@/features/schedules/drafts";
@@ -12,9 +12,10 @@ import { db, notDeleted } from "@/lib/db";
 import { env } from "@/lib/env";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { frequencyCsv, participationCsv } from "./csv";
-import { REPORT_MEDIA_TYPES } from "./format";
+import { REPORT_MEDIA_TYPES, reportFormatOf } from "./format";
 import { type ReportLabels, reportLabels } from "./labels";
 import { publishedPositionsSchema } from "@/features/schedules/schemas";
+import { implicitPositionId } from "@/features/services/plan";
 import {
     FREQUENCY_SORT_FIELDS,
     type FrequencyFigures,
@@ -22,6 +23,7 @@ import {
     type FrequencyQuery,
     type FrequencyReport,
     MAX_REPORT_DAYS,
+    REPORT_FORMATS,
     type ParticipationQuery,
     type ParticipationReport,
     type ParticipationRow,
@@ -79,6 +81,15 @@ async function ministriesInReach(context: ChurchContext): Promise<ReportMinistry
 export async function reportMinistries(context: ChurchContext): Promise<ReportMinistry[]> {
     if (!can(context, "church:reports")) throw churchNotFound();
     return ministriesInReach(context);
+}
+
+/**
+ * The format a Report request is served in, from its `Accept` header; a caller who may not read the Church's Reports
+ * is told it does not exist before being told a format is not served.
+ */
+export function reportFormat(context: ChurchContext, accept: string | null): ReportFormat {
+    if (!can(context, "church:reports")) throw churchNotFound();
+    return reportFormatOf(accept, REPORT_FORMATS);
 }
 
 /** What a Report request covers: authorized, its period checked and its Ministries resolved within the caller's reach. */
@@ -144,19 +155,26 @@ function reportedSchedules(
     };
 }
 
-/** The Assignments a Report counts: current holders only (republication and accepted Swaps delete the others). */
-function countedAssignments(context: ChurchContext, scope: ReportScope, query: ReportFiltersQuery): Prisma.AssignmentWhereInput {
+/**
+ * Who a Report counts, on any Assignment query: current holders only (republication and accepted Swaps delete the
+ * others) of a Published Schedule's statuses, and no Guest when the Report leaves them out.
+ */
+function countedHolders(query: ReportFiltersQuery): Prisma.AssignmentWhereInput {
     return {
         ...notDeleted,
         status: { in: ["pending", "confirmed", "declined"] },
-        schedule: reportedSchedules(context, scope, query, true),
         // A removed person's Guest mark went with their Link: they stay counted
         ...(!query.includeGuests && { OR: [{ linkId: null }, { link: { guest: false } }] }),
     };
 }
 
+/** The Assignments a Report counts: those counted holders, in the Schedules it reports on. */
+function countedAssignments(context: ChurchContext, scope: ReportScope, query: ReportFiltersQuery): Prisma.AssignmentWhereInput {
+    return { ...countedHolders(query), schedule: reportedSchedules(context, scope, query, true) };
+}
+
 /** How an Assignment counts: Served once its Service has ended (a Service still under time zone review has not). */
-function participationOf(status: string, endsAt: Date | null, now: Date): keyof ParticipationReport["totals"] {
+function participationOf(status: AssignmentStatus, endsAt: Date | null, now: Date): keyof ParticipationReport["totals"] {
     if (status === "declined") return "declined";
     if (status === "pending") return "pendingOrNoResponse";
     return endsAt !== null && endsAt <= now ? "served" : "confirmedUpcoming";
@@ -275,7 +293,7 @@ function withRates(tally: Tally): FrequencyFigures {
 }
 
 /** One Position at one Service: filled is Confirmed + Pending; vacant and over target never below zero. */
-function cellOf(target: number, statuses: readonly string[], published: boolean): Tally {
+function cellOf(target: number, statuses: readonly AssignmentStatus[], published: boolean): Tally {
     const confirmed = statuses.filter((status) => status === "confirmed").length;
     const pending = statuses.filter((status) => status === "pending").length;
     const declined = statuses.filter((status) => status === "declined").length;
@@ -318,7 +336,6 @@ export async function frequencyReport(
     format: ReportFormat = "json",
 ): Promise<FrequencyReport> {
     const scope = await reportScope(context, query);
-    const assignmentWhere = countedAssignments(context, scope, query);
     const schedules = await db.schedule.findMany({
         where: reportedSchedules(context, scope, query, true),
         select: {
@@ -327,7 +344,7 @@ export async function frequencyReport(
             publishedAt: true,
             publishedPositions: true,
             assignments: {
-                where: { ...notDeleted, status: assignmentWhere.status, ...(assignmentWhere.OR && { OR: assignmentWhere.OR }) },
+                where: countedHolders(query),
                 select: { positionId: true, status: true },
             },
         },
@@ -365,6 +382,18 @@ export async function frequencyReport(
             // The Ministry's Services are its Schedules, counted once above
             addTally(entry.tally, { ...cell, services: 0 });
         }
+    }
+
+    // A Position no publication of the period names (only an Assignment left on it) goes by its own name
+    const unnamed = [...ministries.values()].flatMap(({ ministry, positions }) =>
+        [...positions.entries()].filter(([positionId, { name }]) => name === null && positionId !== implicitPositionId(ministry.id)),
+    );
+    if (unnamed.length) {
+        const names = await db.position.findMany({
+            where: { id: { in: unnamed.map(([positionId]) => positionId) } },
+            select: { id: true, name: true },
+        });
+        for (const [positionId, position] of unnamed) position.name = names.find(({ id }) => id === positionId)?.name ?? null;
     }
 
     const rows: FrequencyMinistry[] = [...ministries.values()]
