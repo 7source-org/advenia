@@ -195,8 +195,8 @@ viewer may download (_relatório_).
 _Avoid_: Statistics, analytics, dashboard
 
 **Church export**:
-A complete file of one Church's data, made for backup or to move the Church to another Instance; not the export of a
-single Person's data (_exportação da igreja_).
+A complete, password-protected file of one Church's data, made only to move the Church to another Instance and opened
+only by a Church import; not a backup, and not the export of a single Person's data (_exportação da igreja_).
 _Avoid_: Backup, dump, data export
 
 **Church import**:
