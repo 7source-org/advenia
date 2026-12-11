@@ -1,0 +1,137 @@
+"use client";
+
+import { useFormatter, useTranslations } from "next-intl";
+import { DataTable, type DataTableColumn } from "@/components/data-table";
+import { Badge } from "@/components/ui/badge";
+import { FREQUENCY_SORT_FIELDS, type FrequencyFigures, type FrequencyMinistry } from "@/features/reports/schemas";
+
+const COUNTS = ["services", "target", "filled", "vacant", "overTarget", "confirmed", "pending", "declined"] as const;
+const RATES = ["confirmationRate", "declineRate"] as const;
+
+/** A table row: a Ministry, or one of its Positions beneath it. */
+type FrequencyRow = FrequencyFigures &
+    (
+        | { kind: "ministry"; key: string; ministry: FrequencyMinistry }
+        | { kind: "position"; key: string; ministry: FrequencyMinistry; name: string | null }
+    );
+
+function rowsOf(ministries: FrequencyMinistry[]): FrequencyRow[] {
+    return ministries.flatMap((ministry) => [
+        { ...ministry, kind: "ministry" as const, key: ministry.id, ministry },
+        ...ministry.positions.map((position) => ({
+            ...position,
+            kind: "position" as const,
+            key: `${ministry.id}:${position.positionId}`,
+            ministry,
+            name: position.name,
+        })),
+    ]);
+}
+
+/** Which Ministry or Position a row is about; a Position is indented under its Ministry. */
+function NameCell({ row }: { row: FrequencyRow }) {
+    const t = useTranslations("Reports");
+    const tPositions = useTranslations("Positions");
+    if (row.kind === "position") {
+        return (
+            <span className="pl-5 text-muted-foreground">
+                <span className="sr-only">{t("frequency.positionOf", { ministry: row.ministry.name })}: </span>
+                {row.name ?? tPositions("implicit")}
+            </span>
+        );
+    }
+    return (
+        <span className="flex flex-wrap items-center gap-1.5">
+            <span className="font-medium">{row.ministry.name}</span>
+            {row.ministry.deleted && <Badge variant="secondary">{t("deleted")}</Badge>}
+        </span>
+    );
+}
+
+function Rate({ value }: { value: number | null }) {
+    const t = useTranslations("Reports.frequency");
+    const format = useFormatter();
+    if (value === null) {
+        return (
+            <span title={t("noRate")} className="text-muted-foreground">
+                <span aria-hidden="true">{t("noRateMark")}</span>
+                <span className="sr-only">{t("noRate")}</span>
+            </span>
+        );
+    }
+    return <span className="tabular-nums">{format.number(value, { style: "percent", maximumFractionDigits: 1 })}</span>;
+}
+
+function useColumns(): DataTableColumn<FrequencyRow>[] {
+    const t = useTranslations("Reports.frequency.columns");
+    return [
+        { id: "name", header: t("name"), cell: ({ row }) => <NameCell row={row.original} /> },
+        ...COUNTS.map((count): DataTableColumn<FrequencyRow> => ({
+            id: count,
+            header: t(count),
+            cell: ({ row }) => <span className="tabular-nums">{row.original[count]}</span>,
+        })),
+        ...RATES.map((rate): DataTableColumn<FrequencyRow> => ({
+            id: rate,
+            header: t(rate),
+            cell: ({ row }) => <Rate value={row.original[rate]} />,
+        })),
+    ];
+}
+
+/** Frequency per Ministry: Ministries sorted by the service through `sort` in the address, each with its Positions beneath; one card per Ministry on a phone. */
+export function FrequencyTable({ ministries, sort }: { ministries: FrequencyMinistry[]; sort: string }) {
+    const t = useTranslations("Reports");
+    const tPositions = useTranslations("Positions");
+    const columns = useColumns();
+    const rows = rowsOf(ministries);
+    return (
+        <>
+            <div className="hidden sm:block">
+                <DataTable
+                    columns={columns}
+                    data={rows}
+                    pageSize={Math.max(rows.length, 1)}
+                    emptyMessage={t("empty")}
+                    serverSort={{ value: sort, fields: FREQUENCY_SORT_FIELDS }}
+                />
+            </div>
+            <ul className="flex flex-col gap-2 sm:hidden">
+                {ministries.length === 0 && <li className="text-sm text-muted-foreground">{t("empty")}</li>}
+                {ministries.map((ministry) => (
+                    <li key={ministry.id} className="flex flex-col gap-2 rounded-lg border bg-card p-3 text-sm">
+                        <NameCell row={{ ...ministry, kind: "ministry", key: ministry.id, ministry }} />
+                        <dl className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-muted-foreground">
+                            {COUNTS.map((count) => (
+                                <div key={count} className="flex justify-between gap-2">
+                                    <dt>{t(`frequency.columns.${count}`)}</dt>
+                                    <dd className="text-foreground tabular-nums">{ministry[count]}</dd>
+                                </div>
+                            ))}
+                            {RATES.map((rate) => (
+                                <div key={rate} className="flex justify-between gap-2">
+                                    <dt>{t(`frequency.columns.${rate}`)}</dt>
+                                    <dd className="text-foreground">
+                                        <Rate value={ministry[rate]} />
+                                    </dd>
+                                </div>
+                            ))}
+                        </dl>
+                        {ministry.positions.length > 0 && (
+                            <ul className="flex flex-col gap-0.5 border-t pt-2 text-muted-foreground">
+                                {ministry.positions.map((position) => (
+                                    <li key={position.positionId} className="flex justify-between gap-2">
+                                        <span>{position.name ?? tPositions("implicit")}</span>
+                                        <span className="text-foreground tabular-nums">
+                                            {t("frequency.positionFigures", { filled: position.filled, target: position.target })}
+                                        </span>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </li>
+                ))}
+            </ul>
+        </>
+    );
+}

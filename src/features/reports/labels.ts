@@ -14,6 +14,7 @@ export async function reportLabels(locale: Locale) {
         removedPerson: t("Schedules.removedPerson"),
         awaitingConsent: t("Schedules.awaitingConsent"),
         deleted: t("Reports.deleted"),
+        general: t("Positions.implicit"),
         participation: {
             person: t("Reports.participation.columns.person"),
             marks: t("Reports.participation.columns.marks"),
@@ -21,6 +22,20 @@ export async function reportLabels(locale: Locale) {
             confirmedUpcoming: t("Reports.participation.columns.confirmedUpcoming"),
             pendingOrNoResponse: t("Reports.participation.columns.pendingOrNoResponse"),
             declined: t("Reports.participation.columns.declined"),
+        },
+        frequency: {
+            ministry: t("Reports.frequency.columns.ministry"),
+            position: t("Reports.frequency.columns.position"),
+            services: t("Reports.frequency.columns.services"),
+            target: t("Reports.frequency.columns.target"),
+            filled: t("Reports.frequency.columns.filled"),
+            vacant: t("Reports.frequency.columns.vacant"),
+            overTarget: t("Reports.frequency.columns.overTarget"),
+            confirmed: t("Reports.frequency.columns.confirmed"),
+            pending: t("Reports.frequency.columns.pending"),
+            declined: t("Reports.frequency.columns.declined"),
+            confirmationRate: t("Reports.frequency.columns.confirmationRatePercent"),
+            declineRate: t("Reports.frequency.columns.declineRatePercent"),
         },
     };
 }

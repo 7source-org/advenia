@@ -4,14 +4,12 @@ import { listAuditLogsQuery } from "@/features/audit/schemas";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
 import { addMinistryPerson, createMinistry, nameMinistryLeader, removeMinistryPerson } from "@/features/ministries/service";
 import { removePerson } from "@/features/privacy/service";
-import { createPosition } from "@/features/positions/service";
 import { addAssignment, publishSchedule } from "@/features/schedules/service";
 import { implicitPositionId } from "@/features/services/plan";
 import { changeServiceStatus, createService, updateService } from "@/features/services/service";
 import { acceptSwap, createSwap, withdrawSwap } from "@/features/swaps/service";
 import { db } from "@/lib/db";
 import {
-    administeredChurch,
     answer,
     apiKeyActorFor,
     deactivateLink,
@@ -21,6 +19,7 @@ import {
     publishedService,
     regularLogin,
 } from "@test/db/factories";
+import { reportsChurch } from "@test/db/reports";
 import { participationQuery } from "./schemas";
 import { participationReport, reportMinistries } from "./service";
 
@@ -29,26 +28,7 @@ import { participationReport, reportMinistries } from "./service";
 
 afterEach(() => vi.useRealTimers());
 
-/** A Church (America/Sao_Paulo) whose administrator does not require Consent, with Sound (one Operator) and Music. */
-async function churchFixture() {
-    vi.setSystemTime(new Date("2028-06-01T12:00:00Z"));
-    const { church, context } = await administeredChurch();
-    await updateChurch(context.actor, church.id, { requireConsent: false });
-    const admin = await resolveChurchContext(context.actor, { id: church.id });
-    const sound = await createMinistry(admin, { name: "Sound", icon: "audio-lines", description: null });
-    const music = await createMinistry(admin, { name: "Music", icon: "music", description: null });
-    const operator = await createPosition(admin, sound.id, { name: "Operator", defaultCoverage: 1 });
-    const singer = implicitPositionId(music.id);
-
-    /** A person with a login, linked and serving in the given Ministries, with their own Church context. */
-    const member = async (name: string, ministryIds: string[]) => {
-        const login = await regularLogin({ name });
-        await linkLogin(login.login, church);
-        for (const ministryId of ministryIds) await addMinistryPerson(admin, ministryId, { personId: login.login.personId });
-        return { personId: login.login.personId, context: await resolveChurchContext(login.actor, { id: church.id }) };
-    };
-    return { church, admin, sound, music, operator, singer, member };
-}
+const churchFixture = reportsChurch;
 
 const query = (input: Record<string, unknown>) => participationQuery.parse(input);
 

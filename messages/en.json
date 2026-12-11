@@ -2557,6 +2557,10 @@
             "participation": {
                 "title": "Participation per Person",
                 "description": "How many Assignments each person served, has coming up, left unanswered or declined."
+            },
+            "frequency": {
+                "title": "Frequency per Ministry",
+                "description": "How each Ministry and Position was covered: places filled and vacant, confirmation and decline rates."
             }
         },
         "filters": {
@@ -2594,6 +2598,30 @@
                 "declined": "Declined"
             },
             "totals": "Totals"
+        },
+        "frequency": {
+            "columns": {
+                "name": "Ministry / Position",
+                "ministry": "Ministry",
+                "position": "Position",
+                "services": "Services",
+                "target": "Target",
+                "filled": "Filled",
+                "vacant": "Vacant",
+                "overTarget": "Over target",
+                "confirmed": "Confirmed",
+                "pending": "Pending",
+                "declined": "Declined",
+                "confirmationRate": "Confirmation rate",
+                "declineRate": "Decline rate",
+                "confirmationRatePercent": "Confirmation rate (%)",
+                "declineRatePercent": "Decline rate (%)"
+            },
+            "totals": "Totals",
+            "noRate": "No one assigned",
+            "positionOf": "Position of {ministry}",
+            "positionFigures": "{filled} of {target} filled",
+            "noRateMark": "—"
         }
     }
 }

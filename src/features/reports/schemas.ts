@@ -11,7 +11,7 @@ export const MAX_REPORT_DAYS = 366;
 export const REPORT_FORMATS = ["json", "csv"] as const;
 export type ReportFormat = (typeof REPORT_FORMATS)[number];
 
-export const REPORT_KINDS = ["participation"] as const;
+export const REPORT_KINDS = ["participation", "frequency"] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
 
 /** A query value that may repeat (`?ministryId=a&ministryId=b`): one value or several, read as a list. */
@@ -91,6 +91,68 @@ export const participationReportSchema = z
     .meta({ id: "ParticipationReport" });
 
 export type ParticipationReport = z.infer<typeof participationReportSchema>;
+
+export const FREQUENCY_SORT_FIELDS = [
+    "name",
+    "services",
+    "target",
+    "filled",
+    "vacant",
+    "overTarget",
+    "confirmed",
+    "pending",
+    "declined",
+    "confirmationRate",
+    "declineRate",
+] as const;
+
+export const frequencyQuery = reportFiltersQuery.extend({ sort: sortQuery(FREQUENCY_SORT_FIELDS, "name:asc") });
+export type FrequencyQuery = z.infer<typeof frequencyQuery>;
+
+const frequencyFigures = {
+    services: z.number().int().describe("Services of the period with a Published Schedule of the Ministry (publishing the Position)"),
+    target: z.number().int().describe("Coverage targets as published, summed over those Services"),
+    filled: z.number().int().describe("Confirmed plus Pending Assignments"),
+    vacant: z.number().int().describe("Places short of the target, each Service's never below zero"),
+    overTarget: z.number().int().describe("Assignments beyond the target, each Service's never below zero"),
+    confirmed: z.number().int(),
+    pending: z.number().int().describe("Pending Assignments, a Service that has ended included (No response)"),
+    declined: z.number().int(),
+    confirmationRate: z
+        .number()
+        .nullable()
+        .describe("Confirmed / (Confirmed + Pending + Declined), from 0 to 1; null when nobody was assigned"),
+    declineRate: z.number().nullable().describe("Declined / (Confirmed + Pending + Declined), from 0 to 1; null when nobody was assigned"),
+};
+
+export type FrequencyFigures = z.infer<z.ZodObject<typeof frequencyFigures>>;
+
+export const frequencyPositionSchema = z
+    .object({
+        positionId: z.string(),
+        name: z
+            .string()
+            .nullable()
+            .describe("Its name in its latest publication of the period; null for the Ministry's implicit Position (General)"),
+        ...frequencyFigures,
+    })
+    .meta({ id: "FrequencyPosition" });
+
+export const frequencyMinistrySchema = z
+    .object({ ...reportMinistrySchema.shape, ...frequencyFigures, positions: z.array(frequencyPositionSchema) })
+    .meta({ id: "FrequencyMinistry" });
+
+export type FrequencyMinistry = z.infer<typeof frequencyMinistrySchema>;
+
+export const frequencyReportSchema = z
+    .object({
+        filters: reportFiltersSchema.extend({ sort: z.enum(frequencyQuery.shape.sort.unwrap().options) }),
+        totals: z.object(frequencyFigures),
+        ministries: z.array(frequencyMinistrySchema),
+    })
+    .meta({ id: "FrequencyReport" });
+
+export type FrequencyReport = z.infer<typeof frequencyReportSchema>;
 
 /** A Report request's query string as the filters read it: every `ministryId`, not just the last. */
 export const reportParamsOf = (params: URLSearchParams) => ({ ...Object.fromEntries(params), ministryId: params.getAll("ministryId") });

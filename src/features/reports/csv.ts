@@ -1,7 +1,7 @@
 import { Readable } from "node:stream";
 import { stringify } from "csv-stringify";
 import type { ReportLabels } from "./labels";
-import type { ParticipationReport, ParticipationRow } from "./schemas";
+import type { FrequencyFigures, FrequencyReport, ParticipationReport, ParticipationRow } from "./schemas";
 
 // CSV renderers: pure functions of a Report's rows and the viewer's labels, one flat row per entry,
 // UTF-8 with a byte order mark (which spreadsheets need to read accented text) and translated headers.
@@ -42,5 +42,49 @@ export function participationCsv(report: ParticipationReport, labels: ReportLabe
             row.pendingOrNoResponse,
             row.declined,
         ]),
+    );
+}
+
+/** A rate as a percentage with at most one decimal; empty when nobody was assigned. */
+const percent = (rate: number | null): Cell => (rate === null ? "" : Math.round(rate * 1000) / 10);
+
+const frequencyCells = (row: FrequencyFigures): Cell[] => [
+    row.services,
+    row.target,
+    row.filled,
+    row.vacant,
+    row.overTarget,
+    row.confirmed,
+    row.pending,
+    row.declined,
+    percent(row.confirmationRate),
+    percent(row.declineRate),
+];
+
+/** Frequency per Ministry: one row per Ministry (no Position), then one per Position beneath it, in the Report's order. */
+export function frequencyCsv(report: FrequencyReport, labels: ReportLabels): Readable {
+    const columns = labels.frequency;
+    return csvOf(
+        [
+            columns.ministry,
+            columns.position,
+            columns.services,
+            columns.target,
+            columns.filled,
+            columns.vacant,
+            columns.overTarget,
+            columns.confirmed,
+            columns.pending,
+            columns.declined,
+            columns.confirmationRate,
+            columns.declineRate,
+        ],
+        report.ministries.flatMap((ministry) => {
+            const name = ministry.deleted ? `${ministry.name} (${labels.deleted})` : ministry.name;
+            return [
+                [name, "", ...frequencyCells(ministry)],
+                ...ministry.positions.map((position) => [name, position.name ?? labels.general, ...frequencyCells(position)]),
+            ];
+        }),
     );
 }

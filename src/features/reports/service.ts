@@ -11,10 +11,16 @@ import { can } from "@/lib/auth/permissions";
 import { db, notDeleted } from "@/lib/db";
 import { env } from "@/lib/env";
 import { consumeRateLimit } from "@/lib/rate-limit";
-import { participationCsv } from "./csv";
+import { frequencyCsv, participationCsv } from "./csv";
 import { REPORT_MEDIA_TYPES } from "./format";
 import { type ReportLabels, reportLabels } from "./labels";
+import { publishedPositionsSchema } from "@/features/schedules/schemas";
 import {
+    FREQUENCY_SORT_FIELDS,
+    type FrequencyFigures,
+    type FrequencyMinistry,
+    type FrequencyQuery,
+    type FrequencyReport,
     MAX_REPORT_DAYS,
     type ParticipationQuery,
     type ParticipationReport,
@@ -253,6 +259,132 @@ export async function participationReport(
     return { filters: { ...scope.filters, sort: query.sort }, totals, rows: sortParticipation(rows, query.sort) };
 }
 
+/** Figures before rates: what each Schedule's Positions add up to. */
+type Tally = Omit<FrequencyFigures, "confirmationRate" | "declineRate">;
+
+const emptyTally = (): Tally => ({ services: 0, target: 0, filled: 0, vacant: 0, overTarget: 0, confirmed: 0, pending: 0, declined: 0 });
+
+function addTally(into: Tally, from: Tally) {
+    for (const key of Object.keys(into) as (keyof Tally)[]) into[key] += from[key];
+}
+
+/** Rates on one base, Confirmed + Pending + Declined; null without a base. */
+function withRates(tally: Tally): FrequencyFigures {
+    const base = tally.confirmed + tally.pending + tally.declined;
+    return { ...tally, confirmationRate: base ? tally.confirmed / base : null, declineRate: base ? tally.declined / base : null };
+}
+
+/** One Position at one Service: filled is Confirmed + Pending; vacant and over target never below zero. */
+function cellOf(target: number, statuses: readonly string[], published: boolean): Tally {
+    const confirmed = statuses.filter((status) => status === "confirmed").length;
+    const pending = statuses.filter((status) => status === "pending").length;
+    const declined = statuses.filter((status) => status === "declined").length;
+    const filled = confirmed + pending;
+    return {
+        services: published ? 1 : 0,
+        target,
+        filled,
+        vacant: Math.max(target - filled, 0),
+        overTarget: Math.max(filled - target, 0),
+        confirmed,
+        pending,
+        declined,
+    };
+}
+
+/** Ministries in the order asked, by name or by a figure (a rate without a base last), ties by name. */
+function sortFrequency(ministries: FrequencyMinistry[], sort: FrequencyQuery["sort"]): FrequencyMinistry[] {
+    const [field, direction] = sort.split(":") as [(typeof FREQUENCY_SORT_FIELDS)[number], "asc" | "desc"];
+    const sign = direction === "asc" ? 1 : -1;
+    const byName = (a: FrequencyMinistry, b: FrequencyMinistry) => nameOrder.compare(a.name, b.name);
+    return [...ministries].sort((a, b) => {
+        if (field === "name") return sign * byName(a, b) || a.id.localeCompare(b.id);
+        const [x, y] = [a[field], b[field]];
+        if (x === null || y === null) return Number(x === null) - Number(y === null) || byName(a, b);
+        return sign * (x - y) || byName(a, b);
+    });
+}
+
+/**
+ * Frequency per Ministry: per Ministry and per Position beneath it, the Services of the period with its Published
+ * Schedule (cancelled ones left out), the Coverage targets as published, places filled (Confirmed + Pending), vacant and
+ * over target (each Service's on its own), and the confirmation and decline rates. A Position is grouped by id and named
+ * as in its latest publication of the period. Removed people's Assignments count; a deleted Ministry is listed only
+ * when it has Schedules in the period.
+ */
+export async function frequencyReport(
+    context: ChurchContext,
+    query: FrequencyQuery,
+    format: ReportFormat = "json",
+): Promise<FrequencyReport> {
+    const scope = await reportScope(context, query);
+    const assignmentWhere = countedAssignments(context, scope, query);
+    const schedules = await db.schedule.findMany({
+        where: reportedSchedules(context, scope, query, true),
+        select: {
+            ministryId: true,
+            serviceId: true,
+            publishedAt: true,
+            publishedPositions: true,
+            assignments: {
+                where: { ...notDeleted, status: assignmentWhere.status, ...(assignmentWhere.OR && { OR: assignmentWhere.OR }) },
+                select: { positionId: true, status: true },
+            },
+        },
+        orderBy: [{ publishedAt: "asc" }, { id: "asc" }],
+    });
+
+    const ministries = new Map(
+        scope.ministries.map((ministry) => [
+            ministry.id,
+            { ministry, tally: emptyTally(), positions: new Map<string, { name: string | null; tally: Tally }>() },
+        ]),
+    );
+    const services = new Set<string>();
+    for (const schedule of schedules) {
+        const entry = ministries.get(schedule.ministryId);
+        if (!entry) continue;
+        services.add(schedule.serviceId);
+        entry.tally.services += 1;
+        const published = publishedPositionsSchema.parse(schedule.publishedPositions ?? []);
+        const statusesOf = (positionId: string) =>
+            schedule.assignments.filter((assignment) => assignment.positionId === positionId).map(({ status }) => status);
+        // Every Position as published, then any Assignment left on one the publication no longer lists
+        const cells = [
+            ...published.map(({ positionId, name, target }) => ({ positionId, name, cell: cellOf(target, statusesOf(positionId), true) })),
+            ...[...new Set(schedule.assignments.map(({ positionId }) => positionId))]
+                .filter((positionId) => !published.some((position) => position.positionId === positionId))
+                .map((positionId) => ({ positionId, name: null, cell: cellOf(0, statusesOf(positionId), false) })),
+        ];
+        for (const { positionId, name, cell } of cells) {
+            const position = entry.positions.get(positionId) ?? { name, tally: emptyTally() };
+            // Schedules come in publication order: the latest publication names the Position
+            if (cell.services) position.name = name;
+            addTally(position.tally, cell);
+            entry.positions.set(positionId, position);
+            // The Ministry's Services are its Schedules, counted once above
+            addTally(entry.tally, { ...cell, services: 0 });
+        }
+    }
+
+    const rows: FrequencyMinistry[] = [...ministries.values()]
+        .filter(({ ministry, tally }) => !ministry.deleted || tally.services > 0)
+        .map(({ ministry, tally, positions }) => ({
+            ...ministry,
+            ...withRates(tally),
+            positions: [...positions.entries()]
+                .map(([positionId, { name, tally: figures }]) => ({ positionId, name, ...withRates(figures) }))
+                // The implicit Position (General) first, then by name
+                .sort((a, b) => Number(a.name !== null) - Number(b.name !== null) || nameOrder.compare(a.name ?? "", b.name ?? "")),
+        }));
+    const totals = emptyTally();
+    for (const row of rows) addTally(totals, { ...row, services: 0 });
+    totals.services = services.size;
+
+    await recordReport(context, "frequency", format, query);
+    return { filters: { ...scope.filters, sort: query.sort }, totals: withRates(totals), ministries: sortFrequency(rows, query.sort) };
+}
+
 // ── Files ────────────────────────────────────────────────────────────────────
 
 /** A Report as a file, sent as an attachment. */
@@ -291,4 +423,9 @@ export function participationFile(
     format: Exclude<ReportFormat, "json">,
 ): Promise<ReportFile> {
     return reportFile(context, "participation", report.filters, format, (labels) => participationCsv(report, labels));
+}
+
+/** Frequency per Ministry as a file in the viewer's language (the Report already generated and recorded). */
+export function frequencyFile(context: ChurchContext, report: FrequencyReport, format: Exclude<ReportFormat, "json">): Promise<ReportFile> {
+    return reportFile(context, "frequency", report.filters, format, (labels) => frequencyCsv(report, labels));
 }

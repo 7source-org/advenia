@@ -34,6 +34,7 @@ import "@/app/api/v1/churches/[id]/persons/[personId]/unavailabilities/openapi";
 
 import "@/app/api/v1/churches/[id]/retention-preview/openapi";
 import "@/app/api/v1/churches/[id]/delivery-log/openapi";
+import "@/app/api/v1/churches/[id]/reports/frequency/openapi";
 import "@/app/api/v1/churches/[id]/reports/ministries/openapi";
 import "@/app/api/v1/churches/[id]/reports/participation/openapi";
 import "@/app/api/v1/churches/[id]/swaps/openapi";

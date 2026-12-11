@@ -2557,6 +2557,10 @@
             "participation": {
                 "title": "Participação por pessoa",
                 "description": "Quantas escalações cada pessoa serviu, tem pela frente, deixou sem resposta ou recusou."
+            },
+            "frequency": {
+                "title": "Frequência por ministério",
+                "description": "Como cada ministério e função foi coberto: vagas preenchidas e em aberto, taxas de confirmação e de recusa."
             }
         },
         "filters": {
@@ -2594,6 +2598,30 @@
                 "declined": "Recusadas"
             },
             "totals": "Totais"
+        },
+        "frequency": {
+            "columns": {
+                "name": "Ministério / Função",
+                "ministry": "Ministério",
+                "position": "Função",
+                "services": "Cultos",
+                "target": "Meta",
+                "filled": "Preenchidas",
+                "vacant": "Em aberto",
+                "overTarget": "Acima da meta",
+                "confirmed": "Confirmadas",
+                "pending": "Pendentes",
+                "declined": "Recusadas",
+                "confirmationRate": "Taxa de confirmação",
+                "declineRate": "Taxa de recusa",
+                "confirmationRatePercent": "Taxa de confirmação (%)",
+                "declineRatePercent": "Taxa de recusa (%)"
+            },
+            "totals": "Totais",
+            "noRate": "Ninguém escalado",
+            "positionOf": "Função de {ministry}",
+            "positionFigures": "{filled} de {target} preenchidas",
+            "noRateMark": "—"
         }
     }
 }

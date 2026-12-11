@@ -2557,6 +2557,10 @@
             "participation": {
                 "title": "Participación por persona",
                 "description": "Cuántas asignaciones cada persona sirvió, tiene por delante, dejó sin respuesta o rechazó."
+            },
+            "frequency": {
+                "title": "Frecuencia por ministerio",
+                "description": "Cómo se cubrió cada ministerio y función: lugares cubiertos y vacantes, tasas de confirmación y de rechazo."
             }
         },
         "filters": {
@@ -2594,6 +2598,30 @@
                 "declined": "Rechazadas"
             },
             "totals": "Totales"
+        },
+        "frequency": {
+            "columns": {
+                "name": "Ministerio / Función",
+                "ministry": "Ministerio",
+                "position": "Función",
+                "services": "Cultos",
+                "target": "Meta",
+                "filled": "Cubiertos",
+                "vacant": "Vacantes",
+                "overTarget": "Sobre la meta",
+                "confirmed": "Confirmadas",
+                "pending": "Pendientes",
+                "declined": "Rechazadas",
+                "confirmationRate": "Tasa de confirmación",
+                "declineRate": "Tasa de rechazo",
+                "confirmationRatePercent": "Tasa de confirmación (%)",
+                "declineRatePercent": "Tasa de rechazo (%)"
+            },
+            "totals": "Totales",
+            "noRate": "Nadie asignado",
+            "positionOf": "Función de {ministry}",
+            "positionFigures": "{filled} de {target} cubiertas",
+            "noRateMark": "—"
         }
     }
 }

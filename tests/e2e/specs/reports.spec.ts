@@ -237,3 +237,124 @@ test("API: Participation per Person as JSON or CSV by Accept, with its errors, s
         await unsigned.dispose();
     }
 });
+
+test("an administrator opens Frequency per Ministry from the rail, sorts it and downloads it as CSV; a leader sees their Ministry only", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const api = administrator.context.request;
+    const leader = await newUserContext(browser, baseURL!, {}, "Kofi Leader");
+    try {
+        const { base, sound, music } = await reportedChurch(api, church);
+        const page = await administrator.context.newPage();
+        await page.goto(`/${church.slug}/reports/participation?${november}`);
+        // The rail keeps the period
+        await page.getByRole("link", { name: /Frequency per Ministry/ }).click();
+        await expect(page.getByRole("heading", { name: "Frequency per Ministry" })).toBeVisible({ timeout: 60_000 });
+        await expect(page).toHaveURL(new RegExp(`/${church.slug}/reports/frequency\\?.*from=2028-11-01`));
+
+        // Each Ministry with its implicit Position beneath, nobody confirmed yet
+        const table = page.getByRole("table");
+        const soundRow = table.getByRole("row").filter({ hasText: sound.name }).first();
+        await expect(soundRow).toContainText("0%");
+        await expect(table.getByRole("row").filter({ hasText: "General" })).toHaveCount(2);
+        const totals = page.getByRole("definition");
+        await expect(totals.nth(0)).toHaveText("1");
+        await expect(totals.nth(1)).toHaveText("2");
+
+        // Sorting goes through the address
+        await table.getByRole("button", { name: "Ministry / Position" }).click();
+        await expect(page).toHaveURL(/sort=name%3Adesc/);
+        await expect(table.getByRole("row").nth(1)).toContainText(sound.name);
+
+        // The CSV: a row per Ministry and per Position
+        const downloading = page.waitForEvent("download");
+        await page.getByRole("button", { name: "Download CSV" }).click();
+        const download = await downloading;
+        expect(download.suggestedFilename()).toBe(`frequency-${church.slug}-2028-11-01-2028-11-30.csv`);
+        const bytes = await readFile((await download.path())!);
+        expect([...bytes.subarray(0, 3)]).toEqual(BOM);
+        const lines = bytes.subarray(3).toString("utf8").trim().split("\n");
+        expect(lines[0]).toBe(
+            "Ministry,Position,Services,Target,Filled,Vacant,Over target,Confirmed,Pending,Declined,Confirmation rate (%),Decline rate (%)",
+        );
+        expect(lines.slice(1).map((line) => line.split(",").slice(0, 2).join(","))).toEqual([
+            `${sound.name},`,
+            `${sound.name},General`,
+            `${music.name},`,
+            `${music.name},General`,
+        ]);
+
+        // A Music leader sees Music only
+        const leaderId = await linkToChurch(api, church, leader);
+        expect((await api.post(`${base}/ministries/${music.id}/leaders`, { data: { personId: leaderId } })).status()).toBe(201);
+        const leaderPage = await leader.context.newPage();
+        await leaderPage.goto(`/${church.slug}/reports/frequency?${november}`);
+        const leaderTable = leaderPage.getByRole("table");
+        await expect(leaderTable.getByRole("row").filter({ hasText: music.name }).first()).toBeVisible();
+        await expect(leaderTable.getByRole("row").filter({ hasText: sound.name })).toHaveCount(0);
+    } finally {
+        await administrator.context.close();
+        await leader.context.close();
+    }
+});
+
+test("API: Frequency per Ministry as JSON or CSV by Accept, with its errors and scope", async ({
+    request,
+    browser,
+    baseURL,
+    playwright,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const api = administrator.context.request;
+    const member = await newUserContext(browser, baseURL!);
+    const unsigned = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    try {
+        const { base, sound, music } = await reportedChurch(api, church);
+        const path = `${base}/reports/frequency?${november}`;
+
+        const response = await api.get(path);
+        expect(response.status()).toBe(200);
+        expect(response.headers()["cache-control"]).toContain("no-store");
+        const report = await response.json();
+        expect(report.filters).toMatchObject({ from: "2028-11-01", to: "2028-11-30", includeGuests: true, sort: "name:asc" });
+        expect(report.totals).toMatchObject({
+            services: 1,
+            filled: 2,
+            confirmed: 0,
+            pending: 2,
+            declined: 0,
+            confirmationRate: 0,
+            declineRate: 0,
+        });
+        expect(report.ministries.map(({ id }: { id: string }) => id).toSorted()).toEqual([music.id, sound.id].toSorted());
+        const soundFigures = report.ministries.find(({ id }: { id: string }) => id === sound.id);
+        expect(soundFigures).toMatchObject({ name: sound.name, deleted: false, services: 1, filled: 1, pending: 1 });
+        expect(soundFigures.positions).toEqual([expect.objectContaining({ positionId: `implicit:${sound.id}`, name: null, filled: 1 })]);
+
+        const scoped = await (await api.get(`${path}&ministryId=${music.id}`)).json();
+        expect(scoped.ministries.map(({ id }: { id: string }) => id)).toEqual([music.id]);
+
+        const csv = await api.get(path, { headers: { Accept: "text/csv" } });
+        expect(csv.status()).toBe(200);
+        expect(csv.headers()["content-disposition"]).toBe(
+            `attachment; filename*=UTF-8''frequency-${church.slug}-2028-11-01-2028-11-30.csv`,
+        );
+        expect((await csv.text()).trim().split("\n")).toHaveLength(5);
+
+        const notAcceptable = await api.get(path, { headers: { Accept: "application/pdf" } });
+        expect(notAcceptable.status()).toBe(406);
+        expect((await (await api.get(`${base}/reports/frequency?from=2028-01-01&to=2029-01-01`)).json()).error.code).toBe(
+            "REPORT_PERIOD_TOO_LONG",
+        );
+        expect((await unsigned.get(path)).status()).toBe(401);
+        await linkToChurch(api, church, member);
+        expect((await member.context.request.get(path)).status()).toBe(404);
+    } finally {
+        await administrator.context.close();
+        await member.context.close();
+        await unsigned.dispose();
+    }
+});
