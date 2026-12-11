@@ -152,12 +152,13 @@ describe("frequencyCsv", () => {
     });
 });
 
-const service = (id: string, name: string, localDate: string) => ({
+const service = (id: string, name: string, localDate: string, endsNextDay = false) => ({
     id,
     name,
     localDate,
     startTime: "09:00",
     endTime: "11:00",
+    endsNextDay,
     timeZone: "America/Sao_Paulo",
 });
 
@@ -193,7 +194,7 @@ const swapHistory: SwapHistoryReport = {
             ministry: { id: "m2", name: "Som", deleted: true },
             requester: { person: null, removed: true, awaitingConsent: false },
             recipient: { person: null, removed: false, awaitingConsent: true },
-            requesterAssignment: { service: service("v1", "Culto de Sábado", "2028-06-10"), positionName: "Operador" },
+            requesterAssignment: { service: service("v3", "Vigília", "2028-06-10", true), positionName: "Operador" },
             targetAssignment: null,
             reason: null,
         },
@@ -210,7 +211,7 @@ describe("swapHistoryCsv", () => {
         expect(csv.lines).toEqual([
             "Pedido em,Tipo,Desfecho,Motivo da anulação,Ministério,Pedido por,Culto de quem pediu,Data do culto de quem pediu,Função de quem pediu,Pedido a,Culto pedido em troca,Data do culto pedido em troca,Função pedida em troca,Respondido em,Motivo",
             "2028-06-01 23:30,Troca,Aceito,,Música,João Gonçalves,Culto de Sábado,2028-06-10 09:00–11:00,Geral,Iñaki (Convidado; Inativo),Culto Jovem,2028-06-17 09:00–11:00,Operação,2028-06-03 09:00,Viagem à família",
-            "2028-06-01 09:00,Repasse,Anulado,Um culto envolvido foi cancelado.,Som (Excluído),Pessoa removida,Culto de Sábado,2028-06-10 09:00–11:00,Operador,Aguardando consentimento,,,,,",
+            "2028-06-01 09:00,Repasse,Anulado,Um culto envolvido foi cancelado.,Som (Excluído),Pessoa removida,Vigília,2028-06-10 09:00–11:00 (dia seguinte),Operador,Aguardando consentimento,,,,,",
             "",
         ]);
     });

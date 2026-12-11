@@ -219,8 +219,8 @@ describe("assignmentHistory", () => {
         expect(file.contentType).toBe("text/csv; charset=utf-8");
         const lines = (await new Response(file.body).text()).replace(String.fromCodePoint(0xfeff), "").trim().split("\n");
         expect(lines).toEqual([
-            "Igreja,Ministério,Culto,Data,Horário,Função,Situação",
-            `${f.church.name},Sound,Culto de Sábado,2028-06-03,09:00–11:00,Operator,Pendente`,
+            "Igreja,Ministério,Culto,Data,Horário,Fuso horário,Função,Situação",
+            `${f.church.name},Sound,Culto de Sábado,2028-06-03,09:00–11:00,America/Sao_Paulo,Operator,Pendente`,
         ]);
     });
 

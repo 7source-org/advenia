@@ -628,7 +628,7 @@ test("a person opens My history from the user menu, sees their timeline by month
         await page.goto("/");
         await page.getByRole("button", { name: /User menu/ }).click();
         await page.getByRole("menuitem", { name: "My history" }).click();
-        await expect(page.getByRole("heading", { level: 1, name: "My history" })).toBeVisible({ timeout: 60_000 });
+        await expect(page.getByRole("heading", { level: 1, name: "My Assignment history" })).toBeVisible({ timeout: 60_000 });
 
         // Counts: three Pending; months newest first
         await expect(page.getByRole("definition").nth(2)).toHaveText("3");
@@ -647,8 +647,8 @@ test("a person opens My history from the user menu, sees their timeline by month
         const bytes = await readFile((await download.path())!);
         expect([...bytes.subarray(0, 3)]).toEqual(BOM);
         const lines = bytes.subarray(3).toString("utf8").trim().split("\n");
-        expect(lines[0]).toBe("Church,Ministry,Service,Date,Hours,Position,Status");
-        expect(lines.slice(1).map((line) => line.split(",").slice(2).join(","))).toEqual([
+        expect(lines[0]).toBe("Church,Ministry,Service,Date,Hours,Time zone,Position,Status");
+        expect(lines.slice(1).map((line) => [...line.split(",").slice(2, 5), ...line.split(",").slice(6)].join(","))).toEqual([
             "Sabbath 2028-12-02,2028-12-02,09:00–10:30,General,Pending",
             "Sabbath 2028-11-11,2028-11-11,09:00–10:30,General,Pending",
             "Sabbath 2028-11-04,2028-11-04,09:00–10:30,General,Pending",

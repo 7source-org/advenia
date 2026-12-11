@@ -2651,19 +2651,19 @@
                 "targetServiceDate": "Fecha del culto pedido a cambio",
                 "targetPosition": "Función pedida a cambio",
                 "resolvedAt": "Respondido el",
-                "reason": "Motivo",
-                "serviceDate": "Culto"
+                "reason": "Motivo"
             },
             "gives": "Entrega",
             "takes": "Recibe",
             "handoverOnly": "Traspaso: nada a cambio",
             "empty": "No hay solicitudes de cambio o traspaso para estos filtros",
-            "assignment": "{date} · {start}–{end} · {position}"
-        }
+            "assignment": "{date} · {hours} · {position}"
+        },
+        "serviceWhen": "{date} {hours}"
     },
     "History": {
-        "metaTitle": "Mi historial",
-        "title": "Mi historial",
+        "metaTitle": "Mi historial de asignaciones",
+        "title": "Mi historial de asignaciones",
         "description": "Tus asignaciones en todas las iglesias donde sirves, de las más recientes a las más antiguas.",
         "deactivatedChurch": "{name} (Desactivada)",
         "deactivated": "Desactivada",
@@ -2691,11 +2691,12 @@
             "date": "Fecha",
             "hours": "Horario",
             "position": "Función",
-            "status": "Estado"
+            "status": "Estado",
+            "timeZone": "Zona horaria"
         },
-        "download": "Descargar CSV",
         "empty": "Todavía no tienes asignaciones.",
         "when": "{date} · {hours}",
-        "where": "{church} · {ministry} · {position}"
+        "where": "{church} · {ministry} · {position}",
+        "inTimeZone": "{when} ({timeZone})"
     }
 }

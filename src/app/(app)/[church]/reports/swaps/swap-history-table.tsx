@@ -7,6 +7,7 @@ import {
     SWAP_HISTORY_SORT_FIELDS,
     type SwapHistoryAssignment,
     type SwapHistoryParty,
+    type SwapHistoryQuery,
     type SwapHistoryRow,
 } from "@/features/reports/schemas";
 
@@ -34,6 +35,7 @@ function PartyCell({ party }: { party: SwapHistoryParty }) {
 function AssignmentCell({ assignment }: { assignment: SwapHistoryAssignment | null }) {
     const t = useTranslations("Reports.swaps");
     const tPositions = useTranslations("Positions");
+    const tHistory = useTranslations("History");
     const format = useFormatter();
     if (!assignment) return <span className="text-muted-foreground">{t("handoverOnly")}</span>;
     const { service } = assignment;
@@ -44,8 +46,9 @@ function AssignmentCell({ assignment }: { assignment: SwapHistoryAssignment | nu
             <span className="text-xs text-muted-foreground">
                 {t("assignment", {
                     date,
-                    start: service.startTime,
-                    end: service.endTime,
+                    hours: service.endsNextDay
+                        ? tHistory("overnightHours", { start: service.startTime, end: service.endTime })
+                        : tHistory("hours", { start: service.startTime, end: service.endTime }),
                     position: assignment.positionName ?? tPositions("implicit"),
                 })}
             </span>
@@ -115,7 +118,7 @@ function useColumns(timeZone: string, withReason: boolean): DataTableColumn<Swap
  * Swap history: a table sorted by the service through `sort` in the address (no totals); one card per request on a
  * phone. Instants in the Church's time zone; the reason column only when the viewer may read reasons.
  */
-export function SwapHistoryTable({ rows, sort, timeZone }: { rows: SwapHistoryRow[]; sort: string; timeZone: string }) {
+export function SwapHistoryTable({ rows, sort, timeZone }: { rows: SwapHistoryRow[]; sort: SwapHistoryQuery["sort"]; timeZone: string }) {
     const t = useTranslations("Reports");
     const tSwaps = useTranslations("Swaps");
     const instant = useInstant(timeZone);

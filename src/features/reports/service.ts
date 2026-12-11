@@ -25,8 +25,8 @@ import {
     type FrequencyMinistry,
     type FrequencyQuery,
     type FrequencyReport,
-    HISTORY_FORMATS,
-    type HistoryStatus,
+    ASSIGNMENT_HISTORY_FORMATS,
+    type AssignmentHistoryStatus,
     MAX_REPORT_DAYS,
     REPORT_FORMATS,
     type ParticipationQuery,
@@ -442,12 +442,15 @@ const swapAssignmentSelect = {
         select: {
             ministryId: true,
             publishedPositions: true,
-            service: { select: { id: true, name: true, localDate: true, startTime: true, endTime: true, timeZone: true } },
+            service: {
+                select: { id: true, name: true, localDate: true, startTime: true, endTime: true, endsNextDay: true, timeZone: true },
+            },
         },
     },
 } satisfies Prisma.AssignmentSelect;
 
 const swapPartyLinkSelect = { personId: true, active: true, guest: true, consentState: true } satisfies Prisma.LinkSelect;
+type SwapPartyLink = Prisma.LinkGetPayload<{ select: typeof swapPartyLinkSelect }>;
 
 type SwapAssignmentRow = Prisma.AssignmentGetPayload<{ select: typeof swapAssignmentSelect }>;
 
@@ -479,7 +482,9 @@ async function positionNames<A extends NamedPosition>(assignments: A[]): Promise
     );
     return (assignment) => published(assignment) ?? own.get(assignment.positionId) ?? null;
 }
-type SwapPartyLink = Prisma.LinkGetPayload<{ select: typeof swapPartyLinkSelect }>;
+
+/** Whether the caller reads the reasons of the Swap history: in the Report, its files and so its screen. */
+const readsSwapReasons = (context: ChurchContext) => can(context, "church:reports-swap-reasons");
 
 /** No Guest on this side of a request (a removed person's Guest mark went with their Link: they stay). */
 const notGuest = (side: "requester" | "recipient"): Prisma.SwapRequestWhereInput => ({
@@ -583,15 +588,15 @@ export async function swapHistoryReport(
         ),
     );
     const assignmentOf = (assignment: SwapAssignmentRow): SwapHistoryAssignment => {
-        const { id, name, localDate, startTime, endTime, timeZone } = assignment.schedule.service;
+        const { id, name, localDate, startTime, endTime, endsNextDay, timeZone } = assignment.schedule.service;
         return {
-            service: { id, name, localDate, startTime, endTime, timeZone },
+            service: { id, name, localDate, startTime, endTime, endsNextDay, timeZone },
             positionName: positionNameOf(assignment),
         };
     };
 
     const ministries = new Map(scope.ministries.map((ministry) => [ministry.id, ministry]));
-    const readsReasons = can(context, "church:reports-swap-reasons");
+    const readsReasons = readsSwapReasons(context);
     const rows = requests.map((request): SwapHistoryRow => ({
         id: request.id,
         kind: request.kind,
@@ -617,7 +622,11 @@ export async function swapHistoryReport(
 // ── Assignment history ───────────────────────────────────────────────────────
 
 /** Where an Assignment of the history stands: Cancelled with its Service, else by its answer and whether the Service ended. */
-function historyStatusOf(status: AssignmentStatus, service: { endsAt: Date | null; cancelledAt: Date | null }, now: Date): HistoryStatus {
+function assignmentHistoryStatusOf(
+    status: AssignmentStatus,
+    service: { endsAt: Date | null; cancelledAt: Date | null },
+    now: Date,
+): AssignmentHistoryStatus {
     if (service.cancelledAt !== null) return "cancelled";
     const ended = service.endsAt !== null && service.endsAt <= now;
     if (status === "declined") return "declined";
@@ -678,7 +687,7 @@ export async function assignmentHistory(actor: Actor, now = new Date()): Promise
     const entries = rows.map((row): AssignmentHistoryEntry => {
         const { church } = row.link!;
         const { ministry, service } = row.schedule;
-        const status = historyStatusOf(row.status, service, now);
+        const status = assignmentHistoryStatusOf(row.status, service, now);
         if (status in counts) counts[status as keyof typeof counts] += 1;
         return {
             id: row.id,
@@ -701,7 +710,7 @@ export async function assignmentHistory(actor: Actor, now = new Date()): Promise
 }
 
 /** The format the Assignment history is served in, from the request's `Accept` header: JSON or CSV only. */
-export const historyFormat = (accept: string | null) => reportFormatOf(accept, HISTORY_FORMATS);
+export const assignmentHistoryFormat = (accept: string | null) => reportFormatOf(accept, ASSIGNMENT_HISTORY_FORMATS);
 
 // ── Files ────────────────────────────────────────────────────────────────────
 
@@ -718,7 +727,7 @@ async function viewerPreferences(userId: string): Promise<{ locale: Locale; time
 const fileNameOf = (context: ChurchContext, kind: ReportKind, { from, to }: { from: string; to: string }, format: ReportFormat) =>
     `${kind}-${context.church.slug}-${from}-${to}.${format}`;
 
-async function fileOf(
+async function viewerFile(
     userId: string,
     format: Exclude<ReportFormat, "json">,
     fileName: (timeZone: string) => string,
@@ -741,7 +750,7 @@ function reportFile(
     format: Exclude<ReportFormat, "json">,
     render: (labels: ReportLabels) => Readable,
 ): Promise<ReportFile> {
-    return fileOf(context.actor.userId, format, () => fileNameOf(context, kind, filters, format), render);
+    return viewerFile(context.actor.userId, format, () => fileNameOf(context, kind, filters, format), render);
 }
 
 /** Participation per Person as a file in the viewer's language (the Report already generated and recorded). */
@@ -765,13 +774,13 @@ export function swapHistoryFile(
     format: Exclude<ReportFormat, "json">,
 ): Promise<ReportFile> {
     return reportFile(context, "swaps", report.filters, format, (labels) =>
-        swapHistoryCsv(report, labels, { timeZone: context.church.timeZone, withReason: can(context, "church:reports-swap-reasons") }),
+        swapHistoryCsv(report, labels, { timeZone: context.church.timeZone, withReason: readsSwapReasons(context) }),
     );
 }
 
 /** The Assignment history as CSV in the person's language, named after today in their time zone. */
 export function assignmentHistoryFile(actor: Actor, history: AssignmentHistory): Promise<ReportFile> {
-    return fileOf(
+    return viewerFile(
         actor.userId,
         "csv",
         (timeZone) => `assignment-history-${Temporal.Now.plainDateISO(timeZone).toString()}.csv`,

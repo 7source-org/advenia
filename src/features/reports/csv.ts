@@ -34,10 +34,14 @@ function personOf(row: ParticipationRow, labels: ReportLabels): string {
     return row.removed ? labels.removedPerson : labels.awaitingConsent;
 }
 
-/** The marks of a person, as one cell. */
-function marksOf(row: ParticipationRow, labels: ReportLabels): string {
-    return [row.person?.guest && labels.guest, row.person?.inactive && labels.inactive].filter(Boolean).join("; ");
+/** The marks of a person (Guest, Inactive), as one cell. */
+function marksOf(person: { guest: boolean; inactive: boolean } | null, labels: ReportLabels): string {
+    return [person?.guest && labels.guest, person?.inactive && labels.inactive].filter(Boolean).join("; ");
 }
+
+/** A Ministry by name, marked when deleted. */
+const ministryOf = (ministry: { name: string; deleted: boolean }, labels: ReportLabels) =>
+    ministry.deleted ? labels.deletedMinistry(ministry.name) : ministry.name;
 
 /** Participation per Person: one row per person (and per folded row), in the Report's order. */
 export function participationCsv(report: ParticipationReport, labels: ReportLabels): Readable {
@@ -46,7 +50,7 @@ export function participationCsv(report: ParticipationReport, labels: ReportLabe
         [columns.person, columns.marks, columns.served, columns.confirmedUpcoming, columns.pendingOrNoResponse, columns.declined],
         report.rows.map((row) => [
             personOf(row, labels),
-            marksOf(row, labels),
+            marksOf(row.person, labels),
             row.served,
             row.confirmedUpcoming,
             row.pendingOrNoResponse,
@@ -90,7 +94,7 @@ export function frequencyCsv(report: FrequencyReport, labels: ReportLabels): Rea
             columns.declineRate,
         ],
         report.ministries.flatMap((ministry) => {
-            const name = ministry.deleted ? labels.deletedMinistry(ministry.name) : ministry.name;
+            const name = ministryOf(ministry, labels);
             return [
                 [name, "", ...frequencyCells(ministry)],
                 ...ministry.positions.map((position) => [name, position.name ?? labels.general, ...frequencyCells(position)]),
@@ -109,7 +113,7 @@ function localInstant(iso: string | null, timeZone: string): string {
 /** A party of a request: their name with their marks, or "Removed person" / "Awaiting consent". */
 function partyOf(party: SwapHistoryParty, labels: ReportLabels): string {
     if (!party.person) return party.removed ? labels.removedPerson : labels.awaitingConsent;
-    const marks = [party.person.guest && labels.guest, party.person.inactive && labels.inactive].filter(Boolean).join("; ");
+    const marks = marksOf(party.person, labels);
     return marks ? labels.withMarks(party.person.name, marks) : party.person.name;
 }
 
@@ -118,7 +122,10 @@ const assignmentCells = (assignment: SwapHistoryAssignment | null, labels: Repor
     assignment
         ? [
               assignment.service.name,
-              `${assignment.service.localDate} ${assignment.service.startTime}–${assignment.service.endTime}`,
+              labels.serviceWhen(
+                  assignment.service.localDate,
+                  labels.hours(assignment.service.startTime, assignment.service.endTime, assignment.service.endsNextDay),
+              ),
               assignment.positionName ?? labels.general,
           ]
         : ["", "", ""];
@@ -156,7 +163,7 @@ export function swapHistoryCsv(
             labels.swapKind(row.kind),
             labels.swapOutcome(row.outcome),
             row.voidReason ? labels.voidReason(row.voidReason) : "",
-            row.ministry.deleted ? labels.deletedMinistry(row.ministry.name) : row.ministry.name,
+            ministryOf(row.ministry, labels),
             partyOf(row.requester, labels),
             ...assignmentCells(row.requesterAssignment, labels),
             partyOf(row.recipient, labels),
@@ -167,17 +174,27 @@ export function swapHistoryCsv(
     );
 }
 
-/** The Assignment history: one row per entry, newest Service first, its date and hours in the Service's time zone. */
+/** The Assignment history: one row per entry, newest Service first, its date and hours in the Service's time zone (named). */
 export function assignmentHistoryCsv(history: AssignmentHistory, labels: ReportLabels): Readable {
     const columns = labels.history;
     return csvOf(
-        [columns.church, columns.ministry, columns.service, columns.date, columns.hours, columns.position, columns.status],
+        [
+            columns.church,
+            columns.ministry,
+            columns.service,
+            columns.date,
+            columns.hours,
+            columns.timeZone,
+            columns.position,
+            columns.status,
+        ],
         history.entries.map((entry) => [
             entry.church.deactivated ? labels.deactivatedChurch(entry.church.name) : entry.church.name,
-            entry.ministry.deleted ? labels.deletedMinistry(entry.ministry.name) : entry.ministry.name,
+            ministryOf(entry.ministry, labels),
             entry.service.name,
             entry.service.localDate,
             labels.hours(entry.service.startTime, entry.service.endTime, entry.service.endsNextDay),
+            entry.service.timeZone,
             entry.positionName ?? labels.general,
             labels.historyStatus(entry.status),
         ]),

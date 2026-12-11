@@ -200,18 +200,21 @@ const swapPartySchema = z
 
 export type SwapHistoryParty = z.infer<typeof swapPartySchema>;
 
+/** A Service as Reports name it: its date and hours in its own time zone. */
+const reportServiceSchema = z.object({
+    id: z.string(),
+    name: z.string(),
+    localDate: z.iso.date(),
+    startTime: z.string().describe("`HH:mm` in the Service's time zone"),
+    endTime: z.string(),
+    endsNextDay: z.boolean(),
+    timeZone: z.string(),
+});
+
+const positionNameSchema = z.string().nullable().describe("The Position as published; null for the Ministry's implicit Position (General)");
+
 const swapAssignmentSchema = z
-    .object({
-        service: z.object({
-            id: z.string(),
-            name: z.string(),
-            localDate: z.iso.date(),
-            startTime: z.string().describe("`HH:mm` in the Service's time zone"),
-            endTime: z.string(),
-            timeZone: z.string(),
-        }),
-        positionName: z.string().nullable().describe("The Position as published; null for the Ministry's implicit Position (General)"),
-    })
+    .object({ service: reportServiceSchema, positionName: positionNameSchema })
     .meta({ id: "SwapHistoryAssignment" });
 
 export type SwapHistoryAssignment = z.infer<typeof swapAssignmentSchema>;
@@ -252,8 +255,8 @@ export const swapHistoryReportSchema = z
 
 export type SwapHistoryReport = z.infer<typeof swapHistoryReportSchema>;
 
-export const HISTORY_STATUSES = ["served", "confirmedUpcoming", "pending", "noResponse", "declined", "cancelled"] as const;
-export type HistoryStatus = (typeof HISTORY_STATUSES)[number];
+export const ASSIGNMENT_HISTORY_STATUSES = ["served", "confirmedUpcoming", "pending", "noResponse", "declined", "cancelled"] as const;
+export type AssignmentHistoryStatus = (typeof ASSIGNMENT_HISTORY_STATUSES)[number];
 
 export const assignmentHistoryEntrySchema = z
     .object({
@@ -265,18 +268,10 @@ export const assignmentHistoryEntrySchema = z
             deactivated: z.boolean().describe("The Church was deactivated (it may have moved to another Instance)"),
         }),
         ministry: reportMinistrySchema,
-        service: z.object({
-            id: z.string(),
-            name: z.string(),
-            localDate: z.iso.date(),
-            startTime: z.string().describe("`HH:mm` in the Service's time zone"),
-            endTime: z.string(),
-            endsNextDay: z.boolean(),
-            timeZone: z.string(),
-        }),
-        positionName: z.string().nullable().describe("The Position as published; null for the Ministry's implicit Position (General)"),
+        service: reportServiceSchema,
+        positionName: positionNameSchema,
         status: z
-            .enum(HISTORY_STATUSES)
+            .enum(ASSIGNMENT_HISTORY_STATUSES)
             .describe(
                 "`served` (Confirmed, the Service ended), `confirmedUpcoming`, `pending`, `noResponse` (Pending, the Service ended), `declined` or `cancelled` (the Service was cancelled)",
             ),
@@ -300,7 +295,7 @@ export const assignmentHistorySchema = z
 export type AssignmentHistory = z.infer<typeof assignmentHistorySchema>;
 
 /** The formats the Assignment history is served in: no PDF or xlsx. */
-export const HISTORY_FORMATS = ["json", "csv"] as const satisfies readonly ReportFormat[];
+export const ASSIGNMENT_HISTORY_FORMATS = ["json", "csv"] as const satisfies readonly ReportFormat[];
 
 /** A Report request's query string as the filters read it: every `ministryId`, not just the last. */
 export const reportParamsOf = (params: URLSearchParams) => ({

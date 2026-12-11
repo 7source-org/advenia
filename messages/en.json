@@ -2651,19 +2651,19 @@
                 "targetServiceDate": "Date of the Service asked for",
                 "targetPosition": "Position asked for",
                 "resolvedAt": "Answered at",
-                "reason": "Reason",
-                "serviceDate": "Service"
+                "reason": "Reason"
             },
             "gives": "Gives",
             "takes": "Takes",
             "handoverOnly": "Handover: nothing in exchange",
             "empty": "No Swap or Handover requests for these filters",
-            "assignment": "{date} · {start}–{end} · {position}"
-        }
+            "assignment": "{date} · {hours} · {position}"
+        },
+        "serviceWhen": "{date} {hours}"
     },
     "History": {
-        "metaTitle": "My history",
-        "title": "My history",
+        "metaTitle": "My Assignment history",
+        "title": "My Assignment history",
         "description": "Your Assignments in every Church where you serve, newest first.",
         "deactivatedChurch": "{name} (Deactivated)",
         "deactivated": "Deactivated",
@@ -2691,11 +2691,12 @@
             "date": "Date",
             "hours": "Hours",
             "position": "Position",
-            "status": "Status"
+            "status": "Status",
+            "timeZone": "Time zone"
         },
-        "download": "Download CSV",
         "empty": "You have no Assignments yet.",
         "when": "{date} · {hours}",
-        "where": "{church} · {ministry} · {position}"
+        "where": "{church} · {ministry} · {position}",
+        "inTimeZone": "{when} ({timeZone})"
     }
 }

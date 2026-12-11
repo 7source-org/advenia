@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import type { DateTimeFormatOptions } from "next-intl";
-import { getFormatter, getTranslations } from "next-intl/server";
+import { getFormatter, getTimeZone, getTranslations } from "next-intl/server";
 import { ReportDownload } from "@/components/report-download";
 import { Badge } from "@/components/ui/badge";
-import type { AssignmentHistory, AssignmentHistoryEntry, HistoryStatus } from "@/features/reports/schemas";
+import type { AssignmentHistory, AssignmentHistoryEntry, AssignmentHistoryStatus } from "@/features/reports/schemas";
 import { assignmentHistory } from "@/features/reports/service";
 import { ApiError } from "@/lib/api/errors";
 import { requireActor } from "@/lib/auth";
@@ -15,7 +15,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const COUNTS = ["served", "confirmedUpcoming", "pending", "declined"] as const;
 
-const statusVariant = (status: HistoryStatus) =>
+const statusVariant = (status: AssignmentHistoryStatus) =>
     status === "served" || status === "confirmedUpcoming" ? "default" : status === "pending" ? "outline" : "secondary";
 
 /** The entries by month of their Service, newest first (the service's order). */
@@ -29,7 +29,7 @@ function byMonth(entries: AssignmentHistoryEntry[]) {
 }
 
 /** The person's history, or the refusal of a request too many in a minute. */
-async function load(): Promise<{ history: AssignmentHistory; tooMany: false } | { history: null; tooMany: true }> {
+async function loadHistory(): Promise<{ history: AssignmentHistory; tooMany: false } | { history: null; tooMany: true }> {
     try {
         return { history: await assignmentHistory(await requireActor()), tooMany: false };
     } catch (error) {
@@ -44,7 +44,18 @@ export default async function HistoryPage() {
     const tReports = await getTranslations("Reports");
     const tPositions = await getTranslations("Positions");
     const format = await getFormatter();
-    const { history, tooMany } = await load();
+    const { history, tooMany } = await loadHistory();
+    const ownTimeZone = await getTimeZone();
+    /** When a Service is, in its own time zone, named when it is not the person's */
+    const whenOf = ({ service }: AssignmentHistoryEntry) => {
+        const when = t("when", {
+            date: date(service.localDate, { weekday: "long", day: "numeric", month: "long" }),
+            hours: service.endsNextDay
+                ? t("overnightHours", { start: service.startTime, end: service.endTime })
+                : t("hours", { start: service.startTime, end: service.endTime }),
+        });
+        return service.timeZone === ownTimeZone ? when : t("inTimeZone", { when, timeZone: service.timeZone });
+    };
     const date = (localDate: string, options: DateTimeFormatOptions) =>
         format.dateTime(new Date(`${localDate}T00:00:00Z`), { ...options, timeZone: "UTC" });
 
@@ -84,17 +95,7 @@ export default async function HistoryPage() {
                                         className="flex flex-wrap items-start justify-between gap-2 rounded-lg border bg-card p-3 text-sm">
                                         <div className="flex min-w-0 flex-col gap-0.5">
                                             <span className="font-medium">{entry.service.name}</span>
-                                            <span className="text-muted-foreground">
-                                                {t("when", {
-                                                    date: date(entry.service.localDate, { weekday: "long", day: "numeric", month: "long" }),
-                                                    hours: entry.service.endsNextDay
-                                                        ? t("overnightHours", {
-                                                              start: entry.service.startTime,
-                                                              end: entry.service.endTime,
-                                                          })
-                                                        : t("hours", { start: entry.service.startTime, end: entry.service.endTime }),
-                                                })}
-                                            </span>
+                                            <span className="text-muted-foreground">{whenOf(entry)}</span>
                                             <span className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
                                                 {t("where", {
                                                     church: entry.church.name,

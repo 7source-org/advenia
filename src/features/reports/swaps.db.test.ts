@@ -65,6 +65,7 @@ const serviceOf = (on: { service: { id: string; name: string; localDate: string 
     localDate: on.service.localDate,
     startTime: "09:00",
     endTime: "11:00",
+    endsNextDay: false,
     timeZone: "America/Sao_Paulo",
 });
 
