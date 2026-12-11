@@ -194,6 +194,11 @@ A read-only summary of a Church's Published Schedules over a period, computed wh
 viewer may download (_relatório_).
 _Avoid_: Statistics, analytics, dashboard
 
+**Assignment history**:
+A person's own Assignments on Published Schedules across every Church where they have a Link, with how each ended,
+seen only by that person (_histórico de escalas_).
+_Avoid_: Personal report, my participation
+
 **Church export**:
 A complete, password-protected file of one Church's data, made only to move the Church to another Instance and opened
 only by a Church import; not a backup, and not the export of a single Person's data (_exportação da igreja_).
