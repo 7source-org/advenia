@@ -16,7 +16,7 @@ import { lockServicePlanning } from "@/features/services/plan";
 import type { Service } from "@/features/services/schemas";
 import { updateInheritedServiceTimeZones } from "@/features/services/service";
 import { notStartedServiceWhere, voidSwapsForAwaitingConsentInChurch } from "@/features/swaps/void";
-import type { Actor } from "@/lib/auth";
+import { type Actor, sessionActor } from "@/lib/auth";
 import { authorize } from "@/lib/auth/authorize";
 import { type ChurchRole, can, churchRolesOf } from "@/lib/auth/permissions";
 import { db, isUniqueViolation, notDeleted } from "@/lib/db";
@@ -31,6 +31,7 @@ import {
     type MyChurchContextsQuery,
     type UpdateChurchInput,
     churchSchema,
+    awaitsFirstActivation,
 } from "./schemas";
 import { isReservedSlug, isValidSlug } from "./slug";
 
@@ -136,6 +137,18 @@ export async function resolveChurchContext(
     const standing = found ? standingOf(found) : null;
     const link = found ? { id: found.id, personId: found.personId, churchAdministrator: found.churchAdministrator } : null;
     return { church: toChurch(church), actor, link, churchRoles: churchRolesOf(standing, actor) };
+}
+
+/** The Church as the login who asked for a job sees it when the job runs: null once either is out of reach. */
+export async function churchContextOfAsker({ churchId, userId }: { churchId: string; userId: string }): Promise<ChurchContext | null> {
+    const login = await db.user.findUnique({ where: { id: userId }, select: { id: true, role: true } });
+    if (!login) return null;
+    try {
+        return await resolveChurchContext(sessionActor(login), { id: churchId });
+    } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return null;
+        throw error;
+    }
 }
 
 export async function getChurch(actor: Actor, id: string): Promise<Church> {
@@ -474,8 +487,7 @@ export async function updateChurch(actor: Actor, id: string, input: UpdateChurch
                     },
                 });
                 // An imported Church arrives without administrators: those it had are invited when it is first activated
-                const firstActivation =
-                    activeChanges && active && !previous.active && previous.importedAt !== null && previous.importActivatedAt === null;
+                const firstActivation = activeChanges && active && !previous.active && awaitsFirstActivation(previous);
                 const { count } = await tx.church.updateMany({
                     where: { id, ...notDeleted, ...(expectedUpdatedAt && { updatedAt: expectedUpdatedAt }) },
                     data: {

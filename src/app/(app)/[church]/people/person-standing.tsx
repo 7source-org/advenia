@@ -207,8 +207,7 @@ function LoginSection({ canNameAdministrators, ...props }: StandingProps & { can
 /**
  * The Invitation of a Person without a login: invite (optionally as Church administrator) when there is none; its
  * dates with Resend and Cancel while pending (Send, for one a Church import brought); the fact and Resend once expired
- * or declined. Without an e-mail or an
- * active Link, why they can't be invited.
+ * or declined. Without an e-mail or an active Link, why they can't be invited.
  */
 function InvitationSection({ churchId, person, canInvite }: StandingProps & { canInvite: boolean }) {
     const t = useTranslations("People");

@@ -260,7 +260,9 @@ test("activating an imported Church invites its administrators, who bring everyo
     await page.goto(`/churches?search=${church.slug}`);
     await page.getByRole("button", { name: `Actions for ${church.name}` }).click();
     await page.getByRole("menuitem", { name: "Activate and invite administrators" }).click();
-    await expect(page.getByText(`${church.name} activated; those who were its administrators were invited`)).toBeVisible();
+    await expect(
+        page.getByText(`${church.name} activated; those who were its administrators and have an e-mail were invited`),
+    ).toBeVisible();
     // From then on it is activated as any other
     await page.getByRole("button", { name: `Actions for ${church.name}` }).click();
     await expect(page.getByRole("menuitem", { name: "Deactivate" })).toBeVisible();
@@ -273,7 +275,7 @@ test("activating an imported Church invites its administrators, who bring everyo
     await own.goto(`/${church.slug}/people?filter=invitation`);
     await expect(own.getByText("Invitation not sent")).toBeVisible();
     const everyone = own.getByRole("region", { name: "Invite everyone who had a login" });
-    await expect(everyone.getByText("1 person had access before the Church was imported")).toBeVisible();
+    await expect(everyone.getByText("1 person had a login or an invitation before the Church was imported")).toBeVisible();
     await expectAccessible(own, { label: "People, not invited yet" });
     await own
         .getByRole("row", { name: new RegExp(member.user.email) })
@@ -284,6 +286,13 @@ test("activating an imported Church invites its administrators, who bring everyo
     await expect(dialog.getByText("Not sent yet")).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Send invitation" })).toBeVisible();
     await expectAccessible(own, { label: "Access, invitation not sent" });
+    // It outlives a corrected e-mail, but not a cleared one
+    await dialog.getByRole("button", { name: "Edit", exact: true }).click();
+    const edit = own.getByRole("dialog", { name: `Edit ${member.user.name}` });
+    await edit.getByLabel("E-mail").fill("corrected@example.com");
+    await expect(edit.getByRole("alert")).toHaveCount(0);
+    await edit.getByLabel("E-mail").fill("");
+    await expect(edit.getByRole("alert")).toContainText("loses the invitation that hasn't been sent yet");
     await own.goto(`/${church.slug}/people`);
 
     await everyone.getByRole("button", { name: "Invite everyone who had a login" }).click();
@@ -299,6 +308,10 @@ test("activating an imported Church invites its administrators, who bring everyo
 
     // The request made at the source opens nothing here; the one resent does
     await own.goto(`/${church.slug}/settings`);
+    const require = own.getByRole("checkbox", { name: "Require consent", exact: true });
+    if (await require.isChecked()) await require.click();
+    // Who was asked before waits for a link that works, whether or not the Church still requires Consent
+    await expect(own.getByRole("button", { name: "Send to all pending" })).toHaveCount(0);
     await own.getByRole("button", { name: "Resend pending requests" }).click();
     await expect(own.getByText("1 consent request queued", { exact: true })).toBeVisible();
     await expect

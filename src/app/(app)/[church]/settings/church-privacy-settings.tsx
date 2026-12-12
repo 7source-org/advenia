@@ -35,7 +35,7 @@ export function ChurchPrivacySettings({ contact, canEdit, requireConsent, retent
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
                 <RetentionSetting churchId={props.churchId} version={props.version} initial={retentionMonths} canEdit={canEdit} />
-                {canEdit && requireConsent && <AllConsentRequests churchId={props.churchId} />}
+                {canEdit && <AllConsentRequests churchId={props.churchId} requireConsent={requireConsent} />}
                 <RequireConsentSetting churchId={props.churchId} version={props.version} initial={requireConsent} canEdit={canEdit} />
                 <div className="flex flex-col gap-1">
                     <p className="font-medium">{t("contactTitle")}</p>
@@ -115,8 +115,11 @@ function RequireConsentSetting({
     );
 }
 
-/** The Church's two bulk requests: to whoever has no request that works, and again only to those asked before. */
-function AllConsentRequests({ churchId }: { churchId: string }) {
+/**
+ * The Church's two bulk requests: to whoever has no request that works, while it requires Consent, and again only to
+ * those asked before, who wait for a link that works either way.
+ */
+function AllConsentRequests({ churchId, requireConsent }: { churchId: string; requireConsent: boolean }) {
     const t = useTranslations("Consent");
     const [pending, start] = useTransition();
     const queue = (action: typeof requestAllConsentAction) =>
@@ -128,9 +131,11 @@ function AllConsentRequests({ churchId }: { churchId: string }) {
     return (
         <div className="flex flex-col gap-2">
             <div className="flex flex-wrap gap-2">
-                <Button variant="outline" disabled={pending} onClick={() => queue(requestAllConsentAction)}>
-                    {t("sendAll")}
-                </Button>
+                {requireConsent && (
+                    <Button variant="outline" disabled={pending} onClick={() => queue(requestAllConsentAction)}>
+                        {t("sendAll")}
+                    </Button>
+                )}
                 <Button
                     variant="outline"
                     disabled={pending}

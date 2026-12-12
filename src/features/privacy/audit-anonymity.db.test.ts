@@ -247,6 +247,7 @@ describe("audit metadata", () => {
             dataProtectionContact: { name: PERSONAL.contactName, email: PERSONAL.contactEmail },
         });
         await publishNotice(moved, {});
+        await db.link.updateMany({ where: { personId: guest.id }, data: { consentState: "pending", consentNonce: null } });
         await resendPendingConsent(moved);
 
         await updateUser((await instanceAdministrator()).actor, otavio.login.id, { role: "admin", active: false });

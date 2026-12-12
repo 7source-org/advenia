@@ -25,7 +25,13 @@ export function authorize(
 }
 
 /** Same as `authorize`, for what only a signed-in person may do: an API key is refused whoever it belongs to. */
-export function authorizeInSession(actor: Actor, permission: Permission) {
-    if (actor.via !== "session") throw ApiError.forbidden("This requires a signed-in session", "SESSION_REQUIRED");
-    authorize(actor, permission);
+export function authorizeInSession(actor: Actor, permission: Permission): void;
+export function authorizeInSession(context: { actor: Actor; churchRoles: readonly ChurchRole[] }, permission: ChurchPermission): void;
+export function authorizeInSession(
+    subject: Actor | { actor: Actor; churchRoles: readonly ChurchRole[] },
+    permission: Permission | ChurchPermission,
+) {
+    const { via } = "actor" in subject ? subject.actor : subject;
+    if (via !== "session") throw ApiError.forbidden("This requires a signed-in session", "SESSION_REQUIRED");
+    authorize(subject as never, permission as never);
 }

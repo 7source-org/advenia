@@ -165,8 +165,10 @@ function PersonFormDialog({
     const name = useWatch({ control: form.control, name: "name" });
     const email = useWatch({ control: form.control, name: "email" });
     const invite = useWatch({ control: form.control, name: "invite" });
-    /** Changing or clearing the e-mail cancels the Person's Invitation, its link dead: said before saving */
-    const cancelsInvitation = Boolean(person?.invitation?.sentAt) && email.trim().toLowerCase() !== (person?.email ?? "");
+    /** What an e-mail change does to the Person's Invitation, said before saving: one not sent yet only ends with no e-mail */
+    const emailChanged = email.trim().toLowerCase() !== (person?.email ?? "");
+    const sent = Boolean(person?.invitation?.sentAt);
+    const cancelsInvitation = Boolean(person?.invitation) && emailChanged && (sent || email.trim() === "");
 
     const clearWarnings = () => {
         setEmailTaken(undefined);
@@ -625,7 +627,7 @@ function PersonFormDialog({
                         )}
                         {cancelsInvitation && (
                             <div role="alert" className="rounded-lg bg-secondary p-3 text-secondary-foreground">
-                                <p>{t("emailCancelsInvitation", { name: person?.name ?? "" })}</p>
+                                <p>{t(sent ? "emailCancelsInvitation" : "noEmailCancelsInvitation", { name: person?.name ?? "" })}</p>
                             </div>
                         )}
                         {duplicate && (

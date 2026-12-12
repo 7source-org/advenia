@@ -237,7 +237,10 @@ it("bulk requests queue only eligible active people, are limited per Church and 
     const after = await queuedEmails();
     await runConsentRequests(job);
     expect(await queuedEmails()).toEqual(after);
+    // Everyone was asked: asking again finds no one. One more person waits for the hour to be over
     const keyContext = await resolveChurchContext(apiKeyActorFor(admin.login), { id: church.id });
+    expect(await requestAllConsent(keyContext)).toEqual({ count: 0 });
+    await db.link.updateMany({ where: { personId: b.id }, data: { consentExpiresAt: new Date(Date.now() - 1000) } });
     await expect(requestAllConsent(keyContext)).rejects.toMatchObject({ status: 429 });
 });
 
@@ -266,7 +269,7 @@ describe("resending the pending requests", () => {
     const requestedTo = async () => (await queuedEmails()).filter(({ template }) => template === "consent-request").map(({ to }) => to);
 
     it("reaches only who was asked and has no link that works, with one that does", async () => {
-        const { context, admin, church, working, imported, unasked } = await withPendingPeople();
+        const { context, admin, church, working, expired, imported, unasked } = await withPendingPeople();
         const before = await requestedTo();
         const nonceOf = async ({ id }: Person) => (await db.link.findFirstOrThrow({ where: { personId: id } })).consentNonce;
         const kept = await nonceOf(working);
@@ -289,9 +292,21 @@ describe("resending the pending requests", () => {
         const sent = await requestedTo();
         await runConsentRequests(job);
         expect(await requestedTo()).toEqual(sent);
+        expect(await resendPendingConsent(context)).toEqual({ count: 0 });
+        await db.link.updateMany({ where: { personId: expired.id }, data: { consentNonce: null } });
         await expect(resendPendingConsent(context)).rejects.toMatchObject({ status: 429 });
+        await db.link.updateMany({ where: { personId: expired.id }, data: { consentNonce: "works" } });
         // Sending to all has an hour of its own, and finds these answered for
         expect((await requestAllConsent(context)).count).toBe(2); // The administrator and Unasked.
+    });
+
+    it("spends nothing of the hour when it finds no one", async () => {
+        const { context } = await setup();
+        expect(await resendPendingConsent(context)).toEqual({ count: 0 });
+        const person = await registerPerson(context, { name: "Later", email: "later@example.com" });
+        await requestConsent(context, person.id);
+        await db.link.updateMany({ where: { personId: person.id }, data: { consentNonce: null } });
+        expect(await resendPendingConsent(context)).toEqual({ count: 1 });
     });
 
     it("is included in sending to all, which asks the others too", async () => {

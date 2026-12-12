@@ -10,8 +10,8 @@ import { instanceAdministrator } from "@test/db/factories";
 import { largeChurch } from "@test/db/large-church";
 import { measured } from "@test/helpers/measured";
 
-// A large Church moves in bounded time and memory: it guards the streaming, of
-// rows a page at a time and of photos one at a time.
+// A large Church moves in bounded time and memory: it guards the streaming
+// of rows, a page at a time. Photos and file bytes are Buffers, outside the heap it measures.
 
 vi.mock("@/lib/storage", async () => import("@test/helpers/memory-storage"));
 

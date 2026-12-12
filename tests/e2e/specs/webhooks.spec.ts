@@ -245,7 +245,8 @@ test.describe("webhooks API", () => {
 
         await receiver.waitFor((w) => w.payload.type === "church.reactivated");
         await new Promise((resolve) => setTimeout(resolve, 2000));
-        expect(receiver.received.map((w) => w.payload.type)).toEqual(["church.deactivated", "church.reactivated"]);
+        // In whichever order they arrive: deliveries run side by side, and each tells its own `timestamp`
+        expect(receiver.received.map((w) => w.payload.type).toSorted()).toEqual(["church.deactivated", "church.reactivated"]);
         await context.close();
     });
 

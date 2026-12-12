@@ -83,7 +83,7 @@ registry.registerPath({
     tags: ["Privacy"],
     summary: "Send Consent requests to all pending people",
     description:
-        "Church administrators, including API keys. Queues active Links whose state is not requested or expired and whose recipient has an e-mail, or (adults, when the Church uses EvolutionAPI) a phone that can receive WhatsApp. One bulk operation per Church per hour; pending consents with a link that works and given ones are untouched. Requires a published notice. Each request and its e-mail job commit together, so retries skip requests already started.",
+        "Church administrators, including API keys. Queues active Links whose state is not requested or expired and whose recipient has an e-mail, or (adults, when the Church uses EvolutionAPI) a phone that can receive WhatsApp. One bulk operation per Church per hour, unless it found no one; pending consents with a link that works and given ones are untouched. Requires a published notice. Each request and its e-mail job commit together, so retries skip requests already started.",
     security: authenticated,
     request: { params: z.object({ id: z.string() }) },
     responses: { 202: json("Number of eligible requests queued", consentRequestsQueuedSchema), ...errors },
@@ -94,7 +94,7 @@ registry.registerPath({
     tags: ["Privacy"],
     summary: "Resend the pending Consent requests whose link no longer works",
     description:
-        "Church administrators, from a session (403 SESSION_REQUIRED for an API key). Queues a new request to every active Link whose consent is pending without a link that works: it expired, or it stayed at the Instance the Church was imported from. People never asked are left out. One resend per Church per hour. Requires a published notice. Recipients as for sending to all.",
+        "Church administrators, from a session (403 SESSION_REQUIRED for an API key). Queues a new request to every active Link whose consent is pending without a link that works: it expired, or it stayed at the Instance the Church was imported from. People never asked are left out. One resend per Church per hour, unless it found no one. Requires a published notice. Recipients as for sending to all.",
     security: authenticated,
     request: { params: z.object({ id: z.string() }) },
     responses: { 202: json("Number of requests queued", consentRequestsQueuedSchema), ...errors },

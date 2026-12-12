@@ -4,7 +4,7 @@ import type { JobPayloads } from "@/lib/jobs/definitions";
 import { can } from "@/lib/auth/permissions";
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import { type Actor, sessionActor } from "@/lib/auth";
+import type { Actor } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import type { EmailJob } from "@/lib/email";
@@ -26,7 +26,7 @@ import { handleSwapsForRemovedLinks, voidSwapsForUnavailableLinks } from "@/feat
 import { personSwapsAcrossChurches, type PrivacySwapViewer } from "@/features/swaps/export";
 import { consentOf, consentSelect, consentRequestExpiresAt, consentRequestExpired } from "./consent-state";
 import { Prisma } from "@prisma/client";
-import { type ChurchContext, resolveChurchContext } from "@/features/churches/service";
+import { type ChurchContext, churchContextOfAsker } from "@/features/churches/service";
 import type { EffectiveIdentity, PersonRemoved } from "@/features/persons/schemas";
 import {
     getPerson,
@@ -47,7 +47,7 @@ import { type Locale, isLocale, locales, matchLocale } from "@/i18n/config";
 import { ApiError } from "@/lib/api/errors";
 import { type Paginated, type PaginationQuery, toPrismaPage } from "@/lib/api/pagination";
 import { audit, auditMany } from "@/lib/audit";
-import { authorize } from "@/lib/auth/authorize";
+import { authorize, authorizeInSession } from "@/lib/auth/authorize";
 import { db, notDeleted } from "@/lib/db";
 import { getLogger } from "@/lib/logger";
 import { deleteFile } from "@/lib/storage";
@@ -927,7 +927,8 @@ export async function automaticallyRequestConsent(tx: Tx, context: ChurchContext
 
 /**
  * On Schedule publication, triggers the existing consent workflow in batch for active scheduled people who need a
- * consent request (not yet requested, pending without a link that works, or former minor awaiting own consent) and have an e-mail recipient.
+ * consent request (not yet requested, pending without a link that works, or former minor awaiting own consent) and have
+ * an e-mail recipient.
  * Caller holds the Church lock and calls `announceConsentRequests` after committing.
  */
 export async function requestConsentForScheduledPeople(tx: Tx, context: ChurchContext, personIds: readonly string[]): Promise<string[]> {
@@ -1353,7 +1354,7 @@ export async function requestAllConsent(context: ChurchContext) {
  * never to who wasn't asked yet. From a session, once an hour for each Church.
  */
 export async function resendPendingConsent(context: ChurchContext) {
-    if (context.actor.via !== "session") throw ApiError.forbidden("This requires a signed-in session", "SESSION_REQUIRED");
+    authorizeInSession(context, "church:manage-people");
     return requestConsentInBulk(context, pendingWithoutLink(), { limit: "consent-resend", action: "consent.resend-pending" });
 }
 
@@ -1368,15 +1369,16 @@ async function requestConsentInBulk(
         await lockChurch(tx, church.id);
         if (!(await tx.privacyNoticeVersion.count({ where: { churchId: church.id }, take: 1 })))
             throw ApiError.conflict("Publish the Privacy notice before requesting consent", "PRIVACY_NOTICE_REQUIRED");
-        await consumeRateLimit(`${limit}:${church.id}`, { points: 1, duration: 3600 });
         const batchId = randomBytes(24).toString("hex");
         const whatsApp = await tx.church.count({ where: { id: church.id, ...notDeleted, whatsappProvider: "evolution" } });
         const { count } = await tx.link.updateMany({
             where: eligibleConsent(church.id, whatsApp > 0, state),
             data: { consentBatchId: batchId },
         });
-        if (count)
-            await enqueue("privacy.consent-requests", { churchId: church.id, userId: actor.userId, batchId }, transactionJobOptions(tx));
+        // No one to ask spends nothing of the hour; a refusal takes the marks back with it
+        if (!count) return { count };
+        await consumeRateLimit(`${limit}:${church.id}`, { points: 1, duration: 3600 });
+        await enqueue("privacy.consent-requests", { churchId: church.id, userId: actor.userId, batchId }, transactionJobOptions(tx));
         await audit(
             {
                 action,
@@ -1397,16 +1399,8 @@ export async function runConsentRequests(raw: unknown): Promise<void> {
     const parsed = z.object({ churchId: z.string().min(1), userId: z.string().min(1), batchId: z.string().min(1) }).safeParse(raw);
     if (!parsed.success) return;
     const input = parsed.data;
-    const login = await db.user.findUnique({ where: { id: input.userId }, select: { id: true, role: true } });
-    if (!login) return;
-    let context;
-    try {
-        context = await resolveChurchContext(sessionActor(login), { id: input.churchId });
-    } catch (error) {
-        if (error instanceof ApiError && error.status === 404) return;
-        throw error;
-    }
-    if (!can(context, "church:manage-people")) return;
+    const context = await churchContextOfAsker(input);
+    if (!context || !can(context, "church:manage-people")) return;
     const personIds = await db.$transaction(async (tx) => {
         await lockChurch(tx, input.churchId);
         const links = await tx.link.findMany({
@@ -1903,8 +1897,7 @@ export async function authorizeOwnWhatsApp(actor: Actor, churchId: string, input
 }
 
 async function churchPersonLink(tx: Tx, context: ChurchContext, personId: string) {
-    authorize(context, "church:manage-people");
-    if (context.actor.via !== "session") throw ApiError.forbidden("This requires a signed-in session", "SESSION_REQUIRED");
+    authorizeInSession(context, "church:manage-people");
     const link = await tx.link.findUnique({
         where: { personId_churchId: { personId, churchId: context.church.id } },
         select: consentLinkSelect,

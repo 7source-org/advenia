@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { type ChurchListItem, type DeleteChurchInput, deleteChurchSchema } from "@/features/churches/schemas";
+import { type ChurchListItem, type DeleteChurchInput, awaitsFirstActivation, deleteChurchSchema } from "@/features/churches/schemas";
 import { deleteChurchAction, setChurchActiveAction } from "./actions";
 
 type ChurchActionsProps = {
@@ -38,7 +38,7 @@ export function ChurchActions({ church }: ChurchActionsProps) {
     const typed = useWatch({ control: form.control, name: "name" });
 
     // An imported Church's first activation invites those who were its administrators
-    const invites = church.importedAt !== null && church.importActivatedAt === null;
+    const invites = awaitsFirstActivation(church);
 
     const setActive = (active: boolean) =>
         startTransition(async () => {

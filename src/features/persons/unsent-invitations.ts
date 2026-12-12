@@ -2,13 +2,11 @@
 // the source. Those of its Church administrators go when the Church is first activated; the others when one of them asks.
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
-import { type ChurchContext, resolveChurchContext } from "@/features/churches/service";
-import { ApiError } from "@/lib/api/errors";
+import { type ChurchContext, churchContextOfAsker } from "@/features/churches/service";
 import { audit, auditMany } from "@/lib/audit";
-import { sessionActor } from "@/lib/auth";
-import { authorize } from "@/lib/auth/authorize";
+import { authorize, authorizeInSession } from "@/lib/auth/authorize";
 import { can } from "@/lib/auth/permissions";
-import { db } from "@/lib/db";
+import { db, notDeleted } from "@/lib/db";
 import { enqueue, enqueueMany, transactionJobOptions } from "@/lib/jobs";
 import type { JobPayloads } from "@/lib/jobs/definitions";
 import { consumeRateLimit } from "@/lib/rate-limit";
@@ -73,10 +71,7 @@ export async function inviteImportedAdministrators(tx: Tx, context: ChurchContex
 }
 
 /** For the Church's administrators, from a signed-in session: an API key must not e-mail everyone who had a login. */
-function authorizeUnsent(context: ChurchContext) {
-    if (context.actor.via !== "session") throw ApiError.forbidden("This requires a signed-in session", "SESSION_REQUIRED");
-    authorize(context, "church:manage-people");
-}
+const authorizeUnsent = (context: ChurchContext) => authorizeInSession(context, "church:manage-people");
 
 /** How many people who had a login or an Invitation before the import can still be invited. */
 export async function countUnsentInvitations(context: ChurchContext): Promise<UnsentInvitations> {
@@ -117,20 +112,12 @@ export async function runUnsentInvitations(raw: unknown): Promise<void> {
     const input = z
         .object({ churchId: z.string().min(1), userId: z.string().min(1) })
         .parse(raw) satisfies JobPayloads["persons.unsent-invitations"];
-    const login = await db.user.findUnique({ where: { id: input.userId }, select: { id: true, role: true } });
-    if (!login) return;
-    let context: ChurchContext;
-    try {
-        context = await resolveChurchContext(sessionActor(login), { id: input.churchId });
-    } catch (error) {
-        if (error instanceof ApiError && error.status === 404) return;
-        throw error;
-    }
-    if (!can(context, "church:manage-people")) return;
+    const context = await churchContextOfAsker(input);
+    if (!context || !can(context, "church:manage-people")) return;
     await db.$transaction(async (tx) => {
         await lockChurch(tx, input.churchId);
         // Deactivated or deleted since: it sends nothing
-        if (!(await tx.church.count({ where: { id: input.churchId, active: true, deletedAt: null } }))) return;
+        if (!(await tx.church.count({ where: { id: input.churchId, active: true, ...notDeleted } }))) return;
         const sent = await sendUnsent(tx, context, {}, PAGE_SIZE);
         if (sent === PAGE_SIZE) await enqueue("persons.unsent-invitations", input, transactionJobOptions(tx));
     });

@@ -80,6 +80,10 @@ export const churchListItemSchema = churchSchema.extend({
 
 export type ChurchListItem = z.infer<typeof churchListItemSchema>;
 
+/** Whether activating the Church is its first time since it was imported, which invites its Church administrators. */
+export const awaitsFirstActivation = ({ importedAt, importActivatedAt }: Pick<ChurchListItem, "importedAt" | "importActivatedAt">) =>
+    importedAt !== null && importActivatedAt === null;
+
 /** One of the caller's own Churches (`GET /api/v1/me/church-contexts`). */
 export const myChurchContextSchema = churchSchema.extend({
     /** Whether the caller is one of its Church administrators */
