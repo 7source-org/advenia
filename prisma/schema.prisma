@@ -954,7 +954,7 @@ model ChurchExport {
   status        ChurchExportStatus @default(queued)
   /// Why it failed (an error code of the feature); null otherwise
   failureCode   String?
-  /// Storage key of its file; null before it is ready and once erased
+  /// Storage key of its file, whole only while the export is ready; null before the job starts and once erased
   fileKey       String?
   /// Bytes of its file
   size          BigInt?

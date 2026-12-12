@@ -3,7 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { ApiError } from "@/lib/api/errors";
 import { audit } from "@/lib/audit";
 import type { Actor } from "@/lib/auth";
-import { authorize } from "@/lib/auth/authorize";
+import { authorizeInSession } from "@/lib/auth/authorize";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { getLogger } from "@/lib/logger";
@@ -36,8 +36,7 @@ type UploadInput = {
 /** The largest file the actor may send for this purpose. A Church export to import is the Instance administrator's, by session only. */
 function maxBytesFor(actor: Actor, purpose: UploadPurpose | undefined) {
     if (purpose !== "churchImport") return maxFileSizeBytes();
-    if (actor.via !== "session") throw ApiError.forbidden("A Church import requires a signed-in session", "SESSION_REQUIRED");
-    authorize(actor, "churches:manage");
+    authorizeInSession(actor, "churches:manage");
     return env.CHURCH_IMPORT_MAX_FILE_SIZE_MB * 1024 * 1024;
 }
 

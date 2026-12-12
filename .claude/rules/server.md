@@ -38,8 +38,10 @@ paths:
   `postWebhook` for webhooks and `requestOutbound` for provider APIs that need other methods or response limits.
 - Tracing: OpenTelemetry turns on with `OTEL_EXPORTER_OTLP_ENDPOINT`; logs already carry the trace id.
 - File fields in features: `<FileUpload>` sends the file to `POST /api/v1/uploads` (streamed, up to
-  `STORAGE_MAX_FILE_SIZE_MB`); the feature's service attaches it with `claimUpload(actor, uploadId, tx)` and saves the
-  returned key. Never send files through Server Actions (body limit, whole file in memory). Routes that stream
-  request bodies must be excluded from the `src/proxy.ts` matcher (it cuts bodies at 10 MB).
+  `STORAGE_MAX_FILE_SIZE_MB`, or with `purpose=churchImport`, which only the Instance administrator may send, from a
+  session, up to `CHURCH_IMPORT_MAX_FILE_SIZE_MB`); the feature's service attaches it with
+  `claimUpload(actor, uploadId, tx)` and saves the returned key. Never send files through Server Actions (body limit, whole file in memory). Routes that stream
+  request bodies must be excluded from the `src/proxy.ts` matcher (it cuts bodies at 10 MB). A request may take an hour
+  to arrive (`src/lib/request-timeout.ts`), not Node's 5 minutes.
 - New long-lived resources (connections, clients, workers): close them on shutdown with `onShutdown(name, fn)`
   (`src/lib/shutdown.ts`), registered in `src/instrumentation.ts`.

@@ -1,6 +1,6 @@
 import { Readable } from "node:stream";
 import { Prisma } from "@prisma/client";
-import { isSlugInUse, isSlugTaken } from "@/features/churches/service";
+import { isSlugInUse } from "@/features/churches/service";
 import { isReservedSlug, isValidSlug } from "@/features/churches/slug";
 import { discardPhotoFiles } from "@/features/persons/service";
 import { claimUpload, eraseUpload, findClaimableUpload } from "@/features/uploads/service";
@@ -8,16 +8,17 @@ import { ApiError } from "@/lib/api/errors";
 import { type Paginated, toPrismaPage } from "@/lib/api/pagination";
 import { audit } from "@/lib/audit";
 import type { Actor } from "@/lib/auth";
-import { authorize } from "@/lib/auth/authorize";
+import { authorizeInSession } from "@/lib/auth/authorize";
 import { can, toRole } from "@/lib/auth/permissions";
 import { ChurchExportFormatError, type ExportKey, type OpenedChurchExport, openChurchExport } from "@/lib/church-export-format";
-import { db } from "@/lib/db";
+import { db, isUniqueViolation } from "@/lib/db";
 import { queueEmail, recipientLocale } from "@/lib/email";
 import { env } from "@/lib/env";
 import { enqueue, transactionJobOptions } from "@/lib/jobs";
 import { getLogger } from "@/lib/logger";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { getFile } from "@/lib/storage";
+import { ABANDONED_MS, MAX_ERASED, eraseEach } from "./maintenance";
 import { UnusableExportError, checkChurch, exportedSlug, storePhotos, writeChurch } from "./restore";
 import {
     type ChurchImport,
@@ -35,13 +36,9 @@ import { sealKey, unsealKey } from "./sealed-key";
 const START_LIMIT = { points: 5, duration: 60 * 60 };
 /** Longest the one transaction that writes the Church may take. */
 const WRITE_TIMEOUT_MS = 30 * 60 * 1000;
-/**
- * Without a change for this long, an import in progress has no job behind it anymore: longer than one run of the job
- * may take (`expireInSeconds` in src/lib/jobs/definitions.ts), and each run marks the row as it goes.
- */
-const ABANDONED_MS = 2 * 60 * 60 * 1000;
-/** Files erased by one run of the maintenance job, which runs again the next day for the rest. */
-const MAX_ERASED = 1000;
+/** How long a failed import is among the current ones. */
+const FAILED_CURRENT_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_CURRENT = 20;
 const IN_PROGRESS = ["queued", "checking", "importing"] as const;
 
 const importSelect = {
@@ -61,10 +58,7 @@ const toChurchImport = (row: Prisma.ChurchImportGetPayload<{ select: typeof impo
 });
 
 /** The Instance administrator only, from a signed-in session: a leaked API key never brings people into the Instance. */
-function authorizeImport(actor: Actor) {
-    if (actor.via !== "session") throw ApiError.forbidden("A Church import requires a signed-in session", "SESSION_REQUIRED");
-    authorize(actor, "churches:manage");
-}
+const authorizeImport = (actor: Actor) => authorizeInSession(actor, "churches:manage");
 
 const corrupted = () => ApiError.badRequest("The file is damaged or incomplete", "CHURCH_IMPORT_CORRUPTED");
 
@@ -151,6 +145,21 @@ export async function listChurchImports(actor: Actor, query: ListChurchImportsQu
     return { data: rows.map(toChurchImport), pagination: { page: query.page, pageSize: query.pageSize, total } };
 }
 
+/** The imports worth following: those in progress first, then those that failed lately. One that is done is a Church in the list. */
+export async function currentChurchImports(actor: Actor): Promise<ChurchImport[]> {
+    authorizeImport(actor);
+    const rows = await db.churchImport.findMany({
+        where: {
+            OR: [{ status: { in: [...IN_PROGRESS] } }, { status: "failed", finishedAt: { gt: new Date(Date.now() - FAILED_CURRENT_MS) } }],
+        },
+        select: importSelect,
+        // The states are declared in the order an import goes through them, `failed` last
+        orderBy: [{ status: "asc" }, { createdAt: "desc" }, { id: "desc" }],
+        take: MAX_CURRENT,
+    });
+    return rows.map(toChurchImport);
+}
+
 export async function getChurchImport(actor: Actor, id: string): Promise<ChurchImport> {
     authorizeImport(actor);
     const row = await db.churchImport.findUnique({ where: { id }, select: importSelect });
@@ -196,7 +205,7 @@ export async function runChurchImport({ importId }: { importId: string }): Promi
 
 async function failureOf(error: unknown, slug: string): Promise<ChurchImportFailure> {
     // Taken between the check and the write: the unique index refused it, as it refuses any other repeated row
-    if (error instanceof SlugTakenError || (isSlugTaken(error) && (await isSlugInUse(slug)))) return "CHURCH_IMPORT_SLUG_TAKEN";
+    if (error instanceof SlugTakenError || (isUniqueViolation(error) && (await isSlugInUse(slug)))) return "CHURCH_IMPORT_SLUG_TAKEN";
     return error instanceof UnusableExportError || error instanceof ChurchExportFormatError
         ? "CHURCH_IMPORT_CORRUPTED"
         : "CHURCH_IMPORT_FAILED";
@@ -259,16 +268,11 @@ async function failImport(importId: string, failure: ChurchImportFailure) {
     });
 }
 
+/** How an import ended: `failure` is null when the Church is here. */
+type EndedImport = { userId: string; sourceChurchName: string; slug: string; failure: ChurchImportFailure | null };
+
 /** Tells by e-mail who started an import that it ended, while they still operate the Instance. */
-async function tellStarter(
-    tx: Prisma.TransactionClient,
-    {
-        userId,
-        sourceChurchName,
-        slug,
-        failure,
-    }: { userId: string; sourceChurchName: string; slug: string; failure: ChurchImportFailure | null },
-) {
+async function tellStarter(tx: Prisma.TransactionClient, { userId, sourceChurchName, slug, failure }: EndedImport) {
     const user = await tx.user.findUnique({ where: { id: userId }, select: { email: true, role: true, locale: true, banned: true } });
     if (!user || user.banned || !can({ role: toRole(user.role) }, "churches:manage")) return;
     const to = { to: user.email, locale: recipientLocale(user) };
@@ -291,15 +295,7 @@ async function eraseImportedFiles(where: Prisma.ChurchImportWhereInput) {
         orderBy: { createdAt: "asc" },
         take: MAX_ERASED,
     });
-    const erased: string[] = [];
-    for (const { id, uploadId, fileKey } of ended) {
-        try {
-            await eraseUpload({ id: uploadId!, key: fileKey! });
-            erased.push(id);
-        } catch (error) {
-            (await getLogger()).warn({ err: error, importId: id }, "failed to erase an imported file");
-        }
-    }
+    const erased = await eraseEach(ended, ({ uploadId, fileKey }) => eraseUpload({ id: uploadId!, key: fileKey! }), "churchImport");
     await db.churchImport.updateMany({ where: { id: { in: erased } }, data: { uploadId: null, fileKey: null } });
     return erased.length;
 }
@@ -313,6 +309,7 @@ export async function endChurchImports(): Promise<number> {
         where: { status: { in: [...IN_PROGRESS] }, updatedAt: { lt: new Date(Date.now() - ABANDONED_MS) } },
         select: { id: true },
     });
+    // One transaction each: an import that can't be ended, or its e-mail, keeps no other from ending. They are a handful
     for (const { id } of abandoned) await failImport(id, "CHURCH_IMPORT_FAILED");
     return eraseImportedFiles({});
 }

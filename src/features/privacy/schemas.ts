@@ -232,11 +232,11 @@ export const guardianSchema = z
     .meta({ id: "Guardian" });
 export type Guardian = z.infer<typeof guardianSchema>;
 
-/** The history names actors and changed fields, never the values they wrote. */
+/** The history names actors and changed fields, never the values they wrote. `source`: a login of the Instance the Church came from. */
 export const personPrivacyHistorySchema = z.object({
     action: z.string(),
     date: z.date(),
-    actor: z.object({ kind: z.enum(["you", "person", "removed"]), name: z.string().nullable() }),
+    actor: z.object({ kind: z.enum(["you", "person", "source", "removed"]), name: z.string().nullable() }),
     fields: z.array(z.string()),
 });
 export type PersonPrivacyHistory = z.infer<typeof personPrivacyHistorySchema>;

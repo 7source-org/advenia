@@ -172,7 +172,7 @@ export async function personPrivacyHistories(churchIds: readonly string[], perso
                 },
             ],
         },
-        select: { id: true, churchId: true, action: true, userId: true, createdAt: true, metadata: true },
+        select: { id: true, churchId: true, action: true, userId: true, imported: true, createdAt: true, metadata: true },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     });
     const ids = [...new Set(rows.flatMap(({ userId }) => (userId ? [userId] : [])))];
@@ -188,7 +188,11 @@ export async function personPrivacyHistories(churchIds: readonly string[], perso
         result.get(row.churchId)?.push({
             action: row.action,
             date: row.createdAt,
-            actor: ownAct ? { kind: "you", name: null } : name ? { kind: "person", name } : { kind: "removed", name: null },
+            actor: ownAct
+                ? { kind: "you", name: null }
+                : name
+                  ? { kind: "person", name }
+                  : { kind: row.imported ? "source" : "removed", name: null },
             fields: fields.success ? fields.data.fields : [],
         });
     }

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { listAuditLogsQuery } from "@/features/audit/schemas";
-import { listAuditLogs, listChurchAuditLogs } from "@/features/audit/service";
+import { listAuditLogs, listChurchAuditLogs, personPrivacyHistory } from "@/features/audit/service";
 import { listChurchesQuery } from "@/features/churches/schemas";
 import { deleteChurch, listChurches, resolveChurchContext } from "@/features/churches/service";
 import { participationQuery } from "@/features/reports/schemas";
@@ -24,7 +24,14 @@ import {
     regularLogin,
 } from "@test/db/factories";
 import { storedFiles } from "@test/helpers/memory-storage";
-import { endChurchImports, getChurchImport, listChurchImports, runChurchImport, startChurchImport } from "./church-import";
+import {
+    currentChurchImports,
+    endChurchImports,
+    getChurchImport,
+    listChurchImports,
+    runChurchImport,
+    startChurchImport,
+} from "./church-import";
 import { churchImportSchema, listChurchImportsQuery } from "./schemas";
 import { downloadChurchExport } from "./service";
 
@@ -113,6 +120,7 @@ describe("who may import a Church", () => {
             uploaded(actor, file),
             startChurchImport(actor, { uploadId, password: EXPORT_PASSWORD }),
             listChurchImports(actor, firstPage),
+            currentChurchImports(actor),
             getChurchImport(actor, id),
         ];
         for (const run of calls(apiKeyActorFor({ id: instance.login.id, role: "admin" }))) {
@@ -374,6 +382,27 @@ describe("the imported Church", () => {
         ]);
     });
 
+    it("keeps what a person's history says about them, its actors told as the source's, their own acts as theirs", async () => {
+        const f = await fullChurch();
+        const { actor } = await instanceAdministrator();
+        const { churchId } = await imported(actor, await exportFile(f.context), "imported");
+        const history = async (id: string, personId: string) =>
+            (await personPrivacyHistory(id, personId)).map(({ actor: { kind }, ...entry }) => ({ ...entry, kind }));
+        const importedHistory = async (name: string) => {
+            const { id } = await db.person.findFirstOrThrow({ where: { name, links: { some: { churchId: churchId! } } } });
+            return history(churchId!, id);
+        };
+        const acts = (entries: Awaited<ReturnType<typeof history>>) => entries.map(({ action }) => action);
+
+        // The leader's is told by the id inside the entry, not by what the entry is about
+        const leader = await importedHistory("Otávio Login");
+        expect(leader).toContainEqual(expect.objectContaining({ action: "ministry.leader-add", kind: "source" }));
+        expect(acts(leader)).toEqual(acts(await history(f.church.id, f.login.personId)));
+        const minor = await importedHistory("Lia Menor");
+        expect(minor).toContainEqual(expect.objectContaining({ action: "person.create", kind: "source" }));
+        expect(minor).toContainEqual(expect.objectContaining({ action: "consent.give", kind: "you" }));
+    });
+
     it("can be imported again after it is deleted, and beside itself", async () => {
         const f = await fullChurch();
         const file = await exportFile(f.context);
@@ -568,6 +597,28 @@ describe("the list of imports", () => {
             { id: done.id, status: "done", failureCode: null, sourceChurchName: "Central", slug: "one", churchId: done.churchId },
         ]);
         expect(await refusal(getChurchImport(actor, "nothing"))).toBe("404 CHURCH_IMPORT_NOT_FOUND");
+    });
+
+    it("has as current those in progress, however many came after, then those that failed in the last 7 days", async () => {
+        vi.useFakeTimers({ toFake: ["Date"], now: new Date("2028-06-01T12:00:00Z") });
+        const { actor, login } = await instanceAdministrator();
+        const row = (id: string, status: "importing" | "done" | "failed", finished: string | null = null) => ({
+            ...{ id, status, userId: login.id, slug: id, sourceChurchName: id },
+            ...{ createdAt: new Date("2028-05-01T12:00:00Z"), finishedAt: finished && new Date(finished) },
+        });
+        await db.churchImport.createMany({
+            data: [
+                row("running", "importing"),
+                row("old", "failed", "2028-05-25T12:00:00Z"),
+                row("lately", "failed", "2028-05-25T12:00:01Z"),
+                ...Array.from({ length: 25 }, (_, index) => ({
+                    ...row(`done-${index}`, "done", "2028-06-01T11:00:00Z"),
+                    createdAt: new Date(),
+                })),
+            ],
+        });
+
+        expect((await currentChurchImports(actor)).map(({ id }) => id)).toEqual(["running", "lately"]);
     });
 });
 

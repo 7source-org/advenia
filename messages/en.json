@@ -250,7 +250,7 @@
             "CHURCH_EXPORT_FAILED": "Something went wrong while the file was generated, and nothing was kept",
             "CHURCH_IMPORT_WRONG_PASSWORD": "This password doesn't open the file. Check it and try again",
             "CHURCH_IMPORT_NOT_AN_EXPORT": "This file is not a Church export",
-            "CHURCH_IMPORT_FORMAT_TOO_NEW": "This file comes from a newer version of Advenia. Update this installation first",
+            "CHURCH_IMPORT_FORMAT_TOO_NEW": "This file comes from a newer version of Advenia. Update this Instance first",
             "CHURCH_IMPORT_SLUG_TAKEN": "This address is already in use or reserved here. Choose another",
             "CHURCH_IMPORT_CORRUPTED": "The file is damaged or incomplete, and nothing was imported. Download the export again and send it once more",
             "CHURCH_IMPORT_FAILED": "Something went wrong during the import, and nothing was kept. Send the file again",
@@ -798,7 +798,7 @@
         "churchImported": {
             "subject": "{church} was imported",
             "heading": "The Church was imported",
-            "body": "{church} is now on this installation of {app}, deactivated: no one else sees it and it sends nothing until you activate it.",
+            "body": "{church} is now on this Instance of {app}, deactivated: no one else sees it and it sends nothing until you activate it.",
             "check": "Open it to check that everything is there.",
             "button": "Open the Church",
             "footer": "You received this e-mail because you imported {church} into {app}."
@@ -1086,9 +1086,9 @@
         "importedInactive": "Deactivated · imported",
         "origin": "How to create it",
         "fromScratch": "From scratch",
-        "fromExport": "Import from another installation",
+        "fromExport": "Import from another Instance",
         "import": {
-            "description": "Bring a Church from another installation of Advenia, with the file its administrator exported there.",
+            "description": "Bring a Church from another Instance of Advenia, with the file its administrator exported there.",
             "allOrNothing": "The import is all or nothing: if anything fails, nothing is kept. The Church arrives deactivated: no one is notified, and only you see it until you activate it.",
             "file": "Export file",
             "fileHint": "The .advenia file, up to {max} MB.",
@@ -2020,6 +2020,7 @@
         "leader": "leads",
         "actorYou": "You",
         "actorRemoved": "Removed person",
+        "actorSource": "Login of the source Instance",
         "fields": "Changed fields: {fields}",
         "emptyHistory": "No recorded activity.",
         "data": "Person data",

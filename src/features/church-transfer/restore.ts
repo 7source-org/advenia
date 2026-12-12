@@ -43,6 +43,14 @@ export class UnusableExportError extends Error {
     }
 }
 
+/** An audit entry's metadata, the file's rows it names (a Ministry's leader, the Links of a batch) under their new ids. */
+function translated(value: z.core.util.JSONType, ids: NewIds): z.core.util.JSONType {
+    if (typeof value === "string") return ids.named(value);
+    if (Array.isArray(value)) return value.map((item) => translated(item, ids));
+    if (value === null || typeof value !== "object") return value;
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, translated(item, ids)]));
+}
+
 /** What the import itself decides about the Church, whatever the file says. */
 export type ArrivingChurch = { slug: string; importedAt: Date };
 
@@ -275,7 +283,11 @@ function churchEntities(ids: NewIds, photoKeys: ReadonlyMap<string, string>, arr
             z
                 .object({
                     ...{ id: own("auditLog"), action: text, entity: text.nullable(), entityId: text.nullable() },
-                    ...{ metadata: z.json().transform(jsonOrNull), requestId: text.nullable(), createdAt: at },
+                    ...{
+                        metadata: z.json().transform((value) => jsonOrNull(translated(value, ids))),
+                        requestId: text.nullable(),
+                        createdAt: at,
+                    },
                 })
                 .transform((row) => ({ ...row, entityId: row.entityId && ids.named(row.entityId), imported: true })),
             (tx, rows) => tx.auditLog.createMany({ data: inChurch(rows) }),

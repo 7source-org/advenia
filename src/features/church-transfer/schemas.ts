@@ -139,7 +139,8 @@ export const churchImportSchema = z
     .meta({ id: "ChurchImport" });
 export type ChurchImport = z.infer<typeof churchImportSchema>;
 
-export const isImportInProgress = ({ status }: Pick<ChurchImport, "status">) => status !== "done" && status !== "failed";
+export const isImportInProgress = (item: ChurchImport): item is ChurchImport & { status: "queued" | "checking" | "importing" } =>
+    item.status !== "done" && item.status !== "failed";
 
 /** Newest first, always. */
 export const listChurchImportsQuery = paginationQuery;

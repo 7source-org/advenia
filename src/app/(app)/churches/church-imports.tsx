@@ -35,8 +35,7 @@ function ImportState({ item }: { item: ChurchImport }) {
     const tErrors = useTranslations("Errors.codes");
     const format = useFormatter();
     const church = item.sourceChurchName;
-    const { status } = item;
-    const ended = status === "done" || status === "failed";
+    const ended = !isImportInProgress(item);
     const Icon = ended ? CircleAlertIcon : Loader2Icon;
     return (
         <div className="bg-muted/40 flex gap-3 rounded-lg border p-4 text-sm">
@@ -51,7 +50,7 @@ function ImportState({ item }: { item: ChurchImport }) {
                         : t("inProgress", { church })}
                 </p>
                 <p className="text-muted-foreground">
-                    {ended ? tErrors(item.failureCode ?? "CHURCH_IMPORT_FAILED") : [t(status), t("progressHint")].join(". ")}
+                    {ended ? tErrors(item.failureCode ?? "CHURCH_IMPORT_FAILED") : [t(item.status), t("progressHint")].join(". ")}
                 </p>
             </div>
         </div>

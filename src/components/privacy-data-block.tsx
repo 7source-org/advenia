@@ -340,7 +340,9 @@ export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
                                         ? t("actorYou")
                                         : entry.actor.kind === "removed"
                                           ? t("actorRemoved")
-                                          : entry.actor.name}
+                                          : entry.actor.kind === "source"
+                                            ? t("actorSource")
+                                            : entry.actor.name}
                                 </p>
                                 {entry.fields.length > 0 && (
                                     <p className="text-muted-foreground">

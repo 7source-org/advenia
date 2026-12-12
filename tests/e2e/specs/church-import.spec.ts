@@ -1,21 +1,25 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { type APIRequestContext, type Browser, type Page, expect, test } from "@playwright/test";
+import { ADMIN } from "../setup/accounts";
 import { createReadKey } from "../setup/api-keys";
 import { expectAccessible } from "../setup/axe";
 import { churchRunByNewLogin, unique } from "../setup/churches";
 import { waitForEmail } from "../setup/mailpit";
-import { newInstanceAdministrator } from "../setup/users";
 
 // Importing a Church (ADR 0009): the Instance administrator sends its export, opens it with its password and finds the
-// Church deactivated. The source Church lives on the same Instance here, so its address is always taken.
+// Church deactivated. The source Church lives on the same Instance here, so its address is always taken. The shared admin
+// imports: it never runs the Church, and every administrator created would stay and get each e-mail sent to them all.
 
 const PASSWORD = "a long export password";
 const run = promisify(execFile);
 
-/** Makes an import that ended one that failed. */
-const fail = (id: string) =>
-    run(process.execPath, ["--env-file-if-exists=.env", "--import", "tsx", "tests/e2e/setup/church-import-failed.ts", id]);
+/** Makes an import that ended one in progress or one that failed. */
+const become = (id: string, state: "importing" | "failed") =>
+    run(process.execPath, [
+        ...["--env-file-if-exists=.env", "--import", "tsx"],
+        ...["tests/e2e/setup/church-import-state.ts", `${id}:${state}`],
+    ]);
 
 /** A Church and the file its administrator exported. */
 async function exportedChurch(request: APIRequestContext, browser: Browser, baseURL: string) {
@@ -47,14 +51,17 @@ async function openImport(page: Page) {
     await page.goto("/churches");
     await page.getByRole("button", { name: /^Create (Church|the first Church)$/ }).click();
     const dialog = page.getByRole("dialog");
-    await dialog.getByRole("tab", { name: "Import from another installation" }).click();
+    await dialog.getByRole("tab", { name: "Import from another Instance" }).click();
     return dialog;
 }
 
-test("the Instance administrator imports a Church, which arrives deactivated with its history", async ({ request, browser, baseURL }) => {
+test("the Instance administrator imports a Church, which arrives deactivated with its history", async ({
+    page,
+    request,
+    browser,
+    baseURL,
+}) => {
     const { church, administrator, file } = await exportedChurch(request, browser, baseURL!);
-    const { context, user } = await newInstanceAdministrator(request, browser, baseURL!);
-    const page = await context.newPage();
     const dialog = await openImport(page);
 
     await expect(dialog.getByText("The import is all or nothing")).toBeVisible();
@@ -91,7 +98,7 @@ test("the Instance administrator imports a Church, which arrives deactivated wit
     await expect(dialog).toHaveCount(0);
 
     // Told by e-mail, which leads to the Church
-    const email = await waitForEmail(user.email, { subject: new RegExp(`^${church.name} was imported$`) });
+    const email = await waitForEmail(ADMIN.email, { subject: new RegExp(`^${church.name} was imported$`) });
     expect(email.link).toBe(`${baseURL}/${slug}`);
     expect(email.Text).not.toContain(PASSWORD);
 
@@ -106,35 +113,45 @@ test("the Instance administrator imports a Church, which arrives deactivated wit
     await expect(entry).toContainText("Login of the source Instance");
     await expect(entry).not.toContainText(administrator.user.email);
     await expectAccessible(page, { label: "Audit log, imported" });
-    await page.goto("/audit-log?action=church.imported");
-    await expect(page.getByRole("row", { name: /church\.imported/ }).first()).toContainText(user.email);
+    const { data } = await (await request.get(`/api/v1/churches?search=${slug}`)).json();
+    await page.goto(`/audit-log?action=church.imported&entityId=${data[0].id}`);
+    await expect(page.getByRole("row", { name: /church\.imported/ })).toContainText(ADMIN.email);
 
-    for (const open of [context, administrator.context]) await open.close();
+    await administrator.context.close();
 });
 
-test("the Churches page follows an import in progress and says why one failed", async ({ request, browser, baseURL }) => {
+test("the Churches page follows an import in progress and says why one failed", async ({ page, request, browser, baseURL }) => {
     const { church, administrator, file } = await exportedChurch(request, browser, baseURL!);
-    const { context } = await newInstanceAdministrator(request, browser, baseURL!);
-    const api = context.request;
-    const uploadId = (await (await upload(api, file)).json()).id;
+    const uploadId = (await (await upload(request, file)).json()).id;
     const slug = `moved-${unique()}`;
-    const { id } = await (await api.post("/api/v1/church-imports", { data: { uploadId, password: PASSWORD, slug } })).json();
-    await finished(api, id);
-    await fail(id);
+    const { id } = await (await request.post("/api/v1/church-imports", { data: { uploadId, password: PASSWORD, slug } })).json();
+    await finished(request, id);
 
-    const page = await context.newPage();
+    await become(id, "importing");
     await page.goto("/churches");
     const imports = page.getByRole("status", { name: "Imports" });
-    await expect(imports.getByText(`The import of ${church.name} failed on`)).toBeVisible();
+    await expect(imports.getByText(`Importing ${church.name}`)).toBeVisible();
+    await expect(imports.getByText("Writing the Church").first()).toBeVisible();
+    await expectAccessible(page, { label: "Churches, import in progress" });
+
+    // The page learns how it ended by itself
+    await become(id, "failed");
+    await expect(imports.getByText(`The import of ${church.name} failed on`)).toBeVisible({ timeout: 10_000 });
+    await expect(imports.getByText(`Importing ${church.name}`)).toHaveCount(0);
     await expect(imports.getByText("The file is damaged or incomplete, and nothing was imported").first()).toBeVisible();
     await expectAccessible(page, { label: "Churches, import failed" });
-    for (const open of [context, administrator.context]) await open.close();
+    await administrator.context.close();
 });
 
-test("the API imports a Church by session: upload, start, follow, and every refusal", async ({ request, browser, baseURL, playwright }) => {
+test("the API imports a Church by session: upload, start, follow, and every refusal", async ({
+    page,
+    request,
+    browser,
+    baseURL,
+    playwright,
+}) => {
     const { church, administrator, file } = await exportedChurch(request, browser, baseURL!);
-    const { context } = await newInstanceAdministrator(request, browser, baseURL!);
-    const api = context.request;
+    const api = request;
     const base = "/api/v1/church-imports";
 
     const uploaded = await upload(api, file);
@@ -182,7 +199,7 @@ test("the API imports a Church by session: upload, start, follow, and every refu
     await expect.poll(async () => (await api.get(`/api/v1/uploads/${uploadId}`)).status()).toBe(404);
 
     const anonymous = await playwright.request.newContext({ baseURL: baseURL!, storageState: { cookies: [], origins: [] } });
-    const headers = { "x-api-key": await createReadKey(await context.newPage()) };
+    const headers = { "x-api-key": await createReadKey(page) };
     const outsider = administrator.context.request;
     const valid = { uploadId, password: PASSWORD };
     for (const path of [base, `${base}/${queued.id}`]) {
@@ -197,7 +214,7 @@ test("the API imports a Church by session: upload, start, follow, and every refu
     expect(await answer(await upload(outsider, file))).toBe("403 FORBIDDEN");
     expect((await upload(anonymous, file, headers)).status()).toBe(403);
     await anonymous.dispose();
-    for (const open of [context, administrator.context]) await open.close();
+    await administrator.context.close();
 });
 
 test("a Church export may be larger than any other upload", async ({ request }) => {

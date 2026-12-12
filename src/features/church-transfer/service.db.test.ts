@@ -389,6 +389,28 @@ describe("maintenance", () => {
         expect(storedFiles.has(`church-exports/${kept}`)).toBe(false);
     });
 
+    it("leaves for its next run what a failed export left and the storage didn't erase", async () => {
+        const { context } = await administeredChurch();
+        const { id } = await requestChurchExport(context, request);
+        const key = `church-exports/${id}`;
+        vi.mocked(uploadStream).mockImplementationOnce(async () => {
+            await uploadFile({ key, body: Buffer.from("partial"), contentType: "application/octet-stream" });
+            throw new Error("storage went away");
+        });
+        vi.mocked(deleteFile).mockRejectedValueOnce(new Error("storage went away"));
+
+        await runChurchExport({ exportId: id });
+        expect(await getChurchExport(context, id)).toMatchObject({ status: "failed" });
+        expect(storedFiles.has(key)).toBe(true);
+
+        await endChurchExports();
+        expect(storedFiles.has(key)).toBe(false);
+        expect(await db.churchExport.findUnique({ where: { id }, select: { status: true, fileKey: true } })).toEqual({
+            status: "failed",
+            fileKey: null,
+        });
+    });
+
     it.each(["queued", "generating"] as const)(
         "fails an export left %s by a job that died, clears its key and lets another follow",
         async (status) => {
@@ -397,7 +419,11 @@ describe("maintenance", () => {
             const { context } = await administeredChurch();
             const { id } = await requestChurchExport(context, request);
             await db.churchExport.update({ where: { id }, data: { status, updatedAt: start } });
-            await uploadFile({ key: `church-exports/${id}`, body: Buffer.from("partial"), contentType: "application/octet-stream" });
+            if (status === "generating") {
+                const fileKey = `church-exports/${id}`;
+                await db.churchExport.update({ where: { id }, data: { fileKey, updatedAt: start } });
+                await uploadFile({ key: fileKey, body: Buffer.from("partial"), contentType: "application/octet-stream" });
+            }
 
             // Its job may still be working
             vi.setSystemTime(new Date("2028-06-01T12:59:00Z"));

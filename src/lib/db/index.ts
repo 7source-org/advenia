@@ -1,5 +1,5 @@
 import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 import { env } from "@/lib/env";
 
 // Avoids exhausting connections in dev: Next.js reloads modules on every change
@@ -27,3 +27,6 @@ if (env.NODE_ENV !== "production") {
  * model (and of the relations filtered on), so a deleted row is "not found" for everyone.
  */
 export const notDeleted = { deletedAt: null } as const;
+
+/** A unique index refused the row (checked by the database, so two simultaneous requests can't both win). */
+export const isUniqueViolation = (error: unknown) => error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";

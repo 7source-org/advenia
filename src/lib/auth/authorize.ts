@@ -1,4 +1,5 @@
 import { ApiError } from "@/lib/api/errors";
+import type { Actor } from "./index";
 import {
     type ChurchPermission,
     type ChurchRole,
@@ -21,4 +22,10 @@ export function authorize(
 ) {
     // can() dispatches on the subject; its overloads only exist to keep each subject with its own permissions
     if (!can(subject as never, permission as never)) throw ApiError.forbidden(`Missing permission: ${permission}`);
+}
+
+/** Same as `authorize`, for what only a signed-in person may do: an API key is refused whoever it belongs to. */
+export function authorizeInSession(actor: Actor, permission: Permission) {
+    if (actor.via !== "session") throw ApiError.forbidden("This requires a signed-in session", "SESSION_REQUIRED");
+    authorize(actor, permission);
 }

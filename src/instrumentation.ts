@@ -25,6 +25,10 @@ export async function register() {
         logger.info({ endpoint: env.OTEL_EXPORTER_OTLP_ENDPOINT }, "OpenTelemetry enabled");
     }
 
+    // Before any request: a large file (a Church export) may take longer to arrive than Node allows by default
+    const { allowSlowUploads } = await import("@/lib/request-timeout");
+    allowSlowUploads();
+
     // A runtime with new IANA rules updates dated Services before serving the calendar or starting jobs.
     const { reconcileServiceTimeZoneRules } = await import("@/features/services/service");
     await reconcileServiceTimeZoneRules();

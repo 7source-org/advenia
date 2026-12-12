@@ -18,7 +18,7 @@ import { notStartedServiceWhere, voidSwapsForAwaitingConsentInChurch } from "@/f
 import type { Actor } from "@/lib/auth";
 import { authorize } from "@/lib/auth/authorize";
 import { type ChurchRole, can, churchRolesOf } from "@/lib/auth/permissions";
-import { db, notDeleted } from "@/lib/db";
+import { db, isUniqueViolation, notDeleted } from "@/lib/db";
 import { emitEvent, emitEvents } from "@/lib/webhooks";
 import {
     type Church,
@@ -56,9 +56,6 @@ const churchSelect = {
 } satisfies Prisma.ChurchSelect;
 
 type ChurchRow = Prisma.ChurchGetPayload<{ select: typeof churchSelect }>;
-
-/** The unique slug index refused the row (checked by the database, so two simultaneous requests can't both win). */
-export const isSlugTaken = (error: unknown) => error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
 
 const slugTaken = () => ApiError.conflict("Another Church already has this slug", "CHURCH_SLUG_TAKEN");
 
@@ -425,7 +422,7 @@ export async function createChurch(actor: Actor, input: CreateChurchInput): Prom
             return { context, administrator };
         });
     } catch (error) {
-        throw isSlugTaken(error) ? slugTaken() : error;
+        throw isUniqueViolation(error) ? slugTaken() : error;
     }
 
     const { context, administrator } = created;
@@ -529,7 +526,7 @@ export async function updateChurch(actor: Actor, id: string, input: UpdateChurch
             settings.timeZone === undefined ? undefined : { timeout: 60_000 },
         );
     } catch (error) {
-        throw isSlugTaken(error) ? slugTaken() : error;
+        throw isUniqueViolation(error) ? slugTaken() : error;
     }
 
     const church = await getChurch(actor, id);

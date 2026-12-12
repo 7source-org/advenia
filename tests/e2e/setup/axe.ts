@@ -23,7 +23,12 @@ export async function expectAccessible(page: Page, { label, colorSchemes, includ
         if (colorScheme) await page.emulateMedia({ colorScheme });
         await expect(page.locator("[data-sonner-toast]"), "a toast is still on screen").toHaveCount(0, { timeout: 15_000 });
         await expect(page.locator('[aria-busy="true"]'), "an element is still aria-busy").toHaveCount(0, { timeout: 15_000 });
-        await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
+        // An endless one (the spinner of something in progress) never settles and hides nothing from the scan
+        await page.waitForFunction(() =>
+            document
+                .getAnimations()
+                .every(({ playState, effect }) => playState !== "running" || effect?.getTiming().iterations === Infinity),
+        );
         const builder = new AxeBuilder({ page }).withTags(WCAG_TAGS);
         const { violations } = await (include ? builder.include(include) : builder).analyze();
         expect(

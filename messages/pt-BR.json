@@ -989,7 +989,7 @@
         "removedPerson": "Pessoa removida",
         "empty": "Nenhum registro encontrado.",
         "imported": "Importado",
-        "sourceLogin": "Conta da instalação de origem"
+        "sourceLogin": "Acesso da instalação de origem"
     },
     "TwoFactor": {
         "metaTitle": "Verificação em duas etapas",
@@ -2020,6 +2020,7 @@
         "leader": "lidera",
         "actorYou": "Você",
         "actorRemoved": "Pessoa removida",
+        "actorSource": "Acesso da instalação de origem",
         "fields": "Campos alterados: {fields}",
         "emptyHistory": "Nenhuma atividade registrada.",
         "data": "Dados da pessoa",

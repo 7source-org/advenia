@@ -9,13 +9,14 @@ import { type Paginated, toPrismaPage } from "@/lib/api/pagination";
 import { audit } from "@/lib/audit";
 import { can } from "@/lib/auth/permissions";
 import { ExportSourceChangedError, FORMAT_VERSION, createExportKey, writeChurchExport } from "@/lib/church-export-format";
-import { db, notDeleted } from "@/lib/db";
+import { db, isUniqueViolation, notDeleted } from "@/lib/db";
 import { enqueue, transactionJobOptions } from "@/lib/jobs";
 import { getLogger } from "@/lib/logger";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { deleteFile, getFile, uploadStream } from "@/lib/storage";
 import { version } from "../../../package.json";
 import { exportContents } from "./contents";
+import { ABANDONED_MS, MAX_ERASED, eraseEach } from "./maintenance";
 import {
     type ChurchExport,
     type ChurchExportContents,
@@ -37,15 +38,8 @@ const AVAILABLE_DAYS = 7;
 const EXPORT_TIMEOUT_MS = 30 * 60 * 1000;
 /** Instants of the Church an export may try: a photo, stored outside the database, may change under each of them. */
 const MAX_SNAPSHOTS = 3;
-/**
- * Without a change for this long, an export in progress has no job behind it anymore: longer than one run of the job
- * may take (`expireInSeconds` in src/lib/jobs/definitions.ts), and each run marks the row when it starts.
- */
-const ABANDONED_MS = 2 * 60 * 60 * 1000;
 /** Exports a Church administrator may request: each reads the whole Church twice. */
 const REQUEST_LIMIT = { points: 3, duration: 60 * 60 };
-/** Files erased by one run of the maintenance job, which runs again the next day for the rest. */
-const MAX_ERASED = 1000;
 const IN_PROGRESS = ["queued", "generating"] as const;
 
 const exportSelect = {
@@ -135,8 +129,7 @@ export async function requestChurchExport(
             return toChurchExport(row);
         });
     } catch (error) {
-        const taken = error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
-        throw (taken && (await inProgressRefusal(church.id))) || error;
+        throw (isUniqueViolation(error) && (await inProgressRefusal(church.id))) || error;
     }
 }
 
@@ -213,16 +206,17 @@ export async function downloadChurchExport(context: ChurchContext, id: string) {
 /**
  * Builds the file of a requested export: the whole Church at one instant, encrypted as it is read and streamed to
  * storage. It ends ready, its requester told, or failed, with nothing kept; the key is cleared either way. Run again
- * for the same export (the process died midway) it starts over, under the same file.
+ * for the same export (the process died midway) it starts over, under the same file. The row names that file from the
+ * start, so whatever becomes of the job, what it left in storage is known and erased.
  */
 export async function runChurchExport({ exportId }: { exportId: string }): Promise<void> {
+    const fileKey = fileKeyOf(exportId);
     const [row] = await db.churchExport.updateManyAndReturn({
         where: { id: exportId, status: { in: [...IN_PROGRESS] } },
-        data: { status: "generating" },
+        data: { status: "generating", fileKey },
         select: { churchId: true, requestedById: true, sealedKey: true },
     });
     if (!row) return;
-    const fileKey = fileKeyOf(exportId);
     try {
         const { size } = await storeChurch(row.churchId, row.sealedKey, fileKey);
         const readyAt = new Date();
@@ -230,7 +224,7 @@ export async function runChurchExport({ exportId }: { exportId: string }): Promi
         await db.$transaction(async (tx) => {
             const { count } = await tx.churchExport.updateMany({
                 where: { id: exportId, status: "generating" },
-                data: { status: "ready", fileKey, size, readyAt, expiresAt, sealedKey: null },
+                data: { status: "ready", size, readyAt, expiresAt, sealedKey: null },
             });
             if (!count) return;
             await recordChurchExportReadyNotice(tx, { churchId: row.churchId, userId: row.requestedById, exportId, expiresAt });
@@ -241,7 +235,7 @@ export async function runChurchExport({ exportId }: { exportId: string }): Promi
             where: { id: exportId, status: "generating" },
             data: { status: "failed", failureCode: "CHURCH_EXPORT_FAILED", sealedKey: null },
         });
-        if (count) await deleteFile(fileKey);
+        if (count) await eraseFiles({ id: exportId, status: "failed" });
     }
 }
 
@@ -298,35 +292,30 @@ function storeSnapshot(churchId: string, key: ReturnType<typeof unsealKey>, file
  */
 export async function endChurchExports(): Promise<number> {
     const now = Date.now();
-    const abandoned = await db.churchExport.updateManyAndReturn({
+    const { count: abandoned } = await db.churchExport.updateMany({
         where: { status: { in: [...IN_PROGRESS] }, updatedAt: { lt: new Date(now - ABANDONED_MS) } },
         data: { status: "failed", failureCode: "CHURCH_EXPORT_FAILED", sealedKey: null },
-        select: { id: true },
     });
-    await eraseFiles(abandoned.map(({ id }) => id));
-
-    const outdated = await db.churchExport.findMany({
-        where: { status: "ready", expiresAt: { lte: new Date(now) } },
-        select: { id: true },
-        orderBy: { expiresAt: "asc" },
-        take: MAX_ERASED,
-    });
-    // Marked only once its file is gone: one the storage didn't erase is tried again by the next run
-    const erased = await eraseFiles(outdated.map(({ id }) => id));
-    await db.churchExport.updateMany({ where: { id: { in: erased }, status: "ready" }, data: { status: "expired", fileKey: null } });
-    return abandoned.length + erased.length;
+    await eraseFiles({ status: "failed" });
+    const outdated = await eraseFiles({ status: "ready", expiresAt: { lte: new Date(now) } });
+    return abandoned + outdated;
 }
 
-/** Erases these exports' files and returns those whose file is gone; a failure is logged and stops no other. */
-async function eraseFiles(exportIds: string[]): Promise<string[]> {
-    const erased: string[] = [];
-    for (const exportId of exportIds) {
-        try {
-            await deleteFile(fileKeyOf(exportId));
-            erased.push(exportId);
-        } catch (error) {
-            (await getLogger()).warn({ err: error, exportId }, "failed to erase a church export's file");
-        }
-    }
-    return erased;
+/**
+ * Erases the files of these exports and returns how many went. A row stops naming its file, and one that was ready
+ * becomes expired, only once the file is gone: one the storage didn't erase is tried again by the maintenance job.
+ */
+async function eraseFiles(where: Prisma.ChurchExportWhereInput & { status: "ready" | "failed" }): Promise<number> {
+    const rows = await db.churchExport.findMany({
+        where: { ...where, fileKey: { not: null } },
+        select: { id: true, fileKey: true },
+        orderBy: { createdAt: "asc" },
+        take: MAX_ERASED,
+    });
+    const erased = await eraseEach(rows, ({ fileKey }) => deleteFile(fileKey!), "churchExport");
+    await db.churchExport.updateMany({
+        where: { id: { in: erased }, status: where.status },
+        data: { fileKey: null, ...(where.status === "ready" && { status: "expired" }) },
+    });
+    return erased.length;
 }

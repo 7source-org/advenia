@@ -8,7 +8,7 @@ import { type Paginated, toPrismaPage } from "@/lib/api/pagination";
 import { audit } from "@/lib/audit";
 import { authorize } from "@/lib/auth/authorize";
 import { type MinistryRole, can, ministryRolesOf } from "@/lib/auth/permissions";
-import { db, notDeleted } from "@/lib/db";
+import { db, isUniqueViolation, notDeleted } from "@/lib/db";
 import { emitEvent } from "@/lib/webhooks";
 import type { EffectiveIdentity } from "@/features/persons/schemas";
 import {
@@ -119,9 +119,6 @@ export async function listMinistries(context: ChurchContext, query: ListMinistri
     });
     return { data, pagination: { page: query.page, pageSize: query.pageSize, total } };
 }
-
-/** A unique index refused the row (checked by the database, so two simultaneous requests can't both win). */
-const isUniqueViolation = (error: unknown) => error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
 
 const nameTaken = () => ApiError.conflict("Another Ministry of this Church already has this name", "MINISTRY_NAME_TAKEN");
 
