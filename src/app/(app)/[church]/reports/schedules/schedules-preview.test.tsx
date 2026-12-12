@@ -4,7 +4,7 @@ import { renderWithIntl } from "@test/helpers/render";
 import { SchedulesPreview } from "./schedules-preview";
 
 // PDF.js needs a real canvas and worker: the e2e specs show a PDF with it
-vi.mock("@/components/pdf-viewer", () => ({
+vi.mock("./pdf-viewer", () => ({
     PdfViewer: ({ file }: { file: Uint8Array }) => <output data-testid="pdf">{file.length}</output>,
 }));
 

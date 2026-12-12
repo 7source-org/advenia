@@ -102,12 +102,16 @@ function tableOf({ columns, rows }: ReportTable, labels: ReportLabels): Content 
     };
 }
 
+/** The most people in one row of the notice board: a row never splits across pages, so it must fit well within one. */
+const ROW_PEOPLE = 20;
+
 /** A row of the notice board across both its columns. */
 const boardLine = (cell: TableCell): TableCell[] => [{ ...(cell as object), colSpan: 2 } as TableCell, {}];
 
 /**
  * A Service of the notice board: its heading, then each Ministry's Positions with their people beside them. It is kept
- * whole on one page when it fits; when it does not, its heading is repeated on every page it runs onto.
+ * whole on one page when it fits; when it does not, its heading is repeated on every page it runs onto. A Position with
+ * many people takes several rows, named on each, so its people never go without its name on another page.
  */
 function boardServiceOf(service: BoardService): Content {
     const ministryRows = new Set<number>();
@@ -123,26 +127,29 @@ function boardServiceOf(service: BoardService): Content {
         ministryRows.add(body.length);
         body.push(boardLine({ text: ministry.name, bold: true, margin: [0, 3, 0, 0] }));
         for (const position of ministry.positions) {
-            body.push([
-                { stack: [position.name, { text: position.coverage, fontSize: 8, color: MUTED }] },
-                {
-                    stack: position.people.map(({ name, status, declined }) => ({
-                        columns: [
-                            { text: name, width: "*" },
-                            { text: status, width: 80, alignment: "right" },
-                        ],
-                        columnGap: 8,
-                        color: declined ? MUTED : INK,
-                    })),
-                },
-            ]);
+            for (let first = 0; first === 0 || first < position.people.length; first += ROW_PEOPLE) {
+                body.push([
+                    first === 0 ? { stack: [position.name, { text: position.coverage, fontSize: 8, color: MUTED }] } : position.name,
+                    {
+                        stack: position.people.slice(first, first + ROW_PEOPLE).map(({ name, status, declined }) => ({
+                            columns: [
+                                { text: name, width: "*" },
+                                { text: status, width: 80, alignment: "right" },
+                            ],
+                            columnGap: 8,
+                            color: declined ? MUTED : INK,
+                        })),
+                    },
+                ]);
+            }
         }
     }
     return {
         unbreakable: true,
         stack: [
             {
-                table: { headerRows: 1, dontBreakRows: true, widths: [170, "*"], body },
+                // The heading stays with the first Ministry and its first Position
+                table: { headerRows: 1, keepWithHeaderRows: 2, dontBreakRows: true, widths: [170, "*"], body },
                 layout: {
                     hLineWidth: (index) => (index <= 1 || ministryRows.has(index - 1) ? 0 : 0.5),
                     vLineWidth: () => 0,

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { readPdf } from "@test/helpers/pdf";
-import { busyService, frequency, participation, schedules, swapHistory } from "@test/helpers/report-fixtures";
+import { busyService, choirService, frequency, participation, schedules, swapHistory } from "@test/helpers/report-fixtures";
 import { reportPdf } from "./pdf";
 import { type ReportLabels, reportLabels } from "./labels";
 import type { FrequencyReport, ParticipationReport, ParticipationRow, SchedulesReport, SwapHistoryReport } from "./schemas";
@@ -138,10 +138,12 @@ describe("schedulesPdf", () => {
             "Página 1 de 1",
         ];
         for (const text of expected) expect(page).toContain(text);
-        // In the Report's order
-        const places = expected.slice(3, -1).map((text) => page!.indexOf(text));
-        expect(page!.indexOf("Culto de Sábado")).toBeLessThan(page!.indexOf("Vigília"));
-        expect(places.every((place) => place > 0)).toBe(true);
+        // In the Report's order: each one found after the one before it
+        let place = 0;
+        for (const text of expected.slice(expected.indexOf("Culto de Sábado"))) {
+            expect(page!.slice(place)).toContain(text);
+            place = page!.indexOf(text, place) + text.length;
+        }
     });
 
     it("keeps a Service whole on one page when it fits, moving it to the next", async () => {
@@ -173,6 +175,24 @@ describe("schedulesPdf", () => {
         for (const page of running) expect(page).toContain("Culto longo");
         const text = pages.join(" ");
         for (let index = 1; index <= 90; index += 1) expect(text).toContain(`Voz ${index} 1 de 1`);
+    });
+
+    it("names a Position again beside its people when they run onto another page, starting where its Service starts", async () => {
+        for (const people of [30, 46, 48, 50, 120]) {
+            const { pages } = await schedulesPdf({ ...schedules, services: [choirService("s", "Cantata", "2028-06-10", people)] }, "pt-BR");
+
+            const singing = pages.filter((page) => page.includes("Cantor "));
+            for (const page of singing) {
+                const before = page.slice(0, page.indexOf("Cantor "));
+                expect(before).toContain("Cantata");
+                expect(before).toContain("Coral");
+            }
+            // No page with the Service's heading and no one under it
+            expect(pages.filter((page) => page.includes("Cantata"))).toEqual(singing);
+            const text = `${pages.join(" ")} `;
+            for (let index = 1; index <= people; index += 1) expect(text.split(`Cantor ${index} `)).toHaveLength(2);
+            expect(text.split(`${people} de ${people} preenchidas`)).toHaveLength(2);
+        }
     });
 
     it("says so when the period has no Published Schedule", async () => {

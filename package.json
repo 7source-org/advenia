@@ -33,7 +33,7 @@
         "test": "vitest run --project unit --coverage",
         "test:unit": "vitest run --project unit",
         "test:watch": "vitest --project unit",
-        "test:db": "vitest run --project db",
+        "test:db": "vitest run --project db --project db-performance",
         "test:e2e": "playwright test",
         "test:e2e:prod": "bash scripts/e2e-prod.sh",
         "prepare": "husky",

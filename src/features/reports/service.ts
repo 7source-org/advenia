@@ -209,11 +209,17 @@ function countedAssignments(context: ChurchContext, scope: ReportScope, query: R
     return { ...countedHolders(query), schedule: reportedSchedules(context, scope, query, true) };
 }
 
+/** Whether a Service ended. */
+const hasEnded = ({ endsAt }: { endsAt: Date | null }, now: Date) => endsAt !== null && endsAt <= now;
+
+/** A Pending Assignment got No response once its Service ended. */
+const pendingStatusOf = (ended: boolean) => (ended ? "noResponse" : "pending");
+
 /** How an Assignment counts: Served once its Service has ended (a Service still under time zone review has not). */
 function participationOf(status: AssignmentStatus, endsAt: Date | null, now: Date): keyof ParticipationReport["totals"] {
     if (status === "declined") return "declined";
     if (status === "pending") return "pendingOrNoResponse";
-    return endsAt !== null && endsAt <= now ? "served" : "confirmedUpcoming";
+    return hasEnded({ endsAt }, now) ? "served" : "confirmedUpcoming";
 }
 
 const emptyCounts = (): ParticipationReport["totals"] => ({ served: 0, confirmedUpcoming: 0, pendingOrNoResponse: 0, declined: 0 });
@@ -516,11 +522,9 @@ const reportServiceSelect = {
     timeZone: true,
 } satisfies Prisma.ServiceSelect;
 
-/** Where an Assignment stands: one still Pending when its Service ended got no response. */
-const scheduledStatusOf = (status: AssignmentStatus, ended: boolean): ScheduledAssignment["status"] => {
-    if (status === "confirmed" || status === "declined") return status;
-    return ended ? "noResponse" : "pending";
-};
+/** Where an Assignment of a Service, ended or not, stands. */
+const scheduledStatusOf = (status: AssignmentStatus, ended: boolean): ScheduledAssignment["status"] =>
+    status === "confirmed" || status === "declined" ? status : pendingStatusOf(ended);
 
 /**
  * Schedules per period: every Service of the period with a Published Schedule in the Ministries reported on, at its
@@ -570,7 +574,7 @@ export async function schedulesReport(
     for (const schedule of schedules) {
         const { service: row, ministryId, publishedPositions, assignments } = schedule;
         const { endsAt, cancelledAt, ...service } = row;
-        const ended = endsAt !== null && endsAt <= now;
+        const ended = hasEnded({ endsAt }, now);
         if (!services.has(service.id)) {
             services.set(service.id, { ...service, cancelled: cancelledAt !== null, ended, ministries: [] });
             positionsOf.set(service.id, new Map());
@@ -630,9 +634,7 @@ const swapAssignmentSelect = {
         select: {
             ministryId: true,
             publishedPositions: true,
-            service: {
-                select: { id: true, name: true, localDate: true, startTime: true, endTime: true, endsNextDay: true, timeZone: true },
-            },
+            service: { select: reportServiceSelect },
         },
     },
 } satisfies Prisma.AssignmentSelect;
@@ -779,9 +781,9 @@ function assignmentHistoryStatusOf(
     now: Date,
 ): AssignmentHistoryStatus {
     if (service.cancelledAt !== null) return "cancelled";
-    const ended = service.endsAt !== null && service.endsAt <= now;
+    const ended = hasEnded(service, now);
     if (status === "declined") return "declined";
-    if (status === "pending") return ended ? "noResponse" : "pending";
+    if (status === "pending") return pendingStatusOf(ended);
     return ended ? "served" : "confirmedUpcoming";
 }
 
@@ -814,19 +816,7 @@ export async function assignmentHistory(actor: Actor, now = new Date()): Promise
                     publishedPositions: true,
                     // adr-0004: allow-deleted — a deleted Ministry's past Assignments stay in the person's history
                     ministry: { select: { id: true, name: true, deletedAt: true } },
-                    service: {
-                        select: {
-                            id: true,
-                            name: true,
-                            localDate: true,
-                            startTime: true,
-                            endTime: true,
-                            endsNextDay: true,
-                            timeZone: true,
-                            endsAt: true,
-                            cancelledAt: true,
-                        },
-                    },
+                    service: { select: { ...reportServiceSelect, endsAt: true, cancelledAt: true } },
                 },
             },
         },

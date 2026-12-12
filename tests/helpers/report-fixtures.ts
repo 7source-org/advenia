@@ -247,3 +247,32 @@ export const busyService = (id: string, name: string, localDate: string, people:
         },
     ],
 });
+
+/** A Service where one Position, "Coral", has so many people. */
+export const choirService = (id: string, name: string, localDate: string, people: number): ScheduledService => ({
+    ...service(id, name, localDate),
+    cancelled: false,
+    ended: false,
+    ministries: [
+        {
+            id: "m1",
+            name: "Música",
+            deleted: false,
+            positions: [
+                {
+                    positionId: `${id}-choir`,
+                    name: "Coral",
+                    target: people,
+                    filled: people,
+                    vacant: 0,
+                    overTarget: 0,
+                    assignments: Array.from({ length: people }, (_, index) => ({
+                        id: `${id}-a${index}`,
+                        ...person(`${id}-p${index}`, `Cantor ${index + 1}`),
+                        status: "confirmed" as const,
+                    })),
+                },
+            ],
+        },
+    ],
+});

@@ -57,7 +57,8 @@ All scripts live in `package.json`. Non-obvious local conventions:
   `test:e2e*`.
 - `npm run check:fix` formats code/Markdown and runs lint, typecheck and unit/architecture tests locally (CI runs
   `npm run check` with coverage). Run `npm run typecheck` first for faster fail-fast feedback.
-- `npm run test:db` runs service tests in parallel across worker Postgres databases (`DB_TEST_WORKERS`, default 4).
+- `npm run test:db` runs service tests in parallel across worker Postgres databases (`DB_TEST_WORKERS`, default 4), then the
+  `performance.db.test.ts` files alone (project `db-performance`).
 - `npm run test:e2e:prod [-- --no-build] [-- <specs>]` runs Playwright against a production build (`next start`); pass
   `--no-build` to reuse `.next` when only `tests/e2e/` changed or when repeating specs.
 - `npm run db:migrate -- --name <description>` creates the migration and regenerates the Prisma client.

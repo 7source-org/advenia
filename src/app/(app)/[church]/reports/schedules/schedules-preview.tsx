@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
-import { PdfViewer } from "@/components/pdf-viewer";
+import { PdfViewer } from "./pdf-viewer";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useReportFile } from "@/hooks/use-report-file";
 import { ReportError } from "../report-error";
