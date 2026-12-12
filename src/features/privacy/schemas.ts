@@ -337,8 +337,9 @@ export const churchDataBlockSchema = z
         invitation: z
             .object({
                 state: z.enum(["pending", "expired", "declined"]),
-                sentAt: z.date(),
-                expiresAt: z.date(),
+                /** Both null: not sent yet */
+                sentAt: z.date().nullable(),
+                expiresAt: z.date().nullable(),
                 asChurchAdministrator: z.boolean(),
             })
             .nullable(),

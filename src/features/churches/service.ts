@@ -8,6 +8,7 @@ import { audit, auditOnce } from "@/lib/audit";
 import { MINISTRY_CATALOG_KEYS } from "@/features/ministries/schemas";
 import { addCatalogMinistries } from "@/features/ministries/service";
 import { type FirstAdministrator, emailOf, phoneOf, queueInvitationEmail, registerFirstAdministrator } from "@/features/persons/service";
+import { inviteImportedAdministrators } from "@/features/persons/unsent-invitations";
 import type { DataProtectionContact, DataProtectionContactInput } from "@/features/privacy/schemas";
 import { contactColumns, contactFromColumns } from "@/features/privacy/contact";
 import { applyRetentionPeriod, afterRemoval, needsOwnConsent, removeChurchLinks } from "@/features/privacy/service";
@@ -154,7 +155,7 @@ export async function listChurches(actor: Actor, query: ListChurchesQuery): Prom
     const [rows, total] = await Promise.all([
         db.church.findMany({
             where,
-            select: { ...churchSelect, whatsappProvider: true, importedAt: true },
+            select: { ...churchSelect, whatsappProvider: true, importedAt: true, importActivatedAt: true },
             orderBy: toPrismaOrderBy(query.sort),
             ...toPrismaPage(query),
         }),
@@ -185,9 +186,10 @@ export async function listChurches(actor: Actor, query: ListChurchesQuery): Prom
 
     const [connected, meta] = await Promise.all([connections, isInstanceAdministrator ? readMetaSettings() : null]);
     return {
-        data: rows.map(({ whatsappProvider, importedAt, ...row }) => ({
+        data: rows.map(({ whatsappProvider, importedAt, importActivatedAt, ...row }) => ({
             ...toChurch(row),
             importedAt,
+            importActivatedAt,
             activePersonCount: activePersonsByChurch.get(row.id) ?? 0,
             administratorCount: administratorsByChurch.get(row.id) ?? 0,
             ...(isInstanceAdministrator && {
@@ -436,6 +438,7 @@ export async function createChurch(actor: Actor, input: CreateChurchInput): Prom
  * Changes a Church's settings (name, time zone, country, default language, the Data protection contact: its Church
  * administrators) and/or its slug (the Instance administrator only; old links are not redirected). The contact is
  * replaced whole and audited on its own, by field names (`church.dataProtectionContact.update`): it is personal data.
+ * The first activation of an imported Church invites those who were its Church administrators.
  * `expectedUpdatedAt` (from If-Match) makes it fail with 412 when someone else changed the Church meanwhile.
  */
 export async function updateChurch(actor: Actor, id: string, input: UpdateChurchInput, expectedUpdatedAt?: Date): Promise<Church> {
@@ -465,8 +468,14 @@ export async function updateChurch(actor: Actor, id: string, input: UpdateChurch
                 await tx.$queryRaw`SELECT "id" FROM "church" WHERE "id" = ${id} FOR UPDATE`;
                 const previous = await tx.church.findFirstOrThrow({
                     where: { id, ...notDeleted },
-                    select: { retentionMonths: true, timeZone: true, requireConsent: true },
+                    select: {
+                        ...{ retentionMonths: true, timeZone: true, requireConsent: true },
+                        ...{ active: true, importedAt: true, importActivatedAt: true },
+                    },
                 });
+                // An imported Church arrives without administrators: those it had are invited when it is first activated
+                const firstActivation =
+                    activeChanges && active && !previous.active && previous.importedAt !== null && previous.importActivatedAt === null;
                 const { count } = await tx.church.updateMany({
                     where: { id, ...notDeleted, ...(expectedUpdatedAt && { updatedAt: expectedUpdatedAt }) },
                     data: {
@@ -474,6 +483,7 @@ export async function updateChurch(actor: Actor, id: string, input: UpdateChurch
                         ...contactChange,
                         ...(slugChanges && { slug }),
                         ...(activeChanges && { active }),
+                        ...(firstActivation && { importActivatedAt: new Date() }),
                     },
                 });
                 if (!count) throw ApiError.preconditionFailed();
@@ -519,6 +529,7 @@ export async function updateChurch(actor: Actor, id: string, input: UpdateChurch
                 }
                 // Like its creation, a Church's being in service is the Instance's business (its people can't see it then)
                 if (activeChanges) await audit({ ...entry, action: active ? "church.reactivate" : "church.deactivate" }, tx);
+                if (firstActivation) await inviteImportedAdministrators(tx, context);
                 return settings.timeZone !== undefined && settings.timeZone !== previous.timeZone
                     ? updateInheritedServiceTimeZones(tx, id, settings.timeZone, actor.userId)
                     : [];

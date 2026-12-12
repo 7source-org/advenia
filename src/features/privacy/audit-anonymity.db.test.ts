@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { runChurchImport, startChurchImport } from "@/features/church-transfer/church-import";
+import { getChurchImport, runChurchImport, startChurchImport } from "@/features/church-transfer/church-import";
 import { downloadChurchExport, requestChurchExport, runChurchExport } from "@/features/church-transfer/service";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
 import { addMinistryPerson, createMinistry, nameMinistryLeader } from "@/features/ministries/service";
 import { cancelInvitation, registerPerson, sendInvitation, updateMyProfile, updatePerson } from "@/features/persons/service";
+import { runUnsentInvitations, sendUnsentInvitations } from "@/features/persons/unsent-invitations";
 import { participationQuery } from "@/features/reports/schemas";
 import { participationReport } from "@/features/reports/service";
 import { addAssignment, publishSchedule, removeAssignment, respondToAssignment } from "@/features/schedules/service";
@@ -15,7 +16,7 @@ import { createMyUnavailability, deleteMyUnavailability, updateMyUnavailability 
 import { updateUser } from "@/features/users/service";
 import { db } from "@/lib/db";
 import { createChurchRow, instanceAdministrator, linkLogin, regularLogin } from "@test/db/factories";
-import { removePerson } from "./service";
+import { publishNotice, removePerson, resendPendingConsent } from "./service";
 
 // Audit anonymity: the audit log outlives the data it describes, so its metadata carries field
 // names, ids, enums, counts and dates, never a personal value. Running the person and removal scenarios with
@@ -233,6 +234,21 @@ describe("audit metadata", () => {
         const imported = await startChurchImport(importer.actor, { uploadId, password: PERSONAL.exportPassword, slug: "imported" });
         await runChurchImport({ importId: imported.id });
 
+        // Activated, its administrators invited; one of them then invites the others and asks for pending Consent again
+        const { churchId: movedId } = await getChurchImport(importer.actor, imported.id);
+        await updateChurch(importer.actor, movedId!, { active: true });
+        await linkLogin(importer.login, { id: movedId! }, { churchAdministrator: true });
+        const moved = await resolveChurchContext(importer.actor, { id: movedId! });
+        const guest = await registerPerson(moved, { name: PERSONAL.name, email: PERSONAL.email });
+        await db.invitation.create({ data: { personId: guest.id, churchId: movedId! } });
+        await sendUnsentInvitations(moved);
+        await runUnsentInvitations({ churchId: movedId!, userId: importer.login.id });
+        await updateChurch(importer.actor, movedId!, {
+            dataProtectionContact: { name: PERSONAL.contactName, email: PERSONAL.contactEmail },
+        });
+        await publishNotice(moved, {});
+        await resendPendingConsent(moved);
+
         await updateUser((await instanceAdministrator()).actor, otavio.login.id, { role: "admin", active: false });
         await removePerson(context, otavio.login.personId, { confirmation: PERSONAL.loginNewName });
 
@@ -261,6 +277,9 @@ describe("audit metadata", () => {
                 "church.export.requested",
                 "church.export.downloaded",
                 "church.imported",
+                "person.invite",
+                "person.invite-unsent",
+                "consent.resend-pending",
             ]),
         );
         const leaks = entries.flatMap(({ action, metadata }) => {

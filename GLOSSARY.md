@@ -81,7 +81,8 @@ _Avoid_: User, Account
 
 **Invitation**:
 A Church's offer to a Person it registered to take a Login, or, when their e-mail already has one, to join that Login;
-nothing changes until the person accepts, and they may decline (_convite_).
+nothing changes until the person accepts, and they may decline; a **Church import** brings them **unsent**, with no link
+until the Church sends them (_convite_).
 _Avoid_: Sign-up, merge request
 
 **Link**:

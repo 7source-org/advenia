@@ -7,6 +7,7 @@ import {
     personSchema,
     registerPersonSchema,
     sendInvitationSchema,
+    unsentInvitationsSchema,
     updatePersonSchema,
 } from "@/features/persons/schemas";
 import { churchDataBlockSchema, removePersonSchema } from "@/features/privacy/schemas";
@@ -54,7 +55,8 @@ const DOCS = `A Person is someone the Church knows, with or without a login; the
   version that changes with the photo; for a login whose picture came from a social sign-in, that picture's own URL;
   null when there is none.
 - \`invitation\` is the Person's Invitation to a login (\`PersonInvitation\`): \`pending\`, \`expired\` or \`declined\`,
-  with when it was sent and when it expires; null when there is none (always, for a Person with a login).
+  with when it was sent and when it expires; null when there is none (always, for a Person with a login). A pending one
+  with both dates null was brought by a Church import and not sent yet: it has no link to accept.
 - \`deactivatedAt\` and \`deactivationCause\` say when and why an inactive Person was deactivated in this Church:
   \`administrator\` (one of its administrators), \`consentRefused\` or \`consentRevoked\` (the person, or their Guardian,
   refused or revoked consent). Both null while active: reactivating clears them, and a later deactivation starts over.`;
@@ -293,6 +295,41 @@ dead, no longer declined. Only a Person without a login, with an e-mail and an a
     },
 });
 
+const UNSENT = `An imported Church brings an Invitation, not sent yet, for everyone who had a login or a pending Invitation at
+the source. Those of its Church administrators are sent when the Church is first activated.`;
+const unsentResponses = {
+    ...common,
+    403: error("Not one of the Church's administrators (`church:manage-people`); SESSION_REQUIRED: an API key"),
+    404: notFound("no Invitation is counted or sent"),
+};
+
+registry.registerPath({
+    method: "get",
+    path: "/api/v1/churches/{id}/invitations/unsent",
+    tags: ["People"],
+    summary: "How many people who had a login before the import are still to be invited",
+    description: `${UNSENT}
+
+Counts those that can be sent: of people without a login, with an e-mail and an active Link.`,
+    security: authenticated,
+    request: { params: churchParam },
+    responses: { 200: json("Invitations still to be sent", unsentInvitationsSchema), ...unsentResponses },
+});
+
+registry.registerPath({
+    method: "post",
+    path: "/api/v1/churches/{id}/invitations/send-unsent",
+    tags: ["People"],
+    summary: "Invite everyone who had a login before the import",
+    description: `${UNSENT}
+
+Sends every one left, in the background, outside the inviter's hourly limit. Once an hour for each Church; with no one left
+to invite it answers \`0\` and spends nothing.`,
+    security: authenticated,
+    request: { params: churchParam },
+    responses: { 202: json("Invitations queued", unsentInvitationsSchema), ...unsentResponses },
+});
+
 registry.registerPath({
     method: "delete",
     path: `${base}/{personId}/invitation`,
@@ -301,7 +338,7 @@ registry.registerPath({
     description: `${INVITATION}
 
 Cancels the Person's Invitation, whatever its state: its link stops working. Changing the Person's e-mail or
-deactivating them cancels it too.`,
+deactivating them cancels it too; one not sent yet survives a new e-mail, which it then goes to.`,
     security: authenticated,
     request: { params: personParams },
     responses: {

@@ -13,6 +13,7 @@ import {
     updatePersonSchema,
 } from "@/features/persons/schemas";
 import { cancelInvitation, getMyPerson, registerPerson, sendInvitation, updatePerson } from "@/features/persons/service";
+import { sendUnsentInvitations } from "@/features/persons/unsent-invitations";
 import { type RemovePersonInput, recordWhatsAppAuthorizationSchema, removePersonSchema } from "@/features/privacy/schemas";
 import {
     copyConsentLink,
@@ -74,6 +75,16 @@ export async function nameMyselfAdministratorAction(churchId: string) {
         const { personId } = await getMyPerson(actor);
         await updatePerson(context, personId, { churchAdministrator: true });
         revalidatePath(`/${context.church.slug}`, "layout");
+    });
+}
+
+/** Invites everyone who had a login before the Church was imported and wasn't invited yet. */
+export async function sendUnsentInvitationsAction(churchId: string) {
+    return runAction(async () => {
+        const context = await resolveChurchContext(await requireActor(), { id: churchId });
+        const queued = await sendUnsentInvitations(context);
+        revalidatePath(`/${context.church.slug}/people`);
+        return queued;
     });
 }
 

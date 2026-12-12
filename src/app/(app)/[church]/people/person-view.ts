@@ -6,14 +6,22 @@ export const PERSON_TABS = ["data", "ministries", "unavailability", "privacy", "
 export type PersonTab = (typeof PERSON_TABS)[number];
 
 /** The People text of each Invitation state: its badge, and its name on the Access tab. */
-export const INVITATION_TEXT = {
+const INVITATION_TEXT = {
     pending: { badge: "badgeInvitationPending", state: "invitationPending" },
     expired: { badge: "badgeInvitationExpired", state: "invitationExpired" },
     declined: { badge: "badgeInvitationDeclined", state: "invitationDeclined" },
 } as const satisfies Record<InvitationState, { badge: string; state: string }>;
 
+/** The text of an Invitation, one brought by a Church import and not sent yet told apart. */
+export const invitationText = ({ state, sentAt }: Pick<InvitationView, "state" | "sentAt">) =>
+    sentAt === null ? ({ badge: "badgeInvitationUnsent", state: "invitationUnsent" } as const) : INVITATION_TEXT[state];
+
 /** A Person's Invitation as client components receive it (dates as ISO strings). */
-export type InvitationView = Omit<NonNullable<Person["invitation"]>, "sentAt" | "expiresAt"> & { sentAt: string; expiresAt: string };
+export type InvitationView = Omit<NonNullable<Person["invitation"]>, "sentAt" | "expiresAt"> & {
+    /** Both null: not sent yet */
+    sentAt: string | null;
+    expiresAt: string | null;
+};
 
 /** A Person as client components receive it (dates as ISO strings). */
 export type ConsentView = Omit<NonNullable<Person["consent"]>, "sentAt" | "expiresAt" | "date"> & {
@@ -45,8 +53,8 @@ export const toPersonView = ({ invitation, consent, removalDate, ...person }: Pe
     ...(invitation !== undefined && {
         invitation: invitation && {
             ...invitation,
-            sentAt: invitation.sentAt.toISOString(),
-            expiresAt: invitation.expiresAt.toISOString(),
+            sentAt: invitation.sentAt?.toISOString() ?? null,
+            expiresAt: invitation.expiresAt?.toISOString() ?? null,
         },
     }),
     createdAt: person.createdAt.toISOString(),

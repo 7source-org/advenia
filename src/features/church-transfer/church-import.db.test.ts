@@ -11,7 +11,7 @@ import type { Actor } from "@/lib/auth";
 import { createExportKey, writeChurchExport } from "@/lib/church-export-format";
 import { db } from "@/lib/db";
 import { deleteFile, uploadFile } from "@/lib/storage";
-import { EXPORT_PASSWORD, PNG, exported, fullChurch, opened, refusal } from "@test/db/church-transfer";
+import { EXPORT_PASSWORD, PNG, exportFile, exported, fullChurch, imported, opened, refusal, uploaded } from "@test/db/church-transfer";
 import { queuedEmails } from "@test/db/emails";
 import {
     administeredChurch,
@@ -33,7 +33,6 @@ import {
     startChurchImport,
 } from "./church-import";
 import { churchImportSchema, listChurchImportsQuery } from "./schemas";
-import { downloadChurchExport } from "./service";
 
 vi.mock("@/lib/storage", async () => {
     const memory = await import("@test/helpers/memory-storage");
@@ -49,30 +48,6 @@ afterEach(() => {
 
 type Context = Awaited<ReturnType<typeof administeredChurch>>["context"];
 type Opened = Awaited<ReturnType<typeof opened>>;
-
-/** The bytes of a fresh export of the Church. */
-async function exportFile(context: Context) {
-    const { body } = await downloadChurchExport(context, await exported(context));
-    return new Uint8Array(await new Response(body).arrayBuffer());
-}
-
-const uploaded = async (actor: Actor, file: Uint8Array<ArrayBuffer>) =>
-    (
-        await createUpload(actor, {
-            purpose: "churchImport",
-            fileName: "central.advenia",
-            contentType: "application/octet-stream",
-            declaredSize: file.byteLength,
-            body: new Response(file).body,
-        })
-    ).id;
-
-/** Uploads the file, starts its import and runs the job it queued, as the worker does. */
-async function imported(actor: Actor, file: Uint8Array<ArrayBuffer>, slug?: string) {
-    const { id } = await startChurchImport(actor, { uploadId: await uploaded(actor, file), password: EXPORT_PASSWORD, slug });
-    await runChurchImport({ importId: id });
-    return getChurchImport(actor, id);
-}
 
 /** The export with what `change` does to its rows and photos, whole again: good bytes that say something else. */
 async function rewritten(context: Context, change: (contents: Pick<Opened, "rows" | "photos">) => void) {
@@ -246,17 +221,25 @@ describe("the imported Church", () => {
         /** What an import changes in each entity on purpose: logins and their roles stay behind. */
         const changed: Record<string, Record<string, unknown>> = {
             church: { slug: "imported", updatedAt: expect.any(String) },
-            persons: { hadLogin: false, hadInvitation: false },
             links: { churchAdministrator: false },
             schedules: { publishedById: null, publishedFromFingerprint: null },
             privacyNoticeVersions: { publishedById: null },
         };
         for (const [entity, rows] of Object.entries(original.rows)) {
             if (entity === "invitations" || entity === "auditLog") continue;
-            const expected = rows.map((row) => ({ ...translated(row), ...changed[entity] }));
+            const expected = rows.map((row) => ({
+                ...translated(row),
+                ...changed[entity],
+                // Whoever had a login has an Invitation to one here
+                ...(entity === "persons" && { hadLogin: false, hadInvitation: Boolean(row.hadLogin || row.hadInvitation) }),
+            }));
             expect({ entity, rows: copy.rows[entity]!.slice(0, rows.length) }).toEqual({ entity, rows: expected });
         }
-        expect(copy.rows.invitations).toEqual([]);
+        const invited = original.rows.persons!.filter(({ hadLogin, hadInvitation }) => hadLogin || hadInvitation);
+        expect(copy.rows.invitations!.map(({ personId }) => personId).toSorted()).toEqual(
+            invited.map(({ id }) => newIds.get(id as string)).toSorted(),
+        );
+        for (const invitation of copy.rows.invitations!) expect(invitation).toMatchObject({ sentAt: null, expiresAt: null });
         expect(copy.rows.schedules).toMatchObject([{ publishedPositions: [{ positionId: expect.stringMatching(/^implicit:/) }] }]);
         expect(copy.photos).toEqual(
             Object.fromEntries(
@@ -343,7 +326,7 @@ describe("the imported Church", () => {
         const state = async () => ({
             notifications: await db.notification.count(),
             deliveries: await db.notificationDelivery.count(),
-            invitations: await db.invitation.count(),
+            invitationsSent: await db.invitation.count({ where: { sentAt: { not: null } } }),
             emails: (await queuedEmails()).length,
         });
         const before = await state();

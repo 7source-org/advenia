@@ -5,6 +5,7 @@ import { FilterChips } from "@/components/filter-chips";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PERSON_FILTERS, type Person, listPersonsQuery } from "@/features/persons/schemas";
+import { countUnsentInvitations } from "@/features/persons/unsent-invitations";
 import { countPersons, getPerson, listPersons } from "@/features/persons/service";
 import { listMinistriesQuery } from "@/features/ministries/schemas";
 import { listMinistries } from "@/features/ministries/service";
@@ -14,6 +15,7 @@ import { ApiError } from "@/lib/api/errors";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../current-church";
 import type { ChurchContext } from "@/features/churches/service";
+import { InviteUnsent } from "./invite-unsent";
 import { MinistryFilter } from "./ministry-filter";
 import { PeopleTable } from "./people-table";
 import { PersonDialog } from "./person-dialog";
@@ -76,11 +78,12 @@ export default async function PeoplePage({ params, searchParams }: PeoplePagePro
     // Invalid params fall back to the defaults (the active people, page 1)
     const query = listPersonsQuery.catch(listPersonsQuery.parse({})).parse(raw);
     const tab: PersonTab = PERSON_TABS.find((value) => value === single(raw.tab)) ?? "data";
-    const [persons, counts, person, ministryPage] = await Promise.all([
+    const [persons, counts, person, ministryPage, unsent] = await Promise.all([
         listPersons(context, query),
         countPersons(context, { search: query.search, ministryId: query.ministryId }),
         openPerson(context, single(raw.person)),
         listMinistries(context, listMinistriesQuery.parse({ pageSize: MAX_PAGE_SIZE })),
+        can(context, "church:manage-people") ? countUnsentInvitations(context) : { count: 0 },
     ]);
     const unavailabilities = await openUnavailabilities(context, person);
     const ministries = ministryPage.data.map(({ id, name, color }) => ({ id, name, color }));
@@ -128,6 +131,7 @@ export default async function PeoplePage({ params, searchParams }: PeoplePagePro
                     />
                 )}
             </div>
+            {unsent.count > 0 && <InviteUnsent churchId={church.id} count={unsent.count} />}
             <div className="flex flex-col gap-3">
                 <form role="search" className="flex max-w-md gap-2">
                     {query.filter !== "active" && <input type="hidden" name="filter" value={query.filter} />}

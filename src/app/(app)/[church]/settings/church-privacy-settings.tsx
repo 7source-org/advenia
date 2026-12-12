@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { updateRequireConsentAction, requestAllConsentAction } from "./actions";
+import { updateRequireConsentAction, requestAllConsentAction, resendPendingConsentAction } from "./actions";
 import { useTranslations } from "next-intl";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { DataProtectionContact } from "@/features/privacy/schemas";
@@ -115,21 +115,33 @@ function RequireConsentSetting({
     );
 }
 
+/** The Church's two bulk requests: to whoever has no request that works, and again only to those asked before. */
 function AllConsentRequests({ churchId }: { churchId: string }) {
     const t = useTranslations("Consent");
     const [pending, start] = useTransition();
+    const queue = (action: typeof requestAllConsentAction) =>
+        start(async () => {
+            const result = await action(churchId);
+            if (!result.ok) toast.error(result.error);
+            else toast.success(t("allQueued", { count: result.data.count }));
+        });
     return (
-        <Button
-            variant="outline"
-            disabled={pending}
-            onClick={() =>
-                start(async () => {
-                    const result = await requestAllConsentAction(churchId);
-                    if (!result.ok) toast.error(result.error);
-                    else toast.success(t("allQueued", { count: result.data.count }));
-                })
-            }>
-            {t("sendAll")}
-        </Button>
+        <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap gap-2">
+                <Button variant="outline" disabled={pending} onClick={() => queue(requestAllConsentAction)}>
+                    {t("sendAll")}
+                </Button>
+                <Button
+                    variant="outline"
+                    disabled={pending}
+                    aria-describedby="resend-pending-hint"
+                    onClick={() => queue(resendPendingConsentAction)}>
+                    {t("resendPending")}
+                </Button>
+            </div>
+            <p id="resend-pending-hint" className="text-sm text-muted-foreground">
+                {t("resendPendingHint")}
+            </p>
+        </div>
     );
 }

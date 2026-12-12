@@ -1,7 +1,7 @@
 import { useFormatter, useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import { ConsentBadge } from "./person-consent";
-import { INVITATION_TEXT, type PersonView } from "./person-view";
+import { type PersonView, invitationText } from "./person-view";
 
 /**
  * A Person's state as badges: Inactive, Guest and, for who may read them, login, Church administrator, the
@@ -27,8 +27,8 @@ export function PersonBadges({ person }: { person: PersonView }) {
                 <Badge variant="outline">{t("unavailabilityCount", { count: person.unavailabilityCount })}</Badge>
             )}
             {person.invitation && (
-                <Badge variant={person.invitation.state === "pending" ? "outline" : "secondary"}>
-                    {t(INVITATION_TEXT[person.invitation.state].badge)}
+                <Badge variant={person.invitation.state === "pending" && person.invitation.sentAt ? "outline" : "secondary"}>
+                    {t(invitationText(person.invitation).badge)}
                 </Badge>
             )}
         </span>

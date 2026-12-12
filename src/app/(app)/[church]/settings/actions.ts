@@ -1,5 +1,5 @@
 "use server";
-import { requestAllConsent, previewRetention } from "@/features/privacy/service";
+import { previewRetention, requestAllConsent, resendPendingConsent } from "@/features/privacy/service";
 
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
@@ -62,6 +62,11 @@ export async function updateRequireConsentAction(churchId: string, requireConsen
 
 export async function requestAllConsentAction(churchId: string) {
     return runAction(async () => requestAllConsent(await resolveChurchContext(await requireActor(), { id: churchId })));
+}
+
+/** A new request to everyone whose Consent is pending without a link that works. */
+export async function resendPendingConsentAction(churchId: string) {
+    return runAction(async () => resendPendingConsent(await resolveChurchContext(await requireActor(), { id: churchId })));
 }
 
 export async function previewRetentionAction(churchId: string, months: unknown) {

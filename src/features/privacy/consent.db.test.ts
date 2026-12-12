@@ -1,16 +1,26 @@
 import { queuedEmails } from "@test/db/emails";
 import { createWebhookEndpoint, listWebhookDeliveries } from "@/features/webhooks/service";
 import { listWebhookDeliveriesQuery } from "@/features/webhooks/schemas";
-import { listPersonsQuery, personCountsQuery } from "@/features/persons/schemas";
+import { type Person, listPersonsQuery, personCountsQuery } from "@/features/persons/schemas";
 import { listAuditLogsQuery } from "@/features/audit/schemas";
 import { listChurchAuditLogs } from "@/features/audit/service";
 import { db } from "@/lib/db";
 import { describe, expect, it } from "vitest";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
 import { getPerson, recordEmailChange, registerPerson, updatePerson, listPersons, countPersons } from "@/features/persons/service";
-import { apiKeyActorFor, createChurchRow, linkLogin, ministryRow, queuedJobs, regularLogin, personsWithoutLogin } from "@test/db/factories";
+import {
+    apiKeyActorFor,
+    createChurchRow,
+    instanceAdministrator,
+    linkLogin,
+    ministryRow,
+    personsWithoutLogin,
+    queuedJobs,
+    regularLogin,
+} from "@test/db/factories";
 import {
     requestAllConsent,
+    resendPendingConsent,
     runConsentRequests,
     runConsentRecipientRequests,
     saveNoticeDraft,
@@ -229,6 +239,75 @@ it("bulk requests queue only eligible active people, are limited per Church and 
     expect(await queuedEmails()).toEqual(after);
     const keyContext = await resolveChurchContext(apiKeyActorFor(admin.login), { id: church.id });
     await expect(requestAllConsent(keyContext)).rejects.toMatchObject({ status: 429 });
+});
+
+describe("resending the pending requests", () => {
+    /** Who a resend can mean: asked with a link that works, whose link expired, whose link stayed at the source, and never asked. */
+    async function withPendingPeople() {
+        const { context, admin, church } = await setup();
+        await updateChurch(admin.actor, church.id, { requireConsent: false });
+        const register = (name: string) => registerPerson(context, { name, email: `${name.toLowerCase()}@example.com` });
+        const working = await register("Working");
+        const expired = await register("Expired");
+        const imported = await register("Imported");
+        const inactive = await register("Inactive");
+        const unasked = await register("Unasked");
+        const given = await register("Given");
+        for (const { id } of [working, expired, imported, inactive]) await requestConsent(context, id);
+        await db.link.updateMany({ where: { personId: expired.id }, data: { consentExpiresAt: new Date(Date.now() - 1000) } });
+        await db.link.updateMany({ where: { personId: { in: [imported.id, inactive.id] } }, data: { consentNonce: null } });
+        await db.link.updateMany({
+            where: { personId: inactive.id },
+            data: { active: false, deactivatedAt: new Date(), deactivationCause: "administrator" },
+        });
+        await db.link.updateMany({ where: { personId: given.id }, data: { consentState: "given", consentDate: new Date() } });
+        return { context, admin, church, working, expired, imported, unasked };
+    }
+    const requestedTo = async () => (await queuedEmails()).filter(({ template }) => template === "consent-request").map(({ to }) => to);
+
+    it("reaches only who was asked and has no link that works, with one that does", async () => {
+        const { context, admin, church, working, imported, unasked } = await withPendingPeople();
+        const before = await requestedTo();
+        const nonceOf = async ({ id }: Person) => (await db.link.findFirstOrThrow({ where: { personId: id } })).consentNonce;
+        const kept = await nonceOf(working);
+
+        expect(await resendPendingConsent(context)).toEqual({ count: 2 });
+        const [job] = await queuedJobs("privacy.consent-requests");
+        await runConsentRequests(job);
+
+        expect((await requestedTo()).slice(before.length).toSorted()).toEqual(["expired@example.com", "imported@example.com"]);
+        expect(await nonceOf(working)).toBe(kept);
+        expect((await getPerson(context, unasked.id)).consent?.state).toBe("notRequested");
+        const email = (await queuedEmails()).findLast(({ to }) => to === "imported@example.com");
+        const token = (email as { props: { url: string } }).props.url.split("/").at(-1)!;
+        expect((await getConsentPage(null, token)).person.name).toBe("Imported");
+        expect((await getPerson(context, imported.id)).consent?.state).toBe("pending");
+        const entries = await listChurchAuditLogs(context, listAuditLogsQuery.parse({ action: "consent.resend-pending" }));
+        expect(entries.data).toMatchObject([{ user: { id: admin.login.id }, entityId: church.id, metadata: { count: 2 } }]);
+
+        // Run again, or asked again within the hour, it reaches no one twice
+        const sent = await requestedTo();
+        await runConsentRequests(job);
+        expect(await requestedTo()).toEqual(sent);
+        await expect(resendPendingConsent(context)).rejects.toMatchObject({ status: 429 });
+        // Sending to all has an hour of its own, and finds these answered for
+        expect((await requestAllConsent(context)).count).toBe(2); // The administrator and Unasked.
+    });
+
+    it("is included in sending to all, which asks the others too", async () => {
+        const { context } = await withPendingPeople();
+        expect((await requestAllConsent(context)).count).toBe(4); // The administrator, Expired, Imported and Unasked.
+    });
+
+    it("is the Church administrators' alone, from a session", async () => {
+        const { context, admin, church } = await withPendingPeople();
+        const instance = await instanceAdministrator();
+        const theirs = await resolveChurchContext(instance.actor, { id: church.id });
+        await expect(resendPendingConsent(theirs)).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+        const key = await resolveChurchContext(apiKeyActorFor(admin.login), { id: church.id });
+        await expect(resendPendingConsent(key)).rejects.toMatchObject({ status: 403, code: "SESSION_REQUIRED" });
+        expect(await resendPendingConsent(context)).toEqual({ count: 2 });
+    });
 });
 
 it("an automatic-send failure rolls registration back instead of leaving an unannounced Person", async () => {

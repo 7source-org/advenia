@@ -927,7 +927,7 @@ export async function automaticallyRequestConsent(tx: Tx, context: ChurchContext
 
 /**
  * On Schedule publication, triggers the existing consent workflow in batch for active scheduled people who need a
- * consent request (not yet requested, expired, or former minor awaiting own consent) and have an e-mail recipient.
+ * consent request (not yet requested, pending without a link that works, or former minor awaiting own consent) and have an e-mail recipient.
  * Caller holds the Church lock and calls `announceConsentRequests` after committing.
  */
 export async function requestConsentForScheduledPeople(tx: Tx, context: ChurchContext, personIds: readonly string[]): Promise<string[]> {
@@ -959,9 +959,7 @@ export async function requestConsentForScheduledPeople(tx: Tx, context: ChurchCo
     });
     const eligible = links.filter(
         (link) =>
-            link.consentState === "notRequested" ||
-            (link.consentState === "pending" && consentRequestExpired(link.consentExpiresAt)) ||
-            (awaitingPersonAfterGuardian(link) && !link.consentNonce),
+            link.consentState === "notRequested" || isPendingWithoutLink(link) || (awaitingPersonAfterGuardian(link) && !link.consentNonce),
     );
     if (!eligible.length) return [];
     const identities = await effectiveIdentities(
@@ -1315,12 +1313,20 @@ export async function copyConsentLink(context: ChurchContext, personId: string) 
 
 /** The Church's hourly bulk operation snapshots eligible recipients and queues their requests together. */
 const CONSENT_BATCH_SIZE = 100;
-/** Snapshot of who may be asked; the job then checks each recipient, WhatsApp eligibility included. */
-const eligibleConsent = (churchId: string, whatsApp: boolean): Prisma.LinkWhereInput => ({
+/** Asked already, with no link left to answer by: it expired, or stayed at the Instance the Church was imported from. */
+const pendingWithoutLink = (): Prisma.LinkWhereInput => ({
+    consentState: "pending",
+    OR: [{ consentNonce: null }, { consentExpiresAt: { lte: new Date() } }],
+});
+/** `pendingWithoutLink`, of a Link already read. */
+const isPendingWithoutLink = (link: Pick<ConsentLink, "consentState" | "consentNonce" | "consentExpiresAt">) =>
+    link.consentState === "pending" && (link.consentNonce === null || consentRequestExpired(link.consentExpiresAt));
+/** Snapshot of who may be asked, among those in `state`; the job then checks each recipient, WhatsApp eligibility included. */
+const eligibleConsent = (churchId: string, whatsApp: boolean, state: Prisma.LinkWhereInput): Prisma.LinkWhereInput => ({
     churchId,
     active: true,
     AND: [
-        { OR: [{ consentState: "notRequested" }, { consentState: "pending", consentExpiresAt: { lte: new Date() } }] },
+        state,
         {
             OR: [
                 { guardianName: { not: null }, guardianEmail: { not: null } },
@@ -1338,21 +1344,42 @@ const eligibleConsent = (churchId: string, whatsApp: boolean): Prisma.LinkWhereI
     ],
 });
 export async function requestAllConsent(context: ChurchContext) {
+    const state = { OR: [{ consentState: "notRequested" }, pendingWithoutLink()] };
+    return requestConsentInBulk(context, state, { limit: "consent-all", action: "consent.request-all" });
+}
+
+/**
+ * Sends a new request to everyone whose Consent is pending without a link that works, as all are after a Church import;
+ * never to who wasn't asked yet. From a session, once an hour for each Church.
+ */
+export async function resendPendingConsent(context: ChurchContext) {
+    if (context.actor.via !== "session") throw ApiError.forbidden("This requires a signed-in session", "SESSION_REQUIRED");
+    return requestConsentInBulk(context, pendingWithoutLink(), { limit: "consent-resend", action: "consent.resend-pending" });
+}
+
+async function requestConsentInBulk(
+    context: ChurchContext,
+    state: Prisma.LinkWhereInput,
+    { limit, action }: { limit: string; action: string },
+) {
     authorize(context, "church:manage-people");
     const { church, actor } = context;
     return db.$transaction(async (tx) => {
         await lockChurch(tx, church.id);
         if (!(await tx.privacyNoticeVersion.count({ where: { churchId: church.id }, take: 1 })))
             throw ApiError.conflict("Publish the Privacy notice before requesting consent", "PRIVACY_NOTICE_REQUIRED");
-        await consumeRateLimit(`consent-all:${church.id}`, { points: 1, duration: 3600 });
+        await consumeRateLimit(`${limit}:${church.id}`, { points: 1, duration: 3600 });
         const batchId = randomBytes(24).toString("hex");
         const whatsApp = await tx.church.count({ where: { id: church.id, ...notDeleted, whatsappProvider: "evolution" } });
-        const { count } = await tx.link.updateMany({ where: eligibleConsent(church.id, whatsApp > 0), data: { consentBatchId: batchId } });
+        const { count } = await tx.link.updateMany({
+            where: eligibleConsent(church.id, whatsApp > 0, state),
+            data: { consentBatchId: batchId },
+        });
         if (count)
             await enqueue("privacy.consent-requests", { churchId: church.id, userId: actor.userId, batchId }, transactionJobOptions(tx));
         await audit(
             {
-                action: "consent.request-all",
+                action,
                 userId: actor.userId,
                 entity: "church",
                 entityId: church.id,
@@ -1386,7 +1413,7 @@ export async function runConsentRequests(raw: unknown): Promise<void> {
             where: { churchId: input.churchId, consentBatchId: input.batchId },
             orderBy: { id: "asc" },
             take: CONSENT_BATCH_SIZE,
-            select: { id: true, personId: true, active: true, ...guardianSelect, ...consentSelect },
+            select: { id: true, personId: true, active: true, consentNonce: true, ...guardianSelect, ...consentSelect },
         });
         if (!links.length) return [];
         const currentChurch = await tx.church.findFirstOrThrow({
@@ -1403,7 +1430,7 @@ export async function runConsentRequests(raw: unknown): Promise<void> {
             const identity = identities.get(link.personId);
             const destination = destinations.get(link.personId)!;
             const recipient = consentRecipientOf(destination);
-            return link.active && ["notRequested", "expired"].includes(consentOf(link).state) && identity && recipient
+            return link.active && (link.consentState === "notRequested" || isPendingWithoutLink(link)) && identity && recipient
                 ? [{ ...link, identity, destination, recipient, request: newConsentRequest(requestedAt) }]
                 : [];
         });

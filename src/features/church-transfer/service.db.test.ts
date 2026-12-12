@@ -597,7 +597,13 @@ describe("what the file holds", () => {
         const { rows } = await opened(f.context, await exported(f.context));
         /** Entity → its table, and the columns that stay behind: where the row belongs, internals, login data. */
         const exportedTables: Record<string, [table: string, leftOut: string[]]> = {
-            church: ["church", ["active", "whatsappProvider", "evolutionConnected", "whatsappIncidentAt", "importedAt", "deletedAt"]],
+            church: [
+                "church",
+                [
+                    ...["active", "whatsappProvider", "evolutionConnected", "whatsappIncidentAt"],
+                    ...["importedAt", "importActivatedAt", "deletedAt"],
+                ],
+            ],
             persons: ["person", ["userId", "photoKey"]],
             links: [
                 "link",

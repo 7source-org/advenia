@@ -2,6 +2,7 @@
 // file holds. The test file mocks `@/lib/storage` with the in-memory one.
 import { Readable } from "node:stream";
 import { vi } from "vitest";
+import { getChurchImport, runChurchImport, startChurchImport } from "@/features/church-transfer/church-import";
 import { downloadChurchExport, requestChurchExport, runChurchExport } from "@/features/church-transfer/service";
 import { type ChurchContext, resolveChurchContext, updateChurch } from "@/features/churches/service";
 import { addMinistryPerson, createMinistry, deleteMinistry, nameMinistryLeader } from "@/features/ministries/service";
@@ -11,10 +12,21 @@ import { createPosition } from "@/features/positions/service";
 import { implicitPositionId } from "@/features/services/plan";
 import { createServiceSeries, pauseServiceSeries, updateServiceSeries } from "@/features/services/service";
 import { createSwap } from "@/features/swaps/service";
+import { createUpload } from "@/features/uploads/service";
+import type { Actor } from "@/lib/auth";
 import { openChurchExport, readRows } from "@/lib/church-export-format";
 import { db } from "@/lib/db";
 import { uploadFile } from "@/lib/storage";
-import { actorFor, administeredChurch, createLogin, linkLogin, personWithoutLogin, publishedService, unavailabilityRow } from "./factories";
+import {
+    actorFor,
+    administeredChurch,
+    createLogin,
+    instanceAdministrator,
+    linkLogin,
+    personWithoutLogin,
+    publishedService,
+    unavailabilityRow,
+} from "./factories";
 import { managedPerson, publishedNotice } from "./privacy";
 
 export const EXPORT_PASSWORD = "a password only I know";
@@ -47,6 +59,40 @@ export async function opened(context: ChurchContext, id: string) {
         else photos[part.name] = Buffer.concat(await Array.fromAsync(part.content));
     }
     return { manifest, rows, photos, fileName: file.fileName };
+}
+
+/** The bytes of a fresh export of the Church. */
+export async function exportFile(context: ChurchContext) {
+    const { body } = await downloadChurchExport(context, await exported(context));
+    return new Uint8Array(await new Response(body).arrayBuffer());
+}
+
+export const uploaded = async (actor: Actor, file: Uint8Array<ArrayBuffer>) =>
+    (
+        await createUpload(actor, {
+            purpose: "churchImport",
+            fileName: "central.advenia",
+            contentType: "application/octet-stream",
+            declaredSize: file.byteLength,
+            body: new Response(file).body,
+        })
+    ).id;
+
+/** Uploads the file, starts its import and runs the job it queued, as the worker does. */
+export async function imported(actor: Actor, file: Uint8Array<ArrayBuffer>, slug?: string) {
+    const { id } = await startChurchImport(actor, { uploadId: await uploaded(actor, file), password: EXPORT_PASSWORD, slug });
+    await runChurchImport({ importId: id });
+    return getChurchImport(actor, id);
+}
+
+/**
+ * A Church moved to this Instance, deactivated as it arrives, and the Instance administrator who moved it. The source
+ * goes on, its logins too.
+ */
+export async function movedChurch(source: ChurchContext) {
+    const instance = await instanceAdministrator({ name: "Ines Instância" });
+    const { churchId } = await imported(instance.actor, await exportFile(source), "moved");
+    return { instance, churchId: churchId! };
 }
 
 /**

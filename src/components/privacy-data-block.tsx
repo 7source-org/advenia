@@ -315,7 +315,7 @@ export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
                 {data.invitation ? (
                     <Facts
                         rows={[
-                            [t("state"), people(invitationState[data.invitation.state])],
+                            [t("state"), people(data.invitation.sentAt ? invitationState[data.invitation.state] : "invitationUnsent")],
                             [t("sentAt"), date(data.invitation.sentAt)],
                             [t("expiresAt"), date(data.invitation.expiresAt)],
                             [t("churchAdministrator"), yes(data.invitation.asChurchAdministrator)],

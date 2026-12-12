@@ -14,7 +14,7 @@ import { cancelInvitationAction, removePersonAction, sendInvitationAction, setPe
 import { PersonExport } from "./person-export";
 import { PersonConsent } from "./person-consent";
 import { PersonWhatsAppAuthorization } from "./person-whatsapp-authorization";
-import { INVITATION_TEXT, type PersonView, peopleHref } from "./person-view";
+import { type PersonView, invitationText, peopleHref } from "./person-view";
 
 type StandingProps = { churchId: string; person: PersonView };
 
@@ -206,7 +206,8 @@ function LoginSection({ canNameAdministrators, ...props }: StandingProps & { can
 
 /**
  * The Invitation of a Person without a login: invite (optionally as Church administrator) when there is none; its
- * dates with Resend and Cancel while pending; the fact and Resend once expired or declined. Without an e-mail or an
+ * dates with Resend and Cancel while pending (Send, for one a Church import brought); the fact and Resend once expired
+ * or declined. Without an e-mail or an
  * active Link, why they can't be invited.
  */
 function InvitationSection({ churchId, person, canInvite }: StandingProps & { canInvite: boolean }) {
@@ -247,10 +248,14 @@ function InvitationSection({ churchId, person, canInvite }: StandingProps & { ca
                 <>
                     <dl className="grid grid-cols-[minmax(7rem,auto)_1fr] gap-x-3 gap-y-1.5">
                         <dt className="text-muted-foreground">{t("invitation")}</dt>
-                        <dd>{t(INVITATION_TEXT[invitation.state].state)}</dd>
-                        <dt className="text-muted-foreground">{t("invitationSentAt")}</dt>
-                        <dd>{date(invitation.sentAt)}</dd>
-                        {invitation.state !== "declined" && (
+                        <dd>{t(invitationText(invitation).state)}</dd>
+                        {invitation.sentAt && (
+                            <>
+                                <dt className="text-muted-foreground">{t("invitationSentAt")}</dt>
+                                <dd>{date(invitation.sentAt)}</dd>
+                            </>
+                        )}
+                        {invitation.expiresAt && invitation.state !== "declined" && (
                             <>
                                 <dt className="text-muted-foreground">
                                     {invitation.state === "pending" ? t("invitationExpiresAt") : t("invitationExpiredAt")}
@@ -262,11 +267,15 @@ function InvitationSection({ churchId, person, canInvite }: StandingProps & { ca
                     {invitation.asChurchAdministrator && <p className="text-muted-foreground">{t("invitationAsAdministrator")}</p>}
                     {canInvite && (
                         <>
-                            <p className="text-muted-foreground">{t("resendExplanation")}</p>
+                            <p className="text-muted-foreground">
+                                {blocked ?? t(invitation.sentAt ? "resendExplanation" : "unsentExplanation")}
+                            </p>
                             <div className="flex flex-wrap gap-2">
-                                <Button disabled={pending} onClick={() => send(invitation.asChurchAdministrator)}>
-                                    {t("resendInvitation")}
-                                </Button>
+                                {!blocked && (
+                                    <Button disabled={pending} onClick={() => send(invitation.asChurchAdministrator)}>
+                                        {t(invitation.sentAt ? "resendInvitation" : "sendInvitation")}
+                                    </Button>
+                                )}
                                 {invitation.state === "pending" && (
                                     <Button variant="outline" disabled={pending} onClick={() => setCancelling(true)}>
                                         {t("cancelInvitation")}

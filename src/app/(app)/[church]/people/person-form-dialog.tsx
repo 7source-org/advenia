@@ -165,8 +165,8 @@ function PersonFormDialog({
     const name = useWatch({ control: form.control, name: "name" });
     const email = useWatch({ control: form.control, name: "email" });
     const invite = useWatch({ control: form.control, name: "invite" });
-    /** Changing or clearing the e-mail cancels the Person's Invitation: said before saving */
-    const cancelsInvitation = Boolean(person?.invitation) && email.trim().toLowerCase() !== (person?.email ?? "");
+    /** Changing or clearing the e-mail cancels the Person's Invitation, its link dead: said before saving */
+    const cancelsInvitation = Boolean(person?.invitation?.sentAt) && email.trim().toLowerCase() !== (person?.email ?? "");
 
     const clearWarnings = () => {
         setEmailTaken(undefined);

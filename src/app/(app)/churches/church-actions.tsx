@@ -18,10 +18,12 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { type DeleteChurchInput, deleteChurchSchema } from "@/features/churches/schemas";
+import { type ChurchListItem, type DeleteChurchInput, deleteChurchSchema } from "@/features/churches/schemas";
 import { deleteChurchAction, setChurchActiveAction } from "./actions";
 
-type ChurchActionsProps = { church: { id: string; name: string; active: boolean; updatedAt: Date } };
+type ChurchActionsProps = {
+    church: Pick<ChurchListItem, "id" | "name" | "active" | "updatedAt" | "importedAt" | "importActivatedAt">;
+};
 
 /** The Instance administrator's acts on one Church of the list: deactivate or reactivate it, or delete it for good. */
 export function ChurchActions({ church }: ChurchActionsProps) {
@@ -35,10 +37,14 @@ export function ChurchActions({ church }: ChurchActionsProps) {
     const form = useForm<DeleteChurchInput>({ resolver: zodResolver(schema), defaultValues: { name: "" } });
     const typed = useWatch({ control: form.control, name: "name" });
 
+    // An imported Church's first activation invites those who were its administrators
+    const invites = church.importedAt !== null && church.importActivatedAt === null;
+
     const setActive = (active: boolean) =>
         startTransition(async () => {
             const result = await setChurchActiveAction(church.id, active, church.updatedAt.toISOString());
-            if (result.ok) toast.success(active ? t("reactivated", { name: church.name }) : t("deactivated", { name: church.name }));
+            const done = !active ? "deactivated" : invites ? "importedActivated" : "reactivated";
+            if (result.ok) toast.success(t(done, { name: church.name }));
             else toast.error(result.error);
         });
 
@@ -66,7 +72,9 @@ export function ChurchActions({ church }: ChurchActionsProps) {
                     {church.active ? (
                         <DropdownMenuItem onClick={confirmDeactivate.show}>{t("deactivate")}</DropdownMenuItem>
                     ) : (
-                        <DropdownMenuItem onClick={() => setActive(true)}>{t("reactivate")}</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => setActive(true)}>
+                            {t(invites ? "activateImported" : "reactivate")}
+                        </DropdownMenuItem>
                     )}
                     <DropdownMenuSeparator />
                     <DropdownMenuItem

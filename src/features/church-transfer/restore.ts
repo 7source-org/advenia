@@ -64,6 +64,8 @@ const noticeTexts = noticeTextsSchema.transform((texts) =>
     Object.fromEntries(Object.entries(texts).map(([locale, html]) => [locale, sanitizeNoticeHtml(html ?? "")])),
 );
 
+type UnsentInvitation = { personId: string; inviterId: string | null; asChurchAdministrator: boolean };
+
 type Entity = {
     /** Checks a row, its references included, and gives it its new id */
     read: (row: unknown) => unknown;
@@ -86,6 +88,12 @@ function churchEntities(ids: NewIds, photoKeys: ReadonlyMap<string, string>, arr
             return z.NEVER;
         });
     const position = text.min(1).transform((id) => ids.position(id));
+    /** An Invitation for each Person who had a login or a pending Invitation, not sent: the Church is silent until activated */
+    const unsent = new Map<string, UnsentInvitation>();
+    function invite(personId: string, change: Partial<UnsentInvitation>) {
+        const invitation = unsent.get(personId);
+        if (invitation) unsent.set(personId, { ...invitation, ...change });
+    }
     /** The Church being created: the only one there is */
     let churchId = "";
 
@@ -112,31 +120,41 @@ function churchEntities(ids: NewIds, photoKeys: ReadonlyMap<string, string>, arr
     const planned = { ministryId: of("ministries"), positionId: of("positions").nullable(), coverageOverride: count.nullable() };
     const reviewed = { needsReview: z.boolean(), deletedAt: at.nullable() };
 
-    return {
+    const entities = {
         church: entity(church, (tx, [row]) => tx.church.create({ data: { ...row!, ...arriving, active: false } })),
         persons: entity(
-            z.object({
-                ...{ id: own("persons"), name: text, email: text.nullable(), language: z.enum(locales).nullable() },
-                ...{ phone: text.nullable(), birthDate: at.nullable() },
-                ...{ receiveReminders: z.boolean(), receiveEmail: z.boolean().nullable(), receiveWhatsApp: z.boolean().nullable() },
-                ...dates,
-            }),
+            z
+                .object({
+                    ...{ id: own("persons"), name: text, email: text.nullable(), language: z.enum(locales).nullable() },
+                    ...{ phone: text.nullable(), birthDate: at.nullable() },
+                    ...{ receiveReminders: z.boolean(), receiveEmail: z.boolean().nullable(), receiveWhatsApp: z.boolean().nullable() },
+                    ...{ hadLogin: z.boolean(), hadInvitation: z.boolean(), ...dates },
+                })
+                .transform(({ hadLogin, hadInvitation, ...row }) => {
+                    if (hadLogin || hadInvitation) unsent.set(row.id, { personId: row.id, inviterId: null, asChurchAdministrator: false });
+                    return row;
+                }),
             (tx, rows) => tx.person.createMany({ data: rows.map((row) => ({ ...row, photoKey: photoKeys.get(row.id) })) }),
         ),
         links: entity(
-            z.object({
-                ...{ id: own("links"), personId: of("persons"), active: z.boolean() },
-                ...{ deactivatedAt: at.nullable(), deactivationCause: z.enum(DEACTIVATION_CAUSES).nullable() },
-                ...{ guardianName: text.nullable(), guardianPhone: text.nullable(), guardianEmail: text.nullable() },
-                ...{ whatsAppToMinor: z.boolean(), whatsAppToGuardian: z.boolean() },
-                ...{ consentState: z.enum(CONSENT_STATES), consentDate: at.nullable(), consentVersion: count.nullable() },
-                ...{ consentLanguage: text.nullable(), consentGivenBy: text.nullable(), consentChannel: text.nullable() },
-                ...{ consentRecipient: text.nullable(), consentSentAt: at.nullable(), consentExpiresAt: at.nullable() },
-                // A role only a login holds: whoever had it gets it back by accepting an Invitation
-                churchAdministrator: z.boolean().transform(() => false),
-                ...{ churchOffice: text.nullable(), notes: text.nullable(), guest: z.boolean(), guestFrom: text.nullable() },
-                ...dates,
-            }),
+            z
+                .object({
+                    ...{ id: own("links"), personId: of("persons"), active: z.boolean() },
+                    ...{ deactivatedAt: at.nullable(), deactivationCause: z.enum(DEACTIVATION_CAUSES).nullable() },
+                    ...{ guardianName: text.nullable(), guardianPhone: text.nullable(), guardianEmail: text.nullable() },
+                    ...{ whatsAppToMinor: z.boolean(), whatsAppToGuardian: z.boolean() },
+                    ...{ consentState: z.enum(CONSENT_STATES), consentDate: at.nullable(), consentVersion: count.nullable() },
+                    ...{ consentLanguage: text.nullable(), consentGivenBy: text.nullable(), consentChannel: text.nullable() },
+                    ...{ consentRecipient: text.nullable(), consentSentAt: at.nullable(), consentExpiresAt: at.nullable() },
+                    churchAdministrator: z.boolean(),
+                    ...{ churchOffice: text.nullable(), notes: text.nullable(), guest: z.boolean(), guestFrom: text.nullable() },
+                    ...dates,
+                })
+                .transform((row) => {
+                    // A role only a login holds: whoever had it gets it back by accepting the Invitation
+                    if (row.churchAdministrator) invite(row.personId, { asChurchAdministrator: true });
+                    return { ...row, churchAdministrator: false };
+                }),
             (tx, rows) => tx.link.createMany({ data: inChurch(rows) }),
         ),
         whatsAppAuthorizations: entity(
@@ -277,8 +295,16 @@ function churchEntities(ids: NewIds, photoKeys: ReadonlyMap<string, string>, arr
             }),
             (tx, rows) => tx.privacyNoticeVersion.createMany({ data: inChurch(rows) }),
         ),
-        // Checked, not created: an Invitation carries a link, and the source's are dead
-        invitations: entity(z.object({ id: own("invitations"), personId: of("persons") }), async () => {}),
+        // The source's links are dead: one that was pending becomes an Invitation to be sent, the others are gone
+        invitations: entity(
+            z
+                .object({
+                    ...{ id: own("invitations"), personId: of("persons"), inviterId: of("persons").nullable() },
+                    asChurchAdministrator: z.boolean(),
+                })
+                .transform(({ personId, inviterId, asChurchAdministrator }) => invite(personId, { inviterId, asChurchAdministrator })),
+            async () => {},
+        ),
         auditLog: entity(
             z
                 .object({
@@ -293,6 +319,7 @@ function churchEntities(ids: NewIds, photoKeys: ReadonlyMap<string, string>, arr
             (tx, rows) => tx.auditLog.createMany({ data: inChurch(rows) }),
         ),
     } satisfies Record<string, Entity>;
+    return { entities: entities as Record<string, Entity>, unsentInvitations: () => inChurch([...unsent.values()]) };
 }
 
 /** The Person, under their new id, whose photo a part is; null when the part is no photo. */
@@ -363,7 +390,7 @@ export async function exportedSlug(parts: Parts): Promise<string> {
  */
 export async function checkChurch(parts: Parts, sourceChurchId: string): Promise<{ ids: NewIds; churchId: string }> {
     const ids = new NewIds();
-    const entities: Record<string, Entity> = churchEntities(ids, new Map(), { slug: "", importedAt: new Date() });
+    const { entities } = churchEntities(ids, new Map(), { slug: "", importedAt: new Date() });
     const missing = new Set(Object.keys(entities));
     for await (const part of parts) {
         if (part.entity !== null) {
@@ -408,13 +435,13 @@ export async function storePhotos(parts: Parts, ids: NewIds, onStored: (key: str
     return keys;
 }
 
-/** Writes every row of the Church, deactivated. The photos, the last parts, were stored already. */
+/** Writes every row of the Church, deactivated, its people's Invitations not sent. The photos, the last parts, were stored already. */
 export async function writeChurch(
     tx: Tx,
     parts: Parts,
     { ids, photoKeys, ...arriving }: ArrivingChurch & { ids: NewIds; photoKeys: ReadonlyMap<string, string> },
 ): Promise<void> {
-    const entities: Record<string, Entity> = churchEntities(ids, photoKeys, arriving);
+    const { entities, unsentInvitations } = churchEntities(ids, photoKeys, arriving);
     for await (const part of parts) {
         if (part.entity === null) break;
         const entity = entities[part.entity];
@@ -424,4 +451,5 @@ export async function writeChurch(
             await entity.write(tx, batch);
         }
     }
+    await tx.invitation.createMany({ data: unsentInvitations() });
 }

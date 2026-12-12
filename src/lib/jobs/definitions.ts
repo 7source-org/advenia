@@ -11,6 +11,7 @@ export type JobPayloads = {
     "privacy.notice-changed": { mailingId: string };
     "privacy.consent-requests": { churchId: string; userId: string; batchId: string };
     "privacy.consent-recipient": { userId: string };
+    "persons.unsent-invitations": { churchId: string; userId: string };
     "maintenance.cleanup": Record<string, never>;
     "webhook.deliver": { deliveryId: string };
     "notifications.dispatch": Record<string, never>;
@@ -51,6 +52,10 @@ export const jobDefinitions: { [N in JobName]: JobDefinition<N> } = {
     "privacy.consent-requests": {
         queue: { retryLimit: 6, retryDelay: 30, retryBackoff: true, expireInSeconds: 600 },
         handler: async () => (await import("@/features/privacy/service")).runConsentRequests,
+    },
+    "persons.unsent-invitations": {
+        queue: { retryLimit: 6, retryDelay: 30, retryBackoff: true, expireInSeconds: 600 },
+        handler: async () => (await import("@/features/persons/unsent-invitations")).runUnsentInvitations,
     },
     "email.send": {
         // Provider hiccups are common: retry with exponential backoff (30s, 60s, 2min...)

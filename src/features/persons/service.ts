@@ -42,7 +42,7 @@ import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/lib/auth/schemas";
 import { authorize } from "@/lib/auth/authorize";
 import { can } from "@/lib/auth/permissions";
 import { db, notDeleted } from "@/lib/db";
-import { queueEmail } from "@/lib/email";
+import { type EmailJob, queueEmail } from "@/lib/email";
 import { env } from "@/lib/env";
 import { getLogger } from "@/lib/logger";
 import { normalizePhone } from "@/lib/phone";
@@ -718,9 +718,9 @@ const invitationSelect = {
 
 type InvitationRow = Prisma.InvitationGetPayload<{ select: typeof invitationSelect }>;
 
-/** Expired is derived from the expiry; a declined Invitation reads as declined until it is resent. */
+/** Expired is derived from the expiry (one not sent yet has none); a declined Invitation reads as declined until it is resent. */
 export const invitationState = ({ declinedAt, expiresAt }: Pick<InvitationRow, "declinedAt" | "expiresAt">): PersonInvitation["state"] =>
-    declinedAt ? "declined" : expiresAt.getTime() <= Date.now() ? "expired" : "pending";
+    declinedAt ? "declined" : expiresAt && expiresAt.getTime() <= Date.now() ? "expired" : "pending";
 
 const toInvitation = (row: InvitationRow): PersonInvitation => ({
     state: invitationState(row),
@@ -746,7 +746,17 @@ function assertInvitable({ hasLogin, email, active }: { hasLogin: boolean; email
 }
 
 /** A sent Invitation's link, for the e-mail queued once its transaction commits. */
-type SentInvitation = { invitation: PersonInvitation; token: string };
+type SentInvitation = { invitation: PersonInvitation & { sentAt: Date; expiresAt: Date }; token: string };
+
+/** What sending an Invitation writes: a new link, which lasts from now, its token and the hash the database keeps. */
+export function newInvitationLink(sentAt: Date) {
+    const token = randomBytes(32).toString("base64url");
+    const expiresAt = new Date(sentAt.getTime() + INVITATION_DAYS * 24 * 60 * 60 * 1000);
+    return { token, tokenHash: hashInvitationToken(token), sentAt, expiresAt };
+}
+
+/** Who sends as: an Instance administrator inviting a new Church's first administrators has no Link there yet. */
+export const inviterOf = async ({ actor, link }: ChurchContext, tx: Tx) => link?.personId ?? (await personIdOfLogin(actor.userId, tx));
 
 /**
  * Creates the Person's Invitation, or replaces it (a resend: a new token and expiry, so the old link is dead, and no
@@ -756,19 +766,9 @@ type SentInvitation = { invitation: PersonInvitation; token: string };
 async function writeInvitation(tx: Tx, context: ChurchContext, personId: string, asChurchAdministrator: boolean): Promise<SentInvitation> {
     const { actor, church } = context;
     await consumeInvitationBudget(actor.userId);
-    const token = randomBytes(32).toString("base64url");
-    const sentAt = new Date();
-    const data = {
-        churchId: church.id,
-        // An Instance administrator inviting a new Church's first administrator has no Link there yet
-        inviterId: context.link?.personId ?? (await personIdOfLogin(actor.userId, tx)),
-        asChurchAdministrator,
-        tokenHash: hashInvitationToken(token),
-        sentAt,
-        expiresAt: new Date(sentAt.getTime() + INVITATION_DAYS * 24 * 60 * 60 * 1000),
-        declinedAt: null,
-    };
-    const resend = (await tx.invitation.count({ where: { personId } })) > 0;
+    const { token, ...link } = newInvitationLink(new Date());
+    const data = { churchId: church.id, inviterId: await inviterOf(context, tx), asChurchAdministrator, ...link, declinedAt: null };
+    const resend = (await tx.invitation.count({ where: { personId, sentAt: { not: null } } })) > 0;
     const row = await tx.invitation.upsert({
         where: { personId },
         create: { personId, ...data },
@@ -786,35 +786,50 @@ async function writeInvitation(tx: Tx, context: ChurchContext, personId: string,
         },
         tx,
     );
-    return { invitation: toInvitation(row), token };
+    return { invitation: { ...toInvitation(row), sentAt: link.sentAt, expiresAt: link.expiresAt }, token };
 }
 
 /**
- * The Invitation e-mail, after its transaction committed: one neutral template naming the Church and the inviter, the
- * same whether or not the address already has a login, in the Person's language or else the Church's.
+ * The Invitation e-mail: one neutral template naming the Church and the inviter, the same whether or not the address
+ * already has a login, in the Person's language or else the Church's.
  */
-export async function queueInvitationEmail(context: ChurchContext, personId: string, token: string) {
-    const { church, actor } = context;
-    const [invitee, inviter] = await Promise.all([effectiveIdentity(personId), loginIdentities([actor.userId])]);
-    if (!invitee?.email) return;
+export function invitationEmail(
+    church: ChurchContext["church"],
+    invitee: Pick<EffectiveIdentity, "name" | "language"> & { email: string },
+    inviter: string,
+    token: string,
+): EmailJob {
     const locale: Locale = invitee.language ?? (isLocale(church.defaultLanguage) ? church.defaultLanguage : env.APP_DEFAULT_LOCALE);
-    await queueEmail({
+    const url = `${env.NEXT_PUBLIC_APP_URL}/invitation/${token}`;
+    return {
         template: "church-invite",
         to: invitee.email,
         locale,
-        props: {
-            name: invitee.name,
-            church: church.name,
-            inviter: inviter.get(actor.userId)?.name ?? "",
-            url: `${env.NEXT_PUBLIC_APP_URL}/invitation/${token}`,
-            ...privacyEmailFooter(church),
-        },
-    });
+        props: { name: invitee.name, church: church.name, inviter, url, ...privacyEmailFooter(church) },
+    };
 }
 
-/** Ends the Person's Invitation in the Church, if any (its link dies), audited with why. Whether there was one. */
-async function endInvitation(tx: Tx, context: InvitationEnder, personId: string, reason: CancelReason): Promise<boolean> {
-    const { count } = await tx.invitation.deleteMany({ where: { personId, churchId: context.church.id } });
+/** Queues a sent Invitation's e-mail, after its transaction committed. */
+export async function queueInvitationEmail({ church, actor }: ChurchContext, personId: string, token: string) {
+    const [invitee, inviter] = await Promise.all([effectiveIdentity(personId), loginIdentities([actor.userId])]);
+    if (!invitee?.email) return;
+    await queueEmail(invitationEmail(church, { ...invitee, email: invitee.email }, inviter.get(actor.userId)?.name ?? "", token));
+}
+
+/**
+ * Ends the Person's Invitation in the Church, if any (its link dies), audited with why; with `keepUnsent`, one never sent
+ * stays. Whether one ended.
+ */
+async function endInvitation(
+    tx: Tx,
+    context: InvitationEnder,
+    personId: string,
+    reason: CancelReason,
+    { keepUnsent = false } = {},
+): Promise<boolean> {
+    const { count } = await tx.invitation.deleteMany({
+        where: { personId, churchId: context.church.id, ...(keepUnsent && { sentAt: { not: null } }) },
+    });
     if (count === 0) return false;
     await audit(
         {
@@ -835,7 +850,11 @@ async function endInvitation(tx: Tx, context: InvitationEnder, personId: string,
  * Only a Person without a login, with an e-mail and an active Link. Nothing is created or linked until they accept;
  * "as Church administrator" is applied then.
  */
-export async function sendInvitation(context: ChurchContext, personId: string, input: SendInvitationInput): Promise<PersonInvitation> {
+export async function sendInvitation(
+    context: ChurchContext,
+    personId: string,
+    input: SendInvitationInput,
+): Promise<SentInvitation["invitation"]> {
     authorize(context, "church:manage-people");
     const { church } = context;
     const { invitation, token } = await db.$transaction(async (tx) => {
@@ -876,21 +895,30 @@ const heldInvitationSelect = {
     person: { select: { userId: true, name: true, email: true, photoKey: true, language: true } },
 } satisfies Prisma.InvitationSelect;
 
-type HeldInvitation = Prisma.InvitationGetPayload<{ select: typeof heldInvitationSelect }>;
+type HeldInvitation = Prisma.InvitationGetPayload<{ select: typeof heldInvitationSelect }> & { expiresAt: Date };
 
 /**
  * The Invitation a link's token opens, still open to its holder: an unknown, resent (the old token), cancelled,
- * accepted or declined one — or one of a deleted Church — is not found; one past its expiry is expired.
+ * accepted or declined one — or one of a deleted Church — is not found; one past its expiry is expired. One not sent yet
+ * has no token to open it.
  */
 async function heldInvitation(token: string, tx: Tx = db): Promise<HeldInvitation> {
     const invitation = await tx.invitation.findUnique({ where: { tokenHash: hashInvitationToken(token) }, select: heldInvitationSelect });
-    if (!invitation || invitation.declinedAt || invitation.church.deletedAt || invitation.person.userId || !invitation.person.email) {
+    const { expiresAt } = invitation ?? {};
+    if (
+        !invitation ||
+        !expiresAt ||
+        invitation.declinedAt ||
+        invitation.church.deletedAt ||
+        invitation.person.userId ||
+        !invitation.person.email
+    ) {
         throw ApiError.notFound("This invitation link isn't valid: it was used, cancelled or replaced", "INVITATION_NOT_FOUND");
     }
-    if (invitation.expiresAt.getTime() <= Date.now()) {
+    if (expiresAt.getTime() <= Date.now()) {
         throw ApiError.conflict("This invitation link has expired: ask the Church for a new one", "INVITATION_EXPIRED");
     }
-    return invitation;
+    return { ...invitation, expiresAt };
 }
 
 /** The login an e-mail already has, if any: accepting then goes through that login's session (the merge). */
@@ -1671,8 +1699,10 @@ export async function updatePerson(
                 await audit({ ...entry, action: nextAdministrator ? "church.administrator-add" : "church.administrator-remove" }, tx);
                 eventTypes.push(nextAdministrator ? "church.administrator_added" : "church.administrator_removed");
             }
-            // An old link must never tie a login to the wrong person: a new e-mail, or leaving, ends the Invitation
-            if (person.email !== undefined) await endInvitation(tx, context, personId, "email-changed");
+            // An old link must never tie a login to the wrong person: a new e-mail, or leaving, ends the Invitation. One
+            // never sent has no link, and goes to the new e-mail
+            if (person.email !== undefined)
+                await endInvitation(tx, context, personId, "email-changed", { keepUnsent: person.email !== null });
             if (activeChanged && !nextActive) await endInvitation(tx, context, personId, "deactivated");
             // Like the role, a deactivation ends every Ministry leadership and frees future Schedule places; reactivating restores none
             const endedLeaderships =

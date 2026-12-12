@@ -183,6 +183,9 @@ model Church {
   dataProtectionContactPhone String?
   /// When a Church import created it; null for a Church created here
   importedAt                 DateTime?
+  /// When an imported Church was first activated, which invites its Church administrators; null until then, and for a
+  /// Church created here
+  importActivatedAt          DateTime?
   /// Set when deleted (ADR 0004): gone for everyone, the Instance administrator included, its rows kept
   deletedAt                  DateTime?
   createdAt                  DateTime               @default(now())
@@ -320,11 +323,12 @@ model Invitation {
   inviter               Person?   @relation("InvitationInviter", fields: [inviterId], references: [id], onDelete: SetNull)
   /// The Church administrator role, applied on acceptance (never on the Link of a Person without a login)
   asChurchAdministrator Boolean   @default(false)
-  /// SHA-256 of the link's token: the token itself is only in the e-mail
-  tokenHash             String    @unique
+  /// SHA-256 of the link's token: the token itself is only in the e-mail. Null, with the two dates below, on an
+  /// Invitation not sent yet (brought by a Church import): pending, with no link to accept
+  tokenHash             String?   @unique
   /// When it was last sent (a resend moves it)
-  sentAt                DateTime
-  expiresAt             DateTime
+  sentAt                DateTime?
+  expiresAt             DateTime?
   declinedAt            DateTime?
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt

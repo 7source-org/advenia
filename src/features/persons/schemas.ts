@@ -30,16 +30,21 @@ export const personInvitationSchema = z
     .object({
         /** `expired` is derived from `expiresAt`; a declined Invitation stays declined until resent */
         state: z.enum(INVITATION_STATES),
-        /** When it was last sent (a resend moves it) */
-        sentAt: z.date(),
-        /** When its link stops working */
-        expiresAt: z.date(),
+        /** When it was last sent (a resend moves it); null = not sent yet (brought by a Church import): no link to accept */
+        sentAt: z.date().nullable(),
+        /** When its link stops working; null = not sent yet */
+        expiresAt: z.date().nullable(),
         /** Accepting makes the person one of the Church's administrators */
         asChurchAdministrator: z.boolean(),
     })
     .meta({ id: "PersonInvitation" });
 
 export type PersonInvitation = z.infer<typeof personInvitationSchema>;
+
+/** How many Invitations brought by a Church import are still to be sent. */
+export const unsentInvitationsSchema = z.object({ count: z.number().int().nonnegative() }).meta({ id: "UnsentInvitations" });
+
+export type UnsentInvitations = z.infer<typeof unsentInvitationsSchema>;
 
 /**
  * Why a Link was deactivated: by one of the Church's administrators, or by the person (or their Guardian) refusing or

@@ -73,6 +73,8 @@ export const churchListItemSchema = churchSchema.extend({
     administratorCount: z.number().int().min(0),
     /** When it was imported from another Instance (null: created here) */
     importedAt: z.date().nullable(),
+    /** When it was first activated after its import, which invites its Church administrators (null: not yet, or created here) */
+    importActivatedAt: z.date().nullable(),
     whatsApp: whatsAppSummarySchema.optional(),
 });
 
