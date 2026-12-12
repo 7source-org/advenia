@@ -8,8 +8,10 @@ import type {
     ParticipationRow,
     ReportKind,
     ReportMinistry,
+    ReportParty,
+    ScheduledService,
+    SchedulesReport,
     SwapHistoryAssignment,
-    SwapHistoryParty,
     SwapHistoryReport,
     SwapHistoryRow,
 } from "./schemas";
@@ -45,8 +47,23 @@ export type ReportTable = {
 /** What a Report file says it is about: the Church, the Report and, one per line, its period and filters. */
 export type ReportHeading = { church: string; title: string; lines: string[] };
 
-/** A Church Report as its files show it: what it is about, then its table. */
-export type ReportDocument = { heading: ReportHeading; table: ReportTable };
+/** A Service as the notice board prints it, in the viewer's words: its heading, then each Ministry's Positions and people. */
+export type BoardService = {
+    name: string;
+    when: string;
+    ministries: {
+        name: string;
+        positions: { name: string; coverage: string; people: { name: string; status: string; declined: boolean }[] }[];
+    }[];
+};
+
+/** A Church Report as its files show it: what it is about, then its table; printed as a notice board when it has one. */
+export type ReportDocument = {
+    heading: ReportHeading;
+    table: ReportTable;
+    /** Schedules per period: its PDF groups the same rows by Service (`empty` says there is none) */
+    board?: { services: BoardService[]; empty: string };
+};
 
 /** The heading of a Church Report's file: Church, Report, period, Ministries, Guests and (Swap history) its filters. */
 function reportHeadingOf(
@@ -84,8 +101,8 @@ function reportHeadingOf(
 
 const column = (label: string, type: ReportColumnType, width: number): ReportColumn => ({ label, type, width });
 
-/** Who a Participation row is about: the person's name, or the folded row's. */
-function personOf(row: ParticipationRow, labels: ReportLabels): string {
+/** Who a row is about: the person's name, or why they are not named (a folded row's too). */
+function personOf(row: Pick<ParticipationRow, "person" | "removed">, labels: ReportLabels): string {
     if (row.person) return row.person.name;
     return row.removed ? labels.removedPerson : labels.awaitingConsent;
 }
@@ -174,11 +191,10 @@ function localInstant(iso: string | null, timeZone: string): string | null {
     return Temporal.Instant.from(iso).toZonedDateTimeISO(timeZone).toPlainDateTime().toString({ smallestUnit: "minute" });
 }
 
-/** A party of a request: their name with their marks, or "Removed person" / "Awaiting consent". */
-function partyOf(party: SwapHistoryParty, labels: ReportLabels): string {
-    if (!party.person) return party.removed ? labels.removedPerson : labels.awaitingConsent;
+/** Someone in one cell: their name with their marks, or "Removed person" / "Awaiting consent". */
+function partyOf(party: ReportParty, labels: ReportLabels): string {
     const marks = marksOf(party.person, labels);
-    return marks ? labels.withMarks(party.person.name, marks) : party.person.name;
+    return marks ? labels.withMarks(personOf(party, labels), marks) : personOf(party, labels);
 }
 
 /** An Assignment of a request: its Service, the Service's date and hours, and its Position. */
@@ -241,6 +257,81 @@ function swapHistoryTable(
     };
 }
 
+const serviceHours = (service: ScheduledService, labels: ReportLabels) =>
+    labels.hours(service.startTime, service.endTime, service.endsNextDay);
+
+/**
+ * Schedules per period, flat: one row per Assignment with its Position's coverage; a Position nobody is assigned to, and
+ * a cancelled Service, still get a row.
+ */
+function schedulesTable(report: SchedulesReport, labels: ReportLabels): ReportTable {
+    const columns = labels.schedules;
+    const nobody: ReportCell[] = [null, null, null];
+    return {
+        columns: [
+            column(columns.date, "date", 11),
+            column(columns.hours, "text", 14),
+            column(columns.service, "text", 22),
+            column(columns.ministry, "text", 20),
+            column(columns.position, "text", 18),
+            column(columns.target, "number", 8),
+            column(columns.filled, "number", 11),
+            column(columns.vacant, "number", 10),
+            column(columns.overTarget, "number", 13),
+            column(columns.person, "text", 28),
+            column(columns.marks, "text", 18),
+            column(columns.status, "text", 14),
+        ],
+        rows: report.services.flatMap((service): ReportRow[] => {
+            const about = [service.localDate, serviceHours(service, labels), service.name];
+            if (service.cancelled) {
+                return [{ cells: [...about, null, null, null, null, null, null, null, null, labels.cancelledService] }];
+            }
+            return service.ministries.flatMap((ministry) =>
+                ministry.positions.flatMap((position) => {
+                    const place = [
+                        ...about,
+                        ministryOf(ministry, labels),
+                        position.name ?? labels.general,
+                        position.target,
+                        position.filled,
+                        position.vacant,
+                        position.overTarget,
+                    ];
+                    if (!position.assignments.length) return [{ cells: [...place, ...nobody] }];
+                    return position.assignments.map((assignment) => ({
+                        cells: [
+                            ...place,
+                            personOf(assignment, labels),
+                            marksOf(assignment.person, labels) || null,
+                            labels.scheduledStatus(assignment.status),
+                        ],
+                    }));
+                }),
+            );
+        }),
+    };
+}
+
+/** Schedules per period as the notice board prints it. */
+const boardOf = (report: SchedulesReport, labels: ReportLabels): BoardService[] =>
+    report.services.map((service) => ({
+        name: service.cancelled ? labels.withMarks(service.name, labels.cancelledService) : service.name,
+        when: labels.when(labels.weekdayDate(service.localDate), serviceHours(service, labels)),
+        ministries: service.ministries.map((ministry) => ({
+            name: ministryOf(ministry, labels),
+            positions: ministry.positions.map((position) => ({
+                name: position.name ?? labels.general,
+                coverage: labels.coverage(position),
+                people: position.assignments.map((assignment) => ({
+                    name: partyOf(assignment, labels),
+                    status: labels.scheduledStatus(assignment.status),
+                    declined: assignment.status === "declined",
+                })),
+            })),
+        })),
+    }));
+
 /** The Assignment history: one row per entry, newest Service first, its date and hours in the Service's time zone (named). */
 export function assignmentHistoryTable(history: AssignmentHistory, labels: ReportLabels): ReportTable {
     const columns = labels.history;
@@ -269,6 +360,13 @@ export function assignmentHistoryTable(history: AssignmentHistory, labels: Repor
         })),
     };
 }
+
+/** Schedules per period as its files show it: the notice board in print, a flat table in the others. */
+export const schedulesDocument = (report: SchedulesReport, labels: ReportLabels, church: { name: string }): ReportDocument => ({
+    heading: reportHeadingOf("schedules", report.filters, labels, church),
+    table: schedulesTable(report, labels),
+    board: { services: boardOf(report, labels), empty: labels.noSchedules },
+});
 
 /** Participation per Person as its files show it. */
 export const participationDocument = (report: ParticipationReport, labels: ReportLabels, church: { name: string }): ReportDocument => ({

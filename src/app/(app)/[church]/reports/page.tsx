@@ -10,5 +10,5 @@ export default async function ReportsPage({ params, searchParams }: ReportsPageP
         for (const each of Array.isArray(value) ? value : value === undefined ? [] : [value]) query.append(key, each);
     }
     const search = query.toString();
-    redirect(`/${(await params).church}/reports/participation${search ? `?${search}` : ""}`);
+    redirect(`/${(await params).church}/reports/schedules${search ? `?${search}` : ""}`);
 }

@@ -6,6 +6,7 @@ describe("content security policy", () => {
         const csp = contentSecurityPolicy({ dev: false, https: true });
 
         expect(csp).toContain("connect-src 'self';");
+        expect(csp).toContain("worker-src 'self';");
         expect(csp).toContain("frame-ancestors 'none'");
         expect(csp).toContain("upgrade-insecure-requests");
         expect(csp).not.toContain("unsafe-eval");

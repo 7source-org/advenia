@@ -1,11 +1,12 @@
 import type { Content, TableCell, TDocumentDefinitions } from "pdfmake/interfaces";
 import { renderPdf } from "@/lib/pdf";
 import type { ReportLabels } from "./labels";
-import type { ReportCell, ReportColumn, ReportDocument } from "./tables";
+import type { BoardService, ReportCell, ReportColumn, ReportDocument, ReportHeading, ReportTable } from "./tables";
 
-// The PDF renderer of the table Reports: a Report's table (./tables.ts) on landscape A4 pages, its
-// header row repeated on every page, under the Church, Report, period and filters; each page names the Church, Report
-// and period at its top and carries "page N of M" at its foot, in the viewer's language.
+// The PDF renderer: a Report's table (./tables.ts) on landscape A4 pages, its header row repeated on
+// every page, or Schedules per period's notice board on portrait ones, grouped by Service, under the Church, Report,
+// period and filters; each page names the Church, Report and period at its top and carries "page N of M" at its foot, in
+// the viewer's language.
 
 const PAGE_WIDTH = 841.89; // A4 landscape, in points
 const MARGIN = 32;
@@ -29,49 +30,14 @@ function pdfText(cell: ReportCell, column: ReportColumn, labels: ReportLabels): 
 
 const isNumeric = (column: ReportColumn) => column.type === "number" || column.type === "rate";
 
-/** A table Report on landscape A4 pages, in the viewer's language. */
-export function reportPdf({ heading, table: { columns, rows, dense } }: ReportDocument, labels: ReportLabels): Promise<Buffer> {
-    const totalWidth = columns.reduce((sum, column) => sum + column.width, 0);
-    const header: TableCell[] = columns.map((column) => ({
-        text: column.label,
-        bold: true,
-        alignment: isNumeric(column) ? "right" : "left",
-    }));
-    const body: TableCell[][] = rows.map((row) =>
-        row.cells.map((cell, index) => ({
-            text: pdfText(cell, columns[index]!, labels),
-            bold: row.strong ?? false,
-            alignment: isNumeric(columns[index]!) ? "right" : "left",
-        })),
-    );
+type Page = { orientation: "landscape" | "portrait"; fontSize: number };
+
+/** A Report's pages: its heading on the first; on each, the Church, Report and period at the top and the page number at the foot. */
+function pagesOf(heading: ReportHeading, body: Content[], { orientation, fontSize }: Page, labels: ReportLabels): TDocumentDefinitions {
     const [period] = heading.lines;
-    const content: Content[] = [
-        { text: heading.title, fontSize: 16, bold: true },
-        { text: heading.church, fontSize: 11, margin: [0, 2, 0, 6] },
-        ...heading.lines.map((line): Content => ({ text: line, fontSize: 9, color: MUTED })),
-        {
-            table: {
-                headerRows: 1,
-                dontBreakRows: true,
-                widths: columns.map((column) => (column.width / totalWidth) * (CONTENT_WIDTH - columns.length * 2 * CELL_PADDING)),
-                body: [header, ...body],
-            },
-            layout: {
-                hLineWidth: (index, node) => (index === 0 || index === node.table.body.length ? 0 : 0.5),
-                vLineWidth: () => 0,
-                hLineColor: () => RULE,
-                fillColor: (index) => (index === 0 ? HEADER_FILL : null),
-                paddingLeft: () => CELL_PADDING,
-                paddingRight: () => CELL_PADDING,
-                paddingTop: () => 3,
-                paddingBottom: () => 3,
-            },
-            margin: [0, 12, 0, 0],
-        },
-    ];
-    const document: TDocumentDefinitions = {
+    return {
         pageSize: "A4",
-        pageOrientation: "landscape",
+        pageOrientation: orientation,
         pageMargins: [MARGIN, 48, MARGIN, 40],
         info: { title: `${heading.title} · ${heading.church}` },
         header: () => ({
@@ -90,8 +56,116 @@ export function reportPdf({ heading, table: { columns, rows, dense } }: ReportDo
             color: MUTED,
             margin: [0, 14, 0, 0],
         }),
-        content,
-        defaultStyle: { fontSize: dense ? 7 : 9, lineHeight: 1.15, color: INK },
+        content: [
+            { text: heading.title, fontSize: 16, bold: true },
+            { text: heading.church, fontSize: 11, margin: [0, 2, 0, 6] },
+            ...heading.lines.map((line): Content => ({ text: line, fontSize: 9, color: MUTED })),
+            ...body,
+        ],
+        defaultStyle: { fontSize, lineHeight: 1.15, color: INK },
     };
-    return renderPdf(document);
+}
+
+/** A Report's table across the page, its header row repeated on every page. */
+function tableOf({ columns, rows }: ReportTable, labels: ReportLabels): Content {
+    const totalWidth = columns.reduce((sum, column) => sum + column.width, 0);
+    const header: TableCell[] = columns.map((column) => ({
+        text: column.label,
+        bold: true,
+        alignment: isNumeric(column) ? "right" : "left",
+    }));
+    const body: TableCell[][] = rows.map((row) =>
+        row.cells.map((cell, index) => ({
+            text: pdfText(cell, columns[index]!, labels),
+            bold: row.strong ?? false,
+            alignment: isNumeric(columns[index]!) ? "right" : "left",
+        })),
+    );
+    return {
+        table: {
+            headerRows: 1,
+            dontBreakRows: true,
+            widths: columns.map((column) => (column.width / totalWidth) * (CONTENT_WIDTH - columns.length * 2 * CELL_PADDING)),
+            body: [header, ...body],
+        },
+        layout: {
+            hLineWidth: (index, node) => (index === 0 || index === node.table.body.length ? 0 : 0.5),
+            vLineWidth: () => 0,
+            hLineColor: () => RULE,
+            fillColor: (index) => (index === 0 ? HEADER_FILL : null),
+            paddingLeft: () => CELL_PADDING,
+            paddingRight: () => CELL_PADDING,
+            paddingTop: () => 3,
+            paddingBottom: () => 3,
+        },
+        margin: [0, 12, 0, 0],
+    };
+}
+
+/** A row of the notice board across both its columns. */
+const boardLine = (cell: TableCell): TableCell[] => [{ ...(cell as object), colSpan: 2 } as TableCell, {}];
+
+/**
+ * A Service of the notice board: its heading, then each Ministry's Positions with their people beside them. It is kept
+ * whole on one page when it fits; when it does not, its heading is repeated on every page it runs onto.
+ */
+function boardServiceOf(service: BoardService): Content {
+    const ministryRows = new Set<number>();
+    const body: TableCell[][] = [
+        boardLine({
+            stack: [
+                { text: service.name, bold: true, fontSize: 12 },
+                { text: service.when, fontSize: 9 },
+            ],
+        }),
+    ];
+    for (const ministry of service.ministries) {
+        ministryRows.add(body.length);
+        body.push(boardLine({ text: ministry.name, bold: true, margin: [0, 3, 0, 0] }));
+        for (const position of ministry.positions) {
+            body.push([
+                { stack: [position.name, { text: position.coverage, fontSize: 8, color: MUTED }] },
+                {
+                    stack: position.people.map(({ name, status, declined }) => ({
+                        columns: [
+                            { text: name, width: "*" },
+                            { text: status, width: 80, alignment: "right" },
+                        ],
+                        columnGap: 8,
+                        color: declined ? MUTED : INK,
+                    })),
+                },
+            ]);
+        }
+    }
+    return {
+        unbreakable: true,
+        stack: [
+            {
+                table: { headerRows: 1, dontBreakRows: true, widths: [170, "*"], body },
+                layout: {
+                    hLineWidth: (index) => (index <= 1 || ministryRows.has(index - 1) ? 0 : 0.5),
+                    vLineWidth: () => 0,
+                    hLineColor: () => RULE,
+                    fillColor: (index) => (index === 0 ? HEADER_FILL : null),
+                    paddingLeft: () => 6,
+                    paddingRight: () => 6,
+                    paddingTop: () => 3,
+                    paddingBottom: () => 3,
+                },
+            },
+        ],
+        margin: [0, 12, 0, 0],
+    };
+}
+
+/**
+ * A Report as PDF in the viewer's language: its table on landscape A4 pages or, for one with a notice board (Schedules
+ * per period), its Services on portrait ones.
+ */
+export function reportPdf({ heading, table, board }: ReportDocument, labels: ReportLabels): Promise<Buffer> {
+    if (!board)
+        return renderPdf(pagesOf(heading, [tableOf(table, labels)], { orientation: "landscape", fontSize: table.dense ? 7 : 9 }, labels));
+    const body: Content[] = board.services.length ? board.services.map(boardServiceOf) : [{ text: board.empty, margin: [0, 16, 0, 0] }];
+    return renderPdf(pagesOf(heading, body, { orientation: "portrait", fontSize: 10 }, labels));
 }

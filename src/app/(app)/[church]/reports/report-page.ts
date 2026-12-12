@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import type { ChurchContext } from "@/features/churches/service";
 import { reportPresets } from "@/features/reports/periods";
+import type { ReportKind } from "@/features/reports/schemas";
 import { reportMinistries } from "@/features/reports/service";
 import { ApiError } from "@/lib/api/errors";
 import { can } from "@/lib/auth/permissions";
@@ -21,6 +22,16 @@ export async function reportPage(context: ChurchContext, searchParams: SearchPar
     const [thisMonth] = presets;
     const params = { ...searchParams, from: searchParams.from ?? thisMonth!.from, to: searchParams.to ?? thisMonth!.to };
     return { presets, ministries, params, defaults: { from: thisMonth!.from, to: thisMonth!.to } };
+}
+
+/**
+ * The `/api/v1` address of the Report on screen, for its files: the query as the page read it, the default period
+ * included, so a file always covers what is shown.
+ */
+export function reportPath(context: ChurchContext, kind: ReportKind, query: Record<string, string | boolean | string[]>) {
+    const search = new URLSearchParams();
+    for (const [key, value] of Object.entries(query)) for (const each of [value].flat()) search.append(key, String(each));
+    return `/api/v1/churches/${context.church.id}/reports/${kind}?${search}`;
 }
 
 /**

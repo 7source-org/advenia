@@ -3,8 +3,9 @@ import { getTranslations } from "next-intl/server";
 import { swapHistoryQuery } from "@/features/reports/schemas";
 import { swapHistoryReport } from "@/features/reports/service";
 import { currentChurch } from "../../current-church";
-import { ReportError, ReportHeader } from "../report-header";
-import { type SearchParams, generateForScreen, reportPage } from "../report-page";
+import { ReportError } from "../report-error";
+import { ReportHeader } from "../report-header";
+import { type SearchParams, generateForScreen, reportPage, reportPath } from "../report-page";
 import { SwapHistoryFilters } from "./swap-history-filters";
 import { SwapHistoryTable } from "./swap-history-table";
 
@@ -33,7 +34,7 @@ export default async function SwapHistoryPage({ params, searchParams }: SwapHist
 
     return (
         <>
-            <ReportHeader churchId={context.church.id} kind="swaps" />
+            <ReportHeader path={reportPath(context, "swaps", query)} kind="swaps" />
             <SwapHistoryFilters key={JSON.stringify(filters)} presets={page.presets} ministries={page.ministries} filters={filters} />
             {error !== null ? (
                 <ReportError message={error} />

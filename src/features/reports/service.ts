@@ -17,7 +17,14 @@ import { reportFormatOf } from "./format";
 import { type ReportLabels, reportLabels } from "./labels";
 import { reportPdf } from "./pdf";
 import { reportXlsx } from "./xlsx";
-import { type ReportDocument, assignmentHistoryTable, frequencyDocument, participationDocument, swapHistoryDocument } from "./tables";
+import {
+    type ReportDocument,
+    assignmentHistoryTable,
+    frequencyDocument,
+    participationDocument,
+    schedulesDocument,
+    swapHistoryDocument,
+} from "./tables";
 import { communicatedPositionName, publishedPositionsSchema } from "@/features/schedules/schemas";
 import { implicitPositionId } from "@/features/services/plan";
 import {
@@ -41,10 +48,15 @@ import {
     type ReportFormat,
     type ReportKind,
     type ReportMinistry,
+    type ReportParty,
+    type ScheduledAssignment,
+    type ScheduledPosition,
+    type ScheduledService,
+    type SchedulesQuery,
+    type SchedulesReport,
     SWAP_HISTORY_SORT_FIELDS,
     SWAP_OUTCOMES,
     type SwapHistoryAssignment,
-    type SwapHistoryParty,
     type SwapHistoryQuery,
     type SwapHistoryReport,
     type SwapHistoryRow,
@@ -438,6 +450,177 @@ export async function frequencyReport(
     return { filters: { ...scope.filters, sort: query.sort }, totals: withRates(totals), ministries: sortFrequency(rows, query.sort) };
 }
 
+// ── Naming people and Positions ──────────────────────────────────────────────
+
+const partyLinkSelect = { personId: true, active: true, guest: true, consentState: true } satisfies Prisma.LinkSelect;
+type PartyLink = Prisma.LinkGetPayload<{ select: typeof partyLinkSelect }>;
+
+/**
+ * Names the people of some Links as every Report does: "removed" without a Link, "awaiting Consent" for a caller who
+ * may not read their names, otherwise the person with their marks.
+ */
+async function reportParties(
+    context: ChurchContext,
+    scope: ReportScope,
+    links: (PartyLink | null)[],
+): Promise<(link: PartyLink | null) => ReportParty> {
+    const masked = (link: PartyLink) => !scope.namesAwaitingConsent && isAwaitingConsent(context.church.requireConsent, link.consentState);
+    const names = await effectiveNames([...new Set(links.flatMap((link) => (link && !masked(link) ? [link.personId] : [])))]);
+    return (link) => {
+        if (!link) return { person: null, removed: true, awaitingConsent: false };
+        if (masked(link)) return { person: null, removed: false, awaitingConsent: true };
+        const person = { id: link.personId, name: names.get(link.personId) ?? "", guest: link.guest, inactive: !link.active };
+        return { person, removed: false, awaitingConsent: false };
+    };
+}
+
+/** What naming an Assignment's Position takes. */
+type NamedPosition = {
+    positionId: string;
+    declinedPositionName: string | null;
+    schedule: { ministryId: string; publishedPositions: Prisma.JsonValue };
+};
+
+/**
+ * Names the Positions of some Assignments as people were told: the published name (null, General, for the implicit
+ * Position), the name it had when declined, or, for a Position the publication no longer lists, the Position's own.
+ */
+async function positionNames<A extends NamedPosition>(assignments: A[]): Promise<(assignment: A) => string | null> {
+    const isImplicit = (assignment: A) => assignment.positionId === implicitPositionId(assignment.schedule.ministryId);
+    const published = (assignment: A) =>
+        (assignment.schedule.publishedPositions !== null
+            ? communicatedPositionName(assignment.schedule.publishedPositions, assignment.positionId)
+            : null) ?? assignment.declinedPositionName;
+    const unnamed = [...new Set(assignments.filter((a) => published(a) === null && !isImplicit(a)).map(({ positionId }) => positionId))];
+    const own = new Map(
+        unnamed.length
+            ? (await db.position.findMany({ where: { id: { in: unnamed } }, select: { id: true, name: true } })).map(({ id, name }) => [
+                  id,
+                  name,
+              ])
+            : [],
+    );
+    return (assignment) => published(assignment) ?? own.get(assignment.positionId) ?? null;
+}
+
+// ── Schedules per period ─────────────────────────────────────────────────────
+
+/** A Service as Reports name it. */
+const reportServiceSelect = {
+    id: true,
+    name: true,
+    localDate: true,
+    startTime: true,
+    endTime: true,
+    endsNextDay: true,
+    timeZone: true,
+} satisfies Prisma.ServiceSelect;
+
+/** Where an Assignment stands: one still Pending when its Service ended got no response. */
+const scheduledStatusOf = (status: AssignmentStatus, ended: boolean): ScheduledAssignment["status"] => {
+    if (status === "confirmed" || status === "declined") return status;
+    return ended ? "noResponse" : "pending";
+};
+
+/**
+ * Schedules per period: every Service of the period with a Published Schedule in the Ministries reported on, at its
+ * current date and hours, in date and start time order; under it those Ministries by name (a deleted one marked), their
+ * Positions as published (then any an Assignment was left on), and who holds each place now, then who declined. A
+ * cancelled Service is listed without Ministries.
+ */
+export async function schedulesReport(
+    context: ChurchContext,
+    query: SchedulesQuery,
+    format: ReportFormat = "json",
+    now = new Date(),
+): Promise<SchedulesReport> {
+    const scope = await reportScope(context, query);
+    const schedules = await db.schedule.findMany({
+        where: reportedSchedules(context, scope, query, false),
+        select: {
+            ministryId: true,
+            publishedPositions: true,
+            service: { select: { ...reportServiceSelect, endsAt: true, cancelledAt: true } },
+            assignments: {
+                where: countedHolders(query),
+                select: {
+                    id: true,
+                    status: true,
+                    positionId: true,
+                    declinedPositionName: true,
+                    link: { select: partyLinkSelect },
+                },
+                orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+            },
+        },
+        orderBy: [{ service: { localDate: "asc" } }, { service: { startTime: "asc" } }, { serviceId: "asc" }],
+    });
+
+    const listed = schedules.filter(({ service }) => service.cancelledAt === null);
+    const partyOf = await reportParties(
+        context,
+        scope,
+        listed.flatMap(({ assignments }) => assignments.map(({ link }) => link)),
+    );
+    const assigned = listed.flatMap(({ assignments, ...schedule }) => assignments.map((assignment) => ({ ...assignment, schedule })));
+    const positionNameOf = await positionNames(assigned);
+
+    const services = new Map<string, ScheduledService>();
+    const positionsOf = new Map<string, Map<string, ScheduledPosition[]>>();
+    for (const schedule of schedules) {
+        const { service: row, ministryId, publishedPositions, assignments } = schedule;
+        const { endsAt, cancelledAt, ...service } = row;
+        const ended = endsAt !== null && endsAt <= now;
+        if (!services.has(service.id)) {
+            services.set(service.id, { ...service, cancelled: cancelledAt !== null, ended, ministries: [] });
+            positionsOf.set(service.id, new Map());
+        }
+        if (cancelledAt !== null) continue;
+        const published = publishedPositionsSchema.parse(publishedPositions ?? []);
+        const left = assignments.filter(({ positionId }) => !published.some((position) => position.positionId === positionId));
+        const positions = [
+            ...published,
+            ...[...new Map(left.map((assignment) => [assignment.positionId, assignment])).values()].map((assignment) => ({
+                positionId: assignment.positionId,
+                name: positionNameOf({ ...assignment, schedule }),
+                target: 0,
+            })),
+        ];
+        positionsOf.get(service.id)!.set(
+            ministryId,
+            positions.map(({ positionId, name, target }) => {
+                const holders = assignments.filter((assignment) => assignment.positionId === positionId);
+                const { filled, vacant, overTarget } = cellOf(
+                    target,
+                    holders.map(({ status }) => status),
+                    true,
+                );
+                return {
+                    positionId,
+                    name,
+                    target,
+                    filled,
+                    vacant,
+                    overTarget,
+                    assignments: [
+                        ...holders.filter(({ status }) => status !== "declined"),
+                        ...holders.filter(({ status }) => status === "declined"),
+                    ].map(({ id, status, link }) => ({ id, ...partyOf(link), status: scheduledStatusOf(status, ended) })),
+                };
+            }),
+        );
+    }
+    // The Ministries of each Service in the scope's order, by name
+    for (const [serviceId, positions] of positionsOf) {
+        services.get(serviceId)!.ministries = scope.ministries.flatMap((ministry) =>
+            positions.has(ministry.id) ? [{ ...ministry, positions: positions.get(ministry.id)! }] : [],
+        );
+    }
+
+    await recordReport(context, "schedules", format, query);
+    return { filters: scope.filters, services: [...services.values()] };
+}
+
 // ── Swap history ─────────────────────────────────────────────────────────────
 
 const swapAssignmentSelect = {
@@ -454,39 +637,7 @@ const swapAssignmentSelect = {
     },
 } satisfies Prisma.AssignmentSelect;
 
-const swapPartyLinkSelect = { personId: true, active: true, guest: true, consentState: true } satisfies Prisma.LinkSelect;
-type SwapPartyLink = Prisma.LinkGetPayload<{ select: typeof swapPartyLinkSelect }>;
-
 type SwapAssignmentRow = Prisma.AssignmentGetPayload<{ select: typeof swapAssignmentSelect }>;
-
-/** What naming an Assignment's Position takes. */
-type NamedPosition = {
-    positionId: string;
-    declinedPositionName: string | null;
-    schedule: { ministryId: string; publishedPositions: Prisma.JsonValue };
-};
-
-/**
- * Names the Positions of some Assignments as people were told: the published name (null, General, for the implicit
- * Position), the name it had when declined, or, for a Position the publication no longer lists, the Position's own.
- */
-async function positionNames<A extends NamedPosition>(assignments: A[]): Promise<(assignment: A) => string | null> {
-    const isImplicit = (assignment: A) => assignment.positionId === implicitPositionId(assignment.schedule.ministryId);
-    const published = (assignment: A) =>
-        assignment.schedule.publishedPositions !== null
-            ? communicatedPositionName(assignment.schedule.publishedPositions, assignment.positionId)
-            : assignment.declinedPositionName;
-    const unnamed = [...new Set(assignments.filter((a) => published(a) === null && !isImplicit(a)).map(({ positionId }) => positionId))];
-    const own = new Map(
-        unnamed.length
-            ? (await db.position.findMany({ where: { id: { in: unnamed } }, select: { id: true, name: true } })).map(({ id, name }) => [
-                  id,
-                  name,
-              ])
-            : [],
-    );
-    return (assignment) => published(assignment) ?? own.get(assignment.positionId) ?? null;
-}
 
 /** Whether the caller reads the reasons of the Swap history: in the Report, its files and so its screen. */
 const readsSwapReasons = (context: ChurchContext) => can(context, "church:reports-swap-reasons");
@@ -569,23 +720,18 @@ export async function swapHistoryReport(
             createdAt: true,
             resolvedAt: true,
             ministryId: true,
-            requesterLink: { select: swapPartyLinkSelect },
-            recipientLink: { select: swapPartyLinkSelect },
+            requesterLink: { select: partyLinkSelect },
+            recipientLink: { select: partyLinkSelect },
             requesterAssignment: { select: swapAssignmentSelect },
             targetAssignment: { select: swapAssignmentSelect },
         },
     });
 
-    const masked = (link: SwapPartyLink) =>
-        !scope.namesAwaitingConsent && isAwaitingConsent(context.church.requireConsent, link.consentState);
-    const links = requests.flatMap(({ requesterLink, recipientLink }) => [requesterLink, recipientLink]);
-    const names = await effectiveNames([...new Set(links.flatMap((link) => (link && !masked(link) ? [link.personId] : [])))]);
-    const partyOf = (link: SwapPartyLink | null): SwapHistoryParty => {
-        if (!link) return { person: null, removed: true, awaitingConsent: false };
-        if (masked(link)) return { person: null, removed: false, awaitingConsent: true };
-        const person = { id: link.personId, name: names.get(link.personId) ?? "", guest: link.guest, inactive: !link.active };
-        return { person, removed: false, awaitingConsent: false };
-    };
+    const partyOf = await reportParties(
+        context,
+        scope,
+        requests.flatMap(({ requesterLink, recipientLink }) => [requesterLink, recipientLink]),
+    );
 
     const positionNameOf = await positionNames(
         requests.flatMap(({ requesterAssignment, targetAssignment }) =>
@@ -781,6 +927,10 @@ function reportFile(
         (labels) => RENDERERS[format](documentOf(labels), labels),
     );
 }
+
+/** Schedules per period as a file in the viewer's language (the Report already generated and recorded). */
+export const schedulesFile = (context: ChurchContext, report: SchedulesReport, format: ReportFileFormat): Promise<ReportFile> =>
+    reportFile(context, "schedules", report.filters, format, (labels) => schedulesDocument(report, labels, context.church));
 
 /** Participation per Person as a file in the viewer's language (the Report already generated and recorded). */
 export const participationFile = (context: ChurchContext, report: ParticipationReport, format: ReportFileFormat): Promise<ReportFile> =>

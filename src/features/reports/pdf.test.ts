@@ -1,11 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { readPdf } from "@test/helpers/pdf";
-import { frequency, participation, swapHistory } from "@test/helpers/report-fixtures";
+import { busyService, frequency, participation, schedules, swapHistory } from "@test/helpers/report-fixtures";
 import { reportPdf } from "./pdf";
 import { type ReportLabels, reportLabels } from "./labels";
-import type { FrequencyReport, ParticipationReport, ParticipationRow, SwapHistoryReport } from "./schemas";
-import { frequencyDocument, participationDocument, swapHistoryDocument } from "./tables";
+import type { FrequencyReport, ParticipationReport, ParticipationRow, SchedulesReport, SwapHistoryReport } from "./schemas";
+import { frequencyDocument, participationDocument, schedulesDocument, swapHistoryDocument } from "./tables";
 
 const church = { name: "Igreja Adventista Central" };
 
@@ -101,5 +101,83 @@ describe("swapHistoryPdf", () => {
         // 2028-06-02T02:30Z in São Paulo
         expect(page).toContain("01/06/2028, 11:30 p.m.");
         expect(page).not.toContain("Viagem");
+    });
+});
+
+describe("schedulesPdf", () => {
+    const schedulesPdf = async (report: SchedulesReport, locale: "en" | "pt-BR" | "es-419") => {
+        const labels = await reportLabels(locale);
+        return readPdf(await reportPdf(schedulesDocument(report, labels, church), labels));
+    };
+
+    it("groups the notice board by Service: its date and hours, Ministries, Positions with their coverage and people", async () => {
+        const pdf = await schedulesPdf(schedules, "pt-BR");
+
+        expect(pdf.fonts).toEqual(["Outfit-Regular", "Outfit-SemiBold"]);
+        expect(pdf.pages).toHaveLength(1);
+        const [page] = pdf.pages;
+        const expected = [
+            "Escalas por período",
+            "Período: 1 de junho de 2028 a 30 de junho de 2028",
+            "Ministérios: Música, Recepção (Excluído)",
+            "Culto de Sábado",
+            "Sábado, 10 de junho de 2028 · 09:00–11:00",
+            "Música",
+            "Geral",
+            "2 de 1 preenchidas · 1 acima da meta",
+            "João Gonçalves Confirmada",
+            "Iñaki Muñoz (Convidado; Inativo) Sem resposta",
+            "Pessoa removida Recusada",
+            "Teclado",
+            "0 de 2 preenchidas · 2 em aberto",
+            "Recepção (Excluído)",
+            "Portão",
+            "Aguardando consentimento Pendente",
+            "Vigília (Cancelado)",
+            "Sexta-feira, 16 de junho de 2028 · 09:00–11:00 (dia seguinte)",
+            "Página 1 de 1",
+        ];
+        for (const text of expected) expect(page).toContain(text);
+        // In the Report's order
+        const places = expected.slice(3, -1).map((text) => page!.indexOf(text));
+        expect(page!.indexOf("Culto de Sábado")).toBeLessThan(page!.indexOf("Vigília"));
+        expect(places.every((place) => place > 0)).toBe(true);
+    });
+
+    it("keeps a Service whole on one page when it fits, moving it to the next", async () => {
+        const services = ["2028-06-03", "2028-06-10", "2028-06-17"].map((date, index) =>
+            busyService(`s${index}`, `Culto ${index + 1}`, date, 14),
+        );
+        const { pages } = await schedulesPdf({ ...schedules, services }, "pt-BR");
+
+        expect(pages.length).toBeGreaterThan(1);
+        for (const { name } of services) {
+            const [page, ...others] = pages.filter((text) => text.includes(name));
+            expect(others).toEqual([]);
+            // Each one's 14 Positions on the page of its heading
+            const after = page!.slice(page!.indexOf(name));
+            expect(after).toContain("Voz 14");
+        }
+    });
+
+    it("repeats a Service's heading on every page it runs onto when it does not fit on one, losing no one", async () => {
+        const { pages } = await schedulesPdf({ ...schedules, services: [busyService("s", "Culto longo", "2028-06-10", 90)] }, "es-419");
+
+        expect(pages.length).toBeGreaterThan(1);
+        pages.forEach((page, index) => {
+            expect(page).toContain(`Página ${index + 1} de ${pages.length}`);
+            expect(page).toContain("Igreja Adventista Central");
+        });
+        const running = pages.filter((page) => page.includes("Voz "));
+        expect(running.length).toBeGreaterThan(1);
+        for (const page of running) expect(page).toContain("Culto longo");
+        const text = pages.join(" ");
+        for (let index = 1; index <= 90; index += 1) expect(text).toContain(`Voz ${index} 1 de 1`);
+    });
+
+    it("says so when the period has no Published Schedule", async () => {
+        const { pages } = await schedulesPdf({ ...schedules, services: [] }, "en");
+
+        expect(pages[0]).toContain("No Published Schedules for these filters");
     });
 });

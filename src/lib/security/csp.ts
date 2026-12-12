@@ -7,6 +7,8 @@ export function contentSecurityPolicy({ dev, https }: { dev: boolean; https: boo
     return [
         "default-src 'self'",
         `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,
+        // PDF.js (the Report viewer) parses PDFs in a worker this app serves
+        "worker-src 'self'",
         "style-src 'self' 'unsafe-inline'",
         "img-src 'self' blob: data:",
         "font-src 'self'",

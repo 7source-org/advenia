@@ -97,6 +97,7 @@ for (const colorScheme of ["light", "dark"] as const) {
                 `/${church.slug}/settings`,
                 `/${church.slug}/webhooks`,
                 `/${church.slug}/delivery-log`,
+                `/${church.slug}/reports/schedules`,
                 `/${church.slug}/reports/participation`,
                 `/${church.slug}/reports/frequency`,
                 `/${church.slug}/reports/swaps`,

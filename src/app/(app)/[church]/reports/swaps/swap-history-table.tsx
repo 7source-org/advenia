@@ -6,13 +6,13 @@ import { Badge } from "@/components/ui/badge";
 import {
     SWAP_HISTORY_SORT_FIELDS,
     type SwapHistoryAssignment,
-    type SwapHistoryParty,
+    type ReportParty,
     type SwapHistoryQuery,
     type SwapHistoryRow,
 } from "@/features/reports/schemas";
 
 /** A party of a request with their marks, or "Removed person" / "Awaiting consent". */
-function PartyCell({ party }: { party: SwapHistoryParty }) {
+function PartyCell({ party }: { party: ReportParty }) {
     const tPeople = useTranslations("People");
     const tSchedules = useTranslations("Schedules");
     if (!party.person) {

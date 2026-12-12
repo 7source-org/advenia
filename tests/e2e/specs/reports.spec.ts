@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { type APIRequestContext, type Browser, type Page, expect, test } from "@playwright/test";
+import { type APIRequestContext, type Browser, type Locator, type Page, expect, test } from "@playwright/test";
 import { createReadKey } from "../setup/api-keys";
 import { expectAccessible } from "../setup/axe";
 import { churchRunByNewLogin, linkToChurch, unique } from "../setup/churches";
@@ -91,9 +91,15 @@ test("an administrator opens Participation per Person, filters, sorts and downlo
         const page = await administrator.context.newPage();
         await page.goto(`/${church.slug}`);
         await page.getByRole("link", { name: "Reports" }).click();
+        await page.getByRole("link", { name: /Participation per Person/ }).click();
         // The first visit compiles the page on `next dev`
         await expect(page.getByRole("heading", { name: "Participation per Person" })).toBeVisible({ timeout: 60_000 });
-        await expect(page).toHaveURL(new RegExp(`/${church.slug}/reports/participation`));
+        await expect(page).toHaveURL(new RegExp(`/${church.slug}/reports/participation$`));
+
+        // An address without filters shows this month, and its files cover the same period
+        const thisMonth = page.waitForEvent("download");
+        await page.getByRole("button", { name: "Download CSV" }).click();
+        expect((await thisMonth).suggestedFilename()).toMatch(new RegExp(`^participation-${church.slug}-\\d{4}-\\d{2}-01-`));
 
         // This month has nothing yet: November 2028 has the Service
         await page.goto(`/${church.slug}/reports/participation?${november}`);
@@ -171,6 +177,244 @@ test("an administrator opens Participation per Person, filters, sorts and downlo
     } finally {
         await administrator.context.close();
         await leader.context.close();
+    }
+});
+
+/** Whether the page on the viewer's canvas has anything drawn: more than its white background. */
+const isDrawn = (canvas: Locator) =>
+    canvas.evaluate((element) => {
+        const { width, height } = element as HTMLCanvasElement;
+        const pixels = (element as HTMLCanvasElement).getContext("2d")!.getImageData(0, 0, width, height).data;
+        return pixels.some((value, index) => index % 4 !== 3 && value < 200);
+    });
+
+test("an administrator opens Schedules per period and reads its PDF in the page, on a computer and on a phone, and downloads it as PDF, xlsx and CSV; a leader sees their Ministry only", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const api = administrator.context.request;
+    const leader = await newUserContext(browser, baseURL!, {}, "Kofi Leader");
+    try {
+        const { base, sound, music, amara } = await reportedChurch(api, church);
+        // December takes more than one page: a Service a day for twelve days
+        for (let day = 1; day <= 12; day += 1) {
+            const positionId = `implicit:${sound.id}`;
+            const service = await (
+                await api.post(`${base}/services`, {
+                    data: {
+                        name: `Week of prayer ${day}`,
+                        localDate: `2028-12-${String(day).padStart(2, "0")}`,
+                        startTime: "19:00",
+                        endTime: "20:00",
+                        endsNextDay: false,
+                        ministries: [{ ministryId: sound.id, positions: [{ positionId }] }],
+                    },
+                })
+            ).json();
+            const schedule = `${base}/schedules/${service.id}/${sound.id}`;
+            expect((await api.post(`${schedule}/assignments`, { data: { personId: amara.id, positionId } })).status()).toBe(201);
+            expect((await api.post(`${schedule}/publish`)).ok()).toBe(true);
+        }
+
+        // The first Report: "Reports" opens on it
+        const page = await administrator.context.newPage();
+        await page.goto(`/${church.slug}`);
+        await page.getByRole("link", { name: "Reports" }).click();
+        await expect(page.getByRole("heading", { name: "Schedules per period" })).toBeVisible({ timeout: 60_000 });
+        await expect(page).toHaveURL(new RegExp(`/${church.slug}/reports/schedules`));
+
+        // November on screen: the PDF drawn, its text there for screen readers
+        await page.goto(`/${church.slug}/reports/schedules?${november}`);
+        const viewer = page.getByRole("region", { name: "Report pages" });
+        const canvas = viewer.locator("canvas");
+        await expect(viewer).toContainText("Saturday, November 4, 2028 · 09:00–10:30");
+        await expect(viewer).toContainText(/Amara Okafor\s+Pending/);
+        await expect(viewer).toContainText(/Bongani Dlamini\s+Pending/);
+        await expect.poll(() => isDrawn(canvas)).toBe(true);
+        // Parsed in PDF.js's worker, which this app serves
+        expect(page.workers().map((worker) => worker.url())).toEqual([
+            expect.stringMatching(new RegExp(`^${new URL(page.url()).origin}/_next/static/.*pdf\\.worker`)),
+        ]);
+        await expect(page.getByText("Page 1 of 1", { exact: true })).toBeVisible();
+        await expect(page.getByRole("button", { name: "Next page" })).toBeDisabled();
+
+        // Zoom widens the page from the viewer's width
+        const widthOf = async () => (await canvas.boundingBox())!.width;
+        const fitted = await widthOf();
+        await page.getByRole("button", { name: "Zoom in" }).click();
+        await expect(page.getByText("125%", { exact: true })).toBeVisible();
+        await expect.poll(widthOf).toBeGreaterThan(fitted * 1.2);
+        await page.getByRole("button", { name: "Zoom out" }).click();
+        await page.getByRole("button", { name: "Zoom out" }).click();
+        await expect.poll(widthOf).toBeLessThan(fitted);
+        await expectAccessible(page, { label: "Schedules per period with its PDF", colorSchemes: ["light", "dark"] });
+
+        // One Ministry only, through the filters
+        await page.getByRole("button", { name: /Ministries/ }).click();
+        await page.getByRole("menuitemcheckbox", { name: sound.name }).click();
+        await page.keyboard.press("Escape");
+        await page.getByRole("button", { name: "Show Report" }).click();
+        await expect(page).toHaveURL(new RegExp(`ministryId=${sound.id}`));
+        await expect(viewer).toContainText("Amara Okafor");
+        await expect(viewer).not.toContainText("Bongani Dlamini");
+
+        // The files follow the filters on screen
+        const fileName = `schedules-${church.slug}-2028-11-01-2028-11-30`;
+        const pdf = await downloadPdf(page, `${fileName}.pdf`);
+        expect(pdf.pages).toHaveLength(1);
+        for (const text of [church.name, "Schedules per period", `Ministries: ${sound.name}`, "1 of 1 filled", "Amara Okafor Pending"]) {
+            expect(pdf.pages[0]).toContain(text);
+        }
+        const sheet = await downloadXlsx(page, `${fileName}.xlsx`);
+        expect(sheet.rows.slice(7).map((row) => valuesOf(row).slice(3))).toEqual([
+            [sound.name, "General", 1, 1, 0, 0, "Amara Okafor", null, "Pending"],
+        ]);
+        const downloading = page.waitForEvent("download");
+        await page.getByRole("button", { name: "Download CSV" }).click();
+        const download = await downloading;
+        expect(download.suggestedFilename()).toBe(`${fileName}.csv`);
+        const lines = (await readFile((await download.path())!)).subarray(3).toString("utf8").trim().split("\n");
+        expect(lines[0]).toBe("Date,Hours,Service,Ministry,Position,Target,Filled,Vacant,Over target,Person,Notes,Status");
+        expect(lines).toHaveLength(2);
+
+        // A period too long is explained in place
+        await page.goto(`/${church.slug}/reports/schedules?from=2028-01-01&to=2029-01-01`);
+        await expect(page.getByRole("alert").filter({ hasText: "A Report covers at most one year: shorten the period" })).toBeVisible();
+
+        // The same on a phone, page by page
+        const phone = await administrator.context.newPage();
+        await phone.setViewportSize({ width: 390, height: 844 });
+        await phone.goto(`/${church.slug}/reports/schedules?from=2028-12-01&to=2028-12-31`);
+        const phoneViewer = phone.getByRole("region", { name: "Report pages" });
+        const phoneCanvas = phoneViewer.locator("canvas");
+        await expect(phoneViewer).toContainText("Week of prayer 1");
+        await expect.poll(() => isDrawn(phoneCanvas)).toBe(true);
+        expect((await phoneCanvas.boundingBox())!.width).toBeLessThanOrEqual(390);
+        await expect(phone.getByText(/^Page 1 of \d$/)).toBeVisible();
+        await phone.getByRole("button", { name: "Next page" }).click();
+        await expect(phone.getByText(/^Page 2 of \d$/)).toBeVisible();
+        await expect(phoneViewer).toContainText("Week of prayer 12");
+        await expect.poll(() => isDrawn(phoneCanvas)).toBe(true);
+        await phone.getByRole("button", { name: "Previous page" }).click();
+        await expect(phone.getByText(/^Page 1 of \d$/)).toBeVisible();
+        await phone.getByRole("button", { name: "Zoom in" }).click();
+        await expect.poll(async () => (await phoneCanvas.boundingBox())!.width).toBeGreaterThan(390);
+        // The zoomed page scrolls inside the viewer, never the whole screen
+        expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+        await expectAccessible(phone, { label: "Schedules per period on a phone" });
+
+        // A Music leader sees Music only
+        const leaderId = await linkToChurch(api, church, leader);
+        expect((await api.post(`${base}/ministries/${music.id}/leaders`, { data: { personId: leaderId } })).status()).toBe(201);
+        const leaderPage = await leader.context.newPage();
+        await leaderPage.goto(`/${church.slug}/reports/schedules?${november}`);
+        const leaderViewer = leaderPage.getByRole("region", { name: "Report pages" });
+        await expect(leaderViewer).toContainText("Bongani Dlamini");
+        await expect(leaderViewer).not.toContainText("Amara Okafor");
+    } finally {
+        await administrator.context.close();
+        await leader.context.close();
+    }
+});
+
+test("API: Schedules per period as JSON, CSV, xlsx or PDF by Accept, each request audited, with its errors and scope", async ({
+    request,
+    browser,
+    baseURL,
+    playwright,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const api = administrator.context.request;
+    const member = await newUserContext(browser, baseURL!);
+    const unsigned = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    try {
+        const { base, sound, music, amara } = await reportedChurch(api, church);
+        const path = `${base}/reports/schedules?${november}`;
+
+        const response = await api.get(path);
+        expect(response.status()).toBe(200);
+        expect(response.headers()["cache-control"]).toContain("no-store");
+        const report = await response.json();
+        expect(report.filters).toMatchObject({ from: "2028-11-01", to: "2028-11-30", includeGuests: true });
+        expect(report.services).toHaveLength(1);
+        expect(report.services[0]).toMatchObject({
+            localDate: "2028-11-04",
+            startTime: "09:00",
+            endTime: "10:30",
+            cancelled: false,
+            ended: false,
+        });
+        expect(report.services[0].ministries.map(({ id }: { id: string }) => id).toSorted()).toEqual([music.id, sound.id].toSorted());
+        expect(report.services[0].ministries.find(({ id }: { id: string }) => id === sound.id).positions).toEqual([
+            {
+                positionId: `implicit:${sound.id}`,
+                name: null,
+                target: 1,
+                filled: 1,
+                vacant: 0,
+                overTarget: 0,
+                assignments: [
+                    {
+                        id: expect.any(String),
+                        person: { id: amara.id, name: "Amara Okafor", guest: false, inactive: false },
+                        removed: false,
+                        awaitingConsent: false,
+                        status: "pending",
+                    },
+                ],
+            },
+        ]);
+        const scoped = await (await api.get(`${path}&ministryId=${music.id}`)).json();
+        expect(scoped.services[0].ministries.map(({ id }: { id: string }) => id)).toEqual([music.id]);
+
+        const attachment = (extension: string) =>
+            `attachment; filename*=UTF-8''schedules-${church.slug}-2028-11-01-2028-11-30.${extension}`;
+        const csv = await api.get(path, { headers: { Accept: "text/csv" } });
+        expect(csv.headers()["content-type"]).toBe("text/csv; charset=utf-8");
+        expect(csv.headers()["content-disposition"]).toBe(attachment("csv"));
+        expect((await csv.text()).trim().split("\n")).toHaveLength(3);
+
+        const xlsx = await api.get(path, { headers: { Accept: XLSX } });
+        expect(xlsx.headers()["content-type"]).toBe(XLSX);
+        expect(xlsx.headers()["content-disposition"]).toBe(attachment("xlsx"));
+        expect(readXlsx(await xlsx.body()).rows.slice(7)).toHaveLength(2);
+
+        const pdf = await api.get(path, { headers: { Accept: "application/pdf" } });
+        expect(pdf.headers()["content-type"]).toBe("application/pdf");
+        expect(pdf.headers()["content-disposition"]).toBe(attachment("pdf"));
+        expect((await readPdf(await pdf.body())).pages[0]).toContain("Amara Okafor Pending");
+
+        // Each one in the Church's audit log, with its format
+        const audit = await (await api.get(`${base}/audit-logs?action=report.generated`)).json();
+        expect(audit.data.map(({ metadata }: { metadata: { report: string; format: string } }) => metadata.format).toSorted()).toEqual([
+            "csv",
+            "json",
+            "json",
+            "pdf",
+            "xlsx",
+        ]);
+
+        // A cancelled Service stays, marked and without anyone
+        expect((await api.post(`${base}/services/${report.services[0].id}/cancel`)).ok()).toBe(true);
+        expect((await (await api.get(path)).json()).services).toMatchObject([{ cancelled: true, ministries: [] }]);
+        expect(await (await api.get(path, { headers: { Accept: "text/csv" } })).text()).toContain(",Cancelled");
+
+        // 406, 400, 401, 404
+        const notAcceptable = await api.get(path, { headers: { Accept: "text/html" } });
+        expect(notAcceptable.status()).toBe(406);
+        expect((await notAcceptable.json()).error.code).toBe("REPORT_FORMAT_NOT_ACCEPTABLE");
+        expect((await (await api.get(`${base}/reports/schedules?from=2028-01-01&to=2029-01-01`)).json()).error.code).toBe(
+            "REPORT_PERIOD_TOO_LONG",
+        );
+        expect((await unsigned.get(path)).status()).toBe(401);
+        await linkToChurch(api, church, member);
+        expect((await member.context.request.get(path)).status()).toBe(404);
+    } finally {
+        await administrator.context.close();
+        await member.context.close();
+        await unsigned.dispose();
     }
 });
 

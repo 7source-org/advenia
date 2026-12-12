@@ -4,8 +4,9 @@ import { frequencyQuery } from "@/features/reports/schemas";
 import { frequencyReport } from "@/features/reports/service";
 import { currentChurch } from "../../current-church";
 import { ReportFilters } from "../report-filters";
-import { ReportError, ReportHeader, ReportTotals } from "../report-header";
-import { type SearchParams, generateForScreen, reportPage } from "../report-page";
+import { ReportError } from "../report-error";
+import { ReportHeader, ReportTotals } from "../report-header";
+import { type SearchParams, generateForScreen, reportPage, reportPath } from "../report-page";
 import { FrequencyTable } from "./frequency-table";
 
 type FrequencyPageProps = { params: Promise<{ church: string }>; searchParams: Promise<SearchParams> };
@@ -29,7 +30,7 @@ export default async function FrequencyPage({ params, searchParams }: FrequencyP
 
     return (
         <>
-            <ReportHeader churchId={context.church.id} kind="frequency" />
+            <ReportHeader path={reportPath(context, "frequency", query)} kind="frequency" />
             <ReportFilters key={JSON.stringify(filters)} presets={page.presets} ministries={page.ministries} filters={filters} />
             {error !== null ? (
                 <ReportError message={error} />

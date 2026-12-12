@@ -1,11 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { frequency, participation, swapHistory } from "@test/helpers/report-fixtures";
+import { frequency, participation, schedules, swapHistory } from "@test/helpers/report-fixtures";
 import { readXlsx, valuesOf } from "@test/helpers/xlsx";
 import { reportXlsx } from "./xlsx";
 import { type ReportLabels, reportLabels } from "./labels";
 import type { FrequencyReport, ParticipationReport, SwapHistoryReport } from "./schemas";
-import { frequencyDocument, participationDocument, swapHistoryDocument } from "./tables";
+import { frequencyDocument, participationDocument, schedulesDocument, swapHistoryDocument } from "./tables";
 
 const church = { name: "Igreja Adventista Central" };
 
@@ -160,5 +160,34 @@ describe("swapHistoryXlsx", () => {
 
         expect(valuesOf(sheet.rows[8]).at(-1)).toBe("Respondido el");
         expect(sheet.rows.flat().some((cell) => String(cell?.value).includes("Viagem"))).toBe(false);
+    });
+});
+
+describe("schedulesXlsx", () => {
+    it("writes the same rows as the CSV, dates as dates and coverage as numbers, in es-419", async () => {
+        const sheet = readXlsx(await reportXlsx(schedulesDocument(schedules, await reportLabels("es-419"), church)));
+
+        expect(sheet.sheetName).toBe("Turnos por período");
+        expect(valuesOf(sheet.rows[6])).toEqual([
+            "Fecha",
+            "Horario",
+            "Culto",
+            "Ministerio",
+            "Función",
+            "Meta",
+            "Cubiertos",
+            "Vacantes",
+            "Sobre la meta",
+            "Persona",
+            "Observaciones",
+            "Estado",
+        ]);
+        expect(sheet.frozenRows).toBe(7);
+        const rows = sheet.rows.slice(7);
+        expect(rows).toHaveLength(6);
+        expect(rows[0]![0]!.type).toBe("date");
+        expect(valuesOf(rows[0]).slice(4)).toEqual(["General", 1, 2, 0, 1, "João Gonçalves", null, "Confirmada"]);
+        expect(valuesOf(rows[3]).slice(4, 9)).toEqual(["Teclado", 2, 0, 2, 0]);
+        expect(valuesOf(rows[5]).at(-1)).toBe("Cancelado");
     });
 });

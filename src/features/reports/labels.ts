@@ -1,7 +1,7 @@
 import { createFormatter, createTranslator } from "next-intl";
 import type { Locale } from "@/i18n/config";
 import { messagesFor } from "@/i18n/messages";
-import type { AssignmentHistoryStatus, ReportKind, SwapHistoryRow } from "./schemas";
+import type { AssignmentHistoryStatus, ReportKind, ScheduledAssignment, ScheduledPosition, SwapHistoryRow } from "./schemas";
 
 /**
  * The words a Report file is written in, in the viewer's language: the `Reports` namespace, with the marks every
@@ -17,6 +17,16 @@ export async function reportLabels(locale: Locale) {
         locale,
         /** A local date (`YYYY-MM-DD`) written out, as a file's heading states its period */
         longDate: (date: string) => format.dateTime(new Date(`${date}T00:00:00Z`), { day: "numeric", month: "long", year: "numeric" }),
+        /** A local date (`YYYY-MM-DD`) with its weekday, opening a line: "Saturday, June 10, 2028" */
+        weekdayDate: (date: string) => {
+            const text = format.dateTime(new Date(`${date}T00:00:00Z`), {
+                weekday: "long",
+                day: "numeric",
+                month: "long",
+                year: "numeric",
+            });
+            return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1);
+        },
         /** A local date (`YYYY-MM-DD`) in a table cell, in the viewer's order */
         date: (date: string) => format.dateTime(new Date(`${date}T00:00:00Z`), dayMonthYear),
         /** A local date and time (`YYYY-MM-DDTHH:mm`) in a table cell, in the viewer's order */
@@ -56,6 +66,29 @@ export async function reportLabels(locale: Locale) {
             nextDay ? t("History.overnightHours", { start, end }) : t("History.hours", { start, end }),
         serviceWhen: (date: string, hours: string) => t("Reports.serviceWhen", { date, hours }),
         historyStatus: (status: AssignmentHistoryStatus) => t(`History.status.${status}`),
+        when: (date: string, hours: string) => t("History.when", { date, hours }),
+        cancelledService: t("Services.cancelled"),
+        /** Where an Assignment of Schedules per period stands */
+        scheduledStatus: (status: ScheduledAssignment["status"]) =>
+            status === "confirmed" ? t("Schedules.assignmentConfirmed") : t(`History.status.${status}`),
+        /** A Position's places: "1 of 3 filled · 2 vacant" */
+        coverage: ({ filled, target, vacant, overTarget }: ScheduledPosition) =>
+            t("Reports.schedules.coverage", { filled, target, vacant, overTarget }),
+        noSchedules: t("Reports.schedules.empty"),
+        schedules: {
+            date: t("Reports.schedules.columns.date"),
+            hours: t("Reports.schedules.columns.hours"),
+            service: t("Reports.schedules.columns.service"),
+            ministry: t("Reports.schedules.columns.ministry"),
+            position: t("Reports.schedules.columns.position"),
+            target: t("Reports.schedules.columns.target"),
+            filled: t("Reports.schedules.columns.filled"),
+            vacant: t("Reports.schedules.columns.vacant"),
+            overTarget: t("Reports.schedules.columns.overTarget"),
+            person: t("Reports.schedules.columns.person"),
+            marks: t("Reports.schedules.columns.marks"),
+            status: t("Reports.schedules.columns.status"),
+        },
         history: {
             church: t("History.columns.church"),
             ministry: t("History.columns.ministry"),

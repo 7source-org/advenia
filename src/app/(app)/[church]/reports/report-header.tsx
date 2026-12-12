@@ -2,8 +2,8 @@ import { getTranslations } from "next-intl/server";
 import type { ReportKind } from "@/features/reports/schemas";
 import { ReportDownload } from "@/components/report-download";
 
-/** A Report's title and description, with its downloads beside them. */
-export async function ReportHeader({ churchId, kind }: { churchId: string; kind: ReportKind }) {
+/** A Report's title and description, with its downloads beside them (`path`: its route, with the filters on screen). */
+export async function ReportHeader({ path, kind }: { path: string; kind: ReportKind }) {
     const t = await getTranslations("Reports");
     return (
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -13,12 +13,7 @@ export async function ReportHeader({ churchId, kind }: { churchId: string; kind:
             </div>
             <div className="flex flex-wrap gap-2">
                 {(["pdf", "xlsx", "csv"] as const).map((format) => (
-                    <ReportDownload
-                        key={format}
-                        path={`/api/v1/churches/${churchId}/reports/${kind}`}
-                        format={format}
-                        fallbackName={`${kind}.${format}`}
-                    />
+                    <ReportDownload key={format} path={path} format={format} fallbackName={`${kind}.${format}`} />
                 ))}
             </div>
         </div>
@@ -36,14 +31,5 @@ export function ReportTotals({ label, items }: { label: string; items: { label: 
                 </div>
             ))}
         </dl>
-    );
-}
-
-/** A refusal the person can fix (the period, a Ministry, too many Reports), in place of the Report. */
-export function ReportError({ message }: { message: string }) {
-    return (
-        <p role="alert" className="rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
-            {message}
-        </p>
     );
 }

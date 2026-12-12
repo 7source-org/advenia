@@ -1,4 +1,11 @@
-import type { FrequencyFigures, FrequencyReport, ParticipationReport, SwapHistoryReport } from "@/features/reports/schemas";
+import type {
+    FrequencyFigures,
+    FrequencyReport,
+    ParticipationReport,
+    ScheduledService,
+    SchedulesReport,
+    SwapHistoryReport,
+} from "@/features/reports/schemas";
 
 // Fixed Report rows for the file renderers' tests (CSV, xlsx, PDF): accented pt-BR and es-419 names, a name a
 // spreadsheet would run as a formula, folded and deleted rows.
@@ -151,3 +158,92 @@ export const swapHistory: SwapHistoryReport = {
         },
     ],
 };
+
+const person = (id: string, name: string, marks: { guest?: boolean; inactive?: boolean } = {}) => ({
+    person: { id, name, guest: marks.guest ?? false, inactive: marks.inactive ?? false },
+    removed: false,
+    awaitingConsent: false,
+});
+
+/** Two Services: one with every kind of person and status, a vacant and an over target Position; one cancelled, overnight. */
+export const schedules: SchedulesReport = {
+    filters: {
+        from: "2028-06-01",
+        to: "2028-06-30",
+        includeGuests: true,
+        ministries: [
+            { id: "m1", name: "Música", deleted: false },
+            { id: "m2", name: "Recepção", deleted: true },
+        ],
+    },
+    services: [
+        {
+            ...service("v1", "Culto de Sábado", "2028-06-10"),
+            cancelled: false,
+            ended: true,
+            ministries: [
+                {
+                    id: "m1",
+                    name: "Música",
+                    deleted: false,
+                    positions: [
+                        {
+                            positionId: "implicit",
+                            name: null,
+                            target: 1,
+                            filled: 2,
+                            vacant: 0,
+                            overTarget: 1,
+                            assignments: [
+                                { id: "a1", ...person("p1", "João Gonçalves"), status: "confirmed" },
+                                { id: "a2", ...person("p2", "Iñaki Muñoz", { guest: true, inactive: true }), status: "noResponse" },
+                                { id: "a3", person: null, removed: true, awaitingConsent: false, status: "declined" },
+                            ],
+                        },
+                        { positionId: "p1", name: "Teclado", target: 2, filled: 0, vacant: 2, overTarget: 0, assignments: [] },
+                    ],
+                },
+                {
+                    id: "m2",
+                    name: "Recepção",
+                    deleted: true,
+                    positions: [
+                        {
+                            positionId: "p2",
+                            name: "Portão",
+                            target: 1,
+                            filled: 1,
+                            vacant: 0,
+                            overTarget: 0,
+                            assignments: [{ id: "a4", person: null, removed: false, awaitingConsent: true, status: "pending" }],
+                        },
+                    ],
+                },
+            ],
+        },
+        { ...service("v2", "Vigília", "2028-06-16", true), cancelled: true, ended: false, ministries: [] },
+    ],
+};
+
+/** A Service where one Ministry has so many people, one per Position. */
+export const busyService = (id: string, name: string, localDate: string, people: number): ScheduledService => ({
+    ...service(id, name, localDate),
+    cancelled: false,
+    ended: false,
+    ministries: [
+        {
+            id: "m1",
+            name: "Música",
+            deleted: false,
+            positions: Array.from({ length: people }, (_, index) => ({
+                positionId: `${id}-${index}`,
+                name: `Voz ${index + 1}`,
+                target: 1,
+                filled: 1,
+                vacant: 0,
+                overTarget: 0,
+                assignments: [{ id: `${id}-a${index}`, ...person(`${id}-p${index}`, `Pessoa ${index + 1}`), status: "confirmed" as const }],
+            })),
+        },
+    ],
+});

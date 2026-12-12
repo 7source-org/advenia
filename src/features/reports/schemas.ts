@@ -22,7 +22,7 @@ export const REPORT_MEDIA_TYPES: Record<ReportFormat, string> = {
     pdf: "application/pdf",
 };
 
-export const REPORT_KINDS = ["participation", "frequency", "swaps"] as const;
+export const REPORT_KINDS = ["schedules", "participation", "frequency", "swaps"] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
 
 /** A query value that may repeat (`?ministryId=a&ministryId=b`): one value or several, read as a list. */
@@ -200,16 +200,16 @@ export const swapHistoryQuery = reportFiltersQuery.extend({
 });
 export type SwapHistoryQuery = z.infer<typeof swapHistoryQuery>;
 
-/** One side of a request, shaped as people are in the other Reports. */
-const swapPartySchema = z
+/** Someone a Report names: the person, or why they are not named. */
+const reportPartySchema = z
     .object({
         person: reportPersonSchema.nullable(),
         removed: z.boolean().describe("The person was removed from the Church"),
         awaitingConsent: z.boolean().describe("For the Instance administrator: the person awaits Consent, so is not named"),
     })
-    .meta({ id: "SwapHistoryParty" });
+    .meta({ id: "ReportParty" });
 
-export type SwapHistoryParty = z.infer<typeof swapPartySchema>;
+export type ReportParty = z.infer<typeof reportPartySchema>;
 
 /** A Service as Reports name it: its date and hours in its own time zone. */
 const reportServiceSchema = z.object({
@@ -239,8 +239,8 @@ export const swapHistoryRowSchema = z
         requestedAt: z.iso.datetime(),
         resolvedAt: z.iso.datetime().nullable().describe("When it was accepted, refused, withdrawn or voided; null while Pending"),
         ministry: reportMinistrySchema,
-        requester: swapPartySchema,
-        recipient: swapPartySchema,
+        requester: reportPartySchema,
+        recipient: reportPartySchema,
         requesterAssignment: swapAssignmentSchema,
         targetAssignment: swapAssignmentSchema.nullable().describe("The Assignment asked for in exchange; null for a Handover"),
         reason: z
@@ -265,6 +265,62 @@ export const swapHistoryReportSchema = z
     .meta({ id: "SwapHistoryReport" });
 
 export type SwapHistoryReport = z.infer<typeof swapHistoryReportSchema>;
+
+/** Schedules per period takes the common filters only: its order is the Services' own. */
+export const schedulesQuery = reportFiltersQuery;
+export type SchedulesQuery = z.infer<typeof schedulesQuery>;
+
+export const SCHEDULED_STATUSES = ["confirmed", "pending", "noResponse", "declined"] as const;
+
+const scheduledAssignmentSchema = z
+    .object({
+        id: z.string(),
+        ...reportPartySchema.shape,
+        status: z.enum(SCHEDULED_STATUSES).describe("`noResponse`: still Pending when the Service ended"),
+    })
+    .meta({ id: "SchedulesReportAssignment" });
+
+export type ScheduledAssignment = z.infer<typeof scheduledAssignmentSchema>;
+
+const scheduledPositionSchema = z
+    .object({
+        positionId: z.string(),
+        name: positionNameSchema,
+        target: z.number().int().describe("The Coverage target as published"),
+        filled: z.number().int().describe("Confirmed plus Pending Assignments"),
+        vacant: z.number().int().describe("Places short of the target, never below zero"),
+        overTarget: z.number().int().describe("Assignments beyond the target, never below zero"),
+        assignments: z.array(scheduledAssignmentSchema).describe("Who holds each place, then who declined"),
+    })
+    .meta({ id: "SchedulesReportPosition" });
+
+export type ScheduledPosition = z.infer<typeof scheduledPositionSchema>;
+
+const scheduledMinistrySchema = z
+    .object({ ...reportMinistrySchema.shape, positions: z.array(scheduledPositionSchema) })
+    .meta({ id: "SchedulesReportMinistry" });
+
+const scheduledServiceSchema = z
+    .object({
+        ...reportServiceSchema.shape,
+        cancelled: z.boolean(),
+        ended: z.boolean(),
+        ministries: z
+            .array(scheduledMinistrySchema)
+            .describe("The Ministries reported on with a Published Schedule, by name; empty for a cancelled Service"),
+    })
+    .meta({ id: "SchedulesReportService" });
+
+export type ScheduledService = z.infer<typeof scheduledServiceSchema>;
+
+export const schedulesReportSchema = z
+    .object({
+        filters: reportFiltersSchema,
+        services: z.array(scheduledServiceSchema).describe("In local date and start time order"),
+    })
+    .meta({ id: "SchedulesReport" });
+
+export type SchedulesReport = z.infer<typeof schedulesReportSchema>;
 
 export const ASSIGNMENT_HISTORY_STATUSES = ["served", "confirmedUpcoming", "pending", "noResponse", "declined", "cancelled"] as const;
 export type AssignmentHistoryStatus = (typeof ASSIGNMENT_HISTORY_STATUSES)[number];

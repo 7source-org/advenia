@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 import { reportCsv } from "./csv";
 import { type ReportLabels, reportLabels } from "./labels";
 import type { FrequencyReport, ParticipationReport, SwapHistoryReport } from "./schemas";
-import { frequencyDocument, participationDocument, swapHistoryDocument } from "./tables";
-import { frequency, participation, swapHistory } from "@test/helpers/report-fixtures";
+import { frequencyDocument, participationDocument, schedulesDocument, swapHistoryDocument } from "./tables";
+import { frequency, participation, schedules, swapHistory } from "@test/helpers/report-fixtures";
 
 const church = { name: "Igreja Adventista Central" };
 const participationCsv = (report: ParticipationReport, labels: ReportLabels) =>
@@ -93,5 +93,23 @@ describe("swapHistoryCsv", () => {
         expect(csv.lines[0]).not.toContain("Motivo,");
         expect(csv.lines[0]!.endsWith("Respondido el")).toBe(true);
         expect(csv.lines.join("\n")).not.toContain("Viagem");
+    });
+});
+
+describe("schedulesCsv", () => {
+    it("writes one row per Assignment, and one for a Position nobody holds and for a cancelled Service", async () => {
+        const csv = await read(reportCsv(schedulesDocument(schedules, await reportLabels("pt-BR"), church).table));
+
+        expect(csv.bom).toBe(true);
+        expect(csv.lines).toEqual([
+            "Data,Horário,Culto,Ministério,Função,Meta,Preenchidas,Em aberto,Acima da meta,Pessoa,Observações,Situação",
+            "2028-06-10,09:00–11:00,Culto de Sábado,Música,Geral,1,2,0,1,João Gonçalves,,Confirmada",
+            "2028-06-10,09:00–11:00,Culto de Sábado,Música,Geral,1,2,0,1,Iñaki Muñoz,Convidado; Inativo,Sem resposta",
+            "2028-06-10,09:00–11:00,Culto de Sábado,Música,Geral,1,2,0,1,Pessoa removida,,Recusada",
+            "2028-06-10,09:00–11:00,Culto de Sábado,Música,Teclado,2,0,2,0,,,",
+            "2028-06-10,09:00–11:00,Culto de Sábado,Recepção (Excluído),Portão,1,1,0,0,Aguardando consentimento,,Pendente",
+            "2028-06-16,09:00–11:00 (dia seguinte),Vigília,,,,,,,,,Cancelado",
+            "",
+        ]);
     });
 });

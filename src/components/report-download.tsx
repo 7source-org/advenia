@@ -1,12 +1,12 @@
 "use client";
 
 import { DownloadIcon } from "lucide-react";
-import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { REPORT_MEDIA_TYPES, type ReportFileFormat } from "@/features/reports/schemas";
+import type { ReportFileFormat } from "@/features/reports/schemas";
+import { useReportFile } from "@/hooks/use-report-file";
 
 /** The file name the Report route sent (`Content-Disposition: attachment; filename*=UTF-8''...`). */
 function attachmentNameOf(response: Response, fallback: string) {
@@ -14,27 +14,18 @@ function attachmentNameOf(response: Response, fallback: string) {
     return match ? decodeURIComponent(match[1]!) : fallback;
 }
 
-/**
- * Downloads the Report on screen (or the Assignment history) through its `/api/v1` route, asking for the format with
- * the `Accept` header (the same contract other systems use; a plain link cannot set it), with the filters and order of
- * the page address.
- */
+/** Downloads the Report on screen (or the Assignment history) from its `/api/v1` route; `path` carries its filters and order. */
 export function ReportDownload({ path, format, fallbackName }: { path: string; format: ReportFileFormat; fallbackName: string }) {
     const t = useTranslations("Reports.download");
-    const tErrors = useTranslations("Errors");
-    const searchParams = useSearchParams();
+    const requestFile = useReportFile();
     const [busy, setBusy] = useState(false);
 
     async function download() {
         setBusy(true);
         try {
-            const response = await fetch(`${path}?${searchParams}`, {
-                headers: { Accept: REPORT_MEDIA_TYPES[format] },
-            });
-            if (!response.ok) {
-                const code = ((await response.json().catch(() => null)) as { error?: { code?: string } } | null)?.error?.code;
-                const key = `codes.${code}` as Parameters<typeof tErrors.has>[0];
-                toast.error(response.status === 429 ? t("tooMany") : code && tErrors.has(key) ? tErrors(key) : t("failed"));
+            const { response, error } = await requestFile(path, format);
+            if (!response) {
+                toast.error(error ?? t("failed"));
                 return;
             }
             const url = URL.createObjectURL(await response.blob());

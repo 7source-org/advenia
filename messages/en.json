@@ -2556,6 +2556,10 @@
         "deleted": "Deleted",
         "deletedMinistry": "{name} (Deleted)",
         "kinds": {
+            "schedules": {
+                "title": "Schedules per period",
+                "description": "Every Service with its Ministries, Positions and who serves, laid out for the notice board."
+            },
             "participation": {
                 "title": "Participation per Person",
                 "description": "How many Assignments each person served, has coming up, left unanswered or declined."
@@ -2599,6 +2603,15 @@
             "failed": "The Report could not be downloaded. Try again.",
             "tooMany": "Too many Reports in a minute: wait a minute and try again."
         },
+        "preview": {
+            "pages": "Report pages",
+            "loading": "Loading the Report…",
+            "previousPage": "Previous page",
+            "nextPage": "Next page",
+            "zoomIn": "Zoom in",
+            "zoomOut": "Zoom out",
+            "failed": "The Report could not be shown. Try again."
+        },
         "file": {
             "filter": "{name}: {value}",
             "guests": "{included, select, true {Guests included} other {Guests left out}}",
@@ -2607,6 +2620,24 @@
         },
         "error": "This Report could not be generated",
         "empty": "Nobody to show for these filters",
+        "schedules": {
+            "columns": {
+                "date": "Date",
+                "hours": "Hours",
+                "service": "Service",
+                "ministry": "Ministry",
+                "position": "Position",
+                "target": "Target",
+                "filled": "Filled",
+                "vacant": "Vacant",
+                "overTarget": "Over target",
+                "person": "Person",
+                "marks": "Notes",
+                "status": "Status"
+            },
+            "coverage": "{filled} of {target} filled{vacant, plural, =0 {} other { · # vacant}}{overTarget, plural, =0 {} other { · # over target}}",
+            "empty": "No Published Schedules for these filters"
+        },
         "participation": {
             "columns": {
                 "person": "Person",

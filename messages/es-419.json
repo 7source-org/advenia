@@ -2556,6 +2556,10 @@
         "deleted": "Eliminado",
         "deletedMinistry": "{name} (Eliminado)",
         "kinds": {
+            "schedules": {
+                "title": "Turnos por período",
+                "description": "Cada culto con sus ministerios, funciones y quién sirve, en el formato del tablero de avisos."
+            },
             "participation": {
                 "title": "Participación por persona",
                 "description": "Cuántas asignaciones cada persona sirvió, tiene por delante, dejó sin respuesta o rechazó."
@@ -2599,6 +2603,15 @@
             "failed": "No se pudo descargar el reporte. Intenta de nuevo.",
             "tooMany": "Demasiados reportes en un minuto: espera un minuto e intenta de nuevo."
         },
+        "preview": {
+            "pages": "Páginas del reporte",
+            "loading": "Cargando el reporte…",
+            "previousPage": "Página anterior",
+            "nextPage": "Página siguiente",
+            "zoomIn": "Acercar",
+            "zoomOut": "Alejar",
+            "failed": "No se pudo mostrar el reporte. Intenta de nuevo."
+        },
         "file": {
             "filter": "{name}: {value}",
             "guests": "{included, select, true {Invitados incluidos} other {Invitados no incluidos}}",
@@ -2607,6 +2620,24 @@
         },
         "error": "No se pudo generar este reporte",
         "empty": "Nadie para mostrar con estos filtros",
+        "schedules": {
+            "columns": {
+                "date": "Fecha",
+                "hours": "Horario",
+                "service": "Culto",
+                "ministry": "Ministerio",
+                "position": "Función",
+                "target": "Meta",
+                "filled": "Cubiertos",
+                "vacant": "Vacantes",
+                "overTarget": "Sobre la meta",
+                "person": "Persona",
+                "marks": "Observaciones",
+                "status": "Estado"
+            },
+            "coverage": "{filled} de {target} cubiertos{vacant, plural, =0 {} one { · # vacante} other { · # vacantes}}{overTarget, plural, =0 {} other { · # sobre la meta}}",
+            "empty": "No hay turnos publicados para estos filtros"
+        },
         "participation": {
             "columns": {
                 "person": "Persona",

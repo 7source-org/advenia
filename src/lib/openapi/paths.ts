@@ -38,6 +38,7 @@ import "@/app/api/v1/churches/[id]/delivery-log/openapi";
 import "@/app/api/v1/churches/[id]/reports/frequency/openapi";
 import "@/app/api/v1/churches/[id]/reports/ministries/openapi";
 import "@/app/api/v1/churches/[id]/reports/participation/openapi";
+import "@/app/api/v1/churches/[id]/reports/schedules/openapi";
 import "@/app/api/v1/churches/[id]/reports/swaps/openapi";
 import "@/app/api/v1/churches/[id]/swaps/openapi";
 import "@/app/api/v1/churches/[id]/home/openapi";

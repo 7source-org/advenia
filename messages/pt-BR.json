@@ -2556,6 +2556,10 @@
         "deleted": "Excluído",
         "deletedMinistry": "{name} (Excluído)",
         "kinds": {
+            "schedules": {
+                "title": "Escalas por período",
+                "description": "Cada culto com seus ministérios, funções e quem serve, no formato do mural da igreja."
+            },
             "participation": {
                 "title": "Participação por pessoa",
                 "description": "Quantas escalações cada pessoa serviu, tem pela frente, deixou sem resposta ou recusou."
@@ -2599,6 +2603,15 @@
             "failed": "Não foi possível baixar o relatório. Tente de novo.",
             "tooMany": "Muitos relatórios em um minuto: espere um minuto e tente de novo."
         },
+        "preview": {
+            "pages": "Páginas do relatório",
+            "loading": "Carregando o relatório…",
+            "previousPage": "Página anterior",
+            "nextPage": "Próxima página",
+            "zoomIn": "Aumentar zoom",
+            "zoomOut": "Diminuir zoom",
+            "failed": "Não foi possível mostrar o relatório. Tente de novo."
+        },
         "file": {
             "filter": "{name}: {value}",
             "guests": "{included, select, true {Convidados incluídos} other {Convidados não incluídos}}",
@@ -2607,6 +2620,24 @@
         },
         "error": "Não foi possível gerar este relatório",
         "empty": "Ninguém para mostrar com estes filtros",
+        "schedules": {
+            "columns": {
+                "date": "Data",
+                "hours": "Horário",
+                "service": "Culto",
+                "ministry": "Ministério",
+                "position": "Função",
+                "target": "Meta",
+                "filled": "Preenchidas",
+                "vacant": "Em aberto",
+                "overTarget": "Acima da meta",
+                "person": "Pessoa",
+                "marks": "Observações",
+                "status": "Situação"
+            },
+            "coverage": "{filled} de {target} preenchidas{vacant, plural, =0 {} other { · # em aberto}}{overTarget, plural, =0 {} other { · # acima da meta}}",
+            "empty": "Nenhuma escala publicada para estes filtros"
+        },
         "participation": {
             "columns": {
                 "person": "Pessoa",
