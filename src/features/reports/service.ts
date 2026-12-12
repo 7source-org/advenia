@@ -12,11 +12,12 @@ import { can } from "@/lib/auth/permissions";
 import { db, notDeleted } from "@/lib/db";
 import { env } from "@/lib/env";
 import { consumeRateLimit } from "@/lib/rate-limit";
-import { assignmentHistoryCsv, frequencyCsv, participationCsv, swapHistoryCsv } from "./csv";
+import { reportCsv } from "./csv";
 import { reportFormatOf } from "./format";
 import { type ReportLabels, reportLabels } from "./labels";
-import { frequencyPdf, participationPdf, swapHistoryPdf } from "./pdf";
-import { frequencyXlsx, participationXlsx, swapHistoryXlsx } from "./xlsx";
+import { reportPdf } from "./pdf";
+import { reportXlsx } from "./xlsx";
+import { type ReportDocument, assignmentHistoryTable, frequencyDocument, participationDocument, swapHistoryDocument } from "./tables";
 import { communicatedPositionName, publishedPositionsSchema } from "@/features/schedules/schemas";
 import { implicitPositionId } from "@/features/services/plan";
 import {
@@ -36,6 +37,7 @@ import {
     type ParticipationRow,
     type ReportFiltersQuery,
     REPORT_MEDIA_TYPES,
+    type ReportFileFormat,
     type ReportFormat,
     type ReportKind,
     type ReportMinistry,
@@ -733,9 +735,23 @@ const fileNameOf = (context: ChurchContext, kind: ReportKind, { from, to }: { fr
 /** How a file is written: a stream (CSV) or the whole file at once (xlsx and PDF, laid out in memory). */
 type FileBody = Readable | Promise<Buffer>;
 
+/** What each file is sent as: CSV is text, in UTF-8. */
+const FILE_CONTENT_TYPES: Record<ReportFileFormat, string> = {
+    csv: `${REPORT_MEDIA_TYPES.csv}; charset=utf-8`,
+    xlsx: REPORT_MEDIA_TYPES.xlsx,
+    pdf: REPORT_MEDIA_TYPES.pdf,
+};
+
+/** How each format writes a Church Report. */
+const RENDERERS: Record<ReportFileFormat, (document: ReportDocument, labels: ReportLabels) => FileBody> = {
+    csv: ({ table }) => reportCsv(table),
+    xlsx: (document) => reportXlsx(document),
+    pdf: (document, labels) => reportPdf(document, labels),
+};
+
 async function viewerFile(
     userId: string,
-    format: Exclude<ReportFormat, "json">,
+    format: ReportFileFormat,
     fileName: (timeZone: string) => string,
     render: (labels: ReportLabels) => FileBody,
 ): Promise<ReportFile> {
@@ -745,57 +761,44 @@ async function viewerFile(
     return {
         // The web stream type of node:stream/web and the global one are the same object at runtime
         body: Readable.toWeb(body instanceof Readable ? body : Readable.from([body])) as ReadableStream,
-        contentType: format === "csv" ? `${REPORT_MEDIA_TYPES[format]}; charset=utf-8` : REPORT_MEDIA_TYPES[format],
+        contentType: FILE_CONTENT_TYPES[format],
         fileName: fileName(timeZone),
     };
 }
 
-/** A Church Report's file in the viewer's language, rendered by format; the Report already generated and recorded. */
+/** A Church Report's file in the viewer's language; the Report already generated and recorded. */
 function reportFile(
     context: ChurchContext,
     kind: ReportKind,
     filters: { from: string; to: string },
-    format: Exclude<ReportFormat, "json">,
-    renderers: Record<Exclude<ReportFormat, "json">, (labels: ReportLabels) => FileBody>,
+    format: ReportFileFormat,
+    documentOf: (labels: ReportLabels) => ReportDocument,
 ): Promise<ReportFile> {
-    return viewerFile(context.actor.userId, format, () => fileNameOf(context, kind, filters, format), renderers[format]);
+    return viewerFile(
+        context.actor.userId,
+        format,
+        () => fileNameOf(context, kind, filters, format),
+        (labels) => RENDERERS[format](documentOf(labels), labels),
+    );
 }
 
 /** Participation per Person as a file in the viewer's language (the Report already generated and recorded). */
-export function participationFile(
-    context: ChurchContext,
-    report: ParticipationReport,
-    format: Exclude<ReportFormat, "json">,
-): Promise<ReportFile> {
-    return reportFile(context, "participation", report.filters, format, {
-        csv: (labels) => participationCsv(report, labels),
-        xlsx: (labels) => participationXlsx(report, labels, context.church),
-        pdf: (labels) => participationPdf(report, labels, context.church),
-    });
-}
+export const participationFile = (context: ChurchContext, report: ParticipationReport, format: ReportFileFormat): Promise<ReportFile> =>
+    reportFile(context, "participation", report.filters, format, (labels) => participationDocument(report, labels, context.church));
 
 /** Frequency per Ministry as a file in the viewer's language (the Report already generated and recorded). */
-export function frequencyFile(context: ChurchContext, report: FrequencyReport, format: Exclude<ReportFormat, "json">): Promise<ReportFile> {
-    return reportFile(context, "frequency", report.filters, format, {
-        csv: (labels) => frequencyCsv(report, labels),
-        xlsx: (labels) => frequencyXlsx(report, labels, context.church),
-        pdf: (labels) => frequencyPdf(report, labels, context.church),
-    });
-}
+export const frequencyFile = (context: ChurchContext, report: FrequencyReport, format: ReportFileFormat): Promise<ReportFile> =>
+    reportFile(context, "frequency", report.filters, format, (labels) => frequencyDocument(report, labels, context.church));
 
 /** The Swap history as a file in the viewer's language, its instants in the Church's time zone (the Report already recorded). */
-export function swapHistoryFile(
-    context: ChurchContext,
-    report: SwapHistoryReport,
-    format: Exclude<ReportFormat, "json">,
-): Promise<ReportFile> {
-    const options = { timeZone: context.church.timeZone, withReason: readsSwapReasons(context) };
-    return reportFile(context, "swaps", report.filters, format, {
-        csv: (labels) => swapHistoryCsv(report, labels, options),
-        xlsx: (labels) => swapHistoryXlsx(report, labels, { church: context.church, ...options }),
-        pdf: (labels) => swapHistoryPdf(report, labels, { church: context.church, ...options }),
-    });
-}
+export const swapHistoryFile = (context: ChurchContext, report: SwapHistoryReport, format: ReportFileFormat): Promise<ReportFile> =>
+    reportFile(context, "swaps", report.filters, format, (labels) =>
+        swapHistoryDocument(report, labels, {
+            church: context.church,
+            timeZone: context.church.timeZone,
+            withReason: readsSwapReasons(context),
+        }),
+    );
 
 /** The Assignment history as CSV in the person's language, named after today in their time zone. */
 export function assignmentHistoryFile(actor: Actor, history: AssignmentHistory): Promise<ReportFile> {
@@ -803,6 +806,6 @@ export function assignmentHistoryFile(actor: Actor, history: AssignmentHistory):
         actor.userId,
         "csv",
         (timeZone) => `assignment-history-${Temporal.Now.plainDateISO(timeZone).toString()}.csv`,
-        (labels) => assignmentHistoryCsv(history, labels),
+        (labels) => reportCsv(assignmentHistoryTable(history, labels)),
     );
 }

@@ -2595,7 +2595,7 @@
         "download": {
             "pdf": "Download PDF",
             "csv": "Download CSV",
-            "xlsx": "Download xlsx",
+            "xlsx": "Download XLSX",
             "failed": "The Report could not be downloaded. Try again.",
             "tooMany": "Too many Reports in a minute: wait a minute and try again."
         },

@@ -1,26 +1,15 @@
 import writeXlsxFile, { type Cell, type Row } from "write-excel-file/node";
-import type { ReportLabels } from "./labels";
-import type { FrequencyReport, ParticipationReport, SwapHistoryReport } from "./schemas";
-import {
-    type ReportCell,
-    type ReportColumnType,
-    type ReportHeading,
-    type ReportTable,
-    frequencyTable,
-    participationTable,
-    reportHeadingOf,
-    swapHistoryTable,
-} from "./tables";
+import type { ReportCell, ReportColumnType, ReportDocument } from "./tables";
 
-// xlsx renderers: a Report's table (./tables.ts) as one sheet written in memory (the one-year period
+// The xlsx renderer: a Report's table (./tables.ts) as one sheet written in memory (the one-year period
 // bounds it), under the Church, Report, period and filters; the bold header row frozen with them; dates as dates and
 // numbers as numbers. Text cells are never formulas, so names need no escaping.
 
 /** A sheet name: at most 31 characters, none of `\ / ? * [ ] :` (Excel refuses them). */
 const sheetNameOf = (title: string) => title.replace(/[\\/?*[\]:]/g, " ").slice(0, 31);
 
-/** A local date (and time) as the instant a spreadsheet shows at that wall time: it has no time zone. */
-const wallClockOf = (local: string) => new Date(`${local.length === 10 ? `${local}T00:00` : local}:00Z`);
+/** A local date (`date`) or date and time (`dateTime`) as the instant a spreadsheet shows at that wall time: it has no time zone. */
+const wallClockOf = (local: string, type: "date" | "dateTime") => new Date(type === "date" ? `${local}T00:00:00Z` : `${local}:00Z`);
 
 const FORMATS: Partial<Record<ReportColumnType, string>> = { rate: "0.0", date: "yyyy-mm-dd", dateTime: "yyyy-mm-dd hh:mm" };
 
@@ -28,12 +17,12 @@ function xlsxCell(cell: ReportCell, type: ReportColumnType, strong: boolean): Ce
     if (cell === null) return null;
     const style = { ...(strong && { fontWeight: "bold" as const }), ...(FORMATS[type] && { format: FORMATS[type] }) };
     if (typeof cell === "number") return { value: cell, type: Number, ...style };
-    if (type === "date" || type === "dateTime") return { value: wallClockOf(cell), type: Date, ...style };
+    if (type === "date" || type === "dateTime") return { value: wallClockOf(cell, type), type: Date, ...style };
     return { value: cell, type: String, ...style };
 }
 
-/** One sheet: the heading lines, a blank row, the bold header row (frozen with everything above it), then the rows. */
-function xlsxOf(heading: ReportHeading, { columns, rows }: ReportTable): Promise<Buffer> {
+/** A Report as one sheet: the heading lines, a blank row, the bold header row (frozen with everything above it), then the rows. */
+export function reportXlsx({ heading, table: { columns, rows } }: ReportDocument): Promise<Buffer> {
     const headingRows: Row[] = [
         [{ value: heading.church, type: String, fontWeight: "bold" }],
         [{ value: heading.title, type: String, fontWeight: "bold" }],
@@ -48,18 +37,3 @@ function xlsxOf(heading: ReportHeading, { columns, rows }: ReportTable): Promise
         stickyRowsCount: headingRows.length + 1,
     }).toBuffer();
 }
-
-/** Participation per Person as xlsx: one row per person (and per folded row), in the Report's order. */
-export const participationXlsx = (report: ParticipationReport, labels: ReportLabels, church: { name: string }) =>
-    xlsxOf(reportHeadingOf("participation", report.filters, labels, church), participationTable(report, labels));
-
-/** Frequency per Ministry as xlsx: each Ministry's row (bold) above its Positions', rates as percentages. */
-export const frequencyXlsx = (report: FrequencyReport, labels: ReportLabels, church: { name: string }) =>
-    xlsxOf(reportHeadingOf("frequency", report.filters, labels, church), frequencyTable(report, labels));
-
-/** The Swap history as xlsx: one row per request, its instants as dates and times in the Church's time zone. */
-export const swapHistoryXlsx = (
-    report: SwapHistoryReport,
-    labels: ReportLabels,
-    { church, ...options }: { church: { name: string }; timeZone: string; withReason: boolean },
-) => xlsxOf(reportHeadingOf("swaps", report.filters, labels, church), swapHistoryTable(report, labels, options));

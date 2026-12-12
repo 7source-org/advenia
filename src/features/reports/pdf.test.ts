@@ -2,11 +2,22 @@
 import { describe, expect, it } from "vitest";
 import { readPdf } from "@test/helpers/pdf";
 import { frequency, participation, swapHistory } from "@test/helpers/report-fixtures";
-import { reportLabels } from "./labels";
-import { frequencyPdf, participationPdf, swapHistoryPdf } from "./pdf";
-import type { ParticipationRow } from "./schemas";
+import { reportPdf } from "./pdf";
+import { type ReportLabels, reportLabels } from "./labels";
+import type { FrequencyReport, ParticipationReport, ParticipationRow, SwapHistoryReport } from "./schemas";
+import { frequencyDocument, participationDocument, swapHistoryDocument } from "./tables";
 
 const church = { name: "Igreja Adventista Central" };
+
+const participationPdf = (report: ParticipationReport, labels: ReportLabels, at: { name: string }) =>
+    reportPdf(participationDocument(report, labels, at), labels);
+const frequencyPdf = (report: FrequencyReport, labels: ReportLabels, at: { name: string }) =>
+    reportPdf(frequencyDocument(report, labels, at), labels);
+const swapHistoryPdf = (
+    report: SwapHistoryReport,
+    labels: ReportLabels,
+    options: { church: { name: string }; timeZone: string; withReason: boolean },
+) => reportPdf(swapHistoryDocument(report, labels, options), labels);
 
 describe("participationPdf", () => {
     it("parses, embeds Outfit and carries the Church, Report, period, filters, table and page number in pt-BR", async () => {
@@ -18,7 +29,7 @@ describe("participationPdf", () => {
         for (const text of [
             "Igreja Adventista Central",
             "Participação por pessoa",
-            "Período: 01/06/2028 a 30/06/2028",
+            "Período: 1 de junho de 2028 a 30 de junho de 2028",
             "Ministérios: Música, Recepção (Excluído)",
             "Convidados incluídos",
             "Pessoa Observações Serviu Confirmadas (a realizar) Pendentes/Sem resposta Recusadas",
@@ -86,7 +97,7 @@ describe("swapHistoryPdf", () => {
         expect(page).toContain("Tipos: Traspaso");
         expect(page).toContain("Respondido el");
         expect(page).toContain("João Gonçalves");
-        expect(page).toContain("Período: 01/06/2028 al 30/06/2028");
+        expect(page).toContain("Período: 1 de junio de 2028 al 30 de junio de 2028");
         // 2028-06-02T02:30Z in São Paulo
         expect(page).toContain("01/06/2028, 11:30 p.m.");
         expect(page).not.toContain("Viagem");

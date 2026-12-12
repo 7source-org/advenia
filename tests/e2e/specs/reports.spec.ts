@@ -13,7 +13,7 @@ const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 /** Downloads the Report on screen as xlsx with its button, checks its name and reads its sheet back. */
 async function downloadXlsx(page: Page, fileName: string) {
     const downloading = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Download xlsx" }).click();
+    await page.getByRole("button", { name: "Download XLSX" }).click();
     const download = await downloading;
     expect(download.suggestedFilename()).toBe(fileName);
     return readXlsx(await readFile((await download.path())!));
@@ -134,7 +134,7 @@ test("an administrator opens Participation per Person, filters, sorts and downlo
         expect(sheet.rows.slice(0, 5).map(valuesOf)).toEqual([
             [church.name],
             ["Participation per Person"],
-            ["Period: 11/01/2028 to 11/30/2028"],
+            ["Period: November 1, 2028 to November 30, 2028"],
             [`Ministries: ${sound.name}`],
             ["Guests included"],
         ]);
@@ -259,6 +259,18 @@ test("API: Participation per Person as JSON, CSV, xlsx or PDF by Accept, with it
                 .rows.slice(7)
                 .map((row) => row[0]?.value),
         ).toEqual(["Amara Okafor", "Bongani Dlamini", "Chidi Eze"]);
+
+        // PDF for application/pdf, as an attachment
+        const pdf = await api.get(path, { headers: { Accept: "application/pdf" } });
+        expect(pdf.status()).toBe(200);
+        expect(pdf.headers()["content-type"]).toBe("application/pdf");
+        expect(pdf.headers()["content-disposition"]).toBe(
+            `attachment; filename*=UTF-8''participation-${church.slug}-2028-11-01-2028-11-30.pdf`,
+        );
+        expect(pdf.headers()["cache-control"]).toContain("no-store");
+        const [page] = (await readPdf(await pdf.body())).pages;
+        expect(page).toContain("Participation per Person");
+        expect(page).toContain("Bongani Dlamini 0 0 1 0");
 
         // 406, 400, 404, 401
         const notAcceptable = await api.get(path, { headers: { Accept: "text/html" } });

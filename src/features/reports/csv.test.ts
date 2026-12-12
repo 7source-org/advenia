@@ -1,9 +1,18 @@
 import type { Readable } from "node:stream";
 import { buffer } from "node:stream/consumers";
 import { describe, expect, it } from "vitest";
-import { frequencyCsv, participationCsv, swapHistoryCsv } from "./csv";
-import { reportLabels } from "./labels";
+import { reportCsv } from "./csv";
+import { type ReportLabels, reportLabels } from "./labels";
+import type { FrequencyReport, ParticipationReport, SwapHistoryReport } from "./schemas";
+import { frequencyDocument, participationDocument, swapHistoryDocument } from "./tables";
 import { frequency, participation, swapHistory } from "@test/helpers/report-fixtures";
+
+const church = { name: "Igreja Adventista Central" };
+const participationCsv = (report: ParticipationReport, labels: ReportLabels) =>
+    reportCsv(participationDocument(report, labels, church).table);
+const frequencyCsv = (report: FrequencyReport, labels: ReportLabels) => reportCsv(frequencyDocument(report, labels, church).table);
+const swapHistoryCsv = (report: SwapHistoryReport, labels: ReportLabels, options: { timeZone: string; withReason: boolean }) =>
+    reportCsv(swapHistoryDocument(report, labels, { church, ...options }).table);
 
 /** The file's bytes: whether it starts with the UTF-8 byte order mark, and its text after it. */
 async function read(stream: Readable) {

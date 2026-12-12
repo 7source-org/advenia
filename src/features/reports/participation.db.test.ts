@@ -649,7 +649,7 @@ describe("participationReport", () => {
             expect(sheet.rows.slice(0, 3).map(valuesOf)).toEqual([
                 [f.church.name],
                 ["Participação por pessoa"],
-                ["Período: 01/06/2028 a 30/06/2028"],
+                ["Período: 1 de junho de 2028 a 30 de junho de 2028"],
             ]);
             expect(sheet.rows.slice(7).map(valuesOf)).toEqual([["Alice", null, 0, 0, 1, 0]]);
         });

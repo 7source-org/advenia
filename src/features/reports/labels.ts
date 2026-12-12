@@ -1,4 +1,4 @@
-import { createTranslator } from "next-intl";
+import { createFormatter, createTranslator } from "next-intl";
 import type { Locale } from "@/i18n/config";
 import { messagesFor } from "@/i18n/messages";
 import type { AssignmentHistoryStatus, ReportKind, SwapHistoryRow } from "./schemas";
@@ -9,22 +9,23 @@ import type { AssignmentHistoryStatus, ReportKind, SwapHistoryRow } from "./sche
  */
 export async function reportLabels(locale: Locale) {
     const t = createTranslator({ locale, messages: await messagesFor(locale) });
-    // The full year: a printed or forwarded file may be read years later
-    const dayMonthYear = { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" } as const;
-    const shortDate = new Intl.DateTimeFormat(locale, dayMonthYear);
-    const shortDateTime = new Intl.DateTimeFormat(locale, { ...dayMonthYear, hour: "2-digit", minute: "2-digit" });
-    const decimal = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+    // Local dates and times carry no zone: written at their wall time. The full year, since a printed or forwarded file
+    // may be read years later.
+    const format = createFormatter({ locale, timeZone: "UTC" });
+    const dayMonthYear = { day: "2-digit", month: "2-digit", year: "numeric" } as const;
     return {
         locale,
-        /** A local date (`YYYY-MM-DD`) as the viewer writes it */
-        date: (date: string) => shortDate.format(new Date(`${date}T00:00:00Z`)),
-        /** A local date and time (`YYYY-MM-DDTHH:mm`) as the viewer writes it */
-        dateTime: (local: string) => shortDateTime.format(new Date(`${local}:00Z`)),
-        number: (value: number) => decimal.format(value),
+        /** A local date (`YYYY-MM-DD`) written out, as a file's heading states its period */
+        longDate: (date: string) => format.dateTime(new Date(`${date}T00:00:00Z`), { day: "numeric", month: "long", year: "numeric" }),
+        /** A local date (`YYYY-MM-DD`) in a table cell, in the viewer's order */
+        date: (date: string) => format.dateTime(new Date(`${date}T00:00:00Z`), dayMonthYear),
+        /** A local date and time (`YYYY-MM-DDTHH:mm`) in a table cell, in the viewer's order */
+        dateTime: (local: string) => format.dateTime(new Date(`${local}:00Z`), { ...dayMonthYear, hour: "2-digit", minute: "2-digit" }),
+        number: (value: number) => format.number(value, { maximumFractionDigits: 1 }),
         page: (page: number, pages: number) => t("Reports.file.page", { page, pages }),
         noRate: t("Reports.frequency.noRateMark"),
         reportTitle: (kind: ReportKind) => t(`Reports.kinds.${kind}.title`),
-        /** A filter as a file states it: "Period: 6/1/28 to 6/30/28" */
+        /** A filter as a file states it: "Period: June 1, 2028 to June 30, 2028" */
         filter: (name: "period" | "ministries" | "outcomes" | "kinds", value: string) =>
             t("Reports.file.filter", { name: t(`Reports.filters.${name}`), value }),
         range: (from: string, to: string) => t("Reports.filters.range", { from, to }),

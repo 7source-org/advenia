@@ -2,10 +2,22 @@
 import { describe, expect, it } from "vitest";
 import { frequency, participation, swapHistory } from "@test/helpers/report-fixtures";
 import { readXlsx, valuesOf } from "@test/helpers/xlsx";
-import { reportLabels } from "./labels";
-import { frequencyXlsx, participationXlsx, swapHistoryXlsx } from "./xlsx";
+import { reportXlsx } from "./xlsx";
+import { type ReportLabels, reportLabels } from "./labels";
+import type { FrequencyReport, ParticipationReport, SwapHistoryReport } from "./schemas";
+import { frequencyDocument, participationDocument, swapHistoryDocument } from "./tables";
 
 const church = { name: "Igreja Adventista Central" };
+
+const participationXlsx = (report: ParticipationReport, labels: ReportLabels, at: { name: string }) =>
+    reportXlsx(participationDocument(report, labels, at));
+const frequencyXlsx = (report: FrequencyReport, labels: ReportLabels, at: { name: string }) =>
+    reportXlsx(frequencyDocument(report, labels, at));
+const swapHistoryXlsx = (
+    report: SwapHistoryReport,
+    labels: ReportLabels,
+    options: { church: { name: string }; timeZone: string; withReason: boolean },
+) => reportXlsx(swapHistoryDocument(report, labels, options));
 
 describe("participationXlsx", () => {
     it("names the Church, Report, period and filters above a bold header row frozen with them, then typed cells", async () => {
@@ -15,7 +27,7 @@ describe("participationXlsx", () => {
         expect(sheet.rows.slice(0, 6).map(valuesOf)).toEqual([
             ["Igreja Adventista Central"],
             ["Participação por pessoa"],
-            ["Período: 01/06/2028 a 30/06/2028"],
+            ["Período: 1 de junho de 2028 a 30 de junho de 2028"],
             ["Ministérios: Música, Recepção (Excluído)"],
             ["Convidados incluídos"],
             [],
@@ -106,7 +118,7 @@ describe("swapHistoryXlsx", () => {
 
         expect(sheet.sheetName).toBe("Histórico de trocas");
         expect(sheet.rows.slice(2, 8).map(valuesOf)).toEqual([
-            ["Período: 01/06/2028 a 30/06/2028"],
+            ["Período: 1 de junho de 2028 a 30 de junho de 2028"],
             ["Ministérios: Nenhum"],
             ["Convidados incluídos"],
             ["Desfechos: Aceito, Anulado"],

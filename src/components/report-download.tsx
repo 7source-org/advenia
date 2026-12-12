@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { REPORT_MEDIA_TYPES, type ReportFormat } from "@/features/reports/schemas";
+import { REPORT_MEDIA_TYPES, type ReportFileFormat } from "@/features/reports/schemas";
 
 /** The file name the Report route sent (`Content-Disposition: attachment; filename*=UTF-8''...`). */
 function attachmentNameOf(response: Response, fallback: string) {
@@ -19,15 +19,7 @@ function attachmentNameOf(response: Response, fallback: string) {
  * the `Accept` header (the same contract other systems use; a plain link cannot set it), with the filters and order of
  * the page address.
  */
-export function ReportDownload({
-    path,
-    format,
-    fallbackName,
-}: {
-    path: string;
-    format: Exclude<ReportFormat, "json">;
-    fallbackName: string;
-}) {
+export function ReportDownload({ path, format, fallbackName }: { path: string; format: ReportFileFormat; fallbackName: string }) {
     const t = useTranslations("Reports.download");
     const tErrors = useTranslations("Errors");
     const searchParams = useSearchParams();

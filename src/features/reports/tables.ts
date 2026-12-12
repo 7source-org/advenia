@@ -35,13 +35,21 @@ export type ReportCell = string | number | null;
 /** A row, `strong` when it sums the rows beneath it (a Ministry over its Positions). */
 export type ReportRow = { cells: ReportCell[]; strong?: boolean };
 
-export type ReportTable = { columns: ReportColumn[]; rows: ReportRow[] };
+export type ReportTable = {
+    columns: ReportColumn[];
+    rows: ReportRow[];
+    /** So many columns that print needs a smaller type to fit them on a page (the Swap history) */
+    dense?: boolean;
+};
 
 /** What a Report file says it is about: the Church, the Report and, one per line, its period and filters. */
 export type ReportHeading = { church: string; title: string; lines: string[] };
 
+/** A Church Report as its files show it: what it is about, then its table. */
+export type ReportDocument = { heading: ReportHeading; table: ReportTable };
+
 /** The heading of a Church Report's file: Church, Report, period, Ministries, Guests and (Swap history) its filters. */
-export function reportHeadingOf(
+function reportHeadingOf(
     kind: ReportKind,
     filters: {
         from: string;
@@ -59,7 +67,7 @@ export function reportHeadingOf(
         church: church.name,
         title: labels.reportTitle(kind),
         lines: [
-            labels.filter("period", labels.range(labels.date(filters.from), labels.date(filters.to))),
+            labels.filter("period", labels.range(labels.longDate(filters.from), labels.longDate(filters.to))),
             labels.filter(
                 "ministries",
                 list(
@@ -92,7 +100,7 @@ const ministryOf = (ministry: { name: string; deleted: boolean }, labels: Report
     ministry.deleted ? labels.deletedMinistry(ministry.name) : ministry.name;
 
 /** Participation per Person: one row per person (and per folded row), in the Report's order. */
-export function participationTable(report: ParticipationReport, labels: ReportLabels): ReportTable {
+function participationTable(report: ParticipationReport, labels: ReportLabels): ReportTable {
     const columns = labels.participation;
     return {
         columns: [
@@ -133,7 +141,7 @@ const frequencyCells = (row: FrequencyFigures): ReportCell[] => [
 ];
 
 /** Frequency per Ministry: one row per Ministry (no Position), then one per Position beneath it, in the Report's order. */
-export function frequencyTable(report: FrequencyReport, labels: ReportLabels): ReportTable {
+function frequencyTable(report: FrequencyReport, labels: ReportLabels): ReportTable {
     const columns = labels.frequency;
     return {
         columns: [
@@ -190,7 +198,7 @@ const assignmentCells = (assignment: SwapHistoryAssignment | null, labels: Repor
  * Swap history: one row per request, in the Report's order; request and answer instants in the Church's time zone. The
  * reason column only for a viewer allowed to read reasons.
  */
-export function swapHistoryTable(
+function swapHistoryTable(
     report: SwapHistoryReport,
     labels: ReportLabels,
     { timeZone, withReason }: { timeZone: string; withReason: boolean },
@@ -214,6 +222,7 @@ export function swapHistoryTable(
             column(columns.resolvedAt, "dateTime", 16),
             ...(withReason ? [column(columns.reason, "text", 24)] : []),
         ],
+        dense: true,
         rows: report.rows.map((row) => ({
             cells: [
                 localInstant(row.requestedAt, timeZone),
@@ -260,3 +269,25 @@ export function assignmentHistoryTable(history: AssignmentHistory, labels: Repor
         })),
     };
 }
+
+/** Participation per Person as its files show it. */
+export const participationDocument = (report: ParticipationReport, labels: ReportLabels, church: { name: string }): ReportDocument => ({
+    heading: reportHeadingOf("participation", report.filters, labels, church),
+    table: participationTable(report, labels),
+});
+
+/** Frequency per Ministry as its files show it. */
+export const frequencyDocument = (report: FrequencyReport, labels: ReportLabels, church: { name: string }): ReportDocument => ({
+    heading: reportHeadingOf("frequency", report.filters, labels, church),
+    table: frequencyTable(report, labels),
+});
+
+/** The Swap history as its files show it, its instants in the Church's time zone, reasons only for who may read them. */
+export const swapHistoryDocument = (
+    report: SwapHistoryReport,
+    labels: ReportLabels,
+    { church, ...options }: { church: { name: string }; timeZone: string; withReason: boolean },
+): ReportDocument => ({
+    heading: reportHeadingOf("swaps", report.filters, labels, church),
+    table: swapHistoryTable(report, labels, options),
+});
