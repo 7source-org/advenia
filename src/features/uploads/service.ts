@@ -3,11 +3,13 @@ import type { Prisma } from "@prisma/client";
 import { ApiError } from "@/lib/api/errors";
 import { audit } from "@/lib/audit";
 import type { Actor } from "@/lib/auth";
+import { authorize } from "@/lib/auth/authorize";
 import { db } from "@/lib/db";
+import { env } from "@/lib/env";
 import { getLogger } from "@/lib/logger";
 import { consumeRateLimit } from "@/lib/rate-limit";
-import { deleteFile, getFile, maxFileSizeBytes, uploadStream } from "@/lib/storage";
-import type { Upload } from "./schemas";
+import { deleteFile, getFile, maxFileSizeBytes, tooLarge, uploadStream } from "@/lib/storage";
+import type { Upload, UploadPurpose } from "./schemas";
 
 // Uploads through the application: the bucket is private, the app authorizes and streams every file in
 // and out. Uploads belong to their creator until an app feature claims them for one of its entities.
@@ -23,6 +25,7 @@ async function findOwn(actor: Actor, id: string) {
 }
 
 type UploadInput = {
+    purpose?: UploadPurpose;
     fileName: string;
     contentType: string;
     /** Declared size (Content-Length) — rejects oversized files before reading them; the real size is counted */
@@ -30,16 +33,23 @@ type UploadInput = {
     body: ReadableStream<Uint8Array> | null;
 };
 
+/** The largest file the actor may send for this purpose. A Church export to import is the Instance administrator's, by session only. */
+function maxBytesFor(actor: Actor, purpose: UploadPurpose | undefined) {
+    if (purpose !== "churchImport") return maxFileSizeBytes();
+    if (actor.via !== "session") throw ApiError.forbidden("A Church import requires a signed-in session", "SESSION_REQUIRED");
+    authorize(actor, "churches:manage");
+    return env.CHURCH_IMPORT_MAX_FILE_SIZE_MB * 1024 * 1024;
+}
+
 /** Streams the file to storage (never whole in memory) and records it. */
-export async function createUpload(actor: Actor, { fileName, contentType, declaredSize, body }: UploadInput): Promise<Upload> {
+export async function createUpload(actor: Actor, { purpose, fileName, contentType, declaredSize, body }: UploadInput): Promise<Upload> {
+    const maxBytes = maxBytesFor(actor, purpose);
     if (!body || declaredSize === 0) throw ApiError.badRequest("Send the file as the request body", "FILE_REQUIRED");
-    if (declaredSize !== null && declaredSize > maxFileSizeBytes()) {
-        throw ApiError.tooLarge(`File exceeds the ${Math.floor(maxFileSizeBytes() / 1024 / 1024)} MB limit`);
-    }
+    if (declaredSize !== null && declaredSize > maxBytes) throw tooLarge(maxBytes);
     await consumeRateLimit(`upload:${actor.userId}`, { points: 60, duration: 60 * 60 });
 
     const key = `uploads/${actor.userId}/${randomUUID()}`;
-    const { size } = await uploadStream({ key, body, contentType });
+    const { size } = await uploadStream({ key, body, contentType, maxBytes });
     if (size === 0) {
         await deleteFile(key);
         throw ApiError.badRequest("Send the file as the request body", "FILE_REQUIRED");
@@ -100,6 +110,15 @@ export async function discardUpload(id: string) {
     await deleteFile(upload.key).catch(async (error) =>
         (await getLogger()).warn({ err: error, key: upload.key }, "failed to delete a used upload"),
     );
+}
+
+/**
+ * For app features that are done with a claimed upload whose file must not linger (a Church export): erases its file and
+ * then the upload. A storage failure is thrown, so the feature keeps it to try again.
+ */
+export async function eraseUpload({ id, key }: { id: string; key: string }) {
+    await deleteFile(key);
+    await db.upload.deleteMany({ where: { id } });
 }
 
 /** Maintenance: uploads never claimed, older than a day — with their files. */

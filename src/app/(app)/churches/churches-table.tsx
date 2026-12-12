@@ -32,9 +32,13 @@ function DateTime({ value }: { value: Date }) {
     return format.dateTime(value, { dateStyle: "short" });
 }
 
-function StatusBadge({ active }: { active: boolean }) {
+function StatusBadge({ church: { active, importedAt } }: { church: ChurchListItem }) {
     const t = useTranslations("Churches");
-    return <Badge variant={active ? "outline" : "destructive"}>{active ? t("active") : t("inactive")}</Badge>;
+    return (
+        <Badge variant={active ? "outline" : "destructive"}>
+            {active ? t("active") : importedAt ? t("importedInactive") : t("inactive")}
+        </Badge>
+    );
 }
 
 function ActivePersonCount({ count }: { count: number }) {
@@ -79,7 +83,7 @@ export function ChurchesTable({ data, pagination, sort, countryNames, emptyMessa
         {
             accessorKey: "active",
             header: () => <Header column="status" />,
-            cell: ({ row }) => <StatusBadge active={row.original.active} />,
+            cell: ({ row }) => <StatusBadge church={row.original} />,
         },
         {
             id: "whatsapp",

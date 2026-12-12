@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { listChurchImports } from "@/features/church-transfer/church-import";
+import { type ChurchImport, isImportInProgress, listChurchImportsQuery } from "@/features/church-transfer/schemas";
 import { listChurchesQuery } from "@/features/churches/schemas";
 import { listChurches } from "@/features/churches/service";
 import { ministryCatalogIn } from "@/features/ministries/service";
@@ -14,6 +16,7 @@ import { requireActor } from "@/lib/auth";
 import { can } from "@/lib/auth/permissions";
 import { env } from "@/lib/env";
 import type { MinistryCatalogOption } from "@/app/(app)/[church]/ministries/ministry-catalog-checklist";
+import { ChurchImports } from "./church-imports";
 import { ChurchesTable } from "./churches-table";
 import { CreateChurchDialog } from "./create-church-dialog";
 
@@ -21,6 +24,14 @@ export async function generateMetadata(): Promise<Metadata> {
     const t = await getTranslations("Churches");
     return { title: t("metaTitle") };
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** How long a failed import stays on the page; one that is done is a Church in the list. */
+const FAILED_SHOWN_DAYS = 7;
+
+const isWorthShowing = (item: ChurchImport) =>
+    isImportInProgress(item) ||
+    (item.status === "failed" && item.finishedAt !== null && Date.now() - item.finishedAt.getTime() < FAILED_SHOWN_DAYS * DAY_MS);
 
 type ChurchesPageProps = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
@@ -33,7 +44,7 @@ export default async function ChurchesPage({ searchParams }: ChurchesPageProps) 
     const locale = await getLocale();
     // Same service as GET /api/v1/churches — invalid params fall back to page 1
     const query = listChurchesQuery.catch(listChurchesQuery.parse({})).parse(await searchParams);
-    const churches = await listChurches(actor, query);
+    const [churches, imports] = await Promise.all([listChurches(actor, query), listChurchImports(actor, listChurchImportsQuery.parse({}))]);
     // No Church at all (not just none matching a search): the page invites the first one
     const isEmpty = churches.pagination.total === 0 && !query.search;
 
@@ -51,6 +62,7 @@ export default async function ChurchesPage({ searchParams }: ChurchesPageProps) 
             detectedTimeZone={isTimeZone(detected) ? detected : null}
             appUrl={env.NEXT_PUBLIC_APP_URL}
             ministryCatalog={ministryCatalog}
+            importMaxSizeMb={env.CHURCH_IMPORT_MAX_FILE_SIZE_MB}
             label={isEmpty ? t("createFirst") : t("create")}
         />
     );
@@ -64,6 +76,7 @@ export default async function ChurchesPage({ searchParams }: ChurchesPageProps) 
                 </div>
                 {dialog}
             </div>
+            <ChurchImports imports={imports.data.filter(isWorthShowing)} />
             {isEmpty ? (
                 <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed p-10 text-center">
                     <h2 className="text-lg font-semibold">{t("emptyTitle")}</h2>

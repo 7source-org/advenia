@@ -1,9 +1,10 @@
 import type { useTranslations } from "next-intl";
 import { z } from "zod";
 import { auditActorSchema } from "@/features/audit/schemas";
+import { SLUG_MAX_LENGTH, isValidSlug } from "@/features/churches/slug";
 import { paginationQuery } from "@/lib/api/pagination";
 
-// Contract of the Church export (GLOSSARY.md, ADR 0009): made only to move a Church to another Instance.
+// Contract of the Church export and import (GLOSSARY.md, ADR 0009): made only to move a Church to another Instance.
 
 type ValidationT = ReturnType<typeof useTranslations<"Validation">>;
 
@@ -94,3 +95,52 @@ export const churchExportContentsSchema = z
     })
     .meta({ id: "ChurchExportContents" });
 export type ChurchExportContents = z.infer<typeof churchExportContentsSchema>;
+
+// ── Import ───────────────────────────────────────────────────────────────────
+
+/** Body that starts an import. The password only has to be one: whether it opens the file is the service's to tell. */
+export const startChurchImportSchema = (t: ValidationT) =>
+    z.object({
+        uploadId: z.string().min(1, t("required")).describe("The export, sent to `POST /api/v1/uploads?purpose=churchImport`"),
+        password: z
+            .string()
+            .min(1, t("required"))
+            .max(CHURCH_EXPORT_PASSWORD_MAX_LENGTH, t("passwordMax", { max: CHURCH_EXPORT_PASSWORD_MAX_LENGTH }))
+            .describe("The password the export was made with. Never stored"),
+        slug: z
+            .string()
+            .trim()
+            .max(SLUG_MAX_LENGTH, t("maxLength", { max: SLUG_MAX_LENGTH }))
+            .refine(isValidSlug, t("slugInvalid"))
+            .optional()
+            .describe("The Church's address here, when the exported one is taken (default: the exported one)"),
+    });
+export type StartChurchImportInput = z.output<ReturnType<typeof startChurchImportSchema>>;
+
+/** Why an import failed after it started: each has its text in `Errors.codes`. */
+export const CHURCH_IMPORT_FAILURES = ["CHURCH_IMPORT_CORRUPTED", "CHURCH_IMPORT_SLUG_TAKEN", "CHURCH_IMPORT_FAILED"] as const;
+export type ChurchImportFailure = (typeof CHURCH_IMPORT_FAILURES)[number];
+
+export const churchImportSchema = z
+    .object({
+        id: z.string(),
+        /** `checking`: the whole file is read, nothing written yet */
+        status: z.enum(["queued", "checking", "importing", "done", "failed"]),
+        /** Why it failed (an error code); null otherwise */
+        failureCode: z.enum(CHURCH_IMPORT_FAILURES).nullable(),
+        sourceChurchName: z.string(),
+        /** The address the Church is to have here */
+        slug: z.string(),
+        /** The Church it created, once done */
+        churchId: z.string().nullable(),
+        createdAt: z.date(),
+        finishedAt: z.date().nullable(),
+    })
+    .meta({ id: "ChurchImport" });
+export type ChurchImport = z.infer<typeof churchImportSchema>;
+
+export const isImportInProgress = ({ status }: Pick<ChurchImport, "status">) => status !== "done" && status !== "failed";
+
+/** Newest first, always. */
+export const listChurchImportsQuery = paginationQuery;
+export type ListChurchImportsQuery = z.infer<typeof listChurchImportsQuery>;

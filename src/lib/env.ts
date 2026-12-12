@@ -58,6 +58,8 @@ const schema = z.object({
     AUTH_GITHUB_CLIENT_SECRET: optional(z.string()),
 
     STORAGE_MAX_FILE_SIZE_MB: z.coerce.number().positive().default(25),
+    /** Largest Church export accepted by a Church import (an upload's size is stored as a 32-bit integer) */
+    CHURCH_IMPORT_MAX_FILE_SIZE_MB: z.coerce.number().positive().max(2047).default(1024),
     STORAGE_S3_ENDPOINT: optional(z.url()),
     STORAGE_S3_REGION: z.string().min(1).default("us-east-1"),
     STORAGE_S3_BUCKET: z.string().min(1),

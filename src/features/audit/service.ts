@@ -45,6 +45,7 @@ async function listEntries(churchId: string | null, query: ListAuditLogsQuery): 
                 entityId: true,
                 metadata: true,
                 requestId: true,
+                imported: true,
                 createdAt: true,
             },
             orderBy: toPrismaOrderBy(query.sort),

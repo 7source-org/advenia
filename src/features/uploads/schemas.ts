@@ -5,7 +5,11 @@ import { z } from "zod";
 //   GET  /api/v1/uploads/{id}/download                                                   → the file (attachment)
 // The app's own feature then attaches it to an entity with `claimUpload` (unclaimed uploads expire after a day).
 
+/** What an upload is for, when its rules aren't every upload's: a Church export to import, larger and the Instance administrator's. */
+export const UPLOAD_PURPOSES = ["churchImport"] as const;
+
 export const uploadQuery = z.object({
+    purpose: z.enum(UPLOAD_PURPOSES).optional(),
     fileName: z
         .string()
         .trim()
@@ -14,6 +18,8 @@ export const uploadQuery = z.object({
         // No path separators or control characters (the name is only a label; the storage key is generated)
         .refine((name) => ![...name].some((char) => char === "/" || char === "\\" || char.charCodeAt(0) < 32), "invalid file name"),
 });
+
+export type UploadPurpose = (typeof UPLOAD_PURPOSES)[number];
 
 export const uploadSchema = z
     .object({

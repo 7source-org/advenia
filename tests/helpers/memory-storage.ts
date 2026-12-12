@@ -1,3 +1,4 @@
+import { ApiError } from "@/lib/api/errors";
 import type * as storage from "@/lib/storage";
 
 // An in-memory stand-in for `@/lib/storage` (the S3 bucket), for service tests that store files:
@@ -13,14 +14,17 @@ export const storedAt = new Map<string, Date>();
 
 export const maxFileSizeBytes: typeof storage.maxFileSizeBytes = () => MAX_BYTES;
 
+export const tooLarge: typeof storage.tooLarge = () => ApiError.tooLarge();
+
 export const uploadFile: typeof storage.uploadFile = async ({ key, body, contentType }) => {
     storedFiles.set(key, { body: new Uint8Array(body), contentType });
     storedAt.set(key, new Date());
     return { key };
 };
 
-export const uploadStream: typeof storage.uploadStream = async ({ key, body, contentType }) => {
+export const uploadStream: typeof storage.uploadStream = async ({ key, body, contentType, maxBytes = MAX_BYTES }) => {
     const bytes = new Uint8Array(await new Response(body).arrayBuffer());
+    if (bytes.byteLength > maxBytes) throw tooLarge(maxBytes);
     storedFiles.set(key, { body: bytes, contentType });
     storedAt.set(key, new Date());
     return { size: bytes.byteLength };

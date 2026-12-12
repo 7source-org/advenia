@@ -10,10 +10,11 @@ import { apiHandler, searchParams } from "@/lib/api/handler";
 export const OPTIONS = (request: Request) => preflightResponse(request);
 
 export const POST = apiHandler({ route: "/api/v1/uploads", idempotency: false, cors: true }, async (request, { actor }) => {
-    const { fileName } = uploadQuery.parse(searchParams(request));
+    const { fileName, purpose } = uploadQuery.parse(searchParams(request));
     const length = request.headers.get("content-length");
     const upload = await createUpload(actor, {
         fileName,
+        purpose,
         contentType: request.headers.get("content-type")?.split(";")[0]?.trim() || "application/octet-stream",
         declaredSize: length ? Number(length) : null,
         body: request.body,

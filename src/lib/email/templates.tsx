@@ -1,3 +1,4 @@
+import type { ChurchImportFailure } from "@/features/church-transfer/schemas";
 import type { RetentionWarningReceipt, DataProtectionContact } from "@/features/privacy/schemas";
 import { createFormatter, createTranslator } from "next-intl";
 import type { ReactElement } from "react";
@@ -116,6 +117,10 @@ export type EmailTemplates = {
     "whatsapp-disconnected": { church: string; url: string };
     /** To the Church administrator who requested it: the Church export's file is ready, until `expiresAt` (ISO 8601 UTC) */
     "church-export-ready": { church: string; url: string; expiresAt: string; timeZone: string };
+    /** To the Instance administrator who imported it: the Church is here, deactivated */
+    "church-imported": { church: string; url: string };
+    /** To the Instance administrator who started it: the import failed and left nothing */
+    "church-import-failed": { church: string; failure: ChurchImportFailure; url: string };
     /** To an Instance administrator: Meta refuses the shared WhatsApp credentials or account */
     "whatsapp-provider-incident": { url: string };
     "church-invite": {
@@ -530,6 +535,41 @@ export async function buildEmail<T extends EmailTemplate>(template: T, locale: L
                         buttonLabel={t("whatsappDisconnected.button")}
                         url={url}
                         footer={t("whatsappDisconnected.footer", { church, app })}
+                    />
+                ),
+            };
+        }
+        case "church-imported": {
+            const { church, url } = props as EmailTemplates["church-imported"];
+            return {
+                subject: t("churchImported.subject", { church }),
+                element: (
+                    <ActionEmail
+                        lang={locale}
+                        preview={t("churchImported.heading")}
+                        heading={t("churchImported.heading")}
+                        paragraphs={[t("churchImported.body", { church, app }), t("churchImported.check")]}
+                        buttonLabel={t("churchImported.button")}
+                        url={url}
+                        footer={t("churchImported.footer", { church, app })}
+                    />
+                ),
+            };
+        }
+        case "church-import-failed": {
+            const { church, failure, url } = props as EmailTemplates["church-import-failed"];
+            const tErrors = createTranslator({ locale, messages: await messagesFor(locale), namespace: "Errors.codes" });
+            return {
+                subject: t("churchImportFailed.subject", { church }),
+                element: (
+                    <ActionEmail
+                        lang={locale}
+                        preview={t("churchImportFailed.heading")}
+                        heading={t("churchImportFailed.heading")}
+                        paragraphs={[t("churchImportFailed.body", { church, app }), `${tErrors(failure)}.`]}
+                        buttonLabel={t("churchImportFailed.button")}
+                        url={url}
+                        footer={t("churchImportFailed.footer", { church, app })}
                     />
                 ),
             };

@@ -1338,10 +1338,20 @@ async function storePhoto(actor: Actor, uploadId: string): Promise<StoredPhoto> 
     assertAvatarSize(upload.size);
     const file = await getFile(upload.key);
     if (!file) throw ApiError.badRequest("Upload not found or already used", "UPLOAD_NOT_CLAIMABLE");
-    const bytes = new Uint8Array(await new Response(file.body).arrayBuffer());
+    return { uploadId, key: await storePhotoFile(new Uint8Array(await new Response(file.body).arrayBuffer())) };
+}
+
+/** Stores a Person's photo, its type judged by its content, under a key of its own. Until a Person has the key, it is an orphan. */
+export async function storePhotoFile(bytes: Uint8Array): Promise<string> {
+    assertAvatarSize(bytes.byteLength);
     const key = `${PHOTOS_PREFIX}${randomUUID()}`;
     await uploadFile({ key, body: bytes, contentType: avatarTypeOf(bytes) });
-    return { uploadId, key };
+    return key;
+}
+
+/** Erases photo files no Person got after all (a Church import that failed). */
+export async function discardPhotoFiles(keys: readonly string[]) {
+    for (const key of keys) await deleteQuietly(key);
 }
 
 /** A storage failure after the database is settled only orphans a file, which is never served. */

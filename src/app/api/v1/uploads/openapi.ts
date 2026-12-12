@@ -15,7 +15,8 @@ registry.registerPath({
     description: `Send the file as the raw request body with its \`Content-Type\` (e.g.
 \`curl --data-binary @report.pdf -H "Content-Type: application/pdf" ".../api/v1/uploads?fileName=report.pdf"\`).
 Up to STORAGE_MAX_FILE_SIZE_MB. The app stores it in private storage; uploads not attached to anything by the app are
-deleted after 24 hours. \`Idempotency-Key\` is not supported here (a retry creates another temporary upload).`,
+deleted after 24 hours. With \`purpose=churchImport\`, for the file of a Church import: only the Instance administrator from
+a signed-in session, up to CHURCH_IMPORT_MAX_FILE_SIZE_MB. \`Idempotency-Key\` is not supported here (a retry creates another temporary upload).`,
     security: authenticated,
     request: {
         query: uploadQuery,
@@ -25,7 +26,8 @@ deleted after 24 hours. \`Idempotency-Key\` is not supported here (a retry creat
         201: json("Stored upload", uploadSchema),
         400: error("Empty body (FILE_REQUIRED) or invalid file name"),
         401: error("Missing or invalid credentials"),
-        413: error("File larger than STORAGE_MAX_FILE_SIZE_MB (FILE_TOO_LARGE)"),
+        403: error("`purpose=churchImport` by anyone but the Instance administrator, or with an API key (SESSION_REQUIRED)"),
+        413: error("File larger than STORAGE_MAX_FILE_SIZE_MB, or CHURCH_IMPORT_MAX_FILE_SIZE_MB for a Church import (FILE_TOO_LARGE)"),
         429: error("Too many uploads"),
     },
 });

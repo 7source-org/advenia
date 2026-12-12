@@ -58,7 +58,7 @@ const churchSelect = {
 type ChurchRow = Prisma.ChurchGetPayload<{ select: typeof churchSelect }>;
 
 /** The unique slug index refused the row (checked by the database, so two simultaneous requests can't both win). */
-const isSlugTaken = (error: unknown) => error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
+export const isSlugTaken = (error: unknown) => error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
 
 const slugTaken = () => ApiError.conflict("Another Church already has this slug", "CHURCH_SLUG_TAKEN");
 
@@ -157,7 +157,7 @@ export async function listChurches(actor: Actor, query: ListChurchesQuery): Prom
     const [rows, total] = await Promise.all([
         db.church.findMany({
             where,
-            select: { ...churchSelect, whatsappProvider: true },
+            select: { ...churchSelect, whatsappProvider: true, importedAt: true },
             orderBy: toPrismaOrderBy(query.sort),
             ...toPrismaPage(query),
         }),
@@ -188,8 +188,9 @@ export async function listChurches(actor: Actor, query: ListChurchesQuery): Prom
 
     const [connected, meta] = await Promise.all([connections, isInstanceAdministrator ? readMetaSettings() : null]);
     return {
-        data: rows.map(({ whatsappProvider, ...row }) => ({
+        data: rows.map(({ whatsappProvider, importedAt, ...row }) => ({
             ...toChurch(row),
+            importedAt,
             activePersonCount: activePersonsByChurch.get(row.id) ?? 0,
             administratorCount: administratorsByChurch.get(row.id) ?? 0,
             ...(isInstanceAdministrator && {
@@ -381,6 +382,10 @@ function assertSlugAllowed(slug: string) {
     if (isReservedSlug(slug)) throw ApiError.badRequest("This slug is one of the app's own paths", "CHURCH_SLUG_RESERVED");
 }
 
+/** Whether another Church has this slug. The unique index decides in the end: this is for telling so beforehand. */
+export const isSlugInUse = async (slug: string, client: Prisma.TransactionClient = db) =>
+    (await client.church.findFirst({ where: { slug, ...notDeleted }, select: { id: true } })) !== null;
+
 // ── Creation ─────────────────────────────────────────────────────────────────
 
 /**
@@ -393,7 +398,7 @@ export async function createChurch(actor: Actor, input: CreateChurchInput): Prom
     const { administratorEmail, administratorName, defaultMinistries = MINISTRY_CATALOG_KEYS, ...settings } = input;
     assertSlugAllowed(settings.slug);
     // Checked first, so a taken slug spends none of the invitations' budget (the unique index still decides)
-    if (await db.church.findFirst({ where: { slug: settings.slug, ...notDeleted }, select: { id: true } })) throw slugTaken();
+    if (await isSlugInUse(settings.slug)) throw slugTaken();
 
     let created: { context: ChurchContext; administrator: FirstAdministrator };
     try {

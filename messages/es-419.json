@@ -247,7 +247,14 @@
             "CHURCH_EXPORT_NOT_FOUND": "No se encontró esta exportación",
             "CHURCH_EXPORT_NOT_READY": "Esta exportación todavía no tiene un archivo para descargar",
             "CHURCH_EXPORT_EXPIRED": "Esta exportación venció y su archivo se borró. Genera una nueva",
-            "CHURCH_EXPORT_FAILED": "Algo salió mal al generar el archivo y no se guardó nada"
+            "CHURCH_EXPORT_FAILED": "Algo salió mal al generar el archivo y no se guardó nada",
+            "CHURCH_IMPORT_WRONG_PASSWORD": "Esta contraseña no abre el archivo. Revísala e inténtalo de nuevo",
+            "CHURCH_IMPORT_NOT_AN_EXPORT": "Este archivo no es una exportación de iglesia",
+            "CHURCH_IMPORT_FORMAT_TOO_NEW": "Este archivo viene de una versión más nueva de Advenia. Actualiza esta instalación primero",
+            "CHURCH_IMPORT_SLUG_TAKEN": "Esta dirección ya está en uso o está reservada aquí. Elige otra",
+            "CHURCH_IMPORT_CORRUPTED": "El archivo está dañado o incompleto y no se importó nada. Descarga la exportación de nuevo y envíala otra vez",
+            "CHURCH_IMPORT_FAILED": "Algo salió mal durante la importación y no se guardó nada. Envía el archivo de nuevo",
+            "CHURCH_IMPORT_NOT_FOUND": "No se encontró esta importación"
         }
     },
     "SignIn": {
@@ -787,6 +794,21 @@
             "password": "Para importarlo necesitarás la contraseña que elegiste: {app} nunca la guarda y no puede recuperarla.",
             "button": "Descargar la exportación",
             "footer": "Recibiste este correo porque pediste una exportación de {church} en {app}."
+        },
+        "churchImported": {
+            "subject": "{church} fue importada",
+            "heading": "La iglesia fue importada",
+            "body": "{church} ya está en esta instalación de {app}, desactivada: nadie más la ve y no envía nada hasta que la actives.",
+            "check": "Ábrela para comprobar que todo está ahí.",
+            "button": "Abrir la iglesia",
+            "footer": "Recibiste este correo porque importaste {church} en {app}."
+        },
+        "churchImportFailed": {
+            "subject": "La importación de {church} falló",
+            "heading": "La importación falló",
+            "body": "{church} no se importó en {app}.",
+            "button": "Abrir las iglesias",
+            "footer": "Recibiste este correo porque importaste {church} en {app}."
         }
     },
     "ForgotPassword": {
@@ -965,7 +987,9 @@
         "columnDetails": "Detalles",
         "system": "Sistema",
         "removedPerson": "Persona eliminada",
-        "empty": "No se encontraron registros."
+        "empty": "No se encontraron registros.",
+        "imported": "Importado",
+        "sourceLogin": "Cuenta de la instalación de origen"
     },
     "TwoFactor": {
         "metaTitle": "Verificación en dos pasos",
@@ -1058,7 +1082,33 @@
         "deleteForGood": "Eliminar para siempre",
         "deleted": "{name} eliminada",
         "defaultMinistries": "Ministerios predeterminados",
-        "defaultMinistriesHint": "La iglesia empieza con los marcados, con los nombres en su idioma predeterminado. Sus administradores pueden agregar los demás después."
+        "defaultMinistriesHint": "La iglesia empieza con los marcados, con los nombres en su idioma predeterminado. Sus administradores pueden agregar los demás después.",
+        "importedInactive": "Desactivada · importada",
+        "origin": "Cómo crearla",
+        "fromScratch": "Desde cero",
+        "fromExport": "Importar de otra instalación",
+        "import": {
+            "description": "Trae una iglesia de otra instalación de Advenia con el archivo que su administrador exportó.",
+            "allOrNothing": "La importación es todo o nada: si algo falla, no se guarda nada. La iglesia llega desactivada: no se avisa a nadie y solo tú la ves hasta que la actives.",
+            "file": "Archivo de la exportación",
+            "fileHint": "El archivo .advenia, de hasta {max} MB.",
+            "fileReady": "{name} se subió",
+            "changeFile": "Usar otro archivo",
+            "password": "Contraseña de la exportación",
+            "passwordHint": "La eligió quien exportó la iglesia. Puedes intentarlo 5 veces por hora.",
+            "slug": "Nueva dirección",
+            "slugTaken": "La dirección /{slug} de {church} ya está en uso o está reservada aquí. Elige otra.",
+            "start": "Importar iglesia",
+            "starting": "Abriendo el archivo...",
+            "started": "La importación de {church} comenzó. Recibirás un correo cuando termine",
+            "listTitle": "Importaciones",
+            "inProgress": "Importando {church}",
+            "queued": "Esperando para comenzar",
+            "checking": "Revisando el archivo",
+            "importing": "Guardando la iglesia",
+            "progressHint": "Puede tardar unos minutos. Puedes salir de esta página: recibirás un correo cuando termine.",
+            "failed": "La importación de {church} falló el {date}"
+        }
     },
     "ChurchHome": {
         "ministryAttention": {

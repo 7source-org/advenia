@@ -19,6 +19,7 @@ export type JobPayloads = {
     "notification.deliver": { deliveryId: string; url?: string; whatsAppRetryOf?: string };
     "swaps.expire": Record<string, never>;
     "church-transfer.export": { exportId: string };
+    "church-transfer.import": { importId: string };
 };
 
 export type JobName = keyof JobPayloads;
@@ -104,6 +105,11 @@ export const jobDefinitions: { [N in JobName]: JobDefinition<N> } = {
         // A failed export is recorded as failed and asked for again: a retry is only for a process that died midway
         queue: { retryLimit: 2, retryDelay: 30, expireInSeconds: 3600 },
         handler: async () => (await import("@/features/church-transfer/service")).runChurchExport,
+    },
+    "church-transfer.import": {
+        // As the export: what goes wrong is recorded, and a retry is only for a process that died midway
+        queue: { retryLimit: 2, retryDelay: 30, expireInSeconds: 3600 },
+        handler: async () => (await import("@/features/church-transfer/church-import")).runChurchImport,
     },
     "maintenance.cleanup": {
         queue: { retryLimit: 2, expireInSeconds: 600 },

@@ -38,7 +38,7 @@ function getClient() {
 /** Largest file accepted (STORAGE_MAX_FILE_SIZE_MB). */
 export const maxFileSizeBytes = () => env.STORAGE_MAX_FILE_SIZE_MB * 1024 * 1024;
 
-const tooLarge = () => ApiError.tooLarge(`File exceeds the ${env.STORAGE_MAX_FILE_SIZE_MB} MB limit`);
+export const tooLarge = (maxBytes: number) => ApiError.tooLarge(`File exceeds the ${Math.floor(maxBytes / 1024 / 1024)} MB limit`);
 
 export type UploadInput = {
     /** Object path in the bucket, e.g. `documents/<id>/contract.pdf` */
@@ -49,7 +49,7 @@ export type UploadInput = {
 
 /** Stores a small file already in memory (e.g. an avatar). For request bodies, use `uploadStream`. */
 export async function uploadFile({ key, body, contentType }: UploadInput) {
-    if (body.byteLength > maxFileSizeBytes()) throw tooLarge();
+    if (body.byteLength > maxFileSizeBytes()) throw tooLarge(maxFileSizeBytes());
     await getClient().send(new PutObjectCommand({ Bucket: env.STORAGE_S3_BUCKET, Key: key, Body: body, ContentType: contentType }));
     return { key };
 }
@@ -57,7 +57,7 @@ export async function uploadFile({ key, body, contentType }: UploadInput) {
 /**
  * Streams a request body to storage without holding the whole file in memory (multipart upload of 5 MB parts).
  * Counts the bytes as they arrive and aborts past STORAGE_MAX_FILE_SIZE_MB — `Content-Length` can't be trusted.
- * `maxBytes` sets another limit, for files the app itself writes. Returns the stored size.
+ * `maxBytes` sets another limit (a Church import's file, files the app itself writes). Returns the stored size.
  */
 export async function uploadStream({
     key,
@@ -74,7 +74,7 @@ export async function uploadStream({
     const counter = new Transform({
         transform(chunk: Buffer, _encoding, callback) {
             size += chunk.length;
-            callback(size > max ? tooLarge() : null, chunk);
+            callback(size > max ? tooLarge(max) : null, chunk);
         },
     });
     const incoming = Readable.fromWeb(body as import("node:stream/web").ReadableStream);
@@ -91,7 +91,7 @@ export async function uploadStream({
         await upload.done();
     } catch (error) {
         // The limit was crossed mid-stream: surface the 413 instead of the SDK's abort error
-        if (size > max) throw tooLarge();
+        if (size > max) throw tooLarge(max);
         throw error;
     }
     return { size };

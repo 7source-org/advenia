@@ -1,4 +1,5 @@
 import { deleteExpiredIdempotencyKeys } from "@/lib/api/idempotency";
+import { endChurchImports } from "@/features/church-transfer/church-import";
 import { endChurchExports } from "@/features/church-transfer/service";
 import { expireNotifications } from "@/features/notifications/service";
 import { deleteOrphanPhotos } from "@/features/persons/service";
@@ -21,6 +22,7 @@ export async function cleanup() {
         "response-links": () => expireResponseLinks(),
         unavailabilities: expireUnavailabilities,
         "church-exports": endChurchExports,
+        "church-imports": endChurchImports,
     };
 
     for (const [name, task] of Object.entries(tasks)) {

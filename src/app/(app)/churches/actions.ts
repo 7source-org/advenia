@@ -9,6 +9,8 @@ import {
     deleteChurchSchema,
     updateChurchSchema,
 } from "@/features/churches/schemas";
+import { startChurchImport } from "@/features/church-transfer/church-import";
+import { type StartChurchImportInput, startChurchImportSchema } from "@/features/church-transfer/schemas";
 import { createChurch, deleteChurch, updateChurch } from "@/features/churches/service";
 import { runAction } from "@/lib/action";
 import { requireActor } from "@/lib/auth";
@@ -19,6 +21,16 @@ export async function createChurchAction(input: CreateChurchInput) {
         const church = await createChurch(actor, createChurchSchema(await getTranslations("Validation")).parse(input));
         revalidatePath("/churches");
         return church;
+    });
+}
+
+/** Starts importing an uploaded export. A taken address comes back with it in the result's `details`, to ask for another. */
+export async function startChurchImportAction(input: StartChurchImportInput) {
+    return runAction(async () => {
+        const actor = await requireActor();
+        const started = await startChurchImport(actor, startChurchImportSchema(await getTranslations("Validation")).parse(input));
+        revalidatePath("/churches");
+        return started;
     });
 }
 

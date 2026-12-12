@@ -14,7 +14,9 @@ export const auditLogEntrySchema = z.object({
     id: z.string(),
     /** `entity.action`, e.g. "user.update", "webhook.create" */
     action: z.string(),
-    /** Who did it (null = the system) */
+    /** Brought by a Church import: done on the source Instance, by one of its logins or its system (`user` is null) */
+    imported: z.boolean(),
+    /** Who did it (null = the system, or an imported entry) */
     user: auditActorSchema.nullable(),
     entity: z.string().nullable(),
     entityId: z.string().nullable(),

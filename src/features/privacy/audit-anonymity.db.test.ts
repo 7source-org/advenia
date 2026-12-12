@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { runChurchImport, startChurchImport } from "@/features/church-transfer/church-import";
 import { downloadChurchExport, requestChurchExport, runChurchExport } from "@/features/church-transfer/service";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
 import { addMinistryPerson, createMinistry, nameMinistryLeader } from "@/features/ministries/service";
@@ -9,6 +10,7 @@ import { addAssignment, publishSchedule, removeAssignment, respondToAssignment }
 import { implicitPositionId } from "@/features/services/plan";
 import { createService } from "@/features/services/service";
 import { acceptSwap, createSwap, refuseSwap, withdrawSwap } from "@/features/swaps/service";
+import { createUpload } from "@/features/uploads/service";
 import { createMyUnavailability, deleteMyUnavailability, updateMyUnavailability } from "@/features/unavailability/service";
 import { updateUser } from "@/features/users/service";
 import { db } from "@/lib/db";
@@ -217,7 +219,19 @@ describe("audit metadata", () => {
         // An export of the Church that holds them, requested and downloaded
         const exported = await requestChurchExport(context, { acknowledged: true, password: PERSONAL.exportPassword });
         await runChurchExport({ exportId: exported.id });
-        await downloadChurchExport(context, exported.id);
+        const { body } = await downloadChurchExport(context, exported.id);
+
+        // That export, imported as another Church: its own act, and the source's entries brought along
+        const importer = await instanceAdministrator();
+        const { id: uploadId } = await createUpload(importer.actor, {
+            purpose: "churchImport",
+            fileName: "church.advenia",
+            contentType: "application/octet-stream",
+            declaredSize: null,
+            body,
+        });
+        const imported = await startChurchImport(importer.actor, { uploadId, password: PERSONAL.exportPassword, slug: "imported" });
+        await runChurchImport({ importId: imported.id });
 
         await updateUser((await instanceAdministrator()).actor, otavio.login.id, { role: "admin", active: false });
         await removePerson(context, otavio.login.personId, { confirmation: PERSONAL.loginNewName });
@@ -246,6 +260,7 @@ describe("audit metadata", () => {
                 "report.generated",
                 "church.export.requested",
                 "church.export.downloaded",
+                "church.imported",
             ]),
         );
         const leaks = entries.flatMap(({ action, metadata }) => {

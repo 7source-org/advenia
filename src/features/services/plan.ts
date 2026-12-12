@@ -23,7 +23,9 @@ export async function lockServicePlanning(tx: Prisma.TransactionClient, churchId
 export const BASE_REVISION_KEY = "base";
 export const IMPLICIT_POSITION_KEY = "implicit";
 
-export const implicitPositionId = (ministryId: string) => `implicit:${ministryId}`;
+export const IMPLICIT_POSITION_PREFIX = "implicit:";
+
+export const implicitPositionId = (ministryId: string) => `${IMPLICIT_POSITION_PREFIX}${ministryId}`;
 export const positionKeyOf = (positionId: string | null) => positionId ?? IMPLICIT_POSITION_KEY;
 export const revisionKeyOf = (revisionId: string | null) => revisionId ?? BASE_REVISION_KEY;
 

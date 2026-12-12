@@ -1,0 +1,146 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useTranslations } from "next-intl";
+import { useMemo, useState } from "react";
+import { Controller, useForm, useWatch } from "react-hook-form";
+import { toast } from "sonner";
+import { FileUpload } from "@/components/file-upload";
+import { Button } from "@/components/ui/button";
+import { DialogFooter } from "@/components/ui/dialog";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldTitle } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { type StartChurchImportInput, startChurchImportSchema } from "@/features/church-transfer/schemas";
+import type { Upload } from "@/features/uploads/schemas";
+import { startChurchImportAction } from "./actions";
+
+type ImportChurchFormProps = {
+    maxSizeMb: number;
+    /** Base URL shown in the slug hint */
+    appUrl: string;
+    onStarted: () => void;
+};
+
+/** The refusals about the file itself: another file is needed. */
+const FILE_REFUSALS = ["CHURCH_IMPORT_NOT_AN_EXPORT", "CHURCH_IMPORT_FORMAT_TOO_NEW", "CHURCH_IMPORT_CORRUPTED", "UPLOAD_NOT_CLAIMABLE"];
+
+/** Brings a Church from another Instance: its export, the password, and another address once the exported one is refused. */
+export function ImportChurchForm({ maxSizeMb, appUrl, onStarted }: ImportChurchFormProps) {
+    const t = useTranslations("Churches.import");
+    const tChurches = useTranslations("Churches");
+    const tValidation = useTranslations("Validation");
+    const tErrors = useTranslations("Errors");
+    const schema = useMemo(() => startChurchImportSchema(tValidation), [tValidation]);
+    const form = useForm<StartChurchImportInput>({ resolver: zodResolver(schema), defaultValues: { uploadId: "", password: "" } });
+    const [file, setFile] = useState<Upload | null>(null);
+    /** The address refused, and whose: from then on another is asked for */
+    const [taken, setTaken] = useState<{ slug: string; church: string } | null>(null);
+    const slug = useWatch({ control: form.control, name: "slug" });
+    const { isSubmitting } = form.formState;
+
+    function choose(upload: Upload | null) {
+        setFile(upload);
+        setTaken(null);
+        form.setValue("slug", undefined);
+        form.setValue("uploadId", upload?.id ?? "");
+        form.clearErrors();
+    }
+
+    async function onSubmit(values: StartChurchImportInput) {
+        const result = await startChurchImportAction(values).catch(() => null);
+        if (!result) return void toast.error(tErrors("internal"));
+        if (result.ok) {
+            toast.success(t("started", { church: result.data.sourceChurchName }));
+            return onStarted();
+        }
+        const { code, details, error: message } = result;
+        if (code === "CHURCH_IMPORT_SLUG_TAKEN") {
+            const refused = details as { slug: string; sourceChurchName: string };
+            setTaken({ slug: refused.slug, church: refused.sourceChurchName });
+            form.setValue("slug", refused.slug);
+            form.setError("slug", { message });
+        } else if (code === "CHURCH_IMPORT_WRONG_PASSWORD") {
+            form.setError("password", { message }, { shouldFocus: true });
+        } else if (code && FILE_REFUSALS.includes(code)) {
+            choose(null);
+            form.setError("uploadId", { message });
+        } else {
+            toast.error(message);
+        }
+    }
+
+    return (
+        <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate className="grid gap-4">
+            <p className="bg-muted/40 rounded-lg border p-4 text-sm">{t("allOrNothing")}</p>
+            <FieldGroup>
+                <Controller
+                    name="uploadId"
+                    control={form.control}
+                    render={({ fieldState }) => (
+                        <Field data-invalid={fieldState.invalid} role="group" aria-labelledby="import-file-label">
+                            <FieldTitle id="import-file-label">{t("file")}</FieldTitle>
+                            {file ? (
+                                <div role="status" className="flex flex-wrap items-center gap-2 text-sm">
+                                    <span className="break-all">{t("fileReady", { name: file.fileName })}</span>
+                                    <Button type="button" variant="outline" size="sm" disabled={isSubmitting} onClick={() => choose(null)}>
+                                        {t("changeFile")}
+                                    </Button>
+                                </div>
+                            ) : (
+                                <FileUpload purpose="churchImport" accept=".advenia" onUploaded={choose} />
+                            )}
+                            <FieldDescription>{t("fileHint", { max: maxSizeMb })}</FieldDescription>
+                            {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+                        </Field>
+                    )}
+                />
+                <Controller
+                    name="password"
+                    control={form.control}
+                    render={({ field, fieldState }) => (
+                        <Field data-invalid={fieldState.invalid}>
+                            <FieldLabel htmlFor="import-password">{t("password")}</FieldLabel>
+                            <Input
+                                {...field}
+                                id="import-password"
+                                type="password"
+                                autoComplete="off"
+                                aria-invalid={fieldState.invalid}
+                                aria-describedby="import-password-description"
+                            />
+                            <FieldDescription id="import-password-description">{t("passwordHint")}</FieldDescription>
+                            {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+                        </Field>
+                    )}
+                />
+                {taken && (
+                    <Controller
+                        name="slug"
+                        control={form.control}
+                        render={({ field, fieldState }) => (
+                            <Field data-invalid={fieldState.invalid}>
+                                <p className="text-sm">{t("slugTaken", taken)}</p>
+                                <FieldLabel htmlFor="import-slug">{t("slug")}</FieldLabel>
+                                <Input
+                                    {...field}
+                                    value={field.value ?? ""}
+                                    id="import-slug"
+                                    autoComplete="off"
+                                    spellCheck={false}
+                                    aria-invalid={fieldState.invalid}
+                                />
+                                <FieldDescription>{tChurches("slugHint", { url: `${appUrl}/${slug || "…"}` })}</FieldDescription>
+                                {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+                            </Field>
+                        )}
+                    />
+                )}
+            </FieldGroup>
+            <DialogFooter>
+                <Button type="submit" disabled={isSubmitting}>
+                    {isSubmitting ? t("starting") : t("start")}
+                </Button>
+            </DialogFooter>
+        </form>
+    );
+}

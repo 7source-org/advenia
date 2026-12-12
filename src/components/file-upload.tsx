@@ -4,7 +4,7 @@ import { UploadIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import type { Upload } from "@/features/uploads/schemas";
+import type { Upload, UploadPurpose } from "@/features/uploads/schemas";
 
 type FileUploadProps = {
     /** Called with the stored upload — pass its id to your Server Action, whose service calls `claimUpload` */
@@ -12,6 +12,8 @@ type FileUploadProps = {
     /** `accept` of the file input, e.g. "application/pdf,image/*" (a hint only: validate in the service) */
     accept?: string;
     disabled?: boolean;
+    /** What the file is for, when its rules aren't every upload's (`UPLOAD_PURPOSES`) */
+    purpose?: UploadPurpose;
 };
 
 export type UploadOutcome = { ok: true; upload: Upload } | { ok: false; code: string };
@@ -20,10 +22,10 @@ export type UploadOutcome = { ok: true; upload: Upload } | { ok: false; code: st
  * Sends a file to `POST /api/v1/uploads`, with upload progress (fetch has no upload progress events). The session
  * cookie authenticates it.
  */
-export function sendUpload(file: File, onProgress: (percent: number) => void = () => {}) {
+export function sendUpload(file: File, onProgress: (percent: number) => void = () => {}, purpose?: UploadPurpose) {
     return new Promise<UploadOutcome>((resolve) => {
         const request = new XMLHttpRequest();
-        request.open("POST", `/api/v1/uploads?fileName=${encodeURIComponent(file.name)}`);
+        request.open("POST", `/api/v1/uploads?fileName=${encodeURIComponent(file.name)}${purpose ? `&purpose=${purpose}` : ""}`);
         request.setRequestHeader("Content-Type", file.type || "application/octet-stream");
         request.responseType = "json";
         request.upload.onprogress = (event) => event.lengthComputable && onProgress(Math.round((event.loaded / event.total) * 100));
@@ -40,9 +42,9 @@ export function sendUpload(file: File, onProgress: (percent: number) => void = (
 
 /**
  * Uploads a file through the application to private storage (`POST /api/v1/uploads`), with progress. Up to
- * STORAGE_MAX_FILE_SIZE_MB; the file streams to storage, it is never held whole in the server's memory.
+ * STORAGE_MAX_FILE_SIZE_MB (or its purpose's own limit); the file streams to storage, it is never held whole in the server's memory.
  */
-export function FileUpload({ onUploaded, accept, disabled }: FileUploadProps) {
+export function FileUpload({ onUploaded, accept, disabled, purpose }: FileUploadProps) {
     const t = useTranslations("FileUpload");
     const tErrors = useTranslations("Errors.codes");
     const input = useRef<HTMLInputElement>(null);
@@ -53,7 +55,7 @@ export function FileUpload({ onUploaded, accept, disabled }: FileUploadProps) {
         if (!file) return;
         setError(null);
         setProgress(0);
-        const outcome = await sendUpload(file, setProgress);
+        const outcome = await sendUpload(file, setProgress, purpose);
         setProgress(null);
         if (outcome.ok) return onUploaded(outcome.upload);
         setError(tErrors.has(outcome.code as never) ? tErrors(outcome.code as never) : t("failed"));

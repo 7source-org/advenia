@@ -148,7 +148,8 @@ docker build --target migrate -t app-migrate .   # runs `prisma migrate deploy`
 - The image shuts down gracefully on SIGTERM (readiness 503, requests and running jobs finish); give pods a grace
   period above `SHUTDOWN_DRAIN_SECONDS + SHUTDOWN_JOBS_TIMEOUT_SECONDS` (default 25 s).
 - Keep the bucket private (no public access policy): the app is the only one that reads and writes it. Put a body
-  size limit above `STORAGE_MAX_FILE_SIZE_MB` in your ingress/load balancer (e.g. nginx `client_max_body_size`).
+  size limit above `STORAGE_MAX_FILE_SIZE_MB` in your ingress/load balancer (e.g. nginx `client_max_body_size`), and above
+  `CHURCH_IMPORT_MAX_FILE_SIZE_MB` while you import a Church from another Instance.
 - The job worker (e-mails, webhooks, cleanup) runs inside the app. To serve requests only on some replicas, set
   `JOBS_WORKER_ENABLED=false` there and run the same image with `true` as a worker deployment.
 - Set `SMTP_*` for e-mail and `OTEL_EXPORTER_OTLP_ENDPOINT` for traces. Keep `WEBHOOKS_ALLOW_LOCAL_URLS=false`.

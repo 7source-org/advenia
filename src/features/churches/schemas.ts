@@ -71,6 +71,8 @@ export const churchListItemSchema = churchSchema.extend({
     activePersonCount: z.number().int().min(0),
     /** Active Church administrators — 0 means the Church needs one named */
     administratorCount: z.number().int().min(0),
+    /** When it was imported from another Instance (null: created here) */
+    importedAt: z.date().nullable(),
     whatsApp: whatsAppSummarySchema.optional(),
 });
 

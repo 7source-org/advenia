@@ -2,6 +2,7 @@
 
 import { useFormatter, useTranslations } from "next-intl";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
+import { Badge } from "@/components/ui/badge";
 import type { AuditLogEntry } from "@/features/audit/schemas";
 import type { Paginated } from "@/lib/api/pagination";
 
@@ -17,8 +18,9 @@ function When({ value }: { value: Date }) {
     return <span className="whitespace-nowrap">{format.dateTime(value, { dateStyle: "short", timeStyle: "medium" })}</span>;
 }
 
-function Who({ user }: { user: AuditLogEntry["user"] }) {
+function Who({ entry: { user, imported } }: { entry: AuditLogEntry }) {
     const t = useTranslations("AuditLog");
+    if (imported) return <span className="text-muted-foreground">{t("sourceLogin")}</span>;
     if (!user) return <span className="text-muted-foreground">{t("system")}</span>;
     if (!user.email) return <span className="text-muted-foreground">{t("removedPerson")}</span>;
     return (
@@ -43,13 +45,24 @@ function Entity({ entry: { entity, entityId, entityName } }: { entry: AuditLogEn
     );
 }
 
+/** What was done; marked when a Church import brought it, as history of the source Instance. */
+function Action({ entry: { action, imported } }: { entry: AuditLogEntry }) {
+    const t = useTranslations("AuditLog");
+    return (
+        <div className="flex flex-wrap items-center gap-2">
+            <code className="text-xs">{action}</code>
+            {imported && <Badge variant="outline">{t("imported")}</Badge>}
+        </div>
+    );
+}
+
 const columns: DataTableColumn<AuditLogEntry>[] = [
     { accessorKey: "createdAt", header: () => <Header column="columnDate" />, cell: ({ row }) => <When value={row.original.createdAt} /> },
-    { id: "user", header: () => <Header column="columnUser" />, enableSorting: false, cell: ({ row }) => <Who user={row.original.user} /> },
+    { id: "user", header: () => <Header column="columnUser" />, enableSorting: false, cell: ({ row }) => <Who entry={row.original} /> },
     {
         accessorKey: "action",
         header: () => <Header column="columnAction" />,
-        cell: ({ row }) => <code className="text-xs">{row.original.action}</code>,
+        cell: ({ row }) => <Action entry={row.original} />,
     },
     {
         accessorKey: "entity",

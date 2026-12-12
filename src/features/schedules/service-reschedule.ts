@@ -8,7 +8,7 @@ import { notDeleted } from "@/lib/db";
 import type { WebhookEvent } from "@/lib/webhooks";
 import { activeAssignmentAuditMetadata, notifiedPersonsOf } from "./drafts";
 
-const announcedHoursSchema = z.object({
+export const announcedHoursSchema = z.object({
     localDate: z.string(),
     startTime: z.string(),
     endTime: z.string(),
