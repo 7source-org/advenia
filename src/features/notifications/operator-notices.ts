@@ -1,44 +1,64 @@
-// Notices to the operators who can act on a Church's WhatsApp connection: written with the change that opened the
-// incident, so an incident produces exactly one.
+// Notices to a Church's administrators about running it (its WhatsApp connection, its export), in the app and by e-mail:
+// written with the change they report, so each change produces exactly one.
 import type { Prisma } from "@prisma/client";
 import { effectiveIdentities } from "@/features/persons/service";
 import { notDeleted } from "@/lib/db";
 import { enqueueMany, transactionJobOptions } from "@/lib/jobs";
-import type { NotificationContent } from "./schemas";
+import type { NotificationContent, NotificationKind } from "./schemas";
 import { notificationLocale, recordInAppDeliveries } from "./send";
 
 type Tx = Prisma.TransactionClient;
+
+/** An active Church (a deactivated one sends nothing) with those of the given Links' people who administer it now. */
+async function administratorsOf(tx: Tx, churchId: string, person?: Prisma.PersonWhereInput) {
+    const church = await tx.church.findFirst({
+        where: { id: churchId, ...notDeleted, active: true },
+        select: { id: true, name: true, slug: true, defaultLanguage: true },
+    });
+    if (!church) return null;
+    const links = await tx.link.findMany({
+        where: { churchId, active: true, churchAdministrator: true, ...(person && { person }) },
+        select: { personId: true },
+    });
+    return { church, personIds: links.map(({ personId }) => personId) };
+}
 
 /**
  * Tells each administrator of the Church, in the app and by e-mail, that its WhatsApp number disconnected after
  * working. Call it in the transaction that opened the incident.
  */
 export async function recordWhatsAppDisconnectedNotices(tx: Tx, churchId: string) {
-    const church = await tx.church.findFirst({
-        where: { id: churchId, ...notDeleted, active: true },
-        select: { name: true, slug: true, defaultLanguage: true },
-    });
-    if (!church) return;
-    const administrators = await tx.link.findMany({
-        where: { churchId, active: true, churchAdministrator: true },
-        select: { personId: true },
-    });
-    const identities = [
-        ...(
-            await effectiveIdentities(
-                administrators.map(({ personId }) => personId),
-                tx,
-            )
-        ).values(),
-    ];
+    const told = await administratorsOf(tx, churchId);
+    if (told) await recordNotices(tx, told, "whatsappDisconnected", {});
+}
+
+/**
+ * Tells who requested a Church export that its file is ready, while they still administer the Church (no one else can
+ * download it). Call it in the transaction that makes it ready.
+ */
+export async function recordChurchExportReadyNotice(
+    tx: Tx,
+    { churchId, userId, exportId, expiresAt }: { churchId: string; userId: string; exportId: string; expiresAt: Date },
+) {
+    const told = await administratorsOf(tx, churchId, { userId });
+    if (told) await recordNotices(tx, told, "churchExportReady", { churchExport: { id: exportId, expiresAt: expiresAt.toISOString() } });
+}
+
+async function recordNotices(
+    tx: Tx,
+    { church, personIds }: NonNullable<Awaited<ReturnType<typeof administratorsOf>>>,
+    kind: NotificationKind,
+    about: Partial<NotificationContent>,
+) {
+    const identities = [...(await effectiveIdentities(personIds, tx)).values()];
     if (!identities.length) return;
-    const content = { church: { name: church.name, slug: church.slug }, assignments: [] } satisfies NotificationContent;
+    const content = { church: { name: church.name, slug: church.slug }, assignments: [], ...about } satisfies NotificationContent;
     const created = await tx.notification.createManyAndReturn({
         data: identities.map((identity) => ({
-            churchId,
+            churchId: church.id,
             personId: identity.personId,
             userId: identity.userId,
-            kind: "whatsappDisconnected",
+            kind,
             locale: notificationLocale(identity.language, church.defaultLanguage),
             content,
         })),

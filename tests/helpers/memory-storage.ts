@@ -32,6 +32,8 @@ export const getFile: typeof storage.getFile = async (key) => {
     return { body: new Response(file.body).body!, contentType: file.contentType, size: file.body.byteLength };
 };
 
+export const fileExists: typeof storage.fileExists = async (key) => storedFiles.has(key);
+
 export const deleteFile: typeof storage.deleteFile = async (key) => {
     storedFiles.delete(key);
     storedAt.delete(key);

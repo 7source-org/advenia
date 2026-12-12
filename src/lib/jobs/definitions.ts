@@ -18,6 +18,7 @@ export type JobPayloads = {
     /** `url`: a Consent link the e-mail carries, a credential kept only in the job, never stored with the delivery */
     "notification.deliver": { deliveryId: string; url?: string; whatsAppRetryOf?: string };
     "swaps.expire": Record<string, never>;
+    "church-transfer.export": { exportId: string };
 };
 
 export type JobName = keyof JobPayloads;
@@ -98,6 +99,11 @@ export const jobDefinitions: { [N in JobName]: JobDefinition<N> } = {
             const { expireStartedSwaps } = await import("@/features/swaps/service");
             return async () => void (await expireStartedSwaps());
         },
+    },
+    "church-transfer.export": {
+        // A failed export is recorded as failed and asked for again: a retry is only for a process that died midway
+        queue: { retryLimit: 2, retryDelay: 30, expireInSeconds: 3600 },
+        handler: async () => (await import("@/features/church-transfer/service")).runChurchExport,
     },
     "maintenance.cleanup": {
         queue: { retryLimit: 2, expireInSeconds: 600 },

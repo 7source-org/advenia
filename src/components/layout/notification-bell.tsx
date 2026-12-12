@@ -14,6 +14,7 @@ import {
     type NotificationKind,
     type NotifiedSwap,
     assignmentRole,
+    churchExportPath,
     isLeaderKind,
     isPrivacyKind,
     isSwapKind,
@@ -39,6 +40,8 @@ export type BellNotification = {
     days: number | null;
     /** A Swap or Handover Notification's structured payload (null otherwise) */
     swap: NotifiedSwap | null;
+    /** The export a Church export Notification is about (null otherwise) */
+    churchExport: { id: string } | null;
     church: { id: string; slug: string; name: string };
     assignments: {
         ministry: string;
@@ -58,7 +61,7 @@ type NotificationBellProps = {
     notifications: BellNotification[];
 };
 
-/** What a bell item says and where it leads: Consent and Privacy notice items open the Church in "My Churches", Swaps open the request directly, a WhatsApp disconnection the Church settings, the others the Church. */
+/** What a bell item says and where it leads: Consent and Privacy notice items open the Church in "My Churches", Swaps open the request directly, a WhatsApp disconnection the Church settings, a Church export its file, the others the Church. */
 function presentation(notification: BellNotification, t: ReturnType<typeof useTranslations<"Notifications">>) {
     const { kind, church, assignments, swap } = notification;
     const count = assignments.length;
@@ -72,6 +75,11 @@ function presentation(notification: BellNotification, t: ReturnType<typeof useTr
     if (isLeaderKind(kind)) return { title: t(kind, { count: leaderCount(kind, assignments) }), path: `/${church.slug}/schedules` };
     if (kind === "reminder") return { title: t("reminder", { days: notification.days ?? 1 }), path: `/${church.slug}` };
     if (kind === "deadlineReminder") return { title: t("deadlineReminder"), path: `/${church.slug}` };
+    if (kind === "churchExportReady")
+        return {
+            title: t("churchExportReady"),
+            path: notification.churchExport ? churchExportPath(church.slug, notification.churchExport.id) : `/${church.slug}/settings`,
+        };
     if (kind === "whatsappDisconnected") return { title: t("whatsappDisconnected"), path: `/${church.slug}/settings` };
     return {
         title: assignments.every(({ change }) => change === "added") ? t("assignments", { count }) : t("assignmentsChanged", { count }),

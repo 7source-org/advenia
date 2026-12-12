@@ -1,0 +1,341 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import { CheckIcon, DownloadIcon, Loader2Icon, TriangleAlertIcon } from "lucide-react";
+import { useFormatter, useTranslations } from "next-intl";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { Controller, useForm } from "react-hook-form";
+import { toast } from "sonner";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import {
+    CHURCH_EXPORT_PASSWORD_MIN_LENGTH,
+    type ChurchExport,
+    type ChurchExportContents,
+    type ExportPasswordForm,
+    exportPasswordFormSchema,
+} from "@/features/church-transfer/schemas";
+import { cn } from "@/lib/utils";
+import { readChurchExportAction, requestChurchExportAction } from "./export-actions";
+
+const STEPS = ["read", "password", "follow"] as const;
+type Step = (typeof STEPS)[number];
+const POLL_MS = 3000;
+
+type ChurchExportWizardProps = {
+    churchId: string;
+    contents: ChurchExportContents;
+    /** The export the URL names, when someone comes back to it (a reload, the Notification, the e-mail) */
+    initial: ChurchExport | null;
+};
+
+/** Keeps the export being followed in the URL, so that a reload or a shared link comes back to it. */
+function followInUrl(exportId: string | null) {
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", "export");
+    if (exportId) url.searchParams.set("export", exportId);
+    else url.searchParams.delete("export");
+    window.history.replaceState(null, "", url);
+}
+
+/** Exports the Church in three steps: read what goes and acknowledge it, choose the password, follow and download. */
+export function ChurchExportWizard({ churchId, contents, initial }: ChurchExportWizardProps) {
+    const t = useTranslations("ChurchExport");
+    const [step, setStep] = useState<Step>(initial ? "follow" : "read");
+    const [acknowledged, setAcknowledged] = useState(false);
+    const [current, setCurrent] = useState(initial);
+    const content = useRef<HTMLDivElement>(null);
+
+    function go(next: Step) {
+        setStep(next);
+        // The control that had the focus is gone with its step: the new step takes it, and is read out
+        requestAnimationFrame(() => content.current?.focus());
+    }
+
+    function follow(next: ChurchExport) {
+        setCurrent(next);
+        followInUrl(next.id);
+        go("follow");
+    }
+
+    function startOver() {
+        setCurrent(null);
+        setAcknowledged(false);
+        followInUrl(null);
+        go("read");
+    }
+
+    return (
+        <Card className="max-w-3xl">
+            <CardHeader>
+                <CardTitle>{t("title")}</CardTitle>
+                <CardDescription>{t("description")}</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+                <StepList current={step} />
+                <div ref={content} tabIndex={-1} role="group" aria-label={t(`steps.${step}`)} className="outline-none">
+                    {step === "read" && (
+                        <ReadStep
+                            contents={contents}
+                            acknowledged={acknowledged}
+                            onAcknowledge={setAcknowledged}
+                            onContinue={() => go("password")}
+                        />
+                    )}
+                    {step === "password" && <PasswordStep churchId={churchId} onBack={() => go("read")} onRequested={follow} />}
+                    {step === "follow" && current && (
+                        <FollowStep churchId={churchId} current={current} onChange={setCurrent} onStartOver={startOver} />
+                    )}
+                </div>
+            </CardContent>
+        </Card>
+    );
+}
+
+function StepList({ current }: { current: Step }) {
+    const t = useTranslations("ChurchExport.steps");
+    const position = STEPS.indexOf(current);
+    return (
+        <ol aria-label={t("label")} className="flex flex-wrap gap-x-6 gap-y-2">
+            {STEPS.map((step, index) => (
+                <li key={step} aria-current={index === position ? "step" : undefined} className="flex items-center gap-2 text-sm">
+                    <span
+                        aria-hidden
+                        className={cn(
+                            "flex size-7 shrink-0 items-center justify-center rounded-full border font-medium",
+                            index < position && "border-primary bg-primary text-primary-foreground",
+                            index === position && "border-primary text-primary",
+                            index > position && "text-muted-foreground",
+                        )}>
+                        {index < position ? <CheckIcon className="size-4" /> : index + 1}
+                    </span>
+                    <span className={cn(index === position ? "font-medium" : "text-muted-foreground")}>{t(step)}</span>
+                </li>
+            ))}
+        </ol>
+    );
+}
+
+type ReadStepProps = {
+    contents: ChurchExportContents;
+    acknowledged: boolean;
+    onAcknowledge: (acknowledged: boolean) => void;
+    onContinue: () => void;
+};
+
+function ReadStep({ contents, acknowledged, onAcknowledge, onContinue }: ReadStepProps) {
+    const t = useTranslations("ChurchExport");
+    const lists = [
+        { title: t("exportedTitle"), items: contents.exported },
+        { title: t("notExportedTitle"), items: contents.notExported },
+    ];
+    return (
+        <div className="space-y-6">
+            <div className="bg-muted/40 flex gap-3 rounded-lg border p-4">
+                <TriangleAlertIcon aria-hidden className="text-muted-foreground mt-0.5 size-5 shrink-0" />
+                <div className="space-y-1 text-sm">
+                    <p className="font-medium">{t("warningTitle")}</p>
+                    <p>{contents.warning}</p>
+                </div>
+            </div>
+            <div className="grid gap-6 md:grid-cols-2">
+                {lists.map(({ title, items }) => (
+                    <section key={title} className="space-y-2">
+                        <h3 className="font-medium">{title}</h3>
+                        <ul className="list-disc space-y-1 ps-5 text-sm">
+                            {items.map(({ key, text }) => (
+                                <li key={key}>{text}</li>
+                            ))}
+                        </ul>
+                    </section>
+                ))}
+            </div>
+            <Field orientation="horizontal">
+                {/* Base UI renders the checkbox as a span: aria-labelledby names it */}
+                <Checkbox
+                    id="export-acknowledged"
+                    aria-labelledby="export-acknowledged-label"
+                    checked={acknowledged}
+                    onCheckedChange={onAcknowledge}
+                />
+                <FieldLabel id="export-acknowledged-label" htmlFor="export-acknowledged" className="font-normal">
+                    {contents.acknowledgement}
+                </FieldLabel>
+            </Field>
+            <Button disabled={!acknowledged} onClick={onContinue}>
+                {t("continue")}
+            </Button>
+        </div>
+    );
+}
+
+type PasswordStepProps = { churchId: string; onBack: () => void; onRequested: (requested: ChurchExport) => void };
+
+function PasswordStep({ churchId, onBack, onRequested }: PasswordStepProps) {
+    const t = useTranslations("ChurchExport");
+    const tValidation = useTranslations("Validation");
+    const tErrors = useTranslations("Errors");
+    const schema = useMemo(() => exportPasswordFormSchema(tValidation), [tValidation]);
+    const form = useForm<ExportPasswordForm>({ resolver: zodResolver(schema), defaultValues: { password: "", confirmPassword: "" } });
+    const { isSubmitting } = form.formState;
+
+    async function onSubmit({ password }: ExportPasswordForm) {
+        try {
+            const result = await requestChurchExportAction(churchId, { acknowledged: true, password });
+            if (result.ok) return onRequested(result.data);
+            toast.error(result.error);
+            // Someone else's request came first: follow that one
+            const { exportId } = (result.details ?? {}) as { exportId?: string };
+            if (result.code !== "CHURCH_EXPORT_IN_PROGRESS" || !exportId) return;
+            const running = await readChurchExportAction(churchId, exportId);
+            if (running.ok) onRequested(running.data);
+        } catch {
+            toast.error(tErrors("internal"));
+        }
+    }
+
+    const fields = [
+        { name: "password", description: t("passwordHint", { min: CHURCH_EXPORT_PASSWORD_MIN_LENGTH }) },
+        { name: "confirmPassword", description: null },
+    ] as const;
+    return (
+        <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate className="max-w-xl">
+            <FieldGroup>
+                <p className="bg-muted/40 rounded-lg border p-4 text-sm">{t("passwordWarning")}</p>
+                {fields.map(({ name, description }) => (
+                    <Controller
+                        key={name}
+                        name={name}
+                        control={form.control}
+                        render={({ field, fieldState }) => (
+                            <Field data-invalid={fieldState.invalid}>
+                                <FieldLabel htmlFor={`export-${name}`}>{t(name)}</FieldLabel>
+                                <Input
+                                    {...field}
+                                    id={`export-${name}`}
+                                    type="password"
+                                    autoComplete="new-password"
+                                    aria-invalid={fieldState.invalid}
+                                    aria-describedby={description ? `export-${name}-description` : undefined}
+                                />
+                                {description && <FieldDescription id={`export-${name}-description`}>{description}</FieldDescription>}
+                                {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+                            </Field>
+                        )}
+                    />
+                ))}
+                <div className="flex flex-wrap gap-2">
+                    <Button type="button" variant="outline" disabled={isSubmitting} onClick={onBack}>
+                        {t("back")}
+                    </Button>
+                    <Button type="submit" disabled={isSubmitting}>
+                        {isSubmitting ? t("requesting") : t("generate")}
+                    </Button>
+                </div>
+            </FieldGroup>
+        </form>
+    );
+}
+
+type FollowStepProps = {
+    churchId: string;
+    current: ChurchExport;
+    onChange: (current: ChurchExport) => void;
+    onStartOver: () => void;
+};
+
+function FollowStep({ churchId, current, onChange, onStartOver }: FollowStepProps) {
+    const t = useTranslations("ChurchExport");
+    const tErrors = useTranslations("Errors.codes");
+    const format = useFormatter();
+    const [checkFailed, setCheckFailed] = useState(false);
+    const { id, status } = current;
+    const inProgress = status === "queued" || status === "generating";
+
+    const check = useEffectEvent(async () => {
+        const result = await readChurchExportAction(churchId, id).catch(() => null);
+        setCheckFailed(!result?.ok);
+        if (result?.ok) onChange(result.data);
+    });
+    useEffect(() => {
+        if (!inProgress) return;
+        let timeout: ReturnType<typeof setTimeout>;
+        let left = false;
+        const next = () => {
+            timeout = setTimeout(async () => {
+                await check();
+                if (!left) next();
+            }, POLL_MS);
+        };
+        next();
+        return () => {
+            left = true;
+            clearTimeout(timeout);
+        };
+    }, [inProgress]);
+
+    return (
+        <div className="space-y-4">
+            <div role="status" className="space-y-1">
+                {inProgress && (
+                    <>
+                        <p className="flex items-center gap-2 font-medium">
+                            <Loader2Icon aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />
+                            {t("generatingTitle")}
+                        </p>
+                        <p className="text-muted-foreground text-sm">{t("generatingBody")}</p>
+                    </>
+                )}
+                {status === "ready" && (
+                    <>
+                        <p className="font-medium">{t("readyTitle")}</p>
+                        <p className="text-muted-foreground text-sm">
+                            {t("readyBody", { until: format.dateTime(current.expiresAt!, { dateStyle: "long", timeStyle: "short" }) })}
+                        </p>
+                    </>
+                )}
+                {status === "failed" && (
+                    <>
+                        <p className="font-medium">{t("failedTitle")}</p>
+                        <p className="text-muted-foreground text-sm">
+                            {tErrors((current.failureCode ?? "CHURCH_EXPORT_FAILED") as "CHURCH_EXPORT_FAILED")}
+                        </p>
+                    </>
+                )}
+                {status === "expired" && (
+                    <>
+                        <p className="font-medium">{t("expiredTitle")}</p>
+                        <p className="text-muted-foreground text-sm">{tErrors("CHURCH_EXPORT_EXPIRED")}</p>
+                    </>
+                )}
+            </div>
+            {inProgress && checkFailed && (
+                <p role="alert" className="text-destructive text-sm">
+                    {t("checkFailed")}
+                </p>
+            )}
+            {status === "ready" && (
+                <>
+                    {/* A plain link: the browser streams the file to disk, however large, and the API audits it */}
+                    <a href={`/api/v1/churches/${churchId}/exports/${id}/file`} download className={buttonVariants()}>
+                        <DownloadIcon aria-hidden />
+                        {t("download", {
+                            size: format.number(Math.max(current.size! / 1_000_000, 0.1), { maximumFractionDigits: 1 }),
+                        })}
+                    </a>
+                    <p className="bg-muted/40 rounded-lg border p-4 text-sm">{t("advice")}</p>
+                </>
+            )}
+            {!inProgress && (
+                <div>
+                    <Button variant="outline" onClick={onStartOver}>
+                        {t("startOver")}
+                    </Button>
+                </div>
+            )}
+        </div>
+    );
+}

@@ -48,6 +48,10 @@ export function storedAvatarVersion(userId: string, image: string | null): strin
     return new URL(image, "http://localhost").searchParams.get("v");
 }
 
+/** The storage key of a login's picture when it is one stored here; null for none or for an image elsewhere. */
+export const storedAvatarKey = (userId: string, image: string | null): string | null =>
+    storedAvatarVersion(userId, image) === null ? null : avatarKey(userId);
+
 /** Both logins hold an active Link in the same active Church. */
 async function sharesActiveChurch(userId: string, otherUserId: string): Promise<boolean> {
     const church = await db.church.findFirst({

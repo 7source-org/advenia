@@ -195,6 +195,7 @@ model Church {
   privacyNoticeMailings      PrivacyNoticeMailing[]
   notifications              Notification[]
   swapRequests               SwapRequest[]
+  exports                    ChurchExport[]
 
   @@unique([slug], where: raw("\"deletedAt\" IS NULL"))
   @@index([name])
@@ -927,6 +928,46 @@ model Upload {
   @@map("upload")
 }
 
+// ── Church export (src/features/church-transfer, ADR 0009) ──────────────────
+
+enum ChurchExportStatus {
+  queued
+  generating
+  ready
+  failed
+  expired
+}
+
+/// A Church export (GLOSSARY.md): its request and, while ready, its encrypted file. Rows stay as the Church's history
+/// of copies made; only the file is erased.
+model ChurchExport {
+  id            String             @id @default(uuid(7))
+  churchId      String
+  church        Church             @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  /// The login that requested it (no foreign key: outlives a deleted login)
+  requestedById String
+  status        ChurchExportStatus @default(queued)
+  /// Why it failed (an error code of the feature); null otherwise
+  failureCode   String?
+  /// Storage key of its file; null before it is ready and once erased
+  fileKey       String?
+  /// Bytes of its file
+  size          BigInt?
+  formatVersion Int
+  /// The file's key, encrypted for the job alone and cleared when it ends; the password is never stored
+  sealedKey     String?
+  readyAt       DateTime?
+  /// From when the file can no longer be downloaded
+  expiresAt     DateTime?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  /// One export in progress per Church
+  @@unique([churchId], where: raw("\"status\" IN ('queued', 'generating')"))
+  @@index([churchId, createdAt])
+  @@map("churchExport")
+}
+
 // ── Outbound webhooks (src/lib/webhooks, src/features/webhooks) ─────────────
 
 model WebhookEndpoint {
@@ -1012,7 +1053,7 @@ model Notification {
   personId    String?
   /// The login that sees it in the app; null = no in-app copy (a Person without a login)
   userId      String?
-  /// assignments | declines | reminder | deadlineReminder | consentRequest | consentConfirmation | privacyNotice
+  /// One of NOTIFICATION_KINDS (src/features/notifications/schemas.ts)
   kind        String
   /// Language it was written in (en | pt-BR | es-419)
   locale      String

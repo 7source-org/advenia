@@ -2,7 +2,9 @@ import {
     DeleteObjectCommand,
     GetObjectCommand,
     HeadBucketCommand,
+    HeadObjectCommand,
     NoSuchKey,
+    NotFound,
     PutObjectCommand,
     S3Client,
     paginateListObjectsV2,
@@ -55,10 +57,19 @@ export async function uploadFile({ key, body, contentType }: UploadInput) {
 /**
  * Streams a request body to storage without holding the whole file in memory (multipart upload of 5 MB parts).
  * Counts the bytes as they arrive and aborts past STORAGE_MAX_FILE_SIZE_MB — `Content-Length` can't be trusted.
- * Returns the stored size.
+ * `maxBytes` sets another limit, for files the app itself writes. Returns the stored size.
  */
-export async function uploadStream({ key, body, contentType }: { key: string; body: ReadableStream<Uint8Array>; contentType: string }) {
-    const max = maxFileSizeBytes();
+export async function uploadStream({
+    key,
+    body,
+    contentType,
+    maxBytes: max = maxFileSizeBytes(),
+}: {
+    key: string;
+    body: ReadableStream<Uint8Array>;
+    contentType: string;
+    maxBytes?: number;
+}) {
     let size = 0;
     const counter = new Transform({
         transform(chunk: Buffer, _encoding, callback) {
@@ -101,6 +112,17 @@ export async function getFile(key: string) {
         };
     } catch (error) {
         if (error instanceof NoSuchKey) return null;
+        throw error;
+    }
+}
+
+/** Whether a file is there, without reading it. */
+export async function fileExists(key: string): Promise<boolean> {
+    try {
+        await getClient().send(new HeadObjectCommand({ Bucket: env.STORAGE_S3_BUCKET, Key: key }));
+        return true;
+    } catch (error) {
+        if (error instanceof NotFound) return false;
         throw error;
     }
 }

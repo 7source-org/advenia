@@ -120,6 +120,8 @@ const churchPermissions = {
      * Ministries they lead (the only ones they report on); never the Instance administrator
      */
     "church:reports-swap-reasons": ["churchAdministrator", "ministryLeader"],
+    /** Export the Church to move it to another Instance: everyone's data, notes and minors (never the Instance administrator) */
+    "church:export": ["churchAdministrator"],
 } satisfies Record<string, ChurchRole[]>;
 
 export type ChurchPermission = keyof typeof churchPermissions;

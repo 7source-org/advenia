@@ -16,7 +16,7 @@ export const assignmentRole = ({ ministry, position }: { ministry: string; posit
  * reminders before a Service (`reminder`) and before a confirmation deadline (`deadlineReminder`), and about the
  * Person's Consent in a Church (`consentRequest`, `consentConfirmation`) or a change to its Privacy notice
  * (`privacyNotice`), and to a Church's administrators when its WhatsApp number disconnected after working
- * (`whatsappDisconnected`). Every kind but the reminders is essential: turning reminders off never holds one back.
+ * (`whatsappDisconnected`), and to the one who requested a Church export once its file is ready (`churchExportReady`). Every kind but the reminders is essential: turning reminders off never holds one back.
  */
 export const NOTIFICATION_KINDS = [
     "assignments",
@@ -34,6 +34,7 @@ export const NOTIFICATION_KINDS = [
     "swapVoided",
     "swapCompleted",
     "whatsappDisconnected",
+    "churchExportReady",
 ] as const;
 export const notificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof notificationKindSchema>;
@@ -145,6 +146,14 @@ const storedNotifiedSwapSchema = notifiedSwapSchema.extend({
 });
 export type StoredNotifiedSwap = z.infer<typeof storedNotifiedSwapSchema>;
 
+/** The export a `churchExportReady` Notification is about. */
+export const notifiedChurchExportSchema = z
+    .object({ id: z.string(), /** Until when its file can be downloaded */ expiresAt: z.iso.datetime() })
+    .meta({ id: "NotifiedChurchExport" });
+
+/** Where an export's file is followed and downloaded. */
+export const churchExportPath = (slug: string, exportId: string) => `/${slug}/settings?tab=export&export=${exportId}`;
+
 /** What a Notification said, as stored with it (`Notification.content`). */
 export const notificationContentSchema = z.object({
     church: z.object({ name: z.string(), slug: z.string() }),
@@ -162,6 +171,8 @@ export const notificationContentSchema = z.object({
     deadline: z.string().optional(),
     /** Swap and Handover kinds: structured payload (never carries `reason`) */
     swap: storedNotifiedSwapSchema.optional(),
+    /** `churchExportReady`: the export whose file is ready */
+    churchExport: notifiedChurchExportSchema.optional(),
 });
 export type NotificationContent = z.infer<typeof notificationContentSchema>;
 
@@ -189,6 +200,8 @@ export const myNotificationSchema = z
         deadline: z.string().nullable(),
         /** Swap and Handover kinds: structured request payload; null otherwise */
         swap: notifiedSwapSchema.nullable(),
+        /** `churchExportReady`: the export whose file is ready; null otherwise */
+        churchExport: notifiedChurchExportSchema.nullable(),
         /** null = unread */
         readAt: z.date().nullable(),
         createdAt: z.date(),

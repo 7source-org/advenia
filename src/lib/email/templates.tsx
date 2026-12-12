@@ -114,6 +114,8 @@ export type EmailTemplates = {
     /** A Church's Invitation to a login: the same whether or not the address already has one */
     /** To a Church administrator: the Church's WhatsApp number disconnected after working */
     "whatsapp-disconnected": { church: string; url: string };
+    /** To the Church administrator who requested it: the Church export's file is ready, until `expiresAt` (ISO 8601 UTC) */
+    "church-export-ready": { church: string; url: string; expiresAt: string; timeZone: string };
     /** To an Instance administrator: Meta refuses the shared WhatsApp credentials or account */
     "whatsapp-provider-incident": { url: string };
     "church-invite": {
@@ -528,6 +530,24 @@ export async function buildEmail<T extends EmailTemplate>(template: T, locale: L
                         buttonLabel={t("whatsappDisconnected.button")}
                         url={url}
                         footer={t("whatsappDisconnected.footer", { church, app })}
+                    />
+                ),
+            };
+        }
+        case "church-export-ready": {
+            const { church, url, expiresAt, timeZone } = props as EmailTemplates["church-export-ready"];
+            const until = createFormatter({ locale, timeZone }).dateTime(new Date(expiresAt), { dateStyle: "long", timeStyle: "short" });
+            return {
+                subject: t("churchExportReady.subject", { church }),
+                element: (
+                    <ActionEmail
+                        lang={locale}
+                        preview={t("churchExportReady.heading")}
+                        heading={t("churchExportReady.heading")}
+                        paragraphs={[t("churchExportReady.body", { church, until }), t("churchExportReady.password", { app })]}
+                        buttonLabel={t("churchExportReady.button")}
+                        url={url}
+                        footer={t("churchExportReady.footer", { church, app })}
                     />
                 ),
             };

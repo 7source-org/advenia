@@ -61,6 +61,7 @@ import {
     type NotifiedSwap,
     type StoredNotifiedSwap,
     whatsAppAttemptStatusSchema,
+    churchExportPath,
 } from "./schemas";
 
 type Tx = Prisma.TransactionClient;
@@ -864,7 +865,7 @@ const deliverySelect = {
             kind: true,
             locale: true,
             content: true,
-            church: { select: { slug: true, ...contactSelect } },
+            church: { select: { slug: true, timeZone: true, ...contactSelect } },
         },
     },
 } satisfies Prisma.NotificationDeliverySelect;
@@ -906,6 +907,20 @@ async function emailOf(delivery: DeliveryRow, to: string, url: string | undefine
             locale,
             props: { church, url: `${env.NEXT_PUBLIC_APP_URL}/${content.church.slug}/settings` },
         };
+    if (kind === "churchExportReady") {
+        const { id, expiresAt } = content.churchExport!;
+        return {
+            template: "church-export-ready",
+            to,
+            locale,
+            props: {
+                church,
+                expiresAt,
+                timeZone: identity?.timeZone ?? notification.church.timeZone,
+                url: `${env.NEXT_PUBLIC_APP_URL}${churchExportPath(content.church.slug, id)}`,
+            },
+        };
+    }
     const guardian = delivery.recipient === "guardian";
     if (isSwapKind(kind)) {
         const swap = content.swap!;
@@ -1093,6 +1108,7 @@ function toMyNotification(row: Prisma.NotificationGetPayload<{ select: typeof my
         days: content.days ?? null,
         deadline: content.deadline ?? null,
         swap: publicSwapOf(content.swap),
+        churchExport: content.churchExport ?? null,
         readAt: row.readAt,
         createdAt: row.createdAt,
     };

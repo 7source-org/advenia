@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { downloadChurchExport, requestChurchExport, runChurchExport } from "@/features/church-transfer/service";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
 import { addMinistryPerson, createMinistry, nameMinistryLeader } from "@/features/ministries/service";
 import { cancelInvitation, registerPerson, sendInvitation, updateMyProfile, updatePerson } from "@/features/persons/service";
@@ -52,6 +53,7 @@ const PERSONAL = {
     swapReasonRefuse: "Cirurgia odontológica marcada",
     swapReasonWithdraw: "Viagem urgente para Curitiba",
     swapReasonVoid: "Exame cardiológico inadiável",
+    exportPassword: "frase secreta da exportação",
 };
 
 describe("audit metadata", () => {
@@ -212,6 +214,11 @@ describe("audit metadata", () => {
             "csv",
         );
 
+        // An export of the Church that holds them, requested and downloaded
+        const exported = await requestChurchExport(context, { acknowledged: true, password: PERSONAL.exportPassword });
+        await runChurchExport({ exportId: exported.id });
+        await downloadChurchExport(context, exported.id);
+
         await updateUser((await instanceAdministrator()).actor, otavio.login.id, { role: "admin", active: false });
         await removePerson(context, otavio.login.personId, { confirmation: PERSONAL.loginNewName });
 
@@ -237,6 +244,8 @@ describe("audit metadata", () => {
                 "swap.withdraw",
                 "swap.void",
                 "report.generated",
+                "church.export.requested",
+                "church.export.downloaded",
             ]),
         );
         const leaks = entries.flatMap(({ action, metadata }) => {

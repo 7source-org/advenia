@@ -241,7 +241,13 @@
             "WHATSAPP_AUTHORIZATION_CONSENT_REQUIRED": "With Require consent on, the Person or their Guardian authorizes WhatsApp through Advenia",
             "REPORT_PERIOD_INVALID": "The period ends before it starts: choose an end date on or after the start date",
             "REPORT_PERIOD_TOO_LONG": "A Report covers at most one year: shorten the period",
-            "REPORT_FORMAT_NOT_ACCEPTABLE": "This Report can't be served in the format asked for"
+            "REPORT_FORMAT_NOT_ACCEPTABLE": "This Report can't be served in the format asked for",
+            "CHURCH_EXPORT_NOT_ACKNOWLEDGED": "Read what is and is not exported and confirm it before you go on",
+            "CHURCH_EXPORT_IN_PROGRESS": "An export of this Church is already being generated. Wait for it to finish",
+            "CHURCH_EXPORT_NOT_FOUND": "This export was not found",
+            "CHURCH_EXPORT_NOT_READY": "This export has no file to download yet",
+            "CHURCH_EXPORT_EXPIRED": "This export has expired and its file is gone. Generate a new one",
+            "CHURCH_EXPORT_FAILED": "Something went wrong while the file was generated, and nothing was kept"
         }
     },
     "SignIn": {
@@ -773,6 +779,14 @@
             "body": "Meta Cloud API refused the shared WhatsApp credentials or business account. Every Church using Meta shows WhatsApp as Unavailable until working credentials are saved again.",
             "button": "Review Meta settings",
             "footer": "You received this e-mail because you administer {app}."
+        },
+        "churchExportReady": {
+            "subject": "{church}: the export is ready",
+            "heading": "The export is ready",
+            "body": "The file with {church}'s data is ready. Any of its administrators can download it until {until}. After that it is erased.",
+            "password": "You will need the password you chose to import it: {app} never stores it and cannot recover it.",
+            "button": "Download the export",
+            "footer": "You received this e-mail because you requested an export of {church} on {app}."
         }
     },
     "ForgotPassword": {
@@ -2101,7 +2115,8 @@
             "swap": "Swap completed in your Ministry",
             "handover": "Handover completed in your Ministry"
         },
-        "whatsappDisconnected": "WhatsApp disconnected"
+        "whatsappDisconnected": "WhatsApp disconnected",
+        "churchExportReady": "Your Church export is ready"
     },
     "ResponseLink": {
         "title": "Your Assignment",
@@ -2185,7 +2200,8 @@
             "swapWithdrawn": "Swap or Handover withdrawn",
             "swapVoided": "Swap or Handover voided",
             "swapCompleted": "Swap or Handover completed",
-            "whatsappDisconnected": "WhatsApp disconnected"
+            "whatsappDisconnected": "WhatsApp disconnected",
+            "churchExportReady": "Church export ready"
         },
         "empty": "Nothing was sent in this period.",
         "resend": "Resend",
@@ -2737,5 +2753,59 @@
         "when": "{date} · {hours}",
         "where": "{church} · {ministry} · {position}",
         "inTimeZone": "{when} ({timeZone})"
+    },
+    "ChurchExport": {
+        "tab": "Export",
+        "title": "Export this Church",
+        "description": "Generate an encrypted file with this Church's data to move it to another Advenia Instance.",
+        "steps": {
+            "label": "Export steps",
+            "read": "Read",
+            "password": "Password",
+            "follow": "Follow"
+        },
+        "warningTitle": "Before you go on",
+        "warning": "The file exists only to move this Church to another Advenia Instance: it is not a backup. It holds personal data, private notes and minors' data included. Once it leaves this Instance, Advenia can no longer protect it: keep it safe and erase it after the move.",
+        "exportedTitle": "What goes into the file",
+        "exported": {
+            "settings": "The Church's settings and its Data protection contact",
+            "people": "Everyone the Church knows, with name, e-mail, phone, birth date, language and photo",
+            "links": "What the Church keeps about each of them: church office, notes, Guest mark, Guardian, WhatsApp choices, and whether they are active or administer it",
+            "ministries": "Ministries and Positions, with who leads and who serves in each",
+            "services": "Services, Service series and Schedules, past and deleted ones included",
+            "assignments": "Assignments, Swaps and Handovers, with their whole history",
+            "unavailability": "The Unavailabilities the Church recorded for someone",
+            "consent": "Consent records, WhatsApp authorizations and every version of the Privacy notice",
+            "invitations": "Who had a login or a pending Invitation, so that they can be invited again",
+            "auditLog": "The Church's audit log"
+        },
+        "notExportedTitle": "What never leaves this Instance",
+        "notExported": {
+            "logins": "Passwords, two-factor codes, sessions and sign-in accounts",
+            "ownUnavailability": "The Unavailabilities people declared themselves: they belong to them, across Churches",
+            "integrations": "WhatsApp settings, webhooks and API keys: set them up again on the new Instance",
+            "notifications": "Notifications and the Delivery log",
+            "tokens": "Links already sent by e-mail or WhatsApp: they stop working for the Church on the new Instance",
+            "removedPeople": "The data of people removed from the Church: their past Assignments go only as \"Removed person\""
+        },
+        "acknowledgement": "I have read and understood what is and is not exported",
+        "continue": "Continue",
+        "back": "Back",
+        "password": "Export password",
+        "confirmPassword": "Repeat the password",
+        "passwordHint": "At least {min} characters.",
+        "passwordWarning": "Advenia never stores this password and cannot recover it. Without it the file can be neither opened nor imported. Keep it somewhere safe, apart from the file.",
+        "generate": "Generate export",
+        "requesting": "Requesting...",
+        "generatingTitle": "Generating the export",
+        "generatingBody": "It may take a few minutes, and you can keep working. Whoever requested it is told in the app and by e-mail when it is ready.",
+        "readyTitle": "The export is ready",
+        "readyBody": "Any of the Church's administrators can download it until {until}. After that the file is erased.",
+        "download": "Download the file ({size} MB)",
+        "advice": "This Church keeps working here. Once the import is confirmed on the new Instance, ask the Instance administrator to deactivate or delete it, so that two copies are not in use.",
+        "failedTitle": "The export failed",
+        "expiredTitle": "This export has expired",
+        "startOver": "Generate a new export",
+        "checkFailed": "The export's progress could not be checked. Reload the page."
     }
 }

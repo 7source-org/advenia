@@ -241,7 +241,13 @@
             "WHATSAPP_AUTHORIZATION_CONSENT_REQUIRED": "Con Solicitar consentimiento activado, la Persona o su responsable autoriza WhatsApp a través de Advenia",
             "REPORT_PERIOD_INVALID": "El período termina antes de empezar: elige una fecha final igual o posterior a la inicial",
             "REPORT_PERIOD_TOO_LONG": "Un reporte abarca como máximo un año: acorta el período",
-            "REPORT_FORMAT_NOT_ACCEPTABLE": "Este reporte no está disponible en el formato pedido"
+            "REPORT_FORMAT_NOT_ACCEPTABLE": "Este reporte no está disponible en el formato pedido",
+            "CHURCH_EXPORT_NOT_ACKNOWLEDGED": "Lee qué se exporta y qué no, y confírmalo antes de continuar",
+            "CHURCH_EXPORT_IN_PROGRESS": "Ya se está generando una exportación de esta iglesia. Espera a que termine",
+            "CHURCH_EXPORT_NOT_FOUND": "No se encontró esta exportación",
+            "CHURCH_EXPORT_NOT_READY": "Esta exportación todavía no tiene un archivo para descargar",
+            "CHURCH_EXPORT_EXPIRED": "Esta exportación venció y su archivo se borró. Genera una nueva",
+            "CHURCH_EXPORT_FAILED": "Algo salió mal al generar el archivo y no se guardó nada"
         }
     },
     "SignIn": {
@@ -773,6 +779,14 @@
             "body": "Meta Cloud API rechazó las credenciales compartidas de WhatsApp o la cuenta comercial. Todas las iglesias que usan Meta muestran WhatsApp como no disponible hasta que se vuelvan a guardar credenciales válidas.",
             "button": "Revisar la configuración de Meta",
             "footer": "Recibiste este correo porque administras {app}."
+        },
+        "churchExportReady": {
+            "subject": "{church}: la exportación está lista",
+            "heading": "La exportación está lista",
+            "body": "El archivo con los datos de {church} está listo. Cualquier administrador de la iglesia puede descargarlo hasta el {until}. Después se borra.",
+            "password": "Para importarlo necesitarás la contraseña que elegiste: {app} nunca la guarda y no puede recuperarla.",
+            "button": "Descargar la exportación",
+            "footer": "Recibiste este correo porque pediste una exportación de {church} en {app}."
         }
     },
     "ForgotPassword": {
@@ -2101,7 +2115,8 @@
             "swap": "Cambio completado en tu ministerio",
             "handover": "Traspaso completado en tu ministerio"
         },
-        "whatsappDisconnected": "WhatsApp desconectado"
+        "whatsappDisconnected": "WhatsApp desconectado",
+        "churchExportReady": "La exportación de la iglesia está lista"
     },
     "ResponseLink": {
         "title": "Tu asignación",
@@ -2185,7 +2200,8 @@
             "swapWithdrawn": "Solicitud de cambio o traspaso retirada",
             "swapVoided": "Solicitud de cambio o traspaso anulada",
             "swapCompleted": "Cambio o traspaso completado",
-            "whatsappDisconnected": "WhatsApp desconectado"
+            "whatsappDisconnected": "WhatsApp desconectado",
+            "churchExportReady": "Exportación de la iglesia lista"
         },
         "empty": "No se envió nada en este período.",
         "resend": "Reenviar",
@@ -2737,5 +2753,59 @@
         "when": "{date} · {hours}",
         "where": "{church} · {ministry} · {position}",
         "inTimeZone": "{when} ({timeZone})"
+    },
+    "ChurchExport": {
+        "tab": "Exportación",
+        "title": "Exportar esta iglesia",
+        "description": "Genera un archivo cifrado con los datos de esta iglesia para llevarla a otra instalación de Advenia.",
+        "steps": {
+            "label": "Etapas de la exportación",
+            "read": "Lectura",
+            "password": "Contraseña",
+            "follow": "Seguimiento"
+        },
+        "warningTitle": "Antes de continuar",
+        "warning": "El archivo sirve solo para llevar esta iglesia a otra instalación de Advenia: no es una copia de seguridad. Contiene datos personales, incluso notas privadas y datos de menores. Fuera de esta instalación, Advenia ya no puede protegerlo: guárdalo en un lugar seguro y bórralo después del traslado.",
+        "exportedTitle": "Qué incluye el archivo",
+        "exported": {
+            "settings": "La configuración de la iglesia y el contacto de protección de datos",
+            "people": "Todas las personas que la iglesia conoce, con nombre, correo, teléfono, fecha de nacimiento, idioma y foto",
+            "links": "Lo que la iglesia guarda sobre cada una: cargo, notas, marca de invitado, responsable, opciones de WhatsApp y si está activa o administra la iglesia",
+            "ministries": "Ministerios y funciones, con quién lidera y quién sirve en cada uno",
+            "services": "Cultos, series de cultos y turnos, incluso los pasados y los eliminados",
+            "assignments": "Asignaciones, cambios y traspasos, con todo su historial",
+            "unavailability": "Las indisponibilidades que la iglesia registró para alguien",
+            "consent": "Registros de consentimiento, autorizaciones de WhatsApp y todas las versiones del aviso de privacidad",
+            "invitations": "Quién tenía acceso o una invitación pendiente, para poder invitarlo de nuevo",
+            "auditLog": "La auditoría de la iglesia"
+        },
+        "notExportedTitle": "Qué nunca sale de esta instalación",
+        "notExported": {
+            "logins": "Contraseñas, códigos de dos pasos, sesiones y cuentas de acceso",
+            "ownUnavailability": "Las indisponibilidades que declararon las propias personas: son suyas y valen en todas las iglesias",
+            "integrations": "La configuración de WhatsApp, los webhooks y las claves de API: configúralos de nuevo en la nueva instalación",
+            "notifications": "Las notificaciones y el registro de envíos",
+            "tokens": "Los enlaces ya enviados por correo o WhatsApp: no funcionan para la iglesia en la nueva instalación",
+            "removedPeople": "Los datos de quienes fueron eliminados de la iglesia: sus asignaciones pasadas van solo como \"Persona eliminada\""
+        },
+        "acknowledgement": "Leí y entendí qué se exporta y qué no",
+        "continue": "Continuar",
+        "back": "Volver",
+        "password": "Contraseña de la exportación",
+        "confirmPassword": "Repite la contraseña",
+        "passwordHint": "Al menos {min} caracteres.",
+        "passwordWarning": "Advenia nunca guarda esta contraseña y no puede recuperarla. Sin ella, el archivo no se puede abrir ni importar. Guárdala en un lugar seguro, separada del archivo.",
+        "generate": "Generar exportación",
+        "requesting": "Solicitando...",
+        "generatingTitle": "Generando la exportación",
+        "generatingBody": "Puede tardar unos minutos y puedes seguir trabajando. A quien la pidió se le avisa en la app y por correo cuando esté lista.",
+        "readyTitle": "La exportación está lista",
+        "readyBody": "Cualquier administrador de la iglesia puede descargarla hasta el {until}. Después se borra el archivo.",
+        "download": "Descargar el archivo ({size} MB)",
+        "advice": "Esta iglesia sigue funcionando aquí. Cuando se confirme la importación en la nueva instalación, pide al administrador de la instalación que la desactive o la elimine, para que no haya dos copias en uso.",
+        "failedTitle": "La exportación falló",
+        "expiredTitle": "Esta exportación venció",
+        "startOver": "Generar una nueva exportación",
+        "checkFailed": "No se pudo consultar el avance de la exportación. Recarga la página."
     }
 }

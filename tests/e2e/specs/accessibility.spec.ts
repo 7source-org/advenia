@@ -130,6 +130,9 @@ for (const colorScheme of ["light", "dark"] as const) {
             await page.getByRole("tab", { name: "WhatsApp" }).click();
             await expect(page.getByRole("tabpanel", { name: "WhatsApp" })).toBeVisible();
             await expectAccessible(page, { label: "WhatsApp settings" });
+            await page.getByRole("tab", { name: "Export" }).click();
+            await expect(page.getByRole("tabpanel", { name: "Export" })).toBeVisible();
+            await expectAccessible(page, { label: "Church export" });
             await page.goto(`/${church.slug}/ministries/${ministry.id}`);
             await page.getByRole("button", { name: "New Position" }).click();
             await expect(page.getByRole("dialog", { name: "New Position" })).toBeVisible();

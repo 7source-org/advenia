@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { getChurchExport, getChurchExportContents } from "@/features/church-transfer/service";
+import type { ChurchContext } from "@/features/churches/service";
 import { getChurchWhatsAppSettings } from "@/features/whatsapp/service";
 import { ChurchWhatsAppSettings } from "./church-whatsapp-settings";
 import { cookies } from "next/headers";
@@ -7,18 +9,35 @@ import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { countryOptions } from "@/i18n/countries";
 import { TIME_ZONE_COOKIE, isTimeZone } from "@/i18n/time-zone";
+import { ApiError } from "@/lib/api/errors";
 import { can } from "@/lib/auth/permissions";
 import { env } from "@/lib/env";
 import { getNoticeDraft } from "@/features/privacy/service";
 import { RetentionMismatch } from "../retention-mismatch";
 import { currentChurch } from "../current-church";
+import { ChurchExportWizard } from "./church-export-wizard";
 import { ChurchSettingsForm } from "./church-settings-form";
 import { ChurchSlugForm } from "./church-slug-form";
 import { ChurchConfirmationDeadlineSettings } from "./church-confirmation-deadline-settings";
 import { ChurchPrivacySettings } from "./church-privacy-settings";
 import { ChurchReminderSettings } from "./church-reminder-settings";
 
-type ChurchSettingsPageProps = { params: Promise<{ church: string }> };
+type ChurchSettingsPageProps = {
+    params: Promise<{ church: string }>;
+    /** `tab` opens on one of the administrators' tabs; `export` names the Church export the Export tab follows */
+    searchParams: Promise<{ tab?: string | string[]; export?: string | string[] }>;
+};
+
+/** The export the URL names; one that isn't this Church's is as if none were named. */
+async function followedExport(context: ChurchContext, id: string | string[] | undefined) {
+    if (typeof id !== "string") return null;
+    try {
+        return await getChurchExport(context, id);
+    } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return null;
+        throw error;
+    }
+}
 
 export async function generateMetadata(): Promise<Metadata> {
     const t = await getTranslations("ChurchSettings");
@@ -26,7 +45,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /** Church settings: kept by its Church administrators; the Instance administrator sees them and changes the slug. */
-export default async function ChurchSettingsPage({ params }: ChurchSettingsPageProps) {
+export default async function ChurchSettingsPage({ params, searchParams }: ChurchSettingsPageProps) {
     const context = await currentChurch((await params).church);
     if (!can(context, "church:settings")) notFound();
     const canEdit = can(context, "church:administer");
@@ -34,10 +53,15 @@ export default async function ChurchSettingsPage({ params }: ChurchSettingsPageP
 
     const t = await getTranslations("ChurchSettings");
     const { church } = context;
-    const [draft, whatsapp, tabs] = await Promise.all([
+    const canExport = can(context, "church:export");
+    const { tab, export: exportId } = await searchParams;
+    const [draft, whatsapp, exportContents, currentExport, tabs, tExport] = await Promise.all([
         canEdit ? getNoticeDraft(context) : null,
         canEdit ? getChurchWhatsAppSettings(context, { observe: false }) : null,
+        canExport ? getChurchExportContents(context) : null,
+        canExport ? followedExport(context, exportId) : null,
         getTranslations("WhatsApp"),
+        getTranslations("ChurchExport"),
     ]);
     const detected = (await cookies()).get(TIME_ZONE_COOKIE)?.value;
     // Plain data for the client forms (dates don't cross the boundary as Date)
@@ -94,10 +118,14 @@ export default async function ChurchSettingsPage({ params }: ChurchSettingsPageP
                 <p className="text-muted-foreground">{t("description", { name: church.name })}</p>
             </div>
             {whatsapp ? (
-                <Tabs defaultValue="general">
+                // Keyed by the URL: the link of a Notification opens its export from this very page too
+                <Tabs
+                    key={`${String(tab)}:${currentExport?.id}`}
+                    defaultValue={tab === "whatsapp" || (tab === "export" && canExport) ? tab : "general"}>
                     <TabsList aria-label={t("title")} variant="line">
                         <TabsTrigger value="general">{tabs("generalTab")}</TabsTrigger>
                         <TabsTrigger value="whatsapp">{tabs("tab")}</TabsTrigger>
+                        {exportContents && <TabsTrigger value="export">{tExport("tab")}</TabsTrigger>}
                     </TabsList>
                     <TabsContent value="general">{general}</TabsContent>
                     <TabsContent value="whatsapp" keepMounted>
@@ -106,6 +134,11 @@ export default async function ChurchSettingsPage({ params }: ChurchSettingsPageP
                             initial={{ ...whatsapp, updatedAt: whatsapp.updatedAt.toISOString() }}
                         />
                     </TabsContent>
+                    {exportContents && (
+                        <TabsContent value="export" keepMounted>
+                            <ChurchExportWizard churchId={church.id} contents={exportContents} initial={currentExport} />
+                        </TabsContent>
+                    )}
                 </Tabs>
             ) : (
                 general
