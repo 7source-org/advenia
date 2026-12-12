@@ -2769,7 +2769,7 @@
         "exportedTitle": "O que vai no arquivo",
         "exported": {
             "settings": "As configurações da igreja e o contato de proteção de dados",
-            "people": "Todas as pessoas que a igreja conhece, com nome, e-mail, telefone, data de nascimento, idioma e foto",
+            "people": "Todas as pessoas que a igreja conhece, com nome, e-mail, telefone, data de nascimento, idioma, foto (exceto a que vem de um login social) e suas escolhas sobre lembretes, e-mail e WhatsApp",
             "links": "O que a igreja guarda sobre cada uma: cargo, anotações, marca de convidado, responsável, escolhas de WhatsApp e se está ativa ou administra a igreja",
             "ministries": "Ministérios e funções, com quem lidera e quem serve em cada um",
             "services": "Cultos, séries de cultos e escalas, inclusive os passados e os excluídos",

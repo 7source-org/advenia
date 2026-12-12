@@ -56,6 +56,14 @@ export class ChurchExportFormatError extends Error {
     }
 }
 
+/** What is being exported changed between its two readings: the export may start over from another instant. */
+export class ExportSourceChangedError extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = "ExportSourceChangedError";
+    }
+}
+
 const manifestSchema = z.object({
     formatVersion: z.number().int().positive(),
     adveniaVersion: z.string(),
@@ -71,14 +79,17 @@ export type Manifest = z.infer<typeof manifestSchema>;
 
 // ── Key ──────────────────────────────────────────────────────────────────────
 
+/** scrypt's cost: its CPU and memory, block size and parallelism, under the names the algorithm gives them. */
+type ScryptParameters = { N: number; r: number; p: number };
+
 /** The file's key with what the header states to derive it again from the password. */
-export type ExportKey = { secret: Buffer; salt: Buffer; N: number; r: number; p: number };
+export type ExportKey = ScryptParameters & { secret: Buffer; salt: Buffer };
 
-const SCRYPT = { N: 2 ** 17, r: 8, p: 1 };
+const SCRYPT: ScryptParameters = { N: 2 ** 17, r: 8, p: 1 };
 
-const scryptMemory = ({ N, r, p }: { N: number; r: number; p: number }) => 128 * r * (N + p + 2);
+const scryptMemory = ({ N, r, p }: ScryptParameters) => 128 * r * (N + p + 2);
 
-function deriveKey(password: string, salt: Buffer, { N, r, p }: { N: number; r: number; p: number }): Promise<ExportKey> {
+function deriveKey(password: string, salt: Buffer, { N, r, p }: ScryptParameters): Promise<ExportKey> {
     return new Promise((resolve, reject) => {
         // Normalised: the same accented password may be typed composed on one system and decomposed on another
         scrypt(password.normalize("NFKC"), salt, KEY_BYTES, { N, r, p, maxmem: scryptMemory({ N, r, p }) }, (error, secret) =>
@@ -184,7 +195,9 @@ async function* frames(manifest: Manifest, sources: readonly ExportPartSource[])
         const stated = manifest.parts[index];
         yield frameHeader(stated.name, stated.size);
         yield* measure(partContent(source), ({ size, sha256 }) => {
-            if (size !== stated.size || sha256 !== stated.sha256) throw new Error(`Part "${stated.name}" changed while it was exported`);
+            if (size !== stated.size || sha256 !== stated.sha256) {
+                throw new ExportSourceChangedError(`Part "${stated.name}" changed while it was exported`);
+            }
         });
     }
 }

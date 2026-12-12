@@ -2769,7 +2769,7 @@
         "exportedTitle": "What goes into the file",
         "exported": {
             "settings": "The Church's settings and its Data protection contact",
-            "people": "Everyone the Church knows, with name, e-mail, phone, birth date, language and photo",
+            "people": "Everyone the Church knows, with name, e-mail, phone, birth date, language, photo (not one shown from a social sign-in) and their choices about reminders, e-mail and WhatsApp",
             "links": "What the Church keeps about each of them: church office, notes, Guest mark, Guardian, WhatsApp choices, and whether they are active or administer it",
             "ministries": "Ministries and Positions, with who leads and who serves in each",
             "services": "Services, Service series and Schedules, past and deleted ones included",

@@ -44,7 +44,8 @@ Server Action (UI)     API route /api/v1/<feature> (other systems)
   unless the data is the actor's own. Cross-feature reads that feed another service's authorized entry point (the
   privacy exports' `…ForPrivacy` and `…AcrossChurches`) skip it: their caller authorizes. New permissions: one line in
   `src/lib/auth/permissions.ts` (roles, never role names in code). API key scopes (read = GET, write = the rest) are
-  checked by `apiHandler`.
+  checked by `apiHandler`. Routes a signed-in person alone may call pass `apiHandler({ route, sessionOnly: true })`, so
+  any API key gets `403 SESSION_REQUIRED` whatever its scopes or body; the service still refuses it too.
 - **Updates**: `GET /{id}` returns `ETag: etagOf(updatedAt)`; `PATCH` passes `expectedVersion(request)` to the
   service, which updates with `where: { id, updatedAt: expected }` and throws `ApiError.preconditionFailed()` when
   nothing matched (see `updateUser`). `Idempotency-Key` and CORS are handled by `apiHandler`/`proxy.ts` — nothing to do.

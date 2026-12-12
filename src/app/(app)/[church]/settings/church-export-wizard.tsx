@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CheckIcon, DownloadIcon, Loader2Icon, TriangleAlertIcon } from "lucide-react";
+import { DownloadIcon, Loader2Icon, TriangleAlertIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -95,24 +95,19 @@ export function ChurchExportWizard({ churchId, contents, initial }: ChurchExport
     );
 }
 
+/** The design system's Steps: a bar over each step's number and name, filled up to the current one. */
 function StepList({ current }: { current: Step }) {
     const t = useTranslations("ChurchExport.steps");
     const position = STEPS.indexOf(current);
     return (
-        <ol aria-label={t("label")} className="flex flex-wrap gap-x-6 gap-y-2">
+        <ol aria-label={t("label")} className="flex gap-2">
             {STEPS.map((step, index) => (
-                <li key={step} aria-current={index === position ? "step" : undefined} className="flex items-center gap-2 text-sm">
-                    <span
-                        aria-hidden
-                        className={cn(
-                            "flex size-7 shrink-0 items-center justify-center rounded-full border font-medium",
-                            index < position && "border-primary bg-primary text-primary-foreground",
-                            index === position && "border-primary text-primary",
-                            index > position && "text-muted-foreground",
-                        )}>
-                        {index < position ? <CheckIcon className="size-4" /> : index + 1}
-                    </span>
-                    <span className={cn(index === position ? "font-medium" : "text-muted-foreground")}>{t(step)}</span>
+                <li
+                    key={step}
+                    aria-current={index === position ? "step" : undefined}
+                    className={cn("flex flex-1 flex-col gap-2 text-sm", index === position ? "font-semibold" : "text-muted-foreground")}>
+                    <span aria-hidden className={cn("h-1.5 rounded-full border", index <= position && "border-primary bg-primary")} />
+                    <span>{[index + 1, t(step)].join(". ")}</span>
                 </li>
             ))}
         </ol>
@@ -300,9 +295,7 @@ function FollowStep({ churchId, current, onChange, onStartOver }: FollowStepProp
                 {status === "failed" && (
                     <>
                         <p className="font-medium">{t("failedTitle")}</p>
-                        <p className="text-muted-foreground text-sm">
-                            {tErrors((current.failureCode ?? "CHURCH_EXPORT_FAILED") as "CHURCH_EXPORT_FAILED")}
-                        </p>
+                        <p className="text-muted-foreground text-sm">{tErrors(current.failureCode ?? "CHURCH_EXPORT_FAILED")}</p>
                     </>
                 )}
                 {status === "expired" && (

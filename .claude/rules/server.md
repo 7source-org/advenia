@@ -21,7 +21,7 @@ paths:
   never secrets or session ids, and never personal values (names, e-mails, phones, birth dates, notes): field names,
   ids, enums, counts and dates only, since entries outlive a removed person (`audit-anonymity.db.test.ts`).
 - Files: the bucket is **private** — never signed URLs or public access. `uploadFile` (small, in memory) /
-  `uploadStream` (request bodies) / `getFile` / `deleteFile` from `@/lib/storage`. Store the object `key` in the
+  `uploadStream` (request bodies, and files the app writes as a stream, such as a Church export) / `getFile` / `deleteFile` from `@/lib/storage`. Store the object `key` in the
   database; serve files through an API route that checks access, with `fileResponse` (`@/lib/api/download`: always an
   attachment). Only images a page shows (a picture, a Person's photo), their type detected from the content when stored
   and their URL carrying a version, go out inline, with `imageResponse`. Detect file types from content, never from the

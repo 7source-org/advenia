@@ -12,6 +12,11 @@ type HandlerOptions<RequireAuth extends boolean> = {
     route: string;
     /** Requires an authenticated caller — session or API key (401 otherwise). Default: true */
     auth?: RequireAuth;
+    /**
+     * Refuses an API key (403 SESSION_REQUIRED) before anything else about the request: its scopes, body or what its
+     * owner reaches. The service refuses it too. Default: false
+     */
+    sessionOnly?: boolean;
     /** Limit per API key, user or IP (anonymous). `false` disables it. Default: 100 req/min */
     rateLimit?: RateLimitOptions | false;
     /**
@@ -49,7 +54,7 @@ export function apiHandler<Params = Record<string, string>, RequireAuth extends 
     options: HandlerOptions<RequireAuth>,
     handler: (request: Request, context: HandlerContext<RequireAuth, Params>) => Promise<Response>,
 ) {
-    const { route, auth = true, rateLimit = DEFAULT_RATE_LIMIT, idempotency = true, cors = false } = options;
+    const { route, auth = true, sessionOnly = false, rateLimit = DEFAULT_RATE_LIMIT, idempotency = true, cors = false } = options;
 
     return async (request: Request, { params }: { params: Promise<Params> }) => {
         const startedAt = performance.now();
@@ -60,6 +65,9 @@ export function apiHandler<Params = Record<string, string>, RequireAuth extends 
         try {
             const actor = await getRequestActor(request);
             if (auth && !actor) throw ApiError.unauthorized();
+            if (sessionOnly && actor?.via === "apiKey") {
+                throw ApiError.forbidden("This requires a signed-in session", "SESSION_REQUIRED");
+            }
             // API key scopes: reading needs "read", any change needs "write" (sessions have both)
             const scope = request.method === "GET" || request.method === "HEAD" ? "read" : "write";
             if (actor && !actor.scopes.includes(scope)) {

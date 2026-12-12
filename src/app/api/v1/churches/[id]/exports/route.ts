@@ -9,7 +9,7 @@ import { apiHandler } from "@/lib/api/handler";
 // No Idempotency-Key: it stores a fast hash of the body, which holds the password. A repeated request is refused by
 // the one export in progress instead.
 export const POST = apiHandler<{ id: string }>(
-    { route: "/api/v1/churches/[id]/exports", idempotency: false },
+    { route: "/api/v1/churches/[id]/exports", sessionOnly: true, idempotency: false },
     async (request, { actor, params }) => {
         const context = await resolveChurchContext(actor, { id: params.id });
         const t = await getTranslations({ locale: "en", namespace: "Validation" });

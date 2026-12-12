@@ -14,7 +14,7 @@ const PASSWORD = "a long export password";
 const run = promisify(execFile);
 
 /** Holds an export in a state the real clock doesn't reach during a test. */
-const setState = (id: string, state: "generating" | "outdated") =>
+const setState = (id: string, state: "generating" | "failed" | "outdated") =>
     run(process.execPath, ["--env-file-if-exists=.env", "--import", "tsx", "tests/e2e/setup/church-export-state.ts", `${id}:${state}`]);
 
 async function readyExport(api: APIRequestContext, base: string, id: string) {
@@ -191,6 +191,11 @@ test("the API exports a Church by session: request, follow, download, and every 
         expect((await request.get(path)).status()).toBe(404);
     }
     expect((await anonymous.post(base, { data: valid })).status()).toBe(401);
+    // Any key, before its scopes, its body or the Church it can't reach are looked at
+    const headers = { "x-api-key": key };
+    expect(await answer(await anonymous.post(base, { data: valid, headers }))).toBe("403 SESSION_REQUIRED");
+    expect(await answer(await anonymous.post(base, { data: {}, headers }))).toBe("403 SESSION_REQUIRED");
+    expect(await answer(await anonymous.get("/api/v1/churches/unknown/exports/contents", { headers }))).toBe("403 SESSION_REQUIRED");
     expect((await member.context.request.post(base, { data: valid })).status()).toBe(404);
     expect((await request.post(base, { data: valid })).status()).toBe(404);
     expect(await answer(await api.get(`${base}/unknown`))).toBe("404 CHURCH_EXPORT_NOT_FOUND");
@@ -219,5 +224,23 @@ test("an export past its seven days can no longer be downloaded", async ({ reque
     await page.goto(`/${church.slug}/settings?tab=export&export=${id}`);
     await expect(page.getByText("This export has expired", { exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: /^Download/ })).toHaveCount(0);
+    await administrator.context.close();
+});
+
+test("an export that failed says why and starts over from the reading", async ({ request, browser, baseURL }) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const api = administrator.context.request;
+    const base = `/api/v1/churches/${church.id}/exports`;
+    const { id } = await (await api.post(base, { data: { acknowledged: true, password: PASSWORD } })).json();
+    await readyExport(api, base, id);
+    await setState(id, "failed");
+
+    const page = await administrator.context.newPage();
+    await page.goto(`/${church.slug}/settings?tab=export&export=${id}`);
+    await expect(page.getByText("Something went wrong while the file was generated, and nothing was kept")).toBeVisible();
+    await expect(page.getByRole("link", { name: /^Download/ })).toHaveCount(0);
+    await expectAccessible(page, { label: "Export, failed" });
+    await page.getByRole("button", { name: "Generate a new export" }).click();
+    await expect(page.getByRole("button", { name: "Continue" })).toBeDisabled();
     await administrator.context.close();
 });

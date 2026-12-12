@@ -9,8 +9,8 @@ import { notificationLocale, recordInAppDeliveries } from "./send";
 
 type Tx = Prisma.TransactionClient;
 
-/** An active Church (a deactivated one sends nothing) with those of the given Links' people who administer it now. */
-async function administratorsOf(tx: Tx, churchId: string, person?: Prisma.PersonWhereInput) {
+/** An active Church (a deactivated one sends nothing) with the people who administer it now: all of them, or those `person` matches. */
+async function activeChurchWithAdministrators(tx: Tx, churchId: string, person?: Prisma.PersonWhereInput) {
     const church = await tx.church.findFirst({
         where: { id: churchId, ...notDeleted, active: true },
         select: { id: true, name: true, slug: true, defaultLanguage: true },
@@ -28,7 +28,7 @@ async function administratorsOf(tx: Tx, churchId: string, person?: Prisma.Person
  * working. Call it in the transaction that opened the incident.
  */
 export async function recordWhatsAppDisconnectedNotices(tx: Tx, churchId: string) {
-    const told = await administratorsOf(tx, churchId);
+    const told = await activeChurchWithAdministrators(tx, churchId);
     if (told) await recordNotices(tx, told, "whatsappDisconnected", {});
 }
 
@@ -40,13 +40,13 @@ export async function recordChurchExportReadyNotice(
     tx: Tx,
     { churchId, userId, exportId, expiresAt }: { churchId: string; userId: string; exportId: string; expiresAt: Date },
 ) {
-    const told = await administratorsOf(tx, churchId, { userId });
+    const told = await activeChurchWithAdministrators(tx, churchId, { userId });
     if (told) await recordNotices(tx, told, "churchExportReady", { churchExport: { id: exportId, expiresAt: expiresAt.toISOString() } });
 }
 
 async function recordNotices(
     tx: Tx,
-    { church, personIds }: NonNullable<Awaited<ReturnType<typeof administratorsOf>>>,
+    { church, personIds }: NonNullable<Awaited<ReturnType<typeof activeChurchWithAdministrators>>>,
     kind: NotificationKind,
     about: Partial<NotificationContent>,
 ) {

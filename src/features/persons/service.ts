@@ -719,8 +719,11 @@ const invitationSelect = {
 type InvitationRow = Prisma.InvitationGetPayload<{ select: typeof invitationSelect }>;
 
 /** Expired is derived from the expiry; a declined Invitation reads as declined until it is resent. */
+export const invitationState = ({ declinedAt, expiresAt }: Pick<InvitationRow, "declinedAt" | "expiresAt">): PersonInvitation["state"] =>
+    declinedAt ? "declined" : expiresAt.getTime() <= Date.now() ? "expired" : "pending";
+
 const toInvitation = (row: InvitationRow): PersonInvitation => ({
-    state: row.declinedAt ? "declined" : row.expiresAt.getTime() <= Date.now() ? "expired" : "pending",
+    state: invitationState(row),
     sentAt: row.sentAt,
     expiresAt: row.expiresAt,
     asChurchAdministrator: row.asChurchAdministrator,

@@ -29,13 +29,16 @@ export const exportPasswordFormSchema = (t: ValidationT) =>
         .refine((data) => data.password === data.confirmPassword, { message: t("passwordsMismatch"), path: ["confirmPassword"] });
 export type ExportPasswordForm = z.infer<ReturnType<typeof exportPasswordFormSchema>>;
 
+/** Why an export failed: each has its text in `Errors.codes`. */
+const CHURCH_EXPORT_FAILURES = ["CHURCH_EXPORT_FAILED"] as const;
+
 export const churchExportSchema = z
     .object({
         id: z.string(),
         /** `expired`: its file was erased */
         status: z.enum(["queued", "generating", "ready", "failed", "expired"]),
         /** Why it failed (an error code); null otherwise */
-        failureCode: z.string().nullable(),
+        failureCode: z.enum(CHURCH_EXPORT_FAILURES).nullable(),
         /** Bytes of the file, once ready */
         size: z.number().int().nullable(),
         createdAt: z.date(),

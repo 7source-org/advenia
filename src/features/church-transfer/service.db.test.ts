@@ -62,6 +62,25 @@ async function exported(context: Context) {
     return id;
 }
 
+/** The next upload has `change` happen once every part was read for the manifest and before they are written. */
+function changeWhileStoring(change: () => Promise<unknown>) {
+    vi.mocked(uploadStream).mockImplementationOnce(async ({ body, ...file }) => {
+        const { uploadStream: store } = await import("@test/helpers/memory-storage");
+        const reader = body.getReader();
+        const header = await reader.read();
+        await change();
+        const rest = new ReadableStream<Uint8Array>({
+            start: (controller) => controller.enqueue(header.value!),
+            async pull(controller) {
+                const { done, value } = await reader.read();
+                if (done) controller.close();
+                else controller.enqueue(value);
+            },
+        });
+        return store({ ...file, body: rest });
+    });
+}
+
 /** Downloads an export and opens it with its password: the rows of each entity and the bytes of each photo. */
 async function opened(context: Context, id: string) {
     const file = await downloadChurchExport(context, id);
@@ -271,22 +290,9 @@ describe("the job", () => {
     it("writes one instant of the Church: what changes while it is generated is not in the file", async () => {
         const { church, context } = await administeredChurch();
         const before = await personWithoutLogin(church, { name: "Before" });
-        const { uploadStream: store } = await import("@test/helpers/memory-storage");
-        vi.mocked(uploadStream).mockImplementationOnce(async ({ body, ...file }) => {
-            // The Church keeps being used once the file started going out
-            const reader = body.getReader();
-            const first = await reader.read();
+        changeWhileStoring(async () => {
             await personWithoutLogin(church, { name: "Meanwhile" });
             await db.person.update({ where: { id: before.person.id }, data: { name: "Renamed" } });
-            const rest = new ReadableStream<Uint8Array>({
-                start: (controller) => controller.enqueue(first.value!),
-                async pull(controller) {
-                    const { done, value } = await reader.read();
-                    if (done) controller.close();
-                    else controller.enqueue(value);
-                },
-            });
-            return store({ ...file, body: rest });
         });
 
         const { rows } = await opened(context, await exported(context));
@@ -441,6 +447,26 @@ describe("what the file holds", () => {
         });
     });
 
+    it("marks as invited only whoever's Invitation is still pending", async () => {
+        vi.useFakeTimers({ toFake: ["Date"], now: new Date("2028-06-01T12:00:00Z") });
+        const { context } = await administeredChurch();
+        const invite = async (name: string) => {
+            const person = await registerPerson(context, { name, email: `${name.toLowerCase()}@example.com` });
+            await sendInvitation(context, person.id, { asChurchAdministrator: false });
+            return person.id;
+        };
+        const ids = { pending: await invite("Pendente"), declined: await invite("Recusou"), expired: await invite("Expirou") };
+        await db.invitation.updateMany({ where: { personId: ids.declined }, data: { declinedAt: new Date() } });
+        await db.invitation.updateMany({ where: { personId: ids.expired }, data: { expiresAt: new Date() } });
+
+        const { rows } = await opened(context, await exported(context));
+
+        const invited = rows.persons!.filter(({ hadInvitation }) => hadInvitation).map(({ id }) => id);
+        expect(invited).toEqual([ids.pending]);
+        // What became of each Invitation goes all the same
+        expect(rows.invitations!.map(({ personId }) => personId).toSorted()).toEqual(Object.values(ids).toSorted());
+    });
+
     it("removed people only as Assignments and Swaps of no one", async () => {
         const f = await fullChurch();
         const { rows } = await opened(f.context, await exported(f.context));
@@ -486,16 +512,30 @@ describe("what the file holds", () => {
         expect(await state()).toEqual(before);
     });
 
-    it("fails when a photo it listed is gone before it is written", async () => {
+    async function exportedWhile(context: Context, change: () => Promise<unknown>, times: number) {
+        for (let time = 0; time < times; time++) changeWhileStoring(change);
+        return exported(context);
+    }
+
+    it("starts over from a new instant when someone changes or removes their photo meanwhile", async () => {
         const f = await fullChurch();
-        const { id } = await requestChurchExport(f.context, request);
-        vi.mocked(uploadStream).mockImplementationOnce(async ({ body }) => {
-            const reader = body.getReader();
-            await deleteFile(`avatars/${f.login.id}`);
-            for (;;) if ((await reader.read()).done) return { size: 0 };
-        });
-        await runChurchExport({ exportId: id });
-        expect((await getChurchExport(f.context, id)).status).toBe("failed");
+        const key = `avatars/${f.login.id}`;
+        const replaced = await exportedWhile(f.context, () => uploadFile({ key, body: PNG, contentType: "image/png" }), 1);
+        expect((await opened(f.context, replaced)).photos[`photos/${f.login.personId}`]).toEqual(Buffer.from(PNG));
+
+        const removed = await exportedWhile(f.context, () => deleteFile(key), 1);
+        expect(Object.keys((await opened(f.context, removed)).photos)).toEqual([`photos/${f.photographed.person.id}`]);
+    });
+
+    it("fails when a photo keeps changing every time it starts over", async () => {
+        const f = await fullChurch();
+        let version = 0;
+        const change = () =>
+            uploadFile({ key: `avatars/${f.login.id}`, body: Buffer.concat([PNG, Buffer.from([version++])]), contentType: "image/png" });
+        const id = await exportedWhile(f.context, change, 3);
+        expect(version).toBe(3);
+        expect(await getChurchExport(f.context, id)).toMatchObject({ status: "failed", failureCode: "CHURCH_EXPORT_FAILED" });
+        expect(storedFiles.has(`church-exports/${id}`)).toBe(false);
     });
 
     it("every column of the database, unless it is listed here as left out", async () => {

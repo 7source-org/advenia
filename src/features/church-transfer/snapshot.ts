@@ -2,7 +2,8 @@
 import { Readable } from "node:stream";
 import type { Prisma } from "@prisma/client";
 import { storedAvatarKey } from "@/features/avatars/service";
-import type { ExportPartSource } from "@/lib/church-export-format";
+import { effectiveIdentities, invitationState } from "@/features/persons/service";
+import { type ExportPartSource, ExportSourceChangedError } from "@/lib/church-export-format";
 import { fileExists, getFile } from "@/lib/storage";
 
 type Tx = Prisma.TransactionClient;
@@ -10,11 +11,11 @@ type Tx = Prisma.TransactionClient;
 /** Rows read at a time: an entity is never whole in memory. */
 const PAGE_SIZE = 500;
 
+/** What reads one page of an entity's rows. */
+type ReadPage<Where, Row> = (page: { where: Where; orderBy: { id: "asc" }; take: number }) => Promise<Row[]>;
+
 /** Every row a query finds, page by page in id order (the same order however many times it is read). */
-async function* allRows<Where extends object, Row extends { id: string }>(
-    where: Where,
-    read: (page: { where: Where; orderBy: { id: "asc" }; take: number }) => Promise<Row[]>,
-): AsyncGenerator<Row[]> {
+async function* allRows<Where extends object, Row extends { id: string }>(where: Where, read: ReadPage<Where, Row>): AsyncGenerator<Row[]> {
     for (let after: string | undefined; ;) {
         const rows = await read({
             where: { ...where, ...(after !== undefined && { id: { gt: after } }) },
@@ -31,7 +32,7 @@ async function* allRows<Where extends object, Row extends { id: string }>(
 function entity<Where extends object, Row extends { id: string }>(
     name: string,
     where: Where,
-    read: (page: { where: Where; orderBy: { id: "asc" }; take: number }) => Promise<Row[]>,
+    read: ReadPage<Where, Row>,
     toRows: (rows: Row[]) => object[] | Promise<object[]> = (rows) => rows,
 ): ExportPartSource {
     return {
@@ -61,19 +62,17 @@ const churchColumns = {
     ...dates,
 } satisfies Prisma.ChurchSelect;
 
+/** Without the name, e-mail and language, which are the effective identity's (`personRows`). */
 const personColumns = {
     id: true,
     userId: true,
-    name: true,
-    email: true,
-    language: true,
     phone: true,
     birthDate: true,
     receiveReminders: true,
     receiveEmail: true,
     receiveWhatsApp: true,
     ...dates,
-    invitation: { select: { id: true } },
+    invitation: { select: { declinedAt: true, expiresAt: true } },
 } satisfies Prisma.PersonSelect;
 
 /** Without the Consent nonces and batch, the retention warning's internals and the last use. */
@@ -106,44 +105,42 @@ const linkColumns = {
 } satisfies Prisma.LinkSelect;
 
 /**
- * Each Person as the Church sees them: for one with a login, the login's name, e-mail and language in place of the
- * Person's, the mark that they had one, and never its id.
+ * Each Person as the Church sees them, under their effective identity (ADR 0005), with the marks that they had a login
+ * or a pending Invitation, and never the login's id.
  */
 async function personRows(tx: Tx, rows: Prisma.PersonGetPayload<{ select: typeof personColumns }>[]) {
-    const userIds = rows.flatMap(({ userId }) => (userId ? [userId] : []));
-    const logins = new Map(
-        (await tx.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true, email: true, locale: true } })).map(
-            (login) => [login.id, login],
-        ),
+    const identities = await effectiveIdentities(
+        rows.map(({ id }) => id),
+        tx,
     );
     return rows.map(({ userId, invitation, ...person }) => {
-        const login = userId ? logins.get(userId) : undefined;
+        const { name, email, language } = identities.get(person.id)!;
         return {
             ...person,
-            ...(login && { name: login.name, email: login.email, language: login.locale }),
+            ...{ name, email, language },
             hadLogin: userId !== null,
-            hadInvitation: invitation !== null,
+            hadInvitation: invitation !== null && invitationState(invitation) === "pending",
         };
     });
 }
 
 /**
  * The photos the Church sees: a login's avatar kept here, or the Person's own. One whose file is gone from storage is
- * left out, as the screens show it: it must not keep a Church from moving.
+ * left out, as the screens show it: it must not keep a Church from moving. So is a social sign-in's picture, which lives
+ * on the provider's site.
  */
 async function photos(tx: Tx, churchId: string): Promise<ExportPartSource[]> {
     const parts: ExportPartSource[] = [];
     const people = allRows({ links: { some: { churchId } } }, (page) =>
-        tx.person.findMany({ ...page, select: { id: true, userId: true, photoKey: true } }),
+        tx.person.findMany({ ...page, select: { id: true, photoKey: true } }),
     );
     for await (const page of people) {
-        const userIds = page.flatMap(({ userId }) => (userId ? [userId] : []));
-        // eslint-disable-next-line advenia/no-query-in-loop -- one query per page of people, not per Person
-        const logins = await tx.user.findMany({ where: { id: { in: userIds } }, select: { id: true, image: true } });
-        const avatars = new Map(logins.map(({ id, image }) => [id, storedAvatarKey(id, image)]));
-        for (const { id, userId, photoKey } of page) {
-            const key = userId ? avatars.get(userId) : photoKey;
-            if (key && (await fileExists(key))) parts.push({ name: `photos/${id}`, content: () => storedFile(key) });
+        const photoKeys = new Map(page.map(({ id, photoKey }) => [id, photoKey]));
+        // eslint-disable-next-line advenia/no-query-in-loop -- one read per page of people, not per Person
+        const identities = await effectiveIdentities([...photoKeys.keys()], tx);
+        for (const { personId, userId, photo } of identities.values()) {
+            const key = userId ? storedAvatarKey(userId, photo) : photoKeys.get(personId);
+            if (key && (await fileExists(key))) parts.push({ name: `photos/${personId}`, content: () => storedFile(key) });
         }
     }
     return parts;
@@ -151,7 +148,7 @@ async function photos(tx: Tx, churchId: string): Promise<ExportPartSource[]> {
 
 async function* storedFile(key: string) {
     const file = await getFile(key);
-    if (!file) throw new Error("A photo was removed while the Church was exported");
+    if (!file) throw new ExportSourceChangedError("A photo was removed while the Church was exported");
     yield* Readable.fromWeb(file.body as import("node:stream/web").ReadableStream) as AsyncIterable<Uint8Array>;
 }
 

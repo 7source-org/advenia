@@ -6,14 +6,14 @@ import { isLocale } from "@/i18n/config";
 import { ApiError } from "@/lib/api/errors";
 import { audit } from "@/lib/audit";
 import { can } from "@/lib/auth/permissions";
-import { FORMAT_VERSION, createExportKey, writeChurchExport } from "@/lib/church-export-format";
+import { ExportSourceChangedError, FORMAT_VERSION, createExportKey, writeChurchExport } from "@/lib/church-export-format";
 import { db, notDeleted } from "@/lib/db";
 import { enqueue, transactionJobOptions } from "@/lib/jobs";
 import { getLogger } from "@/lib/logger";
 import { deleteFile, getFile, uploadStream } from "@/lib/storage";
 import { version } from "../../../package.json";
 import { exportContents } from "./contents";
-import type { ChurchExport, ChurchExportContents, RequestChurchExportInput } from "./schemas";
+import { type ChurchExport, type ChurchExportContents, type RequestChurchExportInput, churchExportSchema } from "./schemas";
 import { sealKey, unsealKey } from "./sealed-key";
 import { churchParts } from "./snapshot";
 
@@ -23,8 +23,10 @@ import { churchParts } from "./snapshot";
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** How long a ready file can be downloaded. */
 const AVAILABLE_DAYS = 7;
-/** Longest an export may take to read its one instant of the Church and store it. */
+/** Longest an export may take to read its one instant of the Church and store it, starting over included. */
 const EXPORT_TIMEOUT_MS = 30 * 60 * 1000;
+/** Instants of the Church an export may try: a photo, stored outside the database, may change under each of them. */
+const MAX_SNAPSHOTS = 3;
 const IN_PROGRESS = ["queued", "generating"] as const;
 
 const exportSelect = {
@@ -44,6 +46,7 @@ const toChurchExport = (row: Prisma.ChurchExportGetPayload<{ select: typeof expo
     ...row,
     // Past its time even if the maintenance job hasn't erased its file yet
     status: isExpired(row) ? "expired" : row.status,
+    failureCode: churchExportSchema.shape.failureCode.parse(row.failureCode),
     size: row.size === null ? null : Number(row.size),
 });
 
@@ -65,8 +68,8 @@ export async function getChurchExportContents(context: ChurchContext): Promise<C
     return exportContents(isLocale(user?.locale) ? user.locale : context.church.defaultLanguage);
 }
 
-/** The refusal names the export in progress, so whoever asked can follow that one. */
-async function exportInProgress(churchId: string) {
+/** The refusal of a request while another export is in progress, naming that one so whoever asked can follow it; null: none is. */
+async function inProgressRefusal(churchId: string) {
     const current = await db.churchExport.findFirst({ where: { churchId, status: { in: [...IN_PROGRESS] } }, select: { id: true } });
     return current && ApiError.conflict("An export of this Church is in progress", "CHURCH_EXPORT_IN_PROGRESS", { exportId: current.id });
 }
@@ -85,7 +88,7 @@ export async function requestChurchExport(
     }
     const { church, actor } = context;
     // Asked first, so a refusal doesn't cost a key derivation (the unique index still decides)
-    const refusal = await exportInProgress(church.id);
+    const refusal = await inProgressRefusal(church.id);
     if (refusal) throw refusal;
 
     const sealedKey = sealKey(await createExportKey(password));
@@ -111,7 +114,7 @@ export async function requestChurchExport(
         });
     } catch (error) {
         const taken = error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
-        throw (taken && (await exportInProgress(church.id))) || error;
+        throw (taken && (await inProgressRefusal(church.id))) || error;
     }
 }
 
@@ -189,10 +192,27 @@ export async function runChurchExport({ exportId }: { exportId: string }): Promi
     }
 }
 
-/** Reads the Church in one read-only snapshot, which holds no one back, and streams its encrypted file to storage. */
-function storeChurch(churchId: string, sealedKey: string | null, fileKey: string) {
+/**
+ * Stores the Church's encrypted file. The database gives one instant of the Church, but not the photos, kept in storage:
+ * when someone changes theirs while the file is written, it starts over from a new instant.
+ */
+async function storeChurch(churchId: string, sealedKey: string | null, fileKey: string) {
     if (!sealedKey) throw new Error("The export's key is gone");
     const key = unsealKey(sealedKey);
+    const deadline = performance.now() + EXPORT_TIMEOUT_MS;
+    for (let snapshot = 1; ; snapshot++) {
+        try {
+            return await storeSnapshot(churchId, key, fileKey, Math.ceil(deadline - performance.now()));
+        } catch (error) {
+            const again = error instanceof ExportSourceChangedError && snapshot < MAX_SNAPSHOTS && performance.now() < deadline;
+            if (!again) throw error;
+            (await getLogger()).warn({ churchId, snapshot }, "church export starts over: a photo changed meanwhile");
+        }
+    }
+}
+
+/** Reads the Church in one read-only snapshot, which holds no one back, and streams its encrypted file to storage. */
+function storeSnapshot(churchId: string, key: ReturnType<typeof unsealKey>, fileKey: string, timeout: number) {
     return db.$transaction(
         async (tx) => {
             await tx.$executeRaw`SET TRANSACTION READ ONLY`;
@@ -213,6 +233,6 @@ function storeChurch(churchId: string, sealedKey: string | null, fileKey: string
                 maxBytes: Infinity,
             });
         },
-        { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: EXPORT_TIMEOUT_MS, maxWait: 60_000 },
+        { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout, maxWait: 60_000 },
     );
 }
