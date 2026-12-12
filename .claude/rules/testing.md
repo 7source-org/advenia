@@ -14,7 +14,8 @@ paths:
   Postgres test database (`TEST_DATABASE_URL`, default: `DATABASE_URL`'s database + `_test`, plus worker clones
   `<name>_w2..wN` provisioned by `tests/db/global-setup.ts` so files run in parallel; override worker count with
   `DB_TEST_WORKERS`). A `performance.db.test.ts` measures time or memory: it runs alone, after the others (project
-  `db-performance`), and may build its volume in bulk (`tests/db/large-church.ts`). Every test starts from empty tables; build only the rows the rule needs with the
+  `db-performance`), measures with `measured` (`tests/helpers/measured.ts`) and may build its volume in bulk
+  (`tests/db/large-church.ts`). Every test starts from empty tables; build only the rows the rule needs with the
   factories of `tests/db/factories.ts` (logins, actors) and add new ones there. Their Churches default to `pt-BR`,
   so e-mails, notices and Meta template variants come out in Portuguese unless the test sets the language. Assert on returned values, `ApiError`
   `status`/`code` and state read back through the service; `queuedEmails()` (`tests/db/emails.ts`) shows every e-mail
