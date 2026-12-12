@@ -1,19 +1,29 @@
 import { Readable } from "node:stream";
 import { Prisma } from "@prisma/client";
+import { churchActsOn } from "@/features/audit/service";
 import type { ChurchContext } from "@/features/churches/service";
 import { recordChurchExportReadyNotice } from "@/features/notifications/operator-notices";
 import { isLocale } from "@/i18n/config";
 import { ApiError } from "@/lib/api/errors";
+import { type Paginated, toPrismaPage } from "@/lib/api/pagination";
 import { audit } from "@/lib/audit";
 import { can } from "@/lib/auth/permissions";
 import { ExportSourceChangedError, FORMAT_VERSION, createExportKey, writeChurchExport } from "@/lib/church-export-format";
 import { db, notDeleted } from "@/lib/db";
 import { enqueue, transactionJobOptions } from "@/lib/jobs";
 import { getLogger } from "@/lib/logger";
+import { consumeRateLimit } from "@/lib/rate-limit";
 import { deleteFile, getFile, uploadStream } from "@/lib/storage";
 import { version } from "../../../package.json";
 import { exportContents } from "./contents";
-import { type ChurchExport, type ChurchExportContents, type RequestChurchExportInput, churchExportSchema } from "./schemas";
+import {
+    type ChurchExport,
+    type ChurchExportContents,
+    type ListChurchExportsQuery,
+    type ListedChurchExport,
+    type RequestChurchExportInput,
+    churchExportSchema,
+} from "./schemas";
 import { sealKey, unsealKey } from "./sealed-key";
 import { churchParts } from "./snapshot";
 
@@ -27,6 +37,15 @@ const AVAILABLE_DAYS = 7;
 const EXPORT_TIMEOUT_MS = 30 * 60 * 1000;
 /** Instants of the Church an export may try: a photo, stored outside the database, may change under each of them. */
 const MAX_SNAPSHOTS = 3;
+/**
+ * Without a change for this long, an export in progress has no job behind it anymore: longer than one run of the job
+ * may take (`expireInSeconds` in src/lib/jobs/definitions.ts), and each run marks the row when it starts.
+ */
+const ABANDONED_MS = 2 * 60 * 60 * 1000;
+/** Exports a Church administrator may request: each reads the whole Church twice. */
+const REQUEST_LIMIT = { points: 3, duration: 60 * 60 };
+/** Files erased by one run of the maintenance job, which runs again the next day for the rest. */
+const MAX_ERASED = 1000;
 const IN_PROGRESS = ["queued", "generating"] as const;
 
 const exportSelect = {
@@ -38,6 +57,8 @@ const exportSelect = {
     readyAt: true,
     expiresAt: true,
 } satisfies Prisma.ChurchExportSelect;
+
+const fileKeyOf = (exportId: string) => `church-exports/${exportId}`;
 
 const isExpired = ({ status, expiresAt }: { status: string; expiresAt: Date | null }) =>
     status === "expired" || (status === "ready" && expiresAt !== null && expiresAt <= new Date());
@@ -90,6 +111,7 @@ export async function requestChurchExport(
     // Asked first, so a refusal doesn't cost a key derivation (the unique index still decides)
     const refusal = await inProgressRefusal(church.id);
     if (refusal) throw refusal;
+    await consumeRateLimit(`church-export:${actor.userId}`, REQUEST_LIMIT);
 
     const sealedKey = sealKey(await createExportKey(password));
     try {
@@ -116,6 +138,37 @@ export async function requestChurchExport(
         const taken = error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
         throw (taken && (await inProgressRefusal(church.id))) || error;
     }
+}
+
+/** Every export of the Church, newest first, with who requested each and who downloaded it: every copy that left. */
+export async function listChurchExports(context: ChurchContext, query: ListChurchExportsQuery): Promise<Paginated<ListedChurchExport>> {
+    authorizeExport(context);
+    const where = { churchId: context.church.id };
+    const [rows, total] = await Promise.all([
+        db.churchExport.findMany({
+            where,
+            select: { ...exportSelect, requestedById: true },
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            ...toPrismaPage(query),
+        }),
+        db.churchExport.count({ where }),
+    ]);
+    const { entries, actor } = await churchActsOn(
+        context.church.id,
+        { action: "church.export.downloaded", entity: "churchExport", entityIds: rows.map(({ id }) => id) },
+        rows.map(({ requestedById }) => requestedById),
+    );
+    const downloads = Map.groupBy(entries, ({ entityId }) => entityId);
+    return {
+        data: rows.map(({ requestedById, ...row }) => ({
+            ...toChurchExport(row),
+            requestedBy: actor(requestedById),
+            downloads: (downloads.get(row.id) ?? []).flatMap(({ userId, createdAt }) =>
+                userId ? [{ by: actor(userId), at: createdAt }] : [],
+            ),
+        })),
+        pagination: { page: query.page, pageSize: query.pageSize, total },
+    };
 }
 
 async function findExport(context: ChurchContext, id: string) {
@@ -169,7 +222,7 @@ export async function runChurchExport({ exportId }: { exportId: string }): Promi
         select: { churchId: true, requestedById: true, sealedKey: true },
     });
     if (!row) return;
-    const fileKey = `church-exports/${exportId}`;
+    const fileKey = fileKeyOf(exportId);
     try {
         const { size } = await storeChurch(row.churchId, row.sealedKey, fileKey);
         const readyAt = new Date();
@@ -235,4 +288,45 @@ function storeSnapshot(churchId: string, key: ReturnType<typeof unsealKey>, file
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout, maxWait: 60_000 },
     );
+}
+
+// ── Maintenance ──────────────────────────────────────────────────────────────
+
+/**
+ * Ends what time has ended: erases the files past their seven days, and fails the exports whose job died on every
+ * attempt, so that neither their key nor the block on a new one outlives it. Returns how many it ended.
+ */
+export async function endChurchExports(): Promise<number> {
+    const now = Date.now();
+    const abandoned = await db.churchExport.updateManyAndReturn({
+        where: { status: { in: [...IN_PROGRESS] }, updatedAt: { lt: new Date(now - ABANDONED_MS) } },
+        data: { status: "failed", failureCode: "CHURCH_EXPORT_FAILED", sealedKey: null },
+        select: { id: true },
+    });
+    await eraseFiles(abandoned.map(({ id }) => id));
+
+    const outdated = await db.churchExport.findMany({
+        where: { status: "ready", expiresAt: { lte: new Date(now) } },
+        select: { id: true },
+        orderBy: { expiresAt: "asc" },
+        take: MAX_ERASED,
+    });
+    // Marked only once its file is gone: one the storage didn't erase is tried again by the next run
+    const erased = await eraseFiles(outdated.map(({ id }) => id));
+    await db.churchExport.updateMany({ where: { id: { in: erased }, status: "ready" }, data: { status: "expired", fileKey: null } });
+    return abandoned.length + erased.length;
+}
+
+/** Erases these exports' files and returns those whose file is gone; a failure is logged and stops no other. */
+async function eraseFiles(exportIds: string[]): Promise<string[]> {
+    const erased: string[] = [];
+    for (const exportId of exportIds) {
+        try {
+            await deleteFile(fileKeyOf(exportId));
+            erased.push(exportId);
+        } catch (error) {
+            (await getLogger()).warn({ err: error, exportId }, "failed to erase a church export's file");
+        }
+    }
+    return erased;
 }

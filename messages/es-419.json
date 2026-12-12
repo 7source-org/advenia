@@ -2806,6 +2806,27 @@
         "failedTitle": "La exportación falló",
         "expiredTitle": "Esta exportación venció",
         "startOver": "Generar una nueva exportación",
-        "checkFailed": "No se pudo consultar el avance de la exportación. Recarga la página."
+        "checkFailed": "No se pudo consultar el avance de la exportación. Recarga la página.",
+        "list": {
+            "title": "Exportaciones de esta iglesia",
+            "description": "Todas las copias solicitadas aquí, con las descargas que la auditoría aún conserva.",
+            "requested": "Solicitada",
+            "status": "Estado",
+            "downloads": "Descargas",
+            "file": "Archivo",
+            "states": {
+                "queued": "En cola",
+                "generating": "En generación",
+                "ready": "Lista",
+                "failed": "Falló",
+                "expired": "Vencida"
+            },
+            "until": "Hasta el {date}",
+            "expiredOn": "El {date}",
+            "never": "Ninguna",
+            "download": "Descargar",
+            "downloadOf": "Descargar la exportación del {date}",
+            "empty": "Aún no hay exportaciones."
+        }
     }
 }

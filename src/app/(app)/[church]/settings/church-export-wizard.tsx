@@ -25,11 +25,16 @@ const STEPS = ["read", "password", "follow"] as const;
 type Step = (typeof STEPS)[number];
 const POLL_MS = 3000;
 
+/** For a plain link: the browser streams the file to disk, however large, and the API audits it. */
+export const churchExportFileUrl = (churchId: string, exportId: string) => `/api/v1/churches/${churchId}/exports/${exportId}/file`;
+
 type ChurchExportWizardProps = {
     churchId: string;
     contents: ChurchExportContents;
     /** The export the URL names, when someone comes back to it (a reload, the Notification, the e-mail) */
     initial: ChurchExport | null;
+    /** An export was requested, changed its state or is being downloaded: the list of exports is out of date */
+    onActivity: () => void;
 };
 
 /** Keeps the export being followed in the URL, so that a reload or a shared link comes back to it. */
@@ -42,7 +47,7 @@ function followInUrl(exportId: string | null) {
 }
 
 /** Exports the Church in three steps: read what goes and acknowledge it, choose the password, follow and download. */
-export function ChurchExportWizard({ churchId, contents, initial }: ChurchExportWizardProps) {
+export function ChurchExportWizard({ churchId, contents, initial, onActivity }: ChurchExportWizardProps) {
     const t = useTranslations("ChurchExport");
     const [step, setStep] = useState<Step>(initial ? "follow" : "read");
     const [acknowledged, setAcknowledged] = useState(false);
@@ -59,6 +64,12 @@ export function ChurchExportWizard({ churchId, contents, initial }: ChurchExport
         setCurrent(next);
         followInUrl(next.id);
         go("follow");
+        onActivity();
+    }
+
+    function update(next: ChurchExport) {
+        setCurrent(next);
+        if (next.status !== current?.status) onActivity();
     }
 
     function startOver() {
@@ -87,7 +98,13 @@ export function ChurchExportWizard({ churchId, contents, initial }: ChurchExport
                     )}
                     {step === "password" && <PasswordStep churchId={churchId} onBack={() => go("read")} onRequested={follow} />}
                     {step === "follow" && current && (
-                        <FollowStep churchId={churchId} current={current} onChange={setCurrent} onStartOver={startOver} />
+                        <FollowStep
+                            churchId={churchId}
+                            current={current}
+                            onChange={update}
+                            onDownload={onActivity}
+                            onStartOver={startOver}
+                        />
                     )}
                 </div>
             </CardContent>
@@ -239,10 +256,11 @@ type FollowStepProps = {
     churchId: string;
     current: ChurchExport;
     onChange: (current: ChurchExport) => void;
+    onDownload: () => void;
     onStartOver: () => void;
 };
 
-function FollowStep({ churchId, current, onChange, onStartOver }: FollowStepProps) {
+function FollowStep({ churchId, current, onChange, onDownload, onStartOver }: FollowStepProps) {
     const t = useTranslations("ChurchExport");
     const tErrors = useTranslations("Errors.codes");
     const format = useFormatter();
@@ -312,8 +330,7 @@ function FollowStep({ churchId, current, onChange, onStartOver }: FollowStepProp
             )}
             {status === "ready" && (
                 <>
-                    {/* A plain link: the browser streams the file to disk, however large, and the API audits it */}
-                    <a href={`/api/v1/churches/${churchId}/exports/${id}/file`} download className={buttonVariants()}>
+                    <a href={churchExportFileUrl(churchId, id)} download onClick={onDownload} className={buttonVariants()}>
                         <DownloadIcon aria-hidden />
                         {t("download", {
                             size: format.number(Math.max(current.size! / 1_000_000, 0.1), { maximumFractionDigits: 1 }),

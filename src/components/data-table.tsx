@@ -38,6 +38,8 @@ type DataTableProps<TData extends RowData> = {
      * (the `pagination` field of a `Paginated<T>` from a feature service). Navigation uses the `?page=` URL param.
      */
     serverPagination?: { page: number; pageSize: number; total: number };
+    /** With `serverPagination`: asks the owner for another page instead of changing the URL (a list beside others) */
+    onPageChange?: (page: number) => void;
     /**
      * Server-side sorting: the current `sort` of the list query (`"name:asc"`) and the column ids the service can
      * sort by (the fields of its `sortQuery`). Clicking a header sets `?sort=` and goes back to page 1. Also without
@@ -68,6 +70,7 @@ export function DataTable<TData extends RowData>({
     emptyMessage,
     pageSize = 10,
     serverPagination,
+    onPageChange,
     serverSort,
 }: DataTableProps<TData>) {
     const t = useTranslations("DataTable");
@@ -94,7 +97,7 @@ export function DataTable<TData extends RowData>({
         for (const [key, value] of Object.entries(changes)) params.set(key, value);
         router.push(`${pathname}?${params}`);
     };
-    const goToPage = (page: number) => navigate({ page: String(page) });
+    const goToPage = (page: number) => (onPageChange ? onPageChange(page) : navigate({ page: String(page) }));
 
     const [sortField, sortDirection] = serverSort?.value.split(":") ?? [];
     const serverSortState = (columnId: string): SortState => (columnId === sortField ? (sortDirection as "asc" | "desc") : false);

@@ -71,6 +71,16 @@ test("a Church administrator exports the Church in three steps, is told when it 
     // Encrypted: the Church's own name can't be read in it
     expect(file.includes(church.name)).toBe(false);
 
+    // Below, the list says who requested it and, by itself, who took a copy; anyone who administers the Church can take one
+    const row = panel.getByRole("row").filter({ hasText: "Ready" });
+    await expect(row.getByText(administrator.user.name)).toHaveCount(2);
+    await expect(row.getByText(/^Until /)).toBeVisible();
+    const [again] = await Promise.all([page.waitForEvent("download"), row.getByRole("link", { name: /^Download the export of/ }).click()]);
+    expect(again.suggestedFilename()).toBe(download.suggestedFilename());
+    await expect(row.getByText(administrator.user.name)).toHaveCount(3);
+    await page.mouse.move(0, 0);
+    await expectAccessible(page, { label: "Export, list" });
+
     // Told by e-mail and in the app, both leading back to this export
     const followed = page.url();
     const email = await waitForEmail(administrator.user.email, { subject: /export/i });
@@ -177,7 +187,23 @@ test("the API exports a Church by session: request, follow, download, and every 
         expect(audit.data).toMatchObject([{ entity: "churchExport", entityId: queued.id, metadata }]);
     }
 
-    const paths = [`${base}/contents`, `${base}/${queued.id}`, `${base}/${queued.id}/file`];
+    // The list: every copy, newest first, a page at a time
+    const list = await api.get(`${base}?pageSize=1`);
+    expect(list.status()).toBe(200);
+    expect(await list.json()).toMatchObject({
+        data: [
+            {
+                id: queued.id,
+                status: "ready",
+                requestedBy: { name: administrator.user.name },
+                downloads: [{ by: { name: administrator.user.name }, at: expect.any(String) }],
+            },
+        ],
+        pagination: { page: 1, pageSize: 1, total: 1 },
+    });
+    expect((await api.get(`${base}?page=0`)).status()).toBe(400);
+
+    const paths = [base, `${base}/contents`, `${base}/${queued.id}`, `${base}/${queued.id}/file`];
     const anonymous = await playwright.request.newContext({ baseURL: baseURL!, storageState: { cookies: [], origins: [] } });
     const key = await createReadKey(await administrator.context.newPage());
     const outsider = await newUserContext(browser, baseURL!);
@@ -223,6 +249,7 @@ test("an export past its seven days can no longer be downloaded", async ({ reque
     const page = await administrator.context.newPage();
     await page.goto(`/${church.slug}/settings?tab=export&export=${id}`);
     await expect(page.getByText("This export has expired", { exact: true })).toBeVisible();
+    await expect(page.getByRole("row").filter({ hasText: "Expired" }).getByText(/^On /)).toBeVisible();
     await expect(page.getByRole("link", { name: /^Download/ })).toHaveCount(0);
     await administrator.context.close();
 });
@@ -237,7 +264,10 @@ test("an export that failed says why and starts over from the reading", async ({
 
     const page = await administrator.context.newPage();
     await page.goto(`/${church.slug}/settings?tab=export&export=${id}`);
-    await expect(page.getByText("Something went wrong while the file was generated, and nothing was kept")).toBeVisible();
+    // Both in the wizard and in the list
+    for (const place of [page.getByRole("group", { name: "Follow" }), page.getByRole("table")]) {
+        await expect(place.getByText("Something went wrong while the file was generated, and nothing was kept")).toBeVisible();
+    }
     await expect(page.getByRole("link", { name: /^Download/ })).toHaveCount(0);
     await expectAccessible(page, { label: "Export, failed" });
     await page.getByRole("button", { name: "Generate a new export" }).click();

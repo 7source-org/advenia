@@ -3,15 +3,19 @@ import { paginationQuery, sortQuery } from "@/lib/api/pagination";
 
 // Contract of the audit log (who did what, when) — read-only: entries are written by services through `audit()`.
 
+/**
+ * A login that acted. `name` and `email` are null once they are gone: their login deleted or, inside a Church, removed
+ * from that Church ("Removed person")
+ */
+export const auditActorSchema = z.object({ id: z.string(), name: z.string().nullable(), email: z.string().nullable() });
+export type AuditActor = z.infer<typeof auditActorSchema>;
+
 export const auditLogEntrySchema = z.object({
     id: z.string(),
     /** `entity.action`, e.g. "user.update", "webhook.create" */
     action: z.string(),
-    /**
-     * Who did it (null = the system). `name` and `email` are null once they are gone: their login deleted or, in a
-     * Church's log, removed from that Church ("Removed person")
-     */
-    user: z.object({ id: z.string(), name: z.string().nullable(), email: z.string().nullable() }).nullable(),
+    /** Who did it (null = the system) */
+    user: auditActorSchema.nullable(),
     entity: z.string().nullable(),
     entityId: z.string().nullable(),
     /**

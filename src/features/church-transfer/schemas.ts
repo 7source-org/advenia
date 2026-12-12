@@ -1,5 +1,7 @@
 import type { useTranslations } from "next-intl";
 import { z } from "zod";
+import { auditActorSchema } from "@/features/audit/schemas";
+import { paginationQuery } from "@/lib/api/pagination";
 
 // Contract of the Church export (GLOSSARY.md, ADR 0009): made only to move a Church to another Instance.
 
@@ -48,6 +50,20 @@ export const churchExportSchema = z
     })
     .meta({ id: "ChurchExport" });
 export type ChurchExport = z.infer<typeof churchExportSchema>;
+
+/** An export as the Church's list shows it: with every copy that left. */
+export const listedChurchExportSchema = churchExportSchema
+    .extend({
+        requestedBy: auditActorSchema,
+        /** Newest first, as the Church's audit log holds them: gone with its entries, kept for a limited time */
+        downloads: z.array(z.object({ by: auditActorSchema, at: z.date() })),
+    })
+    .meta({ id: "ListedChurchExport" });
+export type ListedChurchExport = z.infer<typeof listedChurchExportSchema>;
+
+/** Newest first, always. */
+export const listChurchExportsQuery = paginationQuery;
+export type ListChurchExportsQuery = z.infer<typeof listChurchExportsQuery>;
 
 /** What goes into the file, by key: each has its text in `ChurchExport.exported`. */
 export const EXPORTED_CONTENTS = [

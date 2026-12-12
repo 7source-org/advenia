@@ -1,5 +1,12 @@
 import { z } from "zod";
-import { churchExportContentsSchema, churchExportSchema, requestChurchExportSchema } from "@/features/church-transfer/schemas";
+import {
+    churchExportContentsSchema,
+    churchExportSchema,
+    listChurchExportsQuery,
+    listedChurchExportSchema,
+    requestChurchExportSchema,
+} from "@/features/church-transfer/schemas";
+import { paginatedSchema } from "@/lib/api/pagination";
 import { ErrorResponseSchema, authenticated, registry } from "@/lib/openapi";
 
 const path = "/api/v1/churches/{id}/exports";
@@ -35,6 +42,22 @@ registry.registerPath({
 });
 
 registry.registerPath({
+    method: "get",
+    path,
+    tags: ["Churches"],
+    summary: "List a Church's exports",
+    description: `Every export of the Church, newest first, with who requested it, its state and expiry, and who downloaded it and when, as its audit log holds it: every copy that left. Someone since removed from the Church has no name. ${audience}`,
+    security: authenticated,
+    request: { params: churchParams, query: listChurchExportsQuery },
+    responses: {
+        200: json("The exports", paginatedSchema(listedChurchExportSchema)),
+        ...common,
+        400: error("Invalid pagination"),
+        404: error(churchNotFound),
+    },
+});
+
+registry.registerPath({
     method: "post",
     path,
     tags: ["Churches"],
@@ -47,6 +70,7 @@ registry.registerPath({
         ...common,
         400: error("Invalid password; CHURCH_EXPORT_NOT_ACKNOWLEDGED: `acknowledged` is not `true`"),
         404: error(churchNotFound),
+        429: error("More than 3 requests in an hour by this administrator, or rate limit exceeded"),
         409: error("CHURCH_EXPORT_IN_PROGRESS: another export of this Church is queued or being generated (`details.exportId`)"),
     },
 });

@@ -18,15 +18,35 @@ export const DEFAULT_RATE_LIMIT: RateLimitOptions = { points: 100, duration: 60 
  */
 export const consumeInvitationBudget = (userId: string) => consumeRateLimit(`invite:${userId}`, { points: 30, duration: 60 * 60 });
 
+/**
+ * The library's store reads the points and then writes their sum: calls arriving together would fail on a new key, and
+ * count as one on a known one. One statement counts each of them.
+ */
+class AtomicRateLimiter extends RateLimiterPrisma {
+    protected async _upsert(key: string, points: number, msDuration: number, forceExpire = false) {
+        const now = new Date();
+        const expire = msDuration > 0 ? new Date(now.getTime() + msDuration) : null;
+        const [row] = await db.$queryRaw<{ points: number; expire: Date | null }[]>`
+            INSERT INTO "rateLimiterFlexible" AS current ("key", "points", "expire") VALUES (${key}, ${points}, ${expire}::timestamp)
+            ON CONFLICT ("key") DO UPDATE SET
+                "points" = CASE WHEN ${forceExpire} OR current."expire" <= ${now}::timestamp
+                    THEN excluded."points" ELSE current."points" + excluded."points" END,
+                "expire" = CASE WHEN ${forceExpire} OR current."expire" <= ${now}::timestamp
+                    THEN excluded."expire" ELSE current."expire" END
+            RETURNING "points", "expire"`;
+        return row;
+    }
+}
+
 // Stored in Postgres so the limit holds across all replicas of the application.
 // Auth routes use Better Auth's built-in rate limit (src/lib/auth).
-const limiters = new Map<string, RateLimiterPrisma>();
+const limiters = new Map<string, AtomicRateLimiter>();
 
 function getLimiter({ points, duration }: RateLimitOptions) {
     const id = `${points}:${duration}`;
     let limiter = limiters.get(id);
     if (!limiter) {
-        limiter = new RateLimiterPrisma({
+        limiter = new AtomicRateLimiter({
             storeClient: db,
             tableName: "rateLimiterFlexible", // model name in the Prisma Client (camelCase)
             keyPrefix: `api:${id}`,

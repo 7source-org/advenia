@@ -8,7 +8,7 @@ import { authorize } from "@/lib/auth/authorize";
 import { can, toRole } from "@/lib/auth/permissions";
 import { effectiveNames, loginIdentities } from "@/features/persons/service";
 import { db } from "@/lib/db";
-import type { AuditLogEntry, ListAuditLogsQuery } from "./schemas";
+import type { AuditActor, AuditLogEntry, ListAuditLogsQuery } from "./schemas";
 
 // Audit log viewer. Entries are written by `audit()` (src/lib/audit) and removed after AUDIT_LOG_RETENTION_DAYS.
 
@@ -73,6 +73,25 @@ async function listEntries(churchId: string | null, query: ListAuditLogsQuery): 
         })),
         pagination: { page: query.page, pageSize: query.pageSize, total },
     };
+}
+
+/**
+ * For another feature's list, whose own service authorized the read: the entries of one action about some of a Church's
+ * records, newest first, and who acted, named as the Church's log names them. `alsoNamed` resolves other logins along.
+ */
+export async function churchActsOn(
+    churchId: string,
+    { action, entity, entityIds }: { action: string; entity: string; entityIds: string[] },
+    alsoNamed: readonly string[] = [],
+) {
+    const entries = await db.auditLog.findMany({
+        where: { churchId, action, entity, entityId: { in: entityIds } },
+        select: { entityId: true, userId: true, createdAt: true },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    });
+    const names = await actorsOf(churchId, [...new Set([...alsoNamed, ...entries.flatMap(({ userId }) => userId ?? [])])]);
+    const actor = (id: string): AuditActor => names.get(id) ?? { id, name: null, email: null };
+    return { entries, actor };
 }
 
 /**

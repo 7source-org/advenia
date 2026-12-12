@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { getChurchExport, getChurchExportContents } from "@/features/church-transfer/service";
+import { listChurchExportsQuery } from "@/features/church-transfer/schemas";
+import { getChurchExport, getChurchExportContents, listChurchExports } from "@/features/church-transfer/service";
 import type { ChurchContext } from "@/features/churches/service";
 import { getChurchWhatsAppSettings } from "@/features/whatsapp/service";
 import { ChurchWhatsAppSettings } from "./church-whatsapp-settings";
@@ -15,7 +16,7 @@ import { env } from "@/lib/env";
 import { getNoticeDraft } from "@/features/privacy/service";
 import { RetentionMismatch } from "../retention-mismatch";
 import { currentChurch } from "../current-church";
-import { ChurchExportWizard } from "./church-export-wizard";
+import { ChurchExports } from "./church-exports";
 import { ChurchSettingsForm } from "./church-settings-form";
 import { ChurchSlugForm } from "./church-slug-form";
 import { ChurchConfirmationDeadlineSettings } from "./church-confirmation-deadline-settings";
@@ -55,11 +56,12 @@ export default async function ChurchSettingsPage({ params, searchParams }: Churc
     const { church } = context;
     const canExport = can(context, "church:export");
     const { tab, export: exportId } = await searchParams;
-    const [draft, whatsapp, exportContents, currentExport, tabs, tExport] = await Promise.all([
+    const [draft, whatsapp, exportContents, currentExport, exports, tabs, tExport] = await Promise.all([
         canEdit ? getNoticeDraft(context) : null,
         canEdit ? getChurchWhatsAppSettings(context, { observe: false }) : null,
         canExport ? getChurchExportContents(context) : null,
         canExport ? followedExport(context, exportId) : null,
+        canExport ? listChurchExports(context, listChurchExportsQuery.parse({})) : null,
         getTranslations("WhatsApp"),
         getTranslations("ChurchExport"),
     ]);
@@ -134,9 +136,9 @@ export default async function ChurchSettingsPage({ params, searchParams }: Churc
                             initial={{ ...whatsapp, updatedAt: whatsapp.updatedAt.toISOString() }}
                         />
                     </TabsContent>
-                    {exportContents && (
+                    {exportContents && exports && (
                         <TabsContent value="export" keepMounted>
-                            <ChurchExportWizard churchId={church.id} contents={exportContents} initial={currentExport} />
+                            <ChurchExports churchId={church.id} contents={exportContents} followed={currentExport} initial={exports} />
                         </TabsContent>
                     )}
                 </Tabs>

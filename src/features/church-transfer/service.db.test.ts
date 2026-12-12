@@ -31,16 +31,25 @@ import {
 } from "@test/db/factories";
 import { managedPerson, publishedNotice } from "@test/db/privacy";
 import { storedFiles } from "@test/helpers/memory-storage";
-import { churchExportContentsSchema, churchExportSchema } from "./schemas";
-import { downloadChurchExport, getChurchExport, getChurchExportContents, requestChurchExport, runChurchExport } from "./service";
+import { churchExportContentsSchema, churchExportSchema, listChurchExportsQuery, listedChurchExportSchema } from "./schemas";
+import {
+    downloadChurchExport,
+    endChurchExports,
+    getChurchExport,
+    getChurchExportContents,
+    listChurchExports,
+    requestChurchExport,
+    runChurchExport,
+} from "./service";
 
 vi.mock("@/lib/storage", async () => {
     const memory = await import("@test/helpers/memory-storage");
-    return { ...memory, uploadStream: vi.fn(memory.uploadStream) };
+    return { ...memory, uploadStream: vi.fn(memory.uploadStream), deleteFile: vi.fn(memory.deleteFile) };
 });
 
 const PASSWORD = "a password only I know";
 const request = { acknowledged: true, password: PASSWORD };
+const firstPage = listChurchExportsQuery.parse({});
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 
 afterEach(() => {
@@ -112,6 +121,7 @@ describe("who may export a Church", () => {
             expect(await refusal(getChurchExportContents(other))).toBe("404 NOT_FOUND");
             expect(await refusal(requestChurchExport(other, request))).toBe("404 NOT_FOUND");
             expect(await refusal(getChurchExport(other, id))).toBe("404 NOT_FOUND");
+            expect(await refusal(listChurchExports(other, firstPage))).toBe("404 NOT_FOUND");
             expect(await refusal(downloadChurchExport(other, id))).toBe("404 NOT_FOUND");
         }
     });
@@ -125,6 +135,7 @@ describe("who may export a Church", () => {
             getChurchExportContents(key),
             requestChurchExport(key, request),
             getChurchExport(key, id),
+            listChurchExports(key, firstPage),
             downloadChurchExport(key, id),
         ]) {
             expect(await refusal(run)).toBe("403 SESSION_REQUIRED");
@@ -320,6 +331,142 @@ describe("downloading an export", () => {
 
         const { data } = await listChurchAuditLogs(context, listAuditLogsQuery.parse({ action: "church.export.downloaded" }));
         expect(data).toMatchObject([{ entity: "churchExport", entityId: id, user: { id: context.actor.userId }, metadata: null }]);
+    });
+});
+
+describe("the list of exports", () => {
+    it("shows each of the Church's exports, newest first, with who requested it and who downloaded it and when", async () => {
+        vi.useFakeTimers({ toFake: ["Date"], now: new Date("2028-06-01T12:00:00Z") });
+        const { church, context } = await administeredChurch();
+        const elsewhere = await administeredChurch();
+        await exported(elsewhere.context);
+        const second = await regularLogin({ name: "Bruna Reis" });
+        await linkLogin(second.login, church, { churchAdministrator: true });
+        const colleague = await resolveChurchContext(second.actor, { id: church.id });
+
+        const first = await exported(context);
+        vi.setSystemTime(new Date("2028-06-02T12:00:00Z"));
+        await downloadChurchExport(context, first);
+        vi.setSystemTime(new Date("2028-06-03T12:00:00Z"));
+        await downloadChurchExport(colleague, first);
+        const latest = await requestChurchExport(colleague, request);
+
+        const { data, pagination } = await listChurchExports(context, firstPage);
+
+        expect(pagination).toEqual({ page: 1, pageSize: 20, total: 2 });
+        expect(data.map((item) => listedChurchExportSchema.parse(item))).toMatchObject([
+            { id: latest.id, status: "queued", expiresAt: null, requestedBy: { id: second.login.id, name: "Bruna Reis" }, downloads: [] },
+            {
+                id: first,
+                status: "ready",
+                expiresAt: new Date("2028-06-08T12:00:00Z"),
+                requestedBy: { id: context.actor.userId },
+                downloads: [
+                    { at: new Date("2028-06-03T12:00:00Z"), by: { id: second.login.id, name: "Bruna Reis" } },
+                    { at: new Date("2028-06-02T12:00:00Z"), by: { id: context.actor.userId } },
+                ],
+            },
+        ]);
+        expect(JSON.stringify(data)).not.toContain("church-exports/");
+
+        const page = await listChurchExports(context, listChurchExportsQuery.parse({ page: 2, pageSize: 1 }));
+        expect(page.data.map(({ id }) => id)).toEqual([first]);
+    });
+
+    it("names no one who was removed from the Church since", async () => {
+        const { church, context } = await administeredChurch();
+        const second = await regularLogin({ name: "Bruna Reis" });
+        await linkLogin(second.login, church, { churchAdministrator: true });
+        const colleague = await resolveChurchContext(second.actor, { id: church.id });
+        await downloadChurchExport(colleague, await exported(colleague));
+        await removePerson(context, second.login.personId, { confirmation: "Bruna Reis" });
+
+        const { data } = await listChurchExports(context, firstPage);
+
+        const removed = { id: second.login.id, name: null, email: null };
+        expect(data).toMatchObject([{ requestedBy: removed, downloads: [{ by: removed }] }]);
+    });
+});
+
+describe("maintenance", () => {
+    it("erases a file once its seven days are over, not before, and keeps the export listed as expired", async () => {
+        vi.useFakeTimers({ toFake: ["Date"], now: new Date("2028-06-01T12:00:00Z") });
+        const { context } = await administeredChurch();
+        const id = await exported(context);
+
+        vi.setSystemTime(new Date("2028-06-08T11:59:59Z"));
+        expect(await endChurchExports()).toBe(0);
+        expect(storedFiles.has(`church-exports/${id}`)).toBe(true);
+
+        vi.setSystemTime(new Date("2028-06-08T12:00:00Z"));
+        expect(await endChurchExports()).toBe(1);
+        expect(storedFiles.has(`church-exports/${id}`)).toBe(false);
+        expect(await db.churchExport.findUnique({ where: { id }, select: { status: true, fileKey: true } })).toEqual({
+            status: "expired",
+            fileKey: null,
+        });
+        expect((await listChurchExports(context, firstPage)).data).toMatchObject([{ id, status: "expired" }]);
+        expect(await refusal(downloadChurchExport(context, id))).toBe("410 CHURCH_EXPORT_EXPIRED");
+        expect(await endChurchExports()).toBe(0);
+    });
+
+    it("leaves for its next run a file the storage didn't erase, and still goes on with the others", async () => {
+        vi.useFakeTimers({ toFake: ["Date"], now: new Date("2028-06-01T12:00:00Z") });
+        const [one, two] = [await administeredChurch(), await administeredChurch()];
+        const [kept, erased] = [await exported(one.context), await exported(two.context)];
+        vi.setSystemTime(new Date("2028-06-09T12:00:00Z"));
+        vi.mocked(deleteFile).mockRejectedValueOnce(new Error("storage went away"));
+
+        expect(await endChurchExports()).toBe(1);
+        expect([kept, erased].map((id) => storedFiles.has(`church-exports/${id}`))).toEqual([true, false]);
+        expect(await endChurchExports()).toBe(1);
+        expect(storedFiles.has(`church-exports/${kept}`)).toBe(false);
+    });
+
+    it.each(["queued", "generating"] as const)(
+        "fails an export left %s by a job that died, clears its key and lets another follow",
+        async (status) => {
+            const start = new Date("2028-06-01T12:00:00Z");
+            vi.useFakeTimers({ toFake: ["Date"], now: start });
+            const { context } = await administeredChurch();
+            const { id } = await requestChurchExport(context, request);
+            await db.churchExport.update({ where: { id }, data: { status, updatedAt: start } });
+            await uploadFile({ key: `church-exports/${id}`, body: Buffer.from("partial"), contentType: "application/octet-stream" });
+
+            // Its job may still be working
+            vi.setSystemTime(new Date("2028-06-01T12:59:00Z"));
+            expect(await endChurchExports()).toBe(0);
+            expect((await getChurchExport(context, id)).status).toBe(status);
+
+            vi.setSystemTime(new Date("2028-06-01T14:01:00Z"));
+            expect(await endChurchExports()).toBe(1);
+            expect(await getChurchExport(context, id)).toMatchObject({ status: "failed", failureCode: "CHURCH_EXPORT_FAILED" });
+            expect(await db.churchExport.findUnique({ where: { id }, select: { sealedKey: true } })).toEqual({ sealedKey: null });
+            expect(storedFiles.has(`church-exports/${id}`)).toBe(false);
+            // Its job, should it come back, finds nothing to do
+            await runChurchExport({ exportId: id });
+            expect((await getChurchExport(context, id)).status).toBe("failed");
+            expect(await exported(context)).not.toBe(id);
+        },
+    );
+});
+
+describe("how often", () => {
+    it("is three requests per hour for each Church administrator, refusals not counted", async () => {
+        const { church, context } = await administeredChurch();
+        const second = await regularLogin();
+        await linkLogin(second.login, church, { churchAdministrator: true });
+
+        await refusal(requestChurchExport(context, { ...request, acknowledged: false }));
+        for (let time = 1; time <= 3; time++) {
+            const { id } = await requestChurchExport(context, request);
+            expect(await refusal(requestChurchExport(context, request))).toBe("409 CHURCH_EXPORT_IN_PROGRESS");
+            await runChurchExport({ exportId: id });
+        }
+
+        expect(await refusal(requestChurchExport(context, request))).toBe("429 TOO_MANY_REQUESTS");
+        const colleague = await resolveChurchContext(second.actor, { id: church.id });
+        expect((await requestChurchExport(colleague, request)).status).toBe("queued");
     });
 });
 

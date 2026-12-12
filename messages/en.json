@@ -2806,6 +2806,27 @@
         "failedTitle": "The export failed",
         "expiredTitle": "This export has expired",
         "startOver": "Generate a new export",
-        "checkFailed": "The export's progress could not be checked. Reload the page."
+        "checkFailed": "The export's progress could not be checked. Reload the page.",
+        "list": {
+            "title": "Exports of this Church",
+            "description": "Every copy requested here, with the downloads the audit log still keeps.",
+            "requested": "Requested",
+            "status": "Status",
+            "downloads": "Downloads",
+            "file": "File",
+            "states": {
+                "queued": "Queued",
+                "generating": "Generating",
+                "ready": "Ready",
+                "failed": "Failed",
+                "expired": "Expired"
+            },
+            "until": "Until {date}",
+            "expiredOn": "On {date}",
+            "never": "None",
+            "download": "Download",
+            "downloadOf": "Download the export of {date}",
+            "empty": "No export yet."
+        }
     }
 }
