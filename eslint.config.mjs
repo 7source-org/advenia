@@ -53,6 +53,8 @@ const config = [
             "tests/e2e/test-results/",
             ".agents/skills/",
             ".claude/skills/",
+            // Other checkouts of this repository, left by agents
+            ".claude/worktrees/",
         ],
     },
     // 2. Base ESLint recommended
