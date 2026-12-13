@@ -64,6 +64,20 @@ The assignments for one Ministry in one Service. Its Draft is visible to the peo
 makes the Schedule visible to the Church (_escala_).
 _Avoid_: Roster, rota
 
+**Monthly Schedule**:
+One **Ministry**'s Published Schedules for the **Services** of a month, read together (_escala do mês_).
+_Avoid_: Ministry report, month roster
+
+**Unified Schedule**:
+Every Published Schedule of one **Service**, all its **Ministries** read together; it has no state of its own
+(_escala geral_).
+_Avoid_: General schedule, Service roster
+
+**Notice-board sheet**:
+A **Monthly Schedule** or a **Unified Schedule** made to be printed and pinned at the church: names only, never how each
+person responded (_folha do mural_).
+_Avoid_: Report, poster
+
 **Assignment**:
 One Person filling one Position in a Schedule, which that person confirms or declines (_escalação_).
 _Avoid_: Slot, schedule member
