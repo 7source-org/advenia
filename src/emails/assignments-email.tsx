@@ -64,9 +64,11 @@ export function AssignmentsEmail({ lang, preview, heading, intro, items, note, n
             )}
             {note && <Text style={emailStyles.muted}>{note}</Text>}
             {stop && (
-                <Link href={stop.url} style={emailStyles.link}>
-                    {stop.label}
-                </Link>
+                <Text style={emailStyles.ownLine}>
+                    <Link href={stop.url} style={emailStyles.link}>
+                        {stop.label}
+                    </Link>
+                </Text>
             )}
         </EmailLayout>
     );

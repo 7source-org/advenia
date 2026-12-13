@@ -52,6 +52,8 @@ export const emailStyles = {
         textTransform: "uppercase" as const,
     },
     link: { color: colors.text, display: "inline-block", fontSize: 13, fontWeight: 600, margin: "6px 0 0", textDecoration: "underline" },
+    /** Around a link after the button: both are inline and would sit side by side */
+    ownLine: { margin: "12px 0 0" },
     button: {
         backgroundColor: colors.text,
         borderRadius: 6,
