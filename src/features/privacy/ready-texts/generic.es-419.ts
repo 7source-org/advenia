@@ -39,7 +39,7 @@ export const genericEs419: ReadyTextSource = {
 <li>quien opera la instalación de Advenia donde se alojan los datos;</li>
 <li>el proveedor de correo electrónico que entrega los mensajes del sistema;</li>
 <li>cuando la iglesia envía avisos por WhatsApp, el proveedor de WhatsApp que eligió (un servidor EvolutionAPI operado para esta instalación o la plataforma WhatsApp Business de Meta), que recibe el número y el mensaje;</li>
-<li>quienes visitan la iglesia: los turnos, con los nombres de quienes sirven, pueden colocarse en su cartelera;</li>
+<li>quienes visitan la iglesia: los turnos, con los nombres de quienes sirven, pueden colocarse en su tablero de avisos;</li>
 <li>los sistemas que {{churchName}} conecta a Advenia (por webhooks o por la API), bajo su responsabilidad.</li>
 </ul>
 <p>Nunca vendemos tus datos ni los cedemos para publicidad.</p>

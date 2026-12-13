@@ -6,6 +6,7 @@ import type { Actor } from "@/lib/auth";
 import { effectiveNames } from "@/features/persons/service";
 import { isAwaitingConsent } from "@/features/schedules/drafts";
 import { type Locale, isLocale } from "@/i18n/config";
+import { type DownloadFile, downloadOf } from "@/lib/api/download";
 import { ApiError } from "@/lib/api/errors";
 import { audit } from "@/lib/audit";
 import { can } from "@/lib/auth/permissions";
@@ -855,9 +856,6 @@ export const assignmentHistoryFormat = (accept: string | null) => reportFormatOf
 
 // ── Files ────────────────────────────────────────────────────────────────────
 
-/** A Report as a file, sent as an attachment. */
-export type ReportFile = { body: ReadableStream; contentType: string; fileName: string };
-
 /** The language a file is written in, and the time zone of its date: the person's preferences, else the Instance's. */
 async function viewerPreferences(userId: string): Promise<{ locale: Locale; timeZone: string }> {
     const user = await db.user.findFirst({ where: { id: userId }, select: { locale: true, timeZone: true } });
@@ -890,16 +888,11 @@ async function viewerFile(
     format: ReportFileFormat,
     fileName: (timeZone: string) => string,
     render: (labels: ReportLabels) => FileBody,
-): Promise<ReportFile> {
+): Promise<DownloadFile> {
     const { locale, timeZone } = await viewerPreferences(userId);
     const labels = await reportLabels(locale);
     const body = await render(labels);
-    return {
-        // The web stream type of node:stream/web and the global one are the same object at runtime
-        body: Readable.toWeb(body instanceof Readable ? body : Readable.from([body])) as ReadableStream,
-        contentType: FILE_CONTENT_TYPES[format],
-        fileName: fileName(timeZone),
-    };
+    return downloadOf(body, FILE_CONTENT_TYPES[format], fileName(timeZone));
 }
 
 /** A Church Report's file in the viewer's language; the Report already generated and recorded. */
@@ -909,7 +902,7 @@ function reportFile(
     filters: { from: string; to: string },
     format: ReportFileFormat,
     documentOf: (labels: ReportLabels) => ReportDocument,
-): Promise<ReportFile> {
+): Promise<DownloadFile> {
     return viewerFile(
         context.actor.userId,
         format,
@@ -919,19 +912,19 @@ function reportFile(
 }
 
 /** Schedules per period as a file in the viewer's language (the Report already generated and recorded). */
-export const schedulesFile = (context: ChurchContext, report: SchedulesReport, format: ReportFileFormat): Promise<ReportFile> =>
+export const schedulesFile = (context: ChurchContext, report: SchedulesReport, format: ReportFileFormat): Promise<DownloadFile> =>
     reportFile(context, "schedules", report.filters, format, (labels) => schedulesDocument(report, labels, context.church));
 
 /** Participation per Person as a file in the viewer's language (the Report already generated and recorded). */
-export const participationFile = (context: ChurchContext, report: ParticipationReport, format: ReportFileFormat): Promise<ReportFile> =>
+export const participationFile = (context: ChurchContext, report: ParticipationReport, format: ReportFileFormat): Promise<DownloadFile> =>
     reportFile(context, "participation", report.filters, format, (labels) => participationDocument(report, labels, context.church));
 
 /** Frequency per Ministry as a file in the viewer's language (the Report already generated and recorded). */
-export const frequencyFile = (context: ChurchContext, report: FrequencyReport, format: ReportFileFormat): Promise<ReportFile> =>
+export const frequencyFile = (context: ChurchContext, report: FrequencyReport, format: ReportFileFormat): Promise<DownloadFile> =>
     reportFile(context, "frequency", report.filters, format, (labels) => frequencyDocument(report, labels, context.church));
 
 /** The Swap history as a file in the viewer's language, its instants in the Church's time zone (the Report already recorded). */
-export const swapHistoryFile = (context: ChurchContext, report: SwapHistoryReport, format: ReportFileFormat): Promise<ReportFile> =>
+export const swapHistoryFile = (context: ChurchContext, report: SwapHistoryReport, format: ReportFileFormat): Promise<DownloadFile> =>
     reportFile(context, "swaps", report.filters, format, (labels) =>
         swapHistoryDocument(report, labels, {
             church: context.church,
@@ -941,7 +934,7 @@ export const swapHistoryFile = (context: ChurchContext, report: SwapHistoryRepor
     );
 
 /** The Assignment history as CSV in the person's language, named after today in their time zone. */
-export function assignmentHistoryFile(actor: Actor, history: AssignmentHistory): Promise<ReportFile> {
+export function assignmentHistoryFile(actor: Actor, history: AssignmentHistory): Promise<DownloadFile> {
     return viewerFile(
         actor.userId,
         "csv",

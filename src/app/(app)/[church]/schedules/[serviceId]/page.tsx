@@ -10,7 +10,9 @@ import { ApiError } from "@/lib/api/errors";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../../current-church";
 import { formatServiceHours } from "../../services/format-service-hours";
+import { monthOrigin } from "../month-origin";
 import { UnifiedMinistryCard } from "../unified-ministry-card";
+import { MinistryNames } from "./ministry-names";
 import { SheetPanel } from "./sheet-panel";
 
 export async function generateMetadata() {
@@ -42,11 +44,7 @@ export default async function UnifiedSchedulePage({ params, searchParams }: Prop
     ]);
     const { service, ministries, unpublished, canPrint } = schedule;
     const query = listSchedulesQuery.catch(listSchedulesQuery.parse({})).parse(search);
-    // The month and Ministry of the Schedules page the reader came from, kept on the way to a Schedule and back
-    const origin = new URLSearchParams({
-        month: query.month ?? service.localDate.slice(0, 7),
-        ...(query.ministryId && { ministryId: query.ministryId }),
-    });
+    const origin = monthOrigin(query, service.localDate.slice(0, 7));
     const href = `/${context.church.slug}/schedules`;
 
     return (
@@ -97,11 +95,7 @@ export default async function UnifiedSchedulePage({ params, searchParams }: Prop
                     {unpublished.length > 0 ? (
                         <>
                             <p className="text-muted-foreground">{t("notPublishedYet")}</p>
-                            <ul className="list-disc pl-5">
-                                {unpublished.map(({ ministryId, name }) => (
-                                    <li key={ministryId}>{name}</li>
-                                ))}
-                            </ul>
+                            <MinistryNames ministries={unpublished} />
                         </>
                     ) : (
                         <p className="text-muted-foreground">{t("noMinistries")}</p>

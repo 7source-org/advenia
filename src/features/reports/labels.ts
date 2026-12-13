@@ -1,5 +1,6 @@
 import { createFormatter, createTranslator } from "next-intl";
 import type { Locale } from "@/i18n/config";
+import { fullDate } from "@/i18n/full-date";
 import { messagesFor } from "@/i18n/messages";
 import type { AssignmentHistoryStatus, ReportKind, ScheduledAssignment, ScheduledPosition, SwapHistoryRow } from "./schemas";
 
@@ -18,15 +19,7 @@ export async function reportLabels(locale: Locale) {
         /** A local date (`YYYY-MM-DD`) written out, as a file's heading states its period */
         longDate: (date: string) => format.dateTime(new Date(`${date}T00:00:00Z`), { day: "numeric", month: "long", year: "numeric" }),
         /** A local date (`YYYY-MM-DD`) with its weekday, opening a line: "Saturday, June 10, 2028" */
-        weekdayDate: (date: string) => {
-            const text = format.dateTime(new Date(`${date}T00:00:00Z`), {
-                weekday: "long",
-                day: "numeric",
-                month: "long",
-                year: "numeric",
-            });
-            return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1);
-        },
+        weekdayDate: (date: string) => fullDate(format, locale, date),
         /** A local date (`YYYY-MM-DD`) in a table cell, in the viewer's order */
         date: (date: string) => format.dateTime(new Date(`${date}T00:00:00Z`), dayMonthYear),
         /** A local date and time (`YYYY-MM-DDTHH:mm`) in a table cell, in the viewer's order */

@@ -3,11 +3,11 @@ import { useCallback } from "react";
 import { REPORT_MEDIA_TYPES, type ReportFileFormat } from "@/features/reports/schemas";
 
 /**
- * Asks a Report's `/api/v1` route (with its query) for a file, the format by the `Accept` header: the same contract
+ * Asks a `/api/v1` route (with its query) for what it serves as a file, a Report unless told otherwise, the format by the `Accept` header: the same contract
  * other systems use, which a plain link cannot set. A refusal comes back as its translated message, `null` when it has
  * none. `tooMany`: what to say instead of "too many Reports" where the file is not one.
  */
-export function useReportFile(tooMany?: string) {
+export function useFileRequest(tooMany?: string) {
     const t = useTranslations("Reports.download");
     const tErrors = useTranslations("Errors");
 

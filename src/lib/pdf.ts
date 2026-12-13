@@ -17,6 +17,18 @@ pdfmake.setFonts({ Outfit: { normal: REGULAR, bold: SEMIBOLD, italics: REGULAR, 
 pdfmake.setLocalAccessPolicy((file) => FONT_FILES.has(path.resolve(file)));
 pdfmake.setUrlAccessPolicy(() => false);
 
+/** The design system's light theme (src/app/theme.css), whose CSS variables a PDF cannot read. */
+export const PDF_COLORS = {
+    ink: "#14254d", // --foreground (ink)
+    muted: "#56637e", // --muted-foreground (ink-muted)
+    brand: "#2457d6", // --primary
+    band: "#dce6fb", // --secondary (primary-soft)
+    bandInk: "#1a3f9e", // --secondary-foreground (primary-ink)
+    subtle: "#e9effb", // --muted (surface-subtle)
+    rule: "#e1e7f3", // --border
+    strongRule: "#7f8aa4", // --input (border-strong)
+} as const;
+
 /** A document laid out and written in memory, in Outfit unless it says otherwise. */
 export function renderPdf(document: TDocumentDefinitions): Promise<Buffer> {
     return pdfmake.createPdf({ ...document, defaultStyle: { font: "Outfit", ...document.defaultStyle } }).getBuffer();

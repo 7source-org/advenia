@@ -349,7 +349,7 @@ export const myAssignmentsSchema = paginatedSchema(myAssignmentSchema).extend({
 export type MyAssignments = z.infer<typeof myAssignmentsSchema>;
 
 /**
- * One place filled on a Monthly or Unified Schedule: names only, never how the person responded. `person` is null for
+ * One place filled on a Unified Schedule: names only, never how the person responded. `person` is null for
  * someone awaiting a Consent the Church requires whose name the reader may not see, and for a removed person.
  */
 const sheetPersonSchema = z
@@ -363,7 +363,7 @@ const sheetPersonSchema = z
     .meta({ id: "SheetPerson" });
 export type SheetPerson = z.infer<typeof sheetPersonSchema>;
 
-/** A Position of a Monthly or Unified Schedule, as communicated at publication. */
+/** A Position of a Unified Schedule, as communicated at publication. */
 export const sheetPositionSchema = z
     .object({
         positionId: z.string(),

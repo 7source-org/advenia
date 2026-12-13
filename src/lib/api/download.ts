@@ -1,3 +1,5 @@
+import { Readable } from "node:stream";
+
 /**
  * An image shown in the page (a picture, a photo), served inline: only for images whose type was judged by their
  * content when stored, at a URL that carries their version, so the browser caches it until it changes.
@@ -15,6 +17,17 @@ export function imageResponse(image: { body: ReadableStream; contentType: string
         },
     });
 }
+
+/** A file the app writes, sent as an attachment. */
+export type DownloadFile = { body: ReadableStream; contentType: string; fileName: string };
+
+/** A file written by the app, whole or as a stream, as its download. */
+export const downloadOf = (content: Buffer | Readable, contentType: string, fileName: string): DownloadFile => ({
+    // The web stream type of node:stream/web and the global one are the same object at runtime
+    body: Readable.toWeb(content instanceof Readable ? content : Readable.from([content])) as ReadableStream,
+    contentType,
+    fileName,
+});
 
 /**
  * Response that streams a stored file to the client. Always an attachment, never rendered: an uploaded HTML or SVG

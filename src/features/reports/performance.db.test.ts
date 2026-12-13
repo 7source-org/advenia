@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import type { DownloadFile } from "@/lib/api/download";
 import { largeChurch } from "@test/db/large-church";
 import { measured } from "@test/helpers/measured";
 import {
@@ -13,7 +14,6 @@ import {
     swapHistoryQuery,
 } from "./schemas";
 import {
-    type ReportFile,
     frequencyFile,
     frequencyReport,
     participationFile,
@@ -38,7 +38,7 @@ const REPORTS: Record<
     (
         context: Church,
         format: ReportFormat,
-    ) => Promise<{ entries: number; report: unknown; file: (format: ReportFileFormat) => Promise<ReportFile> }>
+    ) => Promise<{ entries: number; report: unknown; file: (format: ReportFileFormat) => Promise<DownloadFile> }>
 > = {
     schedules: async (context, format) => {
         const report = await schedulesReport(context, schedulesQuery.parse(YEAR), format);

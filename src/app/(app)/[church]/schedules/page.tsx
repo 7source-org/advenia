@@ -8,10 +8,12 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { listSchedulesQuery } from "@/features/schedules/schemas";
 import { listSchedules } from "@/features/schedules/service";
+import { opensUnifiedSchedule } from "@/features/schedules/unified-access";
 import { ApiError } from "@/lib/api/errors";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../current-church";
 import { formatServiceHours } from "../services/format-service-hours";
+import { monthOrigin } from "./month-origin";
 import { PublishMonthDialog } from "./publish-month-dialog";
 
 export async function generateMetadata() {
@@ -46,8 +48,7 @@ export default async function SchedulesPage({ params, searchParams }: Props) {
     const next = current.add({ months: 1 });
     const date = (localDate: string) => new Date(`${localDate}T00:00:00Z`);
     const manageable = ministries.filter(({ canManage }) => canManage);
-    const canPrint = can(context, "church:print-schedules");
-    const origin = new URLSearchParams({ month, ...(query.ministryId && { ministryId: query.ministryId }) });
+    const origin = monthOrigin(query, month);
 
     return (
         <section className="space-y-4">
@@ -116,8 +117,10 @@ export default async function SchedulesPage({ params, searchParams }: Props) {
                         <li key={service.id} className="space-y-2 p-4">
                             <div className="flex flex-wrap items-center gap-2">
                                 <h3 className="font-semibold">
-                                    {/* With nothing published, the Unified Schedule opens only for those who may print it */}
-                                    {canPrint || ministries.some(({ status }) => status === "published") ? (
+                                    {opensUnifiedSchedule(
+                                        context,
+                                        ministries.some(({ status }) => status === "published"),
+                                    ) ? (
                                         <Link
                                             href={`${href}/${service.id}?${origin}`}
                                             prefetch={false}

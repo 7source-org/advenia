@@ -1,5 +1,5 @@
 import type { Content, TableCell, TDocumentDefinitions } from "pdfmake/interfaces";
-import { renderPdf } from "@/lib/pdf";
+import { PDF_COLORS, renderPdf } from "@/lib/pdf";
 import type { ReportLabels } from "./labels";
 import type { BoardService, ReportCell, ReportColumn, ReportDocument, ReportHeading, ReportTable } from "./tables";
 
@@ -11,11 +11,6 @@ import type { BoardService, ReportCell, ReportColumn, ReportDocument, ReportHead
 const PAGE_WIDTH = 841.89; // A4 landscape, in points
 const MARGIN = 32;
 const CONTENT_WIDTH = PAGE_WIDTH - 2 * MARGIN;
-// The design system's light theme (src/app/theme.css): a PDF cannot read its CSS variables
-const MUTED = "#56637e"; // --muted-foreground (ink-muted)
-const RULE = "#e1e7f3"; // --border
-const HEADER_FILL = "#e9effb"; // --muted (surface-subtle)
-const INK = "#14254d"; // --foreground (ink)
 /** A cell's left and right padding: pdfmake adds it to the column widths */
 const CELL_PADDING = 4;
 
@@ -46,23 +41,23 @@ function pagesOf(heading: ReportHeading, body: Content[], { orientation, fontSiz
                 { text: [heading.title, period].filter(Boolean).join(" · "), alignment: "right" },
             ],
             fontSize: 8,
-            color: MUTED,
+            color: PDF_COLORS.muted,
             margin: [MARGIN, 20, MARGIN, 0],
         }),
         footer: (page, pages) => ({
             text: labels.page(page, pages),
             alignment: "center",
             fontSize: 8,
-            color: MUTED,
+            color: PDF_COLORS.muted,
             margin: [0, 14, 0, 0],
         }),
         content: [
             { text: heading.title, fontSize: 16, bold: true },
             { text: heading.church, fontSize: 11, margin: [0, 2, 0, 6] },
-            ...heading.lines.map((line): Content => ({ text: line, fontSize: 9, color: MUTED })),
+            ...heading.lines.map((line): Content => ({ text: line, fontSize: 9, color: PDF_COLORS.muted })),
             ...body,
         ],
-        defaultStyle: { fontSize, lineHeight: 1.15, color: INK },
+        defaultStyle: { fontSize, lineHeight: 1.15, color: PDF_COLORS.ink },
     };
 }
 
@@ -91,8 +86,8 @@ function tableOf({ columns, rows }: ReportTable, labels: ReportLabels): Content 
         layout: {
             hLineWidth: (index, node) => (index === 0 || index === node.table.body.length ? 0 : 0.5),
             vLineWidth: () => 0,
-            hLineColor: () => RULE,
-            fillColor: (index) => (index === 0 ? HEADER_FILL : null),
+            hLineColor: () => PDF_COLORS.rule,
+            fillColor: (index) => (index === 0 ? PDF_COLORS.subtle : null),
             paddingLeft: () => CELL_PADDING,
             paddingRight: () => CELL_PADDING,
             paddingTop: () => 3,
@@ -129,7 +124,9 @@ function boardServiceOf(service: BoardService): Content {
         for (const position of ministry.positions) {
             for (let first = 0; first === 0 || first < position.people.length; first += ROW_PEOPLE) {
                 body.push([
-                    first === 0 ? { stack: [position.name, { text: position.coverage, fontSize: 8, color: MUTED }] } : position.name,
+                    first === 0
+                        ? { stack: [position.name, { text: position.coverage, fontSize: 8, color: PDF_COLORS.muted }] }
+                        : position.name,
                     {
                         stack: position.people.slice(first, first + ROW_PEOPLE).map(({ name, status, declined }) => ({
                             columns: [
@@ -137,7 +134,7 @@ function boardServiceOf(service: BoardService): Content {
                                 { text: status, width: 80, alignment: "right" },
                             ],
                             columnGap: 8,
-                            color: declined ? MUTED : INK,
+                            color: declined ? PDF_COLORS.muted : PDF_COLORS.ink,
                         })),
                     },
                 ]);
@@ -153,8 +150,8 @@ function boardServiceOf(service: BoardService): Content {
                 layout: {
                     hLineWidth: (index) => (index <= 1 || ministryRows.has(index - 1) ? 0 : 0.5),
                     vLineWidth: () => 0,
-                    hLineColor: () => RULE,
-                    fillColor: (index) => (index === 0 ? HEADER_FILL : null),
+                    hLineColor: () => PDF_COLORS.rule,
+                    fillColor: (index) => (index === 0 ? PDF_COLORS.subtle : null),
                     paddingLeft: () => 6,
                     paddingRight: () => 6,
                     paddingTop: () => 3,

@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 import { PdfViewer } from "./pdf-viewer";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useReportFile } from "@/hooks/use-report-file";
+import { useFileRequest } from "@/hooks/use-file-request";
 import { ReportError } from "../report-error";
 
 /**
@@ -13,7 +13,7 @@ import { ReportError } from "../report-error";
  */
 export function SchedulesPreview({ path }: { path: string }) {
     const t = useTranslations("Reports.preview");
-    const requestFile = useReportFile();
+    const requestFile = useFileRequest();
     const [file, setFile] = useState<Uint8Array | null>(null);
     const [error, setError] = useState<string | null>(null);
     const failed = useCallback(() => setError(t("failed")), [t]);

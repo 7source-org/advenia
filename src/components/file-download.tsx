@@ -6,9 +6,9 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { ReportFileFormat } from "@/features/reports/schemas";
-import { useReportFile } from "@/hooks/use-report-file";
+import { useFileRequest } from "@/hooks/use-file-request";
 
-/** The file name the Report route sent (`Content-Disposition: attachment; filename*=UTF-8''...`). */
+/** The file name the route sent (`Content-Disposition: attachment; filename*=UTF-8''...`). */
 function attachmentNameOf(response: Response, fallback: string) {
     const match = /filename\*=UTF-8''([^;]+)/i.exec(response.headers.get("content-disposition") ?? "");
     return match ? decodeURIComponent(match[1]!) : fallback;
@@ -26,9 +26,9 @@ type Props = {
  * Downloads the Report on screen (or the Assignment history, or a notice-board sheet) from its `/api/v1` route; `path`
  * carries its filters and order.
  */
-export function ReportDownload({ path, format, fallbackName, texts }: Props) {
+export function FileDownload({ path, format, fallbackName, texts }: Props) {
     const t = useTranslations("Reports.download");
-    const requestFile = useReportFile(texts?.tooMany);
+    const requestFile = useFileRequest(texts?.tooMany);
     const failed = texts?.failed ?? t("failed");
     const [busy, setBusy] = useState(false);
 

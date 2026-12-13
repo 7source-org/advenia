@@ -1,8 +1,8 @@
-import { Readable } from "node:stream";
 import type { Prisma } from "@prisma/client";
 import type { ChurchContext } from "@/features/churches/service";
 import { schedulePeople } from "@/features/persons/service";
 import { reconcileServiceIfOutdated, serviceSummarySelect, serviceWhere, toServiceSummary } from "@/features/services/service";
+import { type DownloadFile, downloadOf } from "@/lib/api/download";
 import { ApiError } from "@/lib/api/errors";
 import { audit } from "@/lib/audit";
 import { authorize } from "@/lib/auth/authorize";
@@ -12,6 +12,7 @@ import { consumeRateLimit } from "@/lib/rate-limit";
 import { type SheetPosition, type UnifiedSchedule, publishedPositionsSchema } from "./schemas";
 import { sheetLabels } from "./sheet-labels";
 import { unifiedSheetPdf } from "./sheet-pdf";
+import { opensUnifiedSchedule } from "./unified-access";
 
 // What a notice-board sheet holds: read-only views over Published Schedules, with names only and
 // never how each person responded, and their PDFs to print and pin. Nothing is stored.
@@ -101,7 +102,7 @@ export async function getUnifiedSchedule(context: ChurchContext, serviceId: stri
                 select: sheetScheduleSelect(context),
                 orderBy: [{ ministry: { nameKey: "asc" } }, { ministryId: "asc" }],
             });
-            if (!schedules.length && !prints) throw serviceNotFound();
+            if (!opensUnifiedSchedule(context, schedules.length > 0)) throw serviceNotFound();
             const positions = await sheetPositions(tx, context, schedules);
             const service = toServiceSummary(row);
             return {
@@ -139,9 +140,6 @@ async function unpublishedMinistries(tx: Tx, context: ChurchContext, serviceId: 
 /** Sheets a login may generate, of every kind together. */
 const SHEET_RATE_LIMIT = { points: 20, duration: 60 };
 
-/** A sheet as a file, sent as an attachment. */
-export type SheetFile = { body: ReadableStream; contentType: string; fileName: string };
-
 /** A file name of these parts, in the Church's words, without what some system refuses in one. */
 const sheetFileName = (...parts: string[]) =>
     `${parts
@@ -157,7 +155,7 @@ const sheetFileName = (...parts: string[]) =>
  * The Unified Schedule of a Service to pin on the notice board, for Church administrators and whoever leads any
  * Ministry: in the Church's language, whoever generates it, and audited, as it takes names out of the app.
  */
-export async function unifiedScheduleSheet(context: ChurchContext, serviceId: string): Promise<SheetFile> {
+export async function unifiedScheduleSheet(context: ChurchContext, serviceId: string): Promise<DownloadFile> {
     authorize(context, "church:print-schedules");
     await consumeRateLimit(`schedule-sheets:${context.actor.userId}`, SHEET_RATE_LIMIT);
     const schedule = await getUnifiedSchedule(context, serviceId);
@@ -175,10 +173,5 @@ export async function unifiedScheduleSheet(context: ChurchContext, serviceId: st
         churchId: context.church.id,
         metadata: { kind: "unified", serviceId, ministryIds: ministries.map(({ ministryId }) => ministryId) },
     });
-    return {
-        // The web stream type of node:stream/web and the global one are the same object at runtime
-        body: Readable.toWeb(Readable.from([pdf])) as ReadableStream,
-        contentType: "application/pdf",
-        fileName: sheetFileName(labels.unifiedSchedule, service.name, service.localDate),
-    };
+    return downloadOf(pdf, "application/pdf", sheetFileName(labels.unifiedSchedule, service.name, service.localDate));
 }

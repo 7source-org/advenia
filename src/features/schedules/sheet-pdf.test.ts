@@ -46,11 +46,16 @@ const service: UnifiedSchedule["service"] = {
 };
 const church = { name: "Igreja Adventista Central", timeZone: "America/Sao_Paulo" };
 
-async function sheet(ministries: UnifiedSchedule["ministries"], locale: Locale = "pt-BR", overrides: Partial<typeof service> = {}) {
+async function sheet(
+    ministries: UnifiedSchedule["ministries"],
+    locale: Locale = "pt-BR",
+    overrides: Partial<typeof service> = {},
+    churchName = church.name,
+) {
     // 23:40 of the day before in São Paulo
     const generatedAt = new Date("2027-01-13T02:40:00Z");
     const pdf = await unifiedSheetPdf({ service: { ...service, ...overrides }, ministries }, await sheetLabels(locale), {
-        church,
+        church: { ...church, name: churchName },
         generatedAt,
     });
     const { pages, fonts, strokes } = await readPdf(pdf);
@@ -137,10 +142,55 @@ describe("unifiedSheetPdf", () => {
         const { pages, text } = await sheet([team("Recepção", 3), team("Coral", 130), team("Diáconos", 4)]);
 
         expect(pages.length).toBeGreaterThan(2);
-        for (const page of pages.filter((content) => content.includes("Coral "))) {
-            expect(page.indexOf("Coral Equipe Coral ")).toBeGreaterThanOrEqual(0);
-        }
+        for (const page of pages.filter((content) => /Coral \d/.test(content))) expect(page).toMatch(/Coral (Equipe )?Coral \d+\./);
         for (let index = 1; index <= 130; index += 1) expect(text.split(`Coral ${index}.`)).toHaveLength(2);
         for (let index = 1; index <= 4; index += 1) expect(text.split(`Diáconos ${index}.`)).toHaveLength(2);
+    });
+
+    it("wraps a long heading on the pages after the first, date and hours included, above the cards", async () => {
+        const longChurch = "Igreja Adventista do Sétimo Dia Central de São José dos Campos e Região do Vale do Paraíba Paulista";
+        const name =
+            "CULTO DIVINO DE AÇÃO DE GRAÇAS COM SANTA CEIA E BATISMO DA PRIMAVERA, COM A PARTICIPAÇÃO DOS CORAIS DO DISTRITO NORTE";
+        const { pages } = await sheet(
+            Array.from({ length: 8 }, (_, index) => team(`Equipe${index + 1}`, 14)),
+            "pt-BR",
+            { name },
+            longChurch,
+        );
+
+        expect(pages.length).toBeGreaterThan(1);
+        for (const page of pages.slice(1)) {
+            expect(page).toContain(`${longChurch} · ${name} · Sábado, 16 de janeiro de 2027 · 10:30 – 12:00`);
+        }
+    });
+
+    it.each([
+        [
+            "many Positions of one person",
+            [15, 16, 17, 18],
+            (size: number) => Array.from({ length: size }, (_, index) => position(`F${index}`, [named("Ana")])),
+        ],
+        [
+            "one Position of many people",
+            [37, 38, 39, 40, 41, 42],
+            (size: number) => [
+                position(
+                    "Vozes",
+                    Array.from({ length: size }, (_, index) => named(`N${index}`)),
+                ),
+            ],
+        ],
+    ])("never ends in a blank page, for a card about as tall as one: %s", async (_, sizes, positionsOf) => {
+        for (const size of sizes) {
+            const { pages } = await sheet([ministry("Música", positionsOf(size))]);
+            for (const page of pages.slice(1)) expect(page, `${size}`).toContain("Música");
+        }
+    });
+
+    it("names a Position once, however many its people", async () => {
+        const { pages, text } = await sheet([team("Coral", 30)]);
+
+        expect(pages).toHaveLength(1);
+        expect(text.split("Equipe")).toHaveLength(2);
     });
 });

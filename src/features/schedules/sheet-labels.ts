@@ -2,6 +2,7 @@ import { createFormatter, createTranslator } from "next-intl";
 import { formatServiceHours } from "@/components/format-service-hours";
 import type { ServiceSummary } from "@/features/services/schemas";
 import type { Locale } from "@/i18n/config";
+import { fullDate } from "@/i18n/full-date";
 import { messagesFor } from "@/i18n/messages";
 
 /** The words a notice-board sheet is written in, in the Church's language, whoever generates it. */
@@ -16,10 +17,8 @@ export async function sheetLabels(locale: Locale) {
         unifiedSchedule: t("unifiedSchedule"),
         implicitPosition: schedules("implicitPosition"),
         /** A Service's full date and hours, opening a line: "Saturday, June 10, 2028 · 9:00 AM – 11:00 AM" */
-        serviceWhen: (service: ServiceSummary) => {
-            const date = format.dateTime(new Date(`${service.localDate}T00:00:00Z`), { dateStyle: "full" });
-            return `${date.charAt(0).toLocaleUpperCase(locale)}${date.slice(1)} · ${formatServiceHours(format, services, service)}`;
-        },
+        serviceWhen: (service: ServiceSummary) =>
+            `${fullDate(format, locale, service.localDate)} · ${formatServiceHours(format, services, service)}`,
         /** When the sheet was generated, in the Church's time zone */
         generated: (at: Date, timeZone: string) =>
             t("sheet.generated", {

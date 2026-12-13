@@ -1,6 +1,7 @@
 import { getTranslations } from "next-intl/server";
-import { ReportDownload } from "@/components/report-download";
+import { FileDownload } from "@/components/file-download";
 import type { UnifiedSchedule } from "@/features/schedules/schemas";
+import { MinistryNames } from "./ministry-names";
 
 /**
  * Generating the Unified Schedule's sheet for the notice board, from its `/api/v1` route (`path`), with what to know
@@ -18,7 +19,7 @@ export async function SheetPanel({ path, schedule }: { path: string; schedule: P
                     </h2>
                     <p className="text-sm text-muted-foreground">{t("description")}</p>
                 </div>
-                <ReportDownload
+                <FileDownload
                     path={path}
                     format="pdf"
                     fallbackName="unified-schedule.pdf"
@@ -29,13 +30,7 @@ export async function SheetPanel({ path, schedule }: { path: string; schedule: P
             {unpublished.length > 0 && (
                 <div className="space-y-1 text-sm">
                     <p>{t("unpublished")}</p>
-                    <ul className="list-disc pl-5">
-                        {unpublished.map(({ ministryId, name }) => (
-                            <li key={ministryId} className="break-words">
-                                {name}
-                            </li>
-                        ))}
-                    </ul>
+                    <MinistryNames ministries={unpublished} />
                 </div>
             )}
         </section>

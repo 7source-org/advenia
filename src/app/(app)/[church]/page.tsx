@@ -5,8 +5,8 @@ import { OwnConsentActions } from "@/components/privacy/own-consent-actions";
 import type { HomeSwapRequest } from "@/features/home/schemas";
 import { getChurchHome } from "@/features/home/service";
 import type { MyAssignment } from "@/features/schedules/schemas";
+import { opensUnifiedSchedule } from "@/features/schedules/unified-access";
 import { requireSession } from "@/lib/auth";
-import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "./current-church";
 import { type HomeAssignmentCardItem, HomeAssignmentsList } from "./home-assignments-list";
 import { HomeChurchAttention } from "./home-church-attention";
@@ -160,7 +160,7 @@ export default async function ChurchHomePage({ params }: ChurchPageProps) {
             <HomeNextServiceCard
                 churchSlug={church.slug}
                 nextService={home.nextService}
-                canPrint={can(context, "church:print-schedules")}
+                opensService={opensUnifiedSchedule(context, (home.nextService?.ministries.length ?? 0) > 0)}
             />
 
             {home.churchAttention && (

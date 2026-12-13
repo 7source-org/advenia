@@ -11,6 +11,7 @@ import { currentChurch } from "../../../current-church";
 import { formatServiceHours } from "../../../services/format-service-hours";
 import { CoverageForm } from "../../coverage-form";
 import { AddPerson } from "../../staffing-controls";
+import { monthOrigin } from "../../month-origin";
 import { AssignmentList } from "../../assignment-list";
 import { conflictDetails } from "../../conflict-details";
 import { ScheduleConflictList } from "../../conflict-list";
@@ -58,8 +59,7 @@ export default async function SchedulePage({ params, searchParams }: Props) {
     };
     const destinations = schedule.positions.filter(({ canAssign }) => canAssign).map(({ positionId, name }) => ({ positionId, name }));
     const query = listSchedulesQuery.catch(listSchedulesQuery.parse({})).parse(search);
-    const back = new URLSearchParams({ month: query.month ?? service.localDate.slice(0, 7) });
-    if (query.ministryId) back.set("ministryId", query.ministryId);
+    const back = monthOrigin(query, service.localDate.slice(0, 7));
 
     return (
         <section className="space-y-4">

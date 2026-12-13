@@ -22,16 +22,16 @@ function relativeEyebrow(t: Awaited<ReturnType<typeof getTranslations<"ChurchHom
  * Variant C two-tone split Next Service card: solid `primary` header band paired with seamless `bg-card` body listing
  * Published Schedules grouped by Ministry (`nameKey ASC`), preserving the same two-tone shell for both empty states.
  * "View schedules" opens the Service's Unified Schedule; with nothing published at it yet, that page is only for those
- * who may print (`canPrint`), and everyone else goes to the month's Schedules.
+ * who may print, and everyone else goes to the month's Schedules (`opensService`).
  */
 export async function HomeNextServiceCard({
     churchSlug,
     nextService,
-    canPrint,
+    opensService,
 }: {
     churchSlug: string;
     nextService: HomeNextService | null;
-    canPrint: boolean;
+    opensService: boolean;
 }) {
     const [t, schedules, services, format] = await Promise.all([
         getTranslations("ChurchHome"),
@@ -67,11 +67,7 @@ export async function HomeNextServiceCard({
                             </p>
                         </div>
                         <Link
-                            href={
-                                canPrint || nextService.ministries.length > 0
-                                    ? `/${churchSlug}/schedules/${nextService.service.id}`
-                                    : `/${churchSlug}/schedules`
-                            }
+                            href={opensService ? `/${churchSlug}/schedules/${nextService.service.id}` : `/${churchSlug}/schedules`}
                             prefetch={false}
                             className={buttonVariants({ variant: "secondary", size: "sm" })}>
                             {t("nextServiceViewSchedules")}
