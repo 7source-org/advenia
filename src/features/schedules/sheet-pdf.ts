@@ -122,22 +122,27 @@ function inColumns(ministries: readonly PaperMinistry[]): [PaperMinistry[], Pape
     return columns;
 }
 
-/** A sheet's pages: the Church and when it was generated at the foot of each, `heading` small atop every page but the first. */
-function pagesOf(church: string, generated: string, heading: string, content: Content[]): TDocumentDefinitions {
-    // pdfmake cuts a header at the top margin, the same on every page: as tall as the heading may wrap
-    const headingHeight = Math.ceil(heading.length / HEADING.charactersPerLine) * HEADING.lineHeight;
+/** One sheet of a file: its content, and the heading repeated small atop each of its pages but the first. */
+type Sheet = { heading: string; content: Content[] };
+type SheetOptions = { church: { name: string; timeZone: string }; generatedAt: Date };
+
+/** Sheets in one file, each starting on a page of its own, the Church and when it was generated at the foot of every page. */
+function documentOf(
+    sheets: readonly Sheet[],
+    title: string,
+    labels: SheetLabels,
+    { church, generatedAt }: SheetOptions,
+): TDocumentDefinitions {
+    const generated = labels.generated(generatedAt, church.timeZone);
+    // The page each sheet starts on: pdfmake asks for the headers in page order, again from page 1 if it lays out anew
+    const starts: number[] = [];
     return {
         pageSize: "A4",
         pageOrientation: "portrait",
-        pageMargins: [MARGIN, HEADING.top + headingHeight + 10, MARGIN, 44],
-        info: { title: heading },
-        header: (page) =>
-            page === 1
-                ? null
-                : { text: heading, fontSize: HEADING.fontSize, color: PDF_COLORS.muted, margin: [MARGIN, HEADING.top, MARGIN, 0] },
+        info: { title },
         footer: () => ({
             columns: [
-                { text: church, width: "*" },
+                { text: church.name, width: "*" },
                 { text: `${generated} · Advenia`, width: "auto", alignment: "right" },
             ],
             columnGap: 12,
@@ -145,24 +150,38 @@ function pagesOf(church: string, generated: string, heading: string, content: Co
             color: PDF_COLORS.muted,
             margin: [MARGIN, 12, MARGIN, 0],
         }),
-        content,
+        content: sheets.map(({ heading, content }, index) => {
+            // pdfmake cuts a header at the top margin, the same on every page: as tall as the heading may wrap
+            const headingHeight = Math.ceil(heading.length / HEADING.charactersPerLine) * HEADING.lineHeight;
+            return {
+                section: content,
+                pageMargins: [MARGIN, HEADING.top + headingHeight + 10, MARGIN, 44],
+                header: (page: number) => {
+                    if (page === 1) starts.length = 0;
+                    starts[index] ??= page;
+                    if (page === starts[index]) return null;
+                    return { text: heading, fontSize: HEADING.fontSize, color: PDF_COLORS.muted, margin: [MARGIN, HEADING.top, MARGIN, 0] };
+                },
+            };
+        }),
         defaultStyle: { fontSize: 10, lineHeight: 1.12, color: PDF_COLORS.ink },
     };
 }
 
+/** A file's title: its only sheet's heading, or the Church and the month of them all. */
+const titleOf = (sheets: readonly Sheet[], church: string, month: string) =>
+    sheets.length === 1 ? sheets[0]!.heading : `${church} · ${month}`;
+
 /** The Unified Schedule of a Service on paper: a card per Ministry, in two columns. */
-export function unifiedSheetPdf(
-    { service, ministries }: Pick<UnifiedSchedule, "service" | "ministries">,
-    labels: SheetLabels,
-    { church, generatedAt }: { church: { name: string; timeZone: string }; generatedAt: Date },
-): Promise<Buffer> {
+function unifiedSheet({ service, ministries }: UnifiedContent, labels: SheetLabels, church: string): Sheet {
     const when = labels.serviceWhen(service);
     const columns = inColumns(
         ministries.map(({ name, positions }) => ({ name, positions: paperPositions(positions, positions.length > 1, labels) })),
     );
-    return renderPdf(
-        pagesOf(church.name, labels.generated(generatedAt, church.timeZone), [church.name, service.name, when].join(" · "), [
-            { text: church.name, fontSize: 12, color: PDF_COLORS.muted },
+    return {
+        heading: [church, service.name, when].join(" · "),
+        content: [
+            { text: church, fontSize: 12, color: PDF_COLORS.muted },
             { text: service.name, fontSize: 28, bold: true },
             { text: when, fontSize: 14, color: PDF_COLORS.brand, margin: [0, 0, 0, 14] },
             {
@@ -172,8 +191,18 @@ export function unifiedSheetPdf(
                 })),
                 columnGap: COLUMN_GAP,
             },
-        ]),
-    );
+        ],
+    };
+}
+
+type UnifiedContent = Pick<UnifiedSchedule, "service" | "ministries">;
+
+/** The unified sheets of Services of a month, one after the other. */
+export function unifiedSheetsPdf(schedules: readonly UnifiedContent[], labels: SheetLabels, options: SheetOptions): Promise<Buffer> {
+    const { name } = options.church;
+    const sheets = schedules.map((schedule) => unifiedSheet(schedule, labels, name));
+    const month = labels.month(schedules[0]!.service.localDate.slice(0, 7));
+    return renderPdf(documentOf(sheets, titleOf(sheets, name, month), labels, options));
 }
 
 // ── Monthly Schedule ─────────────────────────────────────────────────────────
@@ -335,12 +364,11 @@ function surelyFits({ name, positions }: PaperService) {
     return lines(name) + places.reduce((sum, count) => sum + count, 0) <= 45;
 }
 
-/** The Monthly Schedule of a Ministry on paper: an agenda, a row per Service. */
-export async function monthlySheetPdf(
-    { month, ministry, services }: Pick<MonthlySchedule, "month" | "ministry" | "services">,
-    labels: SheetLabels,
-    { church, generatedAt }: { church: { name: string; timeZone: string }; generatedAt: Date },
-): Promise<Buffer> {
+type MonthlyContent = Pick<MonthlySchedule, "month" | "ministry" | "services">;
+
+/** The Monthly Schedule of a Ministry on paper: an agenda, a row per Service, in the largest type one page allows. */
+async function monthlySheet({ month, ministry, services }: MonthlyContent, labels: SheetLabels, options: SheetOptions): Promise<Sheet> {
+    const church = options.church.name;
     const others = new Set(services.flatMap(({ positions }) => positions.map(({ positionId }) => positionId))).size > 1;
     const rows = services.map(({ service, positions }): PaperService => ({
         day: String(Number(service.localDate.slice(8))),
@@ -349,24 +377,35 @@ export async function monthlySheetPdf(
         hours: labels.serviceHours(service),
         positions: paperPositions(positions, others, labels),
     }));
-    const monthLabel = labels.month(month);
-    const sheet = (agenda: Content[]) =>
-        pagesOf(church.name, labels.generated(generatedAt, church.timeZone), [church.name, ministry.name, monthLabel].join(" · "), [
-            { text: `${church.name} · ${monthLabel}`, fontSize: 12, color: PDF_COLORS.muted },
+    const heading = [church, ministry.name, labels.month(month)].join(" · ");
+    const sheet = (agenda: Content[]): Sheet => ({
+        heading,
+        content: [
+            { text: `${church} · ${labels.month(month)}`, fontSize: 12, color: PDF_COLORS.muted },
             { text: ministry.name, fontSize: 28, bold: true, margin: [0, 0, 0, 12] },
             ...agenda,
-        ]);
+        ],
+    });
+    const fitsOnePage = async (measured: Sheet) => (await pagesTaken(documentOf([measured], heading, labels, options))) === 1;
+
     for (const scale of LARGER_TYPE) {
         const { setting, wordsFit } = agendaSetting(rows, scale);
-        const content = () => sheet(rows.map((row, index) => agendaRow(row, setting, index === 0)));
-        if (wordsFit && (await pagesTaken(content())) === 1) return renderPdf(content());
+        // Built anew each time: laying a document out changes it
+        const whole = () => sheet(rows.map((row, index) => agendaRow(row, setting, index === 0)));
+        if (wordsFit && (await fitsOnePage(whole()))) return whole();
     }
     const { setting } = agendaSetting(rows, 1);
-    const page = sheet([]);
     const agenda: Content[] = [];
     for (const [index, row] of rows.entries()) {
-        const whole = surelyFits(row) || (await pagesTaken({ ...page, content: [agendaRow(row, setting, false)] })) === 1;
+        const whole = surelyFits(row) || (await fitsOnePage({ heading, content: [agendaRow(row, setting, false)] }));
         agenda.push(whole ? agendaRow(row, setting, index === 0) : brokenAgendaRow(row, setting, index === 0));
     }
-    return renderPdf(sheet(agenda));
+    return sheet(agenda);
+}
+
+/** The monthly sheets of Ministries, of one month, one after the other. */
+export async function monthlySheetsPdf(schedules: readonly MonthlyContent[], labels: SheetLabels, options: SheetOptions): Promise<Buffer> {
+    const sheets: Sheet[] = [];
+    for (const schedule of schedules) sheets.push(await monthlySheet(schedule, labels, options));
+    return renderPdf(documentOf(sheets, titleOf(sheets, options.church.name, labels.month(schedules[0]!.month)), labels, options));
 }

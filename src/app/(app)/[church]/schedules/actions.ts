@@ -6,14 +6,14 @@ import { resolveChurchContext } from "@/features/churches/service";
 import {
     type AddAssignmentInput,
     type AssignmentResponse,
-    type MonthlyScheduleQuery,
+    type MonthSheetsPreview,
     type MoveAssignmentInput,
     type PublishMonthInput,
     type SaveCoverageInput,
     type ScheduleKey,
     addAssignmentSchema,
     monthPublishPreviewQuery,
-    monthlyScheduleQuery,
+    monthlySheetsQuery,
     moveAssignmentSchema,
     publishMonthSchema,
     respondToAssignmentSchema,
@@ -28,6 +28,7 @@ import {
     getMonthlySchedule,
     listScheduleCandidates,
     moveAssignment,
+    previewMonthSheets,
     previewMonthlyPublication,
     publishMonthSchedules,
     publishSchedule,
@@ -145,13 +146,18 @@ export async function previewMonthlyPublicationAction(churchId: string, month: s
     });
 }
 
-/** What to know before printing a Ministry's month: the Services on its sheet, and those with nothing published. */
-export async function previewMonthlySheetAction(churchId: string, query: MonthlyScheduleQuery) {
-    return runAction(async () => {
+/** What to know before printing a month's sheets: those of one Ministry, or (with none) the whole month's. */
+export async function previewNoticeBoardAction(churchId: string, month: string, ministryId?: string) {
+    return runAction(async (): Promise<MonthSheetsPreview> => {
         const { id } = serviceChurchParams.parse({ id: churchId });
         const context = await resolveChurchContext(await requireActor(), { id });
-        const { services, unpublished } = await getMonthlySchedule(context, monthlyScheduleQuery.parse(query));
-        return { services: services.map(({ service }) => service), unpublished };
+        const query = monthlySheetsQuery.parse({ month, ministryId });
+        if (!query.ministryId) return previewMonthSheets(context, query.month);
+        const { ministry, services, unpublished } = await getMonthlySchedule(context, { ...query, ministryId: query.ministryId });
+        return {
+            published: services.map(({ service }) => service),
+            unpublished: unpublished.map((service) => ({ service, ministries: [ministry] })),
+        };
     });
 }
 

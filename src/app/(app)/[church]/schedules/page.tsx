@@ -64,6 +64,7 @@ export default async function SchedulesPage({ params, searchParams }: Props) {
                                 month={month}
                                 ministries={manageable}
                                 selectedMinistryId={query.ministryId}
+                                wholeMonth={can(context, "church:print-month-schedules")}
                             />
                         )}
                         <PublishMonthDialog

@@ -261,6 +261,11 @@ for (const colorScheme of ["light", "dark"] as const) {
             const noticeBoard = page.getByRole("dialog", { name: /^Notice board/ });
             await expect(noticeBoard.getByRole("button", { name: "Download PDF" })).toBeVisible();
             await expectAccessible(page, { label: "Notice board dialog" });
+            await noticeBoard.getByRole("combobox", { name: "What to print" }).click();
+            await expect(page.getByRole("option", { name: "Every Service of the month" })).toBeVisible();
+            await expectAccessible(page, { label: "Notice board dialog, choosing what to print" });
+            await page.keyboard.press("Escape");
+            await expect(page.getByRole("listbox")).toBeHidden();
             await page.keyboard.press("Escape");
             await expect(noticeBoard).toBeHidden();
             await page.goto(`/${church.slug}/services?month=2027-11`);

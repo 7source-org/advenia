@@ -276,7 +276,7 @@ test("a leader prints the month of the Ministries they lead, after reading what 
         await f.publishMusic();
         const page = await f.leader.context.newPage();
         const dialog = page.getByRole("dialog", { name: /^Notice board/ });
-        const ministry = dialog.getByRole("combobox", { name: "Ministry" });
+        const ministry = dialog.getByRole("combobox", { name: "What to print" });
         const download = dialog.getByRole("button", { name: "Download PDF" });
         const schedules = `/${f.church.slug}/schedules?month=${f.month}`;
 
@@ -377,6 +377,81 @@ test("the API answers a Ministry's month as JSON and PDF to whoever manages it",
         const csv = await f.api.get(of(f.music.id), { headers: { Accept: "text/csv" } });
         expect(csv.status()).toBe(406);
         expect(await codeOf(csv)).toBe("REPORT_FORMAT_NOT_ACCEPTABLE");
+    } finally {
+        await f.close();
+        await signedOut.dispose();
+    }
+});
+
+test("a Church administrator prints the whole month at once, by Ministry and by Service", async ({ request, browser, baseURL }) => {
+    const f = await noticeBoardChurch(request, browser, baseURL!);
+    try {
+        await f.publishMusic();
+        const page = await f.administrator.context.newPage();
+        const dialog = page.getByRole("dialog", { name: /^Notice board/ });
+        const what = dialog.getByRole("combobox", { name: "What to print" });
+        const download = async () => {
+            const [file] = await Promise.all([page.waitForEvent("download"), dialog.getByRole("button", { name: "Download PDF" }).click()]);
+            return { name: file.suggestedFilename(), pages: (await readPdf(await readFile(await file.path()))).pages };
+        };
+
+        await page.goto(`/${f.church.slug}/schedules?month=${f.month}`);
+        await page.getByRole("button", { name: "Notice board" }).click();
+        await expect(what).toContainText("Every Ministry");
+        await expect(dialog.getByText("Not published yet, and will not be on the sheets:")).toBeVisible();
+        await expect(dialog.getByRole("listitem")).toHaveText([/^Sabbath worship.*Welcome$/]);
+        const ministries = await download();
+        expect(ministries.name).toContain(`${f.month}.pdf`);
+        expect(ministries.pages).toHaveLength(1);
+        expect(ministries.pages[0]).toMatch(/Music .*Sabbath worship .*Mia Member/);
+
+        await what.click();
+        await expect(page.getByRole("option")).toHaveText(["Every Ministry", "Every Service of the month", "Music", "Welcome"]);
+        await page.getByRole("option", { name: "Every Service of the month" }).click();
+        await expect(dialog.getByRole("listitem")).toHaveText([/^Sabbath worship.*Welcome$/]);
+        const services = await download();
+        expect(services.name).toContain(`${f.month}.pdf`);
+        expect(services.name).not.toBe(ministries.name);
+        expect(services.pages).toHaveLength(1);
+        expect(services.pages[0]).toMatch(/Sabbath worship .*Music Mia Member/);
+    } finally {
+        await f.close();
+    }
+});
+
+test("the API prints a whole month as PDF to Church administrators only", async ({ request, browser, baseURL, playwright }) => {
+    const f = await noticeBoardChurch(request, browser, baseURL!);
+    const signedOut = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    const codeOf = async (response: { json: () => Promise<{ error: { code: string } }> }) => (await response.json()).error.code;
+    const pdf = { headers: { Accept: "application/pdf" } };
+    try {
+        for (const address of ["monthly", "unified"]) {
+            const nothing = await f.api.get(`${f.base}/schedules/${address}?month=${f.month}`, pdf);
+            expect(nothing.status(), address).toBe(409);
+            expect(await codeOf(nothing)).toBe("SCHEDULE_NOTHING_PUBLISHED");
+        }
+        await f.publishMusic();
+        const key = await createReadKey(await f.administrator.context.newPage());
+        for (const address of ["monthly", "unified"]) {
+            const path = `${f.base}/schedules/${address}?month=${f.month}`;
+            const sheets = await f.api.get(path, pdf);
+            expect(sheets.status(), address).toBe(200);
+            expect(sheets.headers()["content-type"]).toBe("application/pdf");
+            expect(sheets.headers()["content-disposition"]).toMatch(/^attachment;/);
+            expect((await readPdf(await sheets.body())).pages[0]).toContain("Mia Member");
+            expect((await signedOut.get(path, { headers: { ...pdf.headers, "x-api-key": key } })).status(), address).toBe(200);
+
+            const json = await f.api.get(path, { headers: { Accept: "application/json" } });
+            expect(json.status(), address).toBe(406);
+            expect(await codeOf(json)).toBe("REPORT_FORMAT_NOT_ACCEPTABLE");
+            expect((await signedOut.get(path, pdf)).status(), address).toBe(401);
+            for (const reader of [f.leader.context.request, f.member.context.request, request]) {
+                expect((await reader.get(path, pdf)).status(), address).toBe(403);
+            }
+            for (const query of ["", "?month=2028-13"]) {
+                expect((await f.api.get(`${f.base}/schedules/${address}${query}`, pdf)).status(), address).toBe(400);
+            }
+        }
     } finally {
         await f.close();
         await signedOut.dispose();

@@ -1553,9 +1553,13 @@
         "notPublishedYet": "Estos ministerios aún no publicaron:",
         "noMinistries": "No hay ningún ministerio planificado para este culto.",
         "month": {
+            "what": "Qué imprimir",
+            "everyMinistry": "Todos los ministerios",
+            "everyService": "Todos los cultos del mes",
             "title": "Tablero de avisos: {month}",
             "description": "Imprime los turnos del mes y ponlos en el tablero de avisos de la iglesia.",
             "unpublished": "Estos cultos no tienen un turno publicado y no estarán en la hoja:",
+            "unpublishedByMinistry": "Aún sin turno publicado y fuera de las hojas:",
             "notPublishedYet": "Estos cultos aún no tienen un turno publicado:",
             "timePending": "El horario de estos cultos está en revisión: la hoja mostrará el horario anunciado.",
             "nothing": "Aún no hay nada publicado para este mes, así que no hay nada para imprimir."

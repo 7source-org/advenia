@@ -5,8 +5,8 @@ import {
     monthPublishPreviewQuery,
     monthPublishPreviewSchema,
     monthPublishResultSchema,
-    monthlyScheduleQuery,
     monthlyScheduleSchema,
+    monthlySheetsQuery,
     moveAssignmentSchema,
     myAssignmentsQuery,
     myAssignmentsSchema,
@@ -20,6 +20,7 @@ import {
     scheduleParams,
     scheduleSchema,
     unifiedScheduleSchema,
+    unifiedSheetsQuery,
 } from "@/features/schedules/schemas";
 import { serviceChurchParams, serviceParams } from "@/features/services/schemas";
 import { ErrorResponseSchema, authenticated, registry } from "@/lib/openapi";
@@ -93,9 +94,9 @@ registry.registerPath({
     tags: ["Schedules"],
     summary: "Read a Ministry's Monthly Schedule",
     description:
-        "The Published Schedules of one Ministry at the Services of a month (`month`, YYYY-MM), by local date and start time, for Church administrators and the Ministry's leaders. Positions and people as on the Unified Schedule: each Position as communicated at publication, who holds it now without their status, and its vacancies. An overnight Service is on its start date; cancelled Services are left out. `unpublished` lists the month's Services that expect the Ministry and have no Published Schedule of it. Answered in full (no pagination). The format follows the `Accept` header, in its quality order: JSON (`application/json`, also for a missing header or `*/*`) or PDF (`application/pdf`, sent as an attachment), the A4 sheet to pin on the notice board. The sheet is in the Church's default language, with names only: a vacancy, a person awaiting a Consent the Church requires (whoever generates it) and a removed person are each a blank line. Each sheet counts against a budget of 20 a minute per login, shared with the Unified Schedule's, and is recorded in the Church's audit log (`schedule.sheetGenerated`).",
+        "The Published Schedules of one Ministry at the Services of a month (`month`, YYYY-MM), by local date and start time, for Church administrators and the Ministry's leaders. Positions and people as on the Unified Schedule: each Position as communicated at publication, who holds it now without their status, and its vacancies. An overnight Service is on its start date; cancelled Services are left out. `unpublished` lists the month's Services that expect the Ministry and have no Published Schedule of it. Answered in full (no pagination). The format follows the `Accept` header, in its quality order: JSON (`application/json`, also for a missing header or `*/*`) or PDF (`application/pdf`, sent as an attachment), the A4 sheet to pin on the notice board. The sheet is in the Church's default language, with names only: a vacancy, a person awaiting a Consent the Church requires (whoever generates it) and a removed person are each a blank line. Each sheet counts against a budget of 20 a minute per login, shared with the Unified Schedule's, and is recorded in the Church's audit log (`schedule.sheetGenerated`). Without `ministryId`, PDF only (also for a missing header or `*/*`): one file with the sheets of every Ministry with something published that month, in name order, each starting on a page, for Church administrators only. It counts once against the budget and is one entry in the audit log.",
     security: authenticated,
-    request: { params: serviceChurchParams, query: monthlyScheduleQuery },
+    request: { params: serviceChurchParams, query: monthlySheetsQuery },
     responses: {
         200: {
             description: "The Monthly Schedule",
@@ -105,10 +106,34 @@ registry.registerPath({
             },
         },
         ...common,
-        403: error("API key scope, or a reader who neither administers the Church nor leads a Ministry"),
+        403: error(
+            "API key scope, or a reader who neither administers the Church nor leads a Ministry; without `ministryId`, whoever does not administer the Church",
+        ),
         404: error("Church out of reach, or MINISTRY_NOT_FOUND: no such Ministry, or one the reader does not lead"),
-        406: error("REPORT_FORMAT_NOT_ACCEPTABLE: the `Accept` header asks for neither JSON nor PDF"),
+        406: error("REPORT_FORMAT_NOT_ACCEPTABLE: the `Accept` header asks for neither JSON nor PDF, or not for PDF without `ministryId`"),
         409: error("As PDF: SCHEDULE_NOTHING_PUBLISHED, no Schedule to print"),
+    },
+});
+
+registry.registerPath({
+    method: "get",
+    path: `${path}/unified`,
+    tags: ["Schedules"],
+    summary: "Print the Unified Schedules of a month",
+    description:
+        "One PDF (the only format, also for a missing `Accept` header or `*/*`) with the notice-board sheet of every Service of the month (`month`, YYYY-MM) that has a Published Schedule, by local date and start time, each starting on a page, for Church administrators only. Each sheet is the one `GET /churches/{id}/schedules/{serviceId}` answers as PDF; cancelled Services are left out. `GET /churches/{id}/schedules?month=` tells what is not published yet. The file counts once against the budget of 20 sheets a minute per login and is one entry in the Church's audit log (`schedule.sheetGenerated`).",
+    security: authenticated,
+    request: { params: serviceChurchParams, query: unifiedSheetsQuery },
+    responses: {
+        200: {
+            description: "The sheets to print",
+            content: { "application/pdf": { schema: { type: "string", format: "binary", description: "The sheets to print" } } },
+        },
+        ...common,
+        403: error("API key scope, or a reader who does not administer the Church"),
+        404: error("Church out of reach"),
+        406: error("REPORT_FORMAT_NOT_ACCEPTABLE: the `Accept` header does not ask for PDF"),
+        409: error("SCHEDULE_NOTHING_PUBLISHED, no Schedule to print that month"),
     },
 });
 

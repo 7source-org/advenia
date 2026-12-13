@@ -1553,9 +1553,13 @@
         "notPublishedYet": "These Ministries have not published:",
         "noMinistries": "No Ministry is planned for this Service.",
         "month": {
+            "what": "What to print",
+            "everyMinistry": "Every Ministry",
+            "everyService": "Every Service of the month",
             "title": "Notice board: {month}",
             "description": "Print the month's Schedules and pin them up at the church.",
             "unpublished": "These Services have no published Schedule and will not be on the sheet:",
+            "unpublishedByMinistry": "Not published yet, and will not be on the sheets:",
             "notPublishedYet": "These Services have no published Schedule yet:",
             "timePending": "The hours of these Services are under review: the sheet will show the hours announced.",
             "nothing": "Nothing is published for this month yet, so there is nothing to print."

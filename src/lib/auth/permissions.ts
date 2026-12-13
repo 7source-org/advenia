@@ -57,6 +57,8 @@ const churchPermissions = {
     "church:schedules": ["churchAdministrator", "linked", "instanceAdministrator"],
     /** Generate the notice-board sheet of any Service, and know what is not published yet */
     "church:print-schedules": ["churchAdministrator", "ministryLeader"],
+    /** Generate a month's notice-board sheets at once: every Ministry's, or every Service's */
+    "church:print-month-schedules": ["churchAdministrator"],
     /** Browse and participate in Swaps and Handovers in the Church */
     "church:swaps": ["churchAdministrator", "linked", "instanceAdministrator"],
     /**

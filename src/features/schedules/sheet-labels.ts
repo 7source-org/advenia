@@ -16,6 +16,8 @@ export async function sheetLabels(locale: Locale) {
     return {
         unifiedSchedule: t("unifiedSchedule"),
         monthlySchedule: t("monthlySchedule"),
+        everyMinistry: t("month.everyMinistry"),
+        everyService: t("month.everyService"),
         implicitPosition: schedules("implicitPosition"),
         /** A Service's full date and hours, opening a line: "Saturday, June 10, 2028 · 9:00 AM – 11:00 AM" */
         serviceWhen: (service: ServiceSummary) =>

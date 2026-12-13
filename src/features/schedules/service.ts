@@ -68,7 +68,15 @@ import {
     targetOverridesSchema,
 } from "./schemas";
 
-export { getMonthlySchedule, getUnifiedSchedule, monthlyScheduleSheet, unifiedScheduleSheet } from "./notice-board";
+export {
+    getMonthlySchedule,
+    getUnifiedSchedule,
+    monthlyScheduleSheet,
+    monthlyScheduleSheets,
+    previewMonthSheets,
+    unifiedScheduleSheet,
+    unifiedScheduleSheets,
+} from "./notice-board";
 
 export const assignmentRosterSelect = {
     id: true,

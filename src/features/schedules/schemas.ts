@@ -405,3 +405,14 @@ export const monthlyScheduleSchema = z
     })
     .meta({ id: "MonthlySchedule" });
 export type MonthlySchedule = z.infer<typeof monthlyScheduleSchema>;
+
+/** The monthly address of the API: without a Ministry, the sheets of them all. */
+export const monthlySheetsQuery = monthlyScheduleQuery.partial({ ministryId: true });
+/** The sheets of every Service of a month. */
+export const unifiedSheetsQuery = monthlyScheduleQuery.pick({ month: true });
+
+/** What to know before printing a month at once: the Services on the sheets, and who has not published at which. */
+export type MonthSheetsPreview = {
+    published: z.infer<typeof serviceSummarySchema>[];
+    unpublished: { service: z.infer<typeof serviceSummarySchema>; ministries: z.infer<typeof ministrySchema>[] }[];
+};

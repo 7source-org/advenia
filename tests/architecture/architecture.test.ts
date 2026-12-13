@@ -95,6 +95,8 @@ describe("API-first", () => {
                 "web Privacy notice screen loader; `/api/v1/churches/{id}/privacy-notice` exposes notice and versions",
             "schedules.discardDraft":
                 "Draft discard action on web schedule editor; `/api/v1/churches/{id}/schedules/{serviceId}/{ministryId}` handles draft lifecycle",
+            "schedules.previewMonthSheets":
+                "Notice board dialog's warning; `/api/v1/churches/{id}/schedules?month=` answers each Ministry's status at each Service",
             "services.listOccurrenceCoverageOverrides":
                 "UI filter helper for Services page; `/api/v1/churches/{id}/services` returns occurrence coverage",
             "services.listSelectableServiceMinistries":

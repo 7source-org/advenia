@@ -17,8 +17,11 @@ import {
     getMonthlySchedule,
     getUnifiedSchedule,
     monthlyScheduleSheet,
+    monthlyScheduleSheets,
+    previewMonthSheets,
     publishSchedule,
     unifiedScheduleSheet,
+    unifiedScheduleSheets,
 } from "./service";
 
 // What a notice board shows: the Unified Schedule, every Published Schedule of one Service, and
@@ -664,5 +667,128 @@ describe("monthlyScheduleSheet", () => {
 
         await expect(monthlyScheduleSheet(f.admin, june(f.sound.id))).resolves.toMatchObject({ contentType: "application/pdf" });
         await expect(monthlyScheduleSheet(f.admin, june(f.sound.id))).rejects.toMatchObject({ status: 429 });
+    });
+});
+
+describe("the whole month at once", () => {
+    const JUNE = "2028-06";
+
+    /**
+     * June 2028: on the 10th Sabbath (Sound and Music) and Youth worship (Music, Sound not published); on the 17th a
+     * cancelled Service; on the 24th one nobody has published. Youth is in no plan.
+     */
+    async function wholeMonth() {
+        const f = await reportsChurch();
+        await createMinistry(f.admin, { name: "Youth", icon: "users", description: null });
+        const [alice, bob] = await Promise.all(["Alice", "Bob"].map((name) => f.member(name, [f.sound.id, f.music.id])));
+        const planned = (name: string, localDate: string, hours: { startTime: string; endTime: string }) =>
+            createService(f.admin, {
+                ...{ name, localDate, ...hours, endsNextDay: false },
+                ministries: [
+                    { ministryId: f.sound.id, positions: [{ positionId: f.operator.id }] },
+                    { ministryId: f.music.id, positions: [{ positionId: f.singer }] },
+                ],
+            });
+        // The later Service of the day first
+        const youth = await planned("Youth worship", "2028-06-10", { startTime: "17:00", endTime: "18:30" });
+        const music = { serviceId: youth.id, ministryId: f.music.id };
+        await addAssignment(f.admin, music, { personId: bob!.personId, positionId: f.singer });
+        await publishSchedule(f.admin, music);
+        const sabbath = await publishedService(f.admin, {
+            name: "Sabbath",
+            localDate: "2028-06-10",
+            schedules: [operators(f, [alice!], 2), singers(f, [bob!])],
+        });
+        const off = await publishedService(f.admin, { name: "Called off", localDate: "2028-06-17", schedules: [operators(f, [alice!])] });
+        await changeServiceStatus(f.admin, off.service.id, "cancel");
+        const vespers = await planned("Vespers", "2028-06-24", { startTime: "18:00", endTime: "19:00" });
+        return { ...f, alice: alice!, youth, sabbath: sabbath.service, vespers };
+    }
+
+    it("prints the month of every Ministry that published, by name, each on its own page, as one audited file", async () => {
+        const f = await wholeMonth();
+
+        const { file, pages, blanks } = await paperOf(await monthlyScheduleSheets(f.admin, JUNE));
+
+        expect(file).toMatchObject({ contentType: "application/pdf", fileName: "Escala do mês - Todos os ministérios - 2028-06.pdf" });
+        expect(pages).toHaveLength(2);
+        expect(pages[0]).toContain(
+            "Junho de 2028 Music 10 SÁB Sabbath 09:00 – 11:00 Bob 10 SÁB Youth worship 17:00 – 18:30 Bob " + f.church.name,
+        );
+        expect(pages[1]).toContain("Junho de 2028 Sound 10 SÁB Sabbath 09:00 – 11:00 Operator Alice " + f.church.name);
+        expect(blanks).toBe(1);
+        expect((await sheetAudits(f)).map(({ metadata, userId }) => ({ metadata, userId }))).toEqual([
+            { metadata: { kind: "monthly", month: JUNE, ministryIds: [f.music.id, f.sound.id] }, userId: f.admin.actor.userId },
+        ]);
+    });
+
+    it("prints the unified sheet of every Service that has one, by date and time, each on its own page, as one audited file", async () => {
+        const f = await wholeMonth();
+
+        const { file, pages } = await paperOf(await unifiedScheduleSheets(f.admin, JUNE));
+
+        expect(file).toMatchObject({ contentType: "application/pdf", fileName: "Escala geral - Todos os cultos do mês - 2028-06.pdf" });
+        expect(pages).toHaveLength(2);
+        expect(pages[0]).toContain("Sabbath Sábado, 10 de junho de 2028 · 09:00 – 11:00 Music Bob Sound Operator Alice");
+        expect(pages[1]).toContain("Youth worship Sábado, 10 de junho de 2028 · 17:00 – 18:30 Music Bob");
+        expect(pages[1]).not.toContain("Sound");
+        expect((await sheetAudits(f)).map(({ metadata }) => metadata)).toEqual([
+            { kind: "unified", month: JUNE, ministryIds: [f.music.id, f.sound.id] },
+        ]);
+    });
+
+    it("tells what is not published before printing, by Service and Ministry, cancelled Services left out", async () => {
+        const f = await wholeMonth();
+
+        const { published, unpublished } = await previewMonthSheets(f.admin, JUNE);
+
+        expect(published.map(({ id }) => id)).toEqual([f.sabbath.id, f.youth.id]);
+        expect(unpublished.map(({ service, ministries }) => [service.id, ministries])).toEqual([
+            [f.youth.id, [{ ministryId: f.sound.id, name: "Sound" }]],
+            [
+                f.vespers.id,
+                [
+                    { ministryId: f.music.id, name: "Music" },
+                    { ministryId: f.sound.id, name: "Sound" },
+                ],
+            ],
+        ]);
+    });
+
+    it("leaves a deleted Ministry out of both and of what is not published", async () => {
+        const f = await wholeMonth();
+        vi.setSystemTime(new Date("2028-06-26T12:00:00Z"));
+        await db.ministry.update({ where: { id: f.sound.id }, data: { deletedAt: new Date() } });
+
+        expect((await paperOf(await monthlyScheduleSheets(f.admin, JUNE))).pages).toHaveLength(1);
+        expect((await paperOf(await unifiedScheduleSheets(f.admin, JUNE))).text).not.toContain("Sound");
+        const { unpublished } = await previewMonthSheets(f.admin, JUNE);
+        expect(unpublished.map(({ ministries }) => ministries.map(({ name }) => name))).toEqual([["Music"]]);
+    });
+
+    it("is only for Church administrators, and refuses a month with nothing published, auditing none", async () => {
+        const f = await wholeMonth();
+        const leader = await leaderOf(f, f.sound.id);
+        const every = [monthlyScheduleSheets, unifiedScheduleSheets, previewMonthSheets];
+
+        for (const context of [leader.context, f.alice.context, await asInstance(f)]) {
+            for (const generate of every) await expect(generate(context, JUNE)).rejects.toMatchObject({ status: 403 });
+        }
+        for (const generate of [monthlyScheduleSheets, unifiedScheduleSheets]) {
+            await expect(generate(f.admin, "2028-07")).rejects.toMatchObject({ status: 409, code: "SCHEDULE_NOTHING_PUBLISHED" });
+        }
+        expect(await previewMonthSheets(f.admin, "2028-07")).toEqual({ published: [], unpublished: [] });
+        expect(await sheetAudits(f)).toEqual([]);
+    });
+
+    it("counts each file once against the 20 a minute", async () => {
+        const f = await wholeMonth();
+        for (let count = 0; count < 18; count += 1) await unifiedScheduleSheet(f.admin, f.sabbath.id);
+
+        await monthlyScheduleSheets(f.admin, JUNE);
+        await unifiedScheduleSheets(f.admin, JUNE);
+        for (const generate of [monthlyScheduleSheets, unifiedScheduleSheets]) {
+            await expect(generate(f.admin, JUNE)).rejects.toMatchObject({ status: 429 });
+        }
     });
 });

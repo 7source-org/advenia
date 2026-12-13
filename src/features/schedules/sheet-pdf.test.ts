@@ -4,7 +4,7 @@ import { readPdf } from "@test/helpers/pdf";
 import type { Locale } from "@/i18n/config";
 import type { MonthlySchedule, SheetPerson, SheetPosition, UnifiedSchedule } from "./schemas";
 import { sheetLabels } from "./sheet-labels";
-import { BLANK_LINE, monthlySheetPdf, unifiedSheetPdf } from "./sheet-pdf";
+import { BLANK_LINE, monthlySheetsPdf, unifiedSheetsPdf } from "./sheet-pdf";
 
 const named = (name: string, marks: Partial<SheetPerson> = {}): SheetPerson => ({
     person: { personId: name, name },
@@ -54,7 +54,7 @@ async function sheet(
 ) {
     // 23:40 of the day before in São Paulo
     const generatedAt = new Date("2027-01-13T02:40:00Z");
-    const pdf = await unifiedSheetPdf({ service: { ...service, ...overrides }, ministries }, await sheetLabels(locale), {
+    const pdf = await unifiedSheetsPdf([{ service: { ...service, ...overrides }, ministries }], await sheetLabels(locale), {
         church: { ...church, name: churchName },
         generatedAt,
     });
@@ -62,7 +62,7 @@ async function sheet(
     return { pages, fonts, text: pages.join(" "), blanks: strokes.map((page) => page[BLANK_LINE] ?? 0) };
 }
 
-describe("unifiedSheetPdf", () => {
+describe("unifiedSheetsPdf", () => {
     it("names the Church, the Service, its date and hours, and each Ministry's Positions over their people", async () => {
         const { pages, fonts, blanks } = await sheet([
             ministry("Música", [
@@ -195,7 +195,7 @@ describe("unifiedSheetPdf", () => {
     });
 });
 
-describe("monthlySheetPdf", () => {
+describe("monthlySheetsPdf", () => {
     /** A Service of January 2027, on this day. */
     const on = (day: number, positions: SheetPosition[], overrides: Partial<typeof service> = {}): MonthlySchedule["services"][number] => ({
         service: { ...service, id: `${day}`, localDate: `2027-01-${String(day).padStart(2, "0")}`, ...overrides },
@@ -210,10 +210,14 @@ describe("monthlySheetPdf", () => {
         );
 
     async function month(services: MonthlySchedule["services"], locale: Locale = "pt-BR", name = "Som e mídia") {
-        const pdf = await monthlySheetPdf({ month: "2027-01", ministry: { ministryId: "m", name }, services }, await sheetLabels(locale), {
-            church,
-            generatedAt: new Date("2027-01-13T02:40:00Z"),
-        });
+        const pdf = await monthlySheetsPdf(
+            [{ month: "2027-01", ministry: { ministryId: "m", name }, services }],
+            await sheetLabels(locale),
+            {
+                church,
+                generatedAt: new Date("2027-01-13T02:40:00Z"),
+            },
+        );
         const { pages, fonts, strokes, sizes } = await readPdf(pdf);
         return { pages, fonts, sizes, text: pages.join(" "), blanks: strokes.map((page) => page[BLANK_LINE] ?? 0) };
     }
@@ -327,5 +331,55 @@ describe("monthlySheetPdf", () => {
         );
 
         for (const whole of [`Ministério ${name}`, `Culto ${name}`, `Função ${name}`, ` ${name} Som Ana`]) expect(text).toContain(whole);
+    });
+});
+
+describe("several sheets in one file", () => {
+    const options = { church, generatedAt: new Date("2027-01-13T02:40:00Z") };
+
+    it("starts each Ministry on a new page, its own heading repeated over the pages that follow", async () => {
+        const of = (name: string, size: number) => ({
+            month: "2027-01",
+            ministry: { ministryId: name, name },
+            services: Array.from({ length: size }, (_, index) => ({
+                service: { ...service, id: `${index}`, localDate: `2027-01-${String(index + 1).padStart(2, "0")}` },
+                positions: Array.from({ length: 7 }, (_position, place) => position(`F${place}`, [named(`${name} ${index}.${place}`)])),
+            })),
+        });
+
+        const { pages } = await readPdf(
+            await monthlySheetsPdf([of("Coral", 2), of("Música", 14), of("Som", 2)], await sheetLabels("pt-BR"), options),
+        );
+
+        // Whole atop the first page of each, small on the others, never another sheet's
+        const heading = (page: string) => page.match(/Central · (Janeiro de 2027 \S+|\S+ · Janeiro de 2027)/g);
+        expect(pages.map(heading)).toEqual([
+            ["Central · Janeiro de 2027 Coral"],
+            ["Central · Janeiro de 2027 Música"],
+            ...pages.slice(2, -1).map(() => ["Central · Música · Janeiro de 2027"]),
+            ["Central · Janeiro de 2027 Som"],
+        ]);
+        expect(pages.length).toBeGreaterThan(3);
+        for (const page of pages) expect(page).toContain("Gerada em 12 de janeiro de 2027");
+        for (const name of ["Coral", "Som"]) expect(pages.filter((page) => page.includes(`${name} 0.0`))).toHaveLength(1);
+    });
+
+    it("starts each Service on a new page, its own heading repeated over the pages that follow", async () => {
+        const of = (name: string, teams: number) => ({
+            service: { ...service, id: name, name },
+            ministries: Array.from({ length: teams }, (_, index) => team(`${name}-${index}`, 14)),
+        });
+
+        const { pages } = await readPdf(
+            await unifiedSheetsPdf([of("Culto Divino", 8), of("Culto Jovem", 1)], await sheetLabels("pt-BR"), options),
+        );
+
+        const heading = (page: string) => page.match(/Central (· )?Culto \S+ (· )?Sábado/g);
+        expect(pages.map(heading)).toEqual([
+            ["Central Culto Divino Sábado"],
+            ...pages.slice(1, -1).map(() => ["Central · Culto Divino · Sábado"]),
+            ["Central Culto Jovem Sábado"],
+        ]);
+        expect(pages.length).toBeGreaterThan(2);
     });
 });

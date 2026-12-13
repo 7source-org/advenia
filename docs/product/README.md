@@ -65,10 +65,25 @@ The **Unified Schedule** of a Service shows every published Schedule of it side 
 never how each person responded. Whoever may see the Church's Schedules opens it from the Service's name on the
 Schedules page or from Church Home.
 
-Church administrators and the leaders of any Ministry also download it as an A4 PDF to pin on the church's notice
-board, in the Church's language. The page first tells them which Ministries have not published and whether the hours are
-under review. On paper, a vacancy, a person awaiting a Consent the Church requires and a removed person are each a
-blank line to write on. Every PDF is in the audit log, without names. A cancelled Service has none.
+The **Monthly Schedule** of a Ministry is its published Schedules for the Services of a month, read together.
+
+Both are also **notice-board sheets**: A4 PDFs to print and pin at the church, in the Church's language, with the date
+and time they were generated.
+
+| Sheet                        | Who generates it                                      | Where                                 |
+| ---------------------------- | ----------------------------------------------------- | ------------------------------------- |
+| Unified, of a Service        | Church administrators and the leaders of any Ministry | The Service's Unified Schedule page   |
+| Monthly, of a Ministry       | Church administrators and that Ministry's leaders     | "Notice board", on the Schedules page |
+| Every Ministry's, of a month | Church administrators, in one file, a page each       | "Notice board", on the Schedules page |
+| Every Service's, of a month  | Church administrators, in one file, a page each       | "Notice board", on the Schedules page |
+
+A card per Ministry fills the unified sheet; the monthly one is an agenda, a row per Service, in the largest type that
+keeps the month on one page. Either runs onto more pages when it must.
+
+Before printing, the app lists what is not published yet and the Services whose hours are under review; neither stops
+it. On paper, a vacancy, a person awaiting a Consent the Church requires and a removed person are each a blank line to
+write on. Cancelled Services are on no sheet. Every PDF is in the audit log, without names, and each login may generate
+20 a minute. `/api/v1` serves all of them, and the content of a single sheet also as JSON.
 
 ## Church Home
 
