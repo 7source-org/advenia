@@ -59,6 +59,17 @@ republication or a change to the announced local date or hours requires the curr
 returns `409 SCHEDULE_PUBLICATION_CHANGED`. Church webhooks can track publication, removal, rescheduling and
 changes to published Assignments by their resource IDs.
 
+## Unified Schedule and the notice board
+
+The **Unified Schedule** of a Service shows every published Schedule of it side by side, with names and vacancies and
+never how each person responded. Whoever may see the Church's Schedules opens it from the Service's name on the
+Schedules page or from Church Home.
+
+Church administrators and the leaders of any Ministry also download it as an A4 PDF to pin on the church's notice
+board, in the Church's language. The page first tells them which Ministries have not published and whether the hours are
+under review. On paper, a vacancy, a person awaiting a Consent the Church requires and a removed person are each a
+blank line to write on. Every PDF is in the audit log, without names. A cancelled Service has none.
+
 ## Church Home
 
 Church Home shows personal assignments and requests, the next Service, and the attention items each person can act on.

@@ -130,7 +130,8 @@
             "SCHEDULE_ALREADY_PUBLISHED": "Esta escala já foi publicada.",
             "SCHEDULE_PREVIEW_STALE": "Os rascunhos selecionados mudaram desde a pré-visualização. Revise a pré-visualização atualizada antes de publicar.",
             "SCHEDULE_PUBLICATION_CHANGED": "Esta escala foi republicada. Atualize a página antes de responder.",
-            "SCHEDULE_SERVICE_CANCELLED": "As respostas estão encerradas porque este culto foi cancelado.",
+            "SCHEDULE_SERVICE_CANCELLED": "Este culto foi cancelado.",
+            "SCHEDULE_NOTHING_PUBLISHED": "Nada foi publicado ainda, então não há folha para gerar.",
             "SCHEDULE_SERVICE_TIME_PENDING": "As respostas estão suspensas enquanto o horário deste culto aguarda revisão.",
             "SCHEDULE_SERVICE_ENDED": "Este culto já terminou e não aceita mais respostas.",
             "SCHEDULE_ASSIGNMENT_DECLINED": "Esta escalação foi recusada. Peça a um líder do ministério para escalar você novamente.",
@@ -1549,7 +1550,17 @@
         "open": "Em aberto",
         "nothingPublished": "Nenhuma escala publicada para este culto ainda",
         "notPublishedYet": "Estes ministérios ainda não publicaram:",
-        "noMinistries": "Nenhum ministério está planejado para este culto."
+        "noMinistries": "Nenhum ministério está planejado para este culto.",
+        "sheet": {
+            "title": "Mural da igreja",
+            "description": "Imprima as escalas deste culto e fixe no mural da igreja.",
+            "download": "Baixar PDF",
+            "unpublished": "Estes ministérios ainda não publicaram e não estarão na folha:",
+            "timePending": "O horário deste culto está em revisão: a folha mostrará o horário anunciado.",
+            "failed": "Não foi possível baixar a folha. Tente de novo.",
+            "tooMany": "Muitas folhas em um minuto: espere um minuto e tente de novo.",
+            "generated": "Gerada em {date} às {time}"
+        }
     },
     "Services": {
         "title": "Cultos",

@@ -66,13 +66,22 @@ registry.registerPath({
     tags: ["Schedules"],
     summary: "Read a Service's Unified Schedule",
     description:
-        "Every Published Schedule of one Service, its Ministries in name order, for anyone who may see the Church's Schedules: each Position as communicated at publication, the people who hold it now (Pending or Confirmed alike, without their status) and its vacancies. Someone who declined is left out and their place counts as a vacancy. While the Church requires Consent, someone awaiting it has `awaitingConsent: true` and a null `person` unless the reader sees their name on that Ministry's Schedule; a removed person has `removed: true` and a null `person`. `unpublished` names the Ministries the Service expects without a Published Schedule, only for Church administrators and Ministry leaders. `canPrint` tells whether the reader may generate the sheet. A cancelled Service is answered with its status. Answered in full (no pagination).",
+        "Every Published Schedule of one Service, its Ministries in name order, for anyone who may see the Church's Schedules: each Position as communicated at publication, the people who hold it now (Pending or Confirmed alike, without their status) and its vacancies. Someone who declined is left out and their place counts as a vacancy. While the Church requires Consent, someone awaiting it has `awaitingConsent: true` and a null `person` unless the reader sees their name on that Ministry's Schedule; a removed person has `removed: true` and a null `person`. `unpublished` names the Ministries the Service expects without a Published Schedule, only for Church administrators and Ministry leaders. `canPrint` tells whether the reader may generate the sheet. A cancelled Service is answered with its status. Answered in full (no pagination). The format follows the `Accept` header, in its quality order: JSON (`application/json`, also for a missing header or `*/*`) or PDF (`application/pdf`, sent as an attachment), the A4 sheet to pin on the notice board, for Church administrators and Ministry leaders only. The sheet is in the Church's default language, with names only: a vacancy, a person awaiting a Consent the Church requires (whoever generates it) and a removed person are each a blank line. Each sheet counts against a budget of 20 a minute per login and is recorded in the Church's audit log (`schedule.sheetGenerated`).",
     security: authenticated,
     request: { params: serviceParams },
     responses: {
-        200: json("The Unified Schedule", unifiedScheduleSchema),
+        200: {
+            description: "The Unified Schedule",
+            content: {
+                "application/json": { schema: unifiedScheduleSchema },
+                "application/pdf": { schema: { type: "string", format: "binary", description: "The sheet to print" } },
+            },
+        },
         ...common,
+        403: error("Missing permission or API key scope; as PDF, also whoever neither administers the Church nor leads a Ministry"),
         404: error("Church or Service out of reach, or nothing published at it for a reader who may not print"),
+        406: error("REPORT_FORMAT_NOT_ACCEPTABLE: the `Accept` header asks for neither JSON nor PDF"),
+        409: error("As PDF: SCHEDULE_SERVICE_CANCELLED, the Service was cancelled; SCHEDULE_NOTHING_PUBLISHED, no Schedule to print"),
     },
 });
 

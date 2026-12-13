@@ -130,7 +130,8 @@
             "SCHEDULE_ALREADY_PUBLISHED": "This Schedule is already published.",
             "SCHEDULE_PREVIEW_STALE": "The selected Drafts changed since your preview. Review the updated preview before publishing.",
             "SCHEDULE_PUBLICATION_CHANGED": "This Schedule has a new publication. Refresh it before responding.",
-            "SCHEDULE_SERVICE_CANCELLED": "Responses are closed because this Service was cancelled.",
+            "SCHEDULE_SERVICE_CANCELLED": "This Service was cancelled.",
+            "SCHEDULE_NOTHING_PUBLISHED": "Nothing is published yet, so there is no sheet to generate.",
             "SCHEDULE_SERVICE_TIME_PENDING": "Responses are suspended while this Service's hours are under review.",
             "SCHEDULE_SERVICE_ENDED": "This Service has already ended and no longer accepts responses.",
             "SCHEDULE_ASSIGNMENT_DECLINED": "This Assignment was declined. Ask a Ministry leader to assign you again.",
@@ -1549,7 +1550,17 @@
         "open": "Open",
         "nothingPublished": "No Schedules published for this Service yet",
         "notPublishedYet": "These Ministries have not published:",
-        "noMinistries": "No Ministry is planned for this Service."
+        "noMinistries": "No Ministry is planned for this Service.",
+        "sheet": {
+            "title": "Notice board",
+            "description": "Print this Service's Schedules and pin them up at the church.",
+            "download": "Download PDF",
+            "unpublished": "These Ministries have not published and will not be on the sheet:",
+            "timePending": "This Service's hours are under review: the sheet will show the hours announced.",
+            "failed": "The sheet could not be downloaded. Try again.",
+            "tooMany": "Too many sheets in a minute: wait a minute and try again.",
+            "generated": "Generated on {date} at {time}"
+        }
     },
     "Services": {
         "title": "Services",

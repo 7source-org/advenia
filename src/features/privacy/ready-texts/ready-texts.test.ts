@@ -31,7 +31,7 @@ describe("the shipped ready texts", () => {
         }
     });
 
-    it("are all at version 4 and mention Swap and Handover requests and WhatsApp processing", () => {
+    it("are all at version 5 and mention Swap and Handover requests, WhatsApp processing and Schedules posted at the church", () => {
         expect(readyTextSources).toHaveLength(4);
         const expectedPhrases: Record<string, RegExp> = {
             "brazil-lgpd/pt-BR": /pedidos de troca e repasse \(com o motivo, quando informado\)/,
@@ -39,12 +39,20 @@ describe("the shipped ready texts", () => {
             "generic/en": /swap and handover requests \(with the reason, when given\)/i,
             "generic/es-419": /solicitudes de cambio y traspaso \(con el motivo, cuando se informa\)/i,
         };
+        // Under who the data is shared with
+        const posted: Record<string, RegExp> = {
+            en: /<h3>Who we share it with<\/h3>\n<ul>[^]*?schedules with the names of those who serve may be posted[^]*?<\/ul>/,
+            "pt-BR": /<h3>Com quem compartilhamos<\/h3>\n<ul>[^]*?as escalas, com os nomes de quem serve, podem ser afixadas[^]*?<\/ul>/,
+            "es-419":
+                /<h3>Con quién los compartimos<\/h3>\n<ul>[^]*?los turnos, con los nombres de quienes sirven, pueden colocarse[^]*?<\/ul>/,
+        };
         for (const source of readyTextSources) {
             const key = `${source.id}/${source.locale}`;
-            expect(source.version).toBe(4);
+            expect(source.version).toBe(5);
             expect(source.template).toMatch(/WhatsApp.*90/);
             expect(source.template).toMatch(/EvolutionAPI.*Meta/);
             expect(source.template).toMatch(expectedPhrases[key]!);
+            expect(source.template).toMatch(posted[source.locale]!);
         }
     });
 });

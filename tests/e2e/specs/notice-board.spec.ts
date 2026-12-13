@@ -1,7 +1,9 @@
+import { readFile } from "node:fs/promises";
 import { type Browser, type APIRequestContext, expect, test } from "@playwright/test";
 import { createReadKey } from "../setup/api-keys";
 import { churchRunByNewLogin, linkToChurch } from "../setup/churches";
 import { newUserContext } from "../setup/users";
+import { readPdf } from "../../helpers/pdf";
 
 /** Tomorrow (UTC, the browser's zone): the Church's next Service, so the Home shows it. */
 const tomorrow = () => new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
@@ -184,5 +186,81 @@ test("the API answers the Unified Schedule as JSON to whoever may see the Church
     } finally {
         await f.close();
         await Promise.all([stranger.context.close(), signedOut.dispose()]);
+    }
+});
+
+test("a leader downloads the sheet after reading what is not published; who only serves has no button", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const f = await noticeBoardChurch(request, browser, baseURL!);
+    try {
+        const page = await f.leader.context.newPage();
+        const panel = page.getByRole("region", { name: "Notice board" });
+        await page.goto(f.path);
+        await expect(page.getByText("No Schedules published for this Service yet")).toBeVisible();
+        await expect(panel).toHaveCount(0);
+
+        await f.publishMusic();
+        await page.reload();
+        await expect(panel.getByText("These Ministries have not published and will not be on the sheet:")).toBeVisible();
+        await expect(panel.getByRole("listitem")).toHaveText(["Welcome"]);
+        const [download] = await Promise.all([page.waitForEvent("download"), panel.getByRole("button", { name: "Download PDF" }).click()]);
+        expect(download.suggestedFilename()).toContain(`Sabbath worship - ${f.localDate}.pdf`);
+        const { pages } = await readPdf(await readFile(await download.path()));
+        expect(pages).toHaveLength(1);
+        expect(pages[0]).toContain("Music Mia Member");
+        expect(pages[0]).not.toContain("Welcome");
+
+        // Refused, it says why and can be tried again
+        await page.route(`**${f.endpoint}`, (route) => route.fulfill({ status: 429, json: {} }));
+        await panel.getByRole("button", { name: "Download PDF" }).click();
+        await expect(page.getByText("Too many sheets in a minute: wait a minute and try again.")).toBeVisible();
+        await expect(panel.getByRole("button", { name: "Download PDF" })).toBeEnabled();
+
+        const memberPage = await f.member.context.newPage();
+        await memberPage.goto(f.path);
+        await expect(memberPage.getByRole("region", { name: "Music" })).toBeVisible();
+        await expect(memberPage.getByRole("button", { name: "Download PDF" })).toHaveCount(0);
+        await expect(memberPage.getByText("Welcome")).toHaveCount(0);
+
+        expect((await f.api.post(`${f.base}/services/${f.service.id}/cancel`)).status()).toBe(200);
+        await page.reload();
+        await expect(page.getByText("Cancelled", { exact: true })).toBeVisible();
+        await expect(panel).toHaveCount(0);
+    } finally {
+        await f.close();
+    }
+});
+
+test("the API answers the sheet as PDF by Accept, to whoever may print", async ({ request, browser, baseURL }) => {
+    const f = await noticeBoardChurch(request, browser, baseURL!);
+    const pdf = { headers: { Accept: "application/pdf" } };
+    const leader = f.leader.context.request;
+    try {
+        const nothing = await leader.get(f.endpoint, pdf);
+        expect(nothing.status()).toBe(409);
+        expect((await nothing.json()).error.code).toBe("SCHEDULE_NOTHING_PUBLISHED");
+
+        await f.publishMusic();
+        const sheet = await leader.get(f.endpoint, pdf);
+        expect(sheet.status()).toBe(200);
+        expect(sheet.headers()["content-type"]).toBe("application/pdf");
+        expect(sheet.headers()["content-disposition"]).toMatch(/^attachment;/);
+        expect((await readPdf(await sheet.body())).pages[0]).toContain("Mia Member");
+
+        for (const reader of [f.member.context.request, request]) expect((await reader.get(f.endpoint, pdf)).status()).toBe(403);
+
+        const csv = await leader.get(f.endpoint, { headers: { Accept: "text/csv" } });
+        expect(csv.status()).toBe(406);
+        expect((await csv.json()).error.code).toBe("REPORT_FORMAT_NOT_ACCEPTABLE");
+
+        expect((await f.api.post(`${f.base}/services/${f.service.id}/cancel`)).status()).toBe(200);
+        const cancelled = await leader.get(f.endpoint, pdf);
+        expect(cancelled.status()).toBe(409);
+        expect((await cancelled.json()).error.code).toBe("SCHEDULE_SERVICE_CANCELLED");
+    } finally {
+        await f.close();
     }
 });

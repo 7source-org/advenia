@@ -130,7 +130,8 @@
             "SCHEDULE_ALREADY_PUBLISHED": "Este turno ya fue publicado.",
             "SCHEDULE_PREVIEW_STALE": "Los borradores seleccionados cambiaron desde la vista previa. Revisa la vista previa actualizada antes de publicar.",
             "SCHEDULE_PUBLICATION_CHANGED": "Esta programación se volvió a publicar. Actualiza la página antes de responder.",
-            "SCHEDULE_SERVICE_CANCELLED": "Las respuestas están cerradas porque este culto fue cancelado.",
+            "SCHEDULE_SERVICE_CANCELLED": "Este culto fue cancelado.",
+            "SCHEDULE_NOTHING_PUBLISHED": "Aún no hay nada publicado, así que no hay hoja para generar.",
             "SCHEDULE_SERVICE_TIME_PENDING": "Las respuestas están suspendidas mientras se revisan los horarios de este culto.",
             "SCHEDULE_SERVICE_ENDED": "Este culto ya terminó y no acepta más respuestas.",
             "SCHEDULE_ASSIGNMENT_DECLINED": "Esta asignación fue rechazada. Pide a un líder del ministerio que te vuelva a asignar.",
@@ -1549,7 +1550,17 @@
         "open": "Por cubrir",
         "nothingPublished": "Aún no hay turnos publicados para este culto",
         "notPublishedYet": "Estos ministerios aún no publicaron:",
-        "noMinistries": "No hay ningún ministerio planificado para este culto."
+        "noMinistries": "No hay ningún ministerio planificado para este culto.",
+        "sheet": {
+            "title": "Cartelera de la iglesia",
+            "description": "Imprime los turnos de este culto y ponlos en la cartelera de la iglesia.",
+            "download": "Descargar PDF",
+            "unpublished": "Estos ministerios aún no publicaron y no estarán en la hoja:",
+            "timePending": "El horario de este culto está en revisión: la hoja mostrará el horario anunciado.",
+            "failed": "No se pudo descargar la hoja. Inténtalo de nuevo.",
+            "tooMany": "Demasiadas hojas en un minuto: espera un minuto e inténtalo de nuevo.",
+            "generated": "Generada el {date} a las {time}"
+        }
     },
     "Services": {
         "title": "Cultos",

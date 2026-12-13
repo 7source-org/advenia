@@ -231,6 +231,7 @@ for (const colorScheme of ["light", "dark"] as const) {
             await expectAccessible(page, { label: "Published Schedule" });
             await page.goto(`/${church.slug}/schedules/${plannedService.id}`);
             await expect(page.getByRole("region", { name: "Music" })).toBeVisible();
+            await expect(page.getByRole("region", { name: "Notice board" })).toBeVisible();
             await expectAccessible(page, { label: "Unified Schedule" });
             await page.goto(`/${church.slug}/schedules/${plannedService.id}/${ministry.id}`);
             await page.getByRole("button", { name: "Decline" }).click();

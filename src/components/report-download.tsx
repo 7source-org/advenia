@@ -14,10 +14,22 @@ function attachmentNameOf(response: Response, fallback: string) {
     return match ? decodeURIComponent(match[1]!) : fallback;
 }
 
-/** Downloads the Report on screen (or the Assignment history) from its `/api/v1` route; `path` carries its filters and order. */
-export function ReportDownload({ path, format, fallbackName }: { path: string; format: ReportFileFormat; fallbackName: string }) {
+type Props = {
+    path: string;
+    format: ReportFileFormat;
+    fallbackName: string;
+    /** What the button and its refusals say, where the file is not a Report */
+    texts?: { label: string; failed: string; tooMany: string };
+};
+
+/**
+ * Downloads the Report on screen (or the Assignment history, or a notice-board sheet) from its `/api/v1` route; `path`
+ * carries its filters and order.
+ */
+export function ReportDownload({ path, format, fallbackName, texts }: Props) {
     const t = useTranslations("Reports.download");
-    const requestFile = useReportFile();
+    const requestFile = useReportFile(texts?.tooMany);
+    const failed = texts?.failed ?? t("failed");
     const [busy, setBusy] = useState(false);
 
     async function download() {
@@ -25,7 +37,7 @@ export function ReportDownload({ path, format, fallbackName }: { path: string; f
         try {
             const { response, error } = await requestFile(path, format);
             if (!response) {
-                toast.error(error ?? t("failed"));
+                toast.error(error ?? failed);
                 return;
             }
             const url = URL.createObjectURL(await response.blob());
@@ -35,7 +47,7 @@ export function ReportDownload({ path, format, fallbackName }: { path: string; f
             link.click();
             URL.revokeObjectURL(url);
         } catch {
-            toast.error(t("failed"));
+            toast.error(failed);
         } finally {
             setBusy(false);
         }
@@ -44,7 +56,7 @@ export function ReportDownload({ path, format, fallbackName }: { path: string; f
     return (
         <Button variant="outline" size="sm" onClick={download} disabled={busy} aria-busy={busy}>
             <DownloadIcon />
-            {t(format)}
+            {texts?.label ?? t(format)}
         </Button>
     );
 }

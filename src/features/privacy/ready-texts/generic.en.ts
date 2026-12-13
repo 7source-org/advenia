@@ -6,7 +6,7 @@ export const genericEn: ReadyTextSource = {
     id: "generic",
     country: null,
     locale: "en",
-    version: 4,
+    version: 5,
     retentionPeriod: (months) =>
         months === null
             ? "until the person, or their guardian, asks for it to be removed"
@@ -38,6 +38,7 @@ export const genericEn: ReadyTextSource = {
 <li>whoever runs the Advenia installation where the data is hosted;</li>
 <li>the e-mail provider that delivers the system's messages;</li>
 <li>when the church sends notifications by WhatsApp, the WhatsApp provider it selected (an EvolutionAPI server run for this installation or Meta's WhatsApp Business Platform), which receives the number and the message;</li>
+<li>whoever visits the church: schedules with the names of those who serve may be posted on its notice board;</li>
 <li>the systems {{churchName}} connects to Advenia (through webhooks or the API), under its responsibility.</li>
 </ul>
 <p>We never sell your data or hand it over for advertising.</p>

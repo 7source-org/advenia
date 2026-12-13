@@ -11,6 +11,7 @@ import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../../current-church";
 import { formatServiceHours } from "../../services/format-service-hours";
 import { UnifiedMinistryCard } from "../unified-ministry-card";
+import { SheetPanel } from "./sheet-panel";
 
 export async function generateMetadata() {
     const t = await getTranslations("NoticeBoard");
@@ -39,7 +40,7 @@ export default async function UnifiedSchedulePage({ params, searchParams }: Prop
         getFormatter(),
         searchParams,
     ]);
-    const { service, ministries, unpublished } = schedule;
+    const { service, ministries, unpublished, canPrint } = schedule;
     const query = listSchedulesQuery.catch(listSchedulesQuery.parse({})).parse(search);
     // The month and Ministry of the Schedules page the reader came from, kept on the way to a Schedule and back
     const origin = new URLSearchParams({
@@ -76,6 +77,9 @@ export default async function UnifiedSchedulePage({ params, searchParams }: Prop
                         {schedules("timePendingScheduleNotice")}
                     </p>
                 )
+            )}
+            {canPrint && ministries.length > 0 && (
+                <SheetPanel path={`/api/v1/churches/${context.church.id}/schedules/${service.id}`} schedule={schedule} />
             )}
             {ministries.length > 0 ? (
                 <div className="grid items-start gap-4 md:grid-cols-2">
