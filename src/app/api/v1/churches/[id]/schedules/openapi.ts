@@ -17,8 +17,9 @@ import {
     scheduleMonthSchema,
     scheduleParams,
     scheduleSchema,
+    unifiedScheduleSchema,
 } from "@/features/schedules/schemas";
-import { serviceChurchParams } from "@/features/services/schemas";
+import { serviceChurchParams, serviceParams } from "@/features/services/schemas";
 import { ErrorResponseSchema, authenticated, registry } from "@/lib/openapi";
 
 const path = "/api/v1/churches/{id}/schedules";
@@ -57,6 +58,22 @@ registry.registerPath({
     security: authenticated,
     request: { params: serviceChurchParams, query: listSchedulesQuery },
     responses: { 200: json("Monthly Services and Schedules", ScheduleMonth), ...common },
+});
+
+registry.registerPath({
+    method: "get",
+    path: `${path}/{serviceId}`,
+    tags: ["Schedules"],
+    summary: "Read a Service's Unified Schedule",
+    description:
+        "Every Published Schedule of one Service, its Ministries in name order, for anyone who may see the Church's Schedules: each Position as communicated at publication, the people who hold it now (Pending or Confirmed alike, without their status) and its vacancies. Someone who declined is left out and their place counts as a vacancy. While the Church requires Consent, someone awaiting it has `awaitingConsent: true` and a null `person` unless the reader sees their name on that Ministry's Schedule; a removed person has `removed: true` and a null `person`. `unpublished` names the Ministries the Service expects without a Published Schedule, only for Church administrators and Ministry leaders. `canPrint` tells whether the reader may generate the sheet. A cancelled Service is answered with its status. Answered in full (no pagination).",
+    security: authenticated,
+    request: { params: serviceParams },
+    responses: {
+        200: json("The Unified Schedule", unifiedScheduleSchema),
+        ...common,
+        404: error("Church or Service out of reach, or nothing published at it for a reader who may not print"),
+    },
 });
 
 registry.registerPath({

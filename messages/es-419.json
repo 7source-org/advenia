@@ -1544,6 +1544,13 @@
         "publishWithConflicts": "Quienes tienen acceso a esta iglesia verán este turno, y las asignaciones activas quedarán pendientes de confirmación. {count, plural, one {# asignación tiene un conflicto} other {# asignaciones tienen conflictos}}: aún puedes publicar.",
         "conflictCount": "{count, plural, one {# conflicto} other {# conflictos}}"
     },
+    "NoticeBoard": {
+        "unifiedSchedule": "Turno general",
+        "open": "Por cubrir",
+        "nothingPublished": "Aún no hay turnos publicados para este culto",
+        "notPublishedYet": "Estos ministerios aún no publicaron:",
+        "noMinistries": "No hay ningún ministerio planificado para este culto."
+    },
     "Services": {
         "title": "Cultos",
         "new": "Nuevo culto",

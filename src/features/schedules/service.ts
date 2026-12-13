@@ -68,6 +68,8 @@ import {
     targetOverridesSchema,
 } from "./schemas";
 
+export { getUnifiedSchedule } from "./notice-board";
+
 export const assignmentRosterSelect = {
     id: true,
     status: true,

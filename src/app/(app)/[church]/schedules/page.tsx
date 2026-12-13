@@ -46,6 +46,8 @@ export default async function SchedulesPage({ params, searchParams }: Props) {
     const next = current.add({ months: 1 });
     const date = (localDate: string) => new Date(`${localDate}T00:00:00Z`);
     const manageable = ministries.filter(({ canManage }) => canManage);
+    const canPrint = can(context, "church:print-schedules");
+    const origin = new URLSearchParams({ month, ...(query.ministryId && { ministryId: query.ministryId }) });
 
     return (
         <section className="space-y-4">
@@ -113,7 +115,19 @@ export default async function SchedulesPage({ params, searchParams }: Props) {
                     {data.map(({ service, ministries }) => (
                         <li key={service.id} className="space-y-2 p-4">
                             <div className="flex flex-wrap items-center gap-2">
-                                <h3 className="font-semibold">{service.name}</h3>
+                                <h3 className="font-semibold">
+                                    {/* With nothing published, the Unified Schedule opens only for those who may print it */}
+                                    {canPrint || ministries.some(({ status }) => status === "published") ? (
+                                        <Link
+                                            href={`${href}/${service.id}?${origin}`}
+                                            prefetch={false}
+                                            className="underline underline-offset-4">
+                                            {service.name}
+                                        </Link>
+                                    ) : (
+                                        service.name
+                                    )}
+                                </h3>
                                 {service.status === "cancelled" && <Badge variant="outline">{services("cancelled")}</Badge>}
                                 {service.timeStatus === "pending" && <Badge variant="outline">{services("timePending")}</Badge>}
                             </div>
@@ -126,10 +140,7 @@ export default async function SchedulesPage({ params, searchParams }: Props) {
                                 {ministries.map(({ ministryId, name, status, conflictCount }) => (
                                     <li key={ministryId} className="flex flex-wrap items-center justify-between gap-2 py-2">
                                         <Link
-                                            href={`${href}/${service.id}/${ministryId}?${new URLSearchParams({
-                                                month,
-                                                ...(query.ministryId && { ministryId: query.ministryId }),
-                                            })}`}
+                                            href={`${href}/${service.id}/${ministryId}?${origin}`}
                                             prefetch={false}
                                             className="font-medium underline underline-offset-4">
                                             {name}

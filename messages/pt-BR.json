@@ -1544,6 +1544,13 @@
         "publishWithConflicts": "Quem tem acesso a esta igreja verá esta escala, e as escalações ativas ficarão pendentes de confirmação. {count, plural, one {# escalação tem conflito} other {# escalações têm conflito}}: você ainda pode publicar.",
         "conflictCount": "{count, plural, one {# conflito} other {# conflitos}}"
     },
+    "NoticeBoard": {
+        "unifiedSchedule": "Escala geral",
+        "open": "Em aberto",
+        "nothingPublished": "Nenhuma escala publicada para este culto ainda",
+        "notPublishedYet": "Estes ministérios ainda não publicaram:",
+        "noMinistries": "Nenhum ministério está planejado para este culto."
+    },
     "Services": {
         "title": "Cultos",
         "new": "Novo culto",

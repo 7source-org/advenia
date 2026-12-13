@@ -347,3 +347,43 @@ export const myAssignmentsSchema = paginatedSchema(myAssignmentSchema).extend({
     pendingCount: z.number().int().nonnegative(),
 });
 export type MyAssignments = z.infer<typeof myAssignmentsSchema>;
+
+/**
+ * One place filled on a Monthly or Unified Schedule: names only, never how the person responded. `person` is null for
+ * someone awaiting a Consent the Church requires whose name the reader may not see, and for a removed person.
+ */
+const sheetPersonSchema = z
+    .object({
+        person: z.object({ personId: z.uuid(), name: z.string() }).nullable(),
+        awaitingConsent: z.boolean().meta({
+            description: "Awaiting a Consent the Church requires: `person` is null unless the reader sees their name on that Schedule",
+        }),
+        removed: z.boolean().meta({ description: "The person was removed from the Church since: `person` is null" }),
+    })
+    .meta({ id: "SheetPerson" });
+export type SheetPerson = z.infer<typeof sheetPersonSchema>;
+
+/** A Position of a Monthly or Unified Schedule, as communicated at publication. */
+export const sheetPositionSchema = z
+    .object({
+        positionId: z.string(),
+        name: z.string().nullable().meta({
+            description: "The name it was published with; null: the implicit Position, unnamed when alone and General beside others",
+        }),
+        people: z.array(sheetPersonSchema),
+        vacancies: z.number().int().nonnegative(),
+    })
+    .meta({ id: "SheetPosition" });
+export type SheetPosition = z.infer<typeof sheetPositionSchema>;
+
+export const unifiedScheduleSchema = z
+    .object({
+        service: serviceSummarySchema,
+        ministries: z.array(ministrySchema.extend({ positions: z.array(sheetPositionSchema) })),
+        unpublished: z.array(ministrySchema).meta({
+            description: "The Ministries the Service expects that have no Published Schedule: filled only for those who may print",
+        }),
+        canPrint: z.boolean().meta({ description: "Whether the reader may generate this Service's sheet (never for a cancelled Service)" }),
+    })
+    .meta({ id: "UnifiedSchedule" });
+export type UnifiedSchedule = z.infer<typeof unifiedScheduleSchema>;

@@ -1544,6 +1544,13 @@
         "publishWithConflicts": "People with access to this Church will see this Schedule, and active Assignments will become pending confirmation. {count, plural, one {# Assignment has a Conflict} other {# Assignments have Conflicts}}: you can still publish.",
         "conflictCount": "{count, plural, one {# Conflict} other {# Conflicts}}"
     },
+    "NoticeBoard": {
+        "unifiedSchedule": "Unified Schedule",
+        "open": "Open",
+        "nothingPublished": "No Schedules published for this Service yet",
+        "notPublishedYet": "These Ministries have not published:",
+        "noMinistries": "No Ministry is planned for this Service."
+    },
     "Services": {
         "title": "Services",
         "new": "New Service",

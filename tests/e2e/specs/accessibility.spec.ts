@@ -185,6 +185,9 @@ for (const colorScheme of ["light", "dark"] as const) {
             expect(
                 (await context.request.post("/api/v1/me/unavailabilities", { data: { kind: "dates", startDate: "2028-11-07" } })).status(),
             ).toBe(201);
+            await page.goto(`/${church.slug}/schedules/${plannedService.id}`);
+            await expect(page.getByRole("heading", { name: "No Schedules published for this Service yet" })).toBeVisible();
+            await expectAccessible(page, { label: "Unified Schedule with nothing published" });
             await page.goto(`/${church.slug}/schedules/${plannedService.id}/${ministry.id}`);
             await expect(page.getByRole("heading", { name: "Music" })).toBeVisible();
             await expectAccessible(page, { label: "Schedule editor" });
@@ -226,6 +229,10 @@ for (const colorScheme of ["light", "dark"] as const) {
             await page.reload();
             await expect(page.getByText("Published", { exact: true })).toBeVisible();
             await expectAccessible(page, { label: "Published Schedule" });
+            await page.goto(`/${church.slug}/schedules/${plannedService.id}`);
+            await expect(page.getByRole("region", { name: "Music" })).toBeVisible();
+            await expectAccessible(page, { label: "Unified Schedule" });
+            await page.goto(`/${church.slug}/schedules/${plannedService.id}/${ministry.id}`);
             await page.getByRole("button", { name: "Decline" }).click();
             const declineConfirm = page.getByRole("alertdialog");
             await expect(declineConfirm).toBeVisible();

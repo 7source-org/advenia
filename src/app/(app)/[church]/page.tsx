@@ -6,6 +6,7 @@ import type { HomeSwapRequest } from "@/features/home/schemas";
 import { getChurchHome } from "@/features/home/service";
 import type { MyAssignment } from "@/features/schedules/schemas";
 import { requireSession } from "@/lib/auth";
+import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "./current-church";
 import { type HomeAssignmentCardItem, HomeAssignmentsList } from "./home-assignments-list";
 import { HomeChurchAttention } from "./home-church-attention";
@@ -156,7 +157,11 @@ export default async function ChurchHomePage({ params }: ChurchPageProps) {
                 </div>
             )}
 
-            <HomeNextServiceCard churchSlug={church.slug} nextService={home.nextService} />
+            <HomeNextServiceCard
+                churchSlug={church.slug}
+                nextService={home.nextService}
+                canPrint={can(context, "church:print-schedules")}
+            />
 
             {home.churchAttention && (
                 <HomeChurchAttention
