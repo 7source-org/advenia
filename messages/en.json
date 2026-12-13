@@ -1561,7 +1561,7 @@
             "unpublished": "These Services have no published Schedule and will not be on the sheet:",
             "unpublishedByMinistry": "Not published yet, and will not be on the sheets:",
             "notPublishedYet": "These Services have no published Schedule yet:",
-            "timePending": "The hours of these Services are under review: the sheet will show the hours announced.",
+            "timePending": "The hours of these Services are under review: they will be printed as announced.",
             "nothing": "Nothing is published for this month yet, so there is nothing to print."
         },
         "sheet": {

@@ -6,7 +6,7 @@ import {
     monthPublishPreviewSchema,
     monthPublishResultSchema,
     monthlyScheduleSchema,
-    monthlySheetsQuery,
+    monthSheetsQuery,
     moveAssignmentSchema,
     myAssignmentsQuery,
     myAssignmentsSchema,
@@ -20,7 +20,7 @@ import {
     scheduleParams,
     scheduleSchema,
     unifiedScheduleSchema,
-    unifiedSheetsQuery,
+    sheetMonthQuery,
 } from "@/features/schedules/schemas";
 import { serviceChurchParams, serviceParams } from "@/features/services/schemas";
 import { ErrorResponseSchema, authenticated, registry } from "@/lib/openapi";
@@ -96,7 +96,7 @@ registry.registerPath({
     description:
         "The Published Schedules of one Ministry at the Services of a month (`month`, YYYY-MM), by local date and start time, for Church administrators and the Ministry's leaders. Positions and people as on the Unified Schedule: each Position as communicated at publication, who holds it now without their status, and its vacancies. An overnight Service is on its start date; cancelled Services are left out. `unpublished` lists the month's Services that expect the Ministry and have no Published Schedule of it. Answered in full (no pagination). The format follows the `Accept` header, in its quality order: JSON (`application/json`, also for a missing header or `*/*`) or PDF (`application/pdf`, sent as an attachment), the A4 sheet to pin on the notice board. The sheet is in the Church's default language, with names only: a vacancy, a person awaiting a Consent the Church requires (whoever generates it) and a removed person are each a blank line. Each sheet counts against a budget of 20 a minute per login, shared with the Unified Schedule's, and is recorded in the Church's audit log (`schedule.sheetGenerated`). Without `ministryId`, PDF only (also for a missing header or `*/*`): one file with the sheets of every Ministry with something published that month, in name order, each starting on a page, for Church administrators only. It counts once against the budget and is one entry in the audit log.",
     security: authenticated,
-    request: { params: serviceChurchParams, query: monthlySheetsQuery },
+    request: { params: serviceChurchParams, query: monthSheetsQuery },
     responses: {
         200: {
             description: "The Monthly Schedule",
@@ -123,7 +123,7 @@ registry.registerPath({
     description:
         "One PDF (the only format, also for a missing `Accept` header or `*/*`) with the notice-board sheet of every Service of the month (`month`, YYYY-MM) that has a Published Schedule, by local date and start time, each starting on a page, for Church administrators only. Each sheet is the one `GET /churches/{id}/schedules/{serviceId}` answers as PDF; cancelled Services are left out. `GET /churches/{id}/schedules?month=` tells what is not published yet. The file counts once against the budget of 20 sheets a minute per login and is one entry in the Church's audit log (`schedule.sheetGenerated`).",
     security: authenticated,
-    request: { params: serviceChurchParams, query: unifiedSheetsQuery },
+    request: { params: serviceChurchParams, query: sheetMonthQuery },
     responses: {
         200: {
             description: "The sheets to print",

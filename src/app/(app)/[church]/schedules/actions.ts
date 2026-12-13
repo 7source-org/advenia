@@ -6,14 +6,14 @@ import { resolveChurchContext } from "@/features/churches/service";
 import {
     type AddAssignmentInput,
     type AssignmentResponse,
-    type MonthSheetsPreview,
+    type MonthSheetsQuery,
     type MoveAssignmentInput,
     type PublishMonthInput,
     type SaveCoverageInput,
     type ScheduleKey,
     addAssignmentSchema,
     monthPublishPreviewQuery,
-    monthlySheetsQuery,
+    monthSheetsQuery,
     moveAssignmentSchema,
     publishMonthSchema,
     respondToAssignmentSchema,
@@ -25,7 +25,6 @@ import {
 import {
     addAssignment,
     discardDraft,
-    getMonthlySchedule,
     listScheduleCandidates,
     moveAssignment,
     previewMonthSheets,
@@ -147,17 +146,11 @@ export async function previewMonthlyPublicationAction(churchId: string, month: s
 }
 
 /** What to know before printing a month's sheets: those of one Ministry, or (with none) the whole month's. */
-export async function previewNoticeBoardAction(churchId: string, month: string, ministryId?: string) {
-    return runAction(async (): Promise<MonthSheetsPreview> => {
+export async function previewMonthSheetsAction(churchId: string, query: MonthSheetsQuery) {
+    return runAction(async () => {
         const { id } = serviceChurchParams.parse({ id: churchId });
         const context = await resolveChurchContext(await requireActor(), { id });
-        const query = monthlySheetsQuery.parse({ month, ministryId });
-        if (!query.ministryId) return previewMonthSheets(context, query.month);
-        const { ministry, services, unpublished } = await getMonthlySchedule(context, { ...query, ministryId: query.ministryId });
-        return {
-            published: services.map(({ service }) => service),
-            unpublished: unpublished.map((service) => ({ service, ministries: [ministry] })),
-        };
+        return previewMonthSheets(context, monthSheetsQuery.parse(query));
     });
 }
 

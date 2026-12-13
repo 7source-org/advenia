@@ -37,6 +37,7 @@ import {
     seriesPositionSelect,
     seriesRowToServicePosition,
     seriesRowsToResolved,
+    serviceOrder,
     servicePositionSelect,
     toSeriesPlan,
     toServicePlan,
@@ -693,7 +694,7 @@ export async function listServices(context: ChurchContext, query: ListServicesQu
             db.service.findMany({
                 where,
                 select: serviceSelect,
-                orderBy: [{ localDate: "asc" }, { startTime: "asc" }, { id: "asc" }],
+                orderBy: serviceOrder,
                 ...toPrismaPage(query),
             }),
             db.service.groupBy({

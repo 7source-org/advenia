@@ -3,7 +3,7 @@ import type { DownloadFile } from "@/lib/api/download";
 import { largeChurch } from "@test/db/large-church";
 import { measured } from "@test/helpers/measured";
 import { readPdf } from "@test/helpers/pdf";
-import { monthlyScheduleSheets, unifiedScheduleSheets } from "./service";
+import { everyMinistrySheets, everyServiceSheets } from "./service";
 
 // A month's notice-board sheets stay fast and bounded in memory for a large Church, within the
 // limits of the Reports: they are laid out in memory, while the request waits.
@@ -14,8 +14,8 @@ const MAX_HEAP_GROWTH_MB = 512;
 it("generates each batch of a large Church's month within the time and memory limits", async () => {
     const { context } = await largeChurch(2028);
     const batches: Record<string, () => Promise<DownloadFile>> = {
-        "every Ministry": () => monthlyScheduleSheets(context, "2028-07"),
-        "every Service": () => unifiedScheduleSheets(context, "2028-07"),
+        "every Ministry": () => everyMinistrySheets(context, "2028-07"),
+        "every Service": () => everyServiceSheets(context, "2028-07"),
     };
 
     const measurements: { batch: string; pages: number; seconds: number; heapGrowthMb: number }[] = [];

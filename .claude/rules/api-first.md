@@ -65,9 +65,11 @@ Server Action (UI)     API route /api/v1/<feature> (other systems)
 - Status codes: `GET` 200, `POST` create 201 (returns the resource), `PATCH` partial update 200 (only sent fields
   change; `null` clears), `DELETE` 204; validation 400, auth 401, forbidden 403, not found 404, conflict 409, stale
   `If-Match` 412, rate limit 429. Errors always in the standard shape (`toErrorResponse`) with a specific `code`.
-- Lists: `paginationQuery` (+ filters) → `Paginated<T>`, never unbounded. Exception: a Report, bounded by its period, a Report's Ministry
-  filter choices (the Ministries of one Church) and a person's Assignment history answer in full, unpaginated. Dates in ISO 8601 UTC, camelCase field
-  names, never secrets or internal fields (`select` explicitly in the service).
+- Lists: `paginationQuery` (+ filters) → `Paginated<T>`, never unbounded. Exception: a Report, bounded by its period, a
+  Report's Ministry filter choices (the Ministries of one Church) and a person's Assignment history answer in full,
+  unpaginated; so do the Unified and the Monthly Schedule, bounded by one
+  Service and by one Ministry's month. Dates in ISO 8601 UTC, camelCase field names,
+  never secrets or internal fields (`select` explicitly in the service).
 - **No breaking changes in `/api/v1` from 1.0.0 on** (removing or renaming fields, changing types or semantics): add a
   field or an endpoint, or create `/api/v2/...` for that resource. Before 1.0.0, see Versioning above.
 - Tests (`tests/e2e/specs/`): success, 400, 401 (`storageState: { cookies: [], origins: [] }`), 403/404 for another

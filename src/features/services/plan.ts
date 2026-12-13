@@ -20,6 +20,9 @@ export async function lockServicePlanning(tx: Prisma.TransactionClient, churchId
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"services:" + churchId}, 0))::text`;
 }
 
+/** The order Services are read in: by local date, then start time. */
+export const serviceOrder = [{ localDate: "asc" }, { startTime: "asc" }, { id: "asc" }] satisfies Prisma.ServiceOrderByWithRelationInput[];
+
 export const BASE_REVISION_KEY = "base";
 export const IMPLICIT_POSITION_KEY = "implicit";
 
@@ -780,7 +783,7 @@ export async function findMinistryBlockingReferences(
                     startReviewUntil: true,
                     startOffsets: true,
                 },
-                orderBy: [{ localDate: "asc" }, { startTime: "asc" }, { id: "asc" }],
+                orderBy: serviceOrder,
             }),
         (row) => {
             if (serviceStart(row).getTime() <= nowMs) return;

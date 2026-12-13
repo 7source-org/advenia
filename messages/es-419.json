@@ -1561,8 +1561,8 @@
             "unpublished": "Estos cultos no tienen un turno publicado y no estarán en la hoja:",
             "unpublishedByMinistry": "Aún sin turno publicado y fuera de las hojas:",
             "notPublishedYet": "Estos cultos aún no tienen un turno publicado:",
-            "timePending": "El horario de estos cultos está en revisión: la hoja mostrará el horario anunciado.",
-            "nothing": "Aún no hay nada publicado para este mes, así que no hay nada para imprimir."
+            "timePending": "El horario de estos cultos está en revisión: se imprimirá el horario anunciado.",
+            "nothing": "Aún no hay nada publicado para este mes, así que no hay qué imprimir."
         },
         "sheet": {
             "title": "Tablero de avisos",

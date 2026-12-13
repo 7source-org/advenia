@@ -11,7 +11,7 @@ import {
 } from "@/features/notifications/service";
 import { lockChurch, pageOfSchedulePeople, schedulePeople } from "@/features/persons/service";
 import { announceConsentRequests, requestConsentForScheduledPeople } from "@/features/privacy/service";
-import { lockServicePlanning } from "@/features/services/plan";
+import { lockServicePlanning, serviceOrder } from "@/features/services/plan";
 import type { Service, ServicePlanMinistry } from "@/features/services/schemas";
 import {
     prepareServiceMonth,
@@ -71,11 +71,11 @@ import {
 export {
     getMonthlySchedule,
     getUnifiedSchedule,
+    everyMinistrySheets,
+    everyServiceSheets,
     monthlyScheduleSheet,
-    monthlyScheduleSheets,
     previewMonthSheets,
     unifiedScheduleSheet,
-    unifiedScheduleSheets,
 } from "./notice-board";
 
 export const assignmentRosterSelect = {
@@ -191,7 +191,7 @@ export async function listSchedules(context: ChurchContext, query: ListSchedules
                         positions: { ...serviceSelect.positions, where: { ...notDeleted, ministryId: { in: allowedIds } } },
                         schedules: { where: visibleSchedulesWhere, select: { ministryId: true, status: true } },
                     },
-                    orderBy: [{ localDate: "asc" }, { startTime: "asc" }, { id: "asc" }],
+                    orderBy: serviceOrder,
                     ...toPrismaPage(query),
                 }),
                 tx.service.count({ where }),
@@ -1261,7 +1261,7 @@ async function loadMonthSchedulesForMinistry(
             ...serviceSelect,
             schedules: { where: { ...notDeleted, ministryId }, select: scheduleSelect, take: 1 },
         },
-        orderBy: [{ localDate: "asc" }, { startTime: "asc" }, { id: "asc" }],
+        orderBy: serviceOrder,
     });
     const pairs = rows.flatMap(({ schedules, ...serviceRow }) => {
         const row = schedules[0];

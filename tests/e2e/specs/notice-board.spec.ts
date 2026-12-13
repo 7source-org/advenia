@@ -419,6 +419,49 @@ test("a Church administrator prints the whole month at once, by Ministry and by 
     }
 });
 
+test("the month's dialog tells which Services have their hours under review, and prints them anyway", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const f = await noticeBoardChurch(request, browser, baseURL!);
+    try {
+        expect((await f.api.patch(f.base, { data: { timeZone: "America/New_York" } })).status()).toBe(200);
+        const vigil = {
+            ...{ name: "Vigil", localDate: "2028-11-04", startTime: "01:30", endTime: "03:00", endsNextDay: false },
+            ministries: [{ ministryId: f.music.id, positions: [{ positionId: `implicit:${f.music.id}` }] }],
+        };
+        const created = await f.api.post(`${f.base}/services`, { data: vigil });
+        expect(created.status()).toBe(201);
+        const { id } = await created.json();
+        const schedule = `${f.base}/schedules/${id}/${f.music.id}`;
+        const assignment = { personId: f.memberId, positionId: `implicit:${f.music.id}` };
+        expect((await f.api.post(`${schedule}/assignments`, { data: assignment })).status()).toBe(201);
+        expect((await f.api.post(`${schedule}/publish`)).status()).toBe(200);
+        // 01:30 happens twice on this night in New York
+        const moved = await f.api.patch(`${f.base}/services/${id}`, { data: { localDate: "2028-11-05" } });
+        expect(moved.status()).toBe(200);
+        expect((await moved.json()).timeStatus).toBe("pending");
+
+        const page = await f.administrator.context.newPage();
+        const dialog = page.getByRole("dialog", { name: /^Notice board/ });
+        await page.goto(`/${f.church.slug}/schedules?month=2028-11`);
+        await page.getByRole("button", { name: "Notice board" }).click();
+        for (const option of ["Every Ministry", "Every Service of the month", "Music"]) {
+            await dialog.getByRole("combobox", { name: "What to print" }).click();
+            await page.getByRole("option", { name: option }).click();
+            await expect(
+                dialog.getByText("The hours of these Services are under review: they will be printed as announced."),
+            ).toBeVisible();
+            await expect(dialog.getByRole("listitem")).toHaveText([/^Vigil/]);
+            const [file] = await Promise.all([page.waitForEvent("download"), dialog.getByRole("button", { name: "Download PDF" }).click()]);
+            expect((await readPdf(await readFile(await file.path()))).pages[0]).toMatch(/1:30\sAM – 3:00\sAM/);
+        }
+    } finally {
+        await f.close();
+    }
+});
+
 test("the API prints a whole month as PDF to Church administrators only", async ({ request, browser, baseURL, playwright }) => {
     const f = await noticeBoardChurch(request, browser, baseURL!);
     const signedOut = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });

@@ -10,11 +10,10 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { MonthSheetsPreview } from "@/features/schedules/schemas";
 import { formatServiceHours } from "../services/format-service-hours";
-import { previewNoticeBoardAction } from "./actions";
+import { previewMonthSheetsAction } from "./actions";
 
-/** What stands for the whole month among the Ministries' ids: every Ministry's sheet, or every Service's. */
-const WHOLE_MONTH = ["everyMinistry", "everyService"] as const;
-const isWholeMonth = (choice: string) => WHOLE_MONTH.some((whole) => whole === choice);
+/** A file the dialog may generate: where it comes from, and the Ministry it is about (none: the whole month). */
+type Choice = { value: string; label: string; path: string; ministryId?: string };
 
 type Entry = Pick<MonthSheetsPreview["unpublished"][number], "service"> & Partial<MonthSheetsPreview["unpublished"][number]>;
 
@@ -60,37 +59,44 @@ export function NoticeBoardDialog({
     const common = useTranslations("Common");
     const format = useFormatter();
     const selectId = useId();
-    const options = [
-        ...(wholeMonth ? WHOLE_MONTH.map((value) => ({ value: value as string, label: t(`month.${value}`) })) : []),
-        ...ministries.map(({ ministryId, name }) => ({ value: ministryId, label: name })),
+    const pathOf = (sheets: "monthly" | "unified", query?: { ministryId: string }) =>
+        `/api/v1/churches/${churchId}/schedules/${sheets}?${new URLSearchParams({ month, ...query })}`;
+    const choices: Choice[] = [
+        ...(wholeMonth
+            ? [
+                  { value: "everyMinistry", label: t("month.everyMinistry"), path: pathOf("monthly") },
+                  { value: "everyService", label: t("month.everyService"), path: pathOf("unified") },
+              ]
+            : []),
+        ...ministries.map(({ ministryId, name }) => ({
+            value: ministryId,
+            label: name,
+            path: pathOf("monthly", { ministryId }),
+            ministryId,
+        })),
     ];
     // The Ministry being looked at; with no filter, every one of them where it can be printed
-    const initial = (options.find(({ value }) => value === selectedMinistryId) ?? options[0]!).value;
+    const initial = choices.find(({ ministryId }) => ministryId && ministryId === selectedMinistryId) ?? choices[0]!;
 
     const [open, setOpen] = useState(false);
     const [pending, startTransition] = useTransition();
     const [choice, setChoice] = useState(initial);
     const [preview, setPreview] = useState<MonthSheetsPreview | null>(null);
 
-    function choose(chosen: string) {
+    function choose(chosen: Choice) {
         setChoice(chosen);
         setPreview(null);
         startTransition(async () => {
-            const result = await previewNoticeBoardAction(churchId, month, isWholeMonth(chosen) ? undefined : chosen);
+            const result = await previewMonthSheetsAction(churchId, { month, ministryId: chosen.ministryId });
             if (result.ok) setPreview(result.data);
             else toast.error(result.error);
         });
     }
 
-    const schedules = `/api/v1/churches/${churchId}/schedules`;
-    const path =
-        choice === "everyService"
-            ? `${schedules}/unified?${new URLSearchParams({ month })}`
-            : `${schedules}/monthly?${new URLSearchParams({ month, ...(choice !== "everyMinistry" && { ministryId: choice }) })}`;
     const printable = preview !== null && preview.published.length > 0;
     const underReview = preview?.published.filter(({ timeStatus }) => timeStatus === "pending") ?? [];
     const unpublished = preview?.unpublished ?? [];
-    const byMinistry = isWholeMonth(choice);
+    const byMinistry = !choice.ministryId;
     const monthLabel = format.dateTime(new Date(`${month}-01T00:00:00Z`), { month: "long", year: "numeric", timeZone: "UTC" });
 
     return (
@@ -109,15 +115,18 @@ export function NoticeBoardDialog({
                 <Field>
                     <FieldLabel htmlFor={selectId}>{t("month.what")}</FieldLabel>
                     <Select
-                        items={Object.fromEntries(options.map(({ value, label }) => [value, label]))}
-                        value={choice}
+                        items={Object.fromEntries(choices.map(({ value, label }) => [value, label]))}
+                        value={choice.value}
                         disabled={pending}
-                        onValueChange={(value) => value && choose(String(value))}>
+                        onValueChange={(value) => {
+                            const chosen = choices.find((option) => option.value === value);
+                            if (chosen) choose(chosen);
+                        }}>
                         <SelectTrigger id={selectId} className="w-full">
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                            {options.map(({ value, label }) => (
+                            {choices.map(({ value, label }) => (
                                 <SelectItem key={value} value={value}>
                                     {label}
                                 </SelectItem>
@@ -150,7 +159,7 @@ export function NoticeBoardDialog({
                     {printable && (
                         <FileDownload
                             primary
-                            path={path}
+                            path={choice.path}
                             format="pdf"
                             fallbackName="notice-board.pdf"
                             texts={{ label: t("sheet.download"), failed: t("sheet.failed"), tooMany: t("sheet.tooMany") }}

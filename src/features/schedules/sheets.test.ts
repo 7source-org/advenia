@@ -4,7 +4,9 @@ import { readPdf } from "@test/helpers/pdf";
 import type { Locale } from "@/i18n/config";
 import type { MonthlySchedule, SheetPerson, SheetPosition, UnifiedSchedule } from "./schemas";
 import { sheetLabels } from "./sheet-labels";
-import { BLANK_LINE, monthlySheetsPdf, unifiedSheetsPdf } from "./sheet-pdf";
+import { monthlySheetsPdf } from "./monthly-sheet";
+import { BLANK_LINE } from "./sheet-document";
+import { unifiedSheetsPdf } from "./unified-sheet";
 
 const named = (name: string, marks: Partial<SheetPerson> = {}): SheetPerson => ({
     person: { personId: name, name },
@@ -58,11 +60,25 @@ async function sheet(
         church: { ...church, name: churchName },
         generatedAt,
     });
-    const { pages, fonts, strokes } = await readPdf(pdf);
-    return { pages, fonts, text: pages.join(" "), blanks: strokes.map((page) => page[BLANK_LINE] ?? 0) };
+    const { pages, fonts, strokes, pieces } = await readPdf(pdf);
+    return { pages, fonts, pieces, text: pages.join(" "), blanks: strokes.map((page) => page[BLANK_LINE] ?? 0) };
 }
 
+/** Where the paper ends for text: A4 less the margin, in points. */
+const RIGHT_MARGIN = 595.28 - 36;
+const LONG_WORDS = ["MARIA CONSTANTINOPOULOS", "Hubert Wolfeschlegelsteinhausen", "maria.aparecida.albuquerque.vasconcelos@example.com"];
+
 describe("unifiedSheetsPdf", () => {
+    it.each(LONG_WORDS)("keeps both columns within the margins beside a long word: %s", async (name) => {
+        const { pieces, text } = await sheet([
+            ministry("Música", [position("Vozes", [named(name)])]),
+            ministry("Recepção", [position("Portas", [named("Ana Beatriz Moreira de Carvalho")])]),
+        ]);
+
+        expect(pieces.flat().filter(({ right }) => right > RIGHT_MARGIN + 0.5)).toEqual([]);
+        expect(text.replaceAll(" ", "")).toContain(name.replaceAll(" ", ""));
+    });
+
     it("names the Church, the Service, its date and hours, and each Ministry's Positions over their people", async () => {
         const { pages, fonts, blanks } = await sheet([
             ministry("Música", [
@@ -218,8 +234,9 @@ describe("monthlySheetsPdf", () => {
                 generatedAt: new Date("2027-01-13T02:40:00Z"),
             },
         );
-        const { pages, fonts, strokes, sizes } = await readPdf(pdf);
-        return { pages, fonts, sizes, text: pages.join(" "), blanks: strokes.map((page) => page[BLANK_LINE] ?? 0) };
+        const { pages, fonts, strokes, pieces } = await readPdf(pdf);
+        const sizes = Object.fromEntries(pieces.flat().map(({ text, size }) => [text, size]));
+        return { pages, fonts, pieces, sizes, text: pages.join(" "), blanks: strokes.map((page) => page[BLANK_LINE] ?? 0) };
     }
 
     it("names the Church, the month and the Ministry, then each Service's day, hours and Positions beside their people", async () => {
@@ -319,6 +336,39 @@ describe("monthlySheetsPdf", () => {
             expect(holding.length === 1 || onFirst > 40, `${size}`).toBe(true);
             for (const page of holding) expect(page, `${size}`).toContain("9 SÁB Culto Divino");
             expect(pages.at(-1), `${size}`).toMatch(/N\d/);
+        }
+    });
+
+    it.each(LONG_WORDS)("keeps both halves of a row within the margins beside a long word: %s", async (name) => {
+        const positions = (size: number) => [
+            position(
+                "Coordenação de transmissão",
+                Array.from({ length: size }, () => named(name)),
+            ),
+            position(
+                "Coordenação de projeção",
+                Array.from({ length: size }, () => named("Ana Beatriz Moreira de Carvalho")),
+            ),
+        ];
+        // Whole on its page, and longer than one
+        for (const size of [1, 70]) {
+            const { pieces, text } = await month([on(9, positions(size))]);
+            expect(pieces.flat().filter(({ right }) => right > RIGHT_MARGIN + 0.5)).toEqual([]);
+            expect(text.replaceAll(" ", "")).toContain(name.replaceAll(" ", ""));
+        }
+    });
+
+    it("lists a Position's people with no gap beside a name that wraps", async () => {
+        const gaps = async (size: number) => {
+            const people = Array.from({ length: size }, (_, index) => named(`N${index}.`));
+            const { pieces } = await month([on(9, [position("Operador de câmera e transmissão ao vivo", people), position("Som", [])])]);
+            const [first, second, third] = ["N0.", "N1.", "N2."].map((text) => pieces.flat().find((piece) => piece.text === text)!.y);
+            return [first! - second!, second! - third!];
+        };
+
+        for (const size of [3, 130]) {
+            const [first, second] = await gaps(size);
+            expect(first, `${size}`).toBeCloseTo(second!, 0);
         }
     });
 

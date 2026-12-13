@@ -406,13 +406,14 @@ export const monthlyScheduleSchema = z
     .meta({ id: "MonthlySchedule" });
 export type MonthlySchedule = z.infer<typeof monthlyScheduleSchema>;
 
-/** The monthly address of the API: without a Ministry, the sheets of them all. */
-export const monthlySheetsQuery = monthlyScheduleQuery.partial({ ministryId: true });
-/** The sheets of every Service of a month. */
-export const unifiedSheetsQuery = monthlyScheduleQuery.pick({ month: true });
+/** A month's sheets: one Ministry's or, with none, the whole month's. */
+export const monthSheetsQuery = monthlyScheduleQuery.partial({ ministryId: true });
+export type MonthSheetsQuery = z.infer<typeof monthSheetsQuery>;
+export const sheetMonthQuery = monthSheetsQuery.pick({ month: true });
 
-/** What to know before printing a month at once: the Services on the sheets, and who has not published at which. */
-export type MonthSheetsPreview = {
-    published: z.infer<typeof serviceSummarySchema>[];
-    unpublished: { service: z.infer<typeof serviceSummarySchema>; ministries: z.infer<typeof ministrySchema>[] }[];
-};
+/** What to know before printing a month's sheets: the Services on them, and who has not published at which. */
+export const monthSheetsPreviewSchema = z.object({
+    published: z.array(serviceSummarySchema),
+    unpublished: z.array(z.object({ service: serviceSummarySchema, ministries: z.array(ministrySchema) })),
+});
+export type MonthSheetsPreview = z.infer<typeof monthSheetsPreviewSchema>;

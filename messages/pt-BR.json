@@ -1561,7 +1561,7 @@
             "unpublished": "Estes cultos não têm escala publicada e não estarão na folha:",
             "unpublishedByMinistry": "Ainda sem escala publicada e fora das folhas:",
             "notPublishedYet": "Estes cultos ainda não têm escala publicada:",
-            "timePending": "O horário destes cultos está em revisão: a folha mostrará o horário anunciado.",
+            "timePending": "O horário destes cultos está em revisão: será impresso o horário anunciado.",
             "nothing": "Nada foi publicado para este mês ainda, então não há o que imprimir."
         },
         "sheet": {

@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import type { ChurchContext } from "@/features/churches/service";
 import { schedulePeople } from "@/features/persons/service";
+import { serviceOrder } from "@/features/services/plan";
 import {
     prepareServiceMonth,
     reconcileServiceIfOutdated,
@@ -17,15 +18,18 @@ import { db, notDeleted } from "@/lib/db";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import {
     type MonthSheetsPreview,
+    type MonthSheetsQuery,
     type MonthlySchedule,
     type MonthlyScheduleQuery,
     type SheetPosition,
     type UnifiedSchedule,
     publishedPositionsSchema,
 } from "./schemas";
-import { sheetLabels } from "./sheet-labels";
-import { monthlySheetsPdf, unifiedSheetsPdf } from "./sheet-pdf";
+import { monthlySheetsPdf } from "./monthly-sheet";
+import type { SheetOptions } from "./sheet-document";
+import { type SheetLabels, sheetLabels } from "./sheet-labels";
 import { opensUnifiedSchedule } from "./unified-access";
+import { unifiedSheetsPdf } from "./unified-sheet";
 
 // What a notice-board sheet holds: read-only views over Published Schedules, with names only and
 // never how each person responded, and their PDFs to print and pin. Nothing is stored.
@@ -148,9 +152,6 @@ async function unpublishedMinistries(tx: Tx, context: ChurchContext, serviceId: 
     return ministries.map(({ id, name }) => ({ ministryId: id, name }));
 }
 
-/** The order Services are read in: by local date, then start time. */
-const serviceOrder = [{ localDate: "asc" }, { startTime: "asc" }, { id: "asc" }] satisfies Prisma.ServiceOrderByWithRelationInput[];
-
 /** The Services of a month (`monthWhere`) with something published, not cancelled, each with its Ministries: one, or all. */
 async function publishedMonth(tx: Tx, context: ChurchContext, monthWhere: Prisma.ServiceWhereInput, ministryId?: string) {
     const published = { ...publishedOnSheets, ...(ministryId && { ministryId }) };
@@ -214,10 +215,20 @@ export async function getMonthlySchedule(context: ChurchContext, query: MonthlyS
     );
 }
 
-/** What a Church administrator should know before printing a whole month: what is on the sheets and what is not published. */
-export async function previewMonthSheets(context: ChurchContext, requestedMonth: string): Promise<MonthSheetsPreview> {
+/**
+ * What to know before printing a month's sheets, what is on them and what is not published: of one Ministry, for whoever
+ * reads its Monthly Schedule, or of the whole month, for Church administrators.
+ */
+export async function previewMonthSheets(context: ChurchContext, { month, ministryId }: MonthSheetsQuery): Promise<MonthSheetsPreview> {
+    if (ministryId) {
+        const { ministry, services, unpublished } = await getMonthlySchedule(context, { month, ministryId });
+        return {
+            published: services.map(({ service }) => service),
+            unpublished: unpublished.map((service) => ({ service, ministries: [ministry] })),
+        };
+    }
     authorize(context, "church:print-month-schedules");
-    const { where: monthWhere } = await prepareServiceMonth(context, requestedMonth);
+    const { where: monthWhere } = await prepareServiceMonth(context, month);
     const services = await db.service.findMany({
         where: { ...monthWhere, ...notDeleted, cancelledAt: null },
         select: {
@@ -260,94 +271,116 @@ const sheetFileName = (...parts: string[]) =>
         )
         .join(" - ")}.pdf`;
 
-/** Records a sheet generated, as it takes names out of the app: what it holds by ids, never a name. */
-const auditSheet = (
+const nothingPublished = () => ApiError.conflict("Nothing is published for this sheet", "SCHEDULE_NOTHING_PUBLISHED");
+
+const consumeSheetBudget = (context: ChurchContext) => consumeRateLimit(`schedule-sheets:${context.actor.userId}`, SHEET_RATE_LIMIT);
+
+/**
+ * A file of sheets, in the Church's language whoever generates it, and audited, as it takes names out of the app: by what
+ * it holds (`of`) and its Ministries' ids, never a name.
+ */
+async function sheetFile(
     context: ChurchContext,
-    metadata: { kind: "unified" | "monthly"; ministryIds: string[] } & ({ serviceId: string } | { month: string }),
-) =>
-    audit({
+    {
+        kind,
+        of,
+        ministries,
+    }: { kind: "unified" | "monthly"; of: { serviceId: string } | { month: string }; ministries: { ministryId: string }[] },
+    nameOf: (labels: SheetLabels) => string[],
+    render: (labels: SheetLabels, options: SheetOptions) => Promise<Buffer>,
+): Promise<DownloadFile> {
+    const labels = await sheetLabels(context.church.defaultLanguage);
+    const pdf = await render(labels, { church: context.church, generatedAt: new Date() });
+    await audit({
         action: "schedule.sheetGenerated",
         userId: context.actor.userId,
         entity: "schedule",
         churchId: context.church.id,
-        metadata,
+        metadata: { kind, ...of, ministryIds: ministries.map(({ ministryId }) => ministryId) },
     });
+    return downloadOf(pdf, "application/pdf", sheetFileName(...nameOf(labels)));
+}
 
-const nothingPublished = () => ApiError.conflict("Nothing is published for this sheet", "SCHEDULE_NOTHING_PUBLISHED");
-
-/**
- * The Unified Schedule of a Service to pin on the notice board, for Church administrators and whoever leads any
- * Ministry: in the Church's language, whoever generates it, and audited, as it takes names out of the app.
- */
+/** The Unified Schedule of a Service to pin on the notice board, for Church administrators and whoever leads any Ministry. */
 export async function unifiedScheduleSheet(context: ChurchContext, serviceId: string): Promise<DownloadFile> {
     authorize(context, "church:print-schedules");
-    await consumeRateLimit(`schedule-sheets:${context.actor.userId}`, SHEET_RATE_LIMIT);
+    await consumeSheetBudget(context);
     const schedule = await getUnifiedSchedule(context, serviceId);
     const { service, ministries } = schedule;
     if (service.status === "cancelled") {
         throw ApiError.conflict("A cancelled Service has no sheet", "SCHEDULE_SERVICE_CANCELLED");
     }
     if (!ministries.length) throw nothingPublished();
-    const labels = await sheetLabels(context.church.defaultLanguage);
-    const pdf = await unifiedSheetsPdf([schedule], labels, { church: context.church, generatedAt: new Date() });
-    await auditSheet(context, { kind: "unified", serviceId, ministryIds: ministries.map(({ ministryId }) => ministryId) });
-    return downloadOf(pdf, "application/pdf", sheetFileName(labels.unifiedSchedule, service.name, service.localDate));
+    return sheetFile(
+        context,
+        { kind: "unified", of: { serviceId }, ministries },
+        (labels) => [labels.unifiedSchedule, service.name, service.localDate],
+        (...setting) => unifiedSheetsPdf([schedule], ...setting),
+    );
 }
 
-/**
- * The Monthly Schedule of a Ministry to pin on the notice board, for whoever may read it, in the Church's language and
- * audited, as the unified sheet.
- */
+/** The Monthly Schedule of a Ministry to pin on the notice board, for whoever may read it. */
 export async function monthlyScheduleSheet(context: ChurchContext, query: MonthlyScheduleQuery): Promise<DownloadFile> {
     authorize(context, "church:print-schedules");
-    await consumeRateLimit(`schedule-sheets:${context.actor.userId}`, SHEET_RATE_LIMIT);
+    await consumeSheetBudget(context);
     const schedule = await getMonthlySchedule(context, query);
     const { month, ministry, services } = schedule;
     if (!services.length) throw nothingPublished();
-    const labels = await sheetLabels(context.church.defaultLanguage);
-    const pdf = await monthlySheetsPdf([schedule], labels, { church: context.church, generatedAt: new Date() });
-    await auditSheet(context, { kind: "monthly", month, ministryIds: [ministry.ministryId] });
-    return downloadOf(pdf, "application/pdf", sheetFileName(labels.monthlySchedule, ministry.name, month));
+    return sheetFile(
+        context,
+        { kind: "monthly", of: { month }, ministries: [ministry] },
+        (labels) => [labels.monthlySchedule, ministry.name, month],
+        (...setting) => monthlySheetsPdf([schedule], ...setting),
+    );
 }
 
-/** Everything published in a month, for a Church administrator about to print it all: one generation of the login's budget. */
-async function monthToPrint(context: ChurchContext, requestedMonth: string) {
+/** Everything published in a month and its Ministries, by name, for a Church administrator about to print it all. */
+async function wholeMonth(context: ChurchContext, requestedMonth: string) {
     authorize(context, "church:print-month-schedules");
-    await consumeRateLimit(`schedule-sheets:${context.actor.userId}`, SHEET_RATE_LIMIT);
+    await consumeSheetBudget(context);
     const { month, where } = await prepareServiceMonth(context, requestedMonth);
-    const services = await db.$transaction((tx) => publishedMonth(tx, context, where), { isolationLevel: "RepeatableRead" });
-    if (!services.length) throw nothingPublished();
-    const ministries = await db.ministry.findMany({
-        where: { ...notDeleted, id: { in: services.flatMap((entry) => entry.ministries.map(({ ministryId }) => ministryId)) } },
-        select: { id: true, name: true },
-        orderBy: [{ nameKey: "asc" }, { id: "asc" }],
-    });
-    return { month, services, ministries: ministries.map(({ id, name }) => ({ ministryId: id, name })) };
+    return db.$transaction(
+        async (tx) => {
+            const services = await publishedMonth(tx, context, where);
+            if (!services.length) throw nothingPublished();
+            const ministries = await tx.ministry.findMany({
+                where: { ...notDeleted, id: { in: services.flatMap((entry) => entry.ministries.map(({ ministryId }) => ministryId)) } },
+                select: { id: true, name: true },
+                orderBy: [{ nameKey: "asc" }, { id: "asc" }],
+            });
+            return { month, services, ministries: ministries.map(({ id, name }) => ({ ministryId: id, name })) };
+        },
+        { isolationLevel: "RepeatableRead" },
+    );
 }
 
-/** The monthly sheets of every Ministry with something published in the month, in one file, for Church administrators. */
-export async function monthlyScheduleSheets(context: ChurchContext, requestedMonth: string): Promise<DownloadFile> {
-    const { month, services, ministries } = await monthToPrint(context, requestedMonth);
-    const schedules = ministries.map(({ ministryId, name }) => ({
+/** The monthly sheets of every Ministry with something published in the month, in one file. */
+export async function everyMinistrySheets(context: ChurchContext, requestedMonth: string): Promise<DownloadFile> {
+    const { month, services, ministries } = await wholeMonth(context, requestedMonth);
+    const schedules = ministries.map((ministry) => ({
         month,
-        ministry: { ministryId, name },
+        ministry,
         services: services.flatMap((entry) =>
             entry.ministries
-                .filter((ministry) => ministry.ministryId === ministryId)
+                .filter(({ ministryId }) => ministryId === ministry.ministryId)
                 .map(({ positions }) => ({ service: entry.service, positions })),
         ),
     }));
-    const labels = await sheetLabels(context.church.defaultLanguage);
-    const pdf = await monthlySheetsPdf(schedules, labels, { church: context.church, generatedAt: new Date() });
-    await auditSheet(context, { kind: "monthly", month, ministryIds: ministries.map(({ ministryId }) => ministryId) });
-    return downloadOf(pdf, "application/pdf", sheetFileName(labels.monthlySchedule, labels.everyMinistry, month));
+    return sheetFile(
+        context,
+        { kind: "monthly", of: { month }, ministries },
+        (labels) => [labels.monthlySchedule, labels.everyMinistry, month],
+        (...setting) => monthlySheetsPdf(schedules, ...setting),
+    );
 }
 
-/** The unified sheets of every Service of the month with something published, in one file, for Church administrators. */
-export async function unifiedScheduleSheets(context: ChurchContext, requestedMonth: string): Promise<DownloadFile> {
-    const { month, services, ministries } = await monthToPrint(context, requestedMonth);
-    const labels = await sheetLabels(context.church.defaultLanguage);
-    const pdf = await unifiedSheetsPdf(services, labels, { church: context.church, generatedAt: new Date() });
-    await auditSheet(context, { kind: "unified", month, ministryIds: ministries.map(({ ministryId }) => ministryId) });
-    return downloadOf(pdf, "application/pdf", sheetFileName(labels.unifiedSchedule, labels.everyService, month));
+/** The unified sheets of every Service of the month with something published, in one file. */
+export async function everyServiceSheets(context: ChurchContext, requestedMonth: string): Promise<DownloadFile> {
+    const { month, services, ministries } = await wholeMonth(context, requestedMonth);
+    return sheetFile(
+        context,
+        { kind: "unified", of: { month }, ministries },
+        (labels) => [labels.unifiedSchedule, labels.everyService, month],
+        (...setting) => unifiedSheetsPdf(services, ...setting),
+    );
 }
