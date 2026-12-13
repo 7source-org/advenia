@@ -20,13 +20,15 @@ type Props = {
     fallbackName: string;
     /** What the button and its refusals say, where the file is not a Report */
     texts?: { label: string; failed: string; tooMany: string };
+    /** The main action where it is, as in a dialog's footer */
+    primary?: boolean;
 };
 
 /**
  * Downloads the Report on screen (or the Assignment history, or a notice-board sheet) from its `/api/v1` route; `path`
  * carries its filters and order.
  */
-export function FileDownload({ path, format, fallbackName, texts }: Props) {
+export function FileDownload({ path, format, fallbackName, texts, primary = false }: Props) {
     const t = useTranslations("Reports.download");
     const requestFile = useFileRequest(texts?.tooMany);
     const failed = texts?.failed ?? t("failed");
@@ -54,7 +56,12 @@ export function FileDownload({ path, format, fallbackName, texts }: Props) {
     }
 
     return (
-        <Button variant="outline" size="sm" onClick={download} disabled={busy} aria-busy={busy}>
+        <Button
+            variant={primary ? "default" : "outline"}
+            size={primary ? "default" : "sm"}
+            onClick={download}
+            disabled={busy}
+            aria-busy={busy}>
             <DownloadIcon />
             {texts?.label ?? t(format)}
         </Button>

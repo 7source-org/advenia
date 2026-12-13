@@ -1547,10 +1547,19 @@
     },
     "NoticeBoard": {
         "unifiedSchedule": "Escala geral",
+        "monthlySchedule": "Escala do mês",
         "open": "Em aberto",
         "nothingPublished": "Nenhuma escala publicada para este culto ainda",
         "notPublishedYet": "Estes ministérios ainda não publicaram:",
         "noMinistries": "Nenhum ministério está planejado para este culto.",
+        "month": {
+            "title": "Mural da igreja: {month}",
+            "description": "Imprima as escalas do mês e fixe no mural da igreja.",
+            "unpublished": "Estes cultos não têm escala publicada e não estarão na folha:",
+            "notPublishedYet": "Estes cultos ainda não têm escala publicada:",
+            "timePending": "O horário destes cultos está em revisão: a folha mostrará o horário anunciado.",
+            "nothing": "Nada foi publicado para este mês ainda, então não há o que imprimir."
+        },
         "sheet": {
             "title": "Mural da igreja",
             "description": "Imprima as escalas deste culto e fixe no mural da igreja.",

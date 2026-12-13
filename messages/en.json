@@ -1547,10 +1547,19 @@
     },
     "NoticeBoard": {
         "unifiedSchedule": "Unified Schedule",
+        "monthlySchedule": "Monthly Schedule",
         "open": "Open",
         "nothingPublished": "No Schedules published for this Service yet",
         "notPublishedYet": "These Ministries have not published:",
         "noMinistries": "No Ministry is planned for this Service.",
+        "month": {
+            "title": "Notice board: {month}",
+            "description": "Print the month's Schedules and pin them up at the church.",
+            "unpublished": "These Services have no published Schedule and will not be on the sheet:",
+            "notPublishedYet": "These Services have no published Schedule yet:",
+            "timePending": "The hours of these Services are under review: the sheet will show the hours announced.",
+            "nothing": "Nothing is published for this month yet, so there is nothing to print."
+        },
         "sheet": {
             "title": "Notice board",
             "description": "Print this Service's Schedules and pin them up at the church.",

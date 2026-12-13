@@ -2,9 +2,9 @@
 import { describe, expect, it } from "vitest";
 import { readPdf } from "@test/helpers/pdf";
 import type { Locale } from "@/i18n/config";
-import type { SheetPerson, SheetPosition, UnifiedSchedule } from "./schemas";
+import type { MonthlySchedule, SheetPerson, SheetPosition, UnifiedSchedule } from "./schemas";
 import { sheetLabels } from "./sheet-labels";
-import { BLANK_LINE, unifiedSheetPdf } from "./sheet-pdf";
+import { BLANK_LINE, monthlySheetPdf, unifiedSheetPdf } from "./sheet-pdf";
 
 const named = (name: string, marks: Partial<SheetPerson> = {}): SheetPerson => ({
     person: { personId: name, name },
@@ -192,5 +192,140 @@ describe("unifiedSheetPdf", () => {
 
         expect(pages).toHaveLength(1);
         expect(text.split("Equipe")).toHaveLength(2);
+    });
+});
+
+describe("monthlySheetPdf", () => {
+    /** A Service of January 2027, on this day. */
+    const on = (day: number, positions: SheetPosition[], overrides: Partial<typeof service> = {}): MonthlySchedule["services"][number] => ({
+        service: { ...service, id: `${day}`, localDate: `2027-01-${String(day).padStart(2, "0")}`, ...overrides },
+        positions,
+    });
+    const DAYS = [2, 6, 9, 13, 16, 17, 20, 23, 27, 30];
+    /** A Service of this many Positions, one person in each. */
+    const withPositions = (day: number, count: number) =>
+        on(
+            day,
+            Array.from({ length: count }, (_, index) => position(`Função ${index + 1}`, [named(`Pessoa ${day}-${index + 1}.`)])),
+        );
+
+    async function month(services: MonthlySchedule["services"], locale: Locale = "pt-BR", name = "Som e mídia") {
+        const pdf = await monthlySheetPdf({ month: "2027-01", ministry: { ministryId: "m", name }, services }, await sheetLabels(locale), {
+            church,
+            generatedAt: new Date("2027-01-13T02:40:00Z"),
+        });
+        const { pages, fonts, strokes, sizes } = await readPdf(pdf);
+        return { pages, fonts, sizes, text: pages.join(" "), blanks: strokes.map((page) => page[BLANK_LINE] ?? 0) };
+    }
+
+    it("names the Church, the month and the Ministry, then each Service's day, hours and Positions beside their people", async () => {
+        const { pages, fonts, blanks } = await month([
+            on(9, [position("Som", [named("João Gonçalves")]), position("Projeção", [named("Iñaki Muñoz")], 1)]),
+            on(16, [position("Som", [named("Zoe Pending", { awaitingConsent: true })])], { name: "Culto Jovem", startTime: "17:00" }),
+        ]);
+
+        expect(fonts).toEqual(["Outfit-Regular", "Outfit-SemiBold"]);
+        expect(pages).toEqual([
+            [
+                "Igreja Adventista Central · Janeiro de 2027 Som e mídia",
+                "9 SÁB Culto Divino 10:30 – 12:00 Som João Gonçalves Projeção Iñaki Muñoz",
+                "16 SÁB Culto Jovem 17:00 – 12:00 Som",
+                "Igreja Adventista Central Gerada em 12 de janeiro de 2027 às 23:40 · Advenia",
+            ].join(" "),
+        ]);
+        // The vacancy and who awaits Consent, alike
+        expect(blanks).toEqual([2]);
+    });
+
+    it("writes the month, the weekdays and the hours in English and Spanish", async () => {
+        const services = [on(13, [position("A", [named("Ana")])], { startTime: "22:00", endTime: "01:00", endsNextDay: true })];
+        const { text: english } = await month(services, "en");
+        expect(english).toContain("Central · January 2027 Som e mídia 13 WED Culto Divino 10:00 PM – 1:00 AM (next day)");
+        const { text: spanish } = await month(services, "es-419");
+        expect(spanish).toContain("Central · Enero de 2027 Som e mídia 13 MIÉ Culto Divino 10:00 p.m. – 1:00 a.m. (día siguiente)");
+    });
+
+    it("names the implicit Position only when the sheet has others", async () => {
+        const alone = [on(9, [position(null, [named("Ana"), named("Bia")])]), on(16, [position(null, [named("Caio")])])];
+        expect((await month(alone)).text).toContain("12:00 Ana Bia 16 SÁB Culto Divino 10:30 – 12:00 Caio Igreja");
+
+        const { text } = await month([...alone, on(23, [position("Vozes", [named("Davi")])])]);
+        expect(text).toContain("12:00 Geral Ana Bia 16 SÁB Culto Divino 10:30 – 12:00 Geral Caio 23");
+    });
+
+    it("fits ten Services of three Positions on a page, in larger type than a month that does not", async () => {
+        const small = await month(DAYS.map((day) => withPositions(day, 3)));
+        expect(small.pages).toHaveLength(1);
+
+        const large = await month(DAYS.map((day) => withPositions(day, 7)));
+        expect(large.pages).toHaveLength(2);
+        expect(large.pages[1]).toContain("Igreja Adventista Central · Som e mídia · Janeiro de 2027");
+        expect(large.pages[0]).not.toContain("Igreja Adventista Central · Som e mídia");
+
+        const few = await month([withPositions(9, 3)]);
+        // People in 10 points at least, as in the prototype
+        expect(large.sizes["Pessoa 2-1."]).toBe(10);
+        expect(small.sizes["Pessoa 2-1."]).toBeGreaterThan(10);
+        expect(few.sizes["Pessoa 9-1."]).toBeGreaterThanOrEqual(small.sizes["Pessoa 2-1."]!);
+    });
+
+    it("lists two Services of a day apart, each with its hours", async () => {
+        const { text } = await month([
+            on(16, [position("Som", [named("Ana")])]),
+            on(16, [position("Som", [named("Bia")])], { id: "evening", name: "Culto Jovem", startTime: "17:00", endTime: "18:30" }),
+        ]);
+
+        expect(text).toContain("16 SÁB Culto Divino 10:30 – 12:00 Som Ana 16 SÁB Culto Jovem 17:00 – 18:30 Som Bia");
+    });
+
+    it("keeps each Service whole on its page when it fits", async () => {
+        const { pages } = await month(DAYS.map((day) => withPositions(day, 11)));
+
+        expect(pages.length).toBeGreaterThan(1);
+        for (const day of DAYS) {
+            const holding = pages.filter((page) => page.includes(`Pessoa ${day}-`));
+            expect(holding).toHaveLength(1);
+            for (let index = 1; index <= 11; index += 1) expect(holding[0]).toContain(`Pessoa ${day}-${index}.`);
+        }
+    });
+
+    it("repeats the day and the Service over the rest of one longer than a page, losing no one", async () => {
+        const people = (count: number, prefix: string) => Array.from({ length: count }, (_, index) => named(`${prefix}${index + 1}.`));
+        const { pages, text } = await month([
+            withPositions(2, 3),
+            on(9, [position("Coral", people(120, "Coral-")), position("Cordas", people(70, "Cordas-"))], { name: "Cantata" }),
+            withPositions(16, 3),
+        ]);
+
+        const holding = pages.filter((page) => /Coral-\d/.test(page));
+        expect(holding.length).toBeGreaterThan(1);
+        for (const page of holding) expect(page).toContain("9 SÁB Cantata 10:30 – 12:00");
+        for (let index = 1; index <= 120; index += 1) expect(text.split(`Coral-${index}.`)).toHaveLength(2);
+        for (let index = 1; index <= 70; index += 1) expect(text.split(`Cordas-${index}.`)).toHaveLength(2);
+        expect(text.split("Pessoa 16-1.")).toHaveLength(2);
+    });
+
+    it("never splits a Service about as tall as a page unless it must, nor ends in a blank page", async () => {
+        for (const size of [42, 44, 46, 48, 50, 52, 54, 56]) {
+            const people = Array.from({ length: size }, (_, index) => named(`N${index}.`));
+            const { pages } = await month([on(9, [position("Coral", people)])]);
+            const holding = pages.filter((page) => /N\d/.test(page));
+            // Split only when one page cannot hold it: then the first of its pages is full
+            const onFirst = holding[0]!.match(/N\d+\./g)!.length;
+            expect(holding.length === 1 || onFirst > 40, `${size}`).toBe(true);
+            for (const page of holding) expect(page, `${size}`).toContain("9 SÁB Culto Divino");
+            expect(pages.at(-1), `${size}`).toMatch(/N\d/);
+        }
+    });
+
+    it("wraps long names and cuts none of them", async () => {
+        const name = "Maria Aparecida do Perpétuo Socorro de Albuquerque Vasconcelos e Silva Nascimento dos Santos";
+        const { text } = await month(
+            [on(9, [position(`Função ${name}`, [named(name)]), position("Som", [named("Ana")])], { name: `Culto ${name}` })],
+            "pt-BR",
+            `Ministério ${name}`,
+        );
+
+        for (const whole of [`Ministério ${name}`, `Culto ${name}`, `Função ${name}`, ` ${name} Som Ana`]) expect(text).toContain(whole);
     });
 });

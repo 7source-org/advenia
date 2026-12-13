@@ -49,7 +49,8 @@ async function noticeBoardChurch(request: APIRequestContext, browser: Browser, b
         expect((await api.post(`${path}/publish`)).status()).toBe(200);
     };
     return {
-        ...{ church, administrator, member, leader, api, base, music, welcome, service, localDate, memberId, publishMusic },
+        ...{ church, administrator, member, leader, api, base, music, welcome, service, localDate, memberId, leaderId, publishMusic },
+        month: localDate.slice(0, 7),
         path: `/${church.slug}/schedules/${service.id}`,
         endpoint: `${base}/schedules/${service.id}`,
         close: async () => {
@@ -262,5 +263,122 @@ test("the API answers the sheet as PDF by Accept, to whoever may print", async (
         expect((await cancelled.json()).error.code).toBe("SCHEDULE_SERVICE_CANCELLED");
     } finally {
         await f.close();
+    }
+});
+
+test("a leader prints the month of the Ministries they lead, after reading what is not published", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const f = await noticeBoardChurch(request, browser, baseURL!);
+    try {
+        await f.publishMusic();
+        const page = await f.leader.context.newPage();
+        const dialog = page.getByRole("dialog", { name: /^Notice board/ });
+        const ministry = dialog.getByRole("combobox", { name: "Ministry" });
+        const download = dialog.getByRole("button", { name: "Download PDF" });
+        const schedules = `/${f.church.slug}/schedules?month=${f.month}`;
+
+        // Leading Welcome only, which has published nothing: it is chosen, and there is nothing to print
+        await page.goto(schedules);
+        await page.getByRole("button", { name: "Notice board" }).click();
+        await expect(ministry).toContainText("Welcome");
+        await expect(dialog.getByText("Nothing is published for this month yet, so there is nothing to print.")).toBeVisible();
+        await expect(dialog.getByRole("listitem")).toHaveText([/^Sabbath worship/]);
+        await expect(download).toHaveCount(0);
+        await ministry.click();
+        await expect(page.getByRole("option")).toHaveText(["Welcome"]);
+        await page.keyboard.press("Escape");
+
+        // Leading Music too, and looking at it
+        expect((await f.api.post(`${f.base}/ministries/${f.music.id}/leaders`, { data: { personId: f.leaderId } })).status()).toBe(201);
+        const vespers = {
+            ...{ name: "Vespers", localDate: f.localDate, startTime: "18:00", endTime: "19:00", endsNextDay: false },
+            ministries: [{ ministryId: f.music.id, positions: [{ positionId: `implicit:${f.music.id}` }] }],
+        };
+        expect((await f.api.post(`${f.base}/services`, { data: vespers })).status()).toBe(201);
+        await page.goto(`${schedules}&ministryId=${f.music.id}`);
+        await page.getByRole("button", { name: "Notice board" }).click();
+        await expect(ministry).toContainText("Music");
+        await expect(dialog.getByText("These Services have no published Schedule and will not be on the sheet:")).toBeVisible();
+        await expect(dialog.getByRole("listitem")).toHaveText([/^Vespers/]);
+        const [file] = await Promise.all([page.waitForEvent("download"), download.click()]);
+        expect(file.suggestedFilename()).toContain(`Music - ${f.month}.pdf`);
+        const { pages } = await readPdf(await readFile(await file.path()));
+        expect(pages).toHaveLength(1);
+        expect(pages[0]).toContain("Sabbath worship");
+        expect(pages[0]).toContain("Mia Member");
+        expect(pages[0]).not.toContain("Vespers");
+
+        await ministry.click();
+        await page.getByRole("option", { name: "Welcome" }).click();
+        await expect(dialog.getByText("Nothing is published for this month yet, so there is nothing to print.")).toBeVisible();
+        await expect(download).toHaveCount(0);
+
+        const memberPage = await f.member.context.newPage();
+        await memberPage.goto(schedules);
+        await expect(memberPage.getByRole("link", { name: "Sabbath worship" })).toBeVisible();
+        await expect(memberPage.getByRole("button", { name: "Notice board" })).toHaveCount(0);
+    } finally {
+        await f.close();
+    }
+});
+
+test("the API answers a Ministry's month as JSON and PDF to whoever manages it", async ({ request, browser, baseURL, playwright }) => {
+    const f = await noticeBoardChurch(request, browser, baseURL!);
+    const signedOut = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    const pdf = { headers: { Accept: "application/pdf" } };
+    const of = (ministryId: string, month = f.month) => `${f.base}/schedules/monthly?month=${month}&ministryId=${ministryId}`;
+    const leader = f.leader.context.request;
+    const codeOf = async (response: { json: () => Promise<{ error: { code: string } }> }) => (await response.json()).error.code;
+    try {
+        const nothing = await leader.get(of(f.welcome.id), pdf);
+        expect(nothing.status()).toBe(409);
+        expect(await codeOf(nothing)).toBe("SCHEDULE_NOTHING_PUBLISHED");
+
+        await f.publishMusic();
+        const answer = await f.api.get(of(f.music.id));
+        expect(answer.status()).toBe(200);
+        expect(await answer.json()).toMatchObject({
+            month: f.month,
+            ministry: { ministryId: f.music.id, name: "Music" },
+            services: [
+                {
+                    service: { id: f.service.id, name: "Sabbath worship", localDate: f.localDate },
+                    positions: [{ name: null, people: [{ person: { personId: f.memberId, name: "Mia Member" } }], vacancies: 1 }],
+                },
+            ],
+            unpublished: [],
+        });
+        expect(await (await leader.get(of(f.welcome.id))).json()).toMatchObject({ services: [], unpublished: [{ id: f.service.id }] });
+
+        const sheet = await f.api.get(of(f.music.id), pdf);
+        expect(sheet.status()).toBe(200);
+        expect(sheet.headers()["content-type"]).toBe("application/pdf");
+        expect(sheet.headers()["content-disposition"]).toMatch(/^attachment;/);
+        expect((await readPdf(await sheet.body())).pages[0]).toContain("Mia Member");
+
+        const key = await createReadKey(await f.leader.context.newPage());
+        expect((await signedOut.get(of(f.welcome.id), { headers: { "x-api-key": key } })).status()).toBe(200);
+
+        for (const options of [{}, pdf]) {
+            expect((await signedOut.get(of(f.music.id), options)).status()).toBe(401);
+            for (const reader of [f.member.context.request, request]) {
+                expect((await reader.get(of(f.music.id), options)).status()).toBe(403);
+            }
+            const another = await leader.get(of(f.music.id), options);
+            expect(another.status()).toBe(404);
+            expect(await codeOf(another)).toBe("MINISTRY_NOT_FOUND");
+        }
+        for (const bad of [of(f.music.id, "2028-13"), of("music"), `${f.base}/schedules/monthly?ministryId=${f.music.id}`]) {
+            expect((await f.api.get(bad)).status()).toBe(400);
+        }
+        const csv = await f.api.get(of(f.music.id), { headers: { Accept: "text/csv" } });
+        expect(csv.status()).toBe(406);
+        expect(await codeOf(csv)).toBe("REPORT_FORMAT_NOT_ACCEPTABLE");
+    } finally {
+        await f.close();
+        await signedOut.dispose();
     }
 });

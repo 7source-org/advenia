@@ -1547,10 +1547,19 @@
     },
     "NoticeBoard": {
         "unifiedSchedule": "Turno general",
+        "monthlySchedule": "Turno del mes",
         "open": "Vacante",
         "nothingPublished": "Aún no hay turnos publicados para este culto",
         "notPublishedYet": "Estos ministerios aún no publicaron:",
         "noMinistries": "No hay ningún ministerio planificado para este culto.",
+        "month": {
+            "title": "Tablero de avisos: {month}",
+            "description": "Imprime los turnos del mes y ponlos en el tablero de avisos de la iglesia.",
+            "unpublished": "Estos cultos no tienen un turno publicado y no estarán en la hoja:",
+            "notPublishedYet": "Estos cultos aún no tienen un turno publicado:",
+            "timePending": "El horario de estos cultos está en revisión: la hoja mostrará el horario anunciado.",
+            "nothing": "Aún no hay nada publicado para este mes, así que no hay nada para imprimir."
+        },
         "sheet": {
             "title": "Tablero de avisos",
             "description": "Imprime los turnos de este culto y ponlos en el tablero de avisos de la iglesia.",

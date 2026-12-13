@@ -1,6 +1,6 @@
 import type { Content, TableCell, TDocumentDefinitions } from "pdfmake/interfaces";
-import { PDF_COLORS, renderPdf } from "@/lib/pdf";
-import type { SheetPosition, UnifiedSchedule } from "./schemas";
+import { PDF_COLORS, pagesTaken, renderPdf } from "@/lib/pdf";
+import type { MonthlySchedule, SheetPosition, UnifiedSchedule } from "./schemas";
 import type { SheetLabels } from "./sheet-labels";
 
 // The notice-board sheets: A4 portrait pages to print and pin, names only. Pure functions of a
@@ -28,19 +28,16 @@ function paperPosition({ name, people, vacancies }: SheetPosition): PaperPositio
     return { name, names, blanks: people.length - names.length + vacancies };
 }
 
-/** A Ministry on paper, its implicit Position named only beside others. */
-function paperMinistry({ name, positions }: UnifiedSchedule["ministries"][number], labels: SheetLabels): PaperMinistry {
-    return {
-        name,
-        positions: positions.map((position) => {
-            const paper = paperPosition(position);
-            return { ...paper, name: paper.name ?? (positions.length > 1 ? labels.implicitPosition : null) };
-        }),
-    };
-}
+/** Positions on paper, the implicit one named only beside others (`others`: whether the sheet has any). */
+const paperPositions = (positions: readonly SheetPosition[], others: boolean, labels: SheetLabels): PaperPosition[] =>
+    positions.map((position) => {
+        const paper = paperPosition(position);
+        return { ...paper, name: paper.name ?? (others ? labels.implicitPosition : null) };
+    });
 
-const blankLine = (width: number): Content => ({
-    canvas: [{ type: "line", x1: 0, y1: 17, x2: width, y2: 17, lineWidth: 0.7, lineColor: BLANK_LINE }],
+/** A line to write a name on, as tall as a name of this size. */
+const blankLine = (width: number, size = NAME_SIZE): Content => ({
+    canvas: [{ type: "line", x1: 0, y1: size * 1.4, x2: width, y2: size * 1.4, lineWidth: 0.7, lineColor: BLANK_LINE }],
     margin: [0, 0, 0, 3],
 });
 
@@ -160,7 +157,9 @@ export function unifiedSheetPdf(
     { church, generatedAt }: { church: { name: string; timeZone: string }; generatedAt: Date },
 ): Promise<Buffer> {
     const when = labels.serviceWhen(service);
-    const columns = inColumns(ministries.map((ministry) => paperMinistry(ministry, labels)));
+    const columns = inColumns(
+        ministries.map(({ name, positions }) => ({ name, positions: paperPositions(positions, positions.length > 1, labels) })),
+    );
     return renderPdf(
         pagesOf(church.name, labels.generated(generatedAt, church.timeZone), [church.name, service.name, when].join(" · "), [
             { text: church.name, fontSize: 12, color: PDF_COLORS.muted },
@@ -175,4 +174,199 @@ export function unifiedSheetPdf(
             },
         ]),
     );
+}
+
+// ── Monthly Schedule ─────────────────────────────────────────────────────────
+
+/** The agenda's columns, in points: the day, the Service and, in each half of the rest, a Position's name beside its people. */
+const AGENDA = { day: 44, service: 118, position: { least: 62, most: 84 }, gap: 8, rowSpace: 7 };
+const HALF_WIDTH = (PAGE_WIDTH - 2 * MARGIN - AGENDA.day - AGENDA.service - 3 * AGENDA.gap) / 2;
+/** How much larger than its smallest the type may be, when the month still fits on a page: the largest first */
+const LARGER_TYPE = [1.3, 1.2, 1.1];
+
+type PaperService = { day: string; weekday: string; name: string; hours: string; positions: PaperPosition[] };
+
+/** The type sizes of an agenda, at a scale: at 1, the smallest a sheet is ever printed in. */
+const agendaType = (scale: number) => ({ day: 24 * scale, weekday: 8 * scale, service: 11 * scale, small: 9 * scale, person: 10 * scale });
+
+/** About how wide the longest word of these texts is, in points: pdfmake breaks one wider than its column. */
+const widestWord = (texts: readonly string[], size: number) =>
+    size *
+    Math.max(
+        0,
+        ...texts
+            .flatMap((text) => text.split(/\s+/))
+            .map((word) => [...word].reduce((sum, letter) => sum + (/\p{Lu}/u.test(letter) ? 0.72 : 0.58), 0)),
+    );
+
+/** How a month is set at a scale: the width its Positions' names take, and whether every word fits in its column. */
+function agendaSetting(services: readonly PaperService[], scale: number) {
+    const type = agendaType(scale);
+    const positions = services.flatMap((service) => service.positions);
+    const label =
+        widestWord(
+            positions.map(({ name }) => name ?? ""),
+            type.small,
+        ) + 4;
+    const width = Math.min(Math.max(label, AGENDA.position.least), AGENDA.position.most);
+    const wordsFit =
+        label <= width &&
+        widestWord(
+            positions.flatMap(({ names }) => names),
+            type.person,
+        ) <=
+            HALF_WIDTH - width &&
+        widestWord(
+            services.map(({ name }) => name),
+            type.service,
+        ) <= AGENDA.service;
+    return { setting: { scale, label: width }, wordsFit };
+}
+type AgendaSetting = ReturnType<typeof agendaSetting>["setting"];
+
+const dayCell = ({ day, weekday }: PaperService, scale: number): Content => {
+    const type = agendaType(scale);
+    return {
+        stack: [
+            { text: day, fontSize: type.day, bold: true, color: PDF_COLORS.brand, lineHeight: 0.95 },
+            { text: weekday, fontSize: type.weekday, color: PDF_COLORS.muted },
+        ],
+    };
+};
+
+const serviceCell = ({ name, hours }: PaperService, scale: number): Content => {
+    const type = agendaType(scale);
+    return {
+        stack: [
+            { text: name, fontSize: type.service, bold: true },
+            { text: hours, fontSize: type.small, color: PDF_COLORS.muted },
+        ],
+    };
+};
+
+/** A Position's places, one per line; its name, when it has one, is beside the first. */
+function placeLines({ name, names, blanks }: PaperPosition, { scale, label }: AgendaSetting, width: number): Content[] {
+    const type = agendaType(scale);
+    const places: Content[] = [
+        ...names.map((text): Content => ({ text, fontSize: type.person })),
+        ...Array.from({ length: blanks }, () => blankLine(Math.min(width, HALF_WIDTH) - (name ? label : 0), type.person)),
+    ];
+    if (!name) return places;
+    return places.map((place, index) => ({
+        columns: [
+            { text: index === 0 ? name : "", width: label - 4, fontSize: type.small, color: PDF_COLORS.muted },
+            { stack: [place], width: "*" },
+        ],
+        columnGap: 4,
+    }));
+}
+
+/** A Service's Positions in two columns, in turn; a single one takes the width of both. */
+function agendaColumns(positions: readonly PaperPosition[], setting: AgendaSetting): Content[][] {
+    const halves = positions.length > 1 ? [0, 1] : [0];
+    const width = halves.length > 1 ? HALF_WIDTH : 2 * HALF_WIDTH + AGENDA.gap;
+    return halves.map((half) =>
+        positions.filter((_, index) => index % 2 === half).flatMap((position) => placeLines(position, setting, width)),
+    );
+}
+
+/** A Service's row, whole on its page; a thin rule parts it from the one above. */
+function agendaRow(service: PaperService, setting: AgendaSetting, first: boolean): Content {
+    const { day, service: name, gap, rowSpace } = AGENDA;
+    return {
+        unbreakable: true,
+        stack: [
+            ...(first ? [] : [ruleAbove()]),
+            {
+                columns: [
+                    { ...(dayCell(service, setting.scale) as object), width: day },
+                    { ...(serviceCell(service, setting.scale) as object), width: name },
+                    ...agendaColumns(service.positions, setting).map((stack) => ({ stack, width: "*" })),
+                ] as Content[],
+                columnGap: gap,
+            },
+        ],
+        margin: [0, first ? 0 : rowSpace, 0, 0],
+    };
+}
+
+const ruleAbove = (): Content => ({
+    canvas: [{ type: "line", x1: 0, y1: 0, x2: PAGE_WIDTH - 2 * MARGIN, y2: 0, lineWidth: 0.6, lineColor: PDF_COLORS.rule }],
+    margin: [0, 0, 0, AGENDA.rowSpace],
+});
+
+/** A Service longer than a page: its places in rows that may part, under its day and name on each page. */
+function brokenAgendaRow(service: PaperService, setting: AgendaSetting, first: boolean): Content {
+    const columns = agendaColumns(service.positions, setting);
+    const rows = Array.from({ length: Math.max(...columns.map(({ length }) => length)) }, (_, index) =>
+        columns.map((places): TableCell => places[index] ?? ""),
+    );
+    return {
+        table: {
+            headerRows: 1,
+            keepWithHeaderRows: 1,
+            dontBreakRows: true,
+            widths: [AGENDA.day, AGENDA.service, ...columns.map(() => "*")],
+            body: [
+                [dayCell(service, setting.scale) as TableCell, serviceCell(service, setting.scale) as TableCell, ...columns.map(() => "")],
+                ...rows.map((row) => ["", "", ...row]),
+            ],
+        },
+        layout: {
+            hLineWidth: (index) => (index === 0 && !first ? 0.6 : 0),
+            vLineWidth: () => 0,
+            hLineColor: () => PDF_COLORS.rule,
+            paddingLeft: () => 0,
+            paddingRight: (index, node) => (index === node.table.body[0]!.length - 1 ? 0 : AGENDA.gap),
+            paddingTop: (index) => (index === 0 && !first ? AGENDA.rowSpace : 0),
+            paddingBottom: () => 0,
+        },
+        margin: [0, first ? 0 : AGENDA.rowSpace, 0, 0],
+    };
+}
+
+/**
+ * Whether a Service surely fits on a page: its lines, every text counted as if it wrapped at a few letters, are far
+ * fewer than a page holds. One that may not is measured.
+ */
+function surelyFits({ name, positions }: PaperService) {
+    const lines = (text: string) => Math.ceil(text.length / 6);
+    const places = positions.flatMap((position) => [lines(position.name ?? ""), position.blanks * 2, ...position.names.map(lines)]);
+    return lines(name) + places.reduce((sum, count) => sum + count, 0) <= 45;
+}
+
+/** The Monthly Schedule of a Ministry on paper: an agenda, a row per Service. */
+export async function monthlySheetPdf(
+    { month, ministry, services }: Pick<MonthlySchedule, "month" | "ministry" | "services">,
+    labels: SheetLabels,
+    { church, generatedAt }: { church: { name: string; timeZone: string }; generatedAt: Date },
+): Promise<Buffer> {
+    const others = new Set(services.flatMap(({ positions }) => positions.map(({ positionId }) => positionId))).size > 1;
+    const rows = services.map(({ service, positions }): PaperService => ({
+        day: String(Number(service.localDate.slice(8))),
+        weekday: labels.weekday(service.localDate),
+        name: service.name,
+        hours: labels.serviceHours(service),
+        positions: paperPositions(positions, others, labels),
+    }));
+    const monthLabel = labels.month(month);
+    const sheet = (agenda: Content[]) =>
+        pagesOf(church.name, labels.generated(generatedAt, church.timeZone), [church.name, ministry.name, monthLabel].join(" · "), [
+            { text: `${church.name} · ${monthLabel}`, fontSize: 12, color: PDF_COLORS.muted },
+            { text: ministry.name, fontSize: 28, bold: true, margin: [0, 0, 0, 12] },
+            ...agenda,
+        ]);
+    for (const scale of LARGER_TYPE) {
+        const { setting, wordsFit } = agendaSetting(rows, scale);
+        const content = () => sheet(rows.map((row, index) => agendaRow(row, setting, index === 0)));
+        if (wordsFit && (await pagesTaken(content())) === 1) return renderPdf(content());
+    }
+    const { setting } = agendaSetting(rows, 1);
+    const page = sheet([]);
+    const agenda: Content[] = [];
+    for (const [index, row] of rows.entries()) {
+        const whole = surelyFits(row) || (await pagesTaken({ ...page, content: [agendaRow(row, setting, false)] })) === 1;
+        agenda.push(whole ? agendaRow(row, setting, index === 0) : brokenAgendaRow(row, setting, index === 0));
+    }
+    return renderPdf(sheet(agenda));
 }

@@ -6,12 +6,14 @@ import { resolveChurchContext } from "@/features/churches/service";
 import {
     type AddAssignmentInput,
     type AssignmentResponse,
+    type MonthlyScheduleQuery,
     type MoveAssignmentInput,
     type PublishMonthInput,
     type SaveCoverageInput,
     type ScheduleKey,
     addAssignmentSchema,
     monthPublishPreviewQuery,
+    monthlyScheduleQuery,
     moveAssignmentSchema,
     publishMonthSchema,
     respondToAssignmentSchema,
@@ -23,6 +25,7 @@ import {
 import {
     addAssignment,
     discardDraft,
+    getMonthlySchedule,
     listScheduleCandidates,
     moveAssignment,
     previewMonthlyPublication,
@@ -139,6 +142,16 @@ export async function previewMonthlyPublicationAction(churchId: string, month: s
         const { id } = serviceChurchParams.parse({ id: churchId });
         const context = await resolveChurchContext(await requireActor(), { id });
         return previewMonthlyPublication(context, monthPublishPreviewQuery.parse({ month, ministryId }));
+    });
+}
+
+/** What to know before printing a Ministry's month: the Services on its sheet, and those with nothing published. */
+export async function previewMonthlySheetAction(churchId: string, query: MonthlyScheduleQuery) {
+    return runAction(async () => {
+        const { id } = serviceChurchParams.parse({ id: churchId });
+        const context = await resolveChurchContext(await requireActor(), { id });
+        const { services, unpublished } = await getMonthlySchedule(context, monthlyScheduleQuery.parse(query));
+        return { services: services.map(({ service }) => service), unpublished };
     });
 }
 

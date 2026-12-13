@@ -5,6 +5,8 @@ import {
     monthPublishPreviewQuery,
     monthPublishPreviewSchema,
     monthPublishResultSchema,
+    monthlyScheduleQuery,
+    monthlyScheduleSchema,
     moveAssignmentSchema,
     myAssignmentsQuery,
     myAssignmentsSchema,
@@ -82,6 +84,31 @@ registry.registerPath({
         404: error("Church or Service out of reach, or nothing published at it for a reader who may not print"),
         406: error("REPORT_FORMAT_NOT_ACCEPTABLE: the `Accept` header asks for neither JSON nor PDF"),
         409: error("As PDF: SCHEDULE_SERVICE_CANCELLED, the Service was cancelled; SCHEDULE_NOTHING_PUBLISHED, no Schedule to print"),
+    },
+});
+
+registry.registerPath({
+    method: "get",
+    path: `${path}/monthly`,
+    tags: ["Schedules"],
+    summary: "Read a Ministry's Monthly Schedule",
+    description:
+        "The Published Schedules of one Ministry at the Services of a month (`month`, YYYY-MM), by local date and start time, for Church administrators and the Ministry's leaders. Positions and people as on the Unified Schedule: each Position as communicated at publication, who holds it now without their status, and its vacancies. An overnight Service is on its start date; cancelled Services are left out. `unpublished` lists the month's Services that expect the Ministry and have no Published Schedule of it. Answered in full (no pagination). The format follows the `Accept` header, in its quality order: JSON (`application/json`, also for a missing header or `*/*`) or PDF (`application/pdf`, sent as an attachment), the A4 sheet to pin on the notice board. The sheet is in the Church's default language, with names only: a vacancy, a person awaiting a Consent the Church requires (whoever generates it) and a removed person are each a blank line. Each sheet counts against a budget of 20 a minute per login, shared with the Unified Schedule's, and is recorded in the Church's audit log (`schedule.sheetGenerated`).",
+    security: authenticated,
+    request: { params: serviceChurchParams, query: monthlyScheduleQuery },
+    responses: {
+        200: {
+            description: "The Monthly Schedule",
+            content: {
+                "application/json": { schema: monthlyScheduleSchema },
+                "application/pdf": { schema: { type: "string", format: "binary", description: "The sheet to print" } },
+            },
+        },
+        ...common,
+        403: error("API key scope, or a reader who neither administers the Church nor leads a Ministry"),
+        404: error("Church out of reach, or MINISTRY_NOT_FOUND: no such Ministry, or one the reader does not lead"),
+        406: error("REPORT_FORMAT_NOT_ACCEPTABLE: the `Accept` header asks for neither JSON nor PDF"),
+        409: error("As PDF: SCHEDULE_NOTHING_PUBLISHED, no Schedule to print"),
     },
 });
 

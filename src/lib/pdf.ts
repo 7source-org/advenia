@@ -33,3 +33,14 @@ export const PDF_COLORS = {
 export function renderPdf(document: TDocumentDefinitions): Promise<Buffer> {
     return pdfmake.createPdf({ ...document, defaultStyle: { font: "Outfit", ...document.defaultStyle } }).getBuffer();
 }
+
+/** How many pages a document takes, to choose a layout before writing it. Its own footer is left out. */
+export async function pagesTaken(document: TDocumentDefinitions): Promise<number> {
+    let taken = 0;
+    const footer = (_page: number, pageCount: number) => {
+        taken = pageCount;
+        return null;
+    };
+    await renderPdf({ ...document, footer });
+    return taken;
+}

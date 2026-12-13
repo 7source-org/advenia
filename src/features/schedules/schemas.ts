@@ -349,7 +349,7 @@ export const myAssignmentsSchema = paginatedSchema(myAssignmentSchema).extend({
 export type MyAssignments = z.infer<typeof myAssignmentsSchema>;
 
 /**
- * One place filled on a Unified Schedule: names only, never how the person responded. `person` is null for
+ * One place filled on a Unified or a Monthly Schedule: names only, never how the person responded. `person` is null for
  * someone awaiting a Consent the Church requires whose name the reader may not see, and for a removed person.
  */
 const sheetPersonSchema = z
@@ -363,7 +363,7 @@ const sheetPersonSchema = z
     .meta({ id: "SheetPerson" });
 export type SheetPerson = z.infer<typeof sheetPersonSchema>;
 
-/** A Position of a Unified Schedule, as communicated at publication. */
+/** A Position of a Unified or a Monthly Schedule, as communicated at publication. */
 export const sheetPositionSchema = z
     .object({
         positionId: z.string(),
@@ -387,3 +387,21 @@ export const unifiedScheduleSchema = z
     })
     .meta({ id: "UnifiedSchedule" });
 export type UnifiedSchedule = z.infer<typeof unifiedScheduleSchema>;
+
+export const monthlyScheduleQuery = z.object({ month: monthValue, ministryId: z.uuid() });
+export type MonthlyScheduleQuery = z.infer<typeof monthlyScheduleQuery>;
+
+export const monthlyScheduleSchema = z
+    .object({
+        month: monthValue,
+        ministry: ministrySchema,
+        services: z.array(z.object({ service: serviceSummarySchema, positions: z.array(sheetPositionSchema) })).meta({
+            description:
+                "The month's Services with a Published Schedule of the Ministry, by local date and start time, cancelled ones left out",
+        }),
+        unpublished: z.array(serviceSummarySchema).meta({
+            description: "The month's Services that expect the Ministry and have no Published Schedule of it, cancelled ones left out",
+        }),
+    })
+    .meta({ id: "MonthlySchedule" });
+export type MonthlySchedule = z.infer<typeof monthlyScheduleSchema>;

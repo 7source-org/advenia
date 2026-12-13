@@ -14,6 +14,7 @@ import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../current-church";
 import { formatServiceHours } from "../services/format-service-hours";
 import { monthOrigin } from "./month-origin";
+import { NoticeBoardDialog } from "./notice-board-dialog";
 import { PublishMonthDialog } from "./publish-month-dialog";
 
 export async function generateMetadata() {
@@ -55,12 +56,23 @@ export default async function SchedulesPage({ params, searchParams }: Props) {
             <div className="flex flex-wrap items-center justify-between gap-4">
                 <h1 className="type-title">{t("title")}</h1>
                 {manageable.length > 0 && (
-                    <PublishMonthDialog
-                        churchId={context.church.id}
-                        month={month}
-                        ministries={manageable}
-                        selectedMinistryId={query.ministryId}
-                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                        {can(context, "church:print-schedules") && (
+                            <NoticeBoardDialog
+                                key={`${month}:${query.ministryId}`}
+                                churchId={context.church.id}
+                                month={month}
+                                ministries={manageable}
+                                selectedMinistryId={query.ministryId}
+                            />
+                        )}
+                        <PublishMonthDialog
+                            churchId={context.church.id}
+                            month={month}
+                            ministries={manageable}
+                            selectedMinistryId={query.ministryId}
+                        />
+                    </div>
                 )}
             </div>
             <div className="flex flex-wrap items-end justify-between gap-4">
