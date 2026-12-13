@@ -222,3 +222,8 @@ _Avoid_: Backup, dump, data export
 **Church import**:
 Creating a Church on an Instance from a Church export (_importação da igreja_).
 _Avoid_: Restore, migration
+
+**Welcome phrase**:
+A short phrase in Advenia's own voice with a Bible verse that suits it, text and reference, shown at moments of welcome
+according to the weekday and part of the day; the same for every Church (_frase de acolhida_).
+_Avoid_: Verse of the day, quote, greeting
