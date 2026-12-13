@@ -226,5 +226,5 @@ _Avoid_: Restore, migration
 **Welcome phrase**:
 A short phrase in Advenia's own voice with a Bible verse that suits it, text and reference, shown on the screens of
 the app. It suits what the person does there and may suit the weekday and part of the day; the same for every Church
-(_frase de acolhida_).
+(_frase de acolhida_). Some messages and the notice-board sheets carry its verse alone, without the phrase.
 _Avoid_: Verse of the day, quote, greeting
