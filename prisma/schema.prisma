@@ -1141,6 +1141,7 @@ model NotificationDelivery {
   /// accepted | delivered | failed for Resend; null for other transports or while sending
   resendStatus   String?
   resendStatusAt DateTime?
+  resendSubmission ResendSubmission?
   error          String?
   sentAt         DateTime?
   createdAt      DateTime     @default(now())
@@ -1158,6 +1159,23 @@ model ResendWebhookEvent {
 
   @@index([createdAt])
   @@map("resendWebhookEvent")
+}
+
+/// Correlates one logical send with the provider. The encrypted message is cleared after acceptance or expiry.
+model ResendSubmission {
+  id                     String                @id @default(uuid(7))
+  sendKey                String                @unique
+  notificationDeliveryId String?               @unique
+  notificationDelivery   NotificationDelivery? @relation(fields: [notificationDeliveryId], references: [id], onDelete: Cascade)
+  sealedMail             String?
+  messageId              String?               @unique
+  accountStatus          String?
+  accountStatusAt        DateTime?
+  createdAt              DateTime              @default(now())
+  updatedAt              DateTime              @updatedAt
+
+  @@index([createdAt])
+  @@map("resendSubmission")
 }
 
 /// Correlation for one EvolutionAPI submission, retained with the delivery after recipient Removal.

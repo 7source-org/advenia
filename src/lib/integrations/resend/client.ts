@@ -1,16 +1,9 @@
-import { createHmac } from "node:crypto";
 import type { SentEmail } from "@/lib/email";
 import { env } from "@/lib/env";
 import { getLogger } from "@/lib/logger";
 import { resendErrorResponse, resendSendResponse } from "./schemas";
 
-export type ResendSend = { kind: "account" | "notification"; id: string };
-
-export function resendReference({ kind, id }: ResendSend) {
-    const reference = `${kind}_${id}`;
-    const signature = createHmac("sha256", env.BETTER_AUTH_SECRET).update(`advenia-resend:${reference}`).digest("hex");
-    return `${reference}_${signature}`;
-}
+export type ResendSend = { kind: "account"; id: string } | { kind: "notification"; id: string; notificationUpdatedAt: Date };
 
 export class ResendSendError extends Error {
     constructor(
@@ -22,7 +15,7 @@ export class ResendSendError extends Error {
     }
 }
 
-export async function sendResendEmail(mail: SentEmail, send: ResendSend) {
+export async function sendResendEmail(mail: SentEmail, send: ResendSend, reference: string) {
     const log = await getLogger();
     const startedAt = performance.now();
     let response: Response;
@@ -34,7 +27,7 @@ export async function sendResendEmail(mail: SentEmail, send: ResendSend) {
                 "Content-Type": "application/json",
                 "Idempotency-Key": `advenia/${send.kind}/${send.id}`,
             },
-            body: JSON.stringify({ ...mail, to: [mail.to], tags: [{ name: "advenia_send", value: resendReference(send) }] }),
+            body: JSON.stringify({ ...mail, to: [mail.to], tags: [{ name: "advenia_send", value: reference }] }),
             redirect: "error",
             signal: AbortSignal.timeout(env.RESEND_TIMEOUT_MS),
         });

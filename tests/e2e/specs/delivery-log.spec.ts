@@ -1,5 +1,5 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
-import { createHmac, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { signWebhook } from "../../../src/lib/webhooks/signature";
@@ -101,16 +101,12 @@ test("an administrator resends a not-notified Assignment after fixing the e-mail
         await expect(page).toHaveURL(new RegExp(`ministryId=${ministry.id}`));
         await expect(page.getByRole("row").filter({ hasText: email })).toHaveCount(1);
 
-        // Exercise the signed provider callback at the HTTP boundary. Mailpit delivered the fixture above.
-        const log = await (await api.get(`${base}/delivery-log`)).json();
-        const delivery = log.data.find(({ recipient }: { recipient: { address: string | null } }) => recipient.address === email);
+        // A signed event from the same Resend account can still be unrelated to this Instance.
         const secret = parseEnv(readFileSync("tests/e2e/server.env", "utf8")).RESEND_WEBHOOK_SECRET!;
-        const reference = `notification_${delivery.id}`;
-        const token = createHmac("sha256", process.env.BETTER_AUTH_SECRET!).update(`advenia-resend:${reference}`).digest("hex");
         const body = JSON.stringify({
             type: "email.delivered",
             created_at: new Date().toISOString(),
-            data: { email_id: randomUUID(), tags: { advenia_send: `${reference}_${token}` } },
+            data: { email_id: randomUUID(), tags: { advenia_send: randomUUID() } },
         });
         const id = randomUUID();
         const timestamp = Math.floor(Date.now() / 1000);
@@ -126,12 +122,8 @@ test("an administrator resends a not-notified Assignment after fixing the e-mail
             },
         });
         expect(response.status()).toBe(200);
-        const confirmed = await (await api.get(`${base}/delivery-log`)).json();
-        expect(confirmed.data.find(({ id }: { id: string }) => id === delivery.id)).toMatchObject({
-            emailDeliveryStatus: "delivered",
-        });
         await page.reload();
-        await expect(row).toContainText("Delivered to mail server");
+        await expect(row).not.toContainText("Delivered to mail server");
 
         await page.getByRole("row").filter({ hasText: email }).getByRole("button", { name: "Resend" }).click();
         await page.getByRole("alertdialog").getByRole("button", { name: "Resend" }).click();

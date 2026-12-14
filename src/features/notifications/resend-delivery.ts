@@ -1,8 +1,7 @@
 import { ApiError } from "@/lib/api/errors";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
-import { resendReference } from "@/lib/integrations/resend/client";
-import { resendDeliveryWebhook, resendReferenceParts, resendWebhookEnvelope } from "@/lib/integrations/resend/schemas";
+import { resendDeliveryWebhook, resendWebhookEnvelope } from "@/lib/integrations/resend/schemas";
 import { getLogger } from "@/lib/logger";
 import { verifyWebhook } from "@/lib/webhooks/signature";
 
@@ -17,7 +16,7 @@ const statusOf = {
     "email.suppressed": "failed",
 } as const;
 
-export async function reconcileResendWebhook(body: string, headers: WebhookHeaders) {
+export async function reconcileResendWebhook(body: Uint8Array, headers: WebhookHeaders) {
     const { id, signature } = headers;
     const timestamp = Number(headers.timestamp);
     const secret = env.RESEND_WEBHOOK_SECRET;
@@ -35,7 +34,7 @@ export async function reconcileResendWebhook(body: string, headers: WebhookHeade
 
     let payload: unknown;
     try {
-        payload = JSON.parse(body);
+        payload = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body));
     } catch {
         throw ApiError.badRequest("Invalid Resend webhook JSON");
     }
@@ -43,23 +42,53 @@ export async function reconcileResendWebhook(body: string, headers: WebhookHeade
     if (!Object.hasOwn(statusOf, type)) return;
     const event = resendDeliveryWebhook.parse(payload);
 
-    // The signed tag namespaces our sends even when several apps use the same Resend account.
     const reference = event.data.tags?.advenia_send;
-    const parts = resendReferenceParts.safeParse(reference?.split("_"));
-    if (!parts.success) return;
-    const [kind, sendId] = parts.data;
-    if (reference !== resendReference({ kind, id: sendId })) return;
+    if (!reference) return;
 
     const status = statusOf[event.type];
     const at = new Date(event.created_at);
+    const messageId = event.data.email_id;
     const recorded = await db.$transaction(async (tx) => {
         const receipt = await tx.resendWebhookEvent.createMany({ data: { id }, skipDuplicates: true });
-        if (!receipt.count) return false;
-        if (kind === "account") return true;
+        if (!receipt.count) return;
+        const submission = await tx.resendSubmission.findUnique({
+            where: { id: reference },
+            select: { notificationDeliveryId: true },
+        });
+        if (!submission) return;
+        const deliveryId = submission.notificationDeliveryId;
+        if (deliveryId) {
+            // Acquire locks in the same order as submission preparation and recipient Removal.
+            await tx.$queryRaw`SELECT id FROM "notificationDelivery" WHERE id = ${deliveryId} FOR UPDATE`;
+        }
+        const bound = await tx.resendSubmission.updateMany({
+            where: { id: reference, OR: [{ messageId: null }, { messageId }] },
+            data: { messageId, sealedMail: null },
+        });
+        if (!bound.count) return;
+        if (!deliveryId) {
+            const changed = await tx.resendSubmission.updateMany({
+                where: {
+                    id: reference,
+                    OR: [
+                        { accountStatus: null },
+                        ...(status === "accepted"
+                            ? []
+                            : [
+                                  { accountStatus: "accepted" },
+                                  { accountStatusAt: { lt: at } },
+                                  ...(status === "failed" ? [{ accountStatusAt: at, accountStatus: "delivered" }] : []),
+                              ]),
+                    ],
+                },
+                data: { accountStatus: status, accountStatusAt: at },
+            });
+            if (changed.count) return "account";
+            return;
+        }
         const changed = await tx.notificationDelivery.updateMany({
             where: {
-                id: sendId,
-                channel: "email",
+                id: deliveryId,
                 OR: [
                     { resendStatus: null },
                     ...(status === "accepted"
@@ -73,11 +102,14 @@ export async function reconcileResendWebhook(body: string, headers: WebhookHeade
             },
             data: { resendStatus: status, resendStatusAt: at },
         });
-        return changed.count > 0;
+        if (changed.count) return "notification";
     });
     if (recorded) {
         const log = await getLogger();
-        log.info({ provider: "resend", messageId: event.data.email_id, kind, event: event.type, status }, "e-mail delivery reported");
+        log.info(
+            { provider: "resend", messageId, kind: recorded, event: event.type, status, eventAt: at.toISOString() },
+            "e-mail delivery reported",
+        );
     }
 }
 

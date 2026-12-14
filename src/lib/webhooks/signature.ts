@@ -8,11 +8,11 @@ const SECRET_PREFIX = "whsec_";
 
 export const generateWebhookSecret = () => `${SECRET_PREFIX}${randomBytes(24).toString("base64")}`;
 
-type SignInput = { secret: string; id: string; timestamp: number; body: string };
+type SignInput = { secret: string; id: string; timestamp: number; body: string | Uint8Array };
 
 export function signWebhook({ secret, id, timestamp, body }: SignInput) {
     const key = Buffer.from(secret.slice(SECRET_PREFIX.length), "base64");
-    return `v1,${createHmac("sha256", key).update(`${id}.${timestamp}.${body}`).digest("base64")}`;
+    return `v1,${createHmac("sha256", key).update(`${id}.${timestamp}.`).update(body).digest("base64")}`;
 }
 
 /** Receiver side (also used by the tests): true when one of the signatures in the header matches. */

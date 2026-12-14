@@ -8,6 +8,7 @@ import { expireResponseLinks } from "@/features/response-links/service";
 import { expireUnavailabilities } from "@/features/unavailability/service";
 import { deleteStaleUploads } from "@/features/uploads/service";
 import { deleteOldAuditLogs } from "@/lib/audit";
+import { expireResendSubmissions } from "@/lib/email/resend-submission";
 import { logger } from "@/lib/logger";
 import { deleteOldWebhookDeliveries } from "@/lib/webhooks";
 
@@ -16,6 +17,7 @@ export async function cleanup() {
     const tasks: Record<string, () => Promise<number>> = {
         "idempotency-keys": deleteExpiredIdempotencyKeys,
         "webhook-deliveries": deleteOldWebhookDeliveries,
+        "resend-submissions": expireResendSubmissions,
         "resend-webhook-events": deleteOldResendWebhookEvents,
         "audit-logs": deleteOldAuditLogs,
         uploads: deleteStaleUploads,

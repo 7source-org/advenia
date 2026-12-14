@@ -5,7 +5,7 @@ import { apiHandler } from "@/lib/api/handler";
 const route = "/api/v1/webhooks/resend";
 
 export const POST = apiHandler({ route, auth: false, idempotency: false }, async (request) => {
-    await reconcileResendWebhook(await request.text(), {
+    await reconcileResendWebhook(new Uint8Array(await request.arrayBuffer()), {
         id: request.headers.get("svix-id"),
         timestamp: request.headers.get("svix-timestamp"),
         signature: request.headers.get("svix-signature"),

@@ -7,7 +7,7 @@ import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { formatNotifiedDate } from "@/components/format-notified-date";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { type DeliveryLogEntry, assignmentRole, whatsAppDeliveryReason } from "@/features/notifications/schemas";
+import { type DeliveryLogEntry, assignmentRole, resendDeliveryReason, whatsAppDeliveryReason } from "@/features/notifications/schemas";
 import type { Paginated } from "@/lib/api/pagination";
 import { resendDeliveryAction } from "./actions";
 
@@ -45,7 +45,7 @@ function Kind({ entry }: { entry: DeliveryLogEntry }) {
 function Status({ entry }: { entry: DeliveryLogEntry }) {
     const t = useTranslations("DeliveryLog");
     const variant = entry.status === "failed" ? "destructive" : entry.status === "sent" ? "secondary" : "outline";
-    const reason = entry.channel === "whatsapp" ? whatsAppDeliveryReason.safeParse(entry.error) : null;
+    const reason = (entry.channel === "whatsapp" ? whatsAppDeliveryReason : resendDeliveryReason).safeParse(entry.error);
     return (
         <div className="flex max-w-xs flex-col items-start gap-1">
             <Badge variant={variant}>{t(`statuses.${entry.status}`)}</Badge>
@@ -56,7 +56,7 @@ function Status({ entry }: { entry: DeliveryLogEntry }) {
             )}
             {entry.error && (
                 <span className="text-xs break-words text-muted-foreground">
-                    {reason?.success ? t(`reasons.${reason.data}`) : entry.error}
+                    {reason.success ? t(`reasons.${reason.data}`) : entry.error}
                 </span>
             )}
         </div>

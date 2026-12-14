@@ -2310,6 +2310,8 @@
         "resendDescription": "{name} receives its Assignments again now, as they stand. Fix their e-mail first if it was wrong.",
         "resent": "{count, plural, one {Resent with # Assignment} other {Resent with # Assignments}}",
         "reasons": {
+            "resendUnavailable": "Resend is temporarily unavailable.",
+            "resendRejected": "Resend could not accept the e-mail.",
             "ineligible": "The recipient or WhatsApp connection is no longer eligible.",
             "providerUnavailable": "The WhatsApp provider was unavailable: the number is disconnected or the provider refused the credentials.",
             "expired": "The Notification expired before it could be sent.",

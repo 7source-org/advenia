@@ -2310,6 +2310,8 @@
         "resendDescription": "{name} recebe as escalações de novo agora, como estão. Corrija o e-mail antes, se estava errado.",
         "resent": "{count, plural, one {Reenviada com # escalação} other {Reenviada com # escalações}}",
         "reasons": {
+            "resendUnavailable": "O Resend está temporariamente indisponível.",
+            "resendRejected": "O Resend recusou o envio do e-mail.",
             "ineligible": "O destinatário ou a conexão do WhatsApp deixou de atender aos requisitos de envio.",
             "providerUnavailable": "O provedor de WhatsApp estava indisponível: o número está desconectado ou o provedor recusou as credenciais.",
             "expired": "A notificação expirou antes de poder ser enviada.",

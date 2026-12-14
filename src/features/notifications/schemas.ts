@@ -259,6 +259,8 @@ export const deliveryLogQuery = paginationQuery.extend({
 });
 export type DeliveryLogQuery = z.infer<typeof deliveryLogQuery>;
 
+export const resendDeliveryReason = z.enum(["resendUnavailable", "resendRejected"]);
+
 export const emailDeliveryStatusSchema = z.enum(["accepted", "delivered", "failed"]);
 
 /** One entry of the Delivery log: one Notification on one channel, to one recipient. */

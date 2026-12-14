@@ -9,8 +9,15 @@ export const resendDeliveryWebhook = z.object({
     created_at: z.iso.datetime({ offset: true }),
     data: z.object({
         email_id: z.uuid(),
-        tags: z.object({ advenia_send: z.string().max(256).optional() }).optional(),
+        tags: z.object({ advenia_send: z.uuid().optional() }).optional(),
     }),
 });
 
-export const resendReferenceParts = z.tuple([z.enum(["account", "notification"]), z.uuid(), z.string()]);
+export const resendMailSchema = z.object({
+    from: z.string().optional(),
+    to: z.string(),
+    subject: z.string(),
+    html: z.string(),
+    text: z.string(),
+    headers: z.record(z.string(), z.string()).optional(),
+});

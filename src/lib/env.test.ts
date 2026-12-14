@@ -55,9 +55,12 @@ describe("parseEnv", () => {
     it("uses SMTP unless the Instance explicitly selects Resend", () => {
         expect(parseEnv({ ...valid, RESEND_API_KEY: "re_example" })).toHaveProperty("EMAIL_TRANSPORT", "smtp");
         expect(() => parseEnv({ ...valid, EMAIL_TRANSPORT: "resend" })).toThrow(/RESEND_API_KEY/);
-        const resend = { ...valid, EMAIL_TRANSPORT: "resend", RESEND_API_KEY: "re_example" };
+        const resend = { ...valid, EMAIL_TRANSPORT: "resend", RESEND_API_KEY: "re_example", EMAIL_FROM: "app@example.com" };
         expect(() => parseEnv(resend)).toThrow(/RESEND_WEBHOOK_SECRET/);
-        expect(parseEnv({ ...resend, RESEND_WEBHOOK_SECRET: "whsec_dGVzdA==" })).toHaveProperty("EMAIL_TRANSPORT", "resend");
+        expect(parseEnv({ ...resend, RESEND_WEBHOOK_SECRET: "whsec_cmVzZW5kLXVuaXQtdGVzdC1zaWduaW5nLWtleQ==" })).toHaveProperty(
+            "EMAIL_TRANSPORT",
+            "resend",
+        );
     });
 
     it("accepts an e-mail sender with or without a display name", () => {

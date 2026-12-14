@@ -77,7 +77,7 @@ const schema = z.object({
     RESEND_API_KEY: optional(z.string().trim().min(1)),
     RESEND_API_URL: z.url().default("https://api.resend.com"),
     RESEND_TIMEOUT_MS: z.coerce.number().int().positive().max(30_000).default(10_000),
-    RESEND_WEBHOOK_SECRET: optional(z.string().regex(/^whsec_[A-Za-z0-9+/]+={0,2}$/)),
+    RESEND_WEBHOOK_SECRET: optional(z.string().regex(/^whsec_[A-Za-z0-9+/]{22,}={0,2}$/)),
     /** Sender, e.g. "My App <no-reply@myapp.com>" */
     EMAIL_FROM: z.string().refine(isSender, 'must be an e-mail address or "Name <address>"').default("no-reply@example.com"),
 
@@ -141,6 +141,10 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
         .refine((value) => value.EMAIL_TRANSPORT !== "resend" || value.RESEND_WEBHOOK_SECRET !== undefined, {
             path: ["RESEND_WEBHOOK_SECRET"],
             message: "Required when EMAIL_TRANSPORT is resend",
+        })
+        .refine((value) => value.EMAIL_TRANSPORT !== "resend" || Boolean(source.EMAIL_FROM?.trim()), {
+            path: ["EMAIL_FROM"],
+            message: "An explicit sender is required when EMAIL_TRANSPORT is resend",
         })
         .safeParse(source);
     if (!result.success) {

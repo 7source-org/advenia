@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterEach, expect, it, vi } from "vitest";
+import { updatePerson } from "@/features/persons/service";
 import { addAssignment, publishSchedule } from "@/features/schedules/service";
 import { implicitPositionId } from "@/features/services/plan";
 import { sendEmail } from "@/lib/email";
@@ -38,26 +39,33 @@ it("shows an early signed delivery once and ignores an older failure and a forge
     expect(job).toBeDefined();
     const providerId = randomUUID();
 
-    const callback = (id: string, type: string, date: string, value: string, valid = true) => {
-        const body = JSON.stringify({ type, created_at: date, data: { email_id: providerId, tags: { advenia_send: value } } });
+    const callback = (id: string, type: string, date: string, value: string, valid = true, emailId = providerId) => {
+        const body = JSON.stringify({ type, created_at: date, data: { email_id: emailId, tags: { advenia_send: value } } });
         const timestamp = Math.floor(Date.now() / 1000);
-        return reconcileResendWebhook(body, {
+        return reconcileResendWebhook(Buffer.from(body), {
             id,
             timestamp: String(timestamp),
             signature: valid ? signWebhook({ secret, id, timestamp, body }) : "v1,invalid",
         });
     };
+    const requests: RequestInit[] = [];
     vi.stubGlobal("fetch", async (_url: URL, request: RequestInit) => {
+        requests.push(request);
+        if (requests.length === 1) throw new Error("Connection lost after acceptance");
         const { tags } = JSON.parse(request.body as string) as { tags: { name: string; value: string }[] };
         const value = tags[0]!.value;
         await callback("delivered-event", "email.delivered", "2028-10-15T12:11:00Z", value);
         await callback("delivered-event", "email.failed", "2028-10-15T12:11:01Z", value);
         await callback("older-failure", "email.bounced", "2028-10-15T12:10:59Z", value);
+        await callback("wrong-message", "email.failed", "2028-10-15T12:11:02Z", value, true, randomUUID());
         await expect(callback("forged", "email.failed", "2028-10-15T12:11:02Z", value, false)).rejects.toMatchObject({ status: 401 });
-        return Response.json({ id: providerId });
+        throw new Error("Connection lost after the delivery callback");
     });
 
+    await expect(deliverNotification(job!)).rejects.toThrow("will be retried");
+    await updatePerson(context, person.id, { name: "Updated recipient" });
     expect(await deliverNotification(job!)).toBe("sent");
+    expect(requests[0]!.body).toBe(requests[1]!.body);
     const entry = (await listDeliveryLog(context, deliveryLogQuery.parse({}))).data.find(({ id }) => id === job!.deliveryId);
     expect(entry).toMatchObject({
         status: "sent",
@@ -82,7 +90,7 @@ it("retries an interrupted account e-mail with the same key and signs a separate
     } as const;
     const jobId = randomUUID();
     await expect(sendEmail(job, jobId)).rejects.toThrow("Could not reach Resend");
-    await sendEmail(job, jobId);
+    await sendEmail({ ...job, props: { ...job.props, name: "Changed name" } }, jobId);
     await sendEmail(job, randomUUID());
     const keys = requests.map(({ headers }) => new Headers(headers).get("idempotency-key"));
     expect(keys).toHaveLength(3);

@@ -177,8 +177,9 @@ Mailpit. To use Resend over HTTPS:
    through the application's operational logs using the Resend message ID.
 
 The Delivery log API exposes the additional `emailDeliveryStatus` and `emailDeliveryStatusAt` fields. Retried sends
-reuse their idempotency key within Resend's 24-hour window. A deliberate resend is a new delivery. Drain pending
-e-mail jobs before switching transports or changing credentials to another Resend account.
+reuse the prepared message and its idempotency key for up to 24 hours. When Removal erases a prepared message,
+the worker cannot retry that message. A deliberate resend is a new delivery. Drain pending
+e-mail jobs before switching transports or rotating the Resend API key.
 
 ## Continuous integration
 

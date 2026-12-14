@@ -2310,6 +2310,8 @@
         "resendDescription": "{name} recibe sus asignaciones de nuevo ahora, tal como están. Corrige el correo antes, si estaba mal.",
         "resent": "{count, plural, one {Reenviada con # asignación} other {Reenviada con # asignaciones}}",
         "reasons": {
+            "resendUnavailable": "Resend no está disponible temporalmente.",
+            "resendRejected": "Resend rechazó el envío del correo.",
             "ineligible": "El destinatario o la conexión de WhatsApp ya no cumple los requisitos de envío.",
             "providerUnavailable": "El proveedor de WhatsApp no estaba disponible: el número está desconectado o el proveedor rechazó las credenciales.",
             "expired": "La notificación venció antes de poder enviarse.",

@@ -4,9 +4,10 @@ import nodemailer, { type Transporter } from "nodemailer";
 import type { ReactElement } from "react";
 import { type Locale, isLocale } from "@/i18n/config";
 import { env } from "@/lib/env";
-import { ResendSendError, type ResendSend, sendResendEmail } from "@/lib/integrations/resend/client";
+import { ResendSendError, type ResendSend } from "@/lib/integrations/resend/client";
 import { enqueue, transactionJobOptions } from "@/lib/jobs";
 import { logger } from "@/lib/logger";
+import { submitResendEmail } from "./resend-submission";
 import { type EmailTemplate, type EmailTemplates, buildEmail } from "./templates";
 
 // Account e-mail and Notifications share the transport selected by the Instance.
@@ -51,7 +52,7 @@ export async function deliverEmail(
     const mail: SentEmail = { from: env.EMAIL_FROM, to, subject, html, text, ...(headers && { headers }) };
     if (!globalForEmail.override && env.EMAIL_TRANSPORT === "resend") {
         if (!send) throw new Error("Resend requires a logical send identifier");
-        const { messageId } = await sendResendEmail(mail, send);
+        const { messageId } = await submitResendEmail(mail, send);
         logger.info({ provider: "resend", messageId, kind: send.kind, locale }, "e-mail accepted by provider");
         return { resendMessageId: messageId };
     }

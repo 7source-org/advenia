@@ -867,6 +867,7 @@ const deliverySelect = {
             personId: true,
             userId: true,
             kind: true,
+            updatedAt: true,
             locale: true,
             content: true,
             church: { select: { slug: true, timeZone: true, ...contactSelect } },
@@ -1059,7 +1060,10 @@ export async function deliverNotification({
         const { subject, element } = await buildEmail(email.template, email.locale, email.props as never);
         const { resendMessageId } = await deliverEmail(
             { to: email.to, locale: email.locale, subject, element },
-            { headers: headersOf(delivery), send: { kind: "notification", id: deliveryId } },
+            {
+                headers: headersOf(delivery),
+                send: { kind: "notification", id: deliveryId, notificationUpdatedAt: delivery.notification.updatedAt },
+            },
         );
         const now = new Date();
         if (resendMessageId) {
@@ -1069,20 +1073,32 @@ export async function deliverNotification({
             });
         }
         const { personId, churchId } = delivery.notification;
+        const activeAttempt = { id: deliveryId, status: "pending", attempts: attempt, address: { not: null } };
+        const sent = { status: "sent", sentAt: now, error: null };
         if (personId && delivery.recipient === "person") {
-            await db.$transaction(async (tx) => {
+            return db.$transaction(async (tx) => {
                 await lockNotificationRecipient(tx, churchId, personId);
-                await tx.notificationDelivery.update({ where: { id: deliveryId }, data: { status: "sent", sentAt: now, error: null } });
+                const changed = await tx.notificationDelivery.updateMany({ where: activeAttempt, data: sent });
+                if (!changed.count) return "skipped";
                 await applyAssignmentNotification(tx, delivery.notificationId, personId, now);
+                return "sent";
             });
-        } else {
-            await db.notificationDelivery.update({ where: { id: deliveryId }, data: { status: "sent", sentAt: now, error: null } });
         }
-        return "sent";
+        const changed = await db.notificationDelivery.updateMany({ where: activeAttempt, data: sent });
+        return changed.count ? "sent" : "skipped";
     } catch (error) {
-        const message = (error instanceof Error ? error.message : String(error)).slice(0, 500);
+        const message =
+            error instanceof ResendSendError
+                ? error.retryable
+                    ? "resendUnavailable"
+                    : "resendRejected"
+                : (error instanceof Error ? error.message : String(error)).slice(0, 500);
         const last = attempt >= MAX_DELIVERY_ATTEMPTS || (error instanceof ResendSendError && !error.retryable);
-        await db.notificationDelivery.update({ where: { id: deliveryId }, data: { error: message, ...(last && { status: "failed" }) } });
+        const changed = await db.notificationDelivery.updateMany({
+            where: { id: deliveryId, status: "pending", attempts: attempt, address: { not: null } },
+            data: { error: message, ...(last && { status: "failed" }) },
+        });
+        if (!changed.count) return "skipped";
         if (last) return "failed";
         // The provider's message may quote the address: it stays in the delivery, never in the job's logs (no cause)
         // eslint-disable-next-line preserve-caught-error -- the cause would carry the address into the logs
@@ -1548,9 +1564,19 @@ export async function eraseRemovedFromNotifications(tx: Tx, removed: readonly Re
         data: { status: "failed", error: "ineligible" },
     });
     await tx.notificationDelivery.updateMany({ where: { notificationId: { in: notificationIds } }, data: { address: null } });
+    await clearPreparedResendMail(tx, notificationIds);
+
     await tx.notification.updateMany({ where: { id: { in: notificationIds } }, data: { personId: null, userId: null, readAt: null } });
     await anonymiseInLeaderNotifications(tx, removed);
     await anonymiseInSwapNotifications(tx, removed);
+}
+
+async function clearPreparedResendMail(tx: Tx, notificationIds: readonly string[]) {
+    if (!notificationIds.length) return;
+    await tx.resendSubmission.updateMany({
+        where: { notificationDelivery: { notificationId: { in: [...notificationIds] } }, sealedMail: { not: null } },
+        data: { sealedMail: null },
+    });
 }
 
 /**
@@ -1561,8 +1587,8 @@ async function anonymiseInLeaderNotifications(tx: Tx, removed: readonly RemovedF
     const assignmentIds = [...new Set(removed.flatMap(({ assignmentIds }) => assignmentIds))];
     if (!assignmentIds.length) return;
     const churchIds = [...new Set(removed.map(({ churchId }) => churchId))];
-    await tx.$executeRaw`
-        UPDATE "notification" SET "content" = jsonb_set("content", '{assignments}', (
+    const anonymised = await tx.$queryRaw<{ id: string }[]>`
+        UPDATE "notification" SET "updatedAt" = clock_timestamp(), "content" = jsonb_set("content", '{assignments}', (
             SELECT jsonb_agg(
                 CASE WHEN item->>'assignmentId' = ANY(${assignmentIds}::TEXT[]) THEN item || '{"person": null}'::JSONB ELSE item END
                 ORDER BY position
@@ -1573,7 +1599,11 @@ async function anonymiseInLeaderNotifications(tx: Tx, removed: readonly RemovedF
           AND EXISTS (
               SELECT 1 FROM jsonb_array_elements("content"->'assignments') AS item
               WHERE item->>'assignmentId' = ANY(${assignmentIds}::TEXT[])
-          )`;
+          ) RETURNING id`;
+    await clearPreparedResendMail(
+        tx,
+        anonymised.map(({ id }) => id),
+    );
 }
 
 /**
@@ -1589,11 +1619,12 @@ async function anonymiseInSwapNotifications(tx: Tx, removed: readonly RemovedFro
         else byChurch.set(churchId, [personId]);
     }
     const swapKinds = [...SWAP_NOTIFICATION_KINDS];
+    const notificationIds: string[] = [];
     for (const [churchId, personIds] of byChurch) {
         // eslint-disable-next-line advenia/no-query-in-loop -- one statement per Church whose Links are being removed
-        await tx.$executeRaw`
+        const anonymised = await tx.$queryRaw<{ id: string }[]>`
             UPDATE "notification"
-            SET "content" = jsonb_set(
+            SET "updatedAt" = clock_timestamp(), "content" = jsonb_set(
                 "content",
                 '{swap}',
                 ("content"->'swap')
@@ -1611,8 +1642,10 @@ async function anonymiseInSwapNotifications(tx: Tx, removed: readonly RemovedFro
                   "content"->'swap'->>'counterpartPersonId' = ANY(${personIds}::TEXT[])
                   OR "content"->'swap'->>'requesterPersonId' = ANY(${personIds}::TEXT[])
                   OR "content"->'swap'->>'recipientPersonId' = ANY(${personIds}::TEXT[])
-              )`;
+              ) RETURNING id`;
+        notificationIds.push(...anonymised.map(({ id }) => id));
     }
+    await clearPreparedResendMail(tx, notificationIds);
 }
 
 /**

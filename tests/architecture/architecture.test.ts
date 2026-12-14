@@ -224,6 +224,7 @@ describe("Logical deletion (ADR 0004)", () => {
         notification: "platform: Delivery log and in-app retention period (90 days)",
         evolutionDeliveryReceipt: "platform: temporary correlation until a provider receipt is matched or expires",
         resendWebhookEvent: "platform: temporary idempotency keys for signed Resend delivery events",
+        resendSubmission: "platform: temporary provider correlation for account e-mail",
         notificationAssignmentState: "privacy: the intended Assignment state of a removed Person",
         responseLink: "platform: a Response link, erased a while after its Service ended; privacy: a removed Person's",
         communicatedAssignment:
