@@ -98,6 +98,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- An e-mail change link refused because someone took the address always lands on Settings. An altered copy of the link
+  could lead to another site.
+
 - A request retried with the same `Idempotency-Key` gets the stored answer with its status and headers, an answer
   without a body (`204`) included. The same key sent to another resource is refused (`422 IDEMPOTENCY_KEY_REUSED`)
   instead of answering for the first one.

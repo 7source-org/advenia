@@ -1,6 +1,6 @@
 import { apiKey } from "@better-auth/api-key";
 import { betterAuth } from "better-auth";
-import { APIError, createAuthMiddleware } from "better-auth/api";
+import { createAuthMiddleware } from "better-auth/api";
 import { verifyJWT } from "better-auth/crypto";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
@@ -128,9 +128,8 @@ export const auth = betterAuth({
                 await (await persons()).assertEmailChangeAllowed(change.userId, change.email);
             } catch (error) {
                 if (!(error instanceof ApiError)) throw error;
-                const callbackURL = typeof ctx.query?.callbackURL === "string" ? ctx.query.callbackURL : null;
-                if (callbackURL) throw ctx.redirect(`${callbackURL}${callbackURL.includes("?") ? "&" : "?"}error=${error.code}`);
-                throw new APIError("CONFLICT", { message: error.message, code: error.code });
+                // Never the request's `callbackURL`: Better Auth checks it only after this hook
+                throw ctx.redirect(`/settings?error=${error.code}`);
             }
         }),
     },

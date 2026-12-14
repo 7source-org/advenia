@@ -2319,8 +2319,15 @@ describe("requestEmailChange", () => {
         await follow((await emailsTo("bruno@example.com"))[0]!.props.url as string);
 
         await personWithoutLogin(church, { email: "bruno.new@example.com" });
-        await follow((await emailsTo("bruno.new@example.com"))[0]!.props.url as string);
+        const landed = await follow(
+            ((await emailsTo("bruno.new@example.com"))[0]!.props.url as string).replace(
+                /callbackURL=[^&]*/,
+                `callbackURL=${encodeURIComponent("https://evil.example")}`,
+            ),
+        );
 
+        // Lands on the settings page, whatever the link was changed to: this refusal comes before Better Auth's own check
+        expect(landed.headers.get("location")).toBe("/settings?error=EMAIL_TAKEN");
         expect(await getCurrentUser(own.actor)).toMatchObject({ email: "bruno@example.com" });
     });
 
