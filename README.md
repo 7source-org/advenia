@@ -164,7 +164,7 @@ docker build --target migrate -t app-migrate .   # runs `prisma migrate deploy`
 ## E-mail
 
 SMTP is the default transport. Set `SMTP_*` and `EMAIL_FROM` for the Instance's mail server. Local development uses
-Mailpit. To use Resend over HTTPS:
+Mailpit. Apply the database migrations and update the web application and all workers before enabling Resend over HTTPS:
 
 1. [Verify a sending domain](https://resend.com/docs/dashboard/domains/introduction) and create a sending API key.
    Set `EMAIL_TRANSPORT=resend`, `RESEND_API_KEY`, and `EMAIL_FROM` to a sender on that domain.

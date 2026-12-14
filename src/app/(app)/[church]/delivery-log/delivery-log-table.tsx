@@ -46,15 +46,16 @@ function Status({ entry }: { entry: DeliveryLogEntry }) {
     const t = useTranslations("DeliveryLog");
     const variant = entry.status === "failed" ? "destructive" : entry.status === "sent" ? "secondary" : "outline";
     const reason = (entry.channel === "whatsapp" ? whatsAppDeliveryReason : resendDeliveryReason).safeParse(entry.error);
+    const confirmed = entry.emailDeliveryStatus === "delivered";
     return (
         <div className="flex max-w-xs flex-col items-start gap-1">
-            <Badge variant={variant}>{t(`statuses.${entry.status}`)}</Badge>
+            {(!confirmed || entry.status === "sent") && <Badge variant={variant}>{t(`statuses.${entry.status}`)}</Badge>}
             {entry.emailDeliveryStatus && (
                 <Badge variant={entry.emailDeliveryStatus === "failed" ? "destructive" : "outline"}>
                     {t(`emailDeliveryStatuses.${entry.emailDeliveryStatus}`)}
                 </Badge>
             )}
-            {entry.error && (
+            {entry.error && !confirmed && (
                 <span className="text-xs break-words text-muted-foreground">
                     {reason.success ? t(`reasons.${reason.data}`) : entry.error}
                 </span>
