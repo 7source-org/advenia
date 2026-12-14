@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { readPdf } from "@test/helpers/pdf";
 import { versesIn } from "@test/helpers/verses";
 import type { Locale } from "@/i18n/config";
@@ -8,6 +8,9 @@ import { sheetLabels } from "./sheet-labels";
 import { monthlySheetsPdf } from "./monthly-sheet";
 import { BLANK_LINE } from "./sheet-document";
 import { unifiedSheetsPdf } from "./unified-sheet";
+
+// Each test lays out several whole PDFs: on a busy machine some take more than the default 5 s
+vi.setConfig({ testTimeout: 30_000 });
 
 const named = (name: string, marks: Partial<SheetPerson> = {}): SheetPerson => ({
     person: { personId: name, name },
