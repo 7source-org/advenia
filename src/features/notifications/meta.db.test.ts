@@ -376,6 +376,8 @@ describe("The Welcome phrase of a WhatsApp button's page", () => {
         expect((await lastPage(state)).welcomeSubject).toBeNull();
 
         expect(await remindedAt(state, "2028-10-28T12:00:00Z")).toMatchObject({ kind: "reminder", welcomeSubject: "schedules" });
+        // The message itself is the approved template as it was: no verse goes through Meta
+        expect(state.sends.at(-1)!.params).toEqual({ church: "Central Church", date: "Saturday, November 4" });
     });
 
     it("is none for a reminder with one still pending, even if it was confirmed later", async () => {

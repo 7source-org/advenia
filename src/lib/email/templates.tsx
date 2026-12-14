@@ -12,6 +12,7 @@ import {
     assignmentRole,
     leaderCount,
 } from "@/features/notifications/schemas";
+import type { StandaloneVerse } from "@/features/welcome-phrases/schemas";
 import type { Locale } from "@/i18n/config";
 import { env } from "@/lib/env";
 import { messagesFor } from "@/i18n/messages";
@@ -63,7 +64,7 @@ type AssignmentsEmailProps = {
 };
 
 /** A reminder before a Service (`days`) or before a confirmation deadline (`deadline`, YYYY-MM-DD). */
-type ReminderEmailProps = AssignmentsEmailProps & { days?: number; deadline?: string; stopUrl: string };
+type ReminderEmailProps = AssignmentsEmailProps & { days?: number; deadline?: string; stopUrl: string; verse?: StandaloneVerse };
 
 /** A Swap or Handover Notification (never carries the optional requester `reason`, links only to the app). */
 type SwapEmailProps = {
@@ -73,6 +74,7 @@ type SwapEmailProps = {
     swap: StoredNotifiedSwap;
     url: string | null;
     guardian?: boolean;
+    verse?: StandaloneVerse;
 };
 
 export type EmailTemplates = {
@@ -179,7 +181,7 @@ export async function buildEmail<T extends EmailTemplate>(template: T, locale: L
 
     switch (template) {
         case "reminder": {
-            const { name, church, items, url, guardian, notes, days, deadline, stopUrl } = props as EmailTemplates["reminder"];
+            const { name, church, items, url, guardian, notes, days, deadline, stopUrl, verse } = props as EmailTemplates["reminder"];
             const count = items.length;
             const deadlineDay = deadline ? localDay(locale, deadline) : "";
             const subject = deadline
@@ -205,6 +207,7 @@ export async function buildEmail<T extends EmailTemplate>(template: T, locale: L
                         notes={notesOf(notes)}
                         button={url ? { label: t("assignments.button"), url } : undefined}
                         note={t("assignments.note")}
+                        verse={verse}
                         stop={{ label: t("reminder.stop"), url: stopUrl }}
                         footer={t("reminder.footer", { church })}
                     />
@@ -283,7 +286,7 @@ export async function buildEmail<T extends EmailTemplate>(template: T, locale: L
         case "swapWithdrawn":
         case "swapVoided":
         case "swapCompleted": {
-            const { name, church, items, swap, url, guardian } = props as SwapEmailProps;
+            const { name, church, items, swap, url, guardian, verse } = props as SwapEmailProps;
             const kind: SwapNotificationKind = template;
             const swapKind = swap.kind;
             const removedPerson = t("declines.removedPerson");
@@ -351,6 +354,7 @@ export async function buildEmail<T extends EmailTemplate>(template: T, locale: L
                         }))}
                         button={url ? { label: t("swapButton.viewRequest"), url } : undefined}
                         note={t("assignments.note")}
+                        verse={verse}
                         footer={kind === "swapCompleted" ? t("declines.footer", { church }) : t("assignments.footer", { church })}
                     />
                 ),

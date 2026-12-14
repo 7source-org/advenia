@@ -3,10 +3,17 @@ import type { Locale } from "@/i18n/config";
 import { resolveLocale, resolveTimeZone } from "@/i18n/resolve";
 import type { Actor } from "@/lib/auth";
 import { env } from "@/lib/env";
-import { drawPhrase } from "./draw";
+import { drawPhrase, drawStandalone } from "./draw";
 import { type Moment, momentAt } from "./moment";
 import { PHRASES } from "./phrases";
-import { WELCOME_SUBJECTS, type WelcomePhrase, type WelcomePhrases, type WelcomePhrasesQuery, type WelcomeSubject } from "./schemas";
+import {
+    type StandaloneVerse,
+    WELCOME_SUBJECTS,
+    type WelcomePhrase,
+    type WelcomePhrases,
+    type WelcomePhrasesQuery,
+    type WelcomeSubject,
+} from "./schemas";
 import { TRANSLATIONS } from "./verses";
 
 // The Welcome phrase of each subject at a moment. Public, and the same for everyone: who calls only settles the language
@@ -34,6 +41,13 @@ export function welcomePhrasesAt(now: Date, { language, timeZone }: Display): We
         validUntil: moment.endsAt,
         phrases: WELCOME_SUBJECTS.map((subject) => phraseOf(subject, language, moment)),
     };
+}
+
+/** The verse of a subject that a message or a sheet carries alone: always the same for the same `key`. */
+export function standaloneVerse(subject: WelcomeSubject, key: string, language: Locale): StandaloneVerse {
+    const { abbreviation, verses } = TRANSLATIONS[language];
+    const { text, reference } = verses[drawStandalone(PHRASES[subject], subject, key).passage];
+    return { text, reference: `${reference} (${abbreviation})` };
 }
 
 /**

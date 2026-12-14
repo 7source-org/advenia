@@ -49,3 +49,6 @@ export const welcomePhrasesSchema = z
     .meta({ id: "WelcomePhrases" });
 
 export type WelcomePhrases = z.infer<typeof welcomePhrasesSchema>;
+
+/** A verse that messages and sheets carry without a phrase, its reference ending in the translation: "Mateus 11:28 (ARA)". */
+export type StandaloneVerse = { text: string; reference: string };

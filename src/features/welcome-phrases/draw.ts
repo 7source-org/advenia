@@ -24,3 +24,13 @@ export function drawPhrase(phrases: readonly Phrase[], subject: WelcomeSubject, 
     const drawTied = tied.length > 0 && digest.readUInt8(4) % 2 === 0;
     return pick(drawTied ? tied : of("any"));
 }
+
+/**
+ * Draws one of a subject's phrases whose verse stands alone from what carries it (a Notification, a sheet), so the same
+ * message or sheet always has the same one and nothing is stored.
+ */
+export function drawStandalone(phrases: readonly Phrase[], subject: WelcomeSubject, key: string): Phrase {
+    const among = phrases.filter(({ standsAlone }) => standsAlone);
+    const digest = createHash("sha256").update(`${subject}|${key}`).digest();
+    return among[digest.readUInt32BE(0) % among.length]!;
+}

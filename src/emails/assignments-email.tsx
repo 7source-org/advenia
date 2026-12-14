@@ -1,3 +1,4 @@
+import type { StandaloneVerse } from "@/features/welcome-phrases/schemas";
 import { Button, Heading, Link, Section, Text } from "@react-email/components";
 import { EmailLayout, emailStyles } from "./layout";
 
@@ -25,13 +26,27 @@ type AssignmentsEmailProps = {
     /** The Ministries' notes, each written out ("Note from Music: ...") */
     notes?: string[];
     button?: { label: string; url: string };
+    /** A Bible verse that ends the message, its reference on a line of its own */
+    verse?: StandaloneVerse;
     /** A reminder's way out: turns reminders off (after a confirmation on the page it opens) */
     stop?: { label: string; url: string };
     footer: string;
 };
 
 /** A Notification listing the Assignments a change concerns, one block per Assignment. */
-export function AssignmentsEmail({ lang, preview, heading, intro, items, note, notes, button, stop, footer }: AssignmentsEmailProps) {
+export function AssignmentsEmail({
+    lang,
+    preview,
+    heading,
+    intro,
+    items,
+    note,
+    notes,
+    button,
+    verse,
+    stop,
+    footer,
+}: AssignmentsEmailProps) {
     return (
         <EmailLayout lang={lang} preview={preview} footer={footer}>
             <Heading as="h1" style={emailStyles.heading}>
@@ -63,6 +78,13 @@ export function AssignmentsEmail({ lang, preview, heading, intro, items, note, n
                 </Button>
             )}
             {note && <Text style={emailStyles.muted}>{note}</Text>}
+            {verse && (
+                <Text style={emailStyles.verse}>
+                    <i>{verse.text}</i>
+                    <br />
+                    {verse.reference}
+                </Text>
+            )}
             {stop && (
                 <Text style={emailStyles.ownLine}>
                     <Link href={stop.url} style={emailStyles.link}>

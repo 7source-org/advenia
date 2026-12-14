@@ -3,7 +3,8 @@ import { locales } from "@/i18n/config";
 import { drawPhrase } from "./draw";
 import { PHRASES, type Phrase } from "./phrases";
 import { WELCOME_SUBJECTS } from "./schemas";
-import { welcomePhraseAt, welcomePhrasesAt } from "./service";
+import { standaloneVerse, welcomePhraseAt, welcomePhrasesAt } from "./service";
+import { TRANSLATIONS } from "./verses";
 
 const SAO_PAULO = "America/Sao_Paulo"; // UTC-3, no clock changes
 const NEW_YORK = "America/New_York";
@@ -170,5 +171,30 @@ describe("the draw", () => {
         const picked = days.map((date) => drawPhrase(general, "home", { date, part: "night", period: "weekday" }));
 
         expect(new Set(picked.map(({ code }) => code)).size).toBeGreaterThan(general.length / 2);
+    });
+});
+
+describe("the verse of a message or a sheet", () => {
+    const keys = Array.from({ length: 300 }, (_, index) => `notification-${index}`);
+
+    it.each(["schedules", "swaps", "services"] as const)("is any of those of %s that stand alone, and no other", (subject) => {
+        const drawn = new Set(keys.map((key) => standaloneVerse(subject, key, "en").text));
+        const standing = PHRASES[subject].filter(({ standsAlone }) => standsAlone);
+
+        expect(drawn).toEqual(new Set(standing.map(({ passage }) => TRANSLATIONS.en.verses[passage].text)));
+    });
+
+    it("is the same for the same key, in the translation of each language, its reference with the abbreviation", () => {
+        for (const key of keys.slice(0, 20)) {
+            const passages = locales.map((language) => {
+                const verse = standaloneVerse("swaps", key, language);
+                expect(standaloneVerse("swaps", key, language)).toEqual(verse);
+                const { abbreviation, verses } = TRANSLATIONS[language];
+                const [passage, { reference }] = Object.entries(verses).find(([, { text }]) => text === verse.text)!;
+                expect(verse.reference).toBe(`${reference} (${abbreviation})`);
+                return passage;
+            });
+            expect(new Set(passages).size).toBe(1);
+        }
     });
 });

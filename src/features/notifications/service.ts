@@ -10,6 +10,8 @@ import { responseLinkUrl } from "@/features/response-links/token";
 import { stopRemindersPostUrl, stopRemindersUrl } from "./stop-token";
 import { isAwaitingConsent } from "@/features/schedules/drafts";
 import { communicatedPositionName } from "@/features/schedules/schemas";
+import type { StandaloneVerse } from "@/features/welcome-phrases/schemas";
+import { standaloneVerse } from "@/features/welcome-phrases/service";
 import { messagesFor } from "@/i18n/messages";
 import { applyAssignmentNotification, isNewerState, lockNotificationRecipient } from "./assignment-state";
 import { deliverEvolutionNotification, expireEvolutionReceipts } from "./evolution-delivery";
@@ -18,6 +20,7 @@ import { isLocale, type Locale } from "@/i18n/config";
 import { ministryNotes, notificationLocale, recordInAppDeliveries, writeNotification } from "./send";
 import { deliverMetaNotification, isMetaAttempt } from "./meta-delivery";
 import { countingWhatsAppCopy } from "./whatsapp-recipient";
+import { welcomeSubjectOf } from "./welcome-subject";
 import { db, notDeleted } from "@/lib/db";
 import { type EmailJob, deliverEmail, emailConfigured } from "@/lib/email";
 import { buildEmail } from "@/lib/email/templates";
@@ -922,6 +925,9 @@ async function emailOf(delivery: DeliveryRow, to: string, url: string | undefine
         };
     }
     const guardian = delivery.recipient === "guardian";
+    // Drawn from the Notification itself: every copy, channel and attempt carries the same one
+    const subject = welcomeSubjectOf(kind, content);
+    const verse = subject ? { verse: standaloneVerse(subject, delivery.notificationId, locale) } : {};
     if (isSwapKind(kind)) {
         const swap = content.swap!;
         return {
@@ -939,6 +945,7 @@ async function emailOf(delivery: DeliveryRow, to: string, url: string | undefine
                     notification.userId && !guardian
                         ? `${env.NEXT_PUBLIC_APP_URL}/${content.church.slug}/swaps?request=${swap.requestId}`
                         : null,
+                ...verse,
             },
         };
     }
@@ -972,6 +979,7 @@ async function emailOf(delivery: DeliveryRow, to: string, url: string | undefine
                 ...(content.days !== undefined && { days: content.days }),
                 ...(content.deadline !== undefined && { deadline: content.deadline }),
                 stopUrl: stopRemindersUrl(notification.personId!),
+                ...verse,
             },
         };
     return { template: kind, to, locale, props };
@@ -987,10 +995,15 @@ function headersOf(delivery: DeliveryRow): Record<string, string> | undefined {
     return { "List-Unsubscribe": `<${stopRemindersPostUrl(personId)}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" };
 }
 
-/** The WhatsApp text of a delivery: the e-mail's subject and plain-text body, in the same locale and with the same links. */
+/**
+ * The WhatsApp text of a delivery: the e-mail's subject and plain-text body, in the same locale and with the same links,
+ * its verse in WhatsApp's italics.
+ */
 async function whatsAppTextOf(delivery: DeliveryRow, to: string, url: string | undefined) {
     const message = await emailOf(delivery, to, url);
-    const { subject, element } = await buildEmail(message.template, message.locale, message.props as never);
+    const { verse } = message.props as { verse?: StandaloneVerse };
+    const props = verse ? { ...message.props, verse: { ...verse, text: `_${verse.text}_` } } : message.props;
+    const { subject, element } = await buildEmail(message.template, message.locale, props as never);
     const text = await render(element, { plainText: true });
     const t = createTranslator({ locale: message.locale, messages: await messagesFor(message.locale), namespace: "WhatsAppDelivery" });
     return { text: `${subject}\n\n${text}`, optOutLabel: t("optOut") };
