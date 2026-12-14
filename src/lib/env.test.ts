@@ -52,6 +52,14 @@ describe("parseEnv", () => {
         expect(env.APP_DEFAULT_TIMEZONE).toBe("America/Sao_Paulo");
     });
 
+    it("uses SMTP unless the Instance explicitly selects Resend", () => {
+        expect(parseEnv({ ...valid, RESEND_API_KEY: "re_example" })).toHaveProperty("EMAIL_TRANSPORT", "smtp");
+        expect(() => parseEnv({ ...valid, EMAIL_TRANSPORT: "resend" })).toThrow(/RESEND_API_KEY/);
+        const resend = { ...valid, EMAIL_TRANSPORT: "resend", RESEND_API_KEY: "re_example" };
+        expect(() => parseEnv(resend)).toThrow(/RESEND_WEBHOOK_SECRET/);
+        expect(parseEnv({ ...resend, RESEND_WEBHOOK_SECRET: "whsec_dGVzdA==" })).toHaveProperty("EMAIL_TRANSPORT", "resend");
+    });
+
     it("accepts an e-mail sender with or without a display name", () => {
         expect(parseEnv({ ...valid, EMAIL_FROM: "no-reply@myapp.com" }).EMAIL_FROM).toBe("no-reply@myapp.com");
         expect(parseEnv({ ...valid, EMAIL_FROM: "My App <no-reply@myapp.com>" }).EMAIL_FROM).toBe("My App <no-reply@myapp.com>");

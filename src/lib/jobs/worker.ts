@@ -14,7 +14,7 @@ export async function startWorker() {
             const log = logger.child({ job: name, jobId: job.id });
             const startedAt = performance.now();
             try {
-                await (handler as (data: unknown) => Promise<void>)(job.data);
+                await (handler as (data: unknown, jobId: string) => Promise<void>)(job.data, job.id);
                 log.info({ durationMs: Math.round(performance.now() - startedAt) }, "job completed");
             } catch (error) {
                 // Rethrow so pg-boss applies the queue's retry policy

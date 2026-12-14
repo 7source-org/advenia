@@ -32,7 +32,7 @@ type JobDefinition<N extends JobName> = {
     concurrency?: number;
     /** Cron (UTC) for recurring jobs */
     schedule?: string;
-    handler: () => Promise<(data: JobPayloads[N]) => Promise<void>>;
+    handler: () => Promise<(data: JobPayloads[N], jobId: string) => Promise<void>>;
 };
 
 export const jobDefinitions: { [N in JobName]: JobDefinition<N> } = {

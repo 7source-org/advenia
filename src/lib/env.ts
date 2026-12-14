@@ -34,7 +34,7 @@ const schema = z.object({
 
     /** Anyone can create an account. false = invite-only (admins invite from the Users screen) */
     AUTH_SIGN_UP_ENABLED: bool.default(true),
-    /** New accounts must confirm their e-mail before signing in (needs SMTP) */
+    /** New accounts must confirm their e-mail before signing in (needs an e-mail transport) */
     AUTH_REQUIRE_EMAIL_VERIFICATION: bool.default(false),
     /** E-mails that become admins when they sign up (comma-separated) — bootstraps a new installation */
     AUTH_ADMIN_EMAILS: z
@@ -67,13 +67,17 @@ const schema = z.object({
     STORAGE_S3_SECRET_ACCESS_KEY: z.string().min(1),
     STORAGE_S3_FORCE_PATH_STYLE: bool.default(false),
 
-    // E-mail over SMTP — any provider (Resend, SES, Postmark, Mailgun...). Without SMTP_HOST, e-mails are only logged.
+    EMAIL_TRANSPORT: z.enum(["smtp", "resend"]).default("smtp"),
     SMTP_HOST: optional(z.string()),
     SMTP_PORT: z.coerce.number().int().positive().default(587),
     /** true for implicit TLS (port 465); false uses STARTTLS when the server offers it */
     SMTP_SECURE: bool.default(false),
     SMTP_USER: optional(z.string()),
     SMTP_PASSWORD: optional(z.string()),
+    RESEND_API_KEY: optional(z.string().trim().min(1)),
+    RESEND_API_URL: z.url().default("https://api.resend.com"),
+    RESEND_TIMEOUT_MS: z.coerce.number().int().positive().max(30_000).default(10_000),
+    RESEND_WEBHOOK_SECRET: optional(z.string().regex(/^whsec_[A-Za-z0-9+/]+={0,2}$/)),
     /** Sender, e.g. "My App <no-reply@myapp.com>" */
     EMAIL_FROM: z.string().refine(isSender, 'must be an e-mail address or "Name <address>"').default("no-reply@example.com"),
 
@@ -129,7 +133,16 @@ const schema = z.object({
 export type Env = z.infer<typeof schema>;
 
 export function parseEnv(source: Record<string, string | undefined>): Env {
-    const result = schema.safeParse(source);
+    const result = schema
+        .refine((value) => value.EMAIL_TRANSPORT !== "resend" || value.RESEND_API_KEY !== undefined, {
+            path: ["RESEND_API_KEY"],
+            message: "Required when EMAIL_TRANSPORT is resend",
+        })
+        .refine((value) => value.EMAIL_TRANSPORT !== "resend" || value.RESEND_WEBHOOK_SECRET !== undefined, {
+            path: ["RESEND_WEBHOOK_SECRET"],
+            message: "Required when EMAIL_TRANSPORT is resend",
+        })
+        .safeParse(source);
     if (!result.success) {
         const issues = result.error.issues.map((i) => `  - ${i.path.join(".")}: ${i.message}`).join("\n");
         throw new Error(`Invalid environment variables (see .env.example):\n${issues}`);

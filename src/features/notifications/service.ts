@@ -25,6 +25,7 @@ import { type EmailJob, deliverEmail, emailConfigured } from "@/lib/email";
 import { buildEmail } from "@/lib/email/templates";
 import { env } from "@/lib/env";
 import { enqueue, enqueueMany, transactionJobOptions } from "@/lib/jobs";
+import { ResendSendError } from "@/lib/integrations/resend/client";
 import { logger } from "@/lib/logger";
 import type { Actor } from "@/lib/auth";
 import { audit } from "@/lib/audit";
@@ -1052,10 +1053,13 @@ export async function deliverNotification({
     });
     if (!claimed.count) return "skipped";
     try {
-        if (!emailConfigured()) throw new Error("SMTP is not configured");
+        if (!emailConfigured()) throw new Error("E-mail transport is not configured");
         const email = await emailOf(delivery, to, url);
         const { subject, element } = await buildEmail(email.template, email.locale, email.props as never);
-        await deliverEmail({ to: email.to, locale: email.locale, subject, element }, headersOf(delivery));
+        await deliverEmail(
+            { to: email.to, locale: email.locale, subject, element },
+            { headers: headersOf(delivery), send: { kind: "notification", id: deliveryId } },
+        );
         const now = new Date();
         const { personId, churchId } = delivery.notification;
         if (personId && delivery.recipient === "person") {
@@ -1070,7 +1074,7 @@ export async function deliverNotification({
         return "sent";
     } catch (error) {
         const message = (error instanceof Error ? error.message : String(error)).slice(0, 500);
-        const last = attempt >= MAX_DELIVERY_ATTEMPTS;
+        const last = attempt >= MAX_DELIVERY_ATTEMPTS || (error instanceof ResendSendError && !error.retryable);
         await db.notificationDelivery.update({ where: { id: deliveryId }, data: { error: message, ...(last && { status: "failed" }) } });
         if (last) return "failed";
         // The provider's message may quote the address: it stays in the delivery, never in the job's logs (no cause)
