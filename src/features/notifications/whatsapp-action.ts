@@ -10,6 +10,7 @@ import { db, notDeleted } from "@/lib/db";
 import { env } from "@/lib/env";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { isPrivacyKind, notificationContentSchema, notificationKindSchema, type WhatsAppAction } from "./schemas";
+import { welcomeSubjectOf } from "./welcome-subject";
 import { whatsAppActionTargetOf } from "./whatsapp-action-token";
 
 const notFound = () => ApiError.notFound("This WhatsApp link is not valid", "WHATSAPP_ACTION_NOT_FOUND");
@@ -63,6 +64,7 @@ export async function getWhatsAppAction(actor: Actor | null, token: string): Pro
         days: content.days ?? null,
         deadline: content.deadline ?? null,
         optOutToken: guardian ? guardianWhatsAppOptOutToken(churchId, personId, link) : whatsAppOptOutToken(personId),
+        welcomeSubject: welcomeSubjectOf(kind, content),
         createdAt: notification.createdAt,
     };
 }

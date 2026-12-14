@@ -10,7 +10,7 @@ registry.registerPath({
     tags: ["Notifications"],
     summary: "Read what a WhatsApp template button opens",
     description:
-        "Public, the token is the suffix of a Meta template button (`<origin>/whatsapp-action/{token}`) and is the proof; never an API key. Changes nothing. `details`: the Notification's Assignments as it stated them, its Ministry notes, and each Assignment's Response link token to read and answer it through `/api/v1/response-links/{token}` under the current rules; also the recipient's WhatsApp opt-out token. `consent`: the Consent request token for `/api/v1/consent/{token}`. `church`: the signed-in person's own Church page. 404 once the recipient was removed or the Notification expired.",
+        "Public, the token is the suffix of a Meta template button (`<origin>/whatsapp-action/{token}`) and is the proof; never an API key. Changes nothing. `details`: the Notification's Assignments as it stated them, its Ministry notes, and each Assignment's Response link token to read and answer it through `/api/v1/response-links/{token}` under the current rules; also the recipient's WhatsApp opt-out token, and in `welcomeSubject` the subject of the Welcome phrase to show with it (null: none). `consent`: the Consent request token for `/api/v1/consent/{token}`. `church`: the signed-in person's own Church page. 404 once the recipient was removed or the Notification expired.",
     security: [],
     request: { params: z.object({ token: z.string() }) },
     responses: {

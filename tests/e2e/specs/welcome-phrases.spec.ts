@@ -1,8 +1,9 @@
-import { type Page, expect, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { TRANSLATIONS } from "../../../src/features/welcome-phrases/verses";
 import { createReadKey } from "../setup/api-keys";
 import { churchRunByNewLogin, linkToChurch } from "../setup/churches";
 import { newUserContext } from "../setup/users";
+import { expectPhraseOf, phraseOf } from "../setup/welcome-phrases";
 
 const SUBJECTS = ["home", "access", "schedules", "services", "ministries", "people", "swaps", "administration"];
 
@@ -83,19 +84,6 @@ test.describe("the Welcome phrases API", () => {
 });
 
 test.describe("the Welcome phrase on signed-in screens", () => {
-    const phraseOf = (page: Page) => page.locator("[data-slot='welcome-phrase']");
-
-    /** The screen shows the phrase the API answers for its subject, and only that one. */
-    async function expectPhraseOf(page: Page, subject: string, { language = "en", timeZone = "UTC" } = {}) {
-        const { phrases } = await (await page.request.get(`/api/v1/welcome-phrases?${new URLSearchParams({ language, timeZone })}`)).json();
-        const { phrase, emoji, verse, reference, translation } = phrases.find((each: { subject: string }) => each.subject === subject);
-
-        await expect(phraseOf(page)).toHaveCount(1);
-        await expect(phraseOf(page).locator("p")).toHaveText([`${phrase} ${emoji}`, `${verse} ${reference} (${translation})`]);
-        await expect(phraseOf(page).locator("[aria-hidden='true']")).toHaveText(emoji);
-        await expect(phraseOf(page).locator("i")).toHaveText(verse);
-    }
-
     test("speaks of what the person does on each screen", async ({ request, browser, baseURL }) => {
         const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
         const page = await administrator.context.newPage();

@@ -16,3 +16,15 @@ export async function backdateNotification(assignmentId: string) {
 export async function stopRemindersToken(personId: string) {
     return (await runScript("stop-reminders-token.ts", personId)).trim();
 }
+
+/** The "stop WhatsApp messages" token a Person's messages carry. */
+export async function whatsAppOptOutToken(personId: string) {
+    return (await runScript("whatsapp-opt-out-token.ts", personId)).trim();
+}
+
+type WhatsAppMessage = { kind: string; locale: string; recipient?: "person" | "guardian"; content: object };
+
+/** The button token of each of these WhatsApp messages, written as if sent to the Person. */
+export async function whatsAppActionTokens(churchId: string, personId: string, notifications: WhatsAppMessage[]): Promise<string[]> {
+    return JSON.parse(await runScript("whatsapp-action-tokens.ts", JSON.stringify({ churchId, personId, notifications })));
+}

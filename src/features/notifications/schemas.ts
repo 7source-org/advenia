@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { locales } from "@/i18n/config";
 import { swapKindSchema, swapVoidReasonSchema } from "@/features/swaps/schemas";
+import { WELCOME_SUBJECTS } from "@/features/welcome-phrases/schemas";
 import { paginatedSchema, paginationQuery } from "@/lib/api/pagination";
 
 /** E-mail attempts before a delivery is recorded as failed: the first try and the queue's retries. */
@@ -328,6 +329,8 @@ export const whatsAppActionSchema = z
             deadline: z.string().nullable(),
             /** Turns this recipient's WhatsApp off (`/api/v1/whatsapp-opt-out/{token}`) */
             optOutToken: z.string(),
+            /** The subject of the Welcome phrase its page shows (`GET /api/v1/welcome-phrases`); null: none */
+            welcomeSubject: z.enum(WELCOME_SUBJECTS).nullable(),
             createdAt: z.date(),
         }),
         z.object({ type: z.literal("consent"), /** The Consent request's token (`/api/v1/consent/{token}`) */ consentToken: z.string() }),

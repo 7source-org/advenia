@@ -1,18 +1,21 @@
 import { personWithoutLogin, queuedJobs } from "@test/db/factories";
-import { at, captureEmails, serviceFor } from "@test/db/notifications";
+import { at, captureEmails, loginIn, serviceFor } from "@test/db/notifications";
 import { type MetaChurch, metaChurch, metaCredentials, signedMetaEvent } from "@test/db/whatsapp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { updateChurch } from "@/features/churches/service";
-import { registerPerson, updatePerson } from "@/features/persons/service";
+import { resolveChurchContext, updateChurch } from "@/features/churches/service";
+import { addMinistryPerson, createMinistry } from "@/features/ministries/service";
+import { registerPerson, updateMyProfile, updatePerson } from "@/features/persons/service";
 import { getConsentPage, publishNotice, requestConsent } from "@/features/privacy/service";
 import { confirmResponseLink, getResponseLink } from "@/features/response-links/service";
 import { addAssignment, getSchedule, publishSchedule } from "@/features/schedules/service";
 import { implicitPositionId } from "@/features/services/plan";
+import { acceptSwap, createSwap, refuseSwap } from "@/features/swaps/service";
 import { confirmWhatsAppOptOut, reconcileMetaWebhook, updateChurchWhatsAppSettings } from "@/features/whatsapp/service";
 import { whatsAppOptOutToken } from "@/features/whatsapp/opt-out-token";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { requestOutbound } from "@/lib/webhooks/http";
+import { runDueReminders } from "./reminders";
 import { deliverNotification, getWhatsAppAction, runDueNotifications } from "./service";
 
 vi.mock(import("@/lib/webhooks/http"), async (original) => ({ ...(await original()), requestOutbound: vi.fn() }));
@@ -333,5 +336,102 @@ describe("Meta Notifications", () => {
         expect(JSON.stringify(attempt)).not.toContain(phone.slice(1));
         expect(JSON.stringify(attempt)).not.toContain(state.sends[0]!.id);
         expect(metaCredentials.phoneNumberId).toBe("2000002");
+    });
+});
+
+describe("The Welcome phrase of a WhatsApp button's page", () => {
+    /** What the page of the last message sent says it may show. */
+    async function lastPage(state: MetaChurch) {
+        const details = await getWhatsAppAction(null, state.sends.at(-1)!.buttonSuffix!);
+        if (details.type !== "details") throw Error("details expected");
+        return details;
+    }
+
+    /** A Person told about an Assignment in each of three Ministries, the first `confirmed` of them confirmed. */
+    async function servesInThree(state: MetaChurch, confirmed: number) {
+        await state.approve("assignments");
+        await state.approve("reminder");
+        const { person } = await authorizedPerson(state, { email: "ana@example.org" });
+        const choir = await createMinistry(state.context, { name: "Choir", icon: "users", description: null });
+        await publish(state, [person.id], [choir.id, state.music.id, state.welcome.id]);
+        await deliverAll();
+        const tokens = (await lastPage(state)).assignments.map(({ responseToken }) => responseToken!);
+        expect(tokens).toHaveLength(3);
+        for (const token of tokens.slice(0, confirmed)) await confirmResponseLink(null, token, {});
+        return { tokens };
+    }
+
+    async function remindedAt(state: MetaChurch, iso: string) {
+        const before = state.sends.length;
+        at(iso);
+        expect(await runDueReminders()).toBe(1);
+        await deliverAll();
+        expect(state.sends).toHaveLength(before + 1);
+        return lastPage(state);
+    }
+
+    it("is one of Schedules for a reminder in which every Assignment was confirmed", async () => {
+        const state = await metaChurch();
+        await servesInThree(state, 3);
+        expect((await lastPage(state)).welcomeSubject).toBeNull();
+
+        expect(await remindedAt(state, "2028-10-28T12:00:00Z")).toMatchObject({ kind: "reminder", welcomeSubject: "schedules" });
+    });
+
+    it("is none for a reminder with one still pending, even if it was confirmed later", async () => {
+        const state = await metaChurch();
+        const { tokens } = await servesInThree(state, 2);
+
+        expect(await remindedAt(state, "2028-10-28T12:00:00Z")).toMatchObject({ kind: "reminder", welcomeSubject: null });
+        await confirmResponseLink(null, tokens[2]!, {});
+        expect((await lastPage(state)).welcomeSubject).toBeNull();
+    });
+
+    it.each(["swap", "handover"] as const)("is one of Swaps for an accepted %s, and none for a proposed or refused one", async (kind) => {
+        const state = await metaChurch();
+        await state.approve("assignments");
+        const { church, context, music } = state;
+        const alice = await loginIn(church, "Alice", "alice@example.com");
+        const bob = await loginIn(church, "Bob", "bob@example.com");
+        for (const [{ person, actor }, number] of [
+            [alice, phone],
+            [bob, "+5511944332211"],
+        ] as const) {
+            await addMinistryPerson(context, music.id, { personId: person.id });
+            await updateMyProfile(actor, { phone: number });
+            await state.authorize(person.id);
+        }
+        const published = async (personId: string, date: string) => {
+            const key = { serviceId: (await serviceFor(context, [music.id], date)).id, ministryId: music.id };
+            await addAssignment(context, key, { personId, positionId: implicitPositionId(music.id) });
+            const schedule = await publishSchedule(context, key);
+            return { id: schedule.positions[0]!.assignments[0]!.id, publishedAt: schedule.publishedAt!.toISOString() };
+        };
+        const hers = await published(alice.person.id, "2028-11-04");
+        const his = await published(bob.person.id, "2028-11-11");
+        const propose = async () =>
+            createSwap(await resolveChurchContext(alice.actor, { id: church.id }), {
+                kind,
+                requesterAssignmentId: hers.id,
+                requesterSchedulePublishedAt: hers.publishedAt,
+                ...(kind === "swap"
+                    ? { targetAssignmentId: his.id, targetSchedulePublishedAt: his.publishedAt }
+                    : { recipientPersonId: bob.person.id }),
+            } as Parameters<typeof createSwap>[1]);
+        const bobs = await resolveChurchContext(bob.actor, { id: church.id });
+
+        const refused = await propose();
+        await deliverAll();
+        expect(await lastPage(state)).toMatchObject({ kind: "swapRequested", welcomeSubject: null });
+        await refuseSwap(bobs, refused.id);
+        await deliverAll();
+        expect(await lastPage(state)).toMatchObject({ kind: "swapRefused", welcomeSubject: null });
+
+        const accepted = await propose();
+        await acceptSwap(bobs, accepted.id);
+        await deliverAll();
+        const pages = [];
+        for (const { buttonSuffix } of state.sends) pages.push(await getWhatsAppAction(null, buttonSuffix!));
+        expect(pages).toContainEqual(expect.objectContaining({ kind: "swapAccepted", welcomeSubject: "swaps" }));
     });
 });

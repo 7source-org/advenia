@@ -5,6 +5,7 @@ import { getTranslations } from "next-intl/server";
 import { cache } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { WelcomePhrase } from "@/components/welcome-phrase";
 import { assignmentRole, myChurchPath, type WhatsAppAction } from "@/features/notifications/schemas";
 import { getWhatsAppAction } from "@/features/notifications/service";
 import { ApiError } from "@/lib/api/errors";
@@ -94,6 +95,7 @@ export default async function WhatsAppActionPage({ params }: PageProps) {
                         href={`/whatsapp-opt-out/${view.optOutToken}`}>
                         {t("optOut")}
                     </Link>
+                    {view.welcomeSubject && <WelcomePhrase subject={view.welcomeSubject} language={locale} className="pt-0" />}
                 </CardContent>
             </Card>
         </div>

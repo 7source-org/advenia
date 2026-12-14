@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { cache } from "react";
 import { NextIntlClientProvider } from "next-intl";
 import { getFormatter, getTranslations } from "next-intl/server";
+import { WelcomePhrase } from "@/components/welcome-phrase";
 import type { ResponseLink } from "@/features/response-links/schemas";
 import type { Locale } from "@/i18n/config";
 import { messagesFor } from "@/i18n/messages";
@@ -74,6 +75,7 @@ export default async function RespondPage({ params }: { params: Promise<{ token:
                     initial={view}
                     when={view.assignment ? await whenOf(view.assignment, locale) : null}
                     deadline={await deadlineOf(view.assignment?.confirmationDeadline ?? null, locale)}
+                    welcome={<WelcomePhrase subject="schedules" language={locale} className="pt-2" />}
                 />
             </NextIntlClientProvider>
         </div>

@@ -1,25 +1,11 @@
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import { expect, test } from "@playwright/test";
 import { expectAccessible } from "../setup/axe";
 import { createReadKey } from "../setup/api-keys";
 import { createChurchRunBy } from "../setup/churches";
-import { stopRemindersToken } from "../setup/reminders";
+import { stopRemindersToken, whatsAppOptOutToken } from "../setup/reminders";
 import { newUserContext } from "../setup/users";
 
 const signedOut = { storageState: { cookies: [], origins: [] } };
-const execFileAsync = promisify(execFile);
-
-async function tokenOf(personId: string) {
-    const { stdout } = await execFileAsync(process.execPath, [
-        "--env-file-if-exists=.env",
-        "--import",
-        "tsx",
-        "tests/e2e/setup/whatsapp-opt-out-token.ts",
-        personId,
-    ]);
-    return stdout.trim();
-}
 
 test("a Person sets channel preferences through Settings and the session API", async ({ browser, baseURL }) => {
     const { context } = await newUserContext(browser, baseURL!);
@@ -67,7 +53,11 @@ test("a phone-only Person opts out only after confirming, without signing in", a
         expect(firstResponse.status()).toBe(201);
         expect(secondResponse.status()).toBe(201);
         const [first, second] = await Promise.all([firstResponse.json(), secondResponse.json()]);
-        const [token, other, wrongScope] = await Promise.all([tokenOf(first.id), tokenOf(second.id), stopRemindersToken(first.id)]);
+        const [token, other, wrongScope] = await Promise.all([
+            whatsAppOptOutToken(first.id),
+            whatsAppOptOutToken(second.id),
+            stopRemindersToken(first.id),
+        ]);
 
         const page = await recipient.newPage();
         const optOutPage = "/whatsapp-opt-out/" + token;

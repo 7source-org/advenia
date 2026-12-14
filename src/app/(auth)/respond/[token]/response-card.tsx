@@ -1,6 +1,6 @@
 "use client";
 import { useTranslations } from "next-intl";
-import { useState, useTransition } from "react";
+import { type ReactNode, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -18,10 +18,12 @@ type ResponseCardProps = {
     when: string | null;
     /** The confirmation deadline date, written out; null = none */
     deadline: string | null;
+    /** The Welcome phrase, shown with the thanks right after confirming and at no other time */
+    welcome: ReactNode;
 };
 
 /** One Assignment answered from a Response link: its details, then Confirm or Decline (declining asks first). */
-export function ResponseCard({ token, initial, when, deadline }: ResponseCardProps) {
+export function ResponseCard({ token, initial, when, deadline, welcome }: ResponseCardProps) {
     const t = useTranslations("ResponseLink");
     const [view, setView] = useState(initial);
     const [answered, setAnswered] = useState<"confirmed" | "declined" | null>(null);
@@ -76,7 +78,10 @@ export function ResponseCard({ token, initial, when, deadline }: ResponseCardPro
                     <Badge variant={assignment.status === "confirmed" ? "default" : "secondary"}>{t(`status.${assignment.status}`)}</Badge>
                 </p>
                 {answered ? (
-                    <p role="status">{t(answered)}</p>
+                    <>
+                        <p role="status">{t(answered)}</p>
+                        {answered === "confirmed" && welcome}
+                    </>
                 ) : (
                     <>
                         {assignment.unavailable === "SCHEDULE_SERVICE_TIME_PENDING" && <p className="text-sm">{t("timePending")}</p>}

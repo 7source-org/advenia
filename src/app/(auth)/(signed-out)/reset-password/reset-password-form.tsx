@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -19,7 +19,14 @@ const fields = [
     { name: "confirmPassword", labelKey: "confirmPassword" },
 ] as const;
 
-export function ResetPasswordForm({ token, invite }: { token: string | null; invite: boolean }) {
+type ResetPasswordFormProps = {
+    token: string | null;
+    invite: boolean;
+    /** The Welcome phrase, under the card while the link is valid: one that is not only explains itself */
+    welcome: ReactNode;
+};
+
+export function ResetPasswordForm({ token, invite, welcome }: ResetPasswordFormProps) {
     const t = useTranslations("ResetPassword");
     const tValidation = useTranslations("Validation");
     const router = useRouter();
@@ -38,46 +45,49 @@ export function ResetPasswordForm({ token, invite }: { token: string | null; inv
     }
 
     return (
-        <Card>
-            <CardHeader>
-                <CardTitle>{invite ? t("titleInvite") : t("title")}</CardTitle>
-                <CardDescription>{invalid ? t("invalidLink") : t("description", { min: PASSWORD_MIN_LENGTH })}</CardDescription>
-            </CardHeader>
-            <CardContent>
-                {invalid ? (
-                    <Link href="/forgot-password" className={buttonVariants({ className: "w-full" })}>
-                        {t("requestNew")}
-                    </Link>
-                ) : (
-                    <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate>
-                        <FieldGroup>
-                            {fields.map(({ name, labelKey }) => (
-                                <Controller
-                                    key={name}
-                                    name={name}
-                                    control={form.control}
-                                    render={({ field, fieldState }) => (
-                                        <Field data-invalid={fieldState.invalid}>
-                                            <FieldLabel htmlFor={name}>{t(labelKey)}</FieldLabel>
-                                            <Input
-                                                {...field}
-                                                id={name}
-                                                type="password"
-                                                autoComplete="new-password"
-                                                aria-invalid={fieldState.invalid}
-                                            />
-                                            {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
-                                        </Field>
-                                    )}
-                                />
-                            ))}
-                            <Button type="submit" disabled={form.formState.isSubmitting}>
-                                {form.formState.isSubmitting ? t("submitting") : t("submit")}
-                            </Button>
-                        </FieldGroup>
-                    </form>
-                )}
-            </CardContent>
-        </Card>
+        <>
+            <Card>
+                <CardHeader>
+                    <CardTitle>{invite ? t("titleInvite") : t("title")}</CardTitle>
+                    <CardDescription>{invalid ? t("invalidLink") : t("description", { min: PASSWORD_MIN_LENGTH })}</CardDescription>
+                </CardHeader>
+                <CardContent>
+                    {invalid ? (
+                        <Link href="/forgot-password" className={buttonVariants({ className: "w-full" })}>
+                            {t("requestNew")}
+                        </Link>
+                    ) : (
+                        <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate>
+                            <FieldGroup>
+                                {fields.map(({ name, labelKey }) => (
+                                    <Controller
+                                        key={name}
+                                        name={name}
+                                        control={form.control}
+                                        render={({ field, fieldState }) => (
+                                            <Field data-invalid={fieldState.invalid}>
+                                                <FieldLabel htmlFor={name}>{t(labelKey)}</FieldLabel>
+                                                <Input
+                                                    {...field}
+                                                    id={name}
+                                                    type="password"
+                                                    autoComplete="new-password"
+                                                    aria-invalid={fieldState.invalid}
+                                                />
+                                                {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+                                            </Field>
+                                        )}
+                                    />
+                                ))}
+                                <Button type="submit" disabled={form.formState.isSubmitting}>
+                                    {form.formState.isSubmitting ? t("submitting") : t("submit")}
+                                </Button>
+                            </FieldGroup>
+                        </form>
+                    )}
+                </CardContent>
+            </Card>
+            {!invalid && welcome}
+        </>
     );
 }

@@ -98,11 +98,15 @@ Vila Nova. Demo Central also shows both Ministry tiers and the operational atten
 
 ## Welcome phrases
 
-Almost every signed-in screen ends with one Welcome phrase: a short phrase in Advenia's voice, an emoji and a Bible verse that
+Almost every screen ends with one Welcome phrase: a short phrase in Advenia's voice, an emoji and a Bible verse that
 suits it, with its reference. It speaks of what the person does on that screen and may suit the part of the day, Friday or
 the Sabbath. In the same part of the same day everyone sees the same one, each in their language. Nothing that asks for an
 answer, brings bad news or is about Consent, My Churches or an export of personal data shows one: Church Home hides it while
 it asks for Consent.
+
+The access pages have it under the card. Of the pages opened from a link, a Response link has it with the thanks, right
+after confirming, and the page of a WhatsApp button only for a reminder whose Assignments were all confirmed when it was
+written or for an accepted Swap or Handover.
 
 `GET /api/v1/welcome-phrases` is public and serves the phrases of the moment, with the subject of each screen and the
 screens without a phrase in its documentation. The texts and the rules for changing them are in
