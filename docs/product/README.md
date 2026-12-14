@@ -78,7 +78,8 @@ and time they were generated.
 | Every Service's, of a month  | Church administrators, in one file, each on a new page | "Notice board", on the Schedules page |
 
 A card per Ministry fills the unified sheet; the monthly one is an agenda, a row per Service, in the largest type that
-keeps the month on one page. Either runs onto more pages when it must.
+keeps the month on one page. Either runs onto more pages when it must. Each ends with a Bible verse, the same whenever it
+is printed again, when the sheet has room for it: a verse never adds a page or makes a name smaller.
 
 Before printing, the app lists what is not published yet and the Services whose hours are under review; neither stops
 it. On paper, a vacancy, a person awaiting a Consent the Church requires and a removed person are each a blank line to
@@ -107,6 +108,9 @@ it asks for Consent.
 The access pages have it under the card. Of the pages opened from a link, a Response link has it with the thanks, right
 after confirming, and the page of a WhatsApp button only for a reminder whose Assignments were all confirmed when it was
 written or for an accepted Swap or Handover.
+
+Those two messages, by e-mail and through EvolutionAPI, and the [notice-board sheets](#unified-schedule-and-the-notice-board)
+carry only a verse, after their content. Templates sent through Meta, Reports and exports have none.
 
 `GET /api/v1/welcome-phrases` is public and serves the phrases of the moment, with the subject of each screen and the
 screens without a phrase in its documentation. The texts and the rules for changing them are in

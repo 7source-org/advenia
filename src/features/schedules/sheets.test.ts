@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { readPdf } from "@test/helpers/pdf";
+import { versesIn } from "@test/helpers/verses";
 import type { Locale } from "@/i18n/config";
 import type { MonthlySchedule, SheetPerson, SheetPosition, UnifiedSchedule } from "./schemas";
 import { sheetLabels } from "./sheet-labels";
@@ -48,6 +49,24 @@ const service: UnifiedSchedule["service"] = {
 };
 const church = { name: "Igreja Adventista Central", timeZone: "America/Sao_Paulo" };
 
+/** A sheet read back, the verse that ends it apart from the text of its pages: at most one a page, reference beside it. */
+async function readSheet(pdf: Uint8Array, locale: Locale) {
+    const read = await readPdf(pdf);
+    const verses = read.pages.map((page) => {
+        const [verse = null, ...others] = versesIn(page, locale);
+        expect(others).toEqual([]);
+        return verse;
+    });
+    const pages = read.pages.map((page, index) => {
+        const verse = verses[index];
+        if (!verse) return page;
+        expect(page).toContain(`${verse.text} ${verse.reference}`);
+        return page.replace(`${verse.text} ${verse.reference} `, "");
+    });
+    const blanks = read.strokes.map((page) => page[BLANK_LINE] ?? 0);
+    return { ...read, pages, verses, text: pages.join(" "), blanks };
+}
+
 async function sheet(
     ministries: UnifiedSchedule["ministries"],
     locale: Locale = "pt-BR",
@@ -60,8 +79,7 @@ async function sheet(
         church: { ...church, name: churchName },
         generatedAt,
     });
-    const { pages, fonts, strokes, pieces } = await readPdf(pdf);
-    return { pages, fonts, pieces, text: pages.join(" "), blanks: strokes.map((page) => page[BLANK_LINE] ?? 0) };
+    return readSheet(pdf, locale);
 }
 
 /** Where the paper ends for text: A4 less the margin, in points. */
@@ -88,7 +106,7 @@ describe("unifiedSheetsPdf", () => {
             ministry("Recepção", [position(null, [named("Lúcia Ferreira")])]),
         ]);
 
-        expect(fonts).toEqual(["Outfit-Regular", "Outfit-SemiBold"]);
+        expect(fonts).toEqual(["Outfit-Oblique", "Outfit-Regular", "Outfit-SemiBold"]);
         expect(pages).toHaveLength(1);
         // The whole text of the page: nothing about who answered, how many places or which are open
         expect(pages[0]).toBe(
@@ -234,9 +252,8 @@ describe("monthlySheetsPdf", () => {
                 generatedAt: new Date("2027-01-13T02:40:00Z"),
             },
         );
-        const { pages, fonts, strokes, pieces } = await readPdf(pdf);
-        const sizes = Object.fromEntries(pieces.flat().map(({ text, size }) => [text, size]));
-        return { pages, fonts, pieces, sizes, text: pages.join(" "), blanks: strokes.map((page) => page[BLANK_LINE] ?? 0) };
+        const read = await readSheet(pdf, locale);
+        return { ...read, sizes: Object.fromEntries(read.pieces.flat().map(({ text, size }) => [text, size])) };
     }
 
     it("names the Church, the month and the Ministry, then each Service's day, hours and Positions beside their people", async () => {
@@ -245,7 +262,7 @@ describe("monthlySheetsPdf", () => {
             on(16, [position("Som", [named("Zoe Pending", { awaitingConsent: true })])], { name: "Culto Jovem", startTime: "17:00" }),
         ]);
 
-        expect(fonts).toEqual(["Outfit-Regular", "Outfit-SemiBold"]);
+        expect(fonts).toEqual(["Outfit-Oblique", "Outfit-Regular", "Outfit-SemiBold"]);
         expect(pages).toEqual([
             [
                 "Igreja Adventista Central · Janeiro de 2027 Som e mídia",
@@ -431,5 +448,134 @@ describe("several sheets in one file", () => {
             ["Central Culto Jovem Sábado"],
         ]);
         expect(pages.length).toBeGreaterThan(2);
+    });
+});
+
+describe("the verse that ends a sheet", () => {
+    const options = { church, generatedAt: new Date("2027-01-13T02:40:00Z") };
+    const crew = (size: number) => Array.from({ length: size }, (_, index) => named(`N${index}.`));
+    const monthly = (ministryId: string, month = "2027-01", people = crew(2)): Parameters<typeof monthlySheetsPdf>[0][number] => ({
+        month,
+        ministry: { ministryId, name: "Música" },
+        services: [{ service: { ...service, localDate: `${month}-16` }, positions: [position("Vozes", people)] }],
+    });
+    const unified = (id: string, people = crew(2)): Parameters<typeof unifiedSheetsPdf>[0][number] => ({
+        service: { ...service, id },
+        ministries: [ministry("Música", [position("Vozes", people)])],
+    });
+    const readMonthly = async (schedules: ReturnType<typeof monthly>[], locale: Locale = "pt-BR") =>
+        readSheet(await monthlySheetsPdf(schedules, await sheetLabels(locale), options), locale);
+    const readUnified = async (schedules: ReturnType<typeof unified>[], locale: Locale = "pt-BR") =>
+        readSheet(await unifiedSheetsPdf(schedules, await sheetLabels(locale), options), locale);
+    const IDS = ["a", "b", "c", "d", "e", "f"];
+
+    it.each([
+        ["pt-BR", "ARA"],
+        ["en", "KJV"],
+        ["es-419", "RVR1960"],
+    ] as const)("stands alone for the sheet's subject, in the Church's language: %s", async (locale, translation) => {
+        for (const id of IDS) {
+            const [ofMonth] = (await readMonthly([monthly(id)], locale)).verses;
+            expect(ofMonth!.subjects).toContain("schedules");
+            expect(ofMonth!.reference).toContain(`(${translation})`);
+            const [ofService] = (await readUnified([unified(id)], locale)).verses;
+            expect(ofService!.subjects).toContain("services");
+            expect(ofService!.reference).toContain(`(${translation})`);
+        }
+    });
+
+    it.each([
+        ["monthly", () => readMonthly([monthly("m")])],
+        ["unified", () => readUnified([unified("s")])],
+    ])("is centred under the rest of a %s sheet, in italics, its reference small beside it", async (_, read) => {
+        const { pieces, verses, fonts } = await read();
+        const placed = pieces[0]!.filter(({ y }) => y < 841.89 - 36 && y > 44);
+        const last = placed.findIndex(({ text }) => text.startsWith("N1."));
+        const ofVerse = placed.slice(last + 1);
+        const words = ofVerse
+            .map(({ text }) => text.trim())
+            .join(" ")
+            .replace(/\s+/g, " ");
+
+        expect(fonts).toContain("Outfit-Oblique");
+        expect(words).toBe(`${verses[0]!.text} ${verses[0]!.reference}`);
+        expect(Math.max(...ofVerse.map(({ y }) => y))).toBeLessThan(placed[last]!.y);
+        // Every line as far from one edge of the paper as from the other
+        for (const line of new Set(ofVerse.map(({ y }) => y))) {
+            const onLine = ofVerse.filter(({ y }) => y === line);
+            const [left, right] = [Math.min(...onLine.map((piece) => piece.left)), Math.max(...onLine.map((piece) => piece.right))];
+            expect(Math.abs(left - (595.28 - right))).toBeLessThan(3);
+        }
+        expect(ofVerse.at(-1)!.size).toBeLessThan(ofVerse[0]!.size);
+    });
+
+    it("is the same when the sheet is printed again, even after its Schedule changed, and another for other sheets", async () => {
+        const verseOf = async (read: ReturnType<typeof readMonthly>) => (await read).verses[0]!.text;
+
+        expect(await verseOf(readMonthly([monthly("m", "2027-01", crew(9))]))).toBe(await verseOf(readMonthly([monthly("m")])));
+        expect(await verseOf(readUnified([unified("s", crew(9))]))).toBe(await verseOf(readUnified([unified("s")])));
+
+        const drawn = async (reads: ReturnType<typeof readMonthly>[]) => new Set(await Promise.all(reads.map(verseOf))).size;
+        expect(await drawn(IDS.map((id) => readMonthly([monthly(id)])))).toBeGreaterThan(1);
+        expect(
+            await drawn(["01", "02", "03", "04", "05", "06"].map((month) => readMonthly([monthly("m", `2027-${month}`)]))),
+        ).toBeGreaterThan(1);
+        expect(await drawn(IDS.map((id) => readUnified([unified(id)])))).toBeGreaterThan(1);
+    });
+
+    it("is, in a file of a whole month, the one each sheet has when printed alone", async () => {
+        const together = {
+            monthly: (await readMonthly(IDS.map((id) => monthly(id)))).verses,
+            unified: (await readUnified(IDS.map((id) => unified(id)))).verses,
+        };
+        const alone = {
+            monthly: await Promise.all(IDS.map(async (id) => (await readMonthly([monthly(id)])).verses[0])),
+            unified: await Promise.all(IDS.map(async (id) => (await readUnified([unified(id)])).verses[0])),
+        };
+
+        expect(together).toEqual(alone);
+        expect(together.monthly.every(Boolean) && together.unified.every(Boolean)).toBe(true);
+    });
+
+    // The pages and the size of the names are those the sheets had before they carried verses
+    it.each([
+        [1, 1, 13],
+        [15, 1, 13],
+        [16, 1, 12],
+        [18, 1, 12],
+        [19, 1, 11],
+        [21, 1, 11],
+        [22, 1, 10],
+        [25, 1, 10],
+        [26, 2, 10],
+        [60, 2, 10],
+    ])("costs a month of %i more people neither a page nor the size of its type", async (size, pageCount, typeSize) => {
+        const day = (number: number, positions: SheetPosition[]) => ({
+            service: { ...service, id: `${number}`, localDate: `2027-01-${String(number).padStart(2, "0")}` },
+            positions,
+        });
+        const trio = ["Som", "Projeção", "Câmera"].map((name) => position(name, [named("Ana")]));
+        const services = [...[2, 6, 9, 13, 16, 17].map((number) => day(number, trio)), day(30, [position("Coral", crew(size))])];
+        const { pages, pieces, verses } = await readMonthly([
+            { month: "2027-01", ministry: { ministryId: "m", name: "Som e mídia" }, services },
+        ]);
+
+        expect(pages).toHaveLength(pageCount);
+        expect(pieces.flat().find(({ text }) => text === "N0.")!.size).toBe(typeSize);
+        // Only on the last page, which is never the verse's alone
+        expect(verses.slice(0, -1).every((verse) => verse === null)).toBe(true);
+        expect(pages.at(-1)).toContain(`N${size - 1}.`);
+    });
+
+    // One more person and each full sheet takes another page, as before it carried verses
+    it.each([
+        ["monthly", (size: number) => readMonthly([monthly("m", "2027-01", crew(size))]), { onePage: 48, twoPages: 95, room: 60 }],
+        ["unified", (size: number) => readUnified([unified("s", crew(size))]), { onePage: 35, twoPages: 76, room: 50 }],
+    ])("is left out of a %s sheet whose last page is full, and ends the last of several that has room", async (_, read, sizes) => {
+        const carried = async (size: number) => (await read(size)).verses.map(Boolean);
+
+        expect(await carried(sizes.onePage)).toEqual([false]);
+        expect(await carried(sizes.twoPages)).toEqual([false, false]);
+        expect(await carried(sizes.room)).toEqual([false, true]);
     });
 });

@@ -1,6 +1,8 @@
 import { createFormatter, createTranslator } from "next-intl";
 import { formatServiceHours } from "@/components/format-service-hours";
 import type { ServiceSummary } from "@/features/services/schemas";
+import type { WelcomeSubject } from "@/features/welcome-phrases/schemas";
+import { standaloneVerse } from "@/features/welcome-phrases/service";
 import type { Locale } from "@/i18n/config";
 import { fullDate, fullMonth } from "@/i18n/full-date";
 import { messagesFor } from "@/i18n/messages";
@@ -31,6 +33,8 @@ export async function sheetLabels(locale: Locale) {
                 .replace(".", "")
                 .toLocaleUpperCase(locale),
         serviceHours: (service: ServiceSummary) => formatServiceHours(format, services, service),
+        /** The Bible verse a sheet ends with, always the same for the same `key` */
+        verse: (subject: WelcomeSubject, key: string) => standaloneVerse(subject, key, locale),
         /** When the sheet was generated, in the Church's time zone */
         generated: (at: Date, timeZone: string) =>
             t("sheet.generated", {

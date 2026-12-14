@@ -10,6 +10,7 @@ import { db } from "@/lib/db";
 import { administeredChurch, answer, instanceAdministrator, linkLogin, publishedService, regularLogin } from "@test/db/factories";
 import { reportsChurch } from "@test/db/reports";
 import { readPdf } from "@test/helpers/pdf";
+import { versesIn } from "@test/helpers/verses";
 import type { MonthlySchedule, SheetPosition, UnifiedSchedule } from "./schemas";
 import { BLANK_LINE } from "./sheet-document";
 import {
@@ -383,6 +384,7 @@ describe("unifiedScheduleSheet", () => {
                 fileName: "Turno general - Culto manhã tarde - 2028-06-10.pdf",
             });
             expect(text).toContain("Sábado, 10 de junio de 2028 · 9:00 a.m. – 11:00 a.m. Sound Operator Alice Bob ");
+            expect(versesIn(text, "es-419").map(({ subjects }) => subjects)).toEqual([expect.arrayContaining(["services"])]);
             expect(text).toContain("Generada el 1 de junio de 2028 a las 8:00 a.m. · Advenia");
             expect(blanks).toBe(1);
         }
@@ -611,6 +613,7 @@ describe("monthlyScheduleSheet", () => {
             const { file, text, blanks } = await paperOf(await monthlyScheduleSheet(context, june(f.sound.id)));
             expect(file).toMatchObject({ contentType: "application/pdf", fileName: "Turno del mes - Sound - 2028-06.pdf" });
             expect(text).toContain("Junio de 2028 Sound 10 SÁB Culto 9:00 a.m. – 11:00 a.m. Operator Alice Bob ");
+            expect(versesIn(text, "es-419").map(({ subjects }) => subjects)).toEqual([expect.arrayContaining(["schedules"])]);
             expect(text).toContain("Generada el 1 de junio de 2028 a las 8:00 a.m. · Advenia");
             expect(blanks).toBe(1);
         }
@@ -712,10 +715,13 @@ describe("the whole month at once", () => {
 
         expect(file).toMatchObject({ contentType: "application/pdf", fileName: "Escala do mês - Todos os ministérios - 2028-06.pdf" });
         expect(pages).toHaveLength(2);
+        // Each ends with a verse of its own, then the footer
+        const endings = pages.map((page) => versesIn(page, "pt-BR").map(({ text, reference }) => `${text} ${reference} ${f.church.name}`));
+        expect(endings.map(({ length }) => length)).toEqual([1, 1]);
         expect(pages[0]).toContain(
-            "Junho de 2028 Music 10 SÁB Sabbath 09:00 – 11:00 Bob 10 SÁB Youth worship 17:00 – 18:30 Bob " + f.church.name,
+            `Junho de 2028 Music 10 SÁB Sabbath 09:00 – 11:00 Bob 10 SÁB Youth worship 17:00 – 18:30 Bob ${endings[0]![0]}`,
         );
-        expect(pages[1]).toContain("Junho de 2028 Sound 10 SÁB Sabbath 09:00 – 11:00 Operator Alice " + f.church.name);
+        expect(pages[1]).toContain(`Junho de 2028 Sound 10 SÁB Sabbath 09:00 – 11:00 Operator Alice ${endings[1]![0]}`);
         expect(blanks).toBe(1);
         expect((await sheetAudits(f)).map(({ metadata, userId }) => ({ metadata, userId }))).toEqual([
             { metadata: { kind: "monthly", month: JUNE, ministryIds: [f.music.id, f.sound.id] }, userId: f.admin.actor.userId },

@@ -1,5 +1,5 @@
 import { type APIRequestContext, type Browser, type Page, expect, test } from "@playwright/test";
-import { TRANSLATIONS } from "../../../src/features/welcome-phrases/verses";
+import { versesIn } from "../../helpers/verses";
 import { churchRunByNewLogin, linkToChurch } from "../setup/churches";
 import { waitForEmail } from "../setup/mailpit";
 import { newUserContext } from "../setup/users";
@@ -531,17 +531,17 @@ test("sends immediate Swap e-mails via Mailpit without reason, navigates from th
         expect(acceptedEmail.Text).toContain(`/${f.church.slug}/swaps?request=${swap.id}`);
         expect(acceptedEmail.Text).not.toContain(secretReason);
         // The accepted request alone ends with a Bible verse and its reference
-        const versesIn = (text: string) => Object.values(TRANSLATIONS.en.verses).filter((verse) => text.includes(verse.text));
-        const [verse] = versesIn(acceptedEmail.Text);
-        expect(acceptedEmail.Text).toContain(`${verse!.reference} (KJV)`);
-        expect(versesIn(requestEmail.Text)).toEqual([]);
+        const [verse] = versesIn(acceptedEmail.Text, "en");
+        expect(verse!.reference).toContain("(KJV)");
+        expect(acceptedEmail.Text).toContain(verse!.reference);
+        expect(versesIn(requestEmail.Text, "en")).toEqual([]);
 
         const completedEmail = await waitForEmail(f.administrator.user.email, {
             subject: new RegExp(`^${f.church.name}: Swap completed$`),
         });
         expect(completedEmail.Text).toContain(`/${f.church.slug}/swaps?request=${swap.id}`);
         expect(completedEmail.Text).not.toContain(secretReason);
-        expect(versesIn(completedEmail.Text)).toEqual([]);
+        expect(versesIn(completedEmail.Text, "en")).toEqual([]);
 
         // Delivery log API: Swap entries scoped to Sound with canResend: false, resend rejected with 409 NOT_RESENDABLE
         const logRes = await f.administrator.context.request.get(`${f.base}/delivery-log?ministryId=${f.sound.id}`);

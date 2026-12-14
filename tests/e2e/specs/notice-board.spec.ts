@@ -4,6 +4,7 @@ import { createReadKey } from "../setup/api-keys";
 import { churchRunByNewLogin, linkToChurch } from "../setup/churches";
 import { newUserContext } from "../setup/users";
 import { readPdf } from "../../helpers/pdf";
+import { versesIn } from "../../helpers/verses";
 
 /** Tomorrow (UTC, the browser's zone): the Church's next Service, so the Home shows it. */
 const tomorrow = () => new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
@@ -249,7 +250,9 @@ test("the API answers the sheet as PDF by Accept, to whoever may print", async (
         expect(sheet.status()).toBe(200);
         expect(sheet.headers()["content-type"]).toBe("application/pdf");
         expect(sheet.headers()["content-disposition"]).toMatch(/^attachment;/);
-        expect((await readPdf(await sheet.body())).pages[0]).toContain("Mia Member");
+        const { pages } = await readPdf(await sheet.body());
+        expect(pages[0]).toContain("Mia Member");
+        expect(versesIn(pages[0]!, "en")).toHaveLength(1);
 
         for (const reader of [f.member.context.request, request]) expect((await reader.get(f.endpoint, pdf)).status()).toBe(403);
 
@@ -357,7 +360,9 @@ test("the API answers a Ministry's month as JSON and PDF to whoever manages it",
         expect(sheet.status()).toBe(200);
         expect(sheet.headers()["content-type"]).toBe("application/pdf");
         expect(sheet.headers()["content-disposition"]).toMatch(/^attachment;/);
-        expect((await readPdf(await sheet.body())).pages[0]).toContain("Mia Member");
+        const { pages } = await readPdf(await sheet.body());
+        expect(pages[0]).toContain("Mia Member");
+        expect(versesIn(pages[0]!, "en")).toHaveLength(1);
 
         const key = await createReadKey(await f.leader.context.newPage());
         expect((await signedOut.get(of(f.welcome.id), { headers: { "x-api-key": key } })).status()).toBe(200);

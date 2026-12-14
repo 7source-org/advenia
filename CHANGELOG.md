@@ -9,6 +9,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Almost every screen ends with a Welcome phrase: a short phrase, an emoji and a Bible verse that suit what the person
+  does there and the moment, in their language. Clients read them at `GET /api/v1/welcome-phrases`. Reminders with every
+  Assignment confirmed, accepted Swaps and Handovers, and notice-board sheets with room for it carry a verse.
+
 - Instance administrators can configure EvolutionAPI, and Church administrators can pair their WhatsApp number by QR
   code. People can choose their notification channels in Settings. A signed link lets them turn off WhatsApp without
   signing in.

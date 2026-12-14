@@ -1,11 +1,13 @@
 import type { Content, TDocumentDefinitions } from "pdfmake/interfaces";
-import { PDF_COLORS } from "@/lib/pdf";
+import type { StandaloneVerse } from "@/features/welcome-phrases/schemas";
+import { PDF_COLORS, pagesTaken } from "@/lib/pdf";
 import type { SheetPosition } from "./schemas";
 import type { SheetLabels } from "./sheet-labels";
 
 // What the notice-board sheets share: A4 portrait pages to print and pin, names only. Pure
 // functions of a Schedule's content and its labels. A place nobody may be named in is a ruled line to write on, whatever
-// the reason: a vacancy, a person awaiting Consent and a removed one look the same.
+// the reason: a vacancy, a person awaiting Consent and a removed one look the same. A Bible verse ends each sheet that
+// has room for it.
 
 const PAGE_WIDTH = 595.28; // A4 portrait, in points
 const MARGIN = 36;
@@ -82,6 +84,38 @@ export function documentOf(
         }),
         defaultStyle: { fontSize: 10, lineHeight: 1.12, color: PDF_COLORS.ink },
     };
+}
+
+/** How many pages a sheet takes, alone or in a file with others. */
+export const pagesOf = (sheet: Sheet, labels: SheetLabels, options: SheetOptions) =>
+    pagesTaken(documentOf([sheet], sheet.heading, labels, options));
+
+const verseContent = ({ text, reference }: StandaloneVerse): Content => ({
+    unbreakable: true,
+    stack: [
+        {
+            text: [
+                { text, italics: true, fontSize: 12 },
+                { text: `  ${reference}`, fontSize: 9, color: PDF_COLORS.muted },
+            ],
+            alignment: "center",
+        },
+    ],
+    margin: [24, 20, 24, 0],
+});
+
+/**
+ * A sheet ended by a verse when that takes no more pages than the sheet alone, and the sheet alone otherwise. `build`
+ * makes it anew each time: laying a document out changes it.
+ */
+export async function endedByVerse(build: () => Sheet, verse: StandaloneVerse, labels: SheetLabels, options: SheetOptions): Promise<Sheet> {
+    const withVerse = (): Sheet => {
+        const { heading, content } = build();
+        return { heading, content: [...content, verseContent(verse)] };
+    };
+    const pages = await pagesOf(withVerse(), labels, options);
+    // On a single page it cost none, whatever the sheet alone takes
+    return pages === 1 || pages === (await pagesOf(build(), labels, options)) ? withVerse() : build();
 }
 
 /** A file's title: its only sheet's heading, or the Church and the month of them all. */

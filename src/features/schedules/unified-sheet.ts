@@ -8,6 +8,7 @@ import {
     type SheetOptions,
     blankLine,
     documentOf,
+    endedByVerse,
     paperPositions,
     titleOf,
 } from "./sheet-document";
@@ -131,9 +132,13 @@ function unifiedSheet({ service, ministries }: UnifiedContent, labels: SheetLabe
 }
 
 /** The unified sheets of Services of a month, one after the other. */
-export function unifiedSheetsPdf(schedules: readonly UnifiedContent[], labels: SheetLabels, options: SheetOptions): Promise<Buffer> {
+export async function unifiedSheetsPdf(schedules: readonly UnifiedContent[], labels: SheetLabels, options: SheetOptions): Promise<Buffer> {
     const { name } = options.church;
-    const sheets = schedules.map((schedule) => unifiedSheet(schedule, labels, name));
+    const sheets: Sheet[] = [];
+    for (const schedule of schedules) {
+        const verse = labels.verse("services", schedule.service.id);
+        sheets.push(await endedByVerse(() => unifiedSheet(schedule, labels, name), verse, labels, options));
+    }
     const month = labels.month(schedules[0]!.service.localDate.slice(0, 7));
     return renderPdf(documentOf(sheets, titleOf(sheets, name, month), labels, options));
 }

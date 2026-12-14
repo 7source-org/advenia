@@ -1,6 +1,7 @@
 import { personWithoutLogin, queuedJobs } from "@test/db/factories";
 import { at, captureEmails, loginIn, serviceFor } from "@test/db/notifications";
 import { type ConnectedChurch, connectedChurch } from "@test/db/whatsapp";
+import { versesIn } from "@test/helpers/verses";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveChurchContext } from "@/features/churches/service";
 import { addMinistryPerson, createMinistry, nameMinistryLeader } from "@/features/ministries/service";
@@ -10,7 +11,6 @@ import { addAssignment, publishSchedule } from "@/features/schedules/service";
 import { implicitPositionId } from "@/features/services/plan";
 import { acceptSwap, createSwap } from "@/features/swaps/service";
 import { PHRASES } from "@/features/welcome-phrases/phrases";
-import { TRANSLATIONS } from "@/features/welcome-phrases/verses";
 import type { Locale } from "@/i18n/config";
 import { db } from "@/lib/db";
 import type { JobPayloads } from "@/lib/jobs/definitions";
@@ -40,20 +40,6 @@ async function deliverWaiting() {
         done.add(job.deliveryId);
         await deliverNotification(job);
     }
-}
-
-/** The verses of the app a text quotes, each with the subjects it may stand alone for and its reference. */
-function versesIn(text: string, language: Locale) {
-    const { abbreviation, verses } = TRANSLATIONS[language];
-    return Object.entries(verses)
-        .filter(([, verse]) => text.includes(verse.text))
-        .map(([passage, verse]) => ({
-            text: verse.text,
-            reference: `${verse.reference} (${abbreviation})`,
-            subjects: (["schedules", "swaps"] as const).filter((subject) =>
-                PHRASES[subject].some((phrase) => phrase.standsAlone && phrase.passage === passage),
-            ),
-        }));
 }
 
 /** The only verse of a message, which must stand alone for the subject. */

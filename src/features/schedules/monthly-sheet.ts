@@ -1,5 +1,5 @@
 import type { Content, TableCell } from "pdfmake/interfaces";
-import { PDF_COLORS, pagesTaken, renderPdf } from "@/lib/pdf";
+import { PDF_COLORS, renderPdf } from "@/lib/pdf";
 import type { MonthlySchedule } from "./schemas";
 import {
     CONTENT_WIDTH,
@@ -8,6 +8,8 @@ import {
     type SheetOptions,
     blankLine,
     documentOf,
+    endedByVerse,
+    pagesOf,
     paperPositions,
     titleOf,
 } from "./sheet-document";
@@ -214,21 +216,23 @@ async function monthlySheet({ month, ministry, services }: MonthlyContent, label
             ...agenda,
         ],
     });
-    const fitsOnePage = async (measured: Sheet) => (await pagesTaken(documentOf([measured], heading, labels, options))) === 1;
+    const fitsOnePage = async (measured: Sheet) => (await pagesOf(measured, labels, options)) === 1;
+    // Added once the type is chosen, which it never makes smaller
+    const verse = labels.verse("schedules", `${ministry.ministryId}|${month}`);
 
     for (const scale of LARGER_TYPE) {
         const { setting, wordsFit } = agendaSetting(rows, scale);
         // Built anew each time: laying a document out changes it
         const whole = () => sheet(rows.map((row, index) => agendaRow(row, setting, index === 0)));
-        if (wordsFit && (await fitsOnePage(whole()))) return whole();
+        if (wordsFit && (await fitsOnePage(whole()))) return endedByVerse(whole, verse, labels, options);
     }
     const { setting } = agendaSetting(rows, 1);
-    const agenda: Content[] = [];
-    for (const [index, row] of rows.entries()) {
+    const rowBuilders: (typeof agendaRow)[] = [];
+    for (const row of rows) {
         const whole = surelyFits(row) || (await fitsOnePage({ heading, content: [agendaRow(row, setting, false)] }));
-        agenda.push(whole ? agendaRow(row, setting, index === 0) : brokenAgendaRow(row, setting, index === 0));
+        rowBuilders.push(whole ? agendaRow : brokenAgendaRow);
     }
-    return sheet(agenda);
+    return endedByVerse(() => sheet(rows.map((row, index) => rowBuilders[index]!(row, setting, index === 0))), verse, labels, options);
 }
 
 /** The monthly sheets of Ministries, of one month, one after the other. */
