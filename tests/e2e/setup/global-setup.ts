@@ -1,5 +1,6 @@
 import { type FullConfig, request } from "@playwright/test";
 import { ADMIN, CHURCH, E2E_USER } from "./accounts";
+import { demoteTestAdministrators } from "./users";
 
 export { ADMIN, E2E_USER };
 
@@ -18,6 +19,8 @@ export default async function globalSetup(config: FullConfig) {
     if (!signIn.ok()) {
         throw new Error(`Admin sign-in failed (${signIn.status()}): run \`npm run db:seed\` first. ${await signIn.text()}`);
     }
+
+    await demoteTestAdministrators(api);
 
     // The tests land the admin on the seeded Church (SEED_CHURCH_*)
     const churches = (await (await api.get("/api/v1/me/church-contexts?pageSize=100")).json()) as {

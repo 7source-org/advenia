@@ -44,9 +44,20 @@
         "deny": ["Read(./.env)", "Read(./.env.local)", "Read(./.env.*.local)"]
     },
     "hooks": {
+        "SessionStart": [
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/session-start.mjs\"",
+                        "timeout": 10
+                    }
+                ]
+            }
+        ],
         "PostToolUse": [
             {
-                "matcher": "Edit|Write",
+                "matcher": "Edit|Write|Bash",
                 "hooks": [
                     {
                         "type": "command",

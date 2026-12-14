@@ -3,18 +3,32 @@
 # first access, so the full suite runs much faster than against `next dev`. Same tests, same settings
 # (tests/e2e/server.env), same assertions — only the server differs. Arguments go to Playwright
 # (`npm run test:e2e:prod -- tests/e2e/specs/people.spec.ts`). Pass `--no-build` (or `E2E_SKIP_BUILD=1`) to reuse the
-# existing `.next` build when only `tests/e2e/` changed or when repeating specs. Needs `docker compose up -d` and a
+# existing `.next` build when only `tests/e2e/` changed or when repeating specs
+# (`npm run test:e2e:prod -- --no-build tests/e2e/specs/people.spec.ts`). Needs `docker compose up -d` and a
 # seeded database.
 set -euo pipefail
 
 SKIP_BUILD="${E2E_SKIP_BUILD:-0}"
 PW_ARGS=()
+PREVIOUS=""
 for arg in "$@"; do
     if [[ "${arg}" == "--no-build" ]]; then
         SKIP_BUILD=1
+    elif [[ "${arg}" == "--" ]]; then
+        # A second `--` would make Playwright ignore the specs and options after it and run the whole suite
+        continue
     else
+        # A spec that matches no file is a mistake: say so now, not after the build
+        if [[ "${arg}" == *.spec.ts* && "${arg}" != -* && ! "${PREVIOUS}" =~ ^(-g|--grep|--grep-invert)$ ]]; then
+            SPEC="${arg%%.spec.ts*}.spec.ts"
+            if [[ ! -f "${SPEC}" ]] && ! compgen -G "tests/e2e/specs/*${SPEC##*/}" > /dev/null; then
+                echo "No such spec: ${arg}" >&2
+                exit 1
+            fi
+        fi
         PW_ARGS+=("${arg}")
     fi
+    PREVIOUS="${arg}"
 done
 
 PORT=3000

@@ -32,8 +32,18 @@ Built on a **monolithic, API-first** architecture (Next.js App Router): UI, busi
    fix the code — or, if the rule itself should change, change the rule (lint, test, `.claude/rules/`) together with the
    code.
 
-Detailed conventions per area live in `.claude/rules/` (API, server, UI, i18n, database, integrations, testing). Claude Code loads
-them automatically; other agents: read the file whose `paths:` header matches what you are about to change.
+Detailed conventions per area live in `.claude/rules/`. Claude Code may load them by itself, but not for every file read
+through the shell: before changing an area, read its file unless it is already in your context.
+
+| Changing                                                     | Read               |
+| ------------------------------------------------------------ | ------------------ |
+| A service, its contract, a route or an action                | `api-first.md`     |
+| Anything in `src/lib/`, a service, a route or `src/proxy.ts` | `server.md`        |
+| The Prisma schema, a migration or a query                    | `database.md`      |
+| A page, a component or CSS                                   | `ui.md`, `i18n.md` |
+| Text people read, languages, dates or the Welcome phrases    | `i18n.md`          |
+| A call to another system (`src/lib/integrations/`)           | `integrations.md`  |
+| Any test                                                     | `testing.md`       |
 
 ## Stack — newer than your training data
 
@@ -60,7 +70,7 @@ All scripts live in `package.json`. Non-obvious local conventions:
   `npm run check` with coverage). Run `npm run typecheck` first for faster fail-fast feedback.
 - `npm run test:db` runs service tests in parallel across worker Postgres databases (`DB_TEST_WORKERS`, default 4), then the
   `performance.db.test.ts` files alone (project `db-performance`).
-- `npm run test:e2e:prod [-- --no-build] [-- <specs>]` runs Playwright against a production build (`next start`); pass
+- `npm run test:e2e:prod -- [--no-build] [<specs>]` runs Playwright against a production build (`next start`); pass
   `--no-build` to reuse `.next` when only `tests/e2e/` changed or when repeating specs.
 - `npm run db:migrate -- --name <description>` creates the migration and regenerates the Prisma client.
 

@@ -12,10 +12,17 @@ are this repo's adaptations and take precedence over a skill's own steps.
   the same spec). After a session that went wrong: `/retro`.
 - Turn relevant boundary cases into concrete acceptance examples in every ticket. Use those examples in the ticket's
   first service tests against Postgres, including transitions, concurrent changes and writes by an older version when
-  the ticket affects them.
+  the ticket affects them. When a rule quantifies ("all", "every", "only"), one example covers an item the code at hand
+  does not see, such as a pending Assignment that a reminder leaves out.
 - `/to-tickets` ends by writing the batch plan, `.scratch/<plan>/batches.md` (consecutive tickets of 2–3 per batch in
   dependency order, in the local tracker), committed with the
-  tickets, so `/implement` starts from it.
+  tickets, so `/implement` starts from it. The plan links to the spec's rules and quotes them word for word: a paraphrase
+  becomes a second rule, and the code follows it.
+- When the user settles a question, above all against a research finding, record it in the map the same turn: the answer
+  under Decisions so far and what it rules out under Out of scope. Later tickets and sessions build on it without
+  researching it again.
+- When a research or prototype ticket is resolved, remove its worktree (`git worktree remove <path>`, which refuses one
+  with uncommitted work) and keep its branch, which the ticket links. Record the branch in the ticket, not the path.
 - Commit each completed planning deliverable. At the end of a planning stage or a completed or interrupted batch, record
   the checkpoint in the [local tracker](issue-tracker.md#session-checkpoints).
 

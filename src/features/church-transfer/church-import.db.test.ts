@@ -40,6 +40,8 @@ vi.mock("@/lib/storage", async () => {
 });
 
 const firstPage = listChurchImportsQuery.parse({});
+/** Deriving a key from a password is slow on purpose, and these tests do it several times: 15 s is short on a busy machine. */
+const SLOW = { timeout: 45_000 };
 
 afterEach(() => {
     vi.useRealTimers();
@@ -84,7 +86,7 @@ const counts = async () => ({
 });
 
 describe("who may import a Church", () => {
-    it("is the Instance administrator, from a session: for anyone else nothing is uploaded, started or read", async () => {
+    it("is the Instance administrator, from a session: for anyone else nothing is uploaded, started or read", SLOW, async () => {
         const { context } = await administeredChurch();
         const file = await exportFile(context);
         const instance = await instanceAdministrator();
@@ -192,7 +194,7 @@ describe("starting an import", () => {
 });
 
 describe("the imported Church", () => {
-    it("holds every row of the file under new ids, its references among them and its order kept", async () => {
+    it("holds every row of the file under new ids, its references among them and its order kept", SLOW, async () => {
         const f = await fullChurch();
         const file = await exportFile(f.context);
         const { actor } = await instanceAdministrator();

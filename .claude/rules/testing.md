@@ -46,7 +46,7 @@ paths:
 - Before finishing: `npm run check:fix` (formats, fixes Markdown, then runs lint, typecheck and unit/architecture tests;
   CI runs `npm run check` with coverage); when services changed, also `npm run test:db`; for features, also the e2e
   specs (the last two need `docker compose up -d`).
-- Run e2e specs with `npm run test:e2e:prod [-- --no-build] [-- <specs>]`, as the CI does with its production image: it
+- Run e2e specs with `npm run test:e2e:prod -- [--no-build] [<specs>]`, as the CI does with its production image: it
   builds, starts `next start` on port 3000 with the test settings of `tests/e2e/server.env` (rate limits off, local
   webhooks, CORS, API docs), logs to `.next/e2e-server.log`, runs the specs and stops the server. Pass `--no-build` to
   reuse `.next` when only `tests/e2e/` changed or when repeating specs. `npm run test:e2e` runs the same specs against
@@ -57,7 +57,8 @@ paths:
   `npm run setup` writes those URLs into `.env`. When a `localhost:<port>` does not answer, reach the service at
   `<host>:<port>` (Mailpit for e2e: `E2E_MAILPIT_URL=http://<host>:8025`).
 - A Playwright failure outside the change under test: repeat the test (`--repeat-each`). If it fails again, it is a
-  real bug.
+  real bug. An entry seen a second time gets its cause found: fix it, or open a
+  ticket and link it from the entry.
 - The Playwright MCP server (`.mcp.json`) drives a browser step by step; it never runs the suite. Run specs only through
   the `package.json` scripts above (they bring `server.env`, the seeded sessions and the CI's settings). Use the MCP to
   investigate a failure (replay the flow and look at the real page), to check a screen visually before its e2e exists,

@@ -162,7 +162,7 @@ test("an administrator opens Participation per Person, filters, sorts and downlo
 
         // A period too long is explained in place
         await page.goto(`/${church.slug}/reports/participation?from=2028-01-01&to=2029-01-01`);
-        await expect(page.getByRole("alert")).toHaveText("A Report covers at most one year: shorten the period");
+        await expect(page.getByRole("main").getByRole("alert")).toHaveText("A Report covers at most one year: shorten the period");
 
         // A Music leader sees Music only
         const leaderId = await linkToChurch(api, church, leader);

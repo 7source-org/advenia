@@ -2,6 +2,9 @@ import { type APIRequestContext, type Browser, type BrowserContextOptions, expec
 
 export type TestUser = { name: string; email: string; password: string };
 
+/** The e-mails `newUserContext` makes up. */
+const TEST_EMAIL = /^user-\d+-[a-z\d]+@example\.com$/;
+
 /**
  * Signs up a brand-new user in a fresh browser context (already signed in). Use it for tests that change
  * user state (preferences, profile...) — never change the shared E2E_USER, other tests run in parallel with it.
@@ -9,7 +12,7 @@ export type TestUser = { name: string; email: string; password: string };
 export async function newUserContext(browser: Browser, baseURL: string, options: BrowserContextOptions = {}, name = "Test User") {
     const user: TestUser = {
         name,
-        email: `user-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`,
+        email: `user-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`, // TEST_EMAIL matches it
         password: "secure-password-123",
     };
     const context = await browser.newContext({ ...options, baseURL, storageState: { cookies: [], origins: [] } });
@@ -44,4 +47,21 @@ export async function newInstanceAdministrator(request: APIRequestContext, brows
     });
     expect(promoted.status()).toBe(200);
     return { ...login, personId: me.personId as string };
+}
+
+/**
+ * Makes regular users of the Instance administrators that earlier runs left in the local database. Every one of them is
+ * e-mailed what concerns the Instance, so hundreds held the shared admin's e-mail in the queue for minutes.
+ */
+export async function demoteTestAdministrators(admin: APIRequestContext) {
+    for (;;) {
+        const response = await admin.get("/api/v1/users?role=admin&search=user-&pageSize=100");
+        expect(response.status()).toBe(200);
+        const { data } = (await response.json()) as { data: { id: string; email: string }[] };
+        const left = data.filter(({ email }) => TEST_EMAIL.test(email));
+        if (!left.length) return;
+        for (const { id } of left) {
+            expect((await admin.patch(`/api/v1/users/${id}`, { data: { role: "user" } })).status()).toBe(200);
+        }
+    }
 }
