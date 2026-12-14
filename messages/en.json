@@ -2276,6 +2276,11 @@
             "accepted": "Accepted by provider",
             "unknown": "Unknown"
         },
+        "emailDeliveryStatuses": {
+            "accepted": "Accepted by Resend",
+            "delivered": "Delivered to mail server",
+            "failed": "Delivery failed"
+        },
         "channels": {
             "email": "E-mail",
             "inApp": "In the app",

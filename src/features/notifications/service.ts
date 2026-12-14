@@ -65,6 +65,7 @@ import {
     type StoredNotifiedSwap,
     whatsAppAttemptStatusSchema,
     churchExportPath,
+    emailDeliveryStatusSchema,
 } from "./schemas";
 
 type Tx = Prisma.TransactionClient;
@@ -1056,11 +1057,17 @@ export async function deliverNotification({
         if (!emailConfigured()) throw new Error("E-mail transport is not configured");
         const email = await emailOf(delivery, to, url);
         const { subject, element } = await buildEmail(email.template, email.locale, email.props as never);
-        await deliverEmail(
+        const { resendMessageId } = await deliverEmail(
             { to: email.to, locale: email.locale, subject, element },
             { headers: headersOf(delivery), send: { kind: "notification", id: deliveryId } },
         );
         const now = new Date();
+        if (resendMessageId) {
+            await db.notificationDelivery.updateMany({
+                where: { id: deliveryId, resendStatus: null },
+                data: { resendStatus: "accepted", resendStatusAt: now },
+            });
+        }
         const { personId, churchId } = delivery.notification;
         if (personId && delivery.recipient === "person") {
             await db.$transaction(async (tx) => {
@@ -1360,6 +1367,8 @@ const logEntrySelect = {
     recipient: true,
     createdAt: true,
     sentAt: true,
+    resendStatus: true,
+    resendStatusAt: true,
     notification: { select: { id: true, kind: true, personId: true, content: true, ministryIds: true } },
 } satisfies Prisma.NotificationDeliverySelect;
 
@@ -1434,6 +1443,8 @@ export async function listDeliveryLog(context: ChurchContext, query: DeliveryLog
                 canResend: scope.resends && isResendableKind(kind) && notification.personId !== null,
                 createdAt: row.createdAt,
                 sentAt: row.sentAt,
+                emailDeliveryStatus: emailDeliveryStatusSchema.nullable().parse(row.resendStatus),
+                emailDeliveryStatusAt: row.resendStatusAt,
             } satisfies DeliveryLogEntry;
         }),
         pagination: { page: query.page, pageSize: query.pageSize, total },

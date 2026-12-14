@@ -259,6 +259,8 @@ export const deliveryLogQuery = paginationQuery.extend({
 });
 export type DeliveryLogQuery = z.infer<typeof deliveryLogQuery>;
 
+export const emailDeliveryStatusSchema = z.enum(["accepted", "delivered", "failed"]);
+
 /** One entry of the Delivery log: one Notification on one channel, to one recipient. */
 export const deliveryLogEntrySchema = z
     .object({
@@ -291,6 +293,9 @@ export const deliveryLogEntrySchema = z
         canResend: z.boolean(),
         createdAt: z.date(),
         sentAt: z.date().nullable(),
+        /** Resend's outcome, independent of the Advenia send status. Null when no confirmation applies yet. */
+        emailDeliveryStatus: emailDeliveryStatusSchema.nullable(),
+        emailDeliveryStatusAt: z.date().nullable(),
     })
     .meta({ id: "DeliveryLogEntry" });
 export type DeliveryLogEntry = z.infer<typeof deliveryLogEntrySchema>;

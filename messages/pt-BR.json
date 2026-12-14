@@ -2276,6 +2276,11 @@
             "accepted": "Aceito pelo provedor",
             "unknown": "Desconhecido"
         },
+        "emailDeliveryStatuses": {
+            "accepted": "Aceito pelo Resend",
+            "delivered": "Entregue ao servidor de e-mail",
+            "failed": "Falha na entrega"
+        },
         "channels": {
             "email": "E-mail",
             "inApp": "No app",

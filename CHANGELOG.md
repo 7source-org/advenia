@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Instance administrators can select the Resend HTTP API for e-mail. Notifications show Resend's delivery
+  confirmation in the Delivery log and the versioned API. Account e-mail outcomes are available in operational logs.
+
 - Almost every screen ends with a Welcome phrase: a short phrase, an emoji and a Bible verse that suit what the person
   does there and the moment, in their language. Clients read them at `GET /api/v1/welcome-phrases`. Reminders with every
   Assignment confirmed, accepted Swaps and Handovers, and notice-board sheets with room for it carry a verse.

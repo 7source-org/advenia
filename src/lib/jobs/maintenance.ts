@@ -1,6 +1,7 @@
 import { deleteExpiredIdempotencyKeys } from "@/lib/api/idempotency";
 import { endChurchImports } from "@/features/church-transfer/church-import";
 import { endChurchExports } from "@/features/church-transfer/service";
+import { deleteOldResendWebhookEvents } from "@/features/notifications/resend-delivery";
 import { expireNotifications } from "@/features/notifications/service";
 import { deleteOrphanPhotos } from "@/features/persons/service";
 import { expireResponseLinks } from "@/features/response-links/service";
@@ -15,6 +16,7 @@ export async function cleanup() {
     const tasks: Record<string, () => Promise<number>> = {
         "idempotency-keys": deleteExpiredIdempotencyKeys,
         "webhook-deliveries": deleteOldWebhookDeliveries,
+        "resend-webhook-events": deleteOldResendWebhookEvents,
         "audit-logs": deleteOldAuditLogs,
         uploads: deleteStaleUploads,
         "person-photos": deleteOrphanPhotos,

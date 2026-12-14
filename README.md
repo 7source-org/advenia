@@ -19,7 +19,7 @@ containers (Kubernetes) and built to be developed with Claude Code. Its look com
 | UI              | shadcn (Base UI) + Tailwind 4, themeable design tokens, light/dark mode, sidebar layout, forms (react-hook-form + zod), data table, toasts, confirm dialog — WCAG 2.2 AA checked by axe                                          |
 | API             | Versioned `/api/v1` for every feature (shared service layer with the UI), API keys, OpenAPI from zod + Scalar, `Idempotency-Key`, ETag/`If-Match`, CORS                                                                          |
 | Webhooks        | Outbound events signed with Standard Webhooks, retries with backoff, delivery history and redelivery, SSRF protection                                                                                                            |
-| Jobs and e-mail | pg-boss queue in the same Postgres (retries, cron), provider-agnostic SMTP e-mail with React Email templates, Mailpit locally                                                                                                    |
+| Jobs and e-mail | pg-boss queue in the same Postgres (retries, cron), SMTP or Resend HTTP with React Email templates, Mailpit locally                                                                                                              |
 | Files           | S3-compatible private storage (SeaweedFS locally, MinIO or AWS S3): uploads and downloads streamed through the app, size limit, orphan cleanup                                                                                   |
 | Observability   | JSON logs with `requestId` (pino), OpenTelemetry traces, audit log with a viewer and retention, Prometheus metrics, health checks                                                                                                |
 | Privacy         | Users download their data and delete their account (LGPD/GDPR)                                                                                                                                                                   |
@@ -155,11 +155,30 @@ docker build --target migrate -t app-migrate .   # runs `prisma migrate deploy`
   `proxy_request_buffering off`, or your load balancer's request timeout).
 - The job worker (e-mails, webhooks, cleanup) runs inside the app. To serve requests only on some replicas, set
   `JOBS_WORKER_ENABLED=false` there and run the same image with `true` as a worker deployment.
-- Set `SMTP_*` for e-mail and `OTEL_EXPORTER_OTLP_ENDPOINT` for traces. Keep `WEBHOOKS_ALLOW_LOCAL_URLS=false`.
+- Set up [e-mail](#e-mail) and set `OTEL_EXPORTER_OTLP_ENDPOINT` for traces. Keep `WEBHOOKS_ALLOW_LOCAL_URLS=false`.
 - **Personal data**: the application logs carry no personal data (names, e-mails, phones, birth dates, notes): keep it
   that way in whatever you add to them, and in the proxies and log pipelines around the app. Removing someone in
   Advenia erases them from the database and the bucket, not from your backups: make backups expire under a policy
   of your own (and say so in your Churches' privacy notices), since erasure in Advenia doesn't reach them.
+
+## E-mail
+
+SMTP is the default transport. Set `SMTP_*` and `EMAIL_FROM` for the Instance's mail server. Local development uses
+Mailpit. To use Resend over HTTPS:
+
+1. [Verify a sending domain](https://resend.com/docs/dashboard/domains/introduction) and create a sending API key.
+   Set `EMAIL_TRANSPORT=resend`, `RESEND_API_KEY`, and `EMAIL_FROM` to a sender on that domain.
+2. In Resend, register the Instance's public HTTPS URL ending in `/api/v1/webhooks/resend`. Subscribe to
+   `email.sent`, `email.delivered`, `email.delivery_delayed`, `email.bounced`, `email.failed`, and
+   `email.suppressed`. Put that endpoint's signing secret in `RESEND_WEBHOOK_SECRET` and apply the configuration
+   to the web application and its background worker.
+3. Send a Notification and check the Church's Delivery log. Acceptance by Resend means it will try to deliver.
+   Confirmed delivery means the recipient's mail server accepted the message. Account e-mail outcomes are available
+   through the application's operational logs using the Resend message ID.
+
+The Delivery log API exposes the additional `emailDeliveryStatus` and `emailDeliveryStatusAt` fields. Retried sends
+reuse their idempotency key within Resend's 24-hour window. A deliberate resend is a new delivery. Drain pending
+e-mail jobs before switching transports or changing credentials to another Resend account.
 
 ## Continuous integration
 
