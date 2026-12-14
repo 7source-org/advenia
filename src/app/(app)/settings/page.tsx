@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { cookies } from "next/headers";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { WelcomePhrase } from "@/components/welcome-phrase";
 import { getMyProfile } from "@/features/persons/service";
 import { getPreferences } from "@/features/preferences/service";
 import { listSessions } from "@/features/sessions/service";
@@ -71,6 +72,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <TwoFactorCard enabled={session!.user.twoFactorEnabled === true} />
             <SessionsCard sessions={sessions} />
             <AccountData email={session!.user.email} />
+            <WelcomePhrase subject="administration" />
         </>
     );
 }

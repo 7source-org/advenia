@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
+import { WelcomePhrase } from "@/components/welcome-phrase";
 import { participationQuery } from "@/features/reports/schemas";
 import { participationReport } from "@/features/reports/service";
 import { currentChurch } from "../../current-church";
@@ -45,6 +46,7 @@ export default async function ParticipationPage({ params, searchParams }: Partic
                     <ParticipationTable rows={report.rows} sort={query.sort} />
                 </>
             )}
+            <WelcomePhrase subject="administration" />
         </>
     );
 }

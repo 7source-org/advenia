@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { WelcomePhrase } from "@/components/welcome-phrase";
 import { listSchedulesQuery, scheduleKeySchema } from "@/features/schedules/schemas";
 import { getSchedule } from "@/features/schedules/service";
 import { ApiError } from "@/lib/api/errors";
@@ -62,131 +63,134 @@ export default async function SchedulePage({ params, searchParams }: Props) {
     const back = monthOrigin(query, service.localDate.slice(0, 7));
 
     return (
-        <section className="space-y-4">
-            <Link href={`/${church}/schedules?${back}`} prefetch={false} className={buttonVariants({ variant: "outline" })}>
-                {t("back")}
-            </Link>
-            <div className="flex flex-wrap items-center gap-2">
-                <h1 className="type-title">{ministry.name}</h1>
-                <Badge variant="secondary">{t(schedule.status)}</Badge>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-                <p className="font-semibold">{service.name}</p>
-                {service.status === "cancelled" && <Badge variant="outline">{services("cancelled")}</Badge>}
-                {service.timeStatus === "pending" && <Badge variant="outline">{services("timePending")}</Badge>}
-            </div>
-            <p className="text-muted-foreground">
-                {format.dateTime(new Date(`${service.localDate}T00:00:00Z`), { dateStyle: "long", timeZone: "UTC" })}
-                {" · "}
-                {formatServiceHours(format, services, service)}
-            </p>
-            {schedule.confirmationDeadline && (
-                <p className="text-sm text-muted-foreground">
-                    {t("confirmBy", {
-                        date: format.dateTime(new Date(`${schedule.confirmationDeadline}T00:00:00Z`), {
-                            dateStyle: "long",
-                            timeZone: "UTC",
-                        }),
-                    })}
+        <>
+            <section className="space-y-4">
+                <Link href={`/${church}/schedules?${back}`} prefetch={false} className={buttonVariants({ variant: "outline" })}>
+                    {t("back")}
+                </Link>
+                <div className="flex flex-wrap items-center gap-2">
+                    <h1 className="type-title">{ministry.name}</h1>
+                    <Badge variant="secondary">{t(schedule.status)}</Badge>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-semibold">{service.name}</p>
+                    {service.status === "cancelled" && <Badge variant="outline">{services("cancelled")}</Badge>}
+                    {service.timeStatus === "pending" && <Badge variant="outline">{services("timePending")}</Badge>}
+                </div>
+                <p className="text-muted-foreground">
+                    {format.dateTime(new Date(`${service.localDate}T00:00:00Z`), { dateStyle: "long", timeZone: "UTC" })}
+                    {" · "}
+                    {formatServiceHours(format, services, service)}
                 </p>
-            )}
-            {schedule.status === "published" && service.status === "cancelled" && (
-                <p role="alert" className="rounded-lg bg-secondary p-3 text-secondary-foreground">
-                    {t("cancelledScheduleNotice")}
-                </p>
-            )}
-            {schedule.status === "published" && service.status === "scheduled" && service.timeStatus === "pending" && (
-                <p role="alert" className="rounded-lg bg-secondary p-3 text-secondary-foreground">
-                    {t("timePendingScheduleNotice")}
-                </p>
-            )}
-            {schedule.planNeedsReview && (
-                <p role="alert" className="rounded-lg bg-secondary p-3 text-secondary-foreground">
-                    {t("planNeedsReview")}
-                </p>
-            )}
-            <ul className="divide-y rounded-lg border">
-                {schedule.positions.map((position) => (
-                    <li key={position.positionId} className="space-y-2 p-4">
-                        <div className="flex flex-wrap items-center gap-2">
-                            <h2 className="font-semibold">{position.name ?? t("implicitPosition")}</h2>
-                            {position.needsReview && <Badge variant="outline">{t("positionsToReview")}</Badge>}
-                        </div>
-                        <p>{t("target", { count: position.target })}</p>
-                        <p className="text-sm text-muted-foreground">
-                            {t("vacancies", { count: position.vacancies })}
-                            {position.excess > 0 && (
-                                <>
-                                    {" · "}
-                                    {t("excess", { count: position.excess })}
-                                </>
-                            )}
-                        </p>
-                        {schedule.canEditCoverage && <CoverageForm key={controls.version} {...controls} position={position} />}
-                        <AssignmentList
-                            assignments={position.assignments}
-                            country={context.church.country}
-                            churchId={context.church.id}
-                            churchSlug={context.church.slug}
-                            scheduleKey={key.data}
-                            publishedAt={schedule.publishedAt?.toISOString()}
-                            controls={controls}
-                            destinations={destinations.filter(({ positionId }) => positionId !== position.positionId)}
-                            details={details}
-                        />
-                        {position.canAssign && <AddPerson {...controls} positionId={position.positionId} />}
-                    </li>
-                ))}
-            </ul>
-            {schedule.unresolvedAssignments.length > 0 && (
-                <section aria-labelledby="unresolved-assignments" className="space-y-2 rounded-lg border p-4">
-                    <h2 id="unresolved-assignments" className="font-semibold">
-                        {t("unresolvedAssignments")}
-                    </h2>
-                    {schedule.unresolvedAssignments.map(({ positionId, name, assignments }) => (
-                        <div key={positionId}>
-                            <p>{t("positionRemoved", { position: name ?? t("implicitPosition") })}</p>
+                {schedule.confirmationDeadline && (
+                    <p className="text-sm text-muted-foreground">
+                        {t("confirmBy", {
+                            date: format.dateTime(new Date(`${schedule.confirmationDeadline}T00:00:00Z`), {
+                                dateStyle: "long",
+                                timeZone: "UTC",
+                            }),
+                        })}
+                    </p>
+                )}
+                {schedule.status === "published" && service.status === "cancelled" && (
+                    <p role="alert" className="rounded-lg bg-secondary p-3 text-secondary-foreground">
+                        {t("cancelledScheduleNotice")}
+                    </p>
+                )}
+                {schedule.status === "published" && service.status === "scheduled" && service.timeStatus === "pending" && (
+                    <p role="alert" className="rounded-lg bg-secondary p-3 text-secondary-foreground">
+                        {t("timePendingScheduleNotice")}
+                    </p>
+                )}
+                {schedule.planNeedsReview && (
+                    <p role="alert" className="rounded-lg bg-secondary p-3 text-secondary-foreground">
+                        {t("planNeedsReview")}
+                    </p>
+                )}
+                <ul className="divide-y rounded-lg border">
+                    {schedule.positions.map((position) => (
+                        <li key={position.positionId} className="space-y-2 p-4">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <h2 className="font-semibold">{position.name ?? t("implicitPosition")}</h2>
+                                {position.needsReview && <Badge variant="outline">{t("positionsToReview")}</Badge>}
+                            </div>
+                            <p>{t("target", { count: position.target })}</p>
+                            <p className="text-sm text-muted-foreground">
+                                {t("vacancies", { count: position.vacancies })}
+                                {position.excess > 0 && (
+                                    <>
+                                        {" · "}
+                                        {t("excess", { count: position.excess })}
+                                    </>
+                                )}
+                            </p>
+                            {schedule.canEditCoverage && <CoverageForm key={controls.version} {...controls} position={position} />}
                             <AssignmentList
-                                assignments={assignments}
+                                assignments={position.assignments}
                                 country={context.church.country}
+                                churchId={context.church.id}
+                                churchSlug={context.church.slug}
+                                scheduleKey={key.data}
+                                publishedAt={schedule.publishedAt?.toISOString()}
                                 controls={controls}
-                                destinations={destinations}
+                                destinations={destinations.filter(({ positionId }) => positionId !== position.positionId)}
                                 details={details}
                             />
-                        </div>
+                            {position.canAssign && <AddPerson {...controls} positionId={position.positionId} />}
+                        </li>
                     ))}
-                </section>
-            )}
-            {schedule.status === "draft" && schedule.publishBlockers.length > 0 && (
-                <section aria-labelledby="publish-blockers" className="space-y-1 rounded-lg bg-secondary p-3 text-secondary-foreground">
-                    <h2 id="publish-blockers" className="font-semibold">
-                        {t("cannotPublishTitle")}
-                    </h2>
-                    <ul className="list-disc pl-5 text-sm">
-                        {schedule.publishBlockers.map((blocker) => (
-                            <li key={blocker}>{t(`blockers.${blocker}`)}</li>
-                        ))}
-                    </ul>
-                </section>
-            )}
-            {schedule.status === "draft" && schedule.conflicts && schedule.conflicts.length > 0 && (
-                <section aria-labelledby="schedule-conflicts" className="space-y-2 rounded-lg border p-4">
-                    <div>
-                        <h2 id="schedule-conflicts" className="font-semibold">
-                            {t("conflictsTitle", { count: schedule.conflicts.length })}
+                </ul>
+                {schedule.unresolvedAssignments.length > 0 && (
+                    <section aria-labelledby="unresolved-assignments" className="space-y-2 rounded-lg border p-4">
+                        <h2 id="unresolved-assignments" className="font-semibold">
+                            {t("unresolvedAssignments")}
                         </h2>
-                        <p className="text-sm text-muted-foreground">{t("conflictsNote")}</p>
+                        {schedule.unresolvedAssignments.map(({ positionId, name, assignments }) => (
+                            <div key={positionId}>
+                                <p>{t("positionRemoved", { position: name ?? t("implicitPosition") })}</p>
+                                <AssignmentList
+                                    assignments={assignments}
+                                    country={context.church.country}
+                                    controls={controls}
+                                    destinations={destinations}
+                                    details={details}
+                                />
+                            </div>
+                        ))}
+                    </section>
+                )}
+                {schedule.status === "draft" && schedule.publishBlockers.length > 0 && (
+                    <section aria-labelledby="publish-blockers" className="space-y-1 rounded-lg bg-secondary p-3 text-secondary-foreground">
+                        <h2 id="publish-blockers" className="font-semibold">
+                            {t("cannotPublishTitle")}
+                        </h2>
+                        <ul className="list-disc pl-5 text-sm">
+                            {schedule.publishBlockers.map((blocker) => (
+                                <li key={blocker}>{t(`blockers.${blocker}`)}</li>
+                            ))}
+                        </ul>
+                    </section>
+                )}
+                {schedule.status === "draft" && schedule.conflicts && schedule.conflicts.length > 0 && (
+                    <section aria-labelledby="schedule-conflicts" className="space-y-2 rounded-lg border p-4">
+                        <div>
+                            <h2 id="schedule-conflicts" className="font-semibold">
+                                {t("conflictsTitle", { count: schedule.conflicts.length })}
+                            </h2>
+                            <p className="text-sm text-muted-foreground">{t("conflictsNote")}</p>
+                        </div>
+                        <ScheduleConflictList items={schedule.conflicts} details={details} />
+                    </section>
+                )}
+                {(schedule.canPublish || schedule.canDiscard || schedule.canRemove) && (
+                    <div className="flex flex-wrap gap-2">
+                        {schedule.canPublish && <PublishScheduleButton {...controls} conflictCount={schedule.conflicts?.length ?? 0} />}
+                        {schedule.canDiscard && <DiscardDraftButton {...controls} />}
+                        {schedule.canRemove && <RemoveScheduleButton {...controls} />}
                     </div>
-                    <ScheduleConflictList items={schedule.conflicts} details={details} />
-                </section>
-            )}
-            {(schedule.canPublish || schedule.canDiscard || schedule.canRemove) && (
-                <div className="flex flex-wrap gap-2">
-                    {schedule.canPublish && <PublishScheduleButton {...controls} conflictCount={schedule.conflicts?.length ?? 0} />}
-                    {schedule.canDiscard && <DiscardDraftButton {...controls} />}
-                    {schedule.canRemove && <RemoveScheduleButton {...controls} />}
-                </div>
-            )}
-        </section>
+                )}
+            </section>
+            <WelcomePhrase subject="schedules" />
+        </>
     );
 }

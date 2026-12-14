@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { WelcomePhrase } from "@/components/welcome-phrase";
 import { listMinistriesQuery } from "@/features/ministries/schemas";
 import { getMinistryCatalog, listMinistries, suggestedMinistryColor } from "@/features/ministries/service";
 import { MAX_PAGE_SIZE } from "@/lib/api/pagination";
@@ -127,6 +128,7 @@ export default async function MinistriesPage({ params, searchParams }: Ministrie
                     )}
                 </>
             )}
+            <WelcomePhrase subject="ministries" />
         </>
     );
 }

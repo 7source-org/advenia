@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
+import { WelcomePhrase } from "@/components/welcome-phrase";
 import { listUsersQuery } from "@/features/users/schemas";
 import { listUsers } from "@/features/users/service";
 import { requireActor } from "@/lib/auth";
@@ -42,6 +43,7 @@ export default async function UsersPage({ searchParams }: UsersPageProps) {
                 sort={query.sort}
                 canManage={canManage}
             />
+            <WelcomePhrase subject="people" />
         </>
     );
 }

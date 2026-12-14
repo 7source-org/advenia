@@ -7,6 +7,7 @@ import { FilterChips } from "@/components/filter-chips";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { UserAvatar } from "@/components/user-avatar";
+import { WelcomePhrase } from "@/components/welcome-phrase";
 import { listMinistriesQuery, listMinistryLeadersQuery, listMinistryPeopleQuery } from "@/features/ministries/schemas";
 import { listMinistries, listMinistryLeaders, listMinistryPeople, resolveMinistryContext } from "@/features/ministries/service";
 import { ApiError } from "@/lib/api/errors";
@@ -255,6 +256,7 @@ export default async function MinistryPage(props: MinistryPageProps) {
                     </ul>
                 )}
             </section>
+            <WelcomePhrase subject="ministries" />
         </>
     );
 }

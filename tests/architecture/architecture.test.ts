@@ -467,6 +467,31 @@ describe("Forms submitted by JavaScript", () => {
 });
 
 describe("Welcome phrases", () => {
+    /**
+     * Signed-in pages without a Welcome phrase, each with why (see the screen eligibility rules): nothing that
+     * asks for an answer, brings bad news or concerns a person's own data shows one.
+     */
+    const WITHOUT_PHRASE: Record<string, string> = {
+        "src/app/(app)/settings/churches/page.tsx": "My Churches: Consent and leaving a Church",
+        "src/app/(app)/settings/churches/[churchId]/page.tsx": "My Churches: the person's data and Consent in one",
+        "src/app/(app)/settings/export/page.tsx": "export of personal data",
+        "src/app/(app)/[church]/people/[personId]/export/page.tsx": "export of personal data",
+        "src/app/(app)/[church]/reports/page.tsx": "only redirects",
+    };
+    const declarations = (file: string) => read(file).match(/<WelcomePhrase\b/g)?.length ?? 0;
+
+    it("every signed-in page declares its subject, once, or is listed as a screen without a phrase", () => {
+        const pages = filesUnder("src/app/(app)", /^page\.tsx$/);
+        expect(pages.length).toBeGreaterThan(0);
+        expect(pages.filter((file) => declarations(file) !== (file in WITHOUT_PHRASE ? 0 : 1))).toEqual([]);
+        expect(Object.keys(WITHOUT_PHRASE).filter((file) => !pages.includes(file))).toEqual([]);
+    });
+
+    it("only pages render one: a layout is kept between them and would show an earlier page's", () => {
+        const others = filesUnder("src", /\.tsx$/).filter((file) => !file.endsWith("/page.tsx"));
+        expect(others.filter((file) => declarations(file) > 0)).toEqual([]);
+    });
+
     it("load their texts only on the server: no client component imports more than the contract", () => {
         const clients = filesUnder("src", /\.tsx?$/).filter((file) => /^\s*["']use client["']/.test(read(file)));
         expect(clients.length).toBeGreaterThan(0);

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
+import { WelcomePhrase } from "@/components/welcome-phrase";
 import { schedulesQuery } from "@/features/reports/schemas";
 import { currentChurch } from "../../current-church";
 import { ReportFilters } from "../report-filters";
@@ -31,6 +32,7 @@ export default async function SchedulesReportPage({ params, searchParams }: Sche
             <ReportHeader path={path} kind="schedules" />
             <ReportFilters key={JSON.stringify(query)} presets={page.presets} ministries={page.ministries} filters={query} />
             <SchedulesPreview key={path} path={path} />
+            <WelcomePhrase subject="administration" />
         </>
     );
 }

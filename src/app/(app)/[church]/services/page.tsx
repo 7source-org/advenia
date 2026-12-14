@@ -6,6 +6,7 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import { z } from "zod";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { WelcomePhrase } from "@/components/welcome-phrase";
 import { listServicesQuery } from "@/features/services/schemas";
 import {
     listOccurrenceCoverageOverrides,
@@ -283,6 +284,7 @@ export default async function ServicesPage({ params, searchParams }: Props) {
                 href={`${href}?month=${month}&page=${pagination.page}`}
                 canManage={canManage}
             />
+            <WelcomePhrase subject="services" />
         </>
     );
 }

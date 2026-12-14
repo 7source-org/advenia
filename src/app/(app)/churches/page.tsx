@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { WelcomePhrase } from "@/components/welcome-phrase";
 import { currentChurchImports } from "@/features/church-transfer/church-import";
 import { listChurchesQuery } from "@/features/churches/schemas";
 import { listChurches } from "@/features/churches/service";
@@ -96,6 +97,7 @@ export default async function ChurchesPage({ searchParams }: ChurchesPageProps) 
                     />
                 </>
             )}
+            <WelcomePhrase subject="people" />
         </>
     );
 }

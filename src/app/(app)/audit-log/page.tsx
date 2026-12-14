@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
+import { WelcomePhrase } from "@/components/welcome-phrase";
 import { listAuditLogsQuery } from "@/features/audit/schemas";
 import { listAuditLogs } from "@/features/audit/service";
 import { requireActor } from "@/lib/auth";
@@ -23,5 +24,10 @@ export default async function AuditLogPage({ searchParams }: AuditLogPageProps) 
     // Same filters as GET /api/v1/audit-logs; invalid params fall back to the first page without filters
     const query = listAuditLogsQuery.catch(listAuditLogsQuery.parse({})).parse(await searchParams);
 
-    return <AuditLogView title={t("title")} description={t("description")} entries={await listAuditLogs(actor, query)} query={query} />;
+    return (
+        <>
+            <AuditLogView title={t("title")} description={t("description")} entries={await listAuditLogs(actor, query)} query={query} />
+            <WelcomePhrase subject="administration" />
+        </>
+    );
 }

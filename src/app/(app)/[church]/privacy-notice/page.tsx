@@ -5,6 +5,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { PrivacyNoticeView } from "@/components/privacy-notice-view";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { WelcomePhrase } from "@/components/welcome-phrase";
 import { listNoticeVersionsQuery } from "@/features/privacy/schemas";
 import { getNoticeDraft, getPrivacyPage, listNoticeVersions } from "@/features/privacy/service";
 import { can } from "@/lib/auth/permissions";
@@ -41,49 +42,53 @@ export default async function PrivacyNoticePage({ params, searchParams }: Privac
         : null;
 
     return (
-        <div className="flex flex-col gap-6">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="flex flex-col gap-1">
-                    <h1 className="type-title">{t("title")}</h1>
-                    <p className="text-muted-foreground max-w-2xl">{t("description", { name: church.name })}</p>
+        <>
+            <div className="flex flex-col gap-6">
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div className="flex flex-col gap-1">
+                        <h1 className="type-title">{t("title")}</h1>
+                        <p className="text-muted-foreground max-w-2xl">{t("description", { name: church.name })}</p>
+                    </div>
+                    {notice && (
+                        <Link href={`/${church.slug}/privacy`} prefetch={false} className={buttonVariants({ variant: "outline" })}>
+                            {t("openPublicPage")}
+                        </Link>
+                    )}
                 </div>
-                {notice && (
-                    <Link href={`/${church.slug}/privacy`} prefetch={false} className={buttonVariants({ variant: "outline" })}>
-                        {t("openPublicPage")}
-                    </Link>
+                {draft && <RetentionMismatch mismatch={draft.retentionMismatch} slug={church.slug} />}
+                {draft && (
+                    <NoticeEditor
+                        churchId={church.id}
+                        defaultLanguage={draft.defaultLanguage}
+                        texts={draft.texts}
+                        version={draft.updatedAt.toISOString()}
+                        nextVersion={draft.nextVersion}
+                        newerReadyTextAvailable={draft.newerReadyTextAvailable}
+                        hasContact={church.dataProtectionContact !== null}
+                        settingsHref={`/${church.slug}/settings`}
+                    />
+                )}
+                <Card className="max-w-3xl">
+                    <CardHeader>
+                        <CardTitle>{t("currentTitle")}</CardTitle>
+                        {!notice && <CardDescription>{t("notPublished")}</CardDescription>}
+                    </CardHeader>
+                    {notice && (
+                        <CardContent>
+                            <PrivacyNoticeView notice={notice} country={church.country} />
+                        </CardContent>
+                    )}
+                </Card>
+                {versions && versions.pagination.total > 0 && (
+                    <NoticeVersions
+                        data={versions.data.map(({ publishedAt, ...version }) => ({ ...version, publishedAt: publishedAt.toISOString() }))}
+                        pagination={versions.pagination}
+                        defaultLanguage={church.defaultLanguage}
+                    />
                 )}
             </div>
-            {draft && <RetentionMismatch mismatch={draft.retentionMismatch} slug={church.slug} />}
-            {draft && (
-                <NoticeEditor
-                    churchId={church.id}
-                    defaultLanguage={draft.defaultLanguage}
-                    texts={draft.texts}
-                    version={draft.updatedAt.toISOString()}
-                    nextVersion={draft.nextVersion}
-                    newerReadyTextAvailable={draft.newerReadyTextAvailable}
-                    hasContact={church.dataProtectionContact !== null}
-                    settingsHref={`/${church.slug}/settings`}
-                />
-            )}
-            <Card className="max-w-3xl">
-                <CardHeader>
-                    <CardTitle>{t("currentTitle")}</CardTitle>
-                    {!notice && <CardDescription>{t("notPublished")}</CardDescription>}
-                </CardHeader>
-                {notice && (
-                    <CardContent>
-                        <PrivacyNoticeView notice={notice} country={church.country} />
-                    </CardContent>
-                )}
-            </Card>
-            {versions && versions.pagination.total > 0 && (
-                <NoticeVersions
-                    data={versions.data.map(({ publishedAt, ...version }) => ({ ...version, publishedAt: publishedAt.toISOString() }))}
-                    pagination={versions.pagination}
-                    defaultLanguage={church.defaultLanguage}
-                />
-            )}
-        </div>
+            {/* Only for who edits it: a person reading a Privacy notice sees none */}
+            {canEdit && <WelcomePhrase subject="administration" />}
+        </>
     );
 }

@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
+import { WelcomePhrase } from "@/components/welcome-phrase";
 import { landingChurch } from "@/features/churches/service";
 import { requireActor, requireSession } from "@/lib/auth";
 import { can } from "@/lib/auth/permissions";
@@ -17,9 +18,12 @@ export default async function LandingPage() {
     const { user } = await requireSession();
     const t = await getTranslations("Home");
     return (
-        <div className="flex flex-col gap-1">
-            <h1 className="type-title">{t("noChurchTitle")}</h1>
-            <p className="text-muted-foreground">{t("noChurchDescription", { email: user.email })}</p>
-        </div>
+        <>
+            <div className="flex flex-col gap-1">
+                <h1 className="type-title">{t("noChurchTitle")}</h1>
+                <p className="text-muted-foreground">{t("noChurchDescription", { email: user.email })}</p>
+            </div>
+            <WelcomePhrase subject="home" />
+        </>
     );
 }

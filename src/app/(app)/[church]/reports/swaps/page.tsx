@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
+import { WelcomePhrase } from "@/components/welcome-phrase";
 import { swapHistoryQuery } from "@/features/reports/schemas";
 import { swapHistoryReport } from "@/features/reports/service";
 import { currentChurch } from "../../current-church";
@@ -41,6 +42,7 @@ export default async function SwapHistoryPage({ params, searchParams }: SwapHist
             ) : (
                 <SwapHistoryTable rows={report.rows} sort={query.sort} timeZone={context.church.timeZone} />
             )}
+            <WelcomePhrase subject="administration" />
         </>
     );
 }

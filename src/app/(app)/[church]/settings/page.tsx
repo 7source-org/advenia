@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { WelcomePhrase } from "@/components/welcome-phrase";
 import { listChurchExportsQuery } from "@/features/church-transfer/schemas";
 import { getChurchExport, getChurchExportContents, listChurchExports } from "@/features/church-transfer/service";
 import type { ChurchContext } from "@/features/churches/service";
@@ -145,6 +146,7 @@ export default async function ChurchSettingsPage({ params, searchParams }: Churc
             ) : (
                 general
             )}
+            <WelcomePhrase subject="administration" />
         </>
     );
 }

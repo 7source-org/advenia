@@ -4,6 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { FilterChips } from "@/components/filter-chips";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { WelcomePhrase } from "@/components/welcome-phrase";
 import { PERSON_FILTERS, type Person, listPersonsQuery } from "@/features/persons/schemas";
 import { countUnsentInvitations } from "@/features/persons/unsent-invitations";
 import { countPersons, getPerson, listPersons } from "@/features/persons/service";
@@ -174,6 +175,7 @@ export default async function PeoplePage({ params, searchParams }: PeoplePagePro
                 canNameAdministrators={can(context, "church:manage-people") && can(context, "church:administrators")}
                 manageableMinistries={manageableMinistries}
             />
+            <WelcomePhrase subject="people" />
         </>
     );
 }

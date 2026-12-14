@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
+import { WelcomePhrase } from "@/components/welcome-phrase";
 import { listWebhookEndpointsQuery } from "@/features/webhooks/schemas";
 import { listWebhookEndpoints } from "@/features/webhooks/service";
 import { can } from "@/lib/auth/permissions";
@@ -46,6 +47,7 @@ export default async function WebhooksPage({ params, searchParams }: WebhooksPag
                 pagination={endpoints.pagination}
                 sort={query.sort}
             />
+            <WelcomePhrase subject="administration" />
         </>
     );
 }

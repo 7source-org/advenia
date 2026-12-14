@@ -1,4 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { type Page, expect, test } from "@playwright/test";
+import { createReadKey } from "../setup/api-keys";
+import { churchRunByNewLogin, linkToChurch } from "../setup/churches";
 import { newUserContext } from "../setup/users";
 
 const SUBJECTS = ["home", "access", "schedules", "services", "ministries", "people", "swaps", "administration"];
@@ -75,6 +77,178 @@ test.describe("the Welcome phrases API", () => {
         const named = await (await context.request.get("/api/v1/welcome-phrases?language=en")).json();
         expect(named.language).toBe("en");
         expect(named.phrases[0].translation).toBe("KJV");
+        await context.close();
+    });
+});
+
+test.describe("the Welcome phrase on signed-in screens", () => {
+    const phraseOf = (page: Page) => page.locator("[data-slot='welcome-phrase']");
+
+    /** The screen shows the phrase the API answers for its subject, and only that one. */
+    async function expectPhraseOf(page: Page, subject: string, { language = "en", timeZone = "UTC" } = {}) {
+        const { phrases } = await (await page.request.get(`/api/v1/welcome-phrases?${new URLSearchParams({ language, timeZone })}`)).json();
+        const { phrase, emoji, verse, reference, translation } = phrases.find((each: { subject: string }) => each.subject === subject);
+
+        await expect(phraseOf(page)).toHaveCount(1);
+        await expect(phraseOf(page).locator("p")).toHaveText([`${phrase} ${emoji}`, `${verse} ${reference} (${translation})`]);
+        await expect(phraseOf(page).locator("[aria-hidden='true']")).toHaveText(emoji);
+        await expect(phraseOf(page).locator("i")).toHaveText(verse);
+    }
+
+    test("speaks of what the person does on each screen", async ({ request, browser, baseURL }) => {
+        const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+        const page = await administrator.context.newPage();
+
+        for (const [path, subject] of [
+            ["", "home"],
+            ["/schedules", "schedules"],
+            ["/services", "services"],
+            ["/ministries", "ministries"],
+            ["/people", "people"],
+            ["/swaps", "swaps"],
+            ["/reports/swaps", "administration"],
+            ["/privacy-notice", "administration"],
+        ]) {
+            await page.goto(`/${church.slug}${path}`);
+            await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+            await expectPhraseOf(page, subject!);
+        }
+
+        // By the menu, with the frame kept: the page brings its own
+        await page.getByRole("link", { name: "Schedules", exact: true }).click();
+        await expect(page).toHaveURL(new RegExp(`/${church.slug}/schedules`));
+        await expectPhraseOf(page, "schedules");
+        await page.getByRole("link", { name: "Swaps and handovers", exact: true }).click();
+        await expect(page).toHaveURL(new RegExp(`/${church.slug}/swaps`));
+        await expectPhraseOf(page, "swaps");
+        await administrator.context.close();
+    });
+
+    test("comes in the person's language and time zone, also for a login without a Church", async ({ browser, baseURL }) => {
+        const { context } = await newUserContext(browser, baseURL!);
+        const page = await context.newPage();
+
+        // Half a day apart: at any moment, at least one of them is in another part of the day than UTC
+        for (const [language, timeZone] of [
+            ["en", "Pacific/Auckland"],
+            ["pt-BR", "America/Sao_Paulo"],
+            ["es-419", "Asia/Tokyo"],
+        ] as const) {
+            const changed = await context.request.patch("/api/v1/me/preferences", { data: { locale: language, timeZone } });
+            expect(changed.status()).toBe(200);
+            await page.goto("/");
+            await expect(page.locator("html")).toHaveAttribute("lang", language);
+            await expectPhraseOf(page, "home", { language, timeZone });
+        }
+        await context.close();
+    });
+
+    test("stays the same while the page is open, until the person's own action renders it again", async ({ browser, baseURL }) => {
+        const { context } = await newUserContext(browser, baseURL!);
+        const page = await context.newPage();
+        await page.clock.install();
+        await page.goto("/settings");
+        await expectPhraseOf(page, "administration");
+        const shown = await phraseOf(page).locator("p").allTextContents();
+
+        await page.clock.fastForward("12:00:00");
+        await expect(phraseOf(page).locator("p")).toHaveText(shown);
+
+        // The language switcher renders the page again: the phrase follows
+        await page.getByRole("button", { name: "Change language" }).click();
+        await page.getByRole("menuitemradio", { name: "Español (Latinoamérica)" }).click();
+        await expect(page.locator("html")).toHaveAttribute("lang", "es-419");
+        await expectPhraseOf(page, "administration", { language: "es-419" });
+        await context.close();
+    });
+
+    test("is absent from My Churches, the exports of personal data and pages not found", async ({ request, browser, baseURL }) => {
+        const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+        const { personId } = await (await administrator.context.request.get("/api/v1/me")).json();
+        const page = await administrator.context.newPage();
+
+        for (const path of [
+            "/settings/churches",
+            `/settings/churches/${church.id}`,
+            "/settings/export",
+            `/${church.slug}/people/${personId}/export`,
+            `/${church.slug}/nothing-here`,
+            "/users",
+        ]) {
+            await page.goto(path);
+            await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+            await expect(phraseOf(page)).toHaveCount(0);
+        }
+        await administrator.context.close();
+    });
+
+    test("is not repeated by a dialog", async ({ browser, baseURL }) => {
+        const { context } = await newUserContext(browser, baseURL!);
+        const page = await context.newPage();
+        await createReadKey(page);
+        await page.getByRole("button", { name: /^Revoke/ }).click();
+
+        await expect(page.getByRole("alertdialog")).toBeVisible();
+        await expect(page.getByRole("alertdialog").locator("[data-slot='welcome-phrase']")).toHaveCount(0);
+        await expect(phraseOf(page)).toHaveCount(1);
+        await context.close();
+    });
+
+    test("waits for the answer when Church Home asks for Consent, and is not shown to who only reads the Privacy notice", async ({
+        request,
+        browser,
+        baseURL,
+    }) => {
+        const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+        const api = administrator.context.request;
+        const member = await newUserContext(browser, baseURL!);
+        await linkToChurch(api, church, member);
+        const contact = { name: "Church secretary", email: "secretary@example.com", phone: null };
+        expect((await api.patch(`/api/v1/churches/${church.id}`, { data: { dataProtectionContact: contact } })).status()).toBe(200);
+        expect((await api.post(`/api/v1/churches/${church.id}/privacy-notice/publish`, { data: {} })).status()).toBe(201);
+
+        const page = await member.context.newPage();
+        await page.goto(`/${church.slug}`);
+        const question = page.getByRole("region", { name: "Your consent" });
+        await expect(question).toBeVisible();
+        await expect(phraseOf(page)).toHaveCount(0);
+
+        await question.getByRole("button", { name: "Consent", exact: true }).click();
+        await expect(question).toBeHidden();
+        await expectPhraseOf(page, "home");
+
+        await page.goto(`/${church.slug}/privacy-notice`);
+        await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+        await expect(phraseOf(page)).toHaveCount(0);
+        await member.context.close();
+        await administrator.context.close();
+    });
+
+    test("follows the content, at the bottom of a short page, within a phone's width and out of print", async ({ browser, baseURL }) => {
+        const { context } = await newUserContext(browser, baseURL!);
+        const page = await context.newPage();
+
+        for (const viewport of [
+            { width: 1280, height: 900 },
+            { width: 320, height: 640 },
+        ]) {
+            await page.setViewportSize(viewport);
+            // Short: the phrase ends at the window's bottom, but for the page's margin
+            await page.goto("/");
+            const short = (await phraseOf(page).boundingBox())!;
+            expect(viewport.height - (short.y + short.height)).toBeGreaterThanOrEqual(0);
+            expect(viewport.height - (short.y + short.height)).toBeLessThanOrEqual(32);
+
+            // Long: after everything else
+            await page.goto("/settings");
+            const long = (await phraseOf(page).boundingBox())!;
+            expect(long.y).toBeGreaterThan(viewport.height);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        }
+
+        await expect(phraseOf(page).getByRole("heading")).toHaveCount(0);
+        await page.emulateMedia({ media: "print" });
+        await expect(phraseOf(page)).toBeHidden();
         await context.close();
     });
 });

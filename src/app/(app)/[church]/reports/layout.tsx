@@ -14,7 +14,8 @@ export default async function ReportsLayout({ children, params }: ReportsLayoutP
     const t = await getTranslations("Reports");
 
     return (
-        <div className="grid gap-6 md:grid-cols-[15rem_minmax(0,1fr)]">
+        // Fills the window, so the Welcome phrase of a short Report reaches its bottom
+        <div className="grid flex-1 grid-rows-[auto_1fr] gap-6 md:grid-cols-[15rem_minmax(0,1fr)] md:grid-rows-1">
             <div className="flex min-w-0 flex-col gap-3">
                 <h1 className="type-title">{t("title")}</h1>
                 <ReportsRail

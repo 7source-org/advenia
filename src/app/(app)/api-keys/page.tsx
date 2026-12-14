@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { buttonVariants } from "@/components/ui/button";
+import { WelcomePhrase } from "@/components/welcome-phrase";
 import { listApiKeys } from "@/features/api-keys/service";
 import { requireActor } from "@/lib/auth";
 import { apiDocsEnabled } from "@/lib/env";
@@ -34,6 +35,7 @@ export default async function ApiKeysPage() {
                 </div>
             </div>
             <ApiKeysTable data={keys} />
+            <WelcomePhrase subject="administration" />
         </>
     );
 }

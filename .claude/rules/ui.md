@@ -39,6 +39,10 @@ paths:
   Settings and My Assignment history, into the user menu, `src/components/layout/user-menu.tsx`, with a `UserMenu` key); `permission` hides it from users without it.
 - Permissions: pages check `can(actor, "<permission>")` and call `notFound()` without it; client components receive
   booleans (`canManage`) from the page. The service checks again (`authorize`).
+- Welcome phrase: each signed-in page ends with `<WelcomePhrase subject="..." />` (`src/components/welcome-phrase.tsx`) as
+  the last child of its root fragment, never in a layout or dialog. A page that asks for an answer, brings bad news or
+  concerns a person's own data goes into the architecture test's list of screens without one instead. The subjects are
+  in the description of `GET /api/v1/welcome-phrases`, which a new screen updates too.
 - Accessibility (WCAG 2.2 AA): icon-only buttons have `aria-label`; one `h1` per page; new screens go into the list of
   `tests/e2e/specs/accessibility.spec.ts` (axe, light and dark). Theme changes keep 4.5:1 text contrast.
 - Optimistic concurrency: lists that edit rows pass the row version (`updatedAt` as ISO) to the action, which sends

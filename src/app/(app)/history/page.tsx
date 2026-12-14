@@ -3,6 +3,7 @@ import type { DateTimeFormatOptions } from "next-intl";
 import { getFormatter, getTimeZone, getTranslations } from "next-intl/server";
 import { FileDownload } from "@/components/file-download";
 import { Badge } from "@/components/ui/badge";
+import { WelcomePhrase } from "@/components/welcome-phrase";
 import type { AssignmentHistory, AssignmentHistoryEntry, AssignmentHistoryStatus } from "@/features/reports/schemas";
 import { assignmentHistory } from "@/features/reports/service";
 import { ApiError } from "@/lib/api/errors";
@@ -115,6 +116,7 @@ export default async function HistoryPage() {
                     ))}
                 </>
             )}
+            <WelcomePhrase subject="administration" />
         </>
     );
 }

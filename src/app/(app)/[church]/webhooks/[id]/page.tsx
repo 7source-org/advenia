@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { buttonVariants } from "@/components/ui/button";
+import { WelcomePhrase } from "@/components/welcome-phrase";
 import { listWebhookDeliveriesQuery } from "@/features/webhooks/schemas";
 import { getWebhookEndpoint, listWebhookDeliveries } from "@/features/webhooks/service";
 import { ApiError } from "@/lib/api/errors";
@@ -66,6 +67,7 @@ export default async function WebhookPage({ params, searchParams }: WebhookPageP
                 data={deliveries.data}
                 pagination={deliveries.pagination}
             />
+            <WelcomePhrase subject="administration" />
         </>
     );
 }

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
+import { WelcomePhrase } from "@/components/welcome-phrase";
 import { listAuditLogsQuery } from "@/features/audit/schemas";
 import { listChurchAuditLogs } from "@/features/audit/service";
 import { can } from "@/lib/auth/permissions";
@@ -27,11 +28,14 @@ export default async function ChurchAuditLogPage({ params, searchParams }: Churc
     const query = listAuditLogsQuery.catch(listAuditLogsQuery.parse({})).parse(await searchParams);
 
     return (
-        <AuditLogView
-            title={t("title")}
-            description={t("description", { name: context.church.name })}
-            entries={await listChurchAuditLogs(context, query)}
-            query={query}
-        />
+        <>
+            <AuditLogView
+                title={t("title")}
+                description={t("description", { name: context.church.name })}
+                entries={await listChurchAuditLogs(context, query)}
+                query={query}
+            />
+            <WelcomePhrase subject="administration" />
+        </>
     );
 }

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { Temporal } from "@js-temporal/polyfill";
 import { z } from "zod";
+import { WelcomePhrase } from "@/components/welcome-phrase";
 import { DELIVERY_STATUSES, deliveryLogQuery } from "@/features/notifications/schemas";
 import { deliveryLogMinistries, listDeliveryLog } from "@/features/notifications/service";
 import { can } from "@/lib/auth/permissions";
@@ -60,6 +61,7 @@ export default async function DeliveryLogPage({ params, searchParams }: Delivery
             </div>
             <DeliveryLogFilters ministries={ministries} filters={filters} />
             <DeliveryLogTable churchId={context.church.id} data={entries.data} pagination={entries.pagination} />
+            <WelcomePhrase subject="administration" />
         </>
     );
 }

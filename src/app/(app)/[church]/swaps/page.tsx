@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
+import { WelcomePhrase } from "@/components/welcome-phrase";
 import { listSwapsQuery, type SwapKind, type SwapRequestDetail, type SwapScope } from "@/features/swaps/schemas";
 import {
     getSwap,
@@ -112,20 +113,23 @@ export default async function SwapsPage({ params, searchParams }: Props) {
     }
 
     return (
-        <SwapsView
-            churchId={context.church.id}
-            churchSlug={context.church.slug}
-            statusFilter={query.status}
-            scope={query.scope}
-            ministryId={query.ministryId ?? null}
-            hasLink={hasLink}
-            canSeeChurchScope={canSeeChurchScope}
-            oversightMinistries={list.oversightMinistries}
-            page={query.page}
-            list={list}
-            selected={selectedDetail}
-            initiableAssignments={initiableAssignments}
-            initialComposer={initialComposer}
-        />
+        <>
+            <SwapsView
+                churchId={context.church.id}
+                churchSlug={context.church.slug}
+                statusFilter={query.status}
+                scope={query.scope}
+                ministryId={query.ministryId ?? null}
+                hasLink={hasLink}
+                canSeeChurchScope={canSeeChurchScope}
+                oversightMinistries={list.oversightMinistries}
+                page={query.page}
+                list={list}
+                selected={selectedDetail}
+                initiableAssignments={initiableAssignments}
+                initialComposer={initialComposer}
+            />
+            <WelcomePhrase subject="swaps" />
+        </>
     );
 }

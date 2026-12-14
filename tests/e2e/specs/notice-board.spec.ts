@@ -79,7 +79,7 @@ for (const { device, viewport, sideBySide } of [
             await expect(music.getByRole("listitem")).toHaveText(["Mia Member", "Open"]);
             // Neither how she responded nor what is not published
             await expect(page.getByText("Pending")).toHaveCount(0);
-            await expect(page.getByText("Welcome")).toHaveCount(0);
+            await expect(page.getByRole("region", { name: "Welcome" })).toHaveCount(0);
 
             await page.goto(`/${f.church.slug}`);
             await page.getByRole("region", { name: "Sabbath worship" }).getByRole("link", { name: "View schedules", exact: true }).click();
@@ -224,7 +224,7 @@ test("a leader downloads the sheet after reading what is not published; who only
         await memberPage.goto(f.path);
         await expect(memberPage.getByRole("region", { name: "Music" })).toBeVisible();
         await expect(memberPage.getByRole("button", { name: "Download PDF" })).toHaveCount(0);
-        await expect(memberPage.getByText("Welcome")).toHaveCount(0);
+        await expect(memberPage.getByRole("region", { name: "Welcome" })).toHaveCount(0);
 
         expect((await f.api.post(`${f.base}/services/${f.service.id}/cancel`)).status()).toBe(200);
         await page.reload();

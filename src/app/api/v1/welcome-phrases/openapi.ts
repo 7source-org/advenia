@@ -37,7 +37,8 @@ Show the reference with the translation, as in "Mateus 11:28 (ARA)", and hide th
 Nothing that asks for an answer, brings bad news or concerns a person's own data shows one:
 
 - Consent and its management, and Church Home while it asks the person for Consent;
-- the Invitation and the public Privacy notice;
+- the Invitation;
+- a Privacy notice, public or inside the app, for whoever only reads it;
 - My Churches: the list and each Church's page;
 - the exports of personal data, one's own and a Person's;
 - a Response link before confirming, opened when already confirmed, after declining, or that no longer applies;

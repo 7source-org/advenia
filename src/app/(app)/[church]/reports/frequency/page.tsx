@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
+import { WelcomePhrase } from "@/components/welcome-phrase";
 import { frequencyQuery } from "@/features/reports/schemas";
 import { frequencyReport } from "@/features/reports/service";
 import { currentChurch } from "../../current-church";
@@ -55,6 +56,7 @@ export default async function FrequencyPage({ params, searchParams }: FrequencyP
                     <FrequencyTable ministries={report.ministries} sort={query.sort} />
                 </>
             )}
+            <WelcomePhrase subject="administration" />
         </>
     );
 }
