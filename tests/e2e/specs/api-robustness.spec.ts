@@ -25,6 +25,29 @@ test("Idempotency-Key replays the first response and rejects a different body", 
     expect((await reused.json()).error.code).toBe("IDEMPOTENCY_KEY_REUSED");
 });
 
+test("Idempotency-Key replays an answer without a body, and only for the same resource", async ({ request }) => {
+    const invite = async (name: string) => {
+        const data = { name, email: `${name.toLowerCase()}-${Date.now()}@example.com`, role: "user" };
+        return (await (await request.post("/api/v1/users", { data })).json()) as { id: string };
+    };
+    const [first, second] = [await invite("First"), await invite("Second")];
+    const headers = { "Idempotency-Key": crypto.randomUUID() };
+
+    const data = { role: "admin" };
+    expect((await request.patch(`/api/v1/users/${first.id}`, { data, headers })).status()).toBe(200);
+    const other = await request.patch(`/api/v1/users/${second.id}`, { data, headers });
+    expect(other.status()).toBe(422);
+    expect(await (await request.get(`/api/v1/users/${second.id}`)).json()).toMatchObject({ role: "user" });
+
+    const upload = await request.post("/api/v1/uploads?fileName=note.txt", { data: "note", headers: { "Content-Type": "text/plain" } });
+    const { id } = await upload.json();
+    const removal = { headers: { "Idempotency-Key": crypto.randomUUID() } };
+    expect((await request.delete(`/api/v1/uploads/${id}`, removal)).status()).toBe(204);
+    const retry = await request.delete(`/api/v1/uploads/${id}`, removal);
+    expect(retry.status()).toBe(204);
+    expect(retry.headers()["idempotent-replayed"]).toBe("true");
+});
+
 test("If-Match with a stale ETag is rejected with 412", async ({ request, browser, baseURL }) => {
     const { context } = await newUserContext(browser, baseURL!);
     const { id } = await (await context.request.get("/api/v1/me")).json();

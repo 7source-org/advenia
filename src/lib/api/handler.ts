@@ -79,7 +79,7 @@ export function apiHandler<Params = Record<string, string>, RequireAuth extends 
             }
 
             // Idempotency-Key: a retried mutation gets the stored response instead of running twice
-            const claim = actor && idempotency ? await claimIdempotencyKey(request, rateLimitKey(actor, request), route) : null;
+            const claim = actor && idempotency ? await claimIdempotencyKey(request, rateLimitKey(actor, request)) : null;
             if (claim && "replay" in claim) {
                 response = claim.replay;
             } else {

@@ -13,19 +13,42 @@ export const IDEMPOTENCY_TTL_HOURS = 24;
 
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
+/** Headers that change what a request asks for, so part of what makes it the same request. */
+const REQUEST_HEADERS = ["content-type", "content-encoding", "if-match", "if-none-match", "if-unmodified-since"];
+
+/** Headers that describe the stored response. Cookies, CORS and request ids belong to each request: never replayed. */
+const REPLAY_HEADERS = [
+    "cache-control",
+    "content-type",
+    "content-encoding",
+    "content-language",
+    "content-disposition",
+    "etag",
+    "expires",
+    "last-modified",
+    "location",
+    "retry-after",
+];
+
+/** `idempotencyKey.body`: the response as sent, in base64 since it may not be text; null without a body (a 204). */
+type StoredResponse = { bodyBase64: string | null; headers: Record<string, string> };
+
 type Claim = { id: string } | { replay: NextResponse };
 
 /**
  * Registers the key before running the handler. Returns `replay` when the same request was already answered.
  * Returns null when the request doesn't use idempotency (no header, or a read).
  */
-export async function claimIdempotencyKey(request: Request, scope: string, route: string): Promise<Claim | null> {
+export async function claimIdempotencyKey(request: Request, scope: string): Promise<Claim | null> {
     const key = request.headers.get(IDEMPOTENCY_HEADER);
     if (!key || !MUTATING.has(request.method)) return null;
     if (key.length > 255) throw ApiError.badRequest("Idempotency-Key must have at most 255 characters", "INVALID_IDEMPOTENCY_KEY");
 
-    const body = await request.clone().text();
-    const requestHash = createHash("sha256").update(`${request.method} ${route}\n${body}`).digest("hex");
+    // The concrete URL, not the route's pattern: the same body sent to another resource is another request
+    const { pathname, search } = new URL(request.url);
+    const target = JSON.stringify([request.method, pathname, search, ...REQUEST_HEADERS.map((name) => request.headers.get(name))]);
+    const body = Buffer.from(await request.clone().arrayBuffer());
+    const requestHash = createHash("sha256").update(`${target}\n`).update(body).digest("hex");
 
     try {
         const { id } = await db.idempotencyKey.create({ data: { scope, key, requestHash }, select: { id: true } });
@@ -41,8 +64,12 @@ export async function claimIdempotencyKey(request: Request, scope: string, route
     if (existing.status === null) {
         throw ApiError.conflict("A request with this Idempotency-Key is still being processed", "IDEMPOTENCY_IN_PROGRESS");
     }
+    const stored = existing.body as StoredResponse;
     return {
-        replay: NextResponse.json(existing.body, { status: existing.status, headers: { "Idempotent-Replayed": "true" } }),
+        replay: new NextResponse(stored.bodyBase64 === null ? null : Buffer.from(stored.bodyBase64, "base64"), {
+            status: existing.status,
+            headers: { ...stored.headers, "Idempotent-Replayed": "true" },
+        }),
     };
 }
 
@@ -52,8 +79,14 @@ export async function completeIdempotencyKey(id: string, response: Response) {
         await db.idempotencyKey.delete({ where: { id } });
         return;
     }
-    const isJson = response.headers.get("content-type")?.includes("application/json");
-    const body = isJson ? ((await response.clone().json()) as Prisma.InputJsonValue) : Prisma.JsonNull;
+    const headers = Object.fromEntries(
+        REPLAY_HEADERS.flatMap((name) => {
+            const value = response.headers.get(name);
+            return value === null ? [] : [[name, value]];
+        }),
+    );
+    const bodyBase64 = response.body === null ? null : Buffer.from(await response.clone().arrayBuffer()).toString("base64");
+    const body: StoredResponse = { bodyBase64, headers };
     await db.idempotencyKey.update({ where: { id }, data: { status: response.status, body } });
 }
 
