@@ -1076,7 +1076,8 @@ export async function deliverNotification({
         const activeAttempt = { id: deliveryId, status: "pending", attempts: attempt, address: { not: null } };
         const sent = { status: "sent", sentAt: now, error: null };
         if (personId && delivery.recipient === "person") {
-            return db.$transaction(async (tx) => {
+            // Awaited here so a failure to store the outcome reaches the catch below
+            return await db.$transaction(async (tx) => {
                 await lockNotificationRecipient(tx, churchId, personId);
                 const changed = await tx.notificationDelivery.updateMany({ where: activeAttempt, data: sent });
                 if (!changed.count) return "skipped";
