@@ -648,6 +648,7 @@ describe("what the file holds", () => {
             ...["webhookEndpoint", "webhookDelivery", "privacyNoticeMailing", "responseLink", "communicatedAssignment", "sentReminder"],
             ...["pendingNotification", "notification", "notificationDelivery", "notificationAssignmentState"],
             ...["evolutionDeliveryAttempt", "metaDeliveryAttempt", "evolutionDeliveryReceipt"],
+            ...["resendSubmission", "resendWebhookEvent"],
         ];
 
         const columns = await db.$queryRaw<{ table: string; column: string }[]>`
