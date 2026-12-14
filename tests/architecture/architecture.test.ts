@@ -401,7 +401,7 @@ describe("Logical deletion (ADR 0004)", () => {
                 if (/adr-0004:\s*allow-deleted/i.test(prefix) || /adr-0004:\s*allow-deleted/i.test(sql)) continue;
                 // A row lock that returns nothing (`SELECT 1 ... FOR UPDATE`) reads no data: the reads after it filter
                 const body = sql.slice(sql.indexOf("`") + 1);
-                if (/^\s*SELECT\s+(?:1|"id")\s+FROM\b[\s\S]*\bFOR\s+(?:NO\s+KEY\s+)?(?:UPDATE|SHARE)\s*$/i.test(body)) continue;
+                if (/^\s*SELECT\s+(?:1|"id")\s+FROM\b[\s\S]*\bFOR\s+(?:(?:NO\s+KEY\s+)?UPDATE|(?:KEY\s+)?SHARE)\s*$/i.test(body)) continue;
                 const referenced = new Set<string>();
                 for (const ref of sql.matchAll(/\b(?:FROM|JOIN|UPDATE)\s+(?:public\.)?"([^"]+)"/gi)) {
                     if (softDeletableTables.has(ref[1]!)) referenced.add(ref[1]!);

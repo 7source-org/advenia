@@ -98,6 +98,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Editing a Schedule, or removing a person, while their Notifications are being sent no longer fails now and then with an
+  internal error.
+
 - An e-mail change link refused because someone took the address always lands on Settings. An altered copy of the link
   could lead to another site.
 

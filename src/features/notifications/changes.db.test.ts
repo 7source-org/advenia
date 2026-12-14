@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
+import { recordAssignmentNotifications, runDueNotifications } from "@/features/notifications/service";
+import { lockChurch } from "@/features/persons/service";
 import { createPosition } from "@/features/positions/service";
 import {
     addAssignment,
@@ -10,6 +12,8 @@ import {
     respondToAssignment,
 } from "@/features/schedules/service";
 import { changeServiceStatus, resolveServiceTime, updateService } from "@/features/services/service";
+import { db } from "@/lib/db";
+import { logger } from "@/lib/logger";
 import { personWithoutLogin } from "@test/db/factories";
 import {
     type NotificationChurch,
@@ -147,6 +151,45 @@ describe("Edits to a published Schedule", () => {
         at("2028-10-15T13:18:00Z");
         expect(await dispatchAndDeliver()).toHaveLength(1);
         expect(sent.map(({ to }) => to).toSorted()).toEqual(["ana@example.com", "maria@example.com", "pedro@example.com"]);
+    });
+
+    it("lets a change wait for its Church before the dispatcher takes what is pending, never each for the other", async () => {
+        const { church, context, key, vocals, people, assignments } = await publishedTeam();
+        at("2028-10-15T13:00:00Z");
+        await moveAssignment(context, key, assignments.ana, { positionId: vocals.id });
+        at("2028-10-15T13:10:00Z");
+
+        const failed = vi.spyOn(logger, "error");
+        // A change holding its Church, caught between taking it and extending the window, while the dispatcher runs
+        const { dispatching } = await db.$transaction(
+            async (tx) => {
+                await lockChurch(tx, church.id);
+                const dispatching = runDueNotifications();
+                dispatching.catch(() => undefined);
+                await expect
+                    .poll(
+                        async () => {
+                            const [{ count }] = await db.$queryRaw<[{ count: number }]>`
+                                SELECT count(*)::int AS count FROM pg_stat_activity
+                                WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+                            return count;
+                        },
+                        { timeout: 5_000, interval: 20 },
+                    )
+                    .toBeGreaterThan(0);
+                await recordAssignmentNotifications(tx, church.id, [{ personId: people.ana.person.id, assignmentIds: [assignments.ana] }]);
+                return { dispatching };
+            },
+            { timeout: 15_000 },
+        );
+
+        // The change came first: its window is respected, and one message goes out after it
+        expect(await dispatching).toBe(0);
+        expect(failed).not.toHaveBeenCalled();
+        expect(sent).toEqual([]);
+        at("2028-10-15T13:21:00Z");
+        expect(await dispatchAndDeliver()).toEqual(["sent"]);
+        expect(to("ana@example.com")).toHaveLength(1);
     });
 
     it("leaves the Persons of other Ministries untouched", async () => {

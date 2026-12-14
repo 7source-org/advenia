@@ -16,8 +16,15 @@ export function isNewerState(
     return state.notificationId ? state.notificationId > notificationId : state.communicatedAt >= notificationCreatedAt;
 }
 
-export const lockNotificationRecipient = (tx: Tx, churchId: string, personId: string) =>
-    tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`notifications:${churchId}:${personId}`}))`;
+/**
+ * One writer at a time of what a Person is told in a Church. The Church's row comes first, as in every change made under
+ * `lockChurch`, which then reaches the Person's pending Notifications: taken in the other order (the foreign key of a new
+ * Notification takes it anyway), a change and a dispatcher would wait for each other.
+ */
+export async function lockNotificationRecipient(tx: Tx, churchId: string, personId: string): Promise<void> {
+    await tx.$executeRaw`SELECT 1 FROM "church" WHERE "id" = ${churchId} FOR KEY SHARE`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`notifications:${churchId}:${personId}`}))`;
+}
 
 /** Applies the snapshot delivered by this Notification, serialized with dispatch, resend and Removal. */
 export async function applyAssignmentNotification(tx: Tx, notificationId: string, personId: string, now: Date) {

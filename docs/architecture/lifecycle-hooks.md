@@ -3,6 +3,17 @@
 Canonical hook points for any new feature that references Links, Persons, Ministries, Services, Schedules, Assignments,
 or Church privacy data. Read this before searching `src/features/` for every call site.
 
+## Lock order
+
+A transaction that needs several of these takes them in this order; any other order can make two of them wait for each
+other (`40P01: deadlock detected`, a 500):
+
+1. `lockServicePlanning` (the Church's calendar and plans);
+2. `lockChurch` (the Church's row; several Churches in id order);
+3. `lockNotificationRecipient` (what a Person is told in a Church; several Persons in id order). It takes the Church's
+   row itself, so a dispatcher that never calls `lockChurch` keeps the order;
+4. `pendingNotification` and the other rows.
+
 ## Link deactivation and Consent changes
 
 Every transition runs inside a transaction under `lockChurch(tx, churchId)`:

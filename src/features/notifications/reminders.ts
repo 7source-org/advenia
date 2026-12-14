@@ -8,6 +8,7 @@ import { isAwaitingConsent } from "@/features/schedules/drafts";
 import { communicatedPositionName } from "@/features/schedules/schemas";
 import { db, notDeleted } from "@/lib/db";
 import { logger } from "@/lib/logger";
+import { lockNotificationRecipient } from "./assignment-state";
 import type { NotificationContent, NotifiedAssignment, ReminderKind } from "./schemas";
 import { ministryNotes, notificationLocale, writeNotification } from "./send";
 
@@ -188,7 +189,7 @@ function reminded(row: Candidate): NotifiedAssignment {
 /** Sends one reminder and records it, under the Person's lock so two dispatchers never both send it. */
 async function sendReminder(church: ReminderChurch, due: Due): Promise<boolean> {
     return db.$transaction(async (tx) => {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`notifications:${church.id}:${due.personId}`}))`;
+        await lockNotificationRecipient(tx, church.id, due.personId);
         const sent = await tx.sentReminder.findUnique({
             where: { personId_serviceId_key: { personId: due.personId, serviceId: due.serviceId, key: due.key } },
             select: { id: true },
