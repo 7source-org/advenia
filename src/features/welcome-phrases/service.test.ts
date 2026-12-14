@@ -3,19 +3,19 @@ import { locales } from "@/i18n/config";
 import { drawPhrase } from "./draw";
 import { PHRASES, type Phrase } from "./phrases";
 import { WELCOME_SUBJECTS } from "./schemas";
-import { welcomePhrases } from "./service";
+import { welcomePhraseAt, welcomePhrasesAt } from "./service";
 
 const SAO_PAULO = "America/Sao_Paulo"; // UTC-3, no clock changes
 const NEW_YORK = "America/New_York";
 
 /** The phrases of the moment in São Paulo at a local date and hour (in English, unless another language is given). */
 const at = (local: string, language: (typeof locales)[number] = "en") =>
-    welcomePhrases({ language, timeZone: SAO_PAULO }, new Date(`${local}:00-03:00`));
+    welcomePhrasesAt(new Date(`${local}:00-03:00`), { language, timeZone: SAO_PAULO });
 
 /** The kept phrases behind the eight served ones, recognised by their text. */
 const drawn = (local: string): Phrase[] =>
     at(local).phrases.map(({ subject, phrase }) => PHRASES[subject].find(({ text }) => text.en === phrase)!);
-const isSabbath = ({ moment }: Phrase) => moment.startsWith("sabbath");
+const isSabbath = ({ when }: Phrase) => when.startsWith("sabbath");
 
 /** The same local hour in consecutive weeks, from a given date. */
 const weekly = (from: string, hour: string, weeks = 100) =>
@@ -24,7 +24,7 @@ const weekly = (from: string, hour: string, weeks = 100) =>
         date.setUTCDate(date.getUTCDate() + week * 7);
         return `${date.toISOString().slice(0, 10)}T${hour}`;
     });
-const momentsOver = (locals: string[]) => new Set(locals.flatMap(drawn).map(({ moment }) => moment));
+const momentsOver = (locals: string[]) => new Set(locals.flatMap(drawn).map(({ when }) => when));
 
 // 2026-12-14 is a Monday, 12-17 a Thursday, 12-18 a Friday, 12-19 a Sabbath and 12-20 a Sunday
 
@@ -59,13 +59,13 @@ describe("the parts of the day", () => {
         ["autumn", "2026-11-01T03:00:00Z", "2026-11-01T10:00:00.000Z"],
         ["spring", "2027-03-14T04:00:00Z", "2027-03-14T09:00:00.000Z"],
     ])("end at 05:00 local after a night when the clock changes in %s", (_season, now, validUntil) => {
-        const phrases = welcomePhrases({ language: "en", timeZone: NEW_YORK }, new Date(now));
+        const phrases = welcomePhrasesAt(new Date(now), { language: "en", timeZone: NEW_YORK });
         expect(phrases.validUntil.toISOString()).toBe(validUntil);
     });
 
     it("depend on the time zone: one instant may belong to two of them", () => {
         const now = new Date("2026-12-15T13:00:00Z");
-        const validUntil = (timeZone: string) => welcomePhrases({ language: "en", timeZone }, now).validUntil.toISOString();
+        const validUntil = (timeZone: string) => welcomePhrasesAt(now, { language: "en", timeZone }).validUntil.toISOString();
 
         expect(validUntil(SAO_PAULO)).toBe("2026-12-15T15:00:00.000Z"); // 10:00, morning
         expect(validUntil("Asia/Tokyo")).toBe("2026-12-15T20:00:00.000Z"); // 22:00, night
@@ -110,6 +110,13 @@ describe("the draw", () => {
         }
     });
 
+    it("gives a screen the phrase of its subject that the API answers", () => {
+        const now = new Date("2026-12-15T13:00:00Z");
+        const display = { language: "es-419", timeZone: SAO_PAULO } as const;
+
+        expect(WELCOME_SUBJECTS.map((subject) => welcomePhraseAt(now, subject, display))).toEqual(welcomePhrasesAt(now, display).phrases);
+    });
+
     it("is the same on repeated calls and through a whole part of the day, midnight included", () => {
         const evening = at("2026-12-15T23:00");
 
@@ -145,7 +152,7 @@ describe("the draw", () => {
         ["Friday morning", "2026-12-18", "10:00", ["morning", "friday"]],
     ])("ties about half of the draws to the %s", (_name, date, hour, tied) => {
         const phrases = weekly(date, hour, 250).flatMap(drawn);
-        const share = phrases.filter(({ moment }) => tied.includes(moment)).length / phrases.length;
+        const share = phrases.filter(({ when }) => tied.includes(when)).length / phrases.length;
 
         expect(phrases.filter(isSabbath)).toEqual([]);
         expect(share).toBeGreaterThan(0.45);
@@ -156,8 +163,9 @@ describe("the draw", () => {
         expect(momentsOver(weekly("2026-12-18", "10:00"))).toEqual(new Set(["any", "morning", "friday"]));
     });
 
+    // Below the service, the only one: the kept lists always have phrases tied to each moment, so no instant gets here
     it("picks among the phrases for any moment when none is tied to it", () => {
-        const general = PHRASES.home.filter(({ moment }) => moment === "any");
+        const general = PHRASES.home.filter(({ when }) => when === "any");
         const days = Array.from({ length: 60 }, (_, day) => new Date(Date.UTC(2026, 11, 1 + day)).toISOString().slice(0, 10));
         const picked = days.map((date) => drawPhrase(general, "home", { date, part: "night", period: "weekday" }));
 

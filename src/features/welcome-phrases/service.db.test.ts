@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { updatePreferences } from "@/features/preferences/service";
 import { apiKeyActorFor, regularLogin } from "@test/db/factories";
-import { getWelcomePhrases, welcomePhrases } from "./service";
+import { welcomePhrasesAt, welcomePhrasesFor } from "./service";
 
 // Which language and time zone the phrases come in; the moment and the draw are in service.test.ts
 
@@ -17,10 +17,10 @@ describe("the language and time zone of the phrases", () => {
         await updatePreferences(actor, { locale: "es-419", timeZone: "Asia/Tokyo" });
 
         const asked = { language: "pt-BR", timeZone: "America/Sao_Paulo" } as const;
-        const phrases = await getWelcomePhrases(actor, asked, "en", NOW);
+        const phrases = await welcomePhrasesFor(actor, asked, "en", NOW);
 
         expect(phrases).toMatchObject({ language: "pt-BR", validUntil: SAO_PAULO_NOON });
-        expect(phrases).toEqual(welcomePhrases(asked, NOW));
+        expect(phrases).toEqual(welcomePhrasesAt(NOW, asked));
     });
 
     it("else follow the caller's preference, an API key's owner included", async () => {
@@ -28,7 +28,7 @@ describe("the language and time zone of the phrases", () => {
         await updatePreferences(actor, { locale: "es-419", timeZone: "Asia/Tokyo" });
 
         for (const caller of [actor, apiKeyActorFor(login)]) {
-            expect(await getWelcomePhrases(caller, {}, "pt-BR", NOW)).toMatchObject({ language: "es-419", validUntil: TOKYO_MORNING });
+            expect(await welcomePhrasesFor(caller, {}, "pt-BR", NOW)).toMatchObject({ language: "es-419", validUntil: TOKYO_MORNING });
         }
     });
 
@@ -36,7 +36,7 @@ describe("the language and time zone of the phrases", () => {
         const { actor } = await regularLogin();
         await updatePreferences(actor, { locale: "es-419", timeZone: "Asia/Tokyo" });
 
-        expect(await getWelcomePhrases(actor, { language: "en" }, null, NOW)).toMatchObject({
+        expect(await welcomePhrasesFor(actor, { language: "en" }, null, NOW)).toMatchObject({
             language: "en",
             validUntil: TOKYO_MORNING,
         });
@@ -46,12 +46,12 @@ describe("the language and time zone of the phrases", () => {
         const { actor } = await regularLogin();
 
         for (const caller of [null, actor]) {
-            expect(await getWelcomePhrases(caller, {}, "pt-PT,en;q=0.5", NOW)).toMatchObject({ language: "pt-BR", validUntil: UTC_NIGHT });
+            expect(await welcomePhrasesFor(caller, {}, "pt-PT,en;q=0.5", NOW)).toMatchObject({ language: "pt-BR", validUntil: UTC_NIGHT });
         }
     });
 
     it("else follow the Instance's default language", async () => {
-        expect((await getWelcomePhrases(null, {}, null, NOW)).language).toBe("en");
-        expect((await getWelcomePhrases(null, {}, "fr-FR", NOW)).language).toBe("en");
+        expect((await welcomePhrasesFor(null, {}, null, NOW)).language).toBe("en");
+        expect((await welcomePhrasesFor(null, {}, "fr-FR", NOW)).language).toBe("en");
     });
 });

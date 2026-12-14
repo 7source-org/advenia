@@ -4,7 +4,7 @@ export const people: Phrase[] = [
     {
         code: "P01",
         emoji: "🐦",
-        moment: "any",
+        when: "any",
         passage: "LUK.12.7",
         text: {
             "pt-BR": "Para Deus, ninguém é só mais um na lista.",
@@ -15,7 +15,7 @@ export const people: Phrase[] = [
     {
         code: "P02",
         emoji: "🐑",
-        moment: "any",
+        when: "any",
         passage: "JHN.10.14",
         text: {
             "pt-BR": "Por trás de cada nome há uma história.",
@@ -26,7 +26,7 @@ export const people: Phrase[] = [
     {
         code: "P03",
         emoji: "🫂",
-        moment: "any",
+        when: "any",
         passage: "1PE.5.7",
         text: {
             "pt-BR": "Quem apoia os outros também tem em quem se apoiar.",
@@ -37,7 +37,7 @@ export const people: Phrase[] = [
     {
         code: "P04",
         emoji: "💌",
-        moment: "any",
+        when: "any",
         passage: "PRO.12.25",
         text: {
             "pt-BR": "Perguntar como alguém está já é um carinho.",
@@ -48,7 +48,7 @@ export const people: Phrase[] = [
     {
         code: "P05",
         emoji: "💛",
-        moment: "any",
+        when: "any",
         passage: "1JN.4.19",
         text: {
             "pt-BR": "Todo carinho tem um começo.",
@@ -59,7 +59,7 @@ export const people: Phrase[] = [
     {
         code: "P06",
         emoji: "🌼",
-        moment: "any",
+        when: "any",
         passage: "ROM.12.10",
         text: {
             "pt-BR": "Uma igreja é feita, antes de tudo, de gente.",
@@ -70,7 +70,7 @@ export const people: Phrase[] = [
     {
         code: "P07",
         emoji: "🍳",
-        moment: "morning",
+        when: "morning",
         passage: "JHN.21.12",
         text: {
             "pt-BR": "Até um café da manhã pode ser um gesto de carinho.",
@@ -81,7 +81,7 @@ export const people: Phrase[] = [
     {
         code: "P08",
         emoji: "🌤️",
-        moment: "morning",
+        when: "morning",
         passage: "ISA.50.4",
         text: {
             "pt-BR": "Uma gentileza logo cedo alegra o dia inteiro.",
@@ -92,7 +92,7 @@ export const people: Phrase[] = [
     {
         code: "P09",
         emoji: "💧",
-        moment: "afternoon",
+        when: "afternoon",
         passage: "JHN.4.6",
         text: {
             "pt-BR": "Uma pausa à tarde pode virar uma boa conversa.",
@@ -103,7 +103,7 @@ export const people: Phrase[] = [
     {
         code: "P10",
         emoji: "🌻",
-        moment: "afternoon",
+        when: "afternoon",
         passage: "JHN.1.39",
         text: {
             "pt-BR": "As melhores tardes são as que passamos com quem amamos.",
@@ -114,7 +114,7 @@ export const people: Phrase[] = [
     {
         code: "P11",
         emoji: "🌠",
-        moment: "night",
+        when: "night",
         passage: "PSA.121.3",
         text: {
             "pt-BR": "Esta noite, há quem cuide de quem você ama.",
@@ -125,7 +125,7 @@ export const people: Phrase[] = [
     {
         code: "P12",
         emoji: "🌙",
-        moment: "night",
+        when: "night",
         passage: "2TI.1.3",
         text: {
             "pt-BR": "Antes de dormir, pense em alguém com carinho.",
@@ -136,7 +136,7 @@ export const people: Phrase[] = [
     {
         code: "P13",
         emoji: "🤲",
-        moment: "sabbath",
+        when: "sabbath",
         passage: "ISA.40.11",
         text: {
             "pt-BR": "Hoje, deixe que cuidem de você.",
@@ -147,7 +147,7 @@ export const people: Phrase[] = [
     {
         code: "P14",
         emoji: "🍲",
-        moment: "sabbath",
+        when: "sabbath",
         passage: "ACT.2.46",
         text: {
             "pt-BR": "Feliz sábado. Uma mesa simples também acolhe.",
@@ -158,7 +158,7 @@ export const people: Phrase[] = [
     {
         code: "P15",
         emoji: "🏞️",
-        moment: "sabbath",
+        when: "sabbath",
         passage: "ACT.16.13",
         text: {
             "pt-BR": "Ao ar livre, as boas conversas não têm pressa.",

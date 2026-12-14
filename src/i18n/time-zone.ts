@@ -1,9 +1,12 @@
 /** Cookie with the time zone detected in the browser (set by TimeZoneDetector). */
 export const TIME_ZONE_COOKIE = "tz";
 
-/** Whether the value is an IANA time zone the runtime knows (e.g. "America/Sao_Paulo"). */
+/**
+ * Whether the value is an IANA time zone the runtime knows (e.g. "America/Sao_Paulo"). An offset ("+03:00"), which the
+ * runtime takes too, is none: it names no place and knows no clock change.
+ */
 export function isTimeZone(value: unknown): value is string {
-    if (typeof value !== "string" || !value) return false;
+    if (typeof value !== "string" || !value || /^[+-]/.test(value)) return false;
     try {
         new Intl.DateTimeFormat("en", { timeZone: value });
         return true;

@@ -30,11 +30,11 @@ Show the reference with the translation, as in "Mateus 11:28 (ARA)", and hide th
 | \`ministries\` | Ministries; one Ministry with its Positions |
 | \`people\` | People of a Church, users, the Instance's Churches |
 | \`swaps\` | Swaps and Handovers; the page of a WhatsApp button, for an accepted Swap or Handover |
-| \`administration\` | Reports, the person's own history and settings, Church settings, WhatsApp providers, the editor of the Privacy notice, the Delivery log, audit logs, API keys, webhooks |
+| \`administration\` | Reports, the person's own Assignment history and settings, Church settings, WhatsApp providers, the editor of the Privacy notice, the Delivery log, audit logs, API keys, webhooks |
 
 **Screens without a phrase**
 
-Nothing that asks for an answer, brings bad news or concerns a person's own data shows one:
+Nothing that asks for an answer, brings bad news or is about Consent or an export of personal data shows one:
 
 - Consent and its management, and Church Home while it asks the person for Consent;
 - the Invitation;

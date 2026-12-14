@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { locales } from "@/i18n/config";
-import { isTimeZone } from "@/i18n/time-zone";
+import { timeZoneSchema } from "@/i18n/time-zone-schema";
 
 // Contract of the user's display preferences. null = follow the system defaults.
 // Messages are English only: in the UI these values come from selects, never from free text.
@@ -13,7 +13,7 @@ export type ChannelPreferences = z.infer<typeof channelPreferencesSchema>;
 
 export const preferencesSchema = channelPreferencesSchema.extend({
     locale: z.enum(locales).nullable(),
-    timeZone: z.string().refine(isTimeZone, "must be an IANA time zone, e.g. America/Sao_Paulo").nullable(),
+    timeZone: timeZoneSchema.nullable(),
     /** false = no reminders before Services and confirmation deadlines; essential Notifications still arrive */
     receiveReminders: z.boolean(),
 });

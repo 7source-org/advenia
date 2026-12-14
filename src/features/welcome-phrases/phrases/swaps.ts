@@ -4,7 +4,7 @@ export const swaps: Phrase[] = [
     {
         code: "T01",
         emoji: "🤝",
-        moment: "any",
+        when: "any",
         passage: "ROM.12.5",
         standsAlone: true,
         text: {
@@ -16,7 +16,7 @@ export const swaps: Phrase[] = [
     {
         code: "T02",
         emoji: "💛",
-        moment: "any",
+        when: "any",
         passage: "PRO.17.17",
         standsAlone: true,
         text: {
@@ -28,7 +28,7 @@ export const swaps: Phrase[] = [
     {
         code: "T03",
         emoji: "🌿",
-        moment: "any",
+        when: "any",
         passage: "PSA.133.1",
         standsAlone: true,
         text: {
@@ -40,7 +40,7 @@ export const swaps: Phrase[] = [
     {
         code: "T04",
         emoji: "🎉",
-        moment: "any",
+        when: "any",
         passage: "1CO.12.26",
         standsAlone: true,
         text: {
@@ -52,7 +52,7 @@ export const swaps: Phrase[] = [
     {
         code: "T05",
         emoji: "💬",
-        moment: "any",
+        when: "any",
         passage: "PRO.27.9",
         standsAlone: true,
         text: {
@@ -64,7 +64,7 @@ export const swaps: Phrase[] = [
     {
         code: "T06",
         emoji: "🙋",
-        moment: "any",
+        when: "any",
         passage: "EXO.18.18",
         text: {
             "pt-BR": "Pedir ajuda também é sabedoria.",
@@ -75,7 +75,7 @@ export const swaps: Phrase[] = [
     {
         code: "T07",
         emoji: "👋",
-        moment: "morning",
+        when: "morning",
         passage: "RUT.2.4",
         text: {
             "pt-BR": "Um cumprimento gentil abre bem a manhã.",
@@ -86,7 +86,7 @@ export const swaps: Phrase[] = [
     {
         code: "T08",
         emoji: "🌅",
-        moment: "morning",
+        when: "morning",
         passage: "PSA.59.16",
         text: {
             "pt-BR": "Comece o dia lembrando quem já ajudou você.",
@@ -97,7 +97,7 @@ export const swaps: Phrase[] = [
     {
         code: "T09",
         emoji: "🚶",
-        moment: "afternoon",
+        when: "afternoon",
         passage: "LUK.24.15",
         text: {
             "pt-BR": "Entre amigos, a tarde passa sem a gente ver.",
@@ -108,7 +108,7 @@ export const swaps: Phrase[] = [
     {
         code: "T10",
         emoji: "⛰️",
-        moment: "afternoon",
+        when: "afternoon",
         passage: "PSA.121.1-2",
         text: {
             "pt-BR": "Quando a tarde apertar, olhe para o alto.",
@@ -119,7 +119,7 @@ export const swaps: Phrase[] = [
     {
         code: "T11",
         emoji: "😴",
-        moment: "night",
+        when: "night",
         passage: "PRO.3.24",
         text: {
             "pt-BR": "As preocupações também podem descansar.",
@@ -130,7 +130,7 @@ export const swaps: Phrase[] = [
     {
         code: "T12",
         emoji: "🌙",
-        moment: "night",
+        when: "night",
         passage: "PSA.63.7",
         text: {
             "pt-BR": "No fim do dia, é bom lembrar quem esteve por perto.",
@@ -141,7 +141,7 @@ export const swaps: Phrase[] = [
     {
         code: "T13",
         emoji: "🍃",
-        moment: "sabbath",
+        when: "sabbath",
         passage: "HEB.4.10",
         text: {
             "pt-BR": "Feliz sábado. Fazer uma pausa também é confiar.",
@@ -152,7 +152,7 @@ export const swaps: Phrase[] = [
     {
         code: "T14",
         emoji: "🌸",
-        moment: "sabbath",
+        when: "sabbath",
         passage: "PSA.95.7",
         text: {
             "pt-BR": "O sábado lembra que somos uma só família.",
@@ -163,7 +163,7 @@ export const swaps: Phrase[] = [
     {
         code: "T15",
         emoji: "🌈",
-        moment: "sabbath",
+        when: "sabbath",
         passage: "ROM.15.13",
         text: {
             "pt-BR": "Que este sábado renove o seu ânimo.",

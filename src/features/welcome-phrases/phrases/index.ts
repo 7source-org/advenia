@@ -18,7 +18,7 @@ export type Phrase = {
     /** Apart from the text: screen readers skip it */
     emoji: string;
     /** When it may be drawn; the Sabbath ones for the whole of it or for one of its parts, `friday` by day */
-    moment: "any" | "morning" | "afternoon" | "night" | "friday" | "sabbath" | "sabbathNight" | "sabbathMorning" | "sabbathAfternoon";
+    when: "any" | "morning" | "afternoon" | "night" | "friday" | "sabbath" | "sabbathNight" | "sabbathMorning" | "sabbathAfternoon";
     /** The verse it quotes, in the translation of each language */
     passage: Passage;
     /** Messages and sheets may carry its verse without the phrase */

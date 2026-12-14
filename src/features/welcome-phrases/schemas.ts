@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { locales } from "@/i18n/config";
-import { isTimeZone } from "@/i18n/time-zone";
+import { timeZoneSchema } from "@/i18n/time-zone-schema";
 
 // Contract of the Welcome phrases: the phrase of the moment of each subject, with its Bible verse. Public: the
 // sign-in screen shows one before anyone signs in, and it holds nothing about people.
@@ -12,11 +12,7 @@ export type WelcomeSubject = (typeof WELCOME_SUBJECTS)[number];
 
 export const welcomePhrasesQuery = z.object({
     language: z.enum(locales).optional().meta({ description: "Language the client displays", example: "pt-BR" }),
-    timeZone: z
-        .string()
-        .refine(isTimeZone, "must be an IANA time zone, e.g. America/Sao_Paulo")
-        .optional()
-        .meta({ description: "IANA time zone the client displays", example: "America/Sao_Paulo" }),
+    timeZone: timeZoneSchema.optional().meta({ description: "IANA time zone the client displays", example: "America/Sao_Paulo" }),
 });
 
 export type WelcomePhrasesQuery = z.infer<typeof welcomePhrasesQuery>;

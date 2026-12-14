@@ -50,7 +50,7 @@ describe("the Welcome phrases", () => {
 
     it.each(WELCOME_SUBJECTS)("reach the minimum of %s for every moment", (subject) => {
         const daily = subject === "home" || subject === "schedules";
-        const count = (...moments: Phrase["moment"][]) => PHRASES[subject].filter(({ moment }) => moments.includes(moment)).length;
+        const count = (...moments: Phrase["when"][]) => PHRASES[subject].filter(({ when }) => moments.includes(when)).length;
 
         expect(count("any")).toBeGreaterThanOrEqual(daily ? 12 : 6);
         expect(count("morning")).toBeGreaterThanOrEqual(2);
@@ -69,7 +69,7 @@ describe("the Welcome phrases", () => {
         expect(standingAlone("schedules").length).toBeGreaterThanOrEqual(8);
         expect(standingAlone("swaps").length).toBeGreaterThanOrEqual(5);
         expect(standingAlone("services").length).toBeGreaterThanOrEqual(5);
-        expect(all.filter(({ standsAlone, moment }) => standsAlone && moment !== "any").map(({ code }) => code)).toEqual([]);
+        expect(all.filter(({ standsAlone, when }) => standsAlone && when !== "any").map(({ code }) => code)).toEqual([]);
     });
 });
 

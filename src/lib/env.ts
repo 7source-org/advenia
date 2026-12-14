@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { locales } from "@/i18n/config";
-import { isTimeZone } from "@/i18n/time-zone";
+import { timeZoneSchema } from "@/i18n/time-zone-schema";
 
 // Empty variables in .env (`VAR=`) arrive as "" — treat them as missing.
 const optional = <T extends z.ZodType>(schema: T) => z.preprocess((v) => (v === "" ? undefined : v), schema.optional());
@@ -21,7 +21,7 @@ const schema = z.object({
     /** Default language: used when the user has no preference and the browser's language isn't supported */
     APP_DEFAULT_LOCALE: z.enum(locales).default("en"),
     /** Default IANA time zone: used when the user has no preference and the browser's zone is unknown */
-    APP_DEFAULT_TIMEZONE: z.string().refine(isTimeZone, "must be an IANA time zone, e.g. America/Sao_Paulo").default("UTC"),
+    APP_DEFAULT_TIMEZONE: timeZoneSchema.default("UTC"),
 
     DATABASE_URL: z.url(),
     /** Connections per process (replicas × this must stay below the server's max_connections) */

@@ -15,7 +15,7 @@ The [verses are quotations](verses/NOTICE.md) outside the project's licence.
 
 ## Adding or changing a text
 
-- **A phrase**: give it a code no phrase has used, its moment and a passage. `standsAlone` only on a phrase for any moment.
+- **A phrase**: give it a code no phrase has used, when it may be drawn (`when`) and a passage. `standsAlone` only on a phrase for any moment.
 - **A verse**: add it to the three files under the same passage code and check each one against its source below. A passage
   has one excerpt in the whole app, whichever subjects quote it. No test compares it with the source.
 - **A translation**: replace its file, with the same passages, its abbreviation and its full credit, and update

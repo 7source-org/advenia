@@ -4,7 +4,7 @@ export const services: Phrase[] = [
     {
         code: "C01",
         emoji: "🌷",
-        moment: "any",
+        when: "any",
         passage: "PSA.96.9",
         standsAlone: true,
         text: {
@@ -16,7 +16,7 @@ export const services: Phrase[] = [
     {
         code: "C02",
         emoji: "🤝",
-        moment: "any",
+        when: "any",
         passage: "MAT.18.20",
         standsAlone: true,
         text: {
@@ -28,7 +28,7 @@ export const services: Phrase[] = [
     {
         code: "C03",
         emoji: "🎶",
-        moment: "any",
+        when: "any",
         passage: "PSA.150.6",
         standsAlone: true,
         text: {
@@ -40,7 +40,7 @@ export const services: Phrase[] = [
     {
         code: "C04",
         emoji: "💙",
-        moment: "any",
+        when: "any",
         passage: "JHN.4.24",
         standsAlone: true,
         text: {
@@ -52,7 +52,7 @@ export const services: Phrase[] = [
     {
         code: "C05",
         emoji: "🙌",
-        moment: "any",
+        when: "any",
         passage: "PSA.34.3",
         standsAlone: true,
         text: {
@@ -64,7 +64,7 @@ export const services: Phrase[] = [
     {
         code: "C06",
         emoji: "🗓️",
-        moment: "any",
+        when: "any",
         passage: "1CO.14.40",
         text: {
             "pt-BR": "Um culto bem preparado acolhe melhor.",
@@ -75,7 +75,7 @@ export const services: Phrase[] = [
     {
         code: "C07",
         emoji: "🎻",
-        moment: "morning",
+        when: "morning",
         passage: "PSA.57.8",
         text: {
             "pt-BR": "A manhã combina com música.",
@@ -86,7 +86,7 @@ export const services: Phrase[] = [
     {
         code: "C08",
         emoji: "🌄",
-        moment: "morning",
+        when: "morning",
         passage: "MRK.1.35",
         text: {
             "pt-BR": "Jesus também começava o dia com o Pai.",
@@ -97,7 +97,7 @@ export const services: Phrase[] = [
     {
         code: "C09",
         emoji: "🙏",
-        moment: "afternoon",
+        when: "afternoon",
         passage: "ACT.3.1",
         text: {
             "pt-BR": "A tarde também tem espaço para Deus.",
@@ -108,7 +108,7 @@ export const services: Phrase[] = [
     {
         code: "C10",
         emoji: "🌻",
-        moment: "afternoon",
+        when: "afternoon",
         passage: "PSA.104.33",
         text: {
             "pt-BR": "Um bom hino deixa a tarde mais leve.",
@@ -119,7 +119,7 @@ export const services: Phrase[] = [
     {
         code: "C11",
         emoji: "🌙",
-        moment: "night",
+        when: "night",
         passage: "ACT.16.25",
         text: {
             "pt-BR": "Até a hora mais escura pode ter música.",
@@ -130,7 +130,7 @@ export const services: Phrase[] = [
     {
         code: "C12",
         emoji: "⭐",
-        moment: "night",
+        when: "night",
         passage: "PSA.134.2",
         text: {
             "pt-BR": "O dia termina melhor com gratidão.",
@@ -141,7 +141,7 @@ export const services: Phrase[] = [
     {
         code: "C13",
         emoji: "🌍",
-        moment: "sabbath",
+        when: "sabbath",
         passage: "ISA.66.23",
         text: {
             "pt-BR": "Um dia, o mundo inteiro vai cantar junto.",
@@ -152,7 +152,7 @@ export const services: Phrase[] = [
     {
         code: "C14",
         emoji: "📖",
-        moment: "sabbath",
+        when: "sabbath",
         passage: "LUK.4.16",
         text: {
             "pt-BR": "Jesus também gostava de estar com a comunidade.",
@@ -163,7 +163,7 @@ export const services: Phrase[] = [
     {
         code: "C15",
         emoji: "⛪",
-        moment: "sabbath",
+        when: "sabbath",
         passage: "PSA.100.4",
         text: {
             "pt-BR": "Feliz sábado. Adorar também é celebrar.",

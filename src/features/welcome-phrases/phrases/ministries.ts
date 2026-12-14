@@ -4,7 +4,7 @@ export const ministries: Phrase[] = [
     {
         code: "M01",
         emoji: "🎨",
-        moment: "any",
+        when: "any",
         passage: "1CO.12.4",
         text: {
             "pt-BR": "Ninguém precisa saber fazer tudo.",
@@ -15,7 +15,7 @@ export const ministries: Phrase[] = [
     {
         code: "M02",
         emoji: "🧩",
-        moment: "any",
+        when: "any",
         passage: "1CO.12.18",
         text: {
             "pt-BR": "Há um lugar com o jeito de cada pessoa.",
@@ -26,7 +26,7 @@ export const ministries: Phrase[] = [
     {
         code: "M03",
         emoji: "🤝",
-        moment: "any",
+        when: "any",
         passage: "1CO.12.21",
         text: {
             "pt-BR": "Todo ministério conta com os outros.",
@@ -37,7 +37,7 @@ export const ministries: Phrase[] = [
     {
         code: "M04",
         emoji: "🎁",
-        moment: "any",
+        when: "any",
         passage: "JAS.1.17",
         text: {
             "pt-BR": "Cada talento tem uma bela origem.",
@@ -48,7 +48,7 @@ export const ministries: Phrase[] = [
     {
         code: "M05",
         emoji: "🌱",
-        moment: "any",
+        when: "any",
         passage: "2TI.1.7",
         text: {
             "pt-BR": "Experimentar algo novo também é crescer.",
@@ -59,7 +59,7 @@ export const ministries: Phrase[] = [
     {
         code: "M06",
         emoji: "🛠️",
-        moment: "any",
+        when: "any",
         passage: "PRO.27.17",
         text: {
             "pt-BR": "Quem aprende em equipe aprende mais.",
@@ -70,7 +70,7 @@ export const ministries: Phrase[] = [
     {
         code: "M07",
         emoji: "☀️",
-        moment: "morning",
+        when: "morning",
         passage: "LUK.6.13",
         text: {
             "pt-BR": "Jesus também formou uma equipe.",
@@ -81,7 +81,7 @@ export const ministries: Phrase[] = [
     {
         code: "M08",
         emoji: "🙏",
-        moment: "morning",
+        when: "morning",
         passage: "PSA.90.17",
         text: {
             "pt-BR": "A manhã começa bem com uma oração pela equipe.",
@@ -92,7 +92,7 @@ export const ministries: Phrase[] = [
     {
         code: "M09",
         emoji: "🌾",
-        moment: "afternoon",
+        when: "afternoon",
         passage: "PSA.104.23",
         text: {
             "pt-BR": "O que você já fez hoje tem valor.",
@@ -103,7 +103,7 @@ export const ministries: Phrase[] = [
     {
         code: "M10",
         emoji: "🌳",
-        moment: "afternoon",
+        when: "afternoon",
         passage: "PSA.28.7",
         text: {
             "pt-BR": "A tarde também traz um novo fôlego.",
@@ -114,7 +114,7 @@ export const ministries: Phrase[] = [
     {
         code: "M11",
         emoji: "💡",
-        moment: "night",
+        when: "night",
         passage: "PSA.16.7",
         text: {
             "pt-BR": "Boas ideias também chegam no fim do dia.",
@@ -125,7 +125,7 @@ export const ministries: Phrase[] = [
     {
         code: "M12",
         emoji: "🌌",
-        moment: "night",
+        when: "night",
         passage: "MAT.14.23",
         text: {
             "pt-BR": "Depois de servir, Jesus também buscava o silêncio.",
@@ -136,7 +136,7 @@ export const ministries: Phrase[] = [
     {
         code: "M13",
         emoji: "🍃",
-        moment: "sabbath",
+        when: "sabbath",
         passage: "MRK.6.31",
         text: {
             "pt-BR": "Jesus cuida de quem cuida dos outros.",
@@ -147,7 +147,7 @@ export const ministries: Phrase[] = [
     {
         code: "M14",
         emoji: "🕊️",
-        moment: "sabbath",
+        when: "sabbath",
         passage: "PSA.46.10",
         text: {
             "pt-BR": "O seu valor não depende do que você faz.",
@@ -158,7 +158,7 @@ export const ministries: Phrase[] = [
     {
         code: "M15",
         emoji: "💛",
-        moment: "sabbath",
+        when: "sabbath",
         passage: "PSA.147.1",
         text: {
             "pt-BR": "Feliz sábado. Tantos talentos, uma só alegria.",

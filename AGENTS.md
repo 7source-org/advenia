@@ -23,7 +23,8 @@ Built on a **monolithic, API-first** architecture (Next.js App Router): UI, busi
    app will call `/api/v1` as the person's session ([ADR 0006](docs/adr/0006-native-app-is-a-session-client.md)):
    every action a person takes on the web must exist in the API, and nothing may depend on cookies or browser redirects.
 2. **English repository**: code, comments, docs, routes, tests and commits in English. Users see translated text
-   (`messages/*.json`: `en`, `pt-BR`, `es-419`) — never hardcoded strings.
+   (`messages/*.json`: `en`, `pt-BR`, `es-419`) — never hardcoded strings. The Welcome phrases and their Bible verses are
+   content with a home of their own, `src/features/welcome-phrases/`.
 3. **Per-user preferences**: language and time zone per user, falling back to `APP_DEFAULT_*`.
 4. **Advenia design system**: semantic theme tokens only, with values, font, logo and voice taken from
    `docs/product/README.md`, "Visual identity"; components may be adapted, extended or dropped to follow the product.

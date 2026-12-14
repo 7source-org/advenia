@@ -469,7 +469,7 @@ describe("Forms submitted by JavaScript", () => {
 describe("Welcome phrases", () => {
     /**
      * Signed-in pages without a Welcome phrase, each with why (see the screen eligibility rules): nothing that
-     * asks for an answer, brings bad news or concerns a person's own data shows one.
+     * asks for an answer, brings bad news or is about Consent, My Churches or an export of personal data shows one.
      */
     const WITHOUT_PHRASE: Record<string, string> = {
         "src/app/(app)/settings/churches/page.tsx": "My Churches: Consent and leaving a Church",

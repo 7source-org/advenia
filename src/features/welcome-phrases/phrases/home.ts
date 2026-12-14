@@ -4,7 +4,7 @@ export const home: Phrase[] = [
     {
         code: "H01",
         emoji: "☕",
-        moment: "any",
+        when: "any",
         passage: "MAT.11.28",
         text: {
             "pt-BR": "Que bom ter você aqui. Pode chegar sem pressa.",
@@ -15,7 +15,7 @@ export const home: Phrase[] = [
     {
         code: "H02",
         emoji: "🎁",
-        moment: "any",
+        when: "any",
         passage: "PSA.118.24",
         text: {
             "pt-BR": "Hoje é um presente, do jeito que ele vem.",
@@ -26,7 +26,7 @@ export const home: Phrase[] = [
     {
         code: "H03",
         emoji: "🕊️",
-        moment: "any",
+        when: "any",
         passage: "NUM.6.24",
         text: {
             "pt-BR": "Que a paz acompanhe você hoje.",
@@ -37,7 +37,7 @@ export const home: Phrase[] = [
     {
         code: "H04",
         emoji: "🐑",
-        moment: "any",
+        when: "any",
         passage: "PSA.23.1",
         text: {
             "pt-BR": "Há quem cuide de você em cada passo.",
@@ -48,7 +48,7 @@ export const home: Phrase[] = [
     {
         code: "H05",
         emoji: "⛰️",
-        moment: "any",
+        when: "any",
         passage: "PSA.46.1",
         text: {
             "pt-BR": "Nos dias difíceis, você tem para onde correr.",
@@ -59,7 +59,7 @@ export const home: Phrase[] = [
     {
         code: "H06",
         emoji: "🤗",
-        moment: "any",
+        when: "any",
         passage: "ROM.15.7",
         text: {
             "pt-BR": "Aqui, quem chega encontra braços abertos.",
@@ -70,7 +70,7 @@ export const home: Phrase[] = [
     {
         code: "H07",
         emoji: "🌿",
-        moment: "any",
+        when: "any",
         passage: "PSA.133.1",
         text: {
             "pt-BR": "A igreja fica mais bonita quando estamos lado a lado.",
@@ -81,7 +81,7 @@ export const home: Phrase[] = [
     {
         code: "H08",
         emoji: "🍃",
-        moment: "any",
+        when: "any",
         passage: "JHN.14.27",
         text: {
             "pt-BR": "Respire fundo. Dá para seguir com calma.",
@@ -92,7 +92,7 @@ export const home: Phrase[] = [
     {
         code: "H09",
         emoji: "💙",
-        moment: "any",
+        when: "any",
         passage: "PSA.100.5",
         text: {
             "pt-BR": "O amor de Deus não tem prazo de validade.",
@@ -103,7 +103,7 @@ export const home: Phrase[] = [
     {
         code: "H10",
         emoji: "😊",
-        moment: "any",
+        when: "any",
         passage: "PHP.4.4",
         text: {
             "pt-BR": "Hoje também há motivo para sorrir.",
@@ -114,7 +114,7 @@ export const home: Phrase[] = [
     {
         code: "H11",
         emoji: "🌅",
-        moment: "any",
+        when: "any",
         passage: "JHN.14.3",
         text: {
             "pt-BR": "O melhor encontro ainda está por vir.",
@@ -125,7 +125,7 @@ export const home: Phrase[] = [
     {
         code: "H12",
         emoji: "🚪",
-        moment: "any",
+        when: "any",
         passage: "PSA.121.8",
         text: {
             "pt-BR": "Indo ou voltando, você está em boas mãos.",
@@ -136,7 +136,7 @@ export const home: Phrase[] = [
     {
         code: "H13",
         emoji: "🌤️",
-        moment: "morning",
+        when: "morning",
         passage: "PSA.5.3",
         text: {
             "pt-BR": "Comece o dia conversando com Deus.",
@@ -147,7 +147,7 @@ export const home: Phrase[] = [
     {
         code: "H14",
         emoji: "☀️",
-        moment: "morning",
+        when: "morning",
         passage: "PSA.143.8",
         text: {
             "pt-BR": "Um novo dia pela frente, e em boa companhia.",
@@ -158,7 +158,7 @@ export const home: Phrase[] = [
     {
         code: "H15",
         emoji: "🌳",
-        moment: "afternoon",
+        when: "afternoon",
         passage: "PSA.121.5",
         text: {
             "pt-BR": "No meio da tarde, uma pausa também faz bem.",
@@ -169,7 +169,7 @@ export const home: Phrase[] = [
     {
         code: "H16",
         emoji: "🌻",
-        moment: "afternoon",
+        when: "afternoon",
         passage: "PSA.113.3",
         text: {
             "pt-BR": "A tarde segue, e ainda há muito a agradecer.",
@@ -180,7 +180,7 @@ export const home: Phrase[] = [
     {
         code: "H17",
         emoji: "🌙",
-        moment: "night",
+        when: "night",
         passage: "PSA.4.8",
         text: {
             "pt-BR": "O dia termina, e o cuidado de Deus continua.",
@@ -191,7 +191,7 @@ export const home: Phrase[] = [
     {
         code: "H18",
         emoji: "⭐",
-        moment: "night",
+        when: "night",
         passage: "PSA.121.4",
         text: {
             "pt-BR": "Pode descansar. Alguém vela por você.",
@@ -202,7 +202,7 @@ export const home: Phrase[] = [
     {
         code: "H19",
         emoji: "💛",
-        moment: "sabbath",
+        when: "sabbath",
         passage: "MRK.2.27",
         text: {
             "pt-BR": "Feliz sábado. Este tempo é um presente para você.",
@@ -213,7 +213,7 @@ export const home: Phrase[] = [
     {
         code: "H20",
         emoji: "🌾",
-        moment: "sabbath",
+        when: "sabbath",
         passage: "GEN.2.3",
         text: {
             "pt-BR": "Hoje podemos parar e contemplar.",
@@ -224,7 +224,7 @@ export const home: Phrase[] = [
     {
         code: "H21",
         emoji: "🌸",
-        moment: "sabbath",
+        when: "sabbath",
         passage: "EXO.33.14",
         text: {
             "pt-BR": "Deixe a correria lá fora. Você está em boa companhia.",
@@ -235,7 +235,7 @@ export const home: Phrase[] = [
     {
         code: "H22",
         emoji: "🕯️",
-        moment: "sabbathNight",
+        when: "sabbathNight",
         passage: "PSA.116.7",
         text: {
             "pt-BR": "Feliz sábado. A semana ficou para trás.",
@@ -246,7 +246,7 @@ export const home: Phrase[] = [
     {
         code: "H23",
         emoji: "⛪",
-        moment: "sabbathMorning",
+        when: "sabbathMorning",
         passage: "PSA.122.1",
         text: {
             "pt-BR": "Feliz sábado. Que bom adorar em comunidade.",
@@ -257,7 +257,7 @@ export const home: Phrase[] = [
     {
         code: "H24",
         emoji: "🦋",
-        moment: "sabbathAfternoon",
+        when: "sabbathAfternoon",
         passage: "PSA.19.1",
         text: {
             "pt-BR": "Uma tarde para passear e reparar na natureza.",
@@ -268,7 +268,7 @@ export const home: Phrase[] = [
     {
         code: "H25",
         emoji: "🧺",
-        moment: "friday",
+        when: "friday",
         passage: "EXO.16.23",
         text: {
             "pt-BR": "É sexta-feira. A pausa da semana está chegando.",
@@ -279,7 +279,7 @@ export const home: Phrase[] = [
     {
         code: "H26",
         emoji: "🏡",
-        moment: "friday",
+        when: "friday",
         passage: "PSA.62.1",
         text: {
             "pt-BR": "A casa vai ficando pronta, e o coração também.",

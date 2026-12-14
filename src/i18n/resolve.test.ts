@@ -49,6 +49,10 @@ describe("time zones", () => {
         expect(isTimeZone("")).toBe(false);
     });
 
+    it.each(["+03:00", "-0300", "+03"])("refuses the offset %s, which is no IANA name", (offset) => {
+        expect(isTimeZone(offset)).toBe(false);
+    });
+
     it("lists every zone including UTC, sorted", () => {
         const zones = listTimeZones();
         expect(zones).toContain("UTC");

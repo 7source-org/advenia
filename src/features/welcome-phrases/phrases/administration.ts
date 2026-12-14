@@ -4,7 +4,7 @@ export const administration: Phrase[] = [
     {
         code: "D01",
         emoji: "🪨",
-        moment: "any",
+        when: "any",
         passage: "1SA.7.12",
         text: {
             "pt-BR": "Olhe só quanto já caminhamos.",
@@ -15,7 +15,7 @@ export const administration: Phrase[] = [
     {
         code: "D02",
         emoji: "📚",
-        moment: "any",
+        when: "any",
         passage: "PSA.103.2",
         text: {
             "pt-BR": "Registrar também é uma forma de agradecer.",
@@ -26,7 +26,7 @@ export const administration: Phrase[] = [
     {
         code: "D03",
         emoji: "🌻",
-        moment: "any",
+        when: "any",
         passage: "1TH.5.18",
         text: {
             "pt-BR": "Sempre há uma boa notícia para encontrar.",
@@ -37,7 +37,7 @@ export const administration: Phrase[] = [
     {
         code: "D04",
         emoji: "💭",
-        moment: "any",
+        when: "any",
         passage: "JAS.1.5",
         text: {
             "pt-BR": "Boas decisões começam com uma boa pergunta.",
@@ -48,7 +48,7 @@ export const administration: Phrase[] = [
     {
         code: "D05",
         emoji: "🎈",
-        moment: "any",
+        when: "any",
         passage: "ZEC.4.6",
         text: {
             "pt-BR": "Nem tudo depende de você. Que alívio.",
@@ -59,7 +59,7 @@ export const administration: Phrase[] = [
     {
         code: "D06",
         emoji: "🌱",
-        moment: "any",
+        when: "any",
         passage: "PHP.1.6",
         text: {
             "pt-BR": "O que ainda está em andamento também tem beleza.",
@@ -70,7 +70,7 @@ export const administration: Phrase[] = [
     {
         code: "D07",
         emoji: "🧭",
-        moment: "morning",
+        when: "morning",
         passage: "PSA.25.4",
         text: {
             "pt-BR": "Antes da primeira tarefa da manhã, um minuto de calma.",
@@ -81,7 +81,7 @@ export const administration: Phrase[] = [
     {
         code: "D08",
         emoji: "🌅",
-        moment: "morning",
+        when: "morning",
         passage: "GEN.1.5",
         text: {
             "pt-BR": "Até as maiores obras começam aos poucos.",
@@ -92,7 +92,7 @@ export const administration: Phrase[] = [
     {
         code: "D09",
         emoji: "🌳",
-        moment: "afternoon",
+        when: "afternoon",
         passage: "PSA.107.1",
         text: {
             "pt-BR": "Antes que a tarde acabe, conte uma alegria de hoje.",
@@ -103,7 +103,7 @@ export const administration: Phrase[] = [
     {
         code: "D10",
         emoji: "☕",
-        moment: "afternoon",
+        when: "afternoon",
         passage: "COL.3.17",
         text: {
             "pt-BR": "Uma tarde comum também pode ser especial.",
@@ -114,7 +114,7 @@ export const administration: Phrase[] = [
     {
         code: "D11",
         emoji: "🌌",
-        moment: "night",
+        when: "night",
         passage: "PSA.74.16",
         text: {
             "pt-BR": "Hora de desacelerar. Deus cuida do resto.",
@@ -125,7 +125,7 @@ export const administration: Phrase[] = [
     {
         code: "D12",
         emoji: "🌟",
-        moment: "night",
+        when: "night",
         passage: "PSA.147.4",
         text: {
             "pt-BR": "Olhe o céu desta noite. Quanto detalhe.",
@@ -136,7 +136,7 @@ export const administration: Phrase[] = [
     {
         code: "D13",
         emoji: "🌺",
-        moment: "sabbath",
+        when: "sabbath",
         passage: "GEN.1.31",
         text: {
             "pt-BR": "Feliz sábado. Olhar com calma também é agradecer.",
@@ -147,7 +147,7 @@ export const administration: Phrase[] = [
     {
         code: "D14",
         emoji: "🕊️",
-        moment: "sabbath",
+        when: "sabbath",
         passage: "ISA.26.3",
         text: {
             "pt-BR": "Hoje o coração pode ficar tranquilo.",
@@ -158,7 +158,7 @@ export const administration: Phrase[] = [
     {
         code: "D15",
         emoji: "☁️",
-        moment: "sabbath",
+        when: "sabbath",
         passage: "PSA.36.5",
         text: {
             "pt-BR": "O sábado convida a olhar mais longe.",

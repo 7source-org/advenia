@@ -1,4 +1,5 @@
 import { type Page, expect, test } from "@playwright/test";
+import { TRANSLATIONS } from "../../../src/features/welcome-phrases/verses";
 import { createReadKey } from "../setup/api-keys";
 import { churchRunByNewLogin, linkToChurch } from "../setup/churches";
 import { newUserContext } from "../setup/users";
@@ -41,7 +42,7 @@ test.describe("the Welcome phrases API", () => {
             expect(await language("fr-FR")).toBe("en");
         });
 
-        for (const query of ["language=fr", "language=pt", "timeZone=Mars/Olympus"]) {
+        for (const query of ["language=fr", "language=pt", "timeZone=Mars/Olympus", "timeZone=%2B03:00"]) {
             test(`refuses ${query}`, async ({ request }) => {
                 const response = await request.get(`/api/v1/welcome-phrases?${query}`);
 
@@ -162,6 +163,37 @@ test.describe("the Welcome phrase on signed-in screens", () => {
         await context.close();
     });
 
+    test("stays the same when the page refreshes by itself, as the list of Churches does while an import runs", async ({
+        browser,
+        baseURL,
+    }) => {
+        const { context } = await newUserContext(browser, baseURL!);
+        const page = await context.newPage();
+        await page.goto("/settings");
+        await expectPhraseOf(page, "administration");
+        const shown = await phraseOf(page).locator("p").allTextContents();
+        const { phrases } = await (await context.request.get("/api/v1/welcome-phrases?language=en&timeZone=UTC")).json();
+        const { phrase } = phrases.find(({ subject }: { subject: string }) => subject === "administration");
+
+        // The server's clock cannot be moved: its next answer brings the phrase, and the title, of another moment
+        let replaced = false;
+        await page.route(/\/settings(\?|$)/, async (route) => {
+            const response = await route.fetch();
+            const body = await response.text();
+            replaced ||= body.includes(phrase);
+            await route.fulfill({
+                response,
+                body: body.replaceAll(phrase, "Another phrase").replaceAll('"children":"Settings"', '"children":"Settings later"'),
+            });
+        });
+        await page.evaluate(() => (window as unknown as { next: { router: { refresh: () => void } } }).next.router.refresh());
+
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText("Settings later");
+        expect(replaced).toBe(true);
+        await expect(phraseOf(page).locator("p")).toHaveText(shown);
+        await context.close();
+    });
+
     test("is absent from My Churches, the exports of personal data and pages not found", async ({ request, browser, baseURL }) => {
         const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
         const { personId } = await (await administrator.context.request.get("/api/v1/me")).json();
@@ -251,4 +283,38 @@ test.describe("the Welcome phrase on signed-in screens", () => {
         await expect(phraseOf(page)).toBeHidden();
         await context.close();
     });
+
+    for (const colorScheme of ["light", "dark"] as const) {
+        test(`fits a phone with the longest verse and reference (${colorScheme})`, async ({ browser, baseURL }) => {
+            const { context } = await newUserContext(browser, baseURL!);
+            const page = await context.newPage();
+            await page.emulateMedia({ colorScheme });
+            await page.setViewportSize({ width: 320, height: 640 });
+            await page.goto("/");
+            await expect(phraseOf(page)).toBeVisible();
+            await page.evaluate(() => document.fonts.ready.then(() => undefined));
+
+            for (const { abbreviation, verses } of Object.values(TRANSLATIONS)) {
+                const longest = (texts: string[]) => texts.reduce((one, other) => (other.length > one.length ? other : one));
+                const verse = longest(Object.values(verses).map(({ text }) => text));
+                const source = `${longest(Object.values(verses).map(({ reference }) => reference))} (${abbreviation})`;
+                // Written and measured in one step: React, still starting, could bring the page's own text back in between
+                const fit = await phraseOf(page).evaluate(
+                    (element, texts) => {
+                        const [quote, where] = [element.querySelector("i")!, element.querySelector("i + span")!];
+                        quote.textContent = texts.verse;
+                        where.textContent = texts.source;
+                        const { left, right } = where.getBoundingClientRect();
+                        return { pageWidth: document.documentElement.scrollWidth, left, right };
+                    },
+                    { verse, source },
+                );
+
+                expect(fit.pageWidth).toBeLessThanOrEqual(320);
+                expect(fit.left).toBeGreaterThanOrEqual(0);
+                expect(fit.right).toBeLessThanOrEqual(320);
+            }
+            await context.close();
+        });
+    }
 });

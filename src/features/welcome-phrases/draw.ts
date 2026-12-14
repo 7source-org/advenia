@@ -13,7 +13,7 @@ const SABBATH_PART = { night: "sabbathNight", morning: "sabbathMorning", afterno
  * there are any, and half among those for any moment.
  */
 export function drawPhrase(phrases: readonly Phrase[], subject: WelcomeSubject, { date, part, period }: Moment): Phrase {
-    const of = (...moments: Phrase["moment"][]) => phrases.filter(({ moment }) => moments.includes(moment));
+    const of = (...moments: Phrase["when"][]) => phrases.filter(({ when }) => moments.includes(when));
     const digest = createHash("sha256").update(`${subject}|${date}|${part}`).digest();
     const pick = (among: Phrase[]) => among[digest.readUInt32BE(0) % among.length]!;
 

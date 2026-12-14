@@ -4,7 +4,7 @@ export const schedules: Phrase[] = [
     {
         code: "S01",
         emoji: "🎨",
-        moment: "any",
+        when: "any",
         passage: "1PE.4.10",
         standsAlone: true,
         text: {
@@ -16,7 +16,7 @@ export const schedules: Phrase[] = [
     {
         code: "S02",
         emoji: "💙",
-        moment: "any",
+        when: "any",
         passage: "COL.3.23",
         standsAlone: true,
         text: {
@@ -28,7 +28,7 @@ export const schedules: Phrase[] = [
     {
         code: "S03",
         emoji: "😊",
-        moment: "any",
+        when: "any",
         passage: "PSA.100.2",
         standsAlone: true,
         text: {
@@ -40,7 +40,7 @@ export const schedules: Phrase[] = [
     {
         code: "S04",
         emoji: "🌱",
-        moment: "any",
+        when: "any",
         passage: "HEB.6.10",
         text: {
             "pt-BR": "O que você faz em silêncio também é visto.",
@@ -51,7 +51,7 @@ export const schedules: Phrase[] = [
     {
         code: "S05",
         emoji: "🧩",
-        moment: "any",
+        when: "any",
         passage: "1CO.12.27",
         standsAlone: true,
         text: {
@@ -63,7 +63,7 @@ export const schedules: Phrase[] = [
     {
         code: "S06",
         emoji: "🤲",
-        moment: "any",
+        when: "any",
         passage: "MRK.10.45",
         standsAlone: true,
         text: {
@@ -75,7 +75,7 @@ export const schedules: Phrase[] = [
     {
         code: "S07",
         emoji: "💐",
-        moment: "any",
+        when: "any",
         passage: "PHP.1.3",
         standsAlone: true,
         text: {
@@ -87,7 +87,7 @@ export const schedules: Phrase[] = [
     {
         code: "S08",
         emoji: "🤝",
-        moment: "any",
+        when: "any",
         passage: "1CO.3.9",
         standsAlone: true,
         text: {
@@ -99,7 +99,7 @@ export const schedules: Phrase[] = [
     {
         code: "S09",
         emoji: "👣",
-        moment: "any",
+        when: "any",
         passage: "JHN.13.15",
         text: {
             "pt-BR": "Servir é aprender com Jesus, um gesto de cada vez.",
@@ -110,7 +110,7 @@ export const schedules: Phrase[] = [
     {
         code: "S10",
         emoji: "💡",
-        moment: "any",
+        when: "any",
         passage: "MAT.5.16",
         standsAlone: true,
         text: {
@@ -122,7 +122,7 @@ export const schedules: Phrase[] = [
     {
         code: "S11",
         emoji: "✨",
-        moment: "any",
+        when: "any",
         passage: "EPH.2.10",
         standsAlone: true,
         text: {
@@ -134,7 +134,7 @@ export const schedules: Phrase[] = [
     {
         code: "S12",
         emoji: "🗓️",
-        moment: "any",
+        when: "any",
         passage: "ECC.3.1",
         text: {
             "pt-BR": "Planejar com calma ajuda a igreja inteira.",
@@ -145,7 +145,7 @@ export const schedules: Phrase[] = [
     {
         code: "S13",
         emoji: "🌤️",
-        moment: "morning",
+        when: "morning",
         passage: "PSA.90.14",
         text: {
             "pt-BR": "Começar com gratidão muda tudo.",
@@ -156,7 +156,7 @@ export const schedules: Phrase[] = [
     {
         code: "S14",
         emoji: "🌅",
-        moment: "morning",
+        when: "morning",
         passage: "PSA.118.24",
         text: {
             "pt-BR": "A manhã está só começando, cheia de possibilidades.",
@@ -167,7 +167,7 @@ export const schedules: Phrase[] = [
     {
         code: "S15",
         emoji: "🌿",
-        moment: "afternoon",
+        when: "afternoon",
         passage: "ISA.40.29",
         text: {
             "pt-BR": "Se a tarde pesar, faça uma pausa e respire.",
@@ -178,7 +178,7 @@ export const schedules: Phrase[] = [
     {
         code: "S16",
         emoji: "🙏",
-        moment: "afternoon",
+        when: "afternoon",
         passage: "PSA.141.2",
         text: {
             "pt-BR": "Um minuto com Deus cabe no meio da correria.",
@@ -189,7 +189,7 @@ export const schedules: Phrase[] = [
     {
         code: "S17",
         emoji: "🌙",
-        moment: "night",
+        when: "night",
         passage: "PSA.134.1",
         text: {
             "pt-BR": "Quem cuida da igreja até tarde não passa despercebido.",
@@ -200,7 +200,7 @@ export const schedules: Phrase[] = [
     {
         code: "S18",
         emoji: "🌟",
-        moment: "night",
+        when: "night",
         passage: "PSA.3.5",
         text: {
             "pt-BR": "Por hoje está bom. Amanhã é outro dia.",
@@ -211,7 +211,7 @@ export const schedules: Phrase[] = [
     {
         code: "S19",
         emoji: "💛",
-        moment: "sabbath",
+        when: "sabbath",
         passage: "MAT.12.12",
         text: {
             "pt-BR": "Feliz sábado a quem serve e a quem é servido.",
@@ -222,7 +222,7 @@ export const schedules: Phrase[] = [
     {
         code: "S20",
         emoji: "⛪",
-        moment: "sabbath",
+        when: "sabbath",
         passage: "PSA.84.4",
         text: {
             "pt-BR": "Que alegria fazer parte desta família.",
@@ -233,7 +233,7 @@ export const schedules: Phrase[] = [
     {
         code: "S21",
         emoji: "🕊️",
-        moment: "sabbath",
+        when: "sabbath",
         passage: "PSA.95.6",
         text: {
             "pt-BR": "Antes de qualquer tarefa, a presença de Deus.",
@@ -244,7 +244,7 @@ export const schedules: Phrase[] = [
     {
         code: "S22",
         emoji: "🕯️",
-        moment: "sabbathNight",
+        when: "sabbathNight",
         passage: "PSA.23.2",
         text: {
             "pt-BR": "As tarefas podem esperar. A semana terminou.",
@@ -255,7 +255,7 @@ export const schedules: Phrase[] = [
     {
         code: "S23",
         emoji: "🎶",
-        moment: "sabbathMorning",
+        when: "sabbathMorning",
         passage: "PSA.26.8",
         text: {
             "pt-BR": "Feliz sábado. Uma manhã de encontro e louvor.",
@@ -266,7 +266,7 @@ export const schedules: Phrase[] = [
     {
         code: "S24",
         emoji: "🍃",
-        moment: "sabbathAfternoon",
+        when: "sabbathAfternoon",
         passage: "PSA.92.4",
         text: {
             "pt-BR": "Uma tarde tranquila, com muita coisa boa para lembrar.",
@@ -277,7 +277,7 @@ export const schedules: Phrase[] = [
     {
         code: "S25",
         emoji: "📋",
-        moment: "friday",
+        when: "friday",
         passage: "PRO.16.3",
         text: {
             "pt-BR": "É sexta-feira. O que falta também está em boas mãos.",
@@ -288,7 +288,7 @@ export const schedules: Phrase[] = [
     {
         code: "S26",
         emoji: "🌷",
-        moment: "friday",
+        when: "friday",
         passage: "PSA.90.17",
         text: {
             "pt-BR": "Cada detalhe preparado hoje acolhe alguém amanhã.",

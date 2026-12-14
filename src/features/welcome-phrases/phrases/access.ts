@@ -4,7 +4,7 @@ export const access: Phrase[] = [
     {
         code: "A01",
         emoji: "🚪",
-        moment: "any",
+        when: "any",
         passage: "JHN.10.9",
         text: {
             "pt-BR": "Que bom ver você. Pode chegar, sem cerimônia.",
@@ -15,7 +15,7 @@ export const access: Phrase[] = [
     {
         code: "A02",
         emoji: "🏡",
-        moment: "any",
+        when: "any",
         passage: "EPH.2.19",
         text: {
             "pt-BR": "Aqui você não é visita. É de casa.",
@@ -26,7 +26,7 @@ export const access: Phrase[] = [
     {
         code: "A03",
         emoji: "🔑",
-        moment: "any",
+        when: "any",
         passage: "ISA.43.1",
         text: {
             "pt-BR": "Antes de qualquer senha, Deus já conhece você.",
@@ -37,7 +37,7 @@ export const access: Phrase[] = [
     {
         code: "A04",
         emoji: "🤗",
-        moment: "any",
+        when: "any",
         passage: "JHN.6.37",
         text: {
             "pt-BR": "Quem chega é sempre recebido com carinho.",
@@ -48,7 +48,7 @@ export const access: Phrase[] = [
     {
         code: "A05",
         emoji: "🌱",
-        moment: "any",
+        when: "any",
         passage: "2CO.5.17",
         text: {
             "pt-BR": "Sempre dá para começar outra vez.",
@@ -59,7 +59,7 @@ export const access: Phrase[] = [
     {
         code: "A06",
         emoji: "👣",
-        moment: "any",
+        when: "any",
         passage: "PRO.3.6",
         text: {
             "pt-BR": "Um passo de cada vez, e em boa companhia.",
@@ -70,7 +70,7 @@ export const access: Phrase[] = [
     {
         code: "A07",
         emoji: "🌤️",
-        moment: "morning",
+        when: "morning",
         passage: "LAM.3.22-23",
         text: {
             "pt-BR": "Cada dia traz um recomeço.",
@@ -81,7 +81,7 @@ export const access: Phrase[] = [
     {
         code: "A08",
         emoji: "🌅",
-        moment: "morning",
+        when: "morning",
         passage: "PRO.4.18",
         text: {
             "pt-BR": "O que começa pequeno pode ir longe.",
@@ -92,7 +92,7 @@ export const access: Phrase[] = [
     {
         code: "A09",
         emoji: "💬",
-        moment: "afternoon",
+        when: "afternoon",
         passage: "PSA.55.17",
         text: {
             "pt-BR": "A qualquer hora, há quem escute você.",
@@ -103,7 +103,7 @@ export const access: Phrase[] = [
     {
         code: "A10",
         emoji: "🍞",
-        moment: "afternoon",
+        when: "afternoon",
         passage: "LUK.24.29",
         text: {
             "pt-BR": "Sempre há lugar para Jesus na sua rotina.",
@@ -114,7 +114,7 @@ export const access: Phrase[] = [
     {
         code: "A11",
         emoji: "🎵",
-        moment: "night",
+        when: "night",
         passage: "PSA.42.8",
         text: {
             "pt-BR": "Você sempre tem com quem contar.",
@@ -125,7 +125,7 @@ export const access: Phrase[] = [
     {
         code: "A12",
         emoji: "🪔",
-        moment: "night",
+        when: "night",
         passage: "PSA.18.28",
         text: {
             "pt-BR": "Mesmo quando escurece, você não está só.",
@@ -136,7 +136,7 @@ export const access: Phrase[] = [
     {
         code: "A13",
         emoji: "🍃",
-        moment: "sabbath",
+        when: "sabbath",
         passage: "HEB.4.9",
         text: {
             "pt-BR": "Há um tempo feito só para respirar.",
@@ -147,7 +147,7 @@ export const access: Phrase[] = [
     {
         code: "A14",
         emoji: "⛪",
-        moment: "sabbath",
+        when: "sabbath",
         passage: "PSA.84.10",
         text: {
             "pt-BR": "Que bom chegar e ficar bem perto de Deus.",
@@ -158,7 +158,7 @@ export const access: Phrase[] = [
     {
         code: "A15",
         emoji: "💛",
-        moment: "sabbath",
+        when: "sabbath",
         passage: "ZEP.3.17",
         text: {
             "pt-BR": "Deus fica feliz em ter você por perto.",
