@@ -29,4 +29,8 @@ describe("The Welcome subject of a Notification", () => {
     ])("is none for a reminder with %s", (_, assignments) => {
         expect(welcomeSubjectOf("reminder", { assignments })).toBeNull();
     });
+
+    it("is none for a reminder with all it lists confirmed and another Assignment of the Service pending", () => {
+        expect(welcomeSubjectOf("reminder", { assignments: [assignment("confirmed")], othersPending: true })).toBeNull();
+    });
 });

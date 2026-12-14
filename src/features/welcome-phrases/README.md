@@ -4,12 +4,12 @@ A short phrase in Advenia's voice with a Bible verse that suits it, shown at the
 ([GLOSSARY.md](../../../GLOSSARY.md)). Everyone sees the same one on the same subject in the same part of the day. No
 table, setting or screen of its own: the texts ship with the app and load only on the server.
 
-| Where                       | What                                                                                  |
-| --------------------------- | ------------------------------------------------------------------------------------- |
-| `phrases/<subject>.ts`      | Our phrases, the three languages side by side                                         |
-| `verses/<translation>.json` | The verses of one translation, by passage (`MAT.11.28`, or `PSA.121.1-2` for a range) |
-| `moment.ts`, `draw.ts`      | The part of the day of an instant, and which phrase it gives                          |
-| `texts.test.ts`             | The rules below that a machine can check                                              |
+| Where                       | What                                                                                                                      |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `phrases/<subject>.ts`      | Our phrases, the three languages side by side                                                                             |
+| `verses/<translation>.json` | The verses of one translation, by passage (`MAT.11.28`, or `PSA.121.1-2` for a range)                                     |
+| `moment.ts`, `draw.ts`      | The part of the day of an instant and which phrase it gives; the verse a message or a sheet carries alone, by its own key |
+| `texts.test.ts`             | The rules below that a machine can check                                                                                  |
 
 The [verses are quotations](verses/NOTICE.md) outside the project's licence.
 

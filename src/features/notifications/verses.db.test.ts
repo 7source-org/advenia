@@ -1,15 +1,13 @@
 import { personWithoutLogin, queuedJobs } from "@test/db/factories";
-import { at, captureEmails, loginIn, serviceFor } from "@test/db/notifications";
+import { at, captureEmails, loginIn, notifyAssignedInThree, publishPeople, readyToSwap, serviceFor } from "@test/db/notifications";
 import { type ConnectedChurch, connectedChurch } from "@test/db/whatsapp";
 import { versesIn } from "@test/helpers/verses";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveChurchContext } from "@/features/churches/service";
-import { addMinistryPerson, createMinistry, nameMinistryLeader } from "@/features/ministries/service";
+import { addMinistryPerson, nameMinistryLeader } from "@/features/ministries/service";
 import { updateMyProfile } from "@/features/persons/service";
 import { confirmResponseLink } from "@/features/response-links/service";
-import { addAssignment, publishSchedule } from "@/features/schedules/service";
-import { implicitPositionId } from "@/features/services/plan";
-import { acceptSwap, createSwap } from "@/features/swaps/service";
+import { acceptSwap } from "@/features/swaps/service";
 import { PHRASES } from "@/features/welcome-phrases/phrases";
 import type { Locale } from "@/i18n/config";
 import { db } from "@/lib/db";
@@ -54,16 +52,7 @@ const linesOf = (text: string) => text.split("\n").filter((line) => line.trim())
 
 /** Told about an Assignment in each of three Ministries of one Service, with the token that answers each. */
 async function servesInThree(state: ConnectedChurch, personId: string) {
-    const choir = await createMinistry(state.context, { name: "Choir", icon: "users", description: null });
-    const ministries = [choir.id, state.music.id, state.welcome.id];
-    const service = await serviceFor(state.context, ministries, "2028-11-04");
-    for (const ministryId of ministries) {
-        const key = { serviceId: service.id, ministryId };
-        await addAssignment(state.context, key, { personId, positionId: implicitPositionId(ministryId) });
-        await publishSchedule(state.context, key);
-    }
-    at("2028-10-15T12:11:00Z");
-    await runDueNotifications();
+    await notifyAssignedInThree(state, personId);
     await deliverWaiting();
     const tokens = [...sent[0]!.text.matchAll(/\/respond\/([\w.-]+)/g)].map(([, token]) => token!);
     expect(tokens).toHaveLength(3);
@@ -133,6 +122,29 @@ describe("The verse of a reminder", () => {
         expect(versesIn(sent[0]!.text + state.messages[0]!.text, "pt-BR")).toEqual([]);
     });
 
+    it("is left out while another Assignment in the Service awaits an answer, though the reminder does not list it", async () => {
+        const state = await connectedChurch();
+        const { person } = await personWithoutLogin(state.church, { name: "Maria", email: "maria@example.com" });
+        const service = await serviceFor(state.context, [state.music.id, state.welcome.id], "2028-11-04");
+        await publishPeople(state.context, { serviceId: service.id, ministryId: state.music.id }, [person.id]);
+        at("2028-10-15T12:11:00Z");
+        await runDueNotifications();
+        await deliverWaiting();
+        await confirmResponseLink(null, sent[0]!.text.match(/\/respond\/([\w.-]+)/)![1]!, {});
+        // Told about the second one 6 hours before the reminder: too recent to be reminded of
+        at("2028-10-28T05:49:00Z");
+        await publishPeople(state.context, { serviceId: service.id, ministryId: state.welcome.id }, [person.id]);
+        at("2028-10-28T06:00:00Z");
+        await runDueNotifications();
+        await deliverWaiting();
+        await remind(state);
+        await deliverWaiting();
+
+        expect(sent[0]!.text).toContain("Music");
+        expect(sent[0]!.text).not.toContain("Welcome");
+        expect(versesIn(sent[0]!.text, "pt-BR")).toEqual([]);
+    });
+
     it("is repeated by a second attempt and by the Guardian's copies, in the minor's language", async () => {
         const state = await connectedChurch();
         const { person, link } = await personWithoutLogin(state.church, {
@@ -189,21 +201,8 @@ describe("The verse of an accepted request", () => {
                     data: { guardianName: "Parent", guardianEmail: guardian, whatsAppToMinor: true },
                 });
             }
-            const published = async (personId: string, date: string) => {
-                const key = { serviceId: (await serviceFor(context, [music.id], date)).id, ministryId: music.id };
-                await addAssignment(context, key, { personId, positionId: implicitPositionId(music.id) });
-                const schedule = await publishSchedule(context, key);
-                return { id: schedule.positions[0]!.assignments[0]!.id, publishedAt: schedule.publishedAt!.toISOString() };
-            };
-            const hers = await published(alice.person.id, "2028-11-04");
-            const his = await published(bob.person.id, "2028-11-11");
-            const requester = { requesterAssignmentId: hers.id, requesterSchedulePublishedAt: hers.publishedAt, reason: null };
-            const { id } = await createSwap(
-                await resolveChurchContext(alice.actor, { id: church.id }),
-                kind === "swap"
-                    ? { kind, ...requester, targetAssignmentId: his.id, targetSchedulePublishedAt: his.publishedAt }
-                    : { kind, ...requester, recipientPersonId: bob.person.id },
-            );
+            const propose = await readyToSwap(state, alice, bob);
+            const { id } = await propose(kind);
             await deliverWaiting();
             expect(sent.length).toBeGreaterThan(0);
             expect(sent.flatMap(({ text }) => versesIn(text, "en"))).toEqual([]);

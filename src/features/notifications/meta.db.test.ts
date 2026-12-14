@@ -1,15 +1,15 @@
 import { personWithoutLogin, queuedJobs } from "@test/db/factories";
-import { at, captureEmails, loginIn, serviceFor } from "@test/db/notifications";
+import { at, captureEmails, loginIn, notifyAssigned, notifyAssignedInThree, readyToSwap, serviceFor } from "@test/db/notifications";
 import { type MetaChurch, metaChurch, metaCredentials, signedMetaEvent } from "@test/db/whatsapp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
-import { addMinistryPerson, createMinistry } from "@/features/ministries/service";
+import { addMinistryPerson } from "@/features/ministries/service";
 import { registerPerson, updateMyProfile, updatePerson } from "@/features/persons/service";
 import { getConsentPage, publishNotice, requestConsent } from "@/features/privacy/service";
 import { confirmResponseLink, getResponseLink } from "@/features/response-links/service";
 import { addAssignment, getSchedule, publishSchedule } from "@/features/schedules/service";
 import { implicitPositionId } from "@/features/services/plan";
-import { acceptSwap, createSwap, refuseSwap } from "@/features/swaps/service";
+import { acceptSwap, refuseSwap } from "@/features/swaps/service";
 import { confirmWhatsAppOptOut, reconcileMetaWebhook, updateChurchWhatsAppSettings } from "@/features/whatsapp/service";
 import { whatsAppOptOutToken } from "@/features/whatsapp/opt-out-token";
 import { db } from "@/lib/db";
@@ -31,18 +31,6 @@ afterEach(() => {
     env.NEXT_PUBLIC_APP_URL = origin;
 });
 
-async function publish(state: MetaChurch, people: string[], ministries = [state.music.id]) {
-    const service = await serviceFor(state.context, ministries, "2028-11-04");
-    for (const ministryId of ministries) {
-        const key = { serviceId: service.id, ministryId };
-        for (const personId of people) await addAssignment(state.context, key, { personId, positionId: implicitPositionId(ministryId) });
-        await publishSchedule(state.context, key);
-    }
-    at("2028-10-15T12:11:00Z");
-    await runDueNotifications();
-    return service;
-}
-
 const deliverAll = async () => Promise.all((await queuedJobs("notification.deliver")).map(deliverNotification));
 const whatsApp = async (state: MetaChurch) => (await state.log()).filter(({ channel }) => channel === "whatsapp");
 
@@ -63,7 +51,7 @@ describe("Meta Notifications", () => {
         const state = await metaChurch();
         await state.approve("assignments");
         const { person } = await authorizedPerson(state);
-        const service = await publish(state, [person.id], [state.music.id, state.welcome.id]);
+        const service = await notifyAssigned(state, [person.id], [state.music.id, state.welcome.id]);
         await deliverAll();
 
         expect(state.sends).toHaveLength(1);
@@ -103,7 +91,7 @@ describe("Meta Notifications", () => {
         const state = await metaChurch();
         await state.approve("assignments");
         const { person } = await authorizedPerson(state);
-        await publish(state, [person.id]);
+        await notifyAssigned(state, [person.id]);
         await deliverAll();
         const suffix = state.sends[0]!.buttonSuffix!;
         await expect(getWhatsAppAction(null, `${suffix}x`)).rejects.toMatchObject({ status: 404, code: "WHATSAPP_ACTION_NOT_FOUND" });
@@ -119,7 +107,7 @@ describe("Meta Notifications", () => {
         const state = await metaChurch();
         await state.approve("assignments", "en");
         const { person } = await authorizedPerson(state, { email: "joao@example.org", language: "pt-BR" });
-        const service = await publish(state, [person.id]);
+        const service = await notifyAssigned(state, [person.id]);
         await deliverAll();
         expect(state.sends).toHaveLength(0);
         expect(await whatsApp(state)).toEqual([expect.objectContaining({ status: "failed", error: "templateUnavailable" })]);
@@ -142,7 +130,7 @@ describe("Meta Notifications", () => {
         await state.approve("assignments");
         await state.templateStatus("assignments", "en", event, field);
         const { person } = await authorizedPerson(state, { email: "ana@example.org" });
-        await publish(state, [person.id]);
+        await notifyAssigned(state, [person.id]);
         await deliverAll();
         expect(state.sends).toHaveLength(0);
         expect(await whatsApp(state)).toEqual([expect.objectContaining({ status: "failed", error: reason })]);
@@ -153,7 +141,7 @@ describe("Meta Notifications", () => {
         const state = await metaChurch();
         await state.approve("assignments");
         const first = await authorizedPerson(state, { name: "First" });
-        await publish(state, [first.person.id]);
+        await notifyAssigned(state, [first.person.id]);
         await deliverAll();
         const earlier = state.sends[0]!.buttonSuffix!;
 
@@ -180,7 +168,7 @@ describe("Meta Notifications", () => {
         const changed = await authorizedPerson(state, { name: "Changed" });
         const optedOut = await authorizedPerson(state, { name: "Opted out", phone: "+5511912345678" });
         const kept = await authorizedPerson(state, { name: "Kept", phone: "+5511923456789" });
-        await publish(state, [changed.person.id, optedOut.person.id, kept.person.id]);
+        await notifyAssigned(state, [changed.person.id, optedOut.person.id, kept.person.id]);
         await updatePerson(state.context, changed.person.id, { phone: "+5511934567890" });
         await confirmWhatsAppOptOut(null, whatsAppOptOutToken(optedOut.person.id));
         await deliverAll();
@@ -194,7 +182,7 @@ describe("Meta Notifications", () => {
         const state = await metaChurch();
         await state.approve("assignments");
         const { person } = await authorizedPerson(state);
-        const service = await publish(state, [person.id]);
+        const service = await notifyAssigned(state, [person.id]);
         state.sendWith(async () => {
             throw Error("connection reset");
         });
@@ -221,7 +209,7 @@ describe("Meta Notifications", () => {
         const state = await metaChurch();
         await state.approve("assignments");
         const { person } = await authorizedPerson(state);
-        await publish(state, [person.id]);
+        await notifyAssigned(state, [person.id]);
         state.sendWith(async () => ({ status: 429, body: JSON.stringify({ error: { code: 130429 } }) }));
         await deliverAll();
         expect(await whatsApp(state)).toEqual([expect.objectContaining({ status: "pending", error: "retryScheduled" })]);
@@ -238,7 +226,7 @@ describe("Meta Notifications", () => {
         const state = await metaChurch();
         await state.approve("assignments");
         const { person } = await authorizedPerson(state);
-        await publish(state, [person.id]);
+        await notifyAssigned(state, [person.id]);
         state.sendWith(async () => ({ status: 400, body: JSON.stringify({ error: { code: 131056 } }) }));
         await deliverAll();
         const retry = (await queuedJobs("notification.deliver")).find((job) => job.whatsAppRetryOf)!;
@@ -255,7 +243,7 @@ describe("Meta Notifications", () => {
         const state = await metaChurch();
         await state.approve("assignments");
         const { person } = await authorizedPerson(state);
-        await publish(state, [person.id]);
+        await notifyAssigned(state, [person.id]);
         state.sendWith(async () => ({ status: 400, body: JSON.stringify({ error: { code: 131026 } }) }));
         await deliverAll();
         expect(await whatsApp(state)).toEqual([expect.objectContaining({ status: "failed", error: "rejected" })]);
@@ -268,7 +256,7 @@ describe("Meta Notifications", () => {
         const { person } = await authorizedPerson(state);
         await updateChurchWhatsAppSettings(state.context, { provider: "off" });
         await updateChurchWhatsAppSettings(state.context, { provider: "meta" });
-        await publish(state, [person.id]);
+        await notifyAssigned(state, [person.id]);
         // Queued while Meta was selected; the Church turned WhatsApp off before the first attempt
         await updateChurchWhatsAppSettings(state.context, { provider: "off" });
         await deliverAll();
@@ -304,7 +292,7 @@ describe("Meta Notifications", () => {
         });
         await state.authorize(person.id, "guardian");
         await db.link.updateMany({ where: { personId: person.id }, data: { whatsAppToMinor: true, whatsAppToGuardian: true } });
-        await publish(state, [person.id]);
+        await notifyAssigned(state, [person.id]);
         await deliverAll();
         // The minor's own number has no authorization: only the Guardian's copy goes
         expect(state.sends.map(({ to }) => to)).toEqual([guardianPhone.slice(1)]);
@@ -320,7 +308,7 @@ describe("Meta Notifications", () => {
         const { person } = await authorizedPerson(state);
         await publishNotice(state.context, {});
         await updateChurch(state.context.actor, state.church.id, { requireConsent: true });
-        await publish(state, [person.id]);
+        await notifyAssigned(state, [person.id]);
         await deliverAll();
         expect(state.sends).toHaveLength(0);
     });
@@ -329,7 +317,7 @@ describe("Meta Notifications", () => {
         const state = await metaChurch();
         await state.approve("assignments");
         const { person } = await authorizedPerson(state);
-        await publish(state, [person.id]);
+        await notifyAssigned(state, [person.id]);
         await deliverAll();
         const attempt = await db.metaDeliveryAttempt.findFirstOrThrow({ select: { scope: true, messageKey: true } });
         // Neither the recipient nor the message id is kept in clear
@@ -352,8 +340,7 @@ describe("The Welcome phrase of a WhatsApp button's page", () => {
         await state.approve("assignments");
         await state.approve("reminder");
         const { person } = await authorizedPerson(state, { email: "ana@example.org" });
-        const choir = await createMinistry(state.context, { name: "Choir", icon: "users", description: null });
-        await publish(state, [person.id], [choir.id, state.music.id, state.welcome.id]);
+        await notifyAssignedInThree(state, person.id);
         await deliverAll();
         const tokens = (await lastPage(state)).assignments.map(({ responseToken }) => responseToken!);
         expect(tokens).toHaveLength(3);
@@ -403,33 +390,17 @@ describe("The Welcome phrase of a WhatsApp button's page", () => {
             await updateMyProfile(actor, { phone: number });
             await state.authorize(person.id);
         }
-        const published = async (personId: string, date: string) => {
-            const key = { serviceId: (await serviceFor(context, [music.id], date)).id, ministryId: music.id };
-            await addAssignment(context, key, { personId, positionId: implicitPositionId(music.id) });
-            const schedule = await publishSchedule(context, key);
-            return { id: schedule.positions[0]!.assignments[0]!.id, publishedAt: schedule.publishedAt!.toISOString() };
-        };
-        const hers = await published(alice.person.id, "2028-11-04");
-        const his = await published(bob.person.id, "2028-11-11");
-        const propose = async () =>
-            createSwap(await resolveChurchContext(alice.actor, { id: church.id }), {
-                kind,
-                requesterAssignmentId: hers.id,
-                requesterSchedulePublishedAt: hers.publishedAt,
-                ...(kind === "swap"
-                    ? { targetAssignmentId: his.id, targetSchedulePublishedAt: his.publishedAt }
-                    : { recipientPersonId: bob.person.id }),
-            } as Parameters<typeof createSwap>[1]);
+        const propose = await readyToSwap(state, alice, bob);
         const bobs = await resolveChurchContext(bob.actor, { id: church.id });
 
-        const refused = await propose();
+        const refused = await propose(kind);
         await deliverAll();
         expect(await lastPage(state)).toMatchObject({ kind: "swapRequested", welcomeSubject: null });
         await refuseSwap(bobs, refused.id);
         await deliverAll();
         expect(await lastPage(state)).toMatchObject({ kind: "swapRefused", welcomeSubject: null });
 
-        const accepted = await propose();
+        const accepted = await propose(kind);
         await acceptSwap(bobs, accepted.id);
         await deliverAll();
         const pages = [];

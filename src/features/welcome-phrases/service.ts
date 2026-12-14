@@ -43,11 +43,14 @@ export function welcomePhrasesAt(now: Date, { language, timeZone }: Display): We
     };
 }
 
+/** Where a verse is and in which translation: "Mateus 11:28 (ARA)". */
+export const fullReference = (reference: string, translation: string) => `${reference} (${translation})`;
+
 /** The verse of a subject that a message or a sheet carries alone: always the same for the same `key`. */
 export function standaloneVerse(subject: WelcomeSubject, key: string, language: Locale): StandaloneVerse {
     const { abbreviation, verses } = TRANSLATIONS[language];
     const { text, reference } = verses[drawStandalone(PHRASES[subject], subject, key).passage];
-    return { text, reference: `${reference} (${abbreviation})` };
+    return { text, reference: fullReference(reference, abbreviation) };
 }
 
 /**

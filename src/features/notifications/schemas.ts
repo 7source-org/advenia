@@ -168,6 +168,8 @@ export const notificationContentSchema = z.object({
     notes: z.array(z.object({ ministry: z.string(), note: z.string() })).optional(),
     /** `reminder`: how many days before the Service it was due */
     days: z.number().int().optional(),
+    /** `reminder`: the Person had another Assignment in the Service to answer, one this reminder could not list yet */
+    othersPending: z.boolean().optional(),
     /** `deadlineReminder`: the confirmation deadline date (YYYY-MM-DD) it reminds of */
     deadline: z.string().optional(),
     /** Swap and Handover kinds: structured payload (never carries `reason`) */

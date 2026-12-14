@@ -204,11 +204,24 @@ async function sendReminder(church: ReminderChurch, due: Due): Promise<boolean> 
         if (!identity) return false;
         const rows = [...due.rows].sort((a, b) => a.schedule.ministry.name.localeCompare(b.schedule.ministry.name));
         const notes = ministryNotes(rows.map(({ schedule }) => schedule.ministry));
+        // Left out of this one, as they were told of it too recently or not at all: still theirs to answer
+        const othersPending =
+            due.kind === "reminder" &&
+            (await tx.assignment.count({
+                where: {
+                    ...notDeleted,
+                    id: { notIn: rows.map(({ id }) => id) },
+                    status: "pending",
+                    link: { personId: due.personId, churchId: church.id },
+                    schedule: { ...notDeleted, status: "published", serviceId: due.serviceId, ministry: notDeleted },
+                },
+            })) > 0;
         const content: NotificationContent = {
             church: { name: church.name, slug: church.slug },
             assignments: rows.map(reminded),
             ...(notes.length ? { notes } : {}),
             ...(due.days !== undefined && { days: due.days }),
+            ...(othersPending && { othersPending }),
             ...(due.deadline !== undefined && { deadline: due.deadline }),
         };
         const { id: notificationId } = await writeNotification(tx, {

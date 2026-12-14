@@ -7,8 +7,10 @@ import { runDueReminders } from "@/features/notifications/reminders";
 import { deliverNotification, runDueNotifications } from "@/features/notifications/service";
 import { updatePreferences } from "@/features/preferences/service";
 import { publishNotice } from "@/features/privacy/service";
+import { addAssignment, publishSchedule } from "@/features/schedules/service";
 import { implicitPositionId } from "@/features/services/plan";
 import { createService } from "@/features/services/service";
+import { createSwap } from "@/features/swaps/service";
 import { type SentEmail, setEmailTransport } from "@/lib/email";
 import { administeredChurch, linkLogin, queuedJobs, regularLogin } from "./factories";
 
@@ -97,4 +99,57 @@ export async function loginIn(church: { id: string }, name: string, email: strin
     await linkLogin(login, church);
     await updatePreferences(actor, { locale: "en" });
     return { person: { id: login.personId }, actor };
+}
+
+/**
+ * People assigned in each Ministry (default: Music) of a Service on 2028-11-04, published, and their Notifications
+ * written, not delivered.
+ */
+export async function notifyAssigned(
+    { context, music }: Pick<NotificationChurch, "context" | "music">,
+    people: string[],
+    ministries = [music.id],
+) {
+    const service = await serviceFor(context, ministries, "2028-11-04");
+    for (const ministryId of ministries) await publishPeople(context, { serviceId: service.id, ministryId }, people);
+    at("2028-10-15T12:11:00Z");
+    await runDueNotifications();
+    return service;
+}
+
+/** Publishes the Schedule of a Ministry for a Service with these people in its implicit Position. */
+export async function publishPeople(
+    context: NotificationChurch["context"],
+    key: { serviceId: string; ministryId: string },
+    people: string[],
+) {
+    for (const personId of people) await addAssignment(context, key, { personId, positionId: implicitPositionId(key.ministryId) });
+    return publishSchedule(context, key);
+}
+
+/** A Person assigned in three Ministries (Choir, Music and Welcome) of that Service, as `notifyAssigned`. */
+export async function notifyAssignedInThree(state: Pick<NotificationChurch, "context" | "music" | "welcome">, personId: string) {
+    const choir = await createMinistry(state.context, { name: "Choir", icon: "users", description: null });
+    return notifyAssigned(state, [personId], [choir.id, state.music.id, state.welcome.id]);
+}
+
+type Member = Awaited<ReturnType<typeof loginIn>>;
+
+/** Alice and Bob, each published alone in Music on a day of their own; `propose` asks Bob for a Swap or a Handover. */
+export async function readyToSwap({ church, context, music }: NotificationChurch, alice: Member, bob: Member) {
+    const published = async ({ person }: Member, date: string) => {
+        const service = await serviceFor(context, [music.id], date);
+        const schedule = await publishPeople(context, { serviceId: service.id, ministryId: music.id }, [person.id]);
+        return { id: schedule.positions[0]!.assignments[0]!.id, publishedAt: schedule.publishedAt!.toISOString() };
+    };
+    const hers = await published(alice, "2028-11-04");
+    const his = await published(bob, "2028-11-11");
+    const requester = { requesterAssignmentId: hers.id, requesterSchedulePublishedAt: hers.publishedAt, reason: null };
+    return async (kind: "swap" | "handover") =>
+        createSwap(
+            await resolveChurchContext(alice.actor, { id: church.id }),
+            kind === "swap"
+                ? { kind, ...requester, targetAssignmentId: his.id, targetSchedulePublishedAt: his.publishedAt }
+                : { kind, ...requester, recipientPersonId: bob.person.id },
+        );
 }

@@ -1,15 +1,15 @@
 import type { WelcomeSubject } from "@/features/welcome-phrases/schemas";
 import type { NotificationContent, NotificationKind } from "./schemas";
 
-type Stated = Pick<NotificationContent, "assignments">;
+type Stated = Pick<NotificationContent, "assignments" | "othersPending">;
 
 const none = () => null;
 
 /** Every kind states its case: only what asks for nothing and brings no bad news comes with Scripture. */
 const SUBJECT_OF: Record<NotificationKind, (content: Stated) => WelcomeSubject | null> = {
     // As recorded when it was written: an answer given later changes nothing
-    reminder: ({ assignments }) =>
-        assignments.length > 0 && assignments.every(({ status }) => status === "confirmed") ? "schedules" : null,
+    reminder: ({ assignments, othersPending }) =>
+        !othersPending && assignments.length > 0 && assignments.every(({ status }) => status === "confirmed") ? "schedules" : null,
     swapAccepted: () => "swaps",
     assignments: none,
     declines: none,
