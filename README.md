@@ -86,8 +86,9 @@ switcher, or `PATCH /api/v1/me/preferences`); while they haven't, the app follow
 
 Changing a default reaches every user who never chose. URLs have no locale prefix; the API always returns UTC dates.
 
-To add a language: copy `messages/en.json` to `messages/<locale>.json`, translate it, and add the locale to
-`src/i18n/config.ts`. `npm test` fails if any locale file misses a key or a placeholder.
+To add a language: copy `messages/en.json` to `messages/<locale>.json`, translate it, add the locale to
+`src/i18n/config.ts`, and write the [Welcome phrases](src/features/welcome-phrases/README.md) in it, with a Bible
+translation. `npm test` fails if any locale file misses a key or a placeholder.
 
 ## API
 
@@ -199,6 +200,10 @@ Issues and pull requests are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 [Apache License 2.0](LICENSE), copyright 2026 7Source: anyone may use, modify and distribute the code, commercially
 included, keeping the license and the [NOTICE](NOTICE).
+
+The Bible verses in `src/features/welcome-phrases/verses/` are quotations from Almeida Revista e Atualizada, the King
+James Version and Reina-Valera 1960. They belong to their holders and are not covered by the Apache License 2.0
+([notice](src/features/welcome-phrases/verses/NOTICE.md)).
 
 The license does not grant rights to the Advenia name, logos or brand assets (section 6). A fork or a commercial
 offering must use its own name and identity and must not present itself as the official Advenia.

@@ -1,0 +1,562 @@
+{
+    "abbreviation": "RVR1960",
+    "credit": "Reina-Valera 1960 © Sociedades Bíblicas en América Latina, 1960. Renovado © Sociedades Bíblicas Unidas, 1988.",
+    "verses": {
+        "GEN.1.5": {
+            "reference": "Génesis 1:5",
+            "text": "Y llamó Dios a la luz Día, y a las tinieblas llamó Noche. Y fue la tarde y la mañana un día."
+        },
+        "GEN.1.31": {
+            "reference": "Génesis 1:31",
+            "text": "Y vio Dios todo lo que había hecho, y he aquí que era bueno en gran manera."
+        },
+        "GEN.2.3": {
+            "reference": "Génesis 2:3",
+            "text": "Y bendijo Dios al día séptimo, y lo santificó, porque en él reposó de toda la obra que había hecho en la creación."
+        },
+        "EXO.16.23": {
+            "reference": "Éxodo 16:23",
+            "text": "Mañana es el santo día de reposo, el reposo consagrado a Jehová."
+        },
+        "EXO.18.18": {
+            "reference": "Éxodo 18:18",
+            "text": "Desfallecerás del todo, tú, y también este pueblo que está contigo; porque el trabajo es demasiado pesado para ti; no podrás hacerlo tú solo."
+        },
+        "EXO.33.14": {
+            "reference": "Éxodo 33:14",
+            "text": "Mi presencia irá contigo, y te daré descanso."
+        },
+        "NUM.6.24": {
+            "reference": "Números 6:24",
+            "text": "Jehová te bendiga, y te guarde."
+        },
+        "RUT.2.4": {
+            "reference": "Rut 2:4",
+            "text": "Y he aquí que Booz vino de Belén, y dijo a los segadores: Jehová sea con vosotros. Y ellos respondieron: Jehová te bendiga."
+        },
+        "1SA.7.12": {
+            "reference": "1 Samuel 7:12",
+            "text": "Hasta aquí nos ayudó Jehová."
+        },
+        "PSA.3.5": {
+            "reference": "Salmos 3:5",
+            "text": "Yo me acosté y dormí, y desperté, porque Jehová me sustentaba."
+        },
+        "PSA.4.8": {
+            "reference": "Salmos 4:8",
+            "text": "En paz me acostaré, y asimismo dormiré; porque solo tú, Jehová, me haces vivir confiado."
+        },
+        "PSA.5.3": {
+            "reference": "Salmos 5:3",
+            "text": "Oh Jehová, de mañana oirás mi voz; de mañana me presentaré delante de ti, y esperaré."
+        },
+        "PSA.16.7": {
+            "reference": "Salmos 16:7",
+            "text": "Bendeciré a Jehová que me aconseja; aun en las noches me enseña mi conciencia."
+        },
+        "PSA.18.28": {
+            "reference": "Salmos 18:28",
+            "text": "Tú encenderás mi lámpara; Jehová mi Dios alumbrará mis tinieblas."
+        },
+        "PSA.19.1": {
+            "reference": "Salmos 19:1",
+            "text": "Los cielos cuentan la gloria de Dios, y el firmamento anuncia la obra de sus manos."
+        },
+        "PSA.23.1": {
+            "reference": "Salmos 23:1",
+            "text": "Jehová es mi pastor; nada me faltará."
+        },
+        "PSA.23.2": {
+            "reference": "Salmos 23:2",
+            "text": "En lugares de delicados pastos me hará descansar; junto a aguas de reposo me pastoreará."
+        },
+        "PSA.25.4": {
+            "reference": "Salmos 25:4",
+            "text": "Muéstrame, oh Jehová, tus caminos; enséñame tus sendas."
+        },
+        "PSA.26.8": {
+            "reference": "Salmos 26:8",
+            "text": "Jehová, la habitación de tu casa he amado, y el lugar de la morada de tu gloria."
+        },
+        "PSA.28.7": {
+            "reference": "Salmos 28:7",
+            "text": "Jehová es mi fortaleza y mi escudo; en él confió mi corazón, y fui ayudado, por lo que se gozó mi corazón, y con mi cántico le alabaré."
+        },
+        "PSA.34.3": {
+            "reference": "Salmos 34:3",
+            "text": "Engrandeced a Jehová conmigo, y exaltemos a una su nombre."
+        },
+        "PSA.36.5": {
+            "reference": "Salmos 36:5",
+            "text": "Jehová, hasta los cielos llega tu misericordia, y tu fidelidad alcanza hasta las nubes."
+        },
+        "PSA.42.8": {
+            "reference": "Salmos 42:8",
+            "text": "Pero de día mandará Jehová su misericordia, y de noche su cántico estará conmigo, y mi oración al Dios de mi vida."
+        },
+        "PSA.46.1": {
+            "reference": "Salmos 46:1",
+            "text": "Dios es nuestro amparo y fortaleza, nuestro pronto auxilio en las tribulaciones."
+        },
+        "PSA.46.10": {
+            "reference": "Salmos 46:10",
+            "text": "Estad quietos, y conoced que yo soy Dios."
+        },
+        "PSA.55.17": {
+            "reference": "Salmos 55:17",
+            "text": "Tarde y mañana y a mediodía oraré y clamaré, y él oirá mi voz."
+        },
+        "PSA.57.8": {
+            "reference": "Salmos 57:8",
+            "text": "Despierta, alma mía; despierta, salterio y arpa; me levantaré de mañana."
+        },
+        "PSA.59.16": {
+            "reference": "Salmos 59:16",
+            "text": "Pero yo cantaré de tu poder, y alabaré de mañana tu misericordia; porque has sido mi amparo y refugio en el día de mi angustia."
+        },
+        "PSA.62.1": {
+            "reference": "Salmos 62:1",
+            "text": "En Dios solamente está acallada mi alma; de él viene mi salvación."
+        },
+        "PSA.63.7": {
+            "reference": "Salmos 63:7",
+            "text": "Porque has sido mi socorro, y así en la sombra de tus alas me regocijaré."
+        },
+        "PSA.74.16": {
+            "reference": "Salmos 74:16",
+            "text": "Tuyo es el día, tuya también es la noche; tú estableciste la luna y el sol."
+        },
+        "PSA.84.4": {
+            "reference": "Salmos 84:4",
+            "text": "Bienaventurados los que habitan en tu casa; perpetuamente te alabarán."
+        },
+        "PSA.84.10": {
+            "reference": "Salmos 84:10",
+            "text": "Porque mejor es un día en tus atrios que mil fuera de ellos. Escogería antes estar a la puerta de la casa de mi Dios, que habitar en las moradas de maldad."
+        },
+        "PSA.90.14": {
+            "reference": "Salmos 90:14",
+            "text": "De mañana sácianos de tu misericordia, y cantaremos y nos alegraremos todos nuestros días."
+        },
+        "PSA.90.17": {
+            "reference": "Salmos 90:17",
+            "text": "Sea la luz de Jehová nuestro Dios sobre nosotros, y la obra de nuestras manos confirma sobre nosotros; sí, la obra de nuestras manos confirma."
+        },
+        "PSA.92.4": {
+            "reference": "Salmos 92:4",
+            "text": "Por cuanto me has alegrado, oh Jehová, con tus obras; en las obras de tus manos me gozo."
+        },
+        "PSA.95.6": {
+            "reference": "Salmos 95:6",
+            "text": "Venid, adoremos y postrémonos; arrodillémonos delante de Jehová nuestro Hacedor."
+        },
+        "PSA.95.7": {
+            "reference": "Salmos 95:7",
+            "text": "Porque él es nuestro Dios; nosotros el pueblo de su prado, y ovejas de su mano."
+        },
+        "PSA.96.9": {
+            "reference": "Salmos 96:9",
+            "text": "Adorad a Jehová en la hermosura de la santidad."
+        },
+        "PSA.100.2": {
+            "reference": "Salmos 100:2",
+            "text": "Servid a Jehová con alegría; venid ante su presencia con regocijo."
+        },
+        "PSA.100.4": {
+            "reference": "Salmos 100:4",
+            "text": "Entrad por sus puertas con acción de gracias, por sus atrios con alabanza; alabadle, bendecid su nombre."
+        },
+        "PSA.100.5": {
+            "reference": "Salmos 100:5",
+            "text": "Porque Jehová es bueno; para siempre es su misericordia, y su verdad por todas las generaciones."
+        },
+        "PSA.103.2": {
+            "reference": "Salmos 103:2",
+            "text": "Bendice, alma mía, a Jehová, y no olvides ninguno de sus beneficios."
+        },
+        "PSA.104.23": {
+            "reference": "Salmos 104:23",
+            "text": "Sale el hombre a su labor, y a su labranza hasta la tarde."
+        },
+        "PSA.104.33": {
+            "reference": "Salmos 104:33",
+            "text": "A Jehová cantaré en mi vida; a mi Dios cantaré salmos mientras viva."
+        },
+        "PSA.107.1": {
+            "reference": "Salmos 107:1",
+            "text": "Alabad a Jehová, porque él es bueno; porque para siempre es su misericordia."
+        },
+        "PSA.113.3": {
+            "reference": "Salmos 113:3",
+            "text": "Desde el nacimiento del sol hasta donde se pone, sea alabado el nombre de Jehová."
+        },
+        "PSA.116.7": {
+            "reference": "Salmos 116:7",
+            "text": "Vuelve, oh alma mía, a tu reposo, porque Jehová te ha hecho bien."
+        },
+        "PSA.118.24": {
+            "reference": "Salmos 118:24",
+            "text": "Este es el día que hizo Jehová; nos gozaremos y alegraremos en él."
+        },
+        "PSA.121.1-2": {
+            "reference": "Salmos 121:1-2",
+            "text": "Alzaré mis ojos a los montes; ¿de dónde vendrá mi socorro? Mi socorro viene de Jehová, que hizo los cielos y la tierra."
+        },
+        "PSA.121.3": {
+            "reference": "Salmos 121:3",
+            "text": "No dará tu pie al resbaladero, ni se dormirá el que te guarda."
+        },
+        "PSA.121.4": {
+            "reference": "Salmos 121:4",
+            "text": "He aquí, no se adormecerá ni dormirá el que guarda a Israel."
+        },
+        "PSA.121.5": {
+            "reference": "Salmos 121:5",
+            "text": "Jehová es tu guardador; Jehová es tu sombra a tu mano derecha."
+        },
+        "PSA.121.8": {
+            "reference": "Salmos 121:8",
+            "text": "Jehová guardará tu salida y tu entrada desde ahora y para siempre."
+        },
+        "PSA.122.1": {
+            "reference": "Salmos 122:1",
+            "text": "Yo me alegré con los que me decían: A la casa de Jehová iremos."
+        },
+        "PSA.133.1": {
+            "reference": "Salmos 133:1",
+            "text": "¡Mirad cuán bueno y cuán delicioso es habitar los hermanos juntos en armonía!"
+        },
+        "PSA.134.1": {
+            "reference": "Salmos 134:1",
+            "text": "Mirad, bendecid a Jehová, vosotros todos los siervos de Jehová, los que en la casa de Jehová estáis por las noches."
+        },
+        "PSA.134.2": {
+            "reference": "Salmos 134:2",
+            "text": "Alzad vuestras manos al santuario, y bendecid a Jehová."
+        },
+        "PSA.141.2": {
+            "reference": "Salmos 141:2",
+            "text": "Suba mi oración delante de ti como el incienso, el don de mis manos como la ofrenda de la tarde."
+        },
+        "PSA.143.8": {
+            "reference": "Salmos 143:8",
+            "text": "Hazme oír por la mañana tu misericordia, porque en ti he confiado; hazme saber el camino por donde ande, porque a ti he elevado mi alma."
+        },
+        "PSA.147.1": {
+            "reference": "Salmos 147:1",
+            "text": "Alabad a JAH, porque es bueno cantar salmos a nuestro Dios; porque suave y hermosa es la alabanza."
+        },
+        "PSA.147.4": {
+            "reference": "Salmos 147:4",
+            "text": "Él cuenta el número de las estrellas; a todas ellas llama por sus nombres."
+        },
+        "PSA.150.6": {
+            "reference": "Salmos 150:6",
+            "text": "Todo lo que respira alabe a JAH. Aleluya."
+        },
+        "PRO.3.6": {
+            "reference": "Proverbios 3:6",
+            "text": "Reconócelo en todos tus caminos, y él enderezará tus veredas."
+        },
+        "PRO.3.24": {
+            "reference": "Proverbios 3:24",
+            "text": "Cuando te acuestes, no tendrás temor, sino que te acostarás, y tu sueño será grato."
+        },
+        "PRO.4.18": {
+            "reference": "Proverbios 4:18",
+            "text": "Mas la senda de los justos es como la luz de la aurora, que va en aumento hasta que el día es perfecto."
+        },
+        "PRO.12.25": {
+            "reference": "Proverbios 12:25",
+            "text": "La congoja en el corazón del hombre lo abate; mas la buena palabra lo alegra."
+        },
+        "PRO.16.3": {
+            "reference": "Proverbios 16:3",
+            "text": "Encomienda a Jehová tus obras, y tus pensamientos serán afirmados."
+        },
+        "PRO.17.17": {
+            "reference": "Proverbios 17:17",
+            "text": "En todo tiempo ama el amigo, y es como un hermano en tiempo de angustia."
+        },
+        "PRO.27.9": {
+            "reference": "Proverbios 27:9",
+            "text": "El ungüento y el perfume alegran el corazón, y el cordial consejo del amigo, al hombre."
+        },
+        "PRO.27.17": {
+            "reference": "Proverbios 27:17",
+            "text": "Hierro con hierro se aguza; y así el hombre aguza el rostro de su amigo."
+        },
+        "ECC.3.1": {
+            "reference": "Eclesiastés 3:1",
+            "text": "Todo tiene su tiempo, y todo lo que se quiere debajo del cielo tiene su hora."
+        },
+        "ISA.26.3": {
+            "reference": "Isaías 26:3",
+            "text": "Tú guardarás en completa paz a aquel cuyo pensamiento en ti persevera; porque en ti ha confiado."
+        },
+        "ISA.40.11": {
+            "reference": "Isaías 40:11",
+            "text": "Como pastor apacentará su rebaño; en su brazo llevará los corderos, y en su seno los llevará; pastoreará suavemente a las recién paridas."
+        },
+        "ISA.40.29": {
+            "reference": "Isaías 40:29",
+            "text": "Él da esfuerzo al cansado, y multiplica las fuerzas al que no tiene ningunas."
+        },
+        "ISA.43.1": {
+            "reference": "Isaías 43:1",
+            "text": "No temas, porque yo te redimí; te puse nombre, mío eres tú."
+        },
+        "ISA.50.4": {
+            "reference": "Isaías 50:4",
+            "text": "Jehová el Señor me dio lengua de sabios, para saber hablar palabras al cansado."
+        },
+        "ISA.66.23": {
+            "reference": "Isaías 66:23",
+            "text": "Y de mes en mes, y de día de reposo en día de reposo, vendrán todos a adorar delante de mí, dijo Jehová."
+        },
+        "LAM.3.22-23": {
+            "reference": "Lamentaciones 3:22-23",
+            "text": "Por la misericordia de Jehová no hemos sido consumidos, porque nunca decayeron sus misericordias. Nuevas son cada mañana; grande es tu fidelidad."
+        },
+        "ZEP.3.17": {
+            "reference": "Sofonías 3:17",
+            "text": "Jehová está en medio de ti, poderoso, él salvará; se gozará sobre ti con alegría, callará de amor, se regocijará sobre ti con cánticos."
+        },
+        "ZEC.4.6": {
+            "reference": "Zacarías 4:6",
+            "text": "No con ejército, ni con fuerza, sino con mi Espíritu, ha dicho Jehová de los ejércitos."
+        },
+        "MAT.5.16": {
+            "reference": "Mateo 5:16",
+            "text": "Así alumbre vuestra luz delante de los hombres, para que vean vuestras buenas obras, y glorifiquen a vuestro Padre que está en los cielos."
+        },
+        "MAT.11.28": {
+            "reference": "Mateo 11:28",
+            "text": "Venid a mí todos los que estáis trabajados y cargados, y yo os haré descansar."
+        },
+        "MAT.12.12": {
+            "reference": "Mateo 12:12",
+            "text": "Por consiguiente, es lícito hacer el bien en los días de reposo."
+        },
+        "MAT.14.23": {
+            "reference": "Mateo 14:23",
+            "text": "Despedida la multitud, subió al monte a orar aparte; y cuando llegó la noche, estaba allí solo."
+        },
+        "MAT.18.20": {
+            "reference": "Mateo 18:20",
+            "text": "Porque donde están dos o tres congregados en mi nombre, allí estoy yo en medio de ellos."
+        },
+        "MRK.1.35": {
+            "reference": "Marcos 1:35",
+            "text": "Levantándose muy de mañana, siendo aún muy oscuro, salió y se fue a un lugar desierto, y allí oraba."
+        },
+        "MRK.2.27": {
+            "reference": "Marcos 2:27",
+            "text": "El día de reposo fue hecho por causa del hombre, y no el hombre por causa del día de reposo."
+        },
+        "MRK.6.31": {
+            "reference": "Marcos 6:31",
+            "text": "Venid vosotros aparte a un lugar desierto, y descansad un poco."
+        },
+        "MRK.10.45": {
+            "reference": "Marcos 10:45",
+            "text": "Porque el Hijo del Hombre no vino para ser servido, sino para servir, y para dar su vida en rescate por muchos."
+        },
+        "LUK.4.16": {
+            "reference": "Lucas 4:16",
+            "text": "Vino a Nazaret, donde se había criado; y en el día de reposo entró en la sinagoga, conforme a su costumbre, y se levantó a leer."
+        },
+        "LUK.6.13": {
+            "reference": "Lucas 6:13",
+            "text": "Y cuando era de día, llamó a sus discípulos, y escogió a doce de ellos, a los cuales también llamó apóstoles."
+        },
+        "LUK.12.7": {
+            "reference": "Lucas 12:7",
+            "text": "Pues aun los cabellos de vuestra cabeza están todos contados. No temáis, pues; más valéis vosotros que muchos pajarillos."
+        },
+        "LUK.24.15": {
+            "reference": "Lucas 24:15",
+            "text": "Sucedió que mientras hablaban y discutían entre sí, Jesús mismo se acercó, y caminaba con ellos."
+        },
+        "LUK.24.29": {
+            "reference": "Lucas 24:29",
+            "text": "Quédate con nosotros, porque se hace tarde, y el día ya ha declinado."
+        },
+        "JHN.1.39": {
+            "reference": "Juan 1:39",
+            "text": "Les dijo: Venid y ved. Fueron, y vieron donde moraba, y se quedaron con él aquel día; porque era como la hora décima."
+        },
+        "JHN.4.6": {
+            "reference": "Juan 4:6",
+            "text": "Entonces Jesús, cansado del camino, se sentó así junto al pozo. Era como la hora sexta."
+        },
+        "JHN.4.24": {
+            "reference": "Juan 4:24",
+            "text": "Dios es Espíritu; y los que le adoran, en espíritu y en verdad es necesario que adoren."
+        },
+        "JHN.6.37": {
+            "reference": "Juan 6:37",
+            "text": "Todo lo que el Padre me da, vendrá a mí; y al que a mí viene, no le echo fuera."
+        },
+        "JHN.10.9": {
+            "reference": "Juan 10:9",
+            "text": "Yo soy la puerta; el que por mí entrare, será salvo; y entrará, y saldrá, y hallará pastos."
+        },
+        "JHN.10.14": {
+            "reference": "Juan 10:14",
+            "text": "Yo soy el buen pastor; y conozco mis ovejas, y las mías me conocen."
+        },
+        "JHN.13.15": {
+            "reference": "Juan 13:15",
+            "text": "Porque ejemplo os he dado, para que como yo os he hecho, vosotros también hagáis."
+        },
+        "JHN.14.3": {
+            "reference": "Juan 14:3",
+            "text": "Y si me fuere y os preparare lugar, vendré otra vez, y os tomaré a mí mismo, para que donde yo estoy, vosotros también estéis."
+        },
+        "JHN.14.27": {
+            "reference": "Juan 14:27",
+            "text": "La paz os dejo, mi paz os doy; yo no os la doy como el mundo la da. No se turbe vuestro corazón, ni tenga miedo."
+        },
+        "JHN.21.12": {
+            "reference": "Juan 21:12",
+            "text": "Les dijo Jesús: Venid, comed."
+        },
+        "ACT.2.46": {
+            "reference": "Hechos 2:46",
+            "text": "Y perseverando unánimes cada día en el templo, y partiendo el pan en las casas, comían juntos con alegría y sencillez de corazón."
+        },
+        "ACT.3.1": {
+            "reference": "Hechos 3:1",
+            "text": "Pedro y Juan subían juntos al templo a la hora novena, la de la oración."
+        },
+        "ACT.16.13": {
+            "reference": "Hechos 16:13",
+            "text": "Y un día de reposo salimos fuera de la puerta, junto al río, donde solía hacerse la oración; y sentándonos, hablamos a las mujeres que se habían reunido."
+        },
+        "ACT.16.25": {
+            "reference": "Hechos 16:25",
+            "text": "Pero a medianoche, orando Pablo y Silas, cantaban himnos a Dios; y los presos los oían."
+        },
+        "ROM.12.5": {
+            "reference": "Romanos 12:5",
+            "text": "Así nosotros, siendo muchos, somos un cuerpo en Cristo, y todos miembros los unos de los otros."
+        },
+        "ROM.12.10": {
+            "reference": "Romanos 12:10",
+            "text": "Amaos los unos a los otros con amor fraternal; en cuanto a honra, prefiriéndoos los unos a los otros."
+        },
+        "ROM.15.7": {
+            "reference": "Romanos 15:7",
+            "text": "Por tanto, recibíos los unos a los otros, como también Cristo nos recibió, para gloria de Dios."
+        },
+        "ROM.15.13": {
+            "reference": "Romanos 15:13",
+            "text": "Y el Dios de esperanza os llene de todo gozo y paz en el creer, para que abundéis en esperanza por el poder del Espíritu Santo."
+        },
+        "1CO.3.9": {
+            "reference": "1 Corintios 3:9",
+            "text": "Porque nosotros somos colaboradores de Dios, y vosotros sois labranza de Dios, edificio de Dios."
+        },
+        "1CO.12.4": {
+            "reference": "1 Corintios 12:4",
+            "text": "Ahora bien, hay diversidad de dones, pero el Espíritu es el mismo."
+        },
+        "1CO.12.18": {
+            "reference": "1 Corintios 12:18",
+            "text": "Mas ahora Dios ha colocado los miembros cada uno de ellos en el cuerpo, como él quiso."
+        },
+        "1CO.12.21": {
+            "reference": "1 Corintios 12:21",
+            "text": "Ni el ojo puede decir a la mano: No te necesito, ni tampoco la cabeza a los pies: No tengo necesidad de vosotros."
+        },
+        "1CO.12.26": {
+            "reference": "1 Corintios 12:26",
+            "text": "De manera que si un miembro padece, todos los miembros se duelen con él, y si un miembro recibe honra, todos los miembros con él se gozan."
+        },
+        "1CO.12.27": {
+            "reference": "1 Corintios 12:27",
+            "text": "Vosotros, pues, sois el cuerpo de Cristo, y miembros cada uno en particular."
+        },
+        "1CO.14.40": {
+            "reference": "1 Corintios 14:40",
+            "text": "Pero hágase todo decentemente y con orden."
+        },
+        "2CO.5.17": {
+            "reference": "2 Corintios 5:17",
+            "text": "De modo que si alguno está en Cristo, nueva criatura es; las cosas viejas pasaron; he aquí todas son hechas nuevas."
+        },
+        "EPH.2.10": {
+            "reference": "Efesios 2:10",
+            "text": "Porque somos hechura suya, creados en Cristo Jesús para buenas obras, las cuales Dios preparó de antemano para que anduviésemos en ellas."
+        },
+        "EPH.2.19": {
+            "reference": "Efesios 2:19",
+            "text": "Así que ya no sois extranjeros ni advenedizos, sino conciudadanos de los santos, y miembros de la familia de Dios."
+        },
+        "PHP.1.3": {
+            "reference": "Filipenses 1:3",
+            "text": "Doy gracias a mi Dios siempre que me acuerdo de vosotros."
+        },
+        "PHP.1.6": {
+            "reference": "Filipenses 1:6",
+            "text": "Estando persuadido de esto, que el que comenzó en vosotros la buena obra, la perfeccionará hasta el día de Jesucristo."
+        },
+        "PHP.4.4": {
+            "reference": "Filipenses 4:4",
+            "text": "Regocijaos en el Señor siempre. Otra vez digo: ¡Regocijaos!"
+        },
+        "COL.3.17": {
+            "reference": "Colosenses 3:17",
+            "text": "Y todo lo que hacéis, sea de palabra o de hecho, hacedlo todo en el nombre del Señor Jesús, dando gracias a Dios Padre por medio de él."
+        },
+        "COL.3.23": {
+            "reference": "Colosenses 3:23",
+            "text": "Y todo lo que hagáis, hacedlo de corazón, como para el Señor y no para los hombres."
+        },
+        "1TH.5.18": {
+            "reference": "1 Tesalonicenses 5:18",
+            "text": "Dad gracias en todo, porque esta es la voluntad de Dios para con vosotros en Cristo Jesús."
+        },
+        "2TI.1.3": {
+            "reference": "2 Timoteo 1:3",
+            "text": "Doy gracias a Dios, al cual sirvo desde mis mayores con limpia conciencia, de que sin cesar me acuerdo de ti en mis oraciones noche y día."
+        },
+        "2TI.1.7": {
+            "reference": "2 Timoteo 1:7",
+            "text": "Porque no nos ha dado Dios espíritu de cobardía, sino de poder, de amor y de dominio propio."
+        },
+        "HEB.4.9": {
+            "reference": "Hebreos 4:9",
+            "text": "Por tanto, queda un reposo para el pueblo de Dios."
+        },
+        "HEB.4.10": {
+            "reference": "Hebreos 4:10",
+            "text": "Porque el que ha entrado en su reposo, también ha reposado de sus obras, como Dios de las suyas."
+        },
+        "HEB.6.10": {
+            "reference": "Hebreos 6:10",
+            "text": "Porque Dios no es injusto para olvidar vuestra obra y el trabajo de amor que habéis mostrado hacia su nombre."
+        },
+        "JAS.1.5": {
+            "reference": "Santiago 1:5",
+            "text": "Y si alguno de vosotros tiene falta de sabiduría, pídala a Dios, el cual da a todos abundantemente y sin reproche, y le será dada."
+        },
+        "JAS.1.17": {
+            "reference": "Santiago 1:17",
+            "text": "Toda buena dádiva y todo don perfecto desciende de lo alto, del Padre de las luces, en el cual no hay mudanza, ni sombra de variación."
+        },
+        "1PE.4.10": {
+            "reference": "1 Pedro 4:10",
+            "text": "Cada uno según el don que ha recibido, minístrelo a los otros, como buenos administradores de la multiforme gracia de Dios."
+        },
+        "1PE.5.7": {
+            "reference": "1 Pedro 5:7",
+            "text": "Echando toda vuestra ansiedad sobre él, porque él tiene cuidado de vosotros."
+        },
+        "1JN.4.19": {
+            "reference": "1 Juan 4:19",
+            "text": "Nosotros le amamos a él, porque él nos amó primero."
+        }
+    }
+}

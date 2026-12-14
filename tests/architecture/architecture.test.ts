@@ -465,3 +465,11 @@ describe("Forms submitted by JavaScript", () => {
         expect(violations).toEqual([]);
     });
 });
+
+describe("Welcome phrases", () => {
+    it("load their texts only on the server: no client component imports more than the contract", () => {
+        const clients = filesUnder("src", /\.tsx?$/).filter((file) => /^\s*["']use client["']/.test(read(file)));
+        expect(clients.length).toBeGreaterThan(0);
+        expect(clients.filter((file) => /["']@\/features\/welcome-phrases\/(?!schemas["'])/.test(read(file)))).toEqual([]);
+    });
+});

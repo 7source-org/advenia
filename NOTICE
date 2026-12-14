@@ -2,3 +2,11 @@ Advenia
 Copyright 2026 7Source
 
 This product includes software developed by 7Source.
+
+The Bible verses in src/features/welcome-phrases/verses/ are quotations from the
+translations below. They belong to their respective holders and are not covered by
+the Apache License 2.0 that applies to the rest of this product.
+
+Almeida Revista e Atualizada © 1993 Sociedade Bíblica do Brasil.
+Reina-Valera 1960 © Sociedades Bíblicas en América Latina, 1960. Renovado © Sociedades Bíblicas Unidas, 1988.
+King James Version
