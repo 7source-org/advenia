@@ -7,6 +7,7 @@ import { getCurrentUser } from "@/features/users/service";
 import { ApiError } from "@/lib/api/errors";
 import { audit } from "@/lib/audit";
 import type { Actor } from "@/lib/auth";
+import { assertOtherAdministrator, lockAdministrators } from "@/lib/auth/administrators";
 import { db } from "@/lib/db";
 import { getLogger } from "@/lib/logger";
 import type { AccountExport, DeleteAccountInput } from "./schemas";
@@ -62,12 +63,12 @@ export async function deleteAccount(actor: Actor, input: DeleteAccountInput) {
     if (user.email.toLowerCase() !== input.confirmEmail.toLowerCase()) {
         throw ApiError.badRequest("The e-mail doesn't match the account", "EMAIL_CONFIRMATION_MISMATCH");
     }
-    if (user.role === "admin") {
-        const otherAdmins = await db.user.count({ where: { role: "admin", NOT: { banned: true }, id: { not: user.id } } });
-        if (otherAdmins === 0) throw ApiError.conflict("The last active admin can't delete their account", "LAST_ADMIN");
-    }
 
     const removals = await db.$transaction(async (tx) => {
+        await lockAdministrators(tx);
+        // Read again under the lock: the person may have been made an administrator meanwhile
+        const { role } = await tx.user.findUniqueOrThrow({ where: { id: user.id }, select: { role: true } });
+        if (role === "admin") await assertOtherAdministrator(tx, user.id, "The last active admin can't delete their account");
         // Every Link as removal removes it (each Church told, its deliveries naming the person erased), then the Person
         const fromChurches = await removeLoginPerson(tx, user.id);
         await tx.apikey.deleteMany({ where: { referenceId: user.id } });

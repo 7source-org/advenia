@@ -82,6 +82,21 @@ describe("updateUser", () => {
         await expect(updateUser(secondActor, actor.userId, { role: "user" })).rejects.toMatchObject({ status: 409, code: "LAST_ADMIN" });
     });
 
+    it("keeps one active admin when two demote each other at the same time", async () => {
+        // Several pairs, so the test doesn't depend on one lucky interleaving
+        for (let round = 0; round < 5; round += 1) {
+            await db.user.updateMany({ data: { role: "user" } });
+            const [first, second] = [await instanceAdministrator(), await instanceAdministrator()];
+            const results = await Promise.allSettled([
+                updateUser(first.actor, second.login.id, { role: "user" }),
+                updateUser(second.actor, first.login.id, { active: false }),
+            ]);
+
+            expect(results.filter(({ status }) => status === "fulfilled")).toHaveLength(1);
+            expect(await db.user.count({ where: { role: "admin", banned: false } })).toBe(1);
+        }
+    });
+
     it("is audited with the names of the fields that changed, never their values", async () => {
         const { actor } = await instanceAdministrator();
         const other = await createLogin();

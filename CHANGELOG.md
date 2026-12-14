@@ -95,3 +95,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   served moves to `GET /api/v1/me/church-contexts` (`MyChurchContext`), unchanged.
 - The account export (`GET /api/v1/me/export`) holds one complete "what a Church holds about me" block per Link,
   active or not, instead of one summary row per Link; the export page gains a print-ready view.
+
+### Fixed
+
+- A request retried with the same `Idempotency-Key` gets the stored answer with its status and headers, an answer
+  without a body (`204`) included. The same key sent to another resource is refused (`422 IDEMPOTENCY_KEY_REUSED`)
+  instead of answering for the first one.
+- Two Instance administrators who demote, deactivate or delete each other at the same time can no longer leave the
+  Instance without an active administrator.
+- Accounts are administered only through the app and `/api/v1`: the authentication library's own administration
+  endpoints (`/api/auth/admin/*`, which could set passwords and impersonate people) are closed.

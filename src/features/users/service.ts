@@ -3,6 +3,7 @@ import { ApiError } from "@/lib/api/errors";
 import { type Paginated, toPrismaOrderBy, toPrismaPage } from "@/lib/api/pagination";
 import { audit } from "@/lib/audit";
 import { type Actor, auth } from "@/lib/auth";
+import { assertOtherAdministrator, lockAdministrators } from "@/lib/auth/administrators";
 import { authorize } from "@/lib/auth/authorize";
 import { type Role, toRole } from "@/lib/auth/permissions";
 import { createPasswordSetupLink } from "@/lib/auth/tokens";
@@ -111,21 +112,21 @@ export async function updateUser(actor: Actor, id: string, input: UpdateUserInpu
         throw ApiError.forbidden("You can't change your own role or deactivate yourself", "SELF_CHANGE_NOT_ALLOWED");
     }
 
-    const current = await getUser(actor, id);
-    const losesAdmin = current.role === "admin" && current.active && (input.role === "user" || input.active === false);
-    if (losesAdmin) {
-        const otherAdmins = await db.user.count({ where: { role: "admin", NOT: { banned: true }, id: { not: id } } });
-        if (otherAdmins === 0) throw ApiError.conflict("The last active admin can't be demoted or deactivated", "LAST_ADMIN");
-    }
-
-    // Field names only: the log is kept longer than the data
-    const fields = (["role", "active"] as const).filter((field) => input[field] !== undefined && input[field] !== current[field]);
     const data: Prisma.UserUpdateManyMutationInput = {
         ...(input.role && { role: input.role }),
         ...(input.active !== undefined && { banned: !input.active, banReason: input.active ? null : "Deactivated by an admin" }),
     };
 
     await db.$transaction(async (tx) => {
+        await lockAdministrators(tx);
+        const row = await tx.user.findUnique({ where: { id }, select: userSelect });
+        if (!row) throw ApiError.notFound("User not found", "USER_NOT_FOUND");
+        const current = toUser(row);
+        const losesAdmin = current.role === "admin" && current.active && (input.role === "user" || input.active === false);
+        if (losesAdmin) await assertOtherAdministrator(tx, id, "The last active admin can't be demoted or deactivated");
+
+        // Field names only: the log is kept longer than the data
+        const fields = (["role", "active"] as const).filter((field) => input[field] !== undefined && input[field] !== current[field]);
         const { count } = await tx.user.updateMany({ where: { id, ...(expectedUpdatedAt && { updatedAt: expectedUpdatedAt }) }, data });
         if (!count) throw ApiError.preconditionFailed();
         // Deactivation takes effect immediately: sign the user out everywhere

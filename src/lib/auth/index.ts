@@ -50,6 +50,14 @@ async function emailChangeOf(token: unknown): Promise<EmailChange | null> {
 const emailChangeVerifiedBy = (ctx: { path?: string; query?: Record<string, unknown> } | null | undefined) =>
     ctx?.path === "/verify-email" ? emailChangeOf(ctx.query?.token) : null;
 
+const adminPlugin = admin({ defaultRole: "user", adminRoles: ["admin"] });
+
+/**
+ * The admin plugin gives roles, deactivation and `auth.api.createUser`, but none of its endpoints over HTTP: they would
+ * change roles, set passwords and impersonate people without our services' authorization, protections and audit.
+ */
+const ADMIN_PATHS = Object.values(adminPlugin.endpoints).map(({ path }) => path);
+
 export const auth = betterAuth({
     appName: env.NEXT_PUBLIC_APP_NAME,
     baseURL: env.BETTER_AUTH_URL,
@@ -109,7 +117,7 @@ export const auth = betterAuth({
         },
     },
     // Every identity change goes through our services (name and phone: the profile; e-mail: its change request)
-    disabledPaths: ["/update-user", "/change-email"],
+    disabledPaths: ["/update-user", "/change-email", ...ADMIN_PATHS],
     hooks: {
         // The new address is checked again when verified: a Person of the person's Churches may have been registered
         // with it meanwhile. The link then lands where it would, with the error, and the e-mail stays
@@ -171,7 +179,7 @@ export const auth = betterAuth({
     },
     plugins: [
         // Roles (user/admin) and account deactivation (ban). Permissions live in src/lib/auth/permissions.ts.
-        admin({ defaultRole: "user", adminRoles: ["admin"] }),
+        adminPlugin,
         // Keys for system-to-system integrations (header `x-api-key`), validated by apiHandler.
         // Rate limiting is done per key by our own limiter (src/lib/rate-limit), not by the plugin.
         apiKey({

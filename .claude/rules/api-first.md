@@ -40,6 +40,9 @@ Server Action (UI)     API route /api/v1/<feature> (other systems)
 - Versioning: from version 1.0.0 (`package.json`) on, breaking changes to a contract go to `/api/v2/...`; `/api/v1`
   keeps working. Before 1.0.0 the app is still being built and contracts may change; the spec of the change says what
   it replaces.
+- Better Auth's admin endpoints are closed over HTTP (`src/lib/auth/index.ts`, every path of the plugin): accounts are
+  administered through the users service. A change that can take an Instance administrator away calls
+  `lockAdministrators(tx)` first, then `assertOtherAdministrator` (`src/lib/auth/administrators.ts`).
 - API key management is UI-only (a leaked key must not mint keys). Keys never fall back to the session cookie.
 - **Authorization**: the service's first line is `authorize(actor, "<feature>:<action>")` (`src/lib/auth/authorize.ts`)
   unless the data is the actor's own. Cross-feature reads that feed another service's authorized entry point (the
@@ -49,7 +52,8 @@ Server Action (UI)     API route /api/v1/<feature> (other systems)
   any API key gets `403 SESSION_REQUIRED` whatever its scopes or body; the service still refuses it too.
 - **Updates**: `GET /{id}` returns `ETag: etagOf(updatedAt)`; `PATCH` passes `expectedVersion(request)` to the
   service, which updates with `where: { id, updatedAt: expected }` and throws `ApiError.preconditionFailed()` when
-  nothing matched (see `updateUser`). `Idempotency-Key` and CORS are handled by `apiHandler`/`proxy.ts` — nothing to do.
+  nothing matched (see `updateUser`). `Idempotency-Key` (its answer is stored whole: a route that streams a file or
+  receives one sets `idempotency: false`) and CORS are handled by `apiHandler`/`proxy.ts` — nothing to do.
 - **Events**: after a change is committed, `emitEvent({ churchId, type: "<entity>.<action>", data: <public contract> })`
   (`src/lib/webhooks`); add the type to `src/lib/webhooks/events.ts` and its description to `Webhooks.eventTypes`.
 - **Async work** (e-mail, calls to other systems, heavy processing): queue a job (`enqueue`, `src/lib/jobs`) instead
