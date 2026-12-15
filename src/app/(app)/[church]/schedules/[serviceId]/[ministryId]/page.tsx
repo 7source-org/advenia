@@ -14,6 +14,7 @@ import { CoverageForm } from "../../coverage-form";
 import { AddPerson } from "../../staffing-controls";
 import { monthOrigin } from "../../month-origin";
 import { AssignmentList } from "../../assignment-list";
+import { SingleAutoFillDialog } from "../../auto-fill-dialog";
 import { conflictDetails } from "../../conflict-details";
 import { ScheduleConflictList } from "../../conflict-list";
 import { DiscardDraftButton, RemoveScheduleButton } from "../../discard-draft-button";
@@ -59,6 +60,10 @@ export default async function SchedulePage({ params, searchParams }: Props) {
         version: schedule.updatedAt.toISOString(),
     };
     const destinations = schedule.positions.filter(({ canAssign }) => canAssign).map(({ positionId, name }) => ({ positionId, name }));
+    const canAutoFill =
+        schedule.canEdit &&
+        schedule.status !== "published" &&
+        schedule.positions.some((position) => position.canAssign && position.vacancies > 0);
     const query = listSchedulesQuery.catch(listSchedulesQuery.parse({})).parse(search);
     const back = monthOrigin(query, service.localDate.slice(0, 7));
 
@@ -68,9 +73,14 @@ export default async function SchedulePage({ params, searchParams }: Props) {
                 <Link href={`/${church}/schedules?${back}`} prefetch={false} className={buttonVariants({ variant: "outline" })}>
                     {t("back")}
                 </Link>
-                <div className="flex flex-wrap items-center gap-2">
-                    <h1 className="type-title">{ministry.name}</h1>
-                    <Badge variant="secondary">{t(schedule.status)}</Badge>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <h1 className="type-title">{ministry.name}</h1>
+                        <Badge variant="secondary">{t(schedule.status)}</Badge>
+                    </div>
+                    {canAutoFill && (
+                        <SingleAutoFillDialog churchId={context.church.id} scheduleKey={key.data} ministryName={ministry.name} />
+                    )}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     <p className="font-semibold">{service.name}</p>

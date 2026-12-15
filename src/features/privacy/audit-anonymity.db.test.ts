@@ -8,7 +8,15 @@ import { createPosition } from "@/features/positions/service";
 import { runUnsentInvitations, sendUnsentInvitations } from "@/features/persons/unsent-invitations";
 import { participationQuery } from "@/features/reports/schemas";
 import { participationReport } from "@/features/reports/service";
-import { addAssignment, publishSchedule, removeAssignment, respondToAssignment } from "@/features/schedules/service";
+import { singleAutoFillPreviewQuery } from "@/features/schedules/schemas";
+import {
+    addAssignment,
+    applySingleScheduleAutoFill,
+    previewSingleScheduleAutoFill,
+    publishSchedule,
+    removeAssignment,
+    respondToAssignment,
+} from "@/features/schedules/service";
 import { implicitPositionId } from "@/features/services/plan";
 import { createService } from "@/features/services/service";
 import { acceptSwap, createSwap, refuseSwap, withdrawSwap } from "@/features/swaps/service";
@@ -204,6 +212,19 @@ describe("audit metadata", () => {
         });
         await removeAssignment(context, swapKey2, acceptedSwap.resultRequesterAssignmentId!);
 
+        // Auto-filling a single Draft Schedule records an anonymized summary
+        const autoFillService = await createService(context, {
+            name: "Auto-fill Sabbath",
+            localDate: "2099-06-13",
+            startTime: "10:00",
+            endTime: "11:30",
+            endsNextDay: false,
+            ministries: [{ ministryId: sound.id, positions: [{ positionId: implicitPositionId(sound.id), coverageOverride: 1 }] }],
+        });
+        const autoFillKey = { serviceId: autoFillService.id, ministryId: sound.id };
+        const autoFillPreview = await previewSingleScheduleAutoFill(context, autoFillKey, singleAutoFillPreviewQuery.parse({}));
+        await applySingleScheduleAutoFill(context, autoFillKey, { variant: 0, fingerprint: autoFillPreview.fingerprint });
+
         // Their own Unavailability, declared, changed and deleted
         const away = await createMyUnavailability(otavio.actor, {
             kind: "dates",
@@ -291,6 +312,7 @@ describe("audit metadata", () => {
                 "person.invite-unsent",
                 "consent.resend-pending",
                 "ministry.personPositionsUpdated",
+                "schedule.autoFilled",
             ]),
         );
         const leaks = entries.flatMap(({ action, metadata }) => {

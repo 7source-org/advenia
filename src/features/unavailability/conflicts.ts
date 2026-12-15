@@ -1,6 +1,9 @@
 import type { Prisma } from "@prisma/client";
 import type { Service } from "@/features/services/schemas";
 import { notDeleted } from "@/lib/db";
+import { type HoldingUnavailability, appliesTo, isoDateOf, nextLocalDate, previousLocalDate, servicesOverlap } from "./intervals";
+
+export { type HoldingUnavailability, appliesTo } from "./intervals";
 
 // Conflicts (GLOSSARY.md): computed on every read, never stored, and nobody is told. The Schedules service calls these
 // when it builds its representations. Everything here compares local wall-clock intervals ("YYYY-MM-DDTHH:mm" strings,
@@ -26,72 +29,11 @@ export type AssignedConflict = {
     serviceName: string;
 };
 
-/** An Unavailability as Conflicts read it: its period, never its reason. */
-export type HoldingUnavailability = {
-    id: string;
-    kind: "dates" | "weekly";
-    startDate: string;
-    endDate: string | null;
-    weekday: number | null;
-    startTime: string | null;
-    endTime: string | null;
-};
-
-type LocalInterval = readonly [start: string, end: string];
-
-const DAY = 24 * 60 * 60 * 1000;
-const dateOf = (value: Date) => value.toISOString().slice(0, 10);
-const nextDate = (date: string) => dateOf(new Date(Date.parse(`${date}T00:00:00Z`) + DAY));
-const previousDate = (date: string) => dateOf(new Date(Date.parse(`${date}T00:00:00Z`) - DAY));
-const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
-
-/** Half-open: touching ends (a window ending at 21:00 and a Service starting at 21:00) do not overlap. */
-const overlaps = ([aStart, aEnd]: LocalInterval, [bStart, bEnd]: LocalInterval) => aStart < bEnd && bStart < aEnd;
-
-/** The Service's local interval: its date and start to its end, the next day when it ends next day. */
-const intervalOf = (service: ConflictService): LocalInterval => [
-    `${service.localDate}T${service.startTime}`,
-    `${service.endsNextDay ? nextDate(service.localDate) : service.localDate}T${service.endTime}`,
-];
-
-/** The local dates a Service touches. */
-const datesOf = (service: ConflictService) =>
-    service.endsNextDay ? [service.localDate, nextDate(service.localDate)] : [service.localDate];
-
 /** A cancelled Service, or one that has ended, shows and raises no Conflict. */
 export function isLive(service: ConflictService, now: Date): boolean {
     if (service.status === "cancelled") return false;
     const end = service.endsAt ?? service.startsAt;
     return !end || end.getTime() > now.getTime();
-}
-
-/** Whether the Unavailability covers a local date (a one-day range's last day is its start; a weekly one holds from its start). */
-function covers(unavailability: HoldingUnavailability, date: string): boolean {
-    if (date < unavailability.startDate) return false;
-    if (unavailability.kind === "weekly") {
-        return weekdayOf(date) === unavailability.weekday && (unavailability.endDate === null || date <= unavailability.endDate);
-    }
-    return date <= (unavailability.endDate ?? unavailability.startDate);
-}
-
-/**
- * Whether an Unavailability applies to a Service: one of its local intervals (each covered date, all day or within its
- * hours) overlaps the Service's. A Service whose time is pending matches by its date only.
- */
-export function appliesTo(unavailability: HoldingUnavailability, service: ConflictService): boolean {
-    if (service.timeStatus === "pending") return covers(unavailability, service.localDate);
-    const interval = intervalOf(service);
-    return datesOf(service).some(
-        (date) =>
-            covers(unavailability, date) &&
-            overlaps(
-                [
-                    `${date}T${unavailability.startTime ?? "00:00"}`,
-                    unavailability.endTime ? `${date}T${unavailability.endTime}` : `${nextDate(date)}T00:00`,
-                ],
-                interval,
-            ),
-    );
 }
 
 /** The `unavailable` Conflicts of one person at a Service, from the Unavailabilities holding for them in its Church. */
@@ -146,7 +88,7 @@ export async function unavailabilitiesHolding(
     for (const { linkId, personId, startDate, endDate, ...row } of rows) {
         const owner = linkId ?? (personId ? linkOfPerson.get(personId) : undefined);
         if (!owner) continue;
-        result.get(owner)?.unavailabilities.push({ ...row, startDate: dateOf(startDate), endDate: endDate && dateOf(endDate) });
+        result.get(owner)?.unavailabilities.push({ ...row, startDate: isoDateOf(startDate), endDate: endDate && isoDateOf(endDate) });
     }
     return result;
 }
@@ -192,7 +134,7 @@ export async function assignmentsHeld(
                     ...notDeleted,
                     cancelledAt: null,
                     pausedAt: null,
-                    localDate: { gte: previousDate(from), lte: nextDate(to) },
+                    localDate: { gte: previousLocalDate(from), lte: nextLocalDate(to) },
                 },
             },
         },
@@ -240,7 +182,7 @@ export async function assignmentsHeld(
  */
 export const assignedAt = (held: readonly HeldAssignment[], service: ConflictService, now: Date, except?: string): AssignedConflict[] =>
     held
-        .filter(({ id, service: other }) => id !== except && isLive(other, now) && overlaps(intervalOf(other), intervalOf(service)))
+        .filter(({ id, service: other }) => id !== except && isLive(other, now) && servicesOverlap(other, service))
         .map(({ id, ministryId, ministryName, service: other }) => ({
             kind: "assigned",
             assignmentId: id,

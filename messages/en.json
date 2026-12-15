@@ -1546,7 +1546,38 @@
         "conflictsTitle": "Conflicts to review ({count})",
         "conflictsNote": "They don't block publishing.",
         "publishWithConflicts": "People with access to this Church will see this Schedule, and active Assignments will become pending confirmation. {count, plural, one {# Assignment has a Conflict} other {# Assignments have Conflicts}}: you can still publish.",
-        "conflictCount": "{count, plural, one {# Conflict} other {# Conflicts}}"
+        "conflictCount": "{count, plural, one {# Conflict} other {# Conflicts}}",
+        "autoFill": {
+            "button": "Auto-fill",
+            "monthButton": "Auto-fill",
+            "singleTitle": "Auto-fill {ministry}",
+            "singleDescription": "Review the suggested Draft Assignments before applying. Existing manual Assignments stay untouched.",
+            "monthTitle": "Auto-fill {month} Schedules",
+            "monthDescription": "Review the suggested Draft Assignments before applying. Published Schedules and existing manual Assignments stay untouched.",
+            "staleNotice": "The schedule state changed since you opened this preview. Review the updated suggestion before applying.",
+            "proposedSection": "Suggested additions ({count, number})",
+            "noProposals": "No open vacancies can be filled right now.",
+            "sameDayWarning": "Same day",
+            "unfilledSection": "Unfilled vacancies ({count, number})",
+            "unfilledItem": "{position} ({count, number})",
+            "unfilledReasons": {
+                "noQualifiedPeople": "No qualified people in this Ministry",
+                "allUnavailable": "All qualified people are unavailable",
+                "allAssignedElsewhere": "All qualified people are already assigned in this or an overlapping Service",
+                "noAvailableCandidates": "All qualified people are unavailable or already assigned elsewhere"
+            },
+            "skippedSection": "Skipped ({count, number})",
+            "skipReasons": {
+                "alreadyPublished": "Schedule is already published",
+                "serviceStarted": "Service has already started",
+                "serviceCancelled": "Service was cancelled",
+                "serviceTimePending": "Service hours are under review",
+                "positionNeedsReview": "Position needs review in the Service plan"
+            },
+            "generateAnother": "Generate another suggestion",
+            "applyToDrafts": "Apply to drafts",
+            "appliedToast": "{count, plural, one {# Draft Assignment added.} other {# Draft Assignments added.}}"
+        }
     },
     "NoticeBoard": {
         "unifiedSchedule": "Unified Schedule",

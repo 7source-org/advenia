@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { expect, test } from "@playwright/test";
+import { expectAccessible } from "../setup/axe";
 import { churchRunByNewLogin, linkToChurch } from "../setup/churches";
 import { newUserContext } from "../setup/users";
 
@@ -1706,5 +1707,193 @@ test("manual staffing orders candidates qualified for the target Position first 
     } finally {
         await request.delete(base, { data: { name: church.name } });
         await administrator.context.close();
+    }
+});
+
+test("single Draft Schedule auto-fill previews, cycles alternatives, applies, publishes, checks accessibility, and enforces API contract", async ({
+    request,
+    browser,
+    baseURL,
+    playwright,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const member = await newUserContext(browser, baseURL!);
+    const otherLeader = await newUserContext(browser, baseURL!);
+    const anonApi = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    const api = administrator.context.request;
+    const base = `/api/v1/churches/${church.id}`;
+    const page = await administrator.context.newPage();
+
+    // Create an API key for the Church administrator to verify API-key access
+    await page.goto("/api-keys");
+    await page.getByRole("button", { name: "New API key" }).click();
+    await page.getByLabel("Name").fill("Schedule auto-fill sync");
+    await page.getByRole("button", { name: "Create key" }).click();
+    const apiKey = await page.getByLabel("Key", { exact: true }).inputValue();
+    const keyApi = await playwright.request.newContext({
+        baseURL,
+        storageState: { cookies: [], origins: [] },
+        extraHTTPHeaders: { "x-api-key": apiKey },
+    });
+
+    try {
+        await linkToChurch(api, church, member);
+        const otherLeaderId = await linkToChurch(api, church, otherLeader);
+
+        const music = await (await api.post(`${base}/ministries`, { data: { name: "Music" } })).json();
+        const sound = await (await api.post(`${base}/ministries`, { data: { name: "Sound" } })).json();
+        await api.post(`${base}/ministries/${sound.id}/leaders`, { data: { personId: otherLeaderId } });
+
+        const keyboard = await (
+            await api.post(`${base}/ministries/${music.id}/positions`, { data: { name: "Keyboard", defaultCoverage: 1 } })
+        ).json();
+        const vocals = await (
+            await api.post(`${base}/ministries/${music.id}/positions`, { data: { name: "Vocals", defaultCoverage: 1 } })
+        ).json();
+
+        const registerInMusic = async (name: string, slug: string) => {
+            const person = await (await api.post(`${base}/persons`, { data: { name, email: `${slug}@example.com` } })).json();
+            expect((await api.post(`${base}/ministries/${music.id}/people`, { data: { personId: person.id } })).status()).toBe(201);
+            return person as { id: string; name: string };
+        };
+
+        const alice = await registerInMusic("Alice Keys", "alice-af");
+        const bob = await registerInMusic("Bob Voices", "bob-af");
+        const carol = await registerInMusic("Carol Voices", "carol-af");
+        const dave = await registerInMusic("Dave Voices", "dave-af");
+
+        expect(
+            (
+                await api.patch(`${base}/ministries/${music.id}/people/${alice.id}`, {
+                    data: { allPositions: false, positionIds: [keyboard.id] },
+                })
+            ).status(),
+        ).toBe(200);
+        for (const singer of [bob, carol, dave]) {
+            expect(
+                (
+                    await api.patch(`${base}/ministries/${music.id}/people/${singer.id}`, {
+                        data: { allPositions: false, positionIds: [vocals.id] },
+                    })
+                ).status(),
+            ).toBe(200);
+        }
+
+        const service = await (
+            await api.post(`${base}/services`, {
+                data: {
+                    name: "Sabbath Auto-fill",
+                    localDate: "2028-12-09",
+                    startTime: "10:30",
+                    endTime: "12:00",
+                    endsNextDay: false,
+                    ministries: [{ ministryId: music.id, positions: [{ positionId: keyboard.id }, { positionId: vocals.id }] }],
+                },
+            })
+        ).json();
+
+        const previewUrl = `${base}/schedules/${service.id}/${music.id}/auto-fill-preview`;
+        const applyUrl = `${base}/schedules/${service.id}/${music.id}/auto-fill`;
+
+        // API contract status codes: 401, 403, 400, 404
+        expect((await anonApi.get(previewUrl)).status()).toBe(401);
+        expect((await anonApi.post(applyUrl, { data: { variant: 0, fingerprint: "0".repeat(64) } })).status()).toBe(401);
+        expect((await member.context.request.get(previewUrl)).status()).toBe(403);
+        expect((await otherLeader.context.request.get(previewUrl)).status()).toBe(403);
+        expect((await request.get(previewUrl)).status()).toBe(403); // Instance administrator without Church role
+        expect((await keyApi.get(`${previewUrl}?variant=-1`)).status()).toBe(400);
+        expect((await keyApi.post(applyUrl, { data: { variant: 0, fingerprint: "bad" } })).status()).toBe(400);
+        expect((await keyApi.get(`${base}/schedules/${service.id}/${sound.id}/auto-fill-preview`)).status()).toBe(404);
+
+        // API 200 preview & 409 SCHEDULE_PREVIEW_STALE via API key
+        const previewRes = await keyApi.get(previewUrl);
+        expect(previewRes.status()).toBe(200);
+        const initialPreview = await previewRes.json();
+        expect(initialPreview).toMatchObject({ scope: "single", proposedCount: 2, unfilledCount: 0, skippedCount: 0 });
+
+        // Edit Draft coverage concurrently -> 409 SCHEDULE_PREVIEW_STALE with refreshed details.preview
+        const scheduleUrl = `${base}/schedules/${service.id}/${music.id}`;
+        const initialSchedule = await keyApi.get(scheduleUrl);
+        expect(
+            (
+                await keyApi.patch(scheduleUrl, {
+                    data: { positionId: vocals.id, targetOverride: 2 },
+                    headers: { "If-Match": initialSchedule.headers().etag! },
+                })
+            ).status(),
+        ).toBe(200);
+        const staleRes = await keyApi.post(applyUrl, {
+            data: { variant: initialPreview.variant, fingerprint: initialPreview.fingerprint },
+        });
+        expect(staleRes.status()).toBe(409);
+        const staleBody = await staleRes.json();
+        expect(staleBody.error.code).toBe("SCHEDULE_PREVIEW_STALE");
+        expect(staleBody.error.details.preview).toMatchObject({ proposedCount: 3 });
+
+        // Reset override back to 1 before UI flow
+        const afterOverride = await keyApi.get(scheduleUrl);
+        expect(
+            (
+                await keyApi.patch(scheduleUrl, {
+                    data: { positionId: vocals.id, targetOverride: null },
+                    headers: { "If-Match": afterOverride.headers().etag! },
+                })
+            ).status(),
+        ).toBe(200);
+
+        // UI flow: open Schedule, preview, check light/dark accessibility, cycle alternative, apply, publish
+        await page.goto(`/${church.slug}/schedules/${service.id}/${music.id}`);
+        await page.getByRole("button", { name: "Auto-fill" }).click();
+        const dialog = page.getByRole("dialog", { name: "Auto-fill Music" });
+        await expect(dialog.getByText("Suggested additions (2)")).toBeVisible();
+        await expect(dialog.getByText("Alice Keys")).toBeVisible();
+        await expect(dialog.getByText("Awaiting consent").first()).toBeVisible();
+
+        await expectAccessible(page, { label: "single auto-fill dialog", colorSchemes: ["light", "dark"] });
+
+        // Generate another suggestion and apply
+        await dialog.getByRole("button", { name: "Generate another suggestion" }).click();
+        await expect(dialog.getByText("Suggested additions (2)")).toBeVisible();
+        await dialog.getByRole("button", { name: "Apply to drafts" }).click();
+        await expect(dialog).toBeHidden();
+
+        // Draft now holds the applied Assignments, can be published, and published Schedule hides Auto-fill
+        const keyboardSection = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Keyboard", exact: true }) });
+        await expect(keyboardSection).toContainText("Alice Keys");
+        await expect(keyboardSection).toContainText("Vacancies: 0");
+
+        await page.getByRole("button", { name: "Publish Schedule" }).click();
+        await page.getByRole("alertdialog").getByRole("button", { name: "Publish Schedule" }).click();
+        await expect(page.getByText("Published", { exact: true })).toBeVisible();
+        await expect(page.getByRole("button", { name: "Auto-fill" })).toHaveCount(0);
+
+        // API apply on a second Service via API key succeeds (200)
+        const service2 = await (
+            await api.post(`${base}/services`, {
+                data: {
+                    name: "Evening Worship",
+                    localDate: "2028-12-16",
+                    startTime: "18:00",
+                    endTime: "19:30",
+                    endsNextDay: false,
+                    ministries: [{ ministryId: music.id, positions: [{ positionId: keyboard.id }] }],
+                },
+            })
+        ).json();
+        const preview2 = await (await keyApi.get(`${base}/schedules/${service2.id}/${music.id}/auto-fill-preview`)).json();
+        const applied2 = await keyApi.post(`${base}/schedules/${service2.id}/${music.id}/auto-fill`, {
+            data: { variant: preview2.variant, fingerprint: preview2.fingerprint },
+        });
+        expect(applied2.status()).toBe(200);
+        expect(await applied2.json()).toMatchObject({ addedCount: 1, unfilledCount: 0 });
+    } finally {
+        await request.delete(base, { data: { name: church.name } });
+        await Promise.all([
+            administrator.context.close(),
+            member.context.close(),
+            otherLeader.context.close(),
+            anonApi.dispose(),
+            keyApi.dispose(),
+        ]);
     }
 });

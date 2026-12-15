@@ -1,6 +1,9 @@
 import { z } from "zod";
 import {
     addAssignmentSchema,
+    applySingleAutoFillSchema,
+    autoFillPreviewSchema,
+    autoFillResultSchema,
     listSchedulesQuery,
     monthPublishPreviewQuery,
     monthPublishPreviewSchema,
@@ -19,6 +22,7 @@ import {
     scheduleMonthSchema,
     scheduleParams,
     scheduleSchema,
+    singleAutoFillPreviewQuery,
     unifiedScheduleSchema,
     sheetMonthQuery,
 } from "@/features/schedules/schemas";
@@ -262,8 +266,40 @@ registry.registerPath({
 const MonthlyPublishPreview = monthPublishPreviewSchema.meta({ id: "MonthlyPublishPreview" });
 const PublishMonthInput = publishMonthSchema(noTranslation).meta({ id: "PublishMonthInput" });
 const MonthlyPublishResult = monthPublishResultSchema.meta({ id: "MonthlyPublishResult" });
+const ApplySingleAutoFillInput = applySingleAutoFillSchema.meta({ id: "ApplySingleAutoFillInput" });
 const MyAssignments = myAssignmentsSchema.meta({ id: "MyAssignments" });
 const RespondToAssignment = respondToAssignmentSchema.meta({ id: "RespondToAssignment" });
+
+registry.registerPath({
+    method: "get",
+    path: `${detail}/auto-fill-preview`,
+    tags: ["Schedules"],
+    summary: "Preview an automatic Draft staffing proposal for a single Schedule",
+    description:
+        "Computes a deterministic Draft staffing proposal for one Service and one Ministry without writing anything. Preserves existing manual Assignments and coverage overrides, excludes Guests and inactive Links, strictly avoids Unavailabilities, overlapping Service Assignments and duplicate Positions in the same Service, balances 90-day Ministry load and recency, and returns a SHA-256 `fingerprint` to pass when applying. Increment `variant` to explore alternative tie-break combinations.",
+    security: authenticated,
+    request: { params: scheduleParams, query: singleAutoFillPreviewQuery },
+    responses: { 200: json("Automatic Draft staffing preview", autoFillPreviewSchema), ...common },
+});
+
+registry.registerPath({
+    method: "post",
+    path: `${detail}/auto-fill`,
+    tags: ["Schedules"],
+    summary: "Apply a previewed automatic Draft staffing proposal to a single Schedule",
+    description:
+        "Revalidates permissions and recomputes the preview and `fingerprint` under lock before writing. Refuses concurrent changes with 409 SCHEDULE_PREVIEW_STALE carrying the refreshed preview in `details.preview`. Creates the Draft Schedule if absent, inserts only `draft` Assignments preserving existing manual Assignments, emits no publication Notifications or webhooks, and records one anonymized `schedule.autoFilled` audit entry.",
+    security: authenticated,
+    request: {
+        params: scheduleParams,
+        body: { content: { "application/json": { schema: ApplySingleAutoFillInput } } },
+    },
+    responses: {
+        200: json("Applied automatic Draft staffing summary", autoFillResultSchema),
+        ...common,
+        409: error("Schedule state changed since preview (details.preview carries the fresh preview) or Idempotency-Key in use"),
+    },
+});
 
 registry.registerPath({
     method: "get",

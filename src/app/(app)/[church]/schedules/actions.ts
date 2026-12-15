@@ -5,6 +5,7 @@ import { getTranslations } from "next-intl/server";
 import { resolveChurchContext } from "@/features/churches/service";
 import {
     type AddAssignmentInput,
+    type ApplySingleAutoFillInput,
     type AssignmentResponse,
     type MonthSheetsQuery,
     type MoveAssignmentInput,
@@ -12,6 +13,7 @@ import {
     type SaveCoverageInput,
     type ScheduleKey,
     addAssignmentSchema,
+    applySingleAutoFillSchema,
     monthPublishPreviewQuery,
     monthSheetsQuery,
     moveAssignmentSchema,
@@ -21,14 +23,17 @@ import {
     scheduleAssignmentParams,
     scheduleCandidatesQuery,
     scheduleParams,
+    singleAutoFillPreviewQuery,
 } from "@/features/schedules/schemas";
 import {
     addAssignment,
+    applySingleScheduleAutoFill,
     discardDraft,
     listScheduleCandidates,
     moveAssignment,
     previewMonthSheets,
     previewMonthlyPublication,
+    previewSingleScheduleAutoFill,
     publishMonthSchedules,
     publishSchedule,
     removeAssignment,
@@ -189,5 +194,24 @@ export async function resendAssignmentAction(churchId: string, key: ScheduleKey,
         const context = await resolveChurchContext(await requireActor(), { id });
         await resendAssignmentNotification(context, schedule, assignment);
         refreshSchedule(context.church.slug, schedule);
+    });
+}
+
+export async function previewSingleAutoFillAction(churchId: string, key: ScheduleKey, variant = 0) {
+    return runAction(async () => {
+        const { id, ...schedule } = scheduleParams.parse({ id: churchId, ...key });
+        const context = await resolveChurchContext(await requireActor(), { id });
+        return previewSingleScheduleAutoFill(context, schedule, singleAutoFillPreviewQuery.parse({ variant }));
+    });
+}
+
+export async function applySingleAutoFillAction(churchId: string, key: ScheduleKey, input: ApplySingleAutoFillInput) {
+    return runAction(async () => {
+        const { id, ...schedule } = scheduleParams.parse({ id: churchId, ...key });
+        const context = await resolveChurchContext(await requireActor(), { id });
+        const parsed = applySingleAutoFillSchema.parse(input);
+        const result = await applySingleScheduleAutoFill(context, schedule, parsed);
+        refreshSchedule(context.church.slug, schedule);
+        return result;
     });
 }

@@ -1546,7 +1546,38 @@
         "conflictsTitle": "Conflictos para revisar ({count})",
         "conflictsNote": "No impiden la publicación.",
         "publishWithConflicts": "Quienes tienen acceso a esta iglesia verán este turno, y las asignaciones activas quedarán pendientes de confirmación. {count, plural, one {# asignación tiene un conflicto} other {# asignaciones tienen conflictos}}: aún puedes publicar.",
-        "conflictCount": "{count, plural, one {# conflicto} other {# conflictos}}"
+        "conflictCount": "{count, plural, one {# conflicto} other {# conflictos}}",
+        "autoFill": {
+            "button": "Autocompletar",
+            "monthButton": "Autocompletar",
+            "singleTitle": "Autocompletar {ministry}",
+            "singleDescription": "Revisa las asignaciones sugeridas antes de aplicarlas al borrador. Las asignaciones manuales ya guardadas no cambian.",
+            "monthTitle": "Autocompletar turnos de {month}",
+            "monthDescription": "Revisa las asignaciones sugeridas antes de aplicarlas a los borradores. Los turnos publicados y las asignaciones manuales no cambian.",
+            "staleNotice": "El estado del turno cambió desde que abriste esta vista previa. Revisa la sugerencia actualizada antes de aplicar.",
+            "proposedSection": "Asignaciones sugeridas ({count, number})",
+            "noProposals": "No hay vacantes abiertas que se puedan cubrir ahora.",
+            "sameDayWarning": "Mismo día",
+            "unfilledSection": "Vacantes sin cubrir ({count, number})",
+            "unfilledItem": "{position} ({count, number})",
+            "unfilledReasons": {
+                "noQualifiedPeople": "No hay personas calificadas en este ministerio",
+                "allUnavailable": "Todas las personas calificadas no están disponibles",
+                "allAssignedElsewhere": "Todas las personas calificadas ya están asignadas en este culto o en uno superpuesto",
+                "noAvailableCandidates": "Todas las personas calificadas no están disponibles o ya están asignadas en otro culto"
+            },
+            "skippedSection": "Omitidos ({count, number})",
+            "skipReasons": {
+                "alreadyPublished": "El turno ya está publicado",
+                "serviceStarted": "El culto ya comenzó",
+                "serviceCancelled": "El culto fue cancelado",
+                "serviceTimePending": "El horario del culto está en revisión",
+                "positionNeedsReview": "La función necesita revisión en la planificación del culto"
+            },
+            "generateAnother": "Generar otra sugerencia",
+            "applyToDrafts": "Aplicar a los borradores",
+            "appliedToast": "{count, plural, one {Se agregó # asignación al borrador.} other {Se agregaron # asignaciones a los borradores.}}"
+        }
     },
     "NoticeBoard": {
         "unifiedSchedule": "Turno general",

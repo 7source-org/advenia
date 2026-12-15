@@ -421,3 +421,113 @@ export const monthSheetsPreviewSchema = z.object({
     unpublished: z.array(z.object({ service: serviceSummarySchema, ministries: z.array(ministrySchema) })),
 });
 export type MonthSheetsPreview = z.infer<typeof monthSheetsPreviewSchema>;
+
+export const AUTO_FILL_SKIP_REASONS = [
+    "alreadyPublished",
+    "serviceStarted",
+    "serviceCancelled",
+    "serviceTimePending",
+    "positionNeedsReview",
+] as const;
+export const autoFillSkipReasonSchema = z.enum(AUTO_FILL_SKIP_REASONS);
+export type AutoFillSkipReason = z.infer<typeof autoFillSkipReasonSchema>;
+
+export const AUTO_FILL_UNFILLED_REASONS = ["noQualifiedPeople", "allUnavailable", "allAssignedElsewhere", "noAvailableCandidates"] as const;
+export const autoFillUnfilledReasonSchema = z.enum(AUTO_FILL_UNFILLED_REASONS);
+export type AutoFillUnfilledReason = z.infer<typeof autoFillUnfilledReasonSchema>;
+
+export const autoFillVariantSchema = z.number().int().min(0).max(1_000_000);
+export const autoFillFingerprintSchema = z.string().regex(/^[0-9a-f]{64}$/);
+
+export const singleAutoFillPreviewQuery = z.object({
+    variant: z.coerce.number().int().min(0).max(1_000_000).default(0),
+});
+export type SingleAutoFillPreviewQuery = z.infer<typeof singleAutoFillPreviewQuery>;
+
+export const applySingleAutoFillSchema = z.object({
+    variant: autoFillVariantSchema.default(0),
+    fingerprint: autoFillFingerprintSchema,
+});
+export type ApplySingleAutoFillInput = z.infer<typeof applySingleAutoFillSchema>;
+
+export const autoFillProposalItemSchema = z
+    .object({
+        positionId: z.string(),
+        positionName: z.string().nullable(),
+        personId: z.uuid(),
+        personName: z.string(),
+        awaitingConsent: z.boolean(),
+        sameDayWarning: z.boolean(),
+    })
+    .meta({ id: "AutoFillProposalItem" });
+export type AutoFillProposalItem = z.infer<typeof autoFillProposalItemSchema>;
+
+export const autoFillProposalGroupSchema = z
+    .object({
+        service: serviceSummarySchema,
+        ministry: ministrySchema,
+        assignments: z.array(autoFillProposalItemSchema),
+    })
+    .meta({ id: "AutoFillProposalGroup" });
+export type AutoFillProposalGroup = z.infer<typeof autoFillProposalGroupSchema>;
+
+export const autoFillUnfilledSchema = z
+    .object({
+        serviceId: z.uuid(),
+        service: serviceSummarySchema,
+        ministryId: z.uuid(),
+        ministryName: z.string(),
+        positionId: z.string(),
+        positionName: z.string().nullable(),
+        count: z.number().int().positive(),
+        reason: autoFillUnfilledReasonSchema,
+    })
+    .meta({ id: "AutoFillUnfilled" });
+export type AutoFillUnfilled = z.infer<typeof autoFillUnfilledSchema>;
+
+export const autoFillSkippedSchema = z
+    .object({
+        serviceId: z.uuid(),
+        service: serviceSummarySchema,
+        ministryId: z.uuid(),
+        ministryName: z.string(),
+        positionId: z.string().nullable(),
+        positionName: z.string().nullable(),
+        reason: autoFillSkipReasonSchema,
+    })
+    .meta({ id: "AutoFillSkipped" });
+export type AutoFillSkipped = z.infer<typeof autoFillSkippedSchema>;
+
+export const autoFillPreviewSchema = z
+    .object({
+        scope: z.enum(["single", "month"]),
+        month: monthValue.nullable(),
+        service: serviceSummarySchema.nullable(),
+        ministries: z.array(ministrySchema),
+        variant: autoFillVariantSchema,
+        fingerprint: autoFillFingerprintSchema,
+        proposals: z.array(autoFillProposalGroupSchema),
+        unfilled: z.array(autoFillUnfilledSchema),
+        skipped: z.array(autoFillSkippedSchema),
+        proposedCount: z.number().int().nonnegative(),
+        unfilledCount: z.number().int().nonnegative(),
+        skippedCount: z.number().int().nonnegative(),
+    })
+    .meta({ id: "AutoFillPreview" });
+export type AutoFillPreview = z.infer<typeof autoFillPreviewSchema>;
+
+export const autoFillResultSchema = z
+    .object({
+        appliedSchedules: z.array(
+            z.object({
+                scheduleId: z.uuid(),
+                serviceId: z.uuid(),
+                ministryId: z.uuid(),
+                addedCount: z.number().int().nonnegative(),
+            }),
+        ),
+        addedCount: z.number().int().nonnegative(),
+        unfilledCount: z.number().int().nonnegative(),
+    })
+    .meta({ id: "AutoFillResult" });
+export type AutoFillResult = z.infer<typeof autoFillResultSchema>;

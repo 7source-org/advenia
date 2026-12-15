@@ -1546,7 +1546,38 @@
         "conflictsTitle": "Conflitos para revisar ({count})",
         "conflictsNote": "Eles não impedem a publicação.",
         "publishWithConflicts": "Quem tem acesso a esta igreja verá esta escala, e as escalações ativas ficarão pendentes de confirmação. {count, plural, one {# escalação tem conflito} other {# escalações têm conflito}}: você ainda pode publicar.",
-        "conflictCount": "{count, plural, one {# conflito} other {# conflitos}}"
+        "conflictCount": "{count, plural, one {# conflito} other {# conflitos}}",
+        "autoFill": {
+            "button": "Gerar escala",
+            "monthButton": "Gerar escalas",
+            "singleTitle": "Gerar escala de {ministry}",
+            "singleDescription": "Revise as escalações sugeridas antes de aplicar ao rascunho. As escalações manuais já salvas continuam iguais.",
+            "monthTitle": "Gerar escalas de {month}",
+            "monthDescription": "Revise as escalações sugeridas antes de aplicar aos rascunhos. Escalas publicadas e escalações manuais continuam iguais.",
+            "staleNotice": "O estado da escala mudou desde que você abriu esta prévia. Revise a sugestão atualizada antes de aplicar.",
+            "proposedSection": "Escalações sugeridas ({count, number})",
+            "noProposals": "Nenhuma vaga em aberto pode ser preenchida agora.",
+            "sameDayWarning": "Mesmo dia",
+            "unfilledSection": "Vagas em aberto ({count, number})",
+            "unfilledItem": "{position} ({count, number})",
+            "unfilledReasons": {
+                "noQualifiedPeople": "Nenhuma pessoa qualificada neste ministério",
+                "allUnavailable": "Todas as pessoas qualificadas estão indisponíveis",
+                "allAssignedElsewhere": "Todas as pessoas qualificadas já estão escaladas neste culto ou em outro sobreposto",
+                "noAvailableCandidates": "Todas as pessoas qualificadas estão indisponíveis ou já escaladas em outro culto"
+            },
+            "skippedSection": "Ignorados ({count, number})",
+            "skipReasons": {
+                "alreadyPublished": "A escala já está publicada",
+                "serviceStarted": "O culto já começou",
+                "serviceCancelled": "O culto foi cancelado",
+                "serviceTimePending": "O horário do culto está em revisão",
+                "positionNeedsReview": "A função precisa de revisão no planejamento do culto"
+            },
+            "generateAnother": "Gerar outra sugestão",
+            "applyToDrafts": "Aplicar aos rascunhos",
+            "appliedToast": "{count, plural, one {# escalação adicionada ao rascunho.} other {# escalações adicionadas aos rascunhos.}}"
+        }
     },
     "NoticeBoard": {
         "unifiedSchedule": "Escala geral",
