@@ -2,7 +2,8 @@
 
 Judgement calls the reviewer checks in every diff. Mechanical rules are not repeated here: ESLint,
 `tests/architecture/architecture.test.ts` and `npm run check` already enforce them (no database or `next/*` in services,
-every UI service call and v1 handler covered by `/api/v1` and OpenAPI, every permission used and checked via
+every UI service call and v1 handler covered by `/api/v1` and OpenAPI, every `PATCH` route checked for `If-Match`
+(`expectedVersion`), every permission used and checked via
 `authorize()`/`can()`, every error code translated, Prisma FK indexes, ADR 0004 `notDeleted` / `"deletedAt" IS NULL`
 filters in Prisma queries, raw SQL and migrations, no direct or helper queries in loops, no `<Button render={<Link />}>`
 or controlled native `<select>`, no hardcoded text or fixed colors, no `process.env` or `console`, Server Actions named
@@ -25,9 +26,10 @@ or controlled native `<select>`, no hardcoded text or fixed colors, no `process.
 
 ## API-first
 
-- Business rules and authorization live in the service, never in pages, actions or routes.
+- Business rules, authorization and UI capability flags (`can*`) live in the service, never in pages, actions or routes.
 - No breaking change to an existing `/api/v1` contract from version 1.0.0 on (before it, the spec says what changes).
-- Records two people can edit support `If-Match` (ETag from `updatedAt`) and the row version in the UI.
+- Records two people can edit return `ETag` (from `updatedAt`) and pass the row version from the UI (`If-Match` on
+  `PATCH` is enforced by the architecture test).
 - Changes other systems care about emit a webhook event after the commit; slow side effects run in a job.
 
 ## Security

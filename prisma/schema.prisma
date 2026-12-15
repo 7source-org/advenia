@@ -991,8 +991,8 @@ model ChurchExport {
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt
 
-  /// One export in progress per Church
-  @@unique([churchId], where: raw("\"status\" IN ('queued', 'generating')"))
+  /// One export in progress per Church (PostgreSQL canonical form of `IN (...)`, so `prisma migrate dev` sees no phantom diff)
+  @@unique([churchId], where: raw("status = ANY (ARRAY['queued'::\"ChurchExportStatus\", 'generating'::\"ChurchExportStatus\"])"))
   @@index([churchId, createdAt])
   @@map("churchExport")
 }

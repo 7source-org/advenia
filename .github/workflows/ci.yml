@@ -167,7 +167,6 @@ jobs:
         with:
           name: playwright
           path: |
-            playwright-report/
             tests/e2e/test-results/
             junit.xml
             app.log

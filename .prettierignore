@@ -15,3 +15,5 @@ AGENTS.md
 .claude/skills/
 # Written by `npx skills` (.agents/skills/README.md): formatting it would show up as a change on every update
 skills-lock.json
+# Other checkouts of this repository, left by agents
+.claude/worktrees/

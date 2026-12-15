@@ -55,6 +55,32 @@ describe("API-first", () => {
         expect(undocumented).toEqual([]);
     });
 
+    it("every v1 PATCH handler supports If-Match optimistic concurrency (expectedVersion) or is listed as an exception", () => {
+        /**
+         * PATCH routes whose target is edited only by its own actor (single-owner profile/preferences), each with why.
+         * Any other PATCH mutates a record two people can edit concurrently and must pass `expectedVersion(request)` to
+         * the service (.claude/rules/api-first.md, Updates).
+         */
+        const PATCH_WITHOUT_IF_MATCH: Record<string, string> = {
+            "/api/v1/me": "own account profile (single actor)",
+            "/api/v1/me/preferences": "own language and time zone preferences (single actor)",
+        };
+
+        const patchRoutes = apiRoutes.filter(({ methods }) => methods.includes("PATCH"));
+        expect(patchRoutes.length).toBeGreaterThan(0);
+
+        const missing = patchRoutes
+            .filter(({ path: route, source }) => !source.includes("expectedVersion(") && !(route in PATCH_WITHOUT_IF_MATCH))
+            .map(({ path: route }) => route)
+            .toSorted();
+        expect(missing).toEqual([]);
+
+        const staleAllowlist = Object.keys(PATCH_WITHOUT_IF_MATCH)
+            .filter((route) => !patchRoutes.some((entry) => entry.path === route && !entry.source.includes("expectedVersion(")))
+            .toSorted();
+        expect(staleAllowlist).toEqual([]);
+    });
+
     it("every feature has a contract and a service", () => {
         const features = readdirSync(path.join(root, "src/features"));
         const incomplete = features.filter(

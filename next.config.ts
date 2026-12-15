@@ -39,11 +39,13 @@ const nextConfig: NextConfig = {
     experimental: {
         // Server Actions accept 1 MB by default; avatars go up to 2 MB (src/features/avatars) + multipart overhead
         serverActions: { bodySizeLimit: "3mb" },
-        // `next dev` starts from scratch. The on-disk cache (default since 16.1) is never garbage-collected
-        // (`turbopackGc` is off) and `next dev` keeps `.next/dev/cache` on start: it grew ~1 GB per e2e run, and at 4 GB
-        // the first response took 113 s against 10 s without it, the server needed twice the memory, and its HMR updates
-        // reloaded pages mid-test (11 e2e failures in 70 against 2 with the cache off).
+        // Both `next dev` and `next build` start from scratch. Turbopack's on-disk cache (default since 16.1/16.4) is
+        // never garbage-collected (`turbopackGc` is off): `.next/dev/cache` grew ~1 GB per e2e run (degrading first
+        // response from 10 s to 113 s), and `.next/cache/turbopack` grew `.next` to 6.3 GB across repeated
+        // `test:e2e:prod` builds (degrading `next build` from ~3 min to 16–20+ min and thrashing swap). CI Docker
+        // builds discard `.next/cache` anyway.
         turbopackFileSystemCacheForDev: false,
+        turbopackFileSystemCacheForBuild: false,
     },
     async headers() {
         return [{ source: "/(.*)", headers: securityHeaders }];

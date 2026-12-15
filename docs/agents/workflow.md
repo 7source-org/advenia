@@ -59,7 +59,9 @@ tight or a ticket outgrows its estimate, stop the batch there and leave the rest
 
 ## Code review (`/code-review`)
 
-- The **Standards** sources always include `CODING_STANDARDS.md`, `AGENTS.md`, `GLOSSARY.md`, `docs/adr/` and every
-  file in `.claude/rules/`.
+- Launch both reviewers (**Standards** and **Spec**) as read-only `research` subagents.
+- **Standards** sources: always read `CODING_STANDARDS.md` and `GLOSSARY.md`; inspect `git diff --stat` first and load
+  only the `.claude/rules/` files (matching the area table in `AGENTS.md`) and `docs/adr/` files relevant to the
+  touched areas.
 - End each sub-agent brief with: `"Perform this review directly: do not invoke code-review or spawn additional agents"`
   (guards against the sub-agent recursion bug, upstream issues #530 and #573).

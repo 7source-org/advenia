@@ -72,6 +72,7 @@ if [[ "${SKIP_BUILD}" == "1" ]]; then
         exit 1
     fi
 else
+    rm -rf .next/cache
     npm run build
 fi
 

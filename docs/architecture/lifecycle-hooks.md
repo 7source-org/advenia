@@ -57,7 +57,8 @@ Every Removal path — administrator removal (`removePerson`), person leaving (`
 Data belonging to a Person inside a Church goes on `ChurchDataBlock` (`src/features/privacy/schemas.ts`), never at the
 top level of `AccountExport`. All four surfaces share the same builder and renderer:
 
-- `exportPersonData`, `getMyChurch`, `getManagedData` in `src/features/privacy/service.ts`
+- `exportPersonData`, `getMyChurch`, `getManagedData` in `src/features/privacy/service.ts` (delegate feature-owned
+  queries to `…ForPrivacy` helpers in the owning feature's service rather than querying its tables directly here)
 - `exportAccountData` in `src/features/account/service.ts` (`GET /api/v1/me/export`)
 - `src/components/privacy-data-block.tsx` (UI rendering across all web views)
 - Ready Privacy notice texts live under `src/features/privacy/ready-texts/` (bump all four variants together when

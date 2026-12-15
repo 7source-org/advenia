@@ -45,13 +45,15 @@ Server Action (UI)     API route /api/v1/<feature> (other systems)
   `lockAdministrators(tx)` first, then `assertOtherAdministrator` (`src/lib/auth/administrators.ts`).
 - API key management is UI-only (a leaked key must not mint keys). Keys never fall back to the session cookie.
 - **Authorization**: the service's first line is `authorize(actor, "<feature>:<action>")` (`src/lib/auth/authorize.ts`)
-  unless the data is the actor's own. Cross-feature reads that feed another service's authorized entry point (the
-  privacy exports' `…ForPrivacy` and `…AcrossChurches`) skip it: their caller authorizes. New permissions: one line in
+  unless the data is the actor's own. Cross-feature reads that feed another service's authorized entry point (such as
+  privacy exports' `…ForPrivacy` and `…AcrossChurches`) belong as helpers in the owning feature's service — delegating
+  queries to the owner instead of duplicating them in `privacy/service.ts` — and skip `authorize()` because their caller
+  authorizes. New permissions: one line in
   `src/lib/auth/permissions.ts` (roles, never role names in code). API key scopes (read = GET, write = the rest) are
   checked by `apiHandler`. Routes a signed-in person alone may call pass `apiHandler({ route, sessionOnly: true })`, so
   any API key gets `403 SESSION_REQUIRED` whatever its scopes or body; the service still refuses it too.
 - **Updates**: `GET /{id}` returns `ETag: etagOf(updatedAt)`; `PATCH` passes `expectedVersion(request)` to the
-  service, which updates with `where: { id, updatedAt: expected }` and throws `ApiError.preconditionFailed()` when
+  service (enforced on `PATCH` routes by `tests/architecture/architecture.test.ts`), which updates with `where: { id, updatedAt: expected }` and throws `ApiError.preconditionFailed()` when
   nothing matched (see `updateUser`). `Idempotency-Key` (its answer is stored whole: a route that streams a file or
   receives one sets `idempotency: false`) and CORS are handled by `apiHandler`/`proxy.ts` — nothing to do.
 - **Events**: after a change is committed, `emitEvent({ churchId, type: "<entity>.<action>", data: <public contract> })`

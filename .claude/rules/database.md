@@ -9,7 +9,10 @@ paths:
 
 - After changing `prisma/schema.prisma`: `npm run db:migrate -- --name <description>` (creates the migration and
   regenerates the client); commit the migration folder, and **read the generated SQL**: Prisma sometimes turns a
-  rename into drop + add (data loss), so rewrite it by hand when needed.
+  rename into drop + add (data loss), so rewrite it by hand when needed. If `prisma migrate dev` aborts in a
+  non-interactive shell on a genuine datasource warning, generate the SQL with
+  `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script`, save it under
+  `prisma/migrations/<timestamp>_<description>/migration.sql`, and run `npm run db:deploy && npm run db:generate`.
 - Models: `id String @id @default(uuid(7))`, `createdAt`/`updatedAt`, `@@map("camelCase")`, indexes for every foreign
   key (enforced by `tests/architecture/architecture.test.ts`) and frequent filters. Domain models go before the Better
   Auth section.
@@ -33,7 +36,9 @@ paths:
   told about, now removed) carries that `adr-0004: allow-deleted` note in a comment and checks `deletedAt` itself.
 - Uniqueness holds only among rows not deleted: a partial unique index declared in the schema with
   `@@unique([...], where: raw(...))` (preview feature `partialIndexes`). Look such rows up with `findFirst` +
-  `notDeleted`, not `findUnique`.
+  `notDeleted`, not `findUnique`. Write `where: raw(...)` in PostgreSQL's canonical form (e.g.
+  `status = ANY (ARRAY['queued'::"Enum", 'generating'::"Enum"])` rather than `IN (...)`) so `prisma migrate dev` sees no
+  phantom diff and stays non-interactive.
 - Physical deletion only for privacy removals (a Person or Link removed, a login deleted, retention of inactive people),
   records owned by Better Auth or the platform (sessions, API keys, idempotency keys, uploads, audit and delivery-log
   retention), and short-lived offers a spec defines as gone once settled, whose history is the audit log (an Invitation

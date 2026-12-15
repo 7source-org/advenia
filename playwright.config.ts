@@ -125,17 +125,14 @@ export default defineConfig({
     },
     */
 
-    // Reporters used to show test results. Non-interactive terminals (agents, pipes) use `list` and never auto-open HTML.
+    // Reporters used to show test results: `list` everywhere (never serves an HTML report that blocks local/agent runs), plus JUnit in CI.
     reporter: process.env.CI
         ? [
               // Default: "list"
               ["list"],
               ["junit", { outputFile: "junit.xml" }],
-              ["html", { open: "never" }],
           ]
-        : process.stdout.isTTY
-          ? [["html", { open: "on-failure" }]]
-          : [["list"], ["html", { open: "never" }]],
+        : [["list"]],
 
     // Ignores test files based on .gitignore
     respectGitIgnore: false, // Default: undefined
