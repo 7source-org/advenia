@@ -42,7 +42,8 @@ _Avoid_: Ministry Admin, coordinator, director
 
 **Position**:
 A function within a **Ministry** that people fill in a **Service**, such as projection or keyboard. A **Ministry**
-starts with one implicit Position and uses it whenever it has no active explicit Positions (_função_).
+starts with one implicit Position and uses it whenever it has no active explicit Positions; each **Person** serving in
+the **Ministry** may be open to any of its Positions or limited to chosen ones (_função_).
 _Avoid_: Role, slot
 
 **Coverage target**:
