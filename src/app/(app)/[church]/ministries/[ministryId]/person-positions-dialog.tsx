@@ -26,6 +26,7 @@ type PersonPositionsDialogProps = {
         name: string;
         allPositions: boolean;
         positions: readonly MinistryPersonPosition[];
+        version: string;
     };
     activePositions: readonly MinistryPersonPosition[];
 };
@@ -38,6 +39,7 @@ export function PersonPositionsDialog({ churchId, ministryId, ministryName, pers
     const t = useTranslations("Ministries");
     const tValidation = useTranslations("Validation");
     const [open, setOpen] = useState(false);
+    const [version, setVersion] = useState(person.version);
     const id = useId();
 
     const schema = useMemo(() => updateMinistryPersonPositionsSchema(tValidation), [tValidation]);
@@ -52,11 +54,12 @@ export function PersonPositionsDialog({ churchId, ministryId, ministryName, pers
         setOpen(next);
         if (next) {
             form.reset(initialValues(person));
+            setVersion(person.version);
         }
     }
 
     async function onSubmit(values: UpdateMinistryPersonPositionsInput) {
-        const result = await updateMinistryPersonPositionsAction(churchId, ministryId, person.personId, values);
+        const result = await updateMinistryPersonPositionsAction(churchId, ministryId, person.personId, values, version);
         if (!result.ok) return void toast.error(result.error);
         toast.success(t("personPositionsSaved", { name: person.name }));
         setOpen(false);

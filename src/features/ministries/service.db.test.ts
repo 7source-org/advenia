@@ -872,6 +872,7 @@ describe("Who serves in a Ministry", () => {
                 allPositions: true,
                 positions: [],
                 hasNoActivePositions: false,
+                updatedAt: expect.any(Date),
             },
             {
                 personId: carla.person.id,
@@ -884,6 +885,7 @@ describe("Who serves in a Ministry", () => {
                 allPositions: true,
                 positions: [],
                 hasNoActivePositions: false,
+                updatedAt: expect.any(Date),
             },
             {
                 personId: davi.person.id,
@@ -896,6 +898,7 @@ describe("Who serves in a Ministry", () => {
                 allPositions: true,
                 positions: [],
                 hasNoActivePositions: false,
+                updatedAt: expect.any(Date),
             },
         ]);
         // Anyone else linked to the Church: name, photo and Position tags (never hasNoActivePositions)
@@ -1235,18 +1238,33 @@ describe("Person Positions in a Ministry", () => {
             },
         ]);
 
-        // Ministry leader can update their own Ministry too
+        // Ministry leader can update their own Ministry too, with optimistic concurrency (412 on stale version)
         await nameMinistryLeader(context, music.id, { personId: bruno.login.personId });
         const musicLeader = await contextOf(bruno, church);
-        const byLeader = await updateMinistryPersonPositions(musicLeader, music.id, ana.login.personId, {
-            allPositions: false,
-            positionIds: [keyboard.id],
-        });
+        await expect(
+            updateMinistryPersonPositions(
+                musicLeader,
+                music.id,
+                ana.login.personId,
+                { allPositions: false, positionIds: [keyboard.id] },
+                restricted.updatedAt,
+            ),
+        ).rejects.toMatchObject({ status: 412, code: "STALE_RESOURCE" });
+
+        const byLeader = await updateMinistryPersonPositions(
+            musicLeader,
+            music.id,
+            ana.login.personId,
+            { allPositions: false, positionIds: [keyboard.id] },
+            backToAny.updatedAt,
+        );
         expect(byLeader).toMatchObject({
             allPositions: false,
             positions: [{ id: keyboard.id, name: "Keyboard" }],
             hasNoActivePositions: false,
+            updatedAt: expect.any(Date),
         });
+        expect(byLeader.updatedAt!.getTime()).toBeGreaterThan(backToAny.updatedAt!.getTime());
     });
 
     it("rejects empty lists, archived Positions, Positions from another Ministry, unknown Positions, and people not actively serving", async () => {

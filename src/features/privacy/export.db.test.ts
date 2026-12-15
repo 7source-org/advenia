@@ -12,7 +12,8 @@ import { implicitPositionId } from "@/features/services/plan";
 import { createService } from "@/features/services/service";
 import { db } from "@/lib/db";
 import { apiKeyActorFor, instanceAdministrator, createChurchRow, linkLogin, regularLogin } from "@test/db/factories";
-import { exportOwnChurchData, exportPersonData, getMyChurch, leaveChurch, removePerson } from "./service";
+import { managedPerson, publishedNotice } from "@test/db/privacy";
+import { exportOwnChurchData, exportPersonData, getManagedData, getMyChurch, leaveChurch, removePerson } from "./service";
 
 afterEach(() => vi.useRealTimers());
 
@@ -386,10 +387,25 @@ it("includes each Ministry's Position scope and active selected Position names i
         expect.objectContaining({ name: "Youth", serving: true, leader: false, allPositions: false, positions: ["Host"] }),
     ]);
 
+    // Also verify getManagedData (consent management token surface) exposes the same Ministry Position scope
+    await publishedNotice(context);
+    const managed = await managedPerson(context, { name: "Miriam Managed", email: "miriam.managed@example.com" });
+    await addMinistryPerson(context, music.id, { personId: managed.person.id });
+    await updateMinistryPersonPositions(context, music.id, managed.person.id, {
+        allPositions: false,
+        positionIds: [keyboard.id],
+    });
+    await addMinistryPerson(context, sound.id, { personId: managed.person.id });
+    const managedData = await getManagedData(null, managed.manageToken);
+    expect(managedData.ministries).toEqual([
+        expect.objectContaining({ name: "Music", serving: true, leader: false, allPositions: false, positions: ["Keyboard"] }),
+        expect.objectContaining({ name: "Sound", serving: true, leader: false, allPositions: true, positions: [] }),
+    ]);
+
     // Removal leaves no orphaned MinistryPersonPosition records behind for the removed Link
-    expect(await db.ministryPersonPosition.count({ where: { positionId: { in: [keyboard.id, guitar.id] } } })).toBe(2);
+    expect(await db.ministryPersonPosition.count({ where: { positionId: { in: [keyboard.id, guitar.id] } } })).toBe(3);
     await removePerson(context, person.login.personId, { confirmation: "Daniel Positions" });
-    expect(await db.ministryPersonPosition.count({ where: { positionId: { in: [keyboard.id, guitar.id] } } })).toBe(0);
+    expect(await db.ministryPersonPosition.count({ where: { positionId: { in: [keyboard.id, guitar.id] } } })).toBe(1);
     // Other Church's selection stays untouched
     expect(await db.ministryPersonPosition.count({ where: { positionId: host.id } })).toBe(1);
 });

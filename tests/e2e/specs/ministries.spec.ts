@@ -777,6 +777,7 @@ test.describe("Who serves in a Ministry", () => {
                     allPositions: true,
                     positions: [],
                     hasNoActivePositions: false,
+                    updatedAt: expect.any(String),
                 },
             ],
             pagination: { page: 1, pageSize: 20, total: 1 },
@@ -1119,14 +1120,17 @@ test.describe("Person Positions in a Ministry", () => {
                 (await keyApi.patch(`${base}/ministries/unknown/people/${ana.personId}`, { data: { allPositions: true } })).status(),
             ).toBe(404);
 
-            // 200 via API key: set specific Position and verify GET for manager vs non-manager
+            // 200 via API key: set specific Position and verify GET + ETag / 412 If-Match
             const updated = await keyApi.patch(personUrl, { data: { allPositions: false, positionIds: [keyboard.id] } });
             expect(updated.status()).toBe(200);
+            const updatedEtag = updated.headers().etag;
+            expect(updatedEtag).toBeTruthy();
             expect(await updated.json()).toMatchObject({
                 personId: ana.personId,
                 allPositions: false,
                 positions: [{ id: keyboard.id, name: "Keyboard" }],
                 hasNoActivePositions: false,
+                updatedAt: expect.any(String),
             });
 
             const listManager = await (await keyApi.get(`${base}/ministries/${music.id}/people`)).json();
@@ -1136,6 +1140,7 @@ test.describe("Person Positions in a Ministry", () => {
                     allPositions: false,
                     positions: [{ id: keyboard.id, name: "Keyboard" }],
                     hasNoActivePositions: false,
+                    updatedAt: expect.any(String),
                 }),
             ]);
 
@@ -1148,11 +1153,18 @@ test.describe("Person Positions in a Ministry", () => {
                 }),
             ]);
             expect(listMember.data[0]).not.toHaveProperty("hasNoActivePositions");
+            expect(listMember.data[0]).not.toHaveProperty("updatedAt");
 
-            // 200 back to any Position
-            const reset = await keyApi.patch(personUrl, { data: { allPositions: true } });
+            // 200 back to any Position with current ETag, then 412 with stale ETag
+            const reset = await keyApi.patch(personUrl, {
+                data: { allPositions: true },
+                headers: { "If-Match": updatedEtag },
+            });
             expect(reset.status()).toBe(200);
             expect(await reset.json()).toMatchObject({ allPositions: true, positions: [], hasNoActivePositions: false });
+            expect((await keyApi.patch(personUrl, { data: { allPositions: true }, headers: { "If-Match": updatedEtag } })).status()).toBe(
+                412,
+            );
         } finally {
             await keyApi.dispose();
             await anonApi.dispose();

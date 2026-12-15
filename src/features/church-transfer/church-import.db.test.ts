@@ -460,6 +460,21 @@ describe("a file that isn't what it should be", () => {
         expect(version.texts).toEqual({ en: "<p>Notice</p>" });
     });
 
+    it("skips a MinistryPersonPosition whose Position is missing while preserving allPositions = false", async () => {
+        const f = await fullChurch();
+        const file = await rewritten(f.context, ({ rows }) => {
+            rows.ministryPersonPositions![0]!.positionId = "missing-position-id";
+        });
+        const { actor } = await instanceAdministrator();
+        const result = await imported(actor, file, "imported-missing-pos");
+        expect(result).toMatchObject({ status: "done" });
+        const restricted = await db.ministryPerson.findFirstOrThrow({
+            where: { ministry: { churchId: result.churchId!, name: "Music" }, deletedAt: null },
+            select: { allPositions: true, positions: { select: { id: true } } },
+        });
+        expect(restricted).toEqual({ allPositions: false, positions: [] });
+    });
+
     it("keeps naming as one a Position that is gone", async () => {
         const f = await fullChurch();
         const file = await rewritten(f.context, ({ rows }) => {

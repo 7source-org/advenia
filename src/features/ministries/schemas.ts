@@ -351,6 +351,8 @@ export const ministryPersonSchema = z.object({
     positions: z.array(ministryPersonPositionSchema),
     /** Manager-only: true when `!allPositions`, zero selected Positions are active, and the Ministry has active explicit Positions */
     hasNoActivePositions: z.boolean().optional(),
+    /** Manager-only: version of the serving record, sent back in `If-Match` (as an ETag) when editing Positions */
+    updatedAt: z.date().optional(),
 });
 
 export type MinistryPerson = z.infer<typeof ministryPersonSchema>;

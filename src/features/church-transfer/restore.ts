@@ -190,13 +190,18 @@ function churchEntities(ids: NewIds, photoKeys: ReadonlyMap<string, string>, arr
             (tx, rows) => tx.position.createMany({ data: rows }),
         ),
         ministryPersonPositions: entity(
-            z.object({
-                id: own("ministryPersonPositions"),
-                ministryPersonId: of("ministryPeople"),
-                positionId: of("positions"),
-                createdAt: at,
-            }),
-            (tx, rows) => tx.ministryPersonPosition.createMany({ data: rows }),
+            z
+                .object({
+                    id: own("ministryPersonPositions"),
+                    ministryPersonId: of("ministryPeople"),
+                    positionId: text.min(1).transform((id) => ids.get("positions", id) ?? null),
+                    createdAt: at,
+                })
+                .transform((row) => (row.positionId ? { ...row, positionId: row.positionId } : null)),
+            async (tx, rows) => {
+                const valid = rows.filter((row): row is NonNullable<typeof row> => row !== null);
+                if (valid.length) await tx.ministryPersonPosition.createMany({ data: valid });
+            },
         ),
         serviceSeries: entity(
             z.object({ id: own("serviceSeries"), name: text, effectiveStartDate: day, ...pattern, deletedAt: at.nullable(), ...dates }),

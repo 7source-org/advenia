@@ -268,12 +268,12 @@ export default async function MinistryPage(props: MinistryPageProps) {
                                 </span>
                                 {canManagePeople && (
                                     <div className="flex flex-wrap items-center gap-2">
-                                        {person.active !== false && activeExplicitPositions.length > 0 && (
+                                        {person.active !== false && activeExplicitPositions.length > 0 && person.updatedAt && (
                                             <PersonPositionsDialog
                                                 churchId={church.id}
                                                 ministryId={ministry.id}
                                                 ministryName={ministry.name}
-                                                person={person}
+                                                person={{ ...person, version: person.updatedAt.toISOString() }}
                                                 activePositions={activeExplicitPositions}
                                             />
                                         )}

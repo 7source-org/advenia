@@ -94,20 +94,26 @@ registry.registerPath({
     summary: "Update a serving Person's Positions in a Ministry",
     description: `Sets whether an active Person serving in this Ministry is open to any Position (\`{ allPositions: true }\`)
 or limited to specific active explicit Positions (\`{ allPositions: false, positionIds: [...] }\`). Setting specific
-Positions requires at least one active explicit Position belonging to this Ministry.`,
+Positions requires at least one active explicit Position belonging to this Ministry. Pass \`If-Match\` with the record's
+current ETag to guard against concurrent edits.`,
     security: authenticated,
     request: {
         params: personParams,
+        headers: z.object({ "If-Match": z.string().optional() }),
         body: { content: { "application/json": { schema: UpdateMinistryPersonPositions } } },
     },
     responses: {
-        200: json("Updated serving Person with current Position scope", MinistryPerson),
+        200: {
+            ...json("Updated serving Person with current Position scope", MinistryPerson),
+            headers: { ETag: { description: "Send back in If-Match to edit safely", schema: { type: "string" as const } } },
+        },
         400: error(
-            "Invalid body, empty positionIds (VALIDATION_ERROR / MINISTRY_PERSON_POSITIONS_REQUIRED), or an archived/unknown/other-Ministry Position (MINISTRY_PERSON_POSITION_INVALID)",
+            "Invalid body or If-Match, empty positionIds (VALIDATION_ERROR / MINISTRY_PERSON_POSITIONS_REQUIRED), or an archived/unknown/other-Ministry Position (MINISTRY_PERSON_POSITION_INVALID)",
         ),
         ...common,
         403: forbidden("write"),
         404: notFound("; MINISTRY_PERSON_NOT_FOUND: the Person doesn't actively serve in this Ministry"),
+        412: error("The serving record changed since the ETag sent in If-Match"),
     },
 });
 

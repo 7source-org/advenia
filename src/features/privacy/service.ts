@@ -19,7 +19,7 @@ import {
 } from "@/features/notifications/service";
 import { isWhatsAppNumber, whatsAppRecipients } from "@/features/notifications/whatsapp-recipient";
 import { lockNotificationRecipient } from "@/features/notifications/assignment-state";
-import { endLinkLeaderships, announceEndedLeaderships } from "@/features/ministries/service";
+import { announceEndedLeaderships, endLinkLeaderships, servingPositionsForPrivacy } from "@/features/ministries/service";
 import { churchUnavailabilitiesForPrivacy } from "@/features/unavailability/service";
 import { freeFutureAssignmentsForLinks, personAssignmentsAcrossChurches } from "@/features/schedules/links";
 import { handleSwapsForRemovedLinks, voidSwapsForUnavailableLinks } from "@/features/swaps/void";
@@ -1547,7 +1547,7 @@ async function buildChurchDataBlocks(
     viewer: PrivacySwapViewer,
 ): Promise<ChurchDataBlock[]> {
     if (!churchIds.length) return [];
-    const [churches, persons, assignments, histories, notifications, unavailabilities, swaps, authorizations, ministryPositions] =
+    const [churches, persons, assignments, histories, notifications, unavailabilities, swaps, authorizations, servingPositionsByChurch] =
         await Promise.all([
             db.church.findMany({
                 where: { id: { in: [...churchIds] }, ...notDeleted },
@@ -1572,32 +1572,8 @@ async function buildChurchDataBlocks(
                 },
                 orderBy: [{ recipient: "asc" }],
             }),
-            db.ministryPerson.findMany({
-                where: { ...notDeleted, ministry: notDeleted, link: { personId, churchId: { in: [...churchIds] } } },
-                select: {
-                    ministryId: true,
-                    allPositions: true,
-                    link: { select: { churchId: true } },
-                    positions: {
-                        where: { position: { archivedAt: null } },
-                        select: { position: { select: { name: true } } },
-                        orderBy: [{ position: { nameKey: "asc" } }, { position: { id: "asc" } }],
-                    },
-                },
-            }),
+            servingPositionsForPrivacy(churchIds, personId),
         ]);
-    const servingPositionsByChurch = new Map<string, Map<string, { allPositions: boolean; positions: string[] }>>();
-    for (const row of ministryPositions) {
-        let byMinistry = servingPositionsByChurch.get(row.link.churchId);
-        if (!byMinistry) {
-            byMinistry = new Map();
-            servingPositionsByChurch.set(row.link.churchId, byMinistry);
-        }
-        byMinistry.set(row.ministryId, {
-            allPositions: row.allPositions,
-            positions: row.allPositions ? [] : row.positions.map(({ position }) => position.name),
-        });
-    }
     return churches.flatMap((church) => {
         const person = persons.get(church.id);
         if (!person) return [];

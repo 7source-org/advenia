@@ -36,6 +36,7 @@ import {
     updateMinistryPersonPositions,
 } from "@/features/ministries/service";
 import { runAction } from "@/lib/action";
+import { recordVersionSchema } from "@/lib/api/concurrency";
 import { requireActor } from "@/lib/auth";
 
 export async function createMinistryAction(churchId: string, input: CreateMinistryFormValues) {
@@ -144,11 +145,12 @@ export async function updateMinistryPersonPositionsAction(
     ministryId: string,
     personId: string,
     input: UpdateMinistryPersonPositionsFormValues,
+    version: string,
 ) {
     return runAction(async () => {
         const context = await resolveChurchContext(await requireActor(), { id: churchId });
         const parsed = updateMinistryPersonPositionsSchema(await getTranslations("Validation")).parse(input);
-        await updateMinistryPersonPositions(context, ministryId, personId, parsed);
+        await updateMinistryPersonPositions(context, ministryId, personId, parsed, recordVersionSchema.parse(version));
         revalidatePath(`/${context.church.slug}`, "layout");
     });
 }

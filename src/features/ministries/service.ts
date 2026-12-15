@@ -3,6 +3,7 @@ import { createTranslator } from "next-intl";
 import type { Church } from "@/features/churches/schemas";
 import type { ChurchContext } from "@/features/churches/service";
 import type { Locale } from "@/i18n/config";
+import { nextUpdatedAt } from "@/lib/api/concurrency";
 import { ApiError } from "@/lib/api/errors";
 import { type Paginated, toPrismaPage } from "@/lib/api/pagination";
 import { audit } from "@/lib/audit";
@@ -294,16 +295,7 @@ export async function deleteMinistry(context: ChurchContext, id: string): Promis
         });
         await tx.ministryLeader.updateMany({ where: { ministryId: id, ...activeLeadership }, data: { deletedAt: now } });
         // Nor serves in it: its marks end with it, said by `ministry.deleted` alone (no per-person events)
-        const servingMarks = await tx.ministryPerson.findMany({
-            where: { ministryId: id, ...activeServing },
-            select: { id: true },
-        });
-        if (servingMarks.length > 0) {
-            await tx.ministryPersonPosition.deleteMany({
-                where: { ministryPersonId: { in: servingMarks.map(({ id: markId }) => markId) } },
-            });
-        }
-        await tx.ministryPerson.updateMany({ where: { ministryId: id, ...activeServing }, data: { deletedAt: now, allPositions: true } });
+        await endServingMarks(tx, { ministryId: id }, now);
         const leaderIds = leaders.map(({ link }) => link.personId);
         await audit(
             {
@@ -623,6 +615,62 @@ export async function announceEndedLeaderships(churchId: string, personId: strin
 /** Serving marks still in force (not removed, left or ended with the Ministry). */
 const activeServing = { ...notDeleted } satisfies Prisma.MinistryPersonWhereInput;
 
+/** Active selected explicit Positions of a serving mark, sorted alphabetically. */
+const activeSelectedPositionsSelect = {
+    where: { position: { archivedAt: null } },
+    select: { position: { select: { id: true, name: true } } },
+    orderBy: [{ position: { nameKey: "asc" } }, { position: { id: "asc" } }],
+} satisfies Prisma.MinistryPerson$positionsArgs;
+
+/** Soft-deletes active serving marks matching `where`, clearing their specific Position selections. */
+async function endServingMarks(tx: Prisma.TransactionClient, where: Prisma.MinistryPersonWhereInput, now: Date): Promise<number> {
+    const activeMarks = await tx.ministryPerson.findMany({
+        where: { ...where, ...activeServing },
+        select: { id: true },
+    });
+    if (!activeMarks.length) return 0;
+    const markIds = activeMarks.map(({ id }) => id);
+    await tx.ministryPersonPosition.deleteMany({ where: { ministryPersonId: { in: markIds } } });
+    await tx.ministryPerson.updateMany({
+        where: { id: { in: markIds }, ...activeServing },
+        data: { deletedAt: now, allPositions: true },
+    });
+    return markIds.length;
+}
+
+/**
+ * Cross-feature privacy helper: returns each Church's active serving Position scopes (`allPositions` + active Position
+ * names) for a Person's Links. The privacy service authorizes the caller before calling this helper.
+ */
+export async function servingPositionsForPrivacy(
+    churchIds: readonly string[],
+    personId: string,
+): Promise<Map<string, Map<string, { allPositions: boolean; positions: string[] }>>> {
+    if (!churchIds.length) return new Map();
+    const rows = await db.ministryPerson.findMany({
+        where: { ...activeServing, ministry: notDeleted, link: { personId, churchId: { in: [...churchIds] } } },
+        select: {
+            ministryId: true,
+            allPositions: true,
+            link: { select: { churchId: true } },
+            positions: activeSelectedPositionsSelect,
+        },
+    });
+    const byChurch = new Map<string, Map<string, { allPositions: boolean; positions: string[] }>>();
+    for (const row of rows) {
+        let byMinistry = byChurch.get(row.link.churchId);
+        if (!byMinistry) {
+            byMinistry = new Map();
+            byChurch.set(row.link.churchId, byMinistry);
+        }
+        byMinistry.set(row.ministryId, {
+            allPositions: row.allPositions,
+            positions: row.allPositions ? [] : row.positions.map(({ position }) => position.name),
+        });
+    }
+    return byChurch;
+}
+
 /** A Person as candidates and webhooks name them: name and photo only. */
 const toPersonRef = (churchId: string, identity: EffectiveIdentity): MinistryPersonRef => ({
     personId: identity.personId,
@@ -655,11 +703,8 @@ export async function listMinistryPeople(
             where: { ministryId, ...activeServing, link: { active: query.filter === "active" } },
             select: {
                 allPositions: true,
-                positions: {
-                    where: { position: { archivedAt: null } },
-                    select: { position: { select: { id: true, name: true } } },
-                    orderBy: [{ position: { nameKey: "asc" } }, { position: { id: "asc" } }],
-                },
+                updatedAt: true,
+                positions: activeSelectedPositionsSelect,
                 link: { select: { personId: true, active: true, guardianName: true } },
             },
         }),
@@ -675,6 +720,7 @@ export async function listMinistryPeople(
                 minor: mark.link.guardianName !== null,
                 allPositions: mark.allPositions,
                 positions: mark.allPositions ? [] : mark.positions.map(({ position }) => position),
+                updatedAt: mark.updatedAt,
             },
         ]),
     );
@@ -692,6 +738,7 @@ export async function listMinistryPeople(
                 positions: mark.positions,
                 ...(managesPeople && {
                     hasNoActivePositions: !mark.allPositions && mark.positions.length === 0 && hasActiveExplicitPositions,
+                    updatedAt: mark.updatedAt,
                 }),
             };
         }),
@@ -805,6 +852,7 @@ export async function updateMinistryPersonPositions(
     ministryId: string,
     personId: string,
     input: UpdateMinistryPersonPositionsInput,
+    expectedUpdatedAt?: Date,
 ): Promise<MinistryPerson> {
     const ministryContext = await resolveMinistryContext(context, ministryId);
     authorize(ministryContext, "ministry:manage-people");
@@ -824,9 +872,10 @@ export async function updateMinistryPersonPositions(
 
         const mark = await tx.ministryPerson.findFirst({
             where: { ministryId, link: { personId, churchId: church.id, active: true }, ...activeServing },
-            select: { id: true, link: { select: { active: true, guardianName: true } } },
+            select: { id: true, updatedAt: true, link: { select: { active: true, guardianName: true } } },
         });
         if (!mark) throw ministryPersonNotFound();
+        if (expectedUpdatedAt && expectedUpdatedAt.getTime() !== mark.updatedAt.getTime()) throw ApiError.preconditionFailed();
 
         let selectedPositions: { id: string; name: string }[] = [];
         if (!input.allPositions) {
@@ -839,9 +888,10 @@ export async function updateMinistryPersonPositions(
             selectedPositions = rows;
         }
 
+        const updatedAt = nextUpdatedAt(mark.updatedAt);
         await tx.ministryPerson.update({
             where: { id: mark.id },
-            data: { allPositions: input.allPositions },
+            data: { allPositions: input.allPositions, updatedAt },
             select: { id: true },
         });
         await tx.ministryPersonPosition.deleteMany({ where: { ministryPersonId: mark.id } });
@@ -873,6 +923,7 @@ export async function updateMinistryPersonPositions(
             minor: mark.link.guardianName !== null,
             allPositions: input.allPositions,
             positions: selectedPositions,
+            updatedAt,
         };
     });
 
@@ -887,6 +938,7 @@ export async function updateMinistryPersonPositions(
         allPositions: updated.allPositions,
         positions: updated.positions,
         hasNoActivePositions: false,
+        updatedAt: updated.updatedAt,
     };
 }
 
@@ -910,18 +962,8 @@ export async function removeMinistryPerson(context: ChurchContext, ministryId: s
         });
         if (!link) throw ministryPersonNotFound();
         const now = new Date();
-        const activeMarks = await tx.ministryPerson.findMany({
-            where: { ministryId, linkId: link.id, ...activeServing },
-            select: { id: true },
-        });
         // Not serving (or removed meanwhile by someone else)
-        if (!activeMarks.length) throw ministryPersonNotFound();
-        const markIds = activeMarks.map(({ id }) => id);
-        await tx.ministryPersonPosition.deleteMany({ where: { ministryPersonId: { in: markIds } } });
-        await tx.ministryPerson.updateMany({
-            where: { id: { in: markIds }, ...activeServing },
-            data: { deletedAt: now, allPositions: true },
-        });
+        if (!(await endServingMarks(tx, { ministryId, linkId: link.id }, now))) throw ministryPersonNotFound();
         await voidHandoversForDepartedRecipient(tx, church, {
             ministryId,
             recipientLinkId: link.id,
