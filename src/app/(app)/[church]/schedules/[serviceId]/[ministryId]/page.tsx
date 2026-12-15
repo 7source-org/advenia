@@ -60,10 +60,6 @@ export default async function SchedulePage({ params, searchParams }: Props) {
         version: schedule.updatedAt.toISOString(),
     };
     const destinations = schedule.positions.filter(({ canAssign }) => canAssign).map(({ positionId, name }) => ({ positionId, name }));
-    const canAutoFill =
-        schedule.canEdit &&
-        schedule.status !== "published" &&
-        schedule.positions.some((position) => position.canAssign && position.vacancies > 0);
     const query = listSchedulesQuery.catch(listSchedulesQuery.parse({})).parse(search);
     const back = monthOrigin(query, service.localDate.slice(0, 7));
 
@@ -78,7 +74,7 @@ export default async function SchedulePage({ params, searchParams }: Props) {
                         <h1 className="type-title">{ministry.name}</h1>
                         <Badge variant="secondary">{t(schedule.status)}</Badge>
                     </div>
-                    {canAutoFill && (
+                    {schedule.canAutoFill && (
                         <SingleAutoFillDialog churchId={context.church.id} scheduleKey={key.data} ministryName={ministry.name} />
                     )}
                 </div>

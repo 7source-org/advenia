@@ -31,6 +31,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const isoDateOf = (value: Date): string => value.toISOString().slice(0, 10);
 export const nextLocalDate = (date: string): string => isoDateOf(new Date(Date.parse(`${date}T00:00:00Z`) + DAY_MS));
 export const previousLocalDate = (date: string): string => isoDateOf(new Date(Date.parse(`${date}T00:00:00Z`) - DAY_MS));
+export const subtractLocalDays = (date: string, days: number): string =>
+    isoDateOf(new Date(Date.parse(`${date}T00:00:00Z`) - days * DAY_MS));
 const weekdayOf = (date: string): number => new Date(`${date}T00:00:00Z`).getUTCDay();
 
 /** Half-open: touching ends (a window ending at 21:00 and a Service starting at 21:00) do not overlap. */

@@ -1851,16 +1851,38 @@ test("single Draft Schedule auto-fill previews, cycles alternatives, applies, pu
 
         await expectAccessible(page, { label: "single auto-fill dialog", colorSchemes: ["light", "dark"] });
 
-        // Generate another suggestion and apply
+        // Generate another suggestion, trigger a concurrent Draft change to verify UI stale-preview alert, then apply refreshed preview
         await dialog.getByRole("button", { name: "Generate another suggestion" }).click();
         await expect(dialog.getByText("Suggested additions (2)")).toBeVisible();
+
+        const beforeStaleUi = await keyApi.get(scheduleUrl);
+        expect(
+            (
+                await keyApi.patch(scheduleUrl, {
+                    data: { positionId: vocals.id, targetOverride: 2 },
+                    headers: { "If-Match": beforeStaleUi.headers().etag! },
+                })
+            ).status(),
+        ).toBe(200);
+        await dialog.getByRole("button", { name: "Apply to drafts" }).click();
+        await expect(
+            dialog.getByRole("alert").filter({ hasText: "The schedule state changed since you opened this preview." }),
+        ).toBeVisible();
+        await expect(dialog.getByText("Suggested additions (3)")).toBeVisible();
+
         await dialog.getByRole("button", { name: "Apply to drafts" }).click();
         await expect(dialog).toBeHidden();
 
-        // Draft now holds the applied Assignments, can be published, and published Schedule hides Auto-fill
+        // Draft now holds the applied Assignments; edit an applied Assignment before publishing
         const keyboardSection = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Keyboard", exact: true }) });
         await expect(keyboardSection).toContainText("Alice Keys");
         await expect(keyboardSection).toContainText("Vacancies: 0");
+
+        const vocalsSection = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Vocals", exact: true }) });
+        await expect(vocalsSection).toContainText("Vacancies: 0");
+        await vocalsSection.getByRole("button", { name: "Remove" }).first().click();
+        await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+        await expect(vocalsSection).toContainText("Vacancies: 1");
 
         await page.getByRole("button", { name: "Publish Schedule" }).click();
         await page.getByRole("alertdialog").getByRole("button", { name: "Publish Schedule" }).click();

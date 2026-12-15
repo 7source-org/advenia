@@ -598,6 +598,64 @@ describe("Single Draft Schedule auto-fill", () => {
         const saved = await getSchedule(musicLeaderCtx, key);
         expect(saved.positions[0]!.assignments[0]!.person?.personId).toBe(chosen.proposals[0]!.assignments[0]!.personId);
     });
+
+    it("computes canAutoFill on getSchedule and balances single-Schedule load across the full target month", async () => {
+        const { church, context } = await setupChurch(false);
+        await updateChurch(context.actor, church.id, { timeZone: "America/New_York" });
+        const freshContext = await resolveChurchContext(context.actor, { id: church.id });
+        const music = await createMinistry(freshContext, { name: "Music", icon: "users", description: null });
+        const pos = implicitPositionId(music.id);
+
+        const alice = await addMember(freshContext, church, music.id, "Alice Later");
+        const bob = await addMember(freshContext, church, music.id, "Bob Free");
+
+        // DST pending Service -> canAutoFill must be false even though canEdit is true and vacancies > 0
+        const pendingSvc = await createService(freshContext, {
+            name: "DST Pending",
+            localDate: "2028-11-05",
+            startTime: "01:30",
+            endTime: "03:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: music.id, positions: [{ positionId: pos }] }],
+        });
+        const pendingSchedule = await getSchedule(freshContext, { serviceId: pendingSvc.id, ministryId: music.id });
+        expect(pendingSchedule.canEdit).toBe(true);
+        expect(pendingSchedule.canAutoFill).toBe(false);
+
+        // Two resolved Services in the same target month (2028-12-09 and 2028-12-23):
+        // Alice is already assigned later in the same month (Dec 23), so auto-filling Dec 9 individually must pick Bob!
+        const earlySvc = await createService(freshContext, {
+            name: "Early December",
+            localDate: "2028-12-09",
+            startTime: "10:00",
+            endTime: "11:30",
+            endsNextDay: false,
+            ministries: [{ ministryId: music.id, positions: [{ positionId: pos }] }],
+        });
+        const laterSvc = await createService(freshContext, {
+            name: "Late December",
+            localDate: "2028-12-23",
+            startTime: "10:00",
+            endTime: "11:30",
+            endsNextDay: false,
+            ministries: [{ ministryId: music.id, positions: [{ positionId: pos }] }],
+        });
+        await addAssignment(
+            freshContext,
+            { serviceId: laterSvc.id, ministryId: music.id },
+            { positionId: pos, personId: alice.login.personId },
+        );
+
+        const earlyKey = { serviceId: earlySvc.id, ministryId: music.id };
+        expect((await getSchedule(freshContext, earlyKey)).canAutoFill).toBe(true);
+
+        const preview = await previewSingleScheduleAutoFill(freshContext, earlyKey, queryOf(0));
+        expect(preview.proposals[0]!.assignments).toEqual([expect.objectContaining({ personId: bob.login.personId })]);
+
+        await applySingleScheduleAutoFill(freshContext, earlyKey, { variant: 0, fingerprint: preview.fingerprint });
+        // Once all vacancies are filled, canAutoFill becomes false
+        expect((await getSchedule(freshContext, earlyKey)).canAutoFill).toBe(false);
+    });
 });
 
 describe("Monthly Schedules auto-fill", () => {

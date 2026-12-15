@@ -276,6 +276,7 @@ export const scheduleSchema = z.object({
     confirmationDeadline: localDateValue.nullable(),
     canEdit: z.boolean(),
     canEditCoverage: z.boolean(),
+    canAutoFill: z.boolean(),
     canPublish: z.boolean(),
     publishBlockers: z.array(publishBlockerSchema),
     service: serviceSummarySchema,

@@ -129,7 +129,7 @@
             "SCHEDULE_ASSIGNMENT_NOT_FOUND": "Assignment not found in this Schedule.",
             "SCHEDULE_NOT_PUBLISHABLE": "Resolve the remaining blockers before publishing this Schedule.",
             "SCHEDULE_ALREADY_PUBLISHED": "This Schedule is already published.",
-            "SCHEDULE_PREVIEW_STALE": "The selected Drafts changed since your preview. Review the updated preview before publishing.",
+            "SCHEDULE_PREVIEW_STALE": "The schedule state changed since your preview. Review the updated preview before confirming.",
             "SCHEDULE_PUBLICATION_CHANGED": "This Schedule has a new publication. Refresh it before responding.",
             "SCHEDULE_SERVICE_CANCELLED": "This Service was cancelled.",
             "SCHEDULE_NOTHING_PUBLISHED": "Nothing is published yet, so there is no sheet to generate.",
@@ -1576,6 +1576,8 @@
             },
             "generateAnother": "Generate another suggestion",
             "applyToDrafts": "Apply to drafts",
+            "loadError": "Could not load the suggestion. Try again.",
+            "retry": "Try again",
             "appliedToast": "{count, plural, one {# Draft Assignment added.} other {# Draft Assignments added.}}"
         }
     },

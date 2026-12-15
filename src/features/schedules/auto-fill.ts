@@ -7,6 +7,7 @@ import { lockServicePlanning, serviceOrder } from "@/features/services/plan";
 import type { Service, ServicePlanMinistry } from "@/features/services/schemas";
 import { prepareServiceMonth, reconcileServiceIfOutdated, serviceSelect, serviceWhere, toService } from "@/features/services/service";
 import { unavailabilitiesHolding } from "@/features/unavailability/conflicts";
+import { nextLocalDate, subtractLocalDays } from "@/features/unavailability/intervals";
 import { nextUpdatedAt } from "@/lib/api/concurrency";
 import { ApiError } from "@/lib/api/errors";
 import { audit } from "@/lib/audit";
@@ -14,6 +15,7 @@ import { authorize } from "@/lib/auth/authorize";
 import { can, ministryRolesOf } from "@/lib/auth/permissions";
 import { db, notDeleted } from "@/lib/db";
 import {
+    AUTO_FILL_LOOKBACK_DAYS,
     type AutoFillEngineCandidate,
     type AutoFillEngineExistingAssignment,
     type AutoFillEngineService,
@@ -219,8 +221,8 @@ export async function computeAutoFillPlan(
     const poolLinkIds = [...new Set(candidates.map(({ linkId }) => linkId))].toSorted();
 
     // 3. Load Unavailabilities and active Assignments across [windowStart - 90d, windowEnd + 1d] for all pool Links.
-    const lookbackStart = Temporal.PlainDate.from(windowStart).subtract({ days: 90 }).toString();
-    const assignmentQueryEnd = Temporal.PlainDate.from(windowEnd).add({ days: 1 }).toString();
+    const lookbackStart = subtractLocalDays(windowStart, AUTO_FILL_LOOKBACK_DAYS);
+    const assignmentQueryEnd = nextLocalDate(windowEnd);
     const minServiceDate = services.length ? services[0]!.localDate : windowStart;
 
     const [holdingMap, assignmentRows] =
@@ -368,7 +370,7 @@ export async function computeAutoFillPlan(
                     serviceId: row.serviceId,
                     ministryId: row.ministryId,
                     status: row.status,
-                    targetOverrides: targetOverridesSchema.parse(row.targetOverrides ?? {}),
+                    targetOverrides: existingSchedulesByKey.get(`${row.serviceId}:${row.ministryId}`)!.targetOverrides,
                     updatedAt: row.updatedAt.toISOString(),
                     assignments: row.assignments.map(({ id, positionId, linkId, status }) => ({ id, positionId, linkId, status })),
                 })),
@@ -604,6 +606,25 @@ export async function applyComputedAutoFill(
     };
 }
 
+async function computeSingleAutoFill(tx: Tx, context: ChurchContext, key: ScheduleKey, variant: number) {
+    const currentContext = await resolveChurchContext(context.actor, { id: context.church.id }, tx);
+    authorize(currentContext, "church:services");
+    const ministry = await requireManagedMinistry(tx, currentContext, key.ministryId);
+    const { service } = await loadSingleServiceAndPlan(tx, currentContext, key);
+    const { windowStart, windowEnd } = monthWindow(service.localDate.slice(0, 7));
+    const computed = await computeAutoFillPlan(tx, currentContext, {
+        scope: "single",
+        month: null,
+        singleService: service,
+        services: [service],
+        ministries: [ministry],
+        windowStart,
+        windowEnd,
+        variant,
+    });
+    return { currentContext, service, computed };
+}
+
 /** Previews an automatic Draft staffing proposal for one Service and one Ministry. */
 export async function previewSingleScheduleAutoFill(
     context: ChurchContext,
@@ -612,26 +633,9 @@ export async function previewSingleScheduleAutoFill(
 ): Promise<AutoFillPreview> {
     authorize(context, "church:services");
     await reconcileServiceIfOutdated(context, key.serviceId);
-    return db.$transaction(
-        async (tx) => {
-            const currentContext = await resolveChurchContext(context.actor, { id: context.church.id }, tx);
-            authorize(currentContext, "church:services");
-            const ministry = await requireManagedMinistry(tx, currentContext, key.ministryId);
-            const { service } = await loadSingleServiceAndPlan(tx, currentContext, key);
-            const computed = await computeAutoFillPlan(tx, currentContext, {
-                scope: "single",
-                month: null,
-                singleService: service,
-                services: [service],
-                ministries: [ministry],
-                windowStart: service.localDate,
-                windowEnd: service.localDate,
-                variant: query.variant,
-            });
-            return computed.preview;
-        },
-        { isolationLevel: "RepeatableRead" },
-    );
+    return db.$transaction(async (tx) => (await computeSingleAutoFill(tx, context, key, query.variant)).computed.preview, {
+        isolationLevel: "RepeatableRead",
+    });
 }
 
 /** Applies a previewed automatic Draft staffing proposal for one Service and one Ministry under canonical locks. */
@@ -645,20 +649,7 @@ export async function applySingleScheduleAutoFill(
     return db.$transaction(async (tx) => {
         await lockServicePlanning(tx, context.church.id);
         await lockChurch(tx, context.church.id);
-        const currentContext = await resolveChurchContext(context.actor, { id: context.church.id }, tx);
-        authorize(currentContext, "church:services");
-        const ministry = await requireManagedMinistry(tx, currentContext, key.ministryId);
-        const { service } = await loadSingleServiceAndPlan(tx, currentContext, key);
-        const computed = await computeAutoFillPlan(tx, currentContext, {
-            scope: "single",
-            month: null,
-            singleService: service,
-            services: [service],
-            ministries: [ministry],
-            windowStart: service.localDate,
-            windowEnd: service.localDate,
-            variant: input.variant,
-        });
+        const { currentContext, service, computed } = await computeSingleAutoFill(tx, context, key, input.variant);
         return applyComputedAutoFill(tx, currentContext, computed, input.fingerprint, {
             scope: "single",
             serviceId: service.id,
@@ -718,33 +709,42 @@ async function loadMonthServicesForMinistries(
     return rows.map(toService);
 }
 
+async function computeMonthAutoFill(
+    tx: Tx,
+    context: ChurchContext,
+    month: string,
+    monthWhere: Prisma.ServiceWhereInput,
+    ministryId: string | undefined,
+    variant: number,
+) {
+    const { windowStart, windowEnd } = monthWindow(month);
+    const currentContext = await resolveChurchContext(context.actor, { id: context.church.id }, tx);
+    authorize(currentContext, "church:services");
+    const ministries = await listManagedMinistries(tx, currentContext, ministryId);
+    const services = await loadMonthServicesForMinistries(
+        tx,
+        monthWhere,
+        ministries.map(({ ministryId: id }) => id),
+    );
+    const computed = await computeAutoFillPlan(tx, currentContext, {
+        scope: "month",
+        month,
+        singleService: null,
+        services,
+        ministries,
+        windowStart,
+        windowEnd,
+        variant,
+    });
+    return { currentContext, computed };
+}
+
 /** Previews an automatic Draft staffing proposal for a month (one Ministry or every Ministry the caller manages). */
 export async function previewMonthSchedulesAutoFill(context: ChurchContext, query: MonthAutoFillPreviewQuery): Promise<AutoFillPreview> {
     authorize(context, "church:services");
     const { month, where: monthWhere } = await prepareServiceMonth(context, query.month);
-    const { windowStart, windowEnd } = monthWindow(month);
     return db.$transaction(
-        async (tx) => {
-            const currentContext = await resolveChurchContext(context.actor, { id: context.church.id }, tx);
-            authorize(currentContext, "church:services");
-            const ministries = await listManagedMinistries(tx, currentContext, query.ministryId);
-            const services = await loadMonthServicesForMinistries(
-                tx,
-                monthWhere,
-                ministries.map(({ ministryId }) => ministryId),
-            );
-            const computed = await computeAutoFillPlan(tx, currentContext, {
-                scope: "month",
-                month,
-                singleService: null,
-                services,
-                ministries,
-                windowStart,
-                windowEnd,
-                variant: query.variant,
-            });
-            return computed.preview;
-        },
+        async (tx) => (await computeMonthAutoFill(tx, context, month, monthWhere, query.ministryId, query.variant)).computed.preview,
         { isolationLevel: "RepeatableRead" },
     );
 }
@@ -753,28 +753,10 @@ export async function previewMonthSchedulesAutoFill(context: ChurchContext, quer
 export async function applyMonthSchedulesAutoFill(context: ChurchContext, input: ApplyMonthAutoFillInput): Promise<AutoFillResult> {
     authorize(context, "church:services");
     const { month, where: monthWhere } = await prepareServiceMonth(context, input.month);
-    const { windowStart, windowEnd } = monthWindow(month);
     return db.$transaction(async (tx) => {
         await lockServicePlanning(tx, context.church.id);
         await lockChurch(tx, context.church.id);
-        const currentContext = await resolveChurchContext(context.actor, { id: context.church.id }, tx);
-        authorize(currentContext, "church:services");
-        const ministries = await listManagedMinistries(tx, currentContext, input.ministryId);
-        const services = await loadMonthServicesForMinistries(
-            tx,
-            monthWhere,
-            ministries.map(({ ministryId }) => ministryId),
-        );
-        const computed = await computeAutoFillPlan(tx, currentContext, {
-            scope: "month",
-            month,
-            singleService: null,
-            services,
-            ministries,
-            windowStart,
-            windowEnd,
-            variant: input.variant,
-        });
+        const { currentContext, computed } = await computeMonthAutoFill(tx, context, month, monthWhere, input.ministryId, input.variant);
         return applyComputedAutoFill(tx, currentContext, computed, input.fingerprint, {
             scope: "month",
             month,

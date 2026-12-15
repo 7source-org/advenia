@@ -129,7 +129,7 @@
             "SCHEDULE_ASSIGNMENT_NOT_FOUND": "No se encontró la asignación en este turno.",
             "SCHEDULE_NOT_PUBLISHABLE": "Resuelve los bloqueos pendientes antes de publicar este turno.",
             "SCHEDULE_ALREADY_PUBLISHED": "Este turno ya fue publicado.",
-            "SCHEDULE_PREVIEW_STALE": "Los borradores seleccionados cambiaron desde la vista previa. Revisa la vista previa actualizada antes de publicar.",
+            "SCHEDULE_PREVIEW_STALE": "El estado de los turnos cambió desde la vista previa. Revisa la vista previa actualizada antes de confirmar.",
             "SCHEDULE_PUBLICATION_CHANGED": "Esta programación se volvió a publicar. Actualiza la página antes de responder.",
             "SCHEDULE_SERVICE_CANCELLED": "Este culto fue cancelado.",
             "SCHEDULE_NOTHING_PUBLISHED": "Aún no hay nada publicado, así que no hay hoja para generar.",
@@ -1576,6 +1576,8 @@
             },
             "generateAnother": "Generar otra sugerencia",
             "applyToDrafts": "Aplicar a los borradores",
+            "loadError": "No se pudo cargar la sugerencia. Inténtalo de nuevo.",
+            "retry": "Intentar de nuevo",
             "appliedToast": "{count, plural, one {Se agregó # asignación al borrador.} other {Se agregaron # asignaciones a los borradores.}}"
         }
     },

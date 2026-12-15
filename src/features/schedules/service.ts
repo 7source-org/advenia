@@ -541,6 +541,7 @@ async function buildSchedule(
             confirmationDeadline,
             canEdit,
             canEditCoverage: false,
+            canAutoFill: false,
             canPublish: false,
             publishBlockers: [],
             updatedAt,
@@ -594,6 +595,26 @@ async function buildSchedule(
         ? publishBlockersOf({ service, plan, rosterCount: activeCount, unresolvedCount: unresolved.length })
         : [];
 
+    const positions = plan.positions.map(({ positionId, name, coverage, needsReview }) => {
+        const targetOverride = overrides[positionId] ?? null;
+        const target = targetOverride ?? coverage;
+        const raw = byPosition.get(positionId) ?? [];
+        const active = raw.filter(({ status }) => status !== "declined");
+        const declined = raw.filter(({ status }) => status === "declined");
+        const assignments = [...active, ...declined];
+        return {
+            positionId,
+            name,
+            needsReview,
+            canAssign: canEdit && !needsReview,
+            target,
+            targetOverride,
+            assignments,
+            vacancies: Math.max(0, target - active.length),
+            excess: Math.max(0, active.length - target),
+        };
+    });
+
     return {
         id: row?.id ?? null,
         status: row ? "draft" : "absent",
@@ -601,6 +622,7 @@ async function buildSchedule(
         confirmationDeadline: null,
         canEdit,
         canEditCoverage: canEdit,
+        canAutoFill: canEdit && service.timeStatus === "resolved" && positions.some((p) => p.canAssign && p.vacancies > 0),
         canPublish: manages && Boolean(row) && publishBlockers.length === 0,
         publishBlockers,
         updatedAt,
@@ -614,25 +636,7 @@ async function buildSchedule(
             name: retiredNames.get(positionId) ?? null,
             assignments,
         })),
-        positions: plan.positions.map(({ positionId, name, coverage, needsReview }) => {
-            const targetOverride = overrides[positionId] ?? null;
-            const target = targetOverride ?? coverage;
-            const raw = byPosition.get(positionId) ?? [];
-            const active = raw.filter(({ status }) => status !== "declined");
-            const declined = raw.filter(({ status }) => status === "declined");
-            const assignments = [...active, ...declined];
-            return {
-                positionId,
-                name,
-                needsReview,
-                canAssign: canEdit && !needsReview,
-                target,
-                targetOverride,
-                assignments,
-                vacancies: Math.max(0, target - active.length),
-                excess: Math.max(0, active.length - target),
-            };
-        }),
+        positions,
     };
 }
 

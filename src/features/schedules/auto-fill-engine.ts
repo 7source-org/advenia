@@ -3,14 +3,16 @@ import {
     type HoldingUnavailability,
     type IntervalService,
     appliesTo,
-    isoDateOf,
     servicesOverlap,
+    subtractLocalDays,
 } from "@/features/unavailability/intervals";
 import type { AutoFillSkipReason, AutoFillUnfilledReason } from "./schemas";
 
 // Pure, framework-free allocation engine for automatic Draft Schedule filling.
 // No database, Next.js, or React imports: takes a normalized snapshot and produces deterministic proposals,
 // unfilled vacancies with primary reasons, and skipped targets/positions with exact reasons.
+
+export const AUTO_FILL_LOOKBACK_DAYS = 90;
 
 export type AutoFillEngineService = IntervalService & {
     name: string;
@@ -71,39 +73,31 @@ export type AutoFillEngineInput = {
     existingAssignments: readonly AutoFillEngineExistingAssignment[];
 };
 
-export type AutoFillProposedAssignment = {
+type TargetPositionRef = {
     serviceId: string;
     ministryId: string;
     ministryName: string;
     positionId: string;
     positionName: string | null;
+    positionOrder: number;
+};
+
+export type AutoFillProposedAssignment = TargetPositionRef & {
     linkId: string;
     personId: string;
     personName: string;
     awaitingConsent: boolean;
     sameDayWarning: boolean;
-    positionOrder: number;
 };
 
-export type AutoFillEngineUnfilled = {
-    serviceId: string;
-    ministryId: string;
-    ministryName: string;
-    positionId: string;
-    positionName: string | null;
+export type AutoFillEngineUnfilled = TargetPositionRef & {
     count: number;
     reason: AutoFillUnfilledReason;
-    positionOrder: number;
 };
 
-export type AutoFillEngineSkipped = {
-    serviceId: string;
-    ministryId: string;
-    ministryName: string;
+export type AutoFillEngineSkipped = Omit<TargetPositionRef, "positionId"> & {
     positionId: string | null;
-    positionName: string | null;
     reason: AutoFillSkipReason;
-    positionOrder: number;
 };
 
 export type AutoFillEngineResult = {
@@ -112,16 +106,11 @@ export type AutoFillEngineResult = {
     skipped: AutoFillEngineSkipped[];
 };
 
-type Slot = {
+type Vacancy = TargetPositionRef & {
     service: AutoFillEngineService;
-    ministryId: string;
-    ministryName: string;
     ministryNameKey: string;
-    positionId: string;
-    positionName: string | null;
     implicit: boolean;
-    positionOrder: number;
-    slotIndex: number;
+    vacancyIndex: number;
     qualified: readonly AutoFillEngineCandidate[];
 };
 
@@ -133,11 +122,6 @@ type ActiveRecord = {
     inLoadWindow: boolean;
 };
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-const LOOKBACK_DAYS = 90;
-
-const subtractDays = (localDate: string, days: number): string => isoDateOf(new Date(Date.parse(`${localDate}T00:00:00Z`) - days * DAY_MS));
-
 const localTimestampMsOf = (service: Pick<IntervalService, "localDate" | "startTime">): number =>
     Date.parse(`${service.localDate}T${service.startTime}:00Z`);
 
@@ -147,20 +131,22 @@ function compareServices(a: AutoFillEngineService, b: AutoFillEngineService): nu
     return compareStrings(a.localDate, b.localDate) || compareStrings(a.startTime, b.startTime) || compareStrings(a.id, b.id);
 }
 
-function compareSlots(a: Slot, b: Slot): number {
+function compareVacancies(a: Vacancy, b: Vacancy): number {
     return (
         compareServices(a.service, b.service) ||
         compareStrings(a.ministryNameKey, b.ministryNameKey) ||
         compareStrings(a.ministryId, b.ministryId) ||
         a.positionOrder - b.positionOrder ||
         compareStrings(a.positionId, b.positionId) ||
-        a.slotIndex - b.slotIndex
+        a.vacancyIndex - b.vacancyIndex
     );
 }
 
-function tieBreakKey(variant: number, slot: Slot, personId: string): string {
+function tieBreakKey(variant: number, vacancy: Vacancy, personId: string): string {
     if (variant === 0) return personId;
-    return createHash("sha256").update(`${variant}:${slot.service.id}:${slot.ministryId}:${slot.positionId}:${personId}`).digest("hex");
+    return createHash("sha256")
+        .update(`${variant}:${vacancy.service.id}:${vacancy.ministryId}:${vacancy.positionId}:${personId}`)
+        .digest("hex");
 }
 
 function skipReasonOf(service: AutoFillEngineService, scheduleStatus: AutoFillEngineTarget["scheduleStatus"]): AutoFillSkipReason | null {
@@ -173,7 +159,7 @@ function skipReasonOf(service: AutoFillEngineService, scheduleStatus: AutoFillEn
 
 export function runAutoFillEngine(input: AutoFillEngineInput): AutoFillEngineResult {
     const serviceById = new Map(input.services.map((service) => [service.id, service]));
-    const lookbackStart = subtractDays(input.windowStart, LOOKBACK_DAYS);
+    const lookbackStart = subtractLocalDays(input.windowStart, AUTO_FILL_LOOKBACK_DAYS);
     const inLoadWindow = (localDate: string) => localDate >= lookbackStart && localDate <= input.windowEnd;
 
     // Candidate pools by Ministry (strictly active, non-guest Links in the Ministry).
@@ -212,9 +198,9 @@ export function runAutoFillEngine(input: AutoFillEngineInput): AutoFillEngineRes
         });
     }
 
-    // Expand targets into skipped items and open vacancy slots.
+    // Expand targets into skipped items and open vacancies.
     const skipped: AutoFillEngineSkipped[] = [];
-    const remainingSlots: Slot[] = [];
+    const remainingVacancies: Vacancy[] = [];
     const ministryOrderById = new Map<string, string>();
 
     for (const target of input.targets) {
@@ -251,16 +237,17 @@ export function runAutoFillEngine(input: AutoFillEngineInput): AutoFillEngineRes
                 });
                 continue;
             }
-            const vacancies = Math.max(0, position.effectiveTarget - position.existingActiveCount);
-            if (vacancies === 0) continue;
+            const openCount = Math.max(0, position.effectiveTarget - position.existingActiveCount);
+            if (openCount === 0) continue;
 
             const qualified = position.implicit
                 ? pool
                 : pool.filter((candidate) => candidate.allPositions || candidate.activePositionIds.includes(position.positionId));
 
-            for (let slotIndex = 0; slotIndex < vacancies; slotIndex++) {
-                remainingSlots.push({
+            for (let vacancyIndex = 0; vacancyIndex < openCount; vacancyIndex++) {
+                remainingVacancies.push({
                     service,
+                    serviceId: service.id,
                     ministryId: target.ministryId,
                     ministryName: target.ministryName,
                     ministryNameKey: target.ministryNameKey,
@@ -268,7 +255,7 @@ export function runAutoFillEngine(input: AutoFillEngineInput): AutoFillEngineRes
                     positionName: position.positionName,
                     implicit: position.implicit,
                     positionOrder,
-                    slotIndex,
+                    vacancyIndex,
                     qualified,
                 });
             }
@@ -295,17 +282,18 @@ export function runAutoFillEngine(input: AutoFillEngineInput): AutoFillEngineRes
         return records.some((record) => record.serviceId === service.id || servicesOverlap(record.service, service));
     };
 
-    const eligibleForSlot = (slot: Slot): AutoFillEngineCandidate[] =>
-        slot.qualified.filter(
+    const eligibleForVacancy = (vacancy: Vacancy): AutoFillEngineCandidate[] =>
+        vacancy.qualified.filter(
             (candidate) =>
-                !isUnavailableAt(candidate.linkId, slot.service) && !isAssignedInSameOrOverlappingService(candidate.linkId, slot.service),
+                !isUnavailableAt(candidate.linkId, vacancy.service) &&
+                !isAssignedInSameOrOverlappingService(candidate.linkId, vacancy.service),
         );
 
-    const classifyUnfilledReason = (slot: Slot): AutoFillUnfilledReason => {
-        if (slot.qualified.length === 0) return "noQualifiedPeople";
-        const allUnavailable = slot.qualified.every((candidate) => isUnavailableAt(candidate.linkId, slot.service));
-        const allAssignedElsewhere = slot.qualified.every((candidate) =>
-            isAssignedInSameOrOverlappingService(candidate.linkId, slot.service),
+    const classifyUnfilledReason = (vacancy: Vacancy): AutoFillUnfilledReason => {
+        if (vacancy.qualified.length === 0) return "noQualifiedPeople";
+        const allUnavailable = vacancy.qualified.every((candidate) => isUnavailableAt(candidate.linkId, vacancy.service));
+        const allAssignedElsewhere = vacancy.qualified.every((candidate) =>
+            isAssignedInSameOrOverlappingService(candidate.linkId, vacancy.service),
         );
         if (allUnavailable && !allAssignedElsewhere) return "allUnavailable";
         if (allAssignedElsewhere && !allUnavailable) return "allAssignedElsewhere";
@@ -313,21 +301,21 @@ export function runAutoFillEngine(input: AutoFillEngineInput): AutoFillEngineRes
         return "noAvailableCandidates";
     };
 
-    const candidateMetrics = (candidate: AutoFillEngineCandidate, slot: Slot) => {
+    const candidateMetrics = (candidate: AutoFillEngineCandidate, vacancy: Vacancy) => {
         const records = activeByLink.get(candidate.linkId) ?? [];
-        const slotTimestampMs = localTimestampMsOf(slot.service);
+        const serviceTimestampMs = localTimestampMsOf(vacancy.service);
         let sameDay = false;
         let ministryLoad = 0;
         let churchLoad = 0;
         let minDistanceMs = Number.POSITIVE_INFINITY;
 
         for (const record of records) {
-            if (record.service.localDate === slot.service.localDate) sameDay = true;
+            if (record.service.localDate === vacancy.service.localDate) sameDay = true;
             if (!record.inLoadWindow) continue;
             churchLoad++;
-            if (record.ministryId === slot.ministryId) {
+            if (record.ministryId === vacancy.ministryId) {
                 ministryLoad++;
-                const distance = Math.abs(slotTimestampMs - record.localTimestampMs);
+                const distance = Math.abs(serviceTimestampMs - record.localTimestampMs);
                 if (distance < minDistanceMs) minDistanceMs = distance;
             }
         }
@@ -337,7 +325,7 @@ export function runAutoFillEngine(input: AutoFillEngineInput): AutoFillEngineRes
             ministryLoad,
             minDistanceMs,
             churchLoad,
-            tieBreak: tieBreakKey(input.variant, slot, candidate.personId),
+            tieBreak: tieBreakKey(input.variant, vacancy, candidate.personId),
         };
     };
 
@@ -345,46 +333,49 @@ export function runAutoFillEngine(input: AutoFillEngineInput): AutoFillEngineRes
     const unfilledByKey = new Map<string, AutoFillEngineUnfilled>();
 
     // Scarcity-first allocation loop: recompute eligibility dynamically after every pick.
-    while (remainingSlots.length > 0) {
+    while (remainingVacancies.length > 0) {
         let bestIndex = 0;
-        let bestSlot = remainingSlots[0]!;
-        let bestEligible = eligibleForSlot(bestSlot);
+        let bestVacancy = remainingVacancies[0]!;
+        let bestEligible = eligibleForVacancy(bestVacancy);
 
-        for (let i = 1; i < remainingSlots.length; i++) {
-            const slot = remainingSlots[i]!;
-            const eligible = eligibleForSlot(slot);
-            if (eligible.length < bestEligible.length || (eligible.length === bestEligible.length && compareSlots(slot, bestSlot) < 0)) {
+        for (let i = 1; i < remainingVacancies.length; i++) {
+            const vacancy = remainingVacancies[i]!;
+            const eligible = eligibleForVacancy(vacancy);
+            if (
+                eligible.length < bestEligible.length ||
+                (eligible.length === bestEligible.length && compareVacancies(vacancy, bestVacancy) < 0)
+            ) {
                 bestIndex = i;
-                bestSlot = slot;
+                bestVacancy = vacancy;
                 bestEligible = eligible;
             }
         }
 
-        remainingSlots.splice(bestIndex, 1);
+        remainingVacancies.splice(bestIndex, 1);
 
         if (bestEligible.length === 0) {
-            const reason = classifyUnfilledReason(bestSlot);
-            const key = `${bestSlot.service.id}:${bestSlot.ministryId}:${bestSlot.positionId}:${reason}`;
+            const reason = classifyUnfilledReason(bestVacancy);
+            const key = `${bestVacancy.serviceId}:${bestVacancy.ministryId}:${bestVacancy.positionId}:${reason}`;
             const existing = unfilledByKey.get(key);
             if (existing) {
                 existing.count++;
             } else {
                 unfilledByKey.set(key, {
-                    serviceId: bestSlot.service.id,
-                    ministryId: bestSlot.ministryId,
-                    ministryName: bestSlot.ministryName,
-                    positionId: bestSlot.positionId,
-                    positionName: bestSlot.positionName,
+                    serviceId: bestVacancy.serviceId,
+                    ministryId: bestVacancy.ministryId,
+                    ministryName: bestVacancy.ministryName,
+                    positionId: bestVacancy.positionId,
+                    positionName: bestVacancy.positionName,
                     count: 1,
                     reason,
-                    positionOrder: bestSlot.positionOrder,
+                    positionOrder: bestVacancy.positionOrder,
                 });
             }
             continue;
         }
 
         const ranked = bestEligible
-            .map((candidate) => ({ candidate, metrics: candidateMetrics(candidate, bestSlot) }))
+            .map((candidate) => ({ candidate, metrics: candidateMetrics(candidate, bestVacancy) }))
             .toSorted((a, b) => {
                 // 1. Soft same-day avoidance
                 if (a.metrics.sameDay !== b.metrics.sameDay) return a.metrics.sameDay ? 1 : -1;
@@ -404,25 +395,25 @@ export function runAutoFillEngine(input: AutoFillEngineInput): AutoFillEngineRes
 
         const chosen = ranked[0]!;
         proposed.push({
-            serviceId: bestSlot.service.id,
-            ministryId: bestSlot.ministryId,
-            ministryName: bestSlot.ministryName,
-            positionId: bestSlot.positionId,
-            positionName: bestSlot.positionName,
+            serviceId: bestVacancy.serviceId,
+            ministryId: bestVacancy.ministryId,
+            ministryName: bestVacancy.ministryName,
+            positionId: bestVacancy.positionId,
+            positionName: bestVacancy.positionName,
             linkId: chosen.candidate.linkId,
             personId: chosen.candidate.personId,
             personName: chosen.candidate.personName,
             awaitingConsent: chosen.candidate.awaitingConsent,
             sameDayWarning: chosen.metrics.sameDay,
-            positionOrder: bestSlot.positionOrder,
+            positionOrder: bestVacancy.positionOrder,
         });
 
         pushActive(chosen.candidate.linkId, {
-            serviceId: bestSlot.service.id,
-            ministryId: bestSlot.ministryId,
-            service: bestSlot.service,
-            localTimestampMs: localTimestampMsOf(bestSlot.service),
-            inLoadWindow: inLoadWindow(bestSlot.service.localDate),
+            serviceId: bestVacancy.serviceId,
+            ministryId: bestVacancy.ministryId,
+            service: bestVacancy.service,
+            localTimestampMs: localTimestampMsOf(bestVacancy.service),
+            inLoadWindow: inLoadWindow(bestVacancy.service.localDate),
         });
     }
 

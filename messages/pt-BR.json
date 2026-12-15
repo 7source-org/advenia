@@ -129,7 +129,7 @@
             "SCHEDULE_ASSIGNMENT_NOT_FOUND": "Escalação não encontrada nesta escala.",
             "SCHEDULE_NOT_PUBLISHABLE": "Resolva as pendências restantes antes de publicar esta escala.",
             "SCHEDULE_ALREADY_PUBLISHED": "Esta escala já foi publicada.",
-            "SCHEDULE_PREVIEW_STALE": "Os rascunhos selecionados mudaram desde a pré-visualização. Revise a pré-visualização atualizada antes de publicar.",
+            "SCHEDULE_PREVIEW_STALE": "O estado das escalas mudou desde a pré-visualização. Revise a pré-visualização atualizada antes de confirmar.",
             "SCHEDULE_PUBLICATION_CHANGED": "Esta escala foi republicada. Atualize a página antes de responder.",
             "SCHEDULE_SERVICE_CANCELLED": "Este culto foi cancelado.",
             "SCHEDULE_NOTHING_PUBLISHED": "Nada foi publicado ainda, então não há folha para gerar.",
@@ -1576,6 +1576,8 @@
             },
             "generateAnother": "Gerar outra sugestão",
             "applyToDrafts": "Aplicar aos rascunhos",
+            "loadError": "Não foi possível carregar a sugestão. Tente de novo.",
+            "retry": "Tentar novamente",
             "appliedToast": "{count, plural, one {# escalação adicionada ao rascunho.} other {# escalações adicionadas aos rascunhos.}}"
         }
     },
