@@ -1897,3 +1897,190 @@ test("single Draft Schedule auto-fill previews, cycles alternatives, applies, pu
         ]);
     }
 });
+
+test("monthly auto-fill supports All Ministries and single Ministry, omits selector for single-Ministry leader, applies, publishes, and enforces API contract", async ({
+    request,
+    browser,
+    baseURL,
+    playwright,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const member = await newUserContext(browser, baseURL!);
+    const soundLeader = await newUserContext(browser, baseURL!);
+    const anonApi = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    const api = administrator.context.request;
+    const base = `/api/v1/churches/${church.id}`;
+    const page = await administrator.context.newPage();
+
+    await page.goto("/api-keys");
+    await page.getByRole("button", { name: "New API key" }).click();
+    await page.getByLabel("Name").fill("Monthly auto-fill sync");
+    await page.getByRole("button", { name: "Create key" }).click();
+    const apiKey = await page.getByLabel("Key", { exact: true }).inputValue();
+    const keyApi = await playwright.request.newContext({
+        baseURL,
+        storageState: { cookies: [], origins: [] },
+        extraHTTPHeaders: { "x-api-key": apiKey },
+    });
+
+    try {
+        await linkToChurch(api, church, member);
+        const soundLeaderId = await linkToChurch(api, church, soundLeader);
+
+        const music = await (await api.post(`${base}/ministries`, { data: { name: "Music" } })).json();
+        const sound = await (await api.post(`${base}/ministries`, { data: { name: "Sound" } })).json();
+        await api.post(`${base}/ministries/${sound.id}/leaders`, { data: { personId: soundLeaderId } });
+
+        const register = async (name: string, slug: string) => {
+            const person = await (await api.post(`${base}/persons`, { data: { name, email: `${slug}@example.com` } })).json();
+            return person as { id: string; name: string };
+        };
+        const alice = await register("Alice Tech", "alice-maf");
+        const bob = await register("Bob Singer", "bob-maf");
+        const carol = await register("Carol Singer", "carol-maf");
+        await api.post(`${base}/ministries/${sound.id}/people`, { data: { personId: alice.id } });
+        await api.post(`${base}/ministries/${music.id}/people`, { data: { personId: alice.id } });
+        await api.post(`${base}/ministries/${music.id}/people`, { data: { personId: bob.id } });
+        await api.post(`${base}/ministries/${music.id}/people`, { data: { personId: carol.id } });
+
+        for (const [name, localDate] of [
+            ["First Sabbath", "2029-01-06"],
+            ["Second Sabbath", "2029-01-13"],
+        ] as const) {
+            expect(
+                (
+                    await api.post(`${base}/services`, {
+                        data: {
+                            name,
+                            localDate,
+                            startTime: "10:00",
+                            endTime: "11:30",
+                            endsNextDay: false,
+                            ministries: [
+                                { ministryId: sound.id, positions: [{ positionId: `implicit:${sound.id}` }] },
+                                { ministryId: music.id, positions: [{ positionId: `implicit:${music.id}` }] },
+                            ],
+                        },
+                    })
+                ).status(),
+            ).toBe(201);
+        }
+
+        const previewUrl = `${base}/schedules/auto-fill-preview`;
+        const applyUrl = `${base}/schedules/auto-fill`;
+
+        // API status codes: 401, 403, 400, 404
+        expect((await anonApi.get(`${previewUrl}?month=2029-01`)).status()).toBe(401);
+        expect((await anonApi.post(applyUrl, { data: { month: "2029-01", variant: 0, fingerprint: "0".repeat(64) } })).status()).toBe(401);
+        expect((await member.context.request.get(`${previewUrl}?month=2029-01`)).status()).toBe(403);
+        expect((await request.get(`${previewUrl}?month=2029-01`)).status()).toBe(403);
+        expect((await soundLeader.context.request.get(`${previewUrl}?month=2029-01&ministryId=${music.id}`)).status()).toBe(403);
+        expect((await keyApi.get(`${previewUrl}?month=bad`)).status()).toBe(400);
+        expect((await keyApi.get(`${previewUrl}?month=2029-01&variant=-1`)).status()).toBe(400);
+        expect((await keyApi.post(applyUrl, { data: { month: "2029-01", variant: 0, fingerprint: "bad" } })).status()).toBe(400);
+        expect((await keyApi.get(`${previewUrl}?month=2029-01&ministryId=00000000-0000-4000-8000-000000000000`)).status()).toBe(404);
+
+        // API 200 preview + 409 SCHEDULE_PREVIEW_STALE via API key
+        const previewRes = await keyApi.get(`${previewUrl}?month=2029-01`);
+        expect(previewRes.status()).toBe(200);
+        const monthlyPreview = await previewRes.json();
+        expect(monthlyPreview).toMatchObject({ scope: "month", month: "2029-01", proposedCount: 4, unfilledCount: 0 });
+
+        const unavail = await (
+            await api.post(`${base}/persons/${alice.id}/unavailabilities`, {
+                data: { kind: "dates", startDate: "2029-01-06" },
+            })
+        ).json();
+        const staleRes = await keyApi.post(applyUrl, {
+            data: { month: "2029-01", variant: monthlyPreview.variant, fingerprint: monthlyPreview.fingerprint },
+        });
+        expect(staleRes.status()).toBe(409);
+        expect(await staleRes.json()).toMatchObject({
+            error: { code: "SCHEDULE_PREVIEW_STALE", details: { preview: { scope: "month", proposedCount: 3, unfilledCount: 1 } } },
+        });
+        expect((await api.delete(`${base}/persons/${alice.id}/unavailabilities/${unavail.id}`)).status()).toBe(204);
+
+        // Single-Ministry leader sees no Ministry selector and loads Sound immediately
+        const leaderPage = await soundLeader.context.newPage();
+        await leaderPage.goto(`/${church.slug}/schedules?month=2029-01`);
+        await leaderPage.getByRole("button", { name: "Auto-fill" }).click();
+        const leaderDialog = leaderPage.getByRole("dialog", { name: /Auto-fill January 2029/ });
+        await expect(leaderDialog.getByText("Suggested additions (2)")).toBeVisible();
+        await expect(leaderDialog.getByRole("combobox")).toHaveCount(0);
+        await leaderDialog.getByRole("button", { name: "Cancel" }).click();
+        await expect(leaderDialog).toBeHidden();
+
+        // Multi-Ministry admin: unfiltered opens on All ministries, switches to Music and back, checks accessibility
+        await page.goto(`/${church.slug}/schedules?month=2029-01`);
+        await page.getByRole("button", { name: "Auto-fill" }).click();
+        const dialog = page.getByRole("dialog", { name: /Auto-fill January 2029/ });
+        await expect(dialog.getByText("Suggested additions (4)")).toBeVisible();
+        await expect(dialog.getByRole("combobox", { name: "Ministry" })).toContainText("All ministries");
+
+        await expectAccessible(page, { label: "monthly auto-fill dialog", colorSchemes: ["light", "dark"] });
+
+        await dialog.getByRole("combobox", { name: "Ministry" }).click();
+        await page.getByRole("option", { name: "Music", exact: true }).click();
+        await expect(dialog.getByText("Suggested additions (2)")).toBeVisible();
+
+        await dialog.getByRole("button", { name: "Cancel" }).click();
+        await expect(dialog).toBeHidden();
+
+        // Filtered page pre-selects the filtered Ministry; switching to All ministries, cycling alternative, and applying
+        await page.getByLabel("Ministry", { exact: true }).selectOption(music.id);
+        await page.getByRole("button", { name: "Filter" }).click();
+        await page.waitForURL(new RegExp(`ministryId=${music.id}`));
+        await page.getByRole("button", { name: "Auto-fill" }).click();
+        const filteredDialog = page.getByRole("dialog", { name: /Auto-fill January 2029/ });
+        await expect(filteredDialog.getByRole("combobox", { name: "Ministry" })).toContainText("Music");
+        await expect(filteredDialog.getByText("Suggested additions (2)")).toBeVisible();
+
+        await filteredDialog.getByRole("combobox", { name: "Ministry" }).click();
+        await page.getByRole("option", { name: "All ministries", exact: true }).click();
+        await expect(filteredDialog.getByText("Suggested additions (4)")).toBeVisible();
+
+        await filteredDialog.getByRole("button", { name: "Generate another suggestion" }).click();
+        await expect(filteredDialog.getByText("Suggested additions (4)")).toBeVisible();
+        await filteredDialog.getByRole("button", { name: "Apply to drafts" }).click();
+        await expect(filteredDialog).toBeHidden();
+
+        // Publish the resulting Music Drafts via Publish month
+        await page.getByRole("button", { name: "Publish month" }).click();
+        const publishDialog = page.getByRole("dialog", { name: /Publish January 2029/ });
+        await expect(publishDialog.getByText("Ready to publish (2)")).toBeVisible();
+        await publishDialog.getByRole("button", { name: "Publish 2 Schedules" }).click();
+        await expect(publishDialog).toBeHidden();
+        await expect(page.getByText("Published", { exact: true }).first()).toBeVisible();
+
+        // API key monthly apply succeeds (200) on a separate month
+        expect(
+            (
+                await api.post(`${base}/services`, {
+                    data: {
+                        name: "February Sabbath",
+                        localDate: "2029-02-03",
+                        startTime: "10:00",
+                        endTime: "11:30",
+                        endsNextDay: false,
+                        ministries: [{ ministryId: sound.id, positions: [{ positionId: `implicit:${sound.id}` }] }],
+                    },
+                })
+            ).status(),
+        ).toBe(201);
+        const febPreview = await (await keyApi.get(`${previewUrl}?month=2029-02&ministryId=${sound.id}`)).json();
+        const febApplied = await keyApi.post(applyUrl, {
+            data: { month: "2029-02", ministryId: sound.id, variant: febPreview.variant, fingerprint: febPreview.fingerprint },
+        });
+        expect(febApplied.status()).toBe(200);
+        expect(await febApplied.json()).toMatchObject({ addedCount: 1, unfilledCount: 0 });
+    } finally {
+        await request.delete(base, { data: { name: church.name } });
+        await Promise.all([
+            administrator.context.close(),
+            member.context.close(),
+            soundLeader.context.close(),
+            anonApi.dispose(),
+            keyApi.dispose(),
+        ]);
+    }
+});

@@ -450,6 +450,21 @@ export const applySingleAutoFillSchema = z.object({
 });
 export type ApplySingleAutoFillInput = z.infer<typeof applySingleAutoFillSchema>;
 
+export const monthAutoFillPreviewQuery = z.object({
+    month: monthValue,
+    ministryId: z.uuid().optional(),
+    variant: z.coerce.number().int().min(0).max(1_000_000).default(0),
+});
+export type MonthAutoFillPreviewQuery = z.infer<typeof monthAutoFillPreviewQuery>;
+
+export const applyMonthAutoFillSchema = z.object({
+    month: monthValue,
+    ministryId: z.uuid().optional(),
+    variant: autoFillVariantSchema.default(0),
+    fingerprint: autoFillFingerprintSchema,
+});
+export type ApplyMonthAutoFillInput = z.infer<typeof applyMonthAutoFillSchema>;
+
 export const autoFillProposalItemSchema = z
     .object({
         positionId: z.string(),

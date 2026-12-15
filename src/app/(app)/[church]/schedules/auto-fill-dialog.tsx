@@ -7,10 +7,13 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { type AutoFillPreview, type ScheduleKey, autoFillPreviewSchema } from "@/features/schedules/schemas";
 import { formatServiceHours } from "../services/format-service-hours";
-import { applySingleAutoFillAction, previewSingleAutoFillAction } from "./actions";
+import { applyMonthAutoFillAction, applySingleAutoFillAction, previewMonthAutoFillAction, previewSingleAutoFillAction } from "./actions";
 
+const ALL_MINISTRIES_VALUE = "__all__";
 const localDateOf = (value: string) => new Date(`${value}T00:00:00Z`);
 
 export function AutoFillPreviewBody({
@@ -263,6 +266,156 @@ export function SingleAutoFillDialog({
                         variant="outline"
                         disabled={pending || !preview || preview.proposedCount === 0}
                         onClick={() => loadPreview(variant + 1)}>
+                        {t("autoFill.generateAnother")}
+                    </Button>
+                    <Button type="button" variant="outline" disabled={pending} onClick={() => setOpen(false)}>
+                        {common("cancel")}
+                    </Button>
+                    <Button type="button" disabled={pending || !preview || preview.proposedCount === 0} onClick={confirmApply}>
+                        {t("autoFill.applyToDrafts")}
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+type ManageableMinistry = { ministryId: string; name: string };
+
+export function MonthAutoFillDialog({
+    churchId,
+    month,
+    ministries,
+    selectedMinistryId,
+}: {
+    churchId: string;
+    month: string;
+    ministries: readonly ManageableMinistry[];
+    selectedMinistryId?: string;
+}) {
+    const t = useTranslations("Schedules");
+    const common = useTranslations("Common");
+    const format = useFormatter();
+    const selectId = useId();
+
+    const singleMinistryId = ministries.length === 1 ? ministries[0]!.ministryId : undefined;
+    const defaultTarget =
+        singleMinistryId ??
+        (selectedMinistryId && ministries.some(({ ministryId }) => ministryId === selectedMinistryId)
+            ? selectedMinistryId
+            : ALL_MINISTRIES_VALUE);
+
+    const [open, setOpen] = useState(false);
+    const [pending, startTransition] = useTransition();
+    const [target, setTarget] = useState(defaultTarget);
+    const [variant, setVariant] = useState(0);
+    const [preview, setPreview] = useState<AutoFillPreview | null>(null);
+    const [staleNotice, setStaleNotice] = useState(false);
+
+    const ministryIdOf = (value: string) => (value === ALL_MINISTRIES_VALUE ? undefined : value);
+
+    function loadPreview(nextTarget: string, nextVariant: number) {
+        setTarget(nextTarget);
+        setVariant(nextVariant);
+        setStaleNotice(false);
+        startTransition(async () => {
+            const result = await previewMonthAutoFillAction(churchId, month, ministryIdOf(nextTarget), nextVariant);
+            if (result.ok) setPreview(result.data);
+            else toast.error(result.error);
+        });
+    }
+
+    function confirmApply() {
+        if (!preview || preview.proposedCount === 0) return;
+        startTransition(async () => {
+            const result = await applyMonthAutoFillAction(churchId, {
+                month,
+                ...(ministryIdOf(target) && { ministryId: ministryIdOf(target) }),
+                variant: preview.variant,
+                fingerprint: preview.fingerprint,
+            });
+            if (result.ok) {
+                setOpen(false);
+                toast.success(t("autoFill.appliedToast", { count: result.data.addedCount }));
+                return;
+            }
+            if (
+                result.code === "SCHEDULE_PREVIEW_STALE" &&
+                result.details &&
+                typeof result.details === "object" &&
+                "preview" in result.details
+            ) {
+                const updated = autoFillPreviewSchema.safeParse(result.details.preview);
+                if (updated.success) {
+                    setPreview(updated.data);
+                    setVariant(updated.data.variant);
+                    setStaleNotice(true);
+                    return;
+                }
+            }
+            toast.error(result.error);
+        });
+    }
+
+    const monthLabel = format.dateTime(localDateOf(`${month}-01`), { month: "long", year: "numeric", timeZone: "UTC" });
+    const choices = [
+        { value: ALL_MINISTRIES_VALUE, label: t("allMinistries") },
+        ...ministries.map(({ ministryId, name }) => ({ value: ministryId, label: name })),
+    ];
+
+    return (
+        <Dialog
+            open={open}
+            onOpenChange={(next) => {
+                if (pending) return;
+                setOpen(next);
+                if (next) {
+                    setPreview(null);
+                    loadPreview(defaultTarget, 0);
+                }
+            }}>
+            <DialogTrigger render={<Button variant="outline" />}>
+                <SparklesIcon aria-hidden="true" />
+                {t("autoFill.monthButton")}
+            </DialogTrigger>
+            <DialogContent className="max-w-lg">
+                <DialogHeader>
+                    <DialogTitle>{t("autoFill.monthTitle", { month: monthLabel })}</DialogTitle>
+                    <DialogDescription>{t("autoFill.monthDescription")}</DialogDescription>
+                </DialogHeader>
+                {ministries.length > 1 && (
+                    <Field>
+                        <FieldLabel htmlFor={selectId}>{t("ministry")}</FieldLabel>
+                        <Select
+                            items={Object.fromEntries(choices.map(({ value, label }) => [value, label]))}
+                            value={target}
+                            disabled={pending}
+                            onValueChange={(value) => {
+                                if (typeof value === "string" && value !== target) {
+                                    setPreview(null);
+                                    loadPreview(value, 0);
+                                }
+                            }}>
+                            <SelectTrigger id={selectId} className="w-full">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {choices.map(({ value, label }) => (
+                                    <SelectItem key={value} value={value}>
+                                        {label}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </Field>
+                )}
+                <AutoFillPreviewBody preview={preview} pending={pending} staleNotice={staleNotice} showGroupHeaders />
+                <DialogFooter className="flex-wrap gap-2">
+                    <Button
+                        type="button"
+                        variant="outline"
+                        disabled={pending || !preview || preview.proposedCount === 0}
+                        onClick={() => loadPreview(target, variant + 1)}>
                         {t("autoFill.generateAnother")}
                     </Button>
                     <Button type="button" variant="outline" disabled={pending} onClick={() => setOpen(false)}>

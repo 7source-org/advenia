@@ -3,9 +3,9 @@ import { Temporal } from "@js-temporal/polyfill";
 import { Prisma } from "@prisma/client";
 import { type ChurchContext, resolveChurchContext } from "@/features/churches/service";
 import { lockChurch, schedulePeople } from "@/features/persons/service";
-import { lockServicePlanning } from "@/features/services/plan";
+import { lockServicePlanning, serviceOrder } from "@/features/services/plan";
 import type { Service, ServicePlanMinistry } from "@/features/services/schemas";
-import { reconcileServiceIfOutdated, serviceSelect, serviceWhere, toService } from "@/features/services/service";
+import { prepareServiceMonth, reconcileServiceIfOutdated, serviceSelect, serviceWhere, toService } from "@/features/services/service";
 import { unavailabilitiesHolding } from "@/features/unavailability/conflicts";
 import { nextUpdatedAt } from "@/lib/api/concurrency";
 import { ApiError } from "@/lib/api/errors";
@@ -23,10 +23,12 @@ import {
     runAutoFillEngine,
 } from "./auto-fill-engine";
 import {
+    type ApplyMonthAutoFillInput,
     type ApplySingleAutoFillInput,
     type AutoFillPreview,
     type AutoFillProposalGroup,
     type AutoFillResult,
+    type MonthAutoFillPreviewQuery,
     type ScheduleKey,
     type SingleAutoFillPreviewQuery,
     targetOverridesSchema,
@@ -688,4 +690,94 @@ export async function listManagedMinistries(tx: Tx, context: ChurchContext, mini
         throw ApiError.forbidden("Missing permission to manage Schedules in any Ministry");
     }
     return managed;
+}
+
+function monthWindow(month: string): { windowStart: string; windowEnd: string } {
+    const ym = Temporal.PlainYearMonth.from(month);
+    return {
+        windowStart: ym.toPlainDate({ day: 1 }).toString(),
+        windowEnd: ym.toPlainDate({ day: ym.daysInMonth }).toString(),
+    };
+}
+
+async function loadMonthServicesForMinistries(
+    tx: Tx,
+    monthWhere: Prisma.ServiceWhereInput,
+    targetMinistryIds: readonly string[],
+): Promise<Service[]> {
+    if (!targetMinistryIds.length) return [];
+    const rows = await tx.service.findMany({
+        where: {
+            ...monthWhere,
+            ...notDeleted,
+            positions: { some: { ...notDeleted, ministryId: { in: [...targetMinistryIds] } } },
+        },
+        select: serviceSelect,
+        orderBy: serviceOrder,
+    });
+    return rows.map(toService);
+}
+
+/** Previews an automatic Draft staffing proposal for a month (one Ministry or every Ministry the caller manages). */
+export async function previewMonthSchedulesAutoFill(context: ChurchContext, query: MonthAutoFillPreviewQuery): Promise<AutoFillPreview> {
+    authorize(context, "church:services");
+    const { month, where: monthWhere } = await prepareServiceMonth(context, query.month);
+    const { windowStart, windowEnd } = monthWindow(month);
+    return db.$transaction(
+        async (tx) => {
+            const currentContext = await resolveChurchContext(context.actor, { id: context.church.id }, tx);
+            authorize(currentContext, "church:services");
+            const ministries = await listManagedMinistries(tx, currentContext, query.ministryId);
+            const services = await loadMonthServicesForMinistries(
+                tx,
+                monthWhere,
+                ministries.map(({ ministryId }) => ministryId),
+            );
+            const computed = await computeAutoFillPlan(tx, currentContext, {
+                scope: "month",
+                month,
+                singleService: null,
+                services,
+                ministries,
+                windowStart,
+                windowEnd,
+                variant: query.variant,
+            });
+            return computed.preview;
+        },
+        { isolationLevel: "RepeatableRead" },
+    );
+}
+
+/** Applies a previewed monthly automatic Draft staffing proposal atomically under canonical locks. */
+export async function applyMonthSchedulesAutoFill(context: ChurchContext, input: ApplyMonthAutoFillInput): Promise<AutoFillResult> {
+    authorize(context, "church:services");
+    const { month, where: monthWhere } = await prepareServiceMonth(context, input.month);
+    const { windowStart, windowEnd } = monthWindow(month);
+    return db.$transaction(async (tx) => {
+        await lockServicePlanning(tx, context.church.id);
+        await lockChurch(tx, context.church.id);
+        const currentContext = await resolveChurchContext(context.actor, { id: context.church.id }, tx);
+        authorize(currentContext, "church:services");
+        const ministries = await listManagedMinistries(tx, currentContext, input.ministryId);
+        const services = await loadMonthServicesForMinistries(
+            tx,
+            monthWhere,
+            ministries.map(({ ministryId }) => ministryId),
+        );
+        const computed = await computeAutoFillPlan(tx, currentContext, {
+            scope: "month",
+            month,
+            singleService: null,
+            services,
+            ministries,
+            windowStart,
+            windowEnd,
+            variant: input.variant,
+        });
+        return applyComputedAutoFill(tx, currentContext, computed, input.fingerprint, {
+            scope: "month",
+            month,
+        });
+    });
 }

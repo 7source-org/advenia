@@ -78,7 +78,12 @@ export {
     unifiedScheduleSheet,
 } from "./notice-board";
 
-export { applySingleScheduleAutoFill, previewSingleScheduleAutoFill } from "./auto-fill";
+export {
+    applyMonthSchedulesAutoFill,
+    applySingleScheduleAutoFill,
+    previewMonthSchedulesAutoFill,
+    previewSingleScheduleAutoFill,
+} from "./auto-fill";
 
 export const assignmentRosterSelect = {
     id: true,

@@ -14,6 +14,7 @@ import { ApiError } from "@/lib/api/errors";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../current-church";
 import { formatServiceHours } from "../services/format-service-hours";
+import { MonthAutoFillDialog } from "./auto-fill-dialog";
 import { monthOrigin } from "./month-origin";
 import { NoticeBoardDialog } from "./notice-board-dialog";
 import { PublishMonthDialog } from "./publish-month-dialog";
@@ -69,6 +70,13 @@ export default async function SchedulesPage({ params, searchParams }: Props) {
                                     wholeMonth={can(context, "church:print-month-schedules")}
                                 />
                             )}
+                            <MonthAutoFillDialog
+                                key={`${month}:${query.ministryId ?? ""}`}
+                                churchId={context.church.id}
+                                month={month}
+                                ministries={manageable}
+                                selectedMinistryId={query.ministryId}
+                            />
                             <PublishMonthDialog
                                 churchId={context.church.id}
                                 month={month}

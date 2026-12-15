@@ -5,7 +5,7 @@ import { addMinistryPerson, createMinistry, nameMinistryLeader, updateMinistryPe
 import { updatePerson } from "@/features/persons/service";
 import { archivePosition, createPosition } from "@/features/positions/service";
 import { publishNotice } from "@/features/privacy/service";
-import { changeServiceStatus, createService } from "@/features/services/service";
+import { changeServiceStatus, createService, createServiceSeries } from "@/features/services/service";
 import { implicitPositionId } from "@/features/services/plan";
 import { createChurchUnavailability, createMyUnavailability } from "@/features/unavailability/service";
 import { listWebhookDeliveriesQuery } from "@/features/webhooks/schemas";
@@ -19,11 +19,13 @@ import {
     personWithoutLogin,
     regularLogin,
 } from "@test/db/factories";
-import { singleAutoFillPreviewQuery } from "./schemas";
+import { monthAutoFillPreviewQuery, singleAutoFillPreviewQuery } from "./schemas";
 import {
     addAssignment,
+    applyMonthSchedulesAutoFill,
     applySingleScheduleAutoFill,
     getSchedule,
+    previewMonthSchedulesAutoFill,
     previewSingleScheduleAutoFill,
     publishSchedule,
     respondToAssignment,
@@ -31,6 +33,8 @@ import {
 } from "./service";
 
 const queryOf = (variant = 0) => singleAutoFillPreviewQuery.parse({ variant });
+const monthQueryOf = (month: string, ministryId?: string, variant = 0) =>
+    monthAutoFillPreviewQuery.parse({ month, ...(ministryId && { ministryId }), variant });
 
 async function setupChurch(requireConsent = false) {
     const { church, context } = await administeredChurch();
@@ -593,5 +597,349 @@ describe("Single Draft Schedule auto-fill", () => {
         expect(applied.addedCount).toBe(1);
         const saved = await getSchedule(musicLeaderCtx, key);
         expect(saved.positions[0]!.assignments[0]!.person?.personId).toBe(chosen.proposals[0]!.assignments[0]!.personId);
+    });
+});
+
+describe("Monthly Schedules auto-fill", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("prevents cross-Ministry starvation via global scarcity-first allocation and writes one anonymized monthly audit entry", async () => {
+        const { church, context } = await setupChurch(false);
+        const sound = await createMinistry(context, { name: "Sound", icon: "users", description: null });
+        const welcome = await createMinistry(context, { name: "Welcome", icon: "users", description: null });
+        const technician = await createPosition(context, sound.id, { name: "Technician", defaultCoverage: 1 });
+        const greeter = await createPosition(context, welcome.id, { name: "Greeter", defaultCoverage: 1 });
+
+        const alice = await addMember(context, church, sound.id, "Alice Tech");
+        await addMinistryPerson(context, welcome.id, { personId: alice.login.personId });
+        const bob = await addMember(context, church, welcome.id, "Bob Greeter");
+
+        const sabbath = await createService(context, {
+            name: "Sabbath Worship",
+            localDate: "2028-12-09",
+            startTime: "10:00",
+            endTime: "11:30",
+            endsNextDay: false,
+            ministries: [
+                { ministryId: sound.id, positions: [{ positionId: technician.id }] },
+                { ministryId: welcome.id, positions: [{ positionId: greeter.id }] },
+            ],
+        });
+
+        const preview = await previewMonthSchedulesAutoFill(context, monthQueryOf("2028-12"));
+        expect(preview).toMatchObject({
+            scope: "month",
+            month: "2028-12",
+            service: null,
+            proposedCount: 2,
+            unfilledCount: 0,
+            skippedCount: 0,
+        });
+
+        const soundGroup = preview.proposals.find((g) => g.ministry.ministryId === sound.id)!;
+        const welcomeGroup = preview.proposals.find((g) => g.ministry.ministryId === welcome.id)!;
+        expect(soundGroup.assignments).toEqual([expect.objectContaining({ personId: alice.login.personId, positionId: technician.id })]);
+        expect(welcomeGroup.assignments).toEqual([expect.objectContaining({ personId: bob.login.personId, positionId: greeter.id })]);
+
+        const applied = await applyMonthSchedulesAutoFill(context, {
+            month: "2028-12",
+            variant: 0,
+            fingerprint: preview.fingerprint,
+        });
+        expect(applied).toMatchObject({
+            addedCount: 2,
+            unfilledCount: 0,
+            appliedSchedules: expect.arrayContaining([
+                expect.objectContaining({ serviceId: sabbath.id, ministryId: sound.id, addedCount: 1 }),
+                expect.objectContaining({ serviceId: sabbath.id, ministryId: welcome.id, addedCount: 1 }),
+            ]),
+        });
+
+        const logs = await db.auditLog.findMany({ where: { churchId: church.id, action: "schedule.autoFilled" } });
+        expect(logs).toHaveLength(1);
+        expect(logs[0]!.metadata).toEqual({
+            scope: "month",
+            month: "2028-12",
+            ministryIds: expect.arrayContaining([sound.id, welcome.id]),
+            scheduleCount: 2,
+            assignmentCount: 2,
+            unfilledCount: 0,
+        });
+        const text = JSON.stringify(logs[0]!.metadata);
+        expect(text).not.toContain("Alice");
+        expect(text).not.toContain("Bob");
+    });
+
+    it("scopes a multi-Ministry leader to only their managed Ministries while honoring existing Assignments in non-managed Ministries", async () => {
+        const { church, context } = await setupChurch(false);
+        const music = await createMinistry(context, { name: "Music", icon: "users", description: null });
+        const sound = await createMinistry(context, { name: "Sound", icon: "users", description: null });
+        const welcome = await createMinistry(context, { name: "Welcome", icon: "users", description: null });
+        const musicPos = implicitPositionId(music.id);
+        const soundPos = implicitPositionId(sound.id);
+        const welcomePos = implicitPositionId(welcome.id);
+
+        const leader = await regularLogin({ name: "Multi Leader" });
+        await linkLogin(leader.login, church);
+        await nameMinistryLeader(context, music.id, { personId: leader.login.personId });
+        await nameMinistryLeader(context, sound.id, { personId: leader.login.personId });
+        const leaderCtx = await resolveChurchContext(leader.actor, { id: church.id });
+
+        const regularMember = await regularLogin({ name: "Plain Member" });
+        await linkLogin(regularMember.login, church);
+        const regularCtx = await resolveChurchContext(regularMember.actor, { id: church.id });
+        const instanceAdminCtx = await resolveChurchContext((await instanceAdministrator()).actor, { id: church.id });
+
+        const alice = await addMember(context, church, music.id, "Alice Shared");
+        await addMinistryPerson(context, welcome.id, { personId: alice.login.personId });
+        const bob = await addMember(context, church, music.id, "Bob Music");
+        const carol = await addMember(context, church, sound.id, "Carol Sound");
+
+        const sabbath = await createService(context, {
+            name: "Sabbath",
+            localDate: "2028-12-09",
+            startTime: "10:00",
+            endTime: "11:30",
+            endsNextDay: false,
+            ministries: [
+                { ministryId: music.id, positions: [{ positionId: musicPos }] },
+                { ministryId: sound.id, positions: [{ positionId: soundPos }] },
+                { ministryId: welcome.id, positions: [{ positionId: welcomePos }] },
+            ],
+        });
+
+        await addAssignment(
+            context,
+            { serviceId: sabbath.id, ministryId: welcome.id },
+            { positionId: welcomePos, personId: alice.login.personId },
+        );
+
+        await expect(previewMonthSchedulesAutoFill(regularCtx, monthQueryOf("2028-12"))).rejects.toMatchObject({ status: 403 });
+        await expect(previewMonthSchedulesAutoFill(instanceAdminCtx, monthQueryOf("2028-12"))).rejects.toMatchObject({ status: 403 });
+        await expect(previewMonthSchedulesAutoFill(leaderCtx, monthQueryOf("2028-12", welcome.id))).rejects.toMatchObject({ status: 403 });
+
+        const preview = await previewMonthSchedulesAutoFill(leaderCtx, monthQueryOf("2028-12"));
+        expect(preview.ministries.map((m) => m.ministryId).toSorted()).toEqual([music.id, sound.id].toSorted());
+        expect(preview.proposals.map((g) => g.ministry.ministryId).toSorted()).toEqual([music.id, sound.id].toSorted());
+        const musicGroup = preview.proposals.find((g) => g.ministry.ministryId === music.id)!;
+        const soundGroup = preview.proposals.find((g) => g.ministry.ministryId === sound.id)!;
+        expect(musicGroup.assignments).toEqual([expect.objectContaining({ personId: bob.login.personId })]);
+        expect(soundGroup.assignments).toEqual([expect.objectContaining({ personId: carol.login.personId })]);
+
+        await applyMonthSchedulesAutoFill(leaderCtx, { month: "2028-12", variant: 0, fingerprint: preview.fingerprint });
+
+        const welcomeSchedule = await getSchedule(context, { serviceId: sabbath.id, ministryId: welcome.id });
+        expect(welcomeSchedule.positions[0]!.assignments.map((a) => a.person?.personId)).toEqual([alice.login.personId]);
+    });
+
+    it("handles mixed month states (past, cancelled, timePending, published, partial Draft, untouched future) and reports every skip reason", async () => {
+        const { church, context } = await setupChurch(false);
+        await updateChurch(context.actor, church.id, { timeZone: "America/New_York" });
+        const freshContext = await resolveChurchContext(context.actor, { id: church.id });
+        const music = await createMinistry(freshContext, { name: "Music", icon: "users", description: null });
+        const pos = implicitPositionId(music.id);
+
+        const alice = await addMember(freshContext, church, music.id, "Alice");
+        const bob = await addMember(freshContext, church, music.id, "Bob");
+        const carol = await addMember(freshContext, church, music.id, "Carol");
+
+        const pastSvc = await createService(freshContext, {
+            name: "Past Service",
+            localDate: "2028-11-01",
+            startTime: "10:00",
+            endTime: "11:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: music.id, positions: [{ positionId: pos }] }],
+        });
+        const cancelledSvc = await createService(freshContext, {
+            name: "Cancelled Service",
+            localDate: "2028-11-04",
+            startTime: "10:00",
+            endTime: "11:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: music.id, positions: [{ positionId: pos }] }],
+        });
+        await changeServiceStatus(freshContext, cancelledSvc.id, "cancel");
+        const pendingSvc = await createService(freshContext, {
+            name: "Pending Hours",
+            localDate: "2028-11-05",
+            startTime: "01:30",
+            endTime: "03:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: music.id, positions: [{ positionId: pos }] }],
+        });
+        const publishedSvc = await createService(freshContext, {
+            name: "Published Service",
+            localDate: "2028-11-11",
+            startTime: "10:00",
+            endTime: "11:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: music.id, positions: [{ positionId: pos, coverageOverride: 2 }] }],
+        });
+        await addAssignment(
+            freshContext,
+            { serviceId: publishedSvc.id, ministryId: music.id },
+            { positionId: pos, personId: alice.login.personId },
+        );
+        await publishSchedule(freshContext, { serviceId: publishedSvc.id, ministryId: music.id });
+        const partialSvc = await createService(freshContext, {
+            name: "Partial Draft",
+            localDate: "2028-11-18",
+            startTime: "10:00",
+            endTime: "11:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: music.id, positions: [{ positionId: pos, coverageOverride: 2 }] }],
+        });
+        await addAssignment(
+            freshContext,
+            { serviceId: partialSvc.id, ministryId: music.id },
+            { positionId: pos, personId: alice.login.personId },
+        );
+        const untouchedSvc = await createService(freshContext, {
+            name: "Untouched Future",
+            localDate: "2028-11-25",
+            startTime: "10:00",
+            endTime: "11:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: music.id, positions: [{ positionId: pos, coverageOverride: 1 }] }],
+        });
+
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date("2028-11-02T18:00:00Z"));
+
+        const preview = await previewMonthSchedulesAutoFill(freshContext, monthQueryOf("2028-11", music.id));
+        expect(preview.proposedCount).toBe(2);
+        expect(preview.unfilledCount).toBe(0);
+        expect(preview.skippedCount).toBe(4);
+        expect(preview.skipped).toEqual([
+            expect.objectContaining({ serviceId: pastSvc.id, reason: "serviceStarted" }),
+            expect.objectContaining({ serviceId: cancelledSvc.id, reason: "serviceCancelled" }),
+            expect.objectContaining({ serviceId: pendingSvc.id, reason: "serviceTimePending" }),
+            expect.objectContaining({ serviceId: publishedSvc.id, reason: "alreadyPublished" }),
+        ]);
+        expect(preview.proposals.map((g) => g.service.id)).toEqual([partialSvc.id, untouchedSvc.id]);
+        expect(preview.proposals[0]!.assignments).toHaveLength(1);
+        expect([bob.login.personId, carol.login.personId]).toContain(preview.proposals[0]!.assignments[0]!.personId);
+        expect(preview.proposals[1]!.assignments).toHaveLength(1);
+
+        const applied = await applyMonthSchedulesAutoFill(freshContext, {
+            month: "2028-11",
+            ministryId: music.id,
+            variant: 0,
+            fingerprint: preview.fingerprint,
+        });
+        expect(applied.addedCount).toBe(2);
+
+        const secondPreview = await previewMonthSchedulesAutoFill(freshContext, monthQueryOf("2028-11", music.id));
+        expect(secondPreview.proposedCount).toBe(0);
+        expect(secondPreview.unfilledCount).toBe(0);
+        const zeroApplied = await applyMonthSchedulesAutoFill(freshContext, {
+            month: "2028-11",
+            ministryId: music.id,
+            variant: 0,
+            fingerprint: secondPreview.fingerprint,
+        });
+        expect(zeroApplied).toEqual({ appliedSchedules: [], addedCount: 0, unfilledCount: 0 });
+    });
+
+    it("prepares weekly Service series occurrences and rotates 3 equal candidates across 4 Sabbaths using 90-day lookback without consecutive Sabbaths", async () => {
+        const { church, context } = await setupChurch(false);
+        const music = await createMinistry(context, { name: "Music", icon: "users", description: null });
+        const pos = implicitPositionId(music.id);
+
+        const alice = await addMember(context, church, music.id, "Alice");
+        const bob = await addMember(context, church, music.id, "Bob");
+        const carol = await addMember(context, church, music.id, "Carol");
+
+        const priorSabbath = await createService(context, {
+            name: "Prior Sabbath",
+            localDate: "2028-11-25",
+            startTime: "10:00",
+            endTime: "11:30",
+            endsNextDay: false,
+            ministries: [{ ministryId: music.id, positions: [{ positionId: pos }] }],
+        });
+        await addAssignment(
+            context,
+            { serviceId: priorSabbath.id, ministryId: music.id },
+            { positionId: pos, personId: alice.login.personId },
+        );
+        await publishSchedule(context, { serviceId: priorSabbath.id, ministryId: music.id });
+
+        await createServiceSeries(context, {
+            name: "Sabbath Worship",
+            weekday: 6,
+            effectiveStartDate: "2028-12-09",
+            startTime: "10:00",
+            endTime: "11:30",
+            endsNextDay: false,
+            ministries: [{ ministryId: music.id, positions: [{ positionId: pos }] }],
+        });
+
+        const preview = await previewMonthSchedulesAutoFill(context, monthQueryOf("2028-12", music.id));
+        expect(preview.proposedCount).toBe(4);
+        const picks = preview.proposals.map((g) => g.assignments[0]!.personId);
+        expect(new Set(picks.slice(0, 2))).toEqual(new Set([bob.login.personId, carol.login.personId]));
+        expect(picks[2]).toBe(alice.login.personId);
+        const counts = new Map<string, number>();
+        for (const id of picks) counts.set(id, (counts.get(id) ?? 0) + 1);
+        expect([...counts.values()].toSorted()).toEqual([1, 1, 2]);
+        for (let i = 1; i < picks.length; i++) {
+            expect(picks[i]).not.toBe(picks[i - 1]);
+        }
+    });
+
+    it("rejects concurrent cross-Ministry changes with 409 SCHEDULE_PREVIEW_STALE and commits zero partial changes", async () => {
+        const { church, context } = await setupChurch(false);
+        const music = await createMinistry(context, { name: "Music", icon: "users", description: null });
+        const sound = await createMinistry(context, { name: "Sound", icon: "users", description: null });
+        const musicPos = implicitPositionId(music.id);
+        const soundPos = implicitPositionId(sound.id);
+
+        const alice = await addMember(context, church, music.id, "Alice");
+        const bob = await addMember(context, church, sound.id, "Bob");
+
+        const sabbath = await createService(context, {
+            name: "Sabbath",
+            localDate: "2028-12-09",
+            startTime: "10:00",
+            endTime: "11:30",
+            endsNextDay: false,
+            ministries: [
+                { ministryId: music.id, positions: [{ positionId: musicPos }] },
+                { ministryId: sound.id, positions: [{ positionId: soundPos }] },
+            ],
+        });
+
+        const preview1 = await previewMonthSchedulesAutoFill(context, monthQueryOf("2028-12"));
+        await createChurchUnavailability(context, bob.login.personId, {
+            kind: "dates",
+            startDate: "2028-12-09",
+            endDate: "2028-12-09",
+            reason: "Away",
+        });
+        await expect(
+            applyMonthSchedulesAutoFill(context, { month: "2028-12", variant: 0, fingerprint: preview1.fingerprint }),
+        ).rejects.toMatchObject({
+            status: 409,
+            code: "SCHEDULE_PREVIEW_STALE",
+            details: { preview: { scope: "month", proposedCount: 1, unfilledCount: 1 } },
+        });
+        expect((await getSchedule(context, { serviceId: sabbath.id, ministryId: music.id })).status).toBe("absent");
+        expect((await getSchedule(context, { serviceId: sabbath.id, ministryId: sound.id })).status).toBe("absent");
+
+        const preview2 = await previewMonthSchedulesAutoFill(context, monthQueryOf("2028-12"));
+        await addAssignment(
+            context,
+            { serviceId: sabbath.id, ministryId: music.id },
+            { positionId: musicPos, personId: alice.login.personId },
+        );
+        await expect(
+            applyMonthSchedulesAutoFill(context, { month: "2028-12", variant: 0, fingerprint: preview2.fingerprint }),
+        ).rejects.toMatchObject({
+            status: 409,
+            code: "SCHEDULE_PREVIEW_STALE",
+            details: { preview: { scope: "month", proposedCount: 0, unfilledCount: 1 } },
+        });
     });
 });

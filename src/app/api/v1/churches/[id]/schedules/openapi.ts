@@ -1,10 +1,12 @@
 import { z } from "zod";
 import {
     addAssignmentSchema,
+    applyMonthAutoFillSchema,
     applySingleAutoFillSchema,
     autoFillPreviewSchema,
     autoFillResultSchema,
     listSchedulesQuery,
+    monthAutoFillPreviewQuery,
     monthPublishPreviewQuery,
     monthPublishPreviewSchema,
     monthPublishResultSchema,
@@ -267,6 +269,7 @@ const MonthlyPublishPreview = monthPublishPreviewSchema.meta({ id: "MonthlyPubli
 const PublishMonthInput = publishMonthSchema(noTranslation).meta({ id: "PublishMonthInput" });
 const MonthlyPublishResult = monthPublishResultSchema.meta({ id: "MonthlyPublishResult" });
 const ApplySingleAutoFillInput = applySingleAutoFillSchema.meta({ id: "ApplySingleAutoFillInput" });
+const ApplyMonthAutoFillInput = applyMonthAutoFillSchema.meta({ id: "ApplyMonthAutoFillInput" });
 const MyAssignments = myAssignmentsSchema.meta({ id: "MyAssignments" });
 const RespondToAssignment = respondToAssignmentSchema.meta({ id: "RespondToAssignment" });
 
@@ -380,5 +383,36 @@ registry.registerPath({
         200: json("Published monthly Schedules", MonthlyPublishResult),
         ...common,
         409: error("Selected Drafts changed since preview (details.preview carries the fresh preview) or Idempotency-Key in use"),
+    },
+});
+
+registry.registerPath({
+    method: "get",
+    path: `${path}/auto-fill-preview`,
+    tags: ["Schedules"],
+    summary: "Preview an automatic Draft staffing proposal for a month",
+    description:
+        "Prepares weekly Service series occurrences for `month` (YYYY-MM) and computes a deterministic Draft staffing proposal for either `ministryId` or every Ministry the caller manages in this Church when `ministryId` is omitted. Allocates scarcity-first across the whole month and target Ministries, tracks 90-day lookback and progressive picks dynamically, strictly avoids Unavailabilities and overlapping-Service or same-Service double-booking across Ministries, skips non-fillable items with explicit reasons, and returns a SHA-256 `fingerprint` to pass when applying.",
+    security: authenticated,
+    request: { params: serviceChurchParams, query: monthAutoFillPreviewQuery },
+    responses: { 200: json("Automatic monthly Draft staffing preview", autoFillPreviewSchema), ...common },
+});
+
+registry.registerPath({
+    method: "post",
+    path: `${path}/auto-fill`,
+    tags: ["Schedules"],
+    summary: "Apply a previewed automatic Draft staffing proposal for a month",
+    description:
+        "Revalidates permissions and recomputes the monthly preview and `fingerprint` under canonical locks before writing. Rejects concurrent changes across any target Ministry or candidate with 409 SCHEDULE_PREVIEW_STALE carrying the refreshed preview in `details.preview` and commits zero partial changes. Creates missing Draft Schedules and inserts `draft` Assignments atomically, leaving Published Schedules and manual Assignments untouched, and records one anonymized `schedule.autoFilled` audit entry.",
+    security: authenticated,
+    request: {
+        params: serviceChurchParams,
+        body: { content: { "application/json": { schema: ApplyMonthAutoFillInput } } },
+    },
+    responses: {
+        200: json("Applied automatic monthly Draft staffing summary", autoFillResultSchema),
+        ...common,
+        409: error("Schedule state changed since preview (details.preview carries the fresh preview) or Idempotency-Key in use"),
     },
 });

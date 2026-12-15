@@ -5,6 +5,7 @@ import { getTranslations } from "next-intl/server";
 import { resolveChurchContext } from "@/features/churches/service";
 import {
     type AddAssignmentInput,
+    type ApplyMonthAutoFillInput,
     type ApplySingleAutoFillInput,
     type AssignmentResponse,
     type MonthSheetsQuery,
@@ -13,7 +14,9 @@ import {
     type SaveCoverageInput,
     type ScheduleKey,
     addAssignmentSchema,
+    applyMonthAutoFillSchema,
     applySingleAutoFillSchema,
+    monthAutoFillPreviewQuery,
     monthPublishPreviewQuery,
     monthSheetsQuery,
     moveAssignmentSchema,
@@ -27,10 +30,12 @@ import {
 } from "@/features/schedules/schemas";
 import {
     addAssignment,
+    applyMonthSchedulesAutoFill,
     applySingleScheduleAutoFill,
     discardDraft,
     listScheduleCandidates,
     moveAssignment,
+    previewMonthSchedulesAutoFill,
     previewMonthSheets,
     previewMonthlyPublication,
     previewSingleScheduleAutoFill,
@@ -212,6 +217,27 @@ export async function applySingleAutoFillAction(churchId: string, key: ScheduleK
         const parsed = applySingleAutoFillSchema.parse(input);
         const result = await applySingleScheduleAutoFill(context, schedule, parsed);
         refreshSchedule(context.church.slug, schedule);
+        return result;
+    });
+}
+
+export async function previewMonthAutoFillAction(churchId: string, month: string, ministryId?: string, variant = 0) {
+    return runAction(async () => {
+        const { id } = serviceChurchParams.parse({ id: churchId });
+        const context = await resolveChurchContext(await requireActor(), { id });
+        const query = monthAutoFillPreviewQuery.parse({ month, ...(ministryId && { ministryId }), variant });
+        return previewMonthSchedulesAutoFill(context, query);
+    });
+}
+
+export async function applyMonthAutoFillAction(churchId: string, input: ApplyMonthAutoFillInput) {
+    return runAction(async () => {
+        const { id } = serviceChurchParams.parse({ id: churchId });
+        const context = await resolveChurchContext(await requireActor(), { id });
+        const parsed = applyMonthAutoFillSchema.parse(input);
+        const result = await applyMonthSchedulesAutoFill(context, parsed);
+        revalidatePath(`/${context.church.slug}`);
+        revalidatePath(`/${context.church.slug}/schedules`);
         return result;
     });
 }
