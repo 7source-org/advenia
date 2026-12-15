@@ -60,11 +60,11 @@ export async function saveCoverageAction(churchId: string, key: ScheduleKey, inp
     });
 }
 
-export async function searchSchedulePeopleAction(churchId: string, key: ScheduleKey, search: string, page: number) {
+export async function searchSchedulePeopleAction(churchId: string, key: ScheduleKey, search: string, page: number, positionId?: string) {
     return runAction(async () => {
         const { id, ...schedule } = scheduleParams.parse({ id: churchId, ...key });
         const context = await resolveChurchContext(await requireActor(), { id });
-        const candidates = await listScheduleCandidates(context, schedule, scheduleCandidatesQuery.parse({ search, page }));
+        const candidates = await listScheduleCandidates(context, schedule, scheduleCandidatesQuery.parse({ search, page, positionId }));
         return {
             candidates,
             details: await conflictDetails(

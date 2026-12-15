@@ -2,7 +2,15 @@ import { queuedEmails } from "@test/db/emails";
 import { Prisma } from "@prisma/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
-import { addMinistryPerson, createMinistry, deleteMinistry, nameMinistryLeader, removeMinistryLeader } from "@/features/ministries/service";
+import {
+    addMinistryPerson,
+    createMinistry,
+    deleteMinistry,
+    nameMinistryLeader,
+    removeMinistryLeader,
+    updateMinistryPersonPositions,
+} from "@/features/ministries/service";
+import { createChurchUnavailability } from "@/features/unavailability/service";
 import { updatePerson } from "@/features/persons/service";
 import { archivePosition, createPosition, updatePosition } from "@/features/positions/service";
 import {
@@ -173,6 +181,54 @@ describe("Staffing a Draft", () => {
 
         const results = await listScheduleCandidates(context, key, scheduleCandidatesQuery.parse({ search: "guest" }));
         expect(results.data).toMatchObject([{ personId: guest.person.id, email: "ana@example.com" }]);
+    });
+
+    it("prioritizes qualified Ministry people ahead of other Ministry people and non-Ministry people when positionId is given, keeping unavailable people last and never blocking manual add", async () => {
+        const { church, context, leaderContext, key, music, service, keyboard, vocals } = await scheduleFixtures();
+        const guitar = await createPosition(context, music.id, { name: "Guitar", defaultCoverage: 1 });
+
+        const alice = await personWithoutLogin(church, { name: "ZAlice Any" });
+        const bob = await personWithoutLogin(church, { name: "ZBob Keyboard" });
+        const carol = await personWithoutLogin(church, { name: "ACarol Vocals" });
+        const dave = await personWithoutLogin(church, { name: "ADave ArchivedGuitar" });
+        const eve = await personWithoutLogin(church, { name: "AEve Outside" });
+        const frank = await personWithoutLogin(church, { name: "AFrank UnavailableKeyboard" });
+
+        for (const member of [alice, bob, carol, dave, frank]) {
+            await addMinistryPerson(context, music.id, { personId: member.person.id });
+        }
+        await updateMinistryPersonPositions(context, music.id, bob.person.id, { allPositions: false, positionIds: [keyboard.id] });
+        await updateMinistryPersonPositions(context, music.id, carol.person.id, { allPositions: false, positionIds: [vocals.id] });
+        await updateMinistryPersonPositions(context, music.id, dave.person.id, { allPositions: false, positionIds: [guitar.id] });
+        await updateMinistryPersonPositions(context, music.id, frank.person.id, { allPositions: false, positionIds: [keyboard.id] });
+        await archivePosition(context, music.id, guitar.id);
+        await createChurchUnavailability(context, frank.person.id, { kind: "dates", startDate: service.localDate });
+
+        const namesFor = async (positionId?: string) =>
+            (await listScheduleCandidates(leaderContext, key, scheduleCandidatesQuery.parse({ pageSize: 20, positionId }))).data.map(
+                ({ name }) => name,
+            );
+
+        // With Keyboard positionId: (1) Alice & Bob (qualified) -> (2) Carol & Dave (other Positions / zero active) -> (3) non-Ministry (Eve, Admin, Leader) -> (last) Frank (unavailable)
+        const ordered = await namesFor(keyboard.id);
+        const indexOf = (name: string) => ordered.indexOf(name);
+        expect(ordered.slice(0, 2)).toEqual(["ZAlice Any", "ZBob Keyboard"]);
+        expect(ordered.slice(2, 4)).toEqual(["ACarol Vocals", "ADave ArchivedGuitar"]);
+        expect(indexOf("ADave ArchivedGuitar")).toBeLessThan(indexOf("AEve Outside"));
+        expect(ordered.at(-1)).toBe("AFrank UnavailableKeyboard");
+
+        // Omitted positionId or implicit Position: all available active Ministry people share the top tier alphabetically
+        const withoutPosition = await namesFor(undefined);
+        expect(withoutPosition.slice(0, 4)).toEqual(["ACarol Vocals", "ADave ArchivedGuitar", "ZAlice Any", "ZBob Keyboard"]);
+        expect(withoutPosition.at(-1)).toBe("AFrank UnavailableKeyboard");
+
+        const withImplicit = await namesFor(implicitPositionId(music.id));
+        expect(withImplicit.slice(0, 4)).toEqual(["ACarol Vocals", "ADave ArchivedGuitar", "ZAlice Any", "ZBob Keyboard"]);
+        expect(withImplicit.at(-1)).toBe("AFrank UnavailableKeyboard");
+
+        // Manual assignment never blocks adding Carol (Vocals-only) or Eve (non-Ministry) to Keyboard
+        await expect(addAssignment(leaderContext, key, { personId: carol.person.id, positionId: keyboard.id })).resolves.toBeDefined();
+        await expect(addAssignment(leaderContext, key, { personId: eve.person.id, positionId: keyboard.id })).resolves.toBeDefined();
     });
 
     it("creates a Draft on the first assignment, counts coverage and prevents duplicate places", async () => {

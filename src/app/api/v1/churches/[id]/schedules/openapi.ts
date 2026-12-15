@@ -175,7 +175,7 @@ registry.registerPath({
     tags: ["Schedules"],
     summary: "Find active people to assign to a Position",
     description:
-        "Searches names in this Church. Each candidate carries their `state` for this Service and its `conflicts`: `available` people come first, then those who already serve in the Ministry, then by name. The period and reason of an Unavailability stay on that resource (`GET /churches/{id}/persons/{personId}/unavailabilities`), under its permissions. Contacts follow the reader's existing People permissions.",
+        "Searches names in this Church. Each candidate carries their `state` for this Service and its `conflicts`: `available` people come first, then (when `positionId` names an active explicit Position of the Ministry) Ministry people qualified for that Position, then other people who serve in the Ministry, then non-Ministry people, then by name. The period and reason of an Unavailability stay on that resource (`GET /churches/{id}/persons/{personId}/unavailabilities`), under its permissions. Contacts follow the reader's existing People permissions.",
     security: authenticated,
     request: { params: scheduleParams, query: scheduleCandidatesQuery },
     responses: { 200: json("A page of candidates", Candidates), ...common },

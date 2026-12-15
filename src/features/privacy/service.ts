@@ -1547,34 +1547,61 @@ async function buildChurchDataBlocks(
     viewer: PrivacySwapViewer,
 ): Promise<ChurchDataBlock[]> {
     if (!churchIds.length) return [];
-    const [churches, persons, assignments, histories, notifications, unavailabilities, swaps, authorizations] = await Promise.all([
-        db.church.findMany({
-            where: { id: { in: [...churchIds] }, ...notDeleted },
-            select: { id: true, name: true, slug: true },
-            orderBy: [{ name: "asc" }, { id: "asc" }],
-        }),
-        personAcrossChurchesForPrivacy(churchIds, personId),
-        personAssignmentsAcrossChurches(churchIds, personId),
-        personPrivacyHistories(churchIds, personId),
-        personNotificationsAcrossChurches(churchIds, personId),
-        churchUnavailabilitiesForPrivacy(churchIds, personId),
-        personSwapsAcrossChurches(churchIds, personId, viewer),
-        db.whatsAppAuthorization.findMany({
-            where: { link: { personId, churchId: { in: [...churchIds] } } },
-            select: {
-                recipient: true,
-                phone: true,
-                grantedBy: true,
-                authorizedAt: true,
-                source: true,
-                link: { select: { churchId: true } },
-            },
-            orderBy: [{ recipient: "asc" }],
-        }),
-    ]);
+    const [churches, persons, assignments, histories, notifications, unavailabilities, swaps, authorizations, ministryPositions] =
+        await Promise.all([
+            db.church.findMany({
+                where: { id: { in: [...churchIds] }, ...notDeleted },
+                select: { id: true, name: true, slug: true },
+                orderBy: [{ name: "asc" }, { id: "asc" }],
+            }),
+            personAcrossChurchesForPrivacy(churchIds, personId),
+            personAssignmentsAcrossChurches(churchIds, personId),
+            personPrivacyHistories(churchIds, personId),
+            personNotificationsAcrossChurches(churchIds, personId),
+            churchUnavailabilitiesForPrivacy(churchIds, personId),
+            personSwapsAcrossChurches(churchIds, personId, viewer),
+            db.whatsAppAuthorization.findMany({
+                where: { link: { personId, churchId: { in: [...churchIds] } } },
+                select: {
+                    recipient: true,
+                    phone: true,
+                    grantedBy: true,
+                    authorizedAt: true,
+                    source: true,
+                    link: { select: { churchId: true } },
+                },
+                orderBy: [{ recipient: "asc" }],
+            }),
+            db.ministryPerson.findMany({
+                where: { ...notDeleted, ministry: notDeleted, link: { personId, churchId: { in: [...churchIds] } } },
+                select: {
+                    ministryId: true,
+                    allPositions: true,
+                    link: { select: { churchId: true } },
+                    positions: {
+                        where: { position: { archivedAt: null } },
+                        select: { position: { select: { name: true } } },
+                        orderBy: [{ position: { nameKey: "asc" } }, { position: { id: "asc" } }],
+                    },
+                },
+            }),
+        ]);
+    const servingPositionsByChurch = new Map<string, Map<string, { allPositions: boolean; positions: string[] }>>();
+    for (const row of ministryPositions) {
+        let byMinistry = servingPositionsByChurch.get(row.link.churchId);
+        if (!byMinistry) {
+            byMinistry = new Map();
+            servingPositionsByChurch.set(row.link.churchId, byMinistry);
+        }
+        byMinistry.set(row.ministryId, {
+            allPositions: row.allPositions,
+            positions: row.allPositions ? [] : row.positions.map(({ position }) => position.name),
+        });
+    }
     return churches.flatMap((church) => {
         const person = persons.get(church.id);
         if (!person) return [];
+        const byMinistry = servingPositionsByChurch.get(church.id);
         return [
             churchDataBlockSchema.parse({
                 personId,
@@ -1599,7 +1626,14 @@ async function buildChurchDataBlocks(
                     linkedAt: person.createdAt,
                     removalAt: person.removalDate ?? null,
                 },
-                ministries: person.ministries,
+                ministries: person.ministries.map((ministry) => {
+                    const scope = ministry.serving ? byMinistry?.get(ministry.id) : undefined;
+                    return {
+                        ...ministry,
+                        allPositions: ministry.serving ? (scope?.allPositions ?? true) : null,
+                        positions: ministry.serving ? (scope?.positions ?? []) : [],
+                    };
+                }),
                 assignments: assignments.get(church.id) ?? [],
                 consent: person.consent,
                 guardian: person.guardian,

@@ -587,9 +587,18 @@ const ministryServing = (ministryId: string) => Prisma.sql`EXISTS (
     SELECT 1 FROM "ministryPerson" serving WHERE serving."linkId" = l."id"
     AND serving."ministryId" = ${ministryId} AND serving."deletedAt" IS NULL)`;
 
+const ministryPositionQualified = (ministryId: string, positionId: string) => Prisma.sql`EXISTS (
+    SELECT 1 FROM "ministryPerson" qualified WHERE qualified."linkId" = l."id"
+    AND qualified."ministryId" = ${ministryId} AND qualified."deletedAt" IS NULL
+    AND (qualified."allPositions" = true OR EXISTS (
+        SELECT 1 FROM "ministryPersonPosition" selected
+        WHERE selected."ministryPersonId" = qualified."id" AND selected."positionId" = ${positionId}
+    )))`;
+
 /**
  * Select active Church Links with effective names: everyone but the people whose ids are in `listedLast` first, then
- * people who serve in the chosen Ministry, then by name.
+ * (when `qualifiedPositionId` is an active explicit Position) people qualified for that Position, then other people
+ * who serve in the chosen Ministry, then non-Ministry people, then by name.
  */
 export async function pageOfSchedulePeople(
     tx: Tx,
@@ -597,14 +606,16 @@ export async function pageOfSchedulePeople(
     ministryId: string,
     query: { search?: string; page: number; pageSize: number },
     listedLast: readonly string[] = [],
+    qualifiedPositionId: string | null = null,
 ) {
     authorize(context, "church:people");
     const visibility = await visibilityOf(context, tx);
     const from = Prisma.sql`${peopleOf(context.church.id, visibility, { search: query.search })} AND l."active"`;
     const { skip, take } = toPrismaPage(query);
+    const qualified = qualifiedPositionId ? ministryPositionQualified(ministryId, qualifiedPositionId) : Prisma.sql`false`;
     const rows = await tx.$queryRaw<{ id: string; serving: boolean }[]>`
-        SELECT l."personId" AS "id", ${ministryServing(ministryId)} AS "serving"
-        ${from} ORDER BY (l."personId" = ANY(${[...listedLast]}::text[])) ASC, "serving" DESC, ${orderBy("name:asc")}
+        SELECT l."personId" AS "id", ${ministryServing(ministryId)} AS "serving", ${qualified} AS "qualified"
+        ${from} ORDER BY (l."personId" = ANY(${[...listedLast]}::text[])) ASC, "qualified" DESC, "serving" DESC, ${orderBy("name:asc")}
         LIMIT ${take} OFFSET ${skip}`;
     const [count] = await tx.$queryRaw<{ total: number }[]>`SELECT COUNT(*)::int AS "total" ${from}`;
     const people = await readSchedulePeople(

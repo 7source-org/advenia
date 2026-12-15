@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
-import { addMinistryPerson, createMinistry, nameMinistryLeader, removeMinistryPerson } from "@/features/ministries/service";
+import {
+    addMinistryPerson,
+    createMinistry,
+    nameMinistryLeader,
+    removeMinistryPerson,
+    updateMinistryPersonPositions,
+} from "@/features/ministries/service";
 import { createPosition } from "@/features/positions/service";
 import { getResponseLink } from "@/features/response-links/service";
 import { responseLinkToken } from "@/features/response-links/token";
@@ -1228,5 +1234,31 @@ describe("Swaps and Handovers — negative transitions, cross-Church isolation a
                 reason: null,
             }),
         ).rejects.toMatchObject({ status: 404, code: "CHURCH_NOT_FOUND" });
+    });
+
+    it("keeps Swaps and Handovers Ministry-wide even when people are restricted to other Positions", async () => {
+        const f = await setupSwapFixture();
+        // Restrict Alice to Operator only and Carol to Projection only; Alice can still hand over Operator to Carol
+        await updateMinistryPersonPositions(f.admin, f.sound.id, f.alice.login.personId, {
+            allPositions: false,
+            positionIds: [f.operator.id],
+        });
+        await updateMinistryPersonPositions(f.admin, f.sound.id, f.carol.login.personId, {
+            allPositions: false,
+            positionIds: [f.projection.id],
+        });
+
+        const options = await getSwapOptions(f.aliceCtx, { assignmentId: f.aliceAssignment.id });
+        expect(options.handoverRecipients.map((recipient) => recipient.personId)).toContain(f.carol.login.personId);
+
+        const handover = await createSwap(f.aliceCtx, {
+            kind: "handover",
+            requesterAssignmentId: f.aliceAssignment.id,
+            requesterSchedulePublishedAt: f.schedule1.publishedAt!.toISOString(),
+            recipientPersonId: f.carol.login.personId,
+            reason: null,
+        });
+        const accepted = await acceptSwap(f.carolCtx, handover.id);
+        expect(accepted.status).toBe("accepted");
     });
 });

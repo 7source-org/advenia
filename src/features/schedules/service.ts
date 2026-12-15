@@ -11,7 +11,7 @@ import {
 } from "@/features/notifications/service";
 import { lockChurch, pageOfSchedulePeople, schedulePeople } from "@/features/persons/service";
 import { announceConsentRequests, requestConsentForScheduledPeople } from "@/features/privacy/service";
-import { lockServicePlanning, serviceOrder } from "@/features/services/plan";
+import { IMPLICIT_POSITION_PREFIX, lockServicePlanning, serviceOrder } from "@/features/services/plan";
 import type { Service, ServicePlanMinistry } from "@/features/services/schemas";
 import {
     prepareServiceMonth,
@@ -679,7 +679,16 @@ export async function listScheduleCandidates(
                     if (conflicts.length) byPerson.set(personId, conflicts);
                 }
             }
-            const page = await pageOfSchedulePeople(tx, context, key.ministryId, query, [...byPerson.keys()]);
+            const qualifiedPositionId =
+                query.positionId && !query.positionId.startsWith(IMPLICIT_POSITION_PREFIX)
+                    ? ((
+                          await tx.position.findFirst({
+                              where: { id: query.positionId, ministryId: key.ministryId, archivedAt: null },
+                              select: { id: true },
+                          })
+                      )?.id ?? null)
+                    : null;
+            const page = await pageOfSchedulePeople(tx, context, key.ministryId, query, [...byPerson.keys()], qualifiedPositionId);
             return {
                 ...page,
                 data: page.data.map((person) => {

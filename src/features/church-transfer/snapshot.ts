@@ -193,12 +193,21 @@ export async function churchParts(tx: Tx, churchId: string): Promise<ExportPartS
             tx.ministryLeader.findMany({ ...page, select: { id: true, ministryId: true, linkId: true, deletedAt: true, ...dates } }),
         ),
         entity("ministryPeople", inMinistry, (page) =>
-            tx.ministryPerson.findMany({ ...page, select: { id: true, ministryId: true, linkId: true, deletedAt: true, ...dates } }),
+            tx.ministryPerson.findMany({
+                ...page,
+                select: { id: true, ministryId: true, linkId: true, allPositions: true, deletedAt: true, ...dates },
+            }),
         ),
         entity("positions", inMinistry, (page) =>
             tx.position.findMany({
                 ...page,
                 select: { id: true, ministryId: true, name: true, nameKey: true, defaultCoverage: true, archivedAt: true, ...dates },
+            }),
+        ),
+        entity("ministryPersonPositions", { ministryPerson: inMinistry }, (page) =>
+            tx.ministryPersonPosition.findMany({
+                ...page,
+                select: { id: true, ministryPersonId: true, positionId: true, createdAt: true },
             }),
         ),
         entity("serviceSeries", { churchId }, (page) =>

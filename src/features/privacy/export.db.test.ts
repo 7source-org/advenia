@@ -2,13 +2,15 @@ import { queuedEmails } from "@test/db/emails";
 import { listAuditLogsQuery } from "@/features/audit/schemas";
 import { listChurchAuditLogs } from "@/features/audit/service";
 import { afterEach, expect, it, vi } from "vitest";
+import { exportAccountData } from "@/features/account/service";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
-import { createMinistry, nameMinistryLeader, addMinistryPerson } from "@/features/ministries/service";
+import { addMinistryPerson, createMinistry, nameMinistryLeader, updateMinistryPersonPositions } from "@/features/ministries/service";
 import { acceptInvitation, sendInvitation, getPerson, registerPerson, updatePerson } from "@/features/persons/service";
-import { createPosition } from "@/features/positions/service";
+import { archivePosition, createPosition } from "@/features/positions/service";
 import { addAssignment, getSchedule, publishSchedule, respondToAssignment } from "@/features/schedules/service";
 import { implicitPositionId } from "@/features/services/plan";
 import { createService } from "@/features/services/service";
+import { db } from "@/lib/db";
 import { apiKeyActorFor, instanceAdministrator, createChurchRow, linkLogin, regularLogin } from "@test/db/factories";
 import { exportOwnChurchData, exportPersonData, getMyChurch, leaveChurch, removePerson } from "./service";
 
@@ -324,4 +326,70 @@ it("includes published Assignments in Church data views and exports, isolates Ch
     const afterRelinkExport = await exportPersonData(context, person.login.personId);
     expect(afterRelinkExport.assignments).toEqual([]);
     expect((await getMyChurch(person.actor, church.id)).data.assignments).toEqual([]);
+});
+
+it("includes each Ministry's Position scope and active selected Position names in ChurchDataBlock and cleans them up on Removal", async () => {
+    const { context, church } = await setup();
+    const other = await createChurchRow({ name: "Other Church", defaultLanguage: "en" });
+    const otherAdmin = await regularLogin({ name: "Other Admin" });
+    await linkLogin(otherAdmin.login, other, { churchAdministrator: true });
+    const otherContext = await resolveChurchContext(otherAdmin.actor, { id: other.id });
+
+    const person = await regularLogin({ name: "Daniel Positions", email: "daniel.positions@example.com" });
+    await linkLogin(person.login, church);
+    await linkLogin(person.login, other);
+
+    const music = await createMinistry(context, { name: "Music", description: null, icon: "music", color: "violet" });
+    const sound = await createMinistry(context, { name: "Sound", description: null, icon: "audio-lines", color: "blue" });
+    const welcome = await createMinistry(context, { name: "Welcome", description: null, icon: "door-open", color: "amber" });
+    const keyboard = await createPosition(context, music.id, { name: "Keyboard", defaultCoverage: 1 });
+    const guitar = await createPosition(context, music.id, { name: "Guitar", defaultCoverage: 1 });
+
+    await addMinistryPerson(context, music.id, { personId: person.login.personId });
+    await updateMinistryPersonPositions(context, music.id, person.login.personId, {
+        allPositions: false,
+        positionIds: [keyboard.id, guitar.id],
+    });
+    await archivePosition(context, music.id, guitar.id);
+    await addMinistryPerson(context, sound.id, { personId: person.login.personId });
+    await nameMinistryLeader(context, welcome.id, { personId: person.login.personId });
+
+    // Other Church Ministry and Position must stay isolated to its own block
+    const youth = await createMinistry(otherContext, { name: "Youth", description: null, icon: "users", color: "green" });
+    const host = await createPosition(otherContext, youth.id, { name: "Host", defaultCoverage: 1 });
+    await addMinistryPerson(otherContext, youth.id, { personId: person.login.personId });
+    await updateMinistryPersonPositions(otherContext, youth.id, person.login.personId, {
+        allPositions: false,
+        positionIds: [host.id],
+    });
+
+    const expectedMinistries = [
+        expect.objectContaining({ name: "Music", serving: true, leader: false, allPositions: false, positions: ["Keyboard"] }),
+        expect.objectContaining({ name: "Sound", serving: true, leader: false, allPositions: true, positions: [] }),
+        expect.objectContaining({ name: "Welcome", serving: false, leader: true, allPositions: null, positions: [] }),
+    ];
+
+    const adminExport = await exportPersonData(context, person.login.personId);
+    expect(adminExport.ministries).toEqual(expectedMinistries);
+    expect(JSON.stringify(adminExport.ministries)).not.toContain("Guitar");
+    expect(JSON.stringify(adminExport.ministries)).not.toContain("Youth");
+    expect(JSON.stringify(adminExport.ministries)).not.toContain("Host");
+
+    const myChurch = await getMyChurch(person.actor, church.id);
+    expect(myChurch.data.ministries).toEqual(expectedMinistries);
+
+    const accountExport = await exportAccountData(person.actor);
+    const churchBlock = accountExport.links.find((block) => block.church.id === church.id)!;
+    const otherBlock = accountExport.links.find((block) => block.church.id === other.id)!;
+    expect(churchBlock.ministries).toEqual(expectedMinistries);
+    expect(otherBlock.ministries).toEqual([
+        expect.objectContaining({ name: "Youth", serving: true, leader: false, allPositions: false, positions: ["Host"] }),
+    ]);
+
+    // Removal leaves no orphaned MinistryPersonPosition records behind for the removed Link
+    expect(await db.ministryPersonPosition.count({ where: { positionId: { in: [keyboard.id, guitar.id] } } })).toBe(2);
+    await removePerson(context, person.login.personId, { confirmation: "Daniel Positions" });
+    expect(await db.ministryPersonPosition.count({ where: { positionId: { in: [keyboard.id, guitar.id] } } })).toBe(0);
+    // Other Church's selection stays untouched
+    expect(await db.ministryPersonPosition.count({ where: { positionId: host.id } })).toBe(1);
 });

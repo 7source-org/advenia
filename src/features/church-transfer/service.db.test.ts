@@ -617,6 +617,7 @@ describe("what the file holds", () => {
             ministryLeaders: ["ministryLeader", []],
             ministryPeople: ["ministryPerson", []],
             positions: ["position", []],
+            ministryPersonPositions: ["ministryPersonPosition", []],
             serviceSeries: ["serviceSeries", ["churchId"]],
             serviceSeriesRevisions: ["serviceSeriesRevision", []],
             serviceSeriesPauses: ["serviceSeriesPause", []],

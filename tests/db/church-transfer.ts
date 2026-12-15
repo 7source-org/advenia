@@ -5,7 +5,13 @@ import { vi } from "vitest";
 import { getChurchImport, runChurchImport, startChurchImport } from "@/features/church-transfer/church-import";
 import { downloadChurchExport, requestChurchExport, runChurchExport } from "@/features/church-transfer/service";
 import { type ChurchContext, resolveChurchContext, updateChurch } from "@/features/churches/service";
-import { addMinistryPerson, createMinistry, deleteMinistry, nameMinistryLeader } from "@/features/ministries/service";
+import {
+    addMinistryPerson,
+    createMinistry,
+    deleteMinistry,
+    nameMinistryLeader,
+    updateMinistryPersonPositions,
+} from "@/features/ministries/service";
 import { registerPerson, sendInvitation } from "@/features/persons/service";
 import { removePerson } from "@/features/privacy/service";
 import { createPosition } from "@/features/positions/service";
@@ -118,7 +124,7 @@ export async function fullChurch() {
     await deleteMinistry(context, extinct.id);
     const music = await createMinistry(context, { name: "Music", icon: "music", description: null });
 
-    await createPosition(context, music.id, { name: "Lead", defaultCoverage: 1 });
+    const leadPosition = await createPosition(context, music.id, { name: "Lead", defaultCoverage: 1 });
 
     const login = await createLogin({ name: "Otávio Login", email: "otavio@example.com" });
     await db.user.update({ where: { id: login.id }, data: { locale: "es-419", image: `/api/v1/users/${login.id}/avatar?v=1` } });
@@ -126,6 +132,8 @@ export async function fullChurch() {
     const leaving = await createLogin({ name: "Zélia Removida", email: "zelia@example.com" });
     await linkLogin(leaving, church);
     for (const { personId } of [login, leaving]) await addMinistryPerson(context, sound.id, { personId });
+    await addMinistryPerson(context, music.id, { personId: login.personId });
+    await updateMinistryPersonPositions(context, music.id, login.personId, { allPositions: false, positionIds: [leadPosition.id] });
 
     await nameMinistryLeader(context, music.id, { personId: login.personId });
 

@@ -181,10 +181,19 @@ export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
                     <ul className="space-y-2">
                         {data.ministries.map((ministry) => (
                             <li key={ministry.id}>
-                                {ministry.name}
+                                <span>{ministry.name}</span>
                                 <span className="ml-2 text-muted-foreground">
                                     {[ministry.serving && t("serving"), ministry.leader && t("leader")].filter(Boolean).join(", ")}
                                 </span>
+                                {ministry.serving && (
+                                    <p className="text-sm text-muted-foreground">
+                                        {ministry.allPositions !== false
+                                            ? t("ministryAnyPosition")
+                                            : ministry.positions.length > 0
+                                              ? t("ministryPositions", { positions: ministry.positions.join(", ") })
+                                              : t("ministryNoActivePositions")}
+                                    </p>
+                                )}
                             </li>
                         ))}
                     </ul>

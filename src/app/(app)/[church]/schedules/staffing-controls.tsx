@@ -40,7 +40,7 @@ export function AddPerson({ churchId, country, schedule, positionId, version }: 
     function search(value: string, page = 1) {
         setTerm(value);
         startTransition(async () => {
-            const result = await searchSchedulePeopleAction(churchId, schedule, value, page);
+            const result = await searchSchedulePeopleAction(churchId, schedule, value, page, positionId);
             if (!result.ok) return void toast.error(result.error);
             setCandidates(result.data.candidates);
             setDetails(result.data.details);

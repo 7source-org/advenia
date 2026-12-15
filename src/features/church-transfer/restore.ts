@@ -174,7 +174,13 @@ function churchEntities(ids: NewIds, photoKeys: ReadonlyMap<string, string>, arr
             (tx, rows) => tx.ministry.createMany({ data: inChurch(rows) }),
         ),
         ministryLeaders: entity(ministryLink, (tx, rows) => tx.ministryLeader.createMany({ data: rows })),
-        ministryPeople: entity(ministryLink, (tx, rows) => tx.ministryPerson.createMany({ data: rows })),
+        ministryPeople: entity(
+            z.object({
+                ...{ id: own("ministryPeople"), ministryId: of("ministries"), linkId: of("links") },
+                ...{ allPositions: z.boolean().default(true), deletedAt: at.nullable(), ...dates },
+            }),
+            (tx, rows) => tx.ministryPerson.createMany({ data: rows }),
+        ),
         positions: entity(
             z.object({
                 ...{ id: own("positions"), ministryId: of("ministries"), name: text, nameKey: text },
@@ -182,6 +188,15 @@ function churchEntities(ids: NewIds, photoKeys: ReadonlyMap<string, string>, arr
                 ...dates,
             }),
             (tx, rows) => tx.position.createMany({ data: rows }),
+        ),
+        ministryPersonPositions: entity(
+            z.object({
+                id: own("ministryPersonPositions"),
+                ministryPersonId: of("ministryPeople"),
+                positionId: of("positions"),
+                createdAt: at,
+            }),
+            (tx, rows) => tx.ministryPersonPosition.createMany({ data: rows }),
         ),
         serviceSeries: entity(
             z.object({ id: own("serviceSeries"), name: text, effectiveStartDate: day, ...pattern, deletedAt: at.nullable(), ...dates }),
@@ -392,6 +407,8 @@ export async function checkChurch(parts: Parts, sourceChurchId: string): Promise
     const ids = new NewIds();
     const { entities } = churchEntities(ids, new Map(), { slug: "", importedAt: new Date() });
     const missing = new Set(Object.keys(entities));
+    // Added after v1 launch: older v1 exports predate Person Positions and default every MinistryPerson to allPositions = true
+    missing.delete("ministryPersonPositions");
     for await (const part of parts) {
         if (part.entity !== null) {
             // One this version doesn't know was added without a new format version, as safe to leave out

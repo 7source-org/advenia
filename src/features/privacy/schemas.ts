@@ -330,7 +330,19 @@ export const churchDataBlockSchema = z
             linkedAt: z.date(),
             removalAt: z.date().nullable(),
         }),
-        ministries: z.array(z.object({ id: z.string(), name: z.string(), color: z.string(), serving: z.boolean(), leader: z.boolean() })),
+        ministries: z.array(
+            z.object({
+                id: z.string(),
+                name: z.string(),
+                color: z.string(),
+                serving: z.boolean(),
+                leader: z.boolean(),
+                /** When `serving` is true: true = any Position, false = limited to `positions`; null when not serving */
+                allPositions: z.boolean().nullable(),
+                /** Active selected explicit Position names when `serving` is true and `allPositions` is false */
+                positions: z.array(z.string()),
+            }),
+        ),
         assignments: z.array(personAssignmentExportSchema),
         consent: consentSchema,
         guardian: guardianSchema.nullable(),

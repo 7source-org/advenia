@@ -4,10 +4,14 @@ import {
     addMinistryPerson,
     createMinistry,
     deleteMinistry,
+    listMinistries,
+    listMinistryPeople,
     nameMinistryLeader,
     removeMinistryLeader,
     removeMinistryPerson,
+    updateMinistryPersonPositions,
 } from "@/features/ministries/service";
+import { listMinistriesQuery, listMinistryPeopleQuery } from "@/features/ministries/schemas";
 import { acceptInvitation, getPersonPhoto, listPersons, registerPerson } from "@/features/persons/service";
 import { listPersonsQuery } from "@/features/persons/schemas";
 import { runUnsentInvitations, sendUnsentInvitations } from "@/features/persons/unsent-invitations";
@@ -355,5 +359,60 @@ describe("a Church moved by export and import", { timeout: 60_000 }, () => {
         const source = await left(church.id);
         for (const count of Object.values(source)) expect(count).toBeGreaterThan(0);
         expect(arrived).toMatchObject({ active: false, slug: "moved" });
+    });
+
+    it("preserves Person Ministry Position modes, active selections and archived-only specific states with remapped Position IDs", async () => {
+        const { context } = await fullChurch();
+        const music = await createMinistry(context, { name: "Music Transfer", description: null, icon: "music", color: "violet" });
+        const keyboard = await createPosition(context, music.id, { name: "Keyboard", defaultCoverage: 1 });
+        const vocals = await createPosition(context, music.id, { name: "Vocals", defaultCoverage: 2 });
+        const guitar = await createPosition(context, music.id, { name: "Guitar", defaultCoverage: 1 });
+
+        const anyPerson = await registerPerson(context, { name: "Ana Any", phone: "+5511911111111" });
+        const specificPerson = await registerPerson(context, { name: "Bruno Specific", phone: "+5511922222222" });
+        const archivedOnlyPerson = await registerPerson(context, { name: "Carla Archived", phone: "+5511933333333" });
+
+        await addMinistryPerson(context, music.id, { personId: anyPerson.id });
+        await addMinistryPerson(context, music.id, { personId: specificPerson.id });
+        await addMinistryPerson(context, music.id, { personId: archivedOnlyPerson.id });
+
+        await updateMinistryPersonPositions(context, music.id, specificPerson.id, {
+            allPositions: false,
+            positionIds: [keyboard.id, vocals.id],
+        });
+        await updateMinistryPersonPositions(context, music.id, archivedOnlyPerson.id, {
+            allPositions: false,
+            positionIds: [guitar.id],
+        });
+        await archivePosition(context, music.id, guitar.id);
+
+        const instance = await instanceAdministrator({ name: "Ines Transfer" });
+        const file = await exportFile(context);
+        const { churchId } = await imported(instance.actor, file, "moved-positions");
+        await db.church.update({ where: { id: churchId! }, data: { active: true } });
+        const own = await regularLogin({ name: "Nina Transfer" });
+        await linkLogin(own.login, { id: churchId! }, { churchAdministrator: true });
+        const copy = await resolveChurchContext(own.actor, { id: churchId! });
+
+        const copyMusic = (await listMinistries(copy, listMinistriesQuery.parse({ search: "Music Transfer" }))).data[0]!;
+        const copyPeople = (await listMinistryPeople(copy, copyMusic.id, listMinistryPeopleQuery.parse({}))).data;
+
+        const copyAny = copyPeople.find(({ name }) => name === "Ana Any")!;
+        const copySpecific = copyPeople.find(({ name }) => name === "Bruno Specific")!;
+        const copyArchived = copyPeople.find(({ name }) => name === "Carla Archived")!;
+
+        expect(copyAny).toMatchObject({ allPositions: true, positions: [], hasNoActivePositions: false });
+        expect(copySpecific).toMatchObject({
+            allPositions: false,
+            positions: [
+                { id: expect.any(String), name: "Keyboard" },
+                { id: expect.any(String), name: "Vocals" },
+            ],
+            hasNoActivePositions: false,
+        });
+        // Position IDs are freshly remapped on import
+        expect(copySpecific.positions.map(({ id }) => id)).not.toContain(keyboard.id);
+        expect(copySpecific.positions.map(({ id }) => id)).not.toContain(vocals.id);
+        expect(copyArchived).toMatchObject({ allPositions: false, positions: [], hasNoActivePositions: true });
     });
 });

@@ -1599,3 +1599,112 @@ test("rescheduling a published overnight Service keeps its Assignments and asks 
         await Promise.all([administrator.context.close(), person.context.close()]);
     }
 });
+
+test("manual staffing orders candidates qualified for the target Position first in the UI and API without blocking others", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const api = administrator.context.request;
+    const base = `/api/v1/churches/${church.id}`;
+    const page = await administrator.context.newPage();
+    try {
+        const music = await (await api.post(`${base}/ministries`, { data: { name: "Music" } })).json();
+        const keyboard = await (
+            await api.post(`${base}/ministries/${music.id}/positions`, { data: { name: "Keyboard", defaultCoverage: 2 } })
+        ).json();
+        const vocals = await (
+            await api.post(`${base}/ministries/${music.id}/positions`, { data: { name: "Vocals", defaultCoverage: 1 } })
+        ).json();
+
+        const register = async (name: string, slug: string) => {
+            const res = await api.post(`${base}/persons`, { data: { name, email: `${slug}@example.com` } });
+            expect(res.status()).toBe(201);
+            return (await res.json()) as { id: string };
+        };
+        const alice = await register("ZAlice Any", "zalice");
+        const bob = await register("ZBob Keyboard", "zbob");
+        const carol = await register("ACarol Vocals", "acarol");
+        const eve = await register("AEve Outside", "aeve");
+        const frank = await register("AFrank Unavailable", "afrank");
+
+        for (const member of [alice, bob, carol, frank]) {
+            expect((await api.post(`${base}/ministries/${music.id}/people`, { data: { personId: member.id } })).status()).toBe(201);
+        }
+        expect(
+            (
+                await api.patch(`${base}/ministries/${music.id}/people/${bob.id}`, {
+                    data: { allPositions: false, positionIds: [keyboard.id] },
+                })
+            ).status(),
+        ).toBe(200);
+        expect(
+            (
+                await api.patch(`${base}/ministries/${music.id}/people/${carol.id}`, {
+                    data: { allPositions: false, positionIds: [vocals.id] },
+                })
+            ).status(),
+        ).toBe(200);
+        expect(
+            (
+                await api.patch(`${base}/ministries/${music.id}/people/${frank.id}`, {
+                    data: { allPositions: false, positionIds: [keyboard.id] },
+                })
+            ).status(),
+        ).toBe(200);
+        expect(
+            (
+                await api.post(`${base}/persons/${frank.id}/unavailabilities`, {
+                    data: { kind: "dates", startDate: "2028-11-18" },
+                })
+            ).status(),
+        ).toBe(201);
+
+        const service = await (
+            await api.post(`${base}/services`, {
+                data: {
+                    name: "Sabbath Worship",
+                    localDate: "2028-11-18",
+                    startTime: "09:00",
+                    endTime: "11:00",
+                    endsNextDay: false,
+                    ministries: [{ ministryId: music.id, positions: [{ positionId: keyboard.id }, { positionId: vocals.id }] }],
+                },
+            })
+        ).json();
+
+        // API candidate ordering with positionId
+        const candidatesPath = `${base}/schedules/${service.id}/${music.id}/candidates`;
+        const forKeyboard = await (await api.get(`${candidatesPath}?positionId=${keyboard.id}`)).json();
+        const names = (forKeyboard.data as { name: string }[]).map(({ name }) => name);
+        expect(names.slice(0, 2)).toEqual(["ZAlice Any", "ZBob Keyboard"]);
+        expect(names[2]).toBe("ACarol Vocals");
+        expect(names.indexOf("ACarol Vocals")).toBeLessThan(names.indexOf("AEve Outside"));
+        expect(names.at(-1)).toBe("AFrank Unavailable");
+
+        // Schedule page add-person dialog passes target positionId and allows assigning anyone
+        await page.goto(`/${church.slug}/schedules/${service.id}/${music.id}`);
+        const keyboardSection = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Keyboard", exact: true }) });
+        await keyboardSection.getByRole("button", { name: "Add person" }).click();
+        const dialog = page.getByRole("dialog", { name: "Add person" });
+        await expect(dialog.getByRole("listitem").first()).toContainText("ZAlice Any");
+        await expect(dialog.getByRole("listitem").nth(1)).toContainText("ZBob Keyboard");
+        await expect(dialog.getByRole("listitem").nth(2)).toContainText("ACarol Vocals");
+        // Assigning Carol (Vocals-only) to Keyboard still succeeds
+        await dialog.getByRole("button", { name: "Add ACarol Vocals" }).click();
+        await expect(dialog).toBeHidden();
+        await expect(keyboardSection).toContainText("ACarol Vocals");
+        // Assigning Eve (non-Ministry) to Keyboard via API also succeeds
+        expect(
+            (
+                await api.post(`${base}/schedules/${service.id}/${music.id}/assignments`, {
+                    data: { personId: eve.id, positionId: keyboard.id },
+                })
+            ).status(),
+        ).toBe(201);
+    } finally {
+        await request.delete(base, { data: { name: church.name } });
+        await administrator.context.close();
+    }
+});

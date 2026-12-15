@@ -505,4 +505,61 @@ test.describe("Privacy notice updates", () => {
         expect((await api.post(`${base}/draft/pull-ready-text`, { headers: { "If-Match": etag } })).status()).toBe(412);
         await administrator.context.close();
     });
+
+    test("personal data view and export show specific active Ministry Positions and exclude archived ones", async ({
+        request,
+        browser,
+        baseURL,
+    }) => {
+        const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+        const api = administrator.context.request;
+        const base = `/api/v1/churches/${church.id}`;
+        const member = await newUserContext(browser, baseURL!, {}, `Daniel ${unique()}`);
+        try {
+            const personId = await linkToChurch(api, church, member);
+            const music = await (await api.post(`${base}/ministries`, { data: { name: "Music" } })).json();
+            const sound = await (await api.post(`${base}/ministries`, { data: { name: "Sound" } })).json();
+            const keyboard = await (
+                await api.post(`${base}/ministries/${music.id}/positions`, { data: { name: "Keyboard", defaultCoverage: 1 } })
+            ).json();
+            const guitar = await (
+                await api.post(`${base}/ministries/${music.id}/positions`, { data: { name: "Guitar", defaultCoverage: 1 } })
+            ).json();
+
+            expect((await api.post(`${base}/ministries/${music.id}/people`, { data: { personId } })).status()).toBe(201);
+            expect((await api.post(`${base}/ministries/${sound.id}/people`, { data: { personId } })).status()).toBe(201);
+            expect(
+                (
+                    await api.patch(`${base}/ministries/${music.id}/people/${personId}`, {
+                        data: { allPositions: false, positionIds: [keyboard.id, guitar.id] },
+                    })
+                ).status(),
+            ).toBe(200);
+            expect((await api.post(`${base}/ministries/${music.id}/positions/${guitar.id}/archive`)).status()).toBe(200);
+
+            // Personal data API export (`/api/v1/me/export`) includes active Positions only
+            const meExport = await (await member.context.request.get("/api/v1/me/export")).json();
+            const churchBlock = (meExport.links as { church: { id: string }; ministries: unknown[] }[]).find(
+                (block) => block.church.id === church.id,
+            )!;
+            expect(churchBlock.ministries).toEqual([
+                expect.objectContaining({ name: "Music", serving: true, allPositions: false, positions: ["Keyboard"] }),
+                expect.objectContaining({ name: "Sound", serving: true, allPositions: true, positions: [] }),
+            ]);
+            expect(JSON.stringify(churchBlock.ministries)).not.toContain("Guitar");
+
+            // Personal data web view renders the Position scopes cleanly
+            const page = await member.context.newPage();
+            await page.goto(`/settings/churches/${church.id}`);
+            const ministriesSection = page.locator("section", { has: page.getByRole("heading", { name: "Ministries", exact: true }) });
+            await expect(ministriesSection).toContainText("Music");
+            await expect(ministriesSection).toContainText("Positions: Keyboard");
+            await expect(ministriesSection).toContainText("Sound");
+            await expect(ministriesSection).toContainText("Positions: Any Position");
+            await expect(ministriesSection).not.toContainText("Guitar");
+        } finally {
+            await request.delete(base, { data: { name: church.name } });
+            await Promise.all([administrator.context.close(), member.context.close()]);
+        }
+    });
 });

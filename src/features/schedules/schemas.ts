@@ -57,7 +57,11 @@ const conflictsSchema = z.array(conflictSchema).optional().meta({
         "Present only for readers who may see the mark (the Schedule's managers and the Instance administrator), omitted for everyone else; empty when there is none",
 });
 
-export const scheduleCandidatesQuery = paginationQuery.extend({ search: z.string().trim().max(200).optional() });
+export const scheduleCandidatesQuery = paginationQuery.extend({
+    search: z.string().trim().max(200).optional(),
+    /** Optional Position id of this Ministry: prioritizes qualified Ministry people ahead of other Ministry people */
+    positionId: z.string().trim().min(1).optional(),
+});
 export type ScheduleCandidatesQuery = z.infer<typeof scheduleCandidatesQuery>;
 export const CANDIDATE_STATES = ["available", "unavailable", "assigned"] as const;
 export const scheduleCandidatesSchema = paginatedSchema(
