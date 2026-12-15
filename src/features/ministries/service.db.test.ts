@@ -4,6 +4,7 @@ import { listChurchAuditLogs } from "@/features/audit/service";
 import { exportAccountData } from "@/features/account/service";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
 import { updatePerson } from "@/features/persons/service";
+import { archivePosition, createPosition } from "@/features/positions/service";
 import { listWebhookDeliveriesQuery } from "@/features/webhooks/schemas";
 import { createWebhookEndpoint, listWebhookDeliveries } from "@/features/webhooks/service";
 import { createChurchRow, deactivateLink, instanceAdministrator, linkLogin, personWithoutLogin, regularLogin } from "@test/db/factories";
@@ -19,6 +20,7 @@ import {
     listMinistryLeadersQuery,
     listMinistryPeopleQuery,
     listPeopleCandidatesQuery,
+    updateMinistryPersonPositionsSchema,
     updateMinistrySchema,
 } from "./schemas";
 import {
@@ -39,6 +41,7 @@ import {
     resolveMinistryContext,
     suggestedMinistryColor,
     updateMinistry,
+    updateMinistryPersonPositions,
 } from "./service";
 
 // The service receives validated input: parse it as the action and the route do (messages don't matter here)
@@ -855,7 +858,7 @@ describe("Who serves in a Ministry", () => {
         await addMinistryPerson(context, sound.id, { personId: ana.login.personId });
 
         expect(added).toEqual({ person: { personId: davi.person.id, name: "Davi Rocha", photo: null }, added: true });
-        // Leaders and administrators see contacts and whether each is active
+        // Leaders and administrators see contacts, active state and hasNoActivePositions
         const { data } = await listMinistryPeople(context, sound.id, listMinistryPeopleQuery.parse({}));
         expect(data).toEqual([
             {
@@ -866,6 +869,9 @@ describe("Who serves in a Ministry", () => {
                 phone: null,
                 email: ana.login.email,
                 active: true,
+                allPositions: true,
+                positions: [],
+                hasNoActivePositions: false,
             },
             {
                 personId: carla.person.id,
@@ -875,6 +881,9 @@ describe("Who serves in a Ministry", () => {
                 phone: "+5511987654321",
                 email: null,
                 active: true,
+                allPositions: true,
+                positions: [],
+                hasNoActivePositions: false,
             },
             {
                 personId: davi.person.id,
@@ -884,15 +893,18 @@ describe("Who serves in a Ministry", () => {
                 phone: null,
                 email: "davi@example.com",
                 active: true,
+                allPositions: true,
+                positions: [],
+                hasNoActivePositions: false,
             },
         ]);
-        // Anyone else linked to the Church: name and photo only
+        // Anyone else linked to the Church: name, photo and Position tags (never hasNoActivePositions)
         const member = await linkedLogin(church, "Eva Member");
         const seen = await listMinistryPeople(member.context, sound.id, listMinistryPeopleQuery.parse({}));
         expect(seen.data).toEqual([
-            { personId: ana.login.personId, name: "Ana Souza", photo: null },
-            { personId: carla.person.id, name: "Carla Dias", photo: null },
-            { personId: davi.person.id, name: "Davi Rocha", photo: null },
+            { personId: ana.login.personId, name: "Ana Souza", photo: null, allPositions: true, positions: [] },
+            { personId: carla.person.id, name: "Carla Dias", photo: null, allPositions: true, positions: [] },
+            { personId: davi.person.id, name: "Davi Rocha", photo: null, allPositions: true, positions: [] },
         ]);
         expect(await peopleNames(member.context, sound.id, { search: "dav" })).toEqual(["Davi Rocha"]);
     });
@@ -1121,5 +1133,231 @@ describe("The Ministry note", () => {
         expect(await updateMinistry(context, music.id, changes({ note: "Bring water." }))).toMatchObject({ note: "Bring water." });
         expect(await updateMinistry(context, sound.id, changes({ note: " " }))).toMatchObject({ note: null });
         expect(() => changes({ note: "x".repeat(301) })).toThrow();
+    });
+});
+
+describe("Person Positions in a Ministry", () => {
+    it("defaults newly added people to any Position even when explicit Positions exist, and updates specific Positions and back with anonymized audit entries", async () => {
+        const { church, context, admin, music, ana, bruno } = await churchWithPeople();
+        const keyboard = await createPosition(context, music.id, { name: "Keyboard", defaultCoverage: 1 });
+        const vocals = await createPosition(context, music.id, { name: "Vocals", defaultCoverage: 2 });
+        const guitar = await createPosition(context, music.id, { name: "Guitar", defaultCoverage: 1 });
+
+        await addMinistryPerson(context, music.id, { personId: ana.login.personId });
+
+        const initial = (await listMinistryPeople(context, music.id, listMinistryPeopleQuery.parse({}))).data;
+        expect(initial).toEqual([
+            expect.objectContaining({
+                personId: ana.login.personId,
+                allPositions: true,
+                positions: [],
+                hasNoActivePositions: false,
+            }),
+        ]);
+
+        // Restrict to Vocals and Guitar (returned alphabetically)
+        const restricted = await updateMinistryPersonPositions(
+            context,
+            music.id,
+            ana.login.personId,
+            updateMinistryPersonPositionsSchema(noTranslation).parse({
+                allPositions: false,
+                positionIds: [vocals.id, guitar.id, vocals.id],
+            }),
+        );
+        expect(restricted).toMatchObject({
+            personId: ana.login.personId,
+            allPositions: false,
+            positions: [
+                { id: guitar.id, name: "Guitar" },
+                { id: vocals.id, name: "Vocals" },
+            ],
+            hasNoActivePositions: false,
+        });
+
+        // Everyone linked to the Church sees the specific Positions, never hasNoActivePositions
+        const memberSeen = (await listMinistryPeople(bruno.context, music.id, listMinistryPeopleQuery.parse({}))).data;
+        expect(memberSeen).toEqual([
+            {
+                personId: ana.login.personId,
+                name: "Ana Souza",
+                photo: null,
+                allPositions: false,
+                positions: [
+                    { id: guitar.id, name: "Guitar" },
+                    { id: vocals.id, name: "Vocals" },
+                ],
+            },
+        ]);
+
+        // Switch back to any Position
+        const backToAny = await updateMinistryPersonPositions(
+            context,
+            music.id,
+            ana.login.personId,
+            updateMinistryPersonPositionsSchema(noTranslation).parse({ allPositions: true }),
+        );
+        expect(backToAny).toMatchObject({
+            personId: ana.login.personId,
+            allPositions: true,
+            positions: [],
+            hasNoActivePositions: false,
+        });
+
+        // Verify anonymized audit entries (IDs and mode only, no personal or Position names)
+        const { data: logs } = await listChurchAuditLogs(context, listAuditLogsQuery.parse({ entityId: ana.login.personId }));
+        const positionLogs = logs
+            .filter(({ action }) => action === "ministry.personPositionsUpdated")
+            .map(({ action, entity, user, metadata }) => ({ action, entity, userId: user?.id, metadata }))
+            .toReversed();
+        expect(positionLogs).toEqual([
+            {
+                action: "ministry.personPositionsUpdated",
+                entity: "person",
+                userId: admin.login.id,
+                metadata: {
+                    ministryId: music.id,
+                    personId: ana.login.personId,
+                    allPositions: false,
+                    positionIds: [guitar.id, vocals.id].toSorted(),
+                },
+            },
+            {
+                action: "ministry.personPositionsUpdated",
+                entity: "person",
+                userId: admin.login.id,
+                metadata: {
+                    ministryId: music.id,
+                    personId: ana.login.personId,
+                    allPositions: true,
+                    positionIds: [],
+                },
+            },
+        ]);
+
+        // Ministry leader can update their own Ministry too
+        await nameMinistryLeader(context, music.id, { personId: bruno.login.personId });
+        const musicLeader = await contextOf(bruno, church);
+        const byLeader = await updateMinistryPersonPositions(musicLeader, music.id, ana.login.personId, {
+            allPositions: false,
+            positionIds: [keyboard.id],
+        });
+        expect(byLeader).toMatchObject({
+            allPositions: false,
+            positions: [{ id: keyboard.id, name: "Keyboard" }],
+            hasNoActivePositions: false,
+        });
+    });
+
+    it("rejects empty lists, archived Positions, Positions from another Ministry, unknown Positions, and people not actively serving", async () => {
+        const { context, music, sound, ana, bruno, carla } = await churchWithPeople();
+        const guitar = await createPosition(context, music.id, { name: "Guitar", defaultCoverage: 1 });
+        const archived = await createPosition(context, music.id, { name: "Flute", defaultCoverage: 1 });
+        await archivePosition(context, music.id, archived.id);
+        const mixer = await createPosition(context, sound.id, { name: "Mixer", defaultCoverage: 1 });
+        await addMinistryPerson(context, music.id, { personId: ana.login.personId });
+        await addMinistryPerson(context, music.id, { personId: carla.person.id });
+        await updatePerson(context, carla.person.id, { active: false });
+
+        // Empty list rejected by schema and by service
+        expect(() => updateMinistryPersonPositionsSchema(noTranslation).parse({ allPositions: false, positionIds: [] })).toThrow();
+        await expect(
+            updateMinistryPersonPositions(context, music.id, ana.login.personId, { allPositions: false, positionIds: [] }),
+        ).rejects.toMatchObject({ status: 400, code: "MINISTRY_PERSON_POSITIONS_REQUIRED" });
+
+        // Archived, other Ministry, unknown, or implicit Position IDs rejected
+        for (const badId of [archived.id, mixer.id, "unknown-position", `implicit:${music.id}`]) {
+            await expect(
+                updateMinistryPersonPositions(context, music.id, ana.login.personId, { allPositions: false, positionIds: [badId] }),
+            ).rejects.toMatchObject({ status: 400, code: "MINISTRY_PERSON_POSITION_INVALID" });
+            await expect(
+                updateMinistryPersonPositions(context, music.id, ana.login.personId, {
+                    allPositions: false,
+                    positionIds: [guitar.id, badId],
+                }),
+            ).rejects.toMatchObject({ status: 400, code: "MINISTRY_PERSON_POSITION_INVALID" });
+        }
+
+        // Person not serving in the Ministry or inactive Link -> 404
+        for (const personId of [bruno.login.personId, carla.person.id, "unknown-person"]) {
+            await expect(updateMinistryPersonPositions(context, music.id, personId, { allPositions: true })).rejects.toMatchObject({
+                status: 404,
+                code: "MINISTRY_PERSON_NOT_FOUND",
+            });
+        }
+    });
+
+    it("covers all boundary cases: archiving Positions, implicit-only Ministry, adding Positions later, removing and re-adding, and permissions", async () => {
+        const { church, context, music, sound, ana, bruno, carla } = await churchWithPeople();
+
+        // Creating explicit Positions later: Person added before explicit Positions stays on allPositions = true
+        await addMinistryPerson(context, music.id, { personId: carla.person.id });
+        const keyboard = await createPosition(context, music.id, { name: "Keyboard", defaultCoverage: 1 });
+        const guitar = await createPosition(context, music.id, { name: "Guitar", defaultCoverage: 1 });
+        const vocals = await createPosition(context, music.id, { name: "Vocals", defaultCoverage: 1 });
+        expect(
+            (await listMinistryPeople(context, music.id, listMinistryPeopleQuery.parse({}))).data.find(
+                (p) => p.personId === carla.person.id,
+            ),
+        ).toMatchObject({ allPositions: true, positions: [], hasNoActivePositions: false });
+
+        // Archiving a Person's only Position keeps allPositions = false with hasNoActivePositions = true
+        await addMinistryPerson(context, music.id, { personId: ana.login.personId });
+        await addMinistryPerson(context, music.id, { personId: bruno.login.personId });
+        await updateMinistryPersonPositions(context, music.id, ana.login.personId, { allPositions: false, positionIds: [guitar.id] });
+        await updateMinistryPersonPositions(context, music.id, bruno.login.personId, {
+            allPositions: false,
+            positionIds: [guitar.id, vocals.id],
+        });
+        await archivePosition(context, music.id, guitar.id);
+
+        const afterArchiveOne = (await listMinistryPeople(context, music.id, listMinistryPeopleQuery.parse({}))).data;
+        expect(afterArchiveOne.find((p) => p.personId === ana.login.personId)).toMatchObject({
+            allPositions: false,
+            positions: [],
+            hasNoActivePositions: true,
+        });
+        // Archiving one of several Positions keeps remaining active Positions with hasNoActivePositions = false
+        expect(afterArchiveOne.find((p) => p.personId === bruno.login.personId)).toMatchObject({
+            allPositions: false,
+            positions: [{ id: vocals.id, name: "Vocals" }],
+            hasNoActivePositions: false,
+        });
+
+        // Implicit-only Ministry: once all explicit Positions are archived, hasNoActivePositions is false
+        await archivePosition(context, music.id, keyboard.id);
+        await archivePosition(context, music.id, vocals.id);
+        const afterArchiveAll = (await listMinistryPeople(context, music.id, listMinistryPeopleQuery.parse({}))).data;
+        expect(afterArchiveAll.find((p) => p.personId === ana.login.personId)).toMatchObject({
+            allPositions: false,
+            positions: [],
+            hasNoActivePositions: false,
+        });
+
+        // Removing and re-adding a Person resets them to allPositions = true with no carried-over selections
+        const drums = await createPosition(context, music.id, { name: "Drums", defaultCoverage: 1 });
+        await updateMinistryPersonPositions(context, music.id, ana.login.personId, { allPositions: false, positionIds: [drums.id] });
+        await removeMinistryPerson(context, music.id, ana.login.personId);
+        await addMinistryPerson(context, music.id, { personId: ana.login.personId });
+        const afterReAdd = (await listMinistryPeople(context, music.id, listMinistryPeopleQuery.parse({}))).data.find(
+            (p) => p.personId === ana.login.personId,
+        );
+        expect(afterReAdd).toMatchObject({ allPositions: true, positions: [], hasNoActivePositions: false });
+
+        // Permissions & scope: Sound leader, regular member, and Instance admin without Church role are all refused
+        await nameMinistryLeader(context, sound.id, { personId: bruno.login.personId });
+        const soundLeader = await contextOf(bruno, church);
+        const member = await linkedLogin(church, "Eva Member");
+        const instance = await instanceAdministrator();
+        const instanceReadOnly = await contextOf(instance, church);
+
+        for (const unauthorized of [soundLeader, member.context, instanceReadOnly]) {
+            await expect(
+                updateMinistryPersonPositions(unauthorized, music.id, ana.login.personId, { allPositions: false, positionIds: [drums.id] }),
+            ).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+        }
+        // Instance administrator sees contacts/active on list, never hasNoActivePositions (not a manager)
+        const instanceList = (await listMinistryPeople(instanceReadOnly, music.id, listMinistryPeopleQuery.parse({}))).data;
+        expect(instanceList[0]).not.toHaveProperty("hasNoActivePositions");
     });
 });

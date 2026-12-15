@@ -23,6 +23,7 @@ const HISTORY_ACTIONS = {
     "church.administrator-self-name": "administratorSelfName",
     "ministry.person-add": "ministryPersonAdd",
     "ministry.person-remove": "ministryPersonRemove",
+    "ministry.personPositionsUpdated": "ministryPersonPositionsUpdated",
     "ministry.leader-add": "ministryLeaderAdd",
     "ministry.leader-remove": "ministryLeaderRemove",
     "consent.request": "consentRequest",

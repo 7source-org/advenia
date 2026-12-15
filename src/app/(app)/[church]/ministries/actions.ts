@@ -11,6 +11,7 @@ import {
     type MinistryLeader,
     type NameMinistryLeaderFormValues,
     type UpdateMinistryFormValues,
+    type UpdateMinistryPersonPositionsFormValues,
     addFromMinistryCatalogSchema,
     addMinistryPersonSchema,
     createMinistrySchema,
@@ -18,6 +19,7 @@ import {
     listPeopleCandidatesQuery,
     ministryNoteSchema,
     nameMinistryLeaderSchema,
+    updateMinistryPersonPositionsSchema,
     updateMinistrySchema,
 } from "@/features/ministries/schemas";
 import {
@@ -31,6 +33,7 @@ import {
     removeMinistryLeader,
     removeMinistryPerson,
     updateMinistry,
+    updateMinistryPersonPositions,
 } from "@/features/ministries/service";
 import { runAction } from "@/lib/action";
 import { requireActor } from "@/lib/auth";
@@ -131,6 +134,21 @@ export async function removeMinistryPersonAction(churchId: string, ministryId: s
     return runAction(async () => {
         const context = await resolveChurchContext(await requireActor(), { id: churchId });
         await removeMinistryPerson(context, ministryId, personId);
+        revalidatePath(`/${context.church.slug}`, "layout");
+    });
+}
+
+/** Sets a serving Person's Position scope in the Ministry ("any Position" or specific active Positions). */
+export async function updateMinistryPersonPositionsAction(
+    churchId: string,
+    ministryId: string,
+    personId: string,
+    input: UpdateMinistryPersonPositionsFormValues,
+) {
+    return runAction(async () => {
+        const context = await resolveChurchContext(await requireActor(), { id: churchId });
+        const parsed = updateMinistryPersonPositionsSchema(await getTranslations("Validation")).parse(input);
+        await updateMinistryPersonPositions(context, ministryId, personId, parsed);
         revalidatePath(`/${context.church.slug}`, "layout");
     });
 }

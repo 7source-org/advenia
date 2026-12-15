@@ -489,6 +489,7 @@ model Position {
   updatedAt              DateTime                @updatedAt
   serviceSeriesPositions ServiceSeriesPosition[]
   servicePositions       ServicePosition[]
+  ministryPeople         MinistryPersonPosition[]
 
   @@unique([ministryId, nameKey], where: raw("\"archivedAt\" IS NULL"))
   @@index([ministryId])
@@ -859,21 +860,40 @@ model MinistryLeader {
 /// administrators and the Ministry's leaders; the person may leave, never join. Kept while the Link is deactivated; ended
 /// logically (deleted-at) when removed, left or the Ministry deleted; erased with its Link only (privacy).
 model MinistryPerson {
-  id         String    @id @default(uuid(7))
-  ministryId String
-  ministry   Ministry  @relation(fields: [ministryId], references: [id], onDelete: Cascade)
+  id           String                   @id @default(uuid(7))
+  ministryId   String
+  ministry     Ministry                 @relation(fields: [ministryId], references: [id], onDelete: Cascade)
   /// The Link (Person + Church) that serves
-  linkId     String
-  link       Link      @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  linkId       String
+  link         Link                     @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  /// true = open to any Position of the Ministry; false = limited to rows in `positions`
+  allPositions Boolean                  @default(true)
   /// Set when the mark ended (ADR 0004)
-  deletedAt  DateTime?
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  deletedAt    DateTime?
+  createdAt    DateTime                 @default(now())
+  updatedAt    DateTime                 @updatedAt
+  positions    MinistryPersonPosition[]
 
   @@unique([ministryId, linkId], where: raw("\"deletedAt\" IS NULL"))
   @@index([ministryId])
   @@index([linkId])
   @@map("ministryPerson")
+}
+
+/// Explicit Position a Person serving in a Ministry is assigned to when `MinistryPerson.allPositions` is false.
+/// Replaced on update, cleared when switching back to `allPositions = true` or when the serving mark ends, and erased
+/// with its Link on Removal (history is in the audit log).
+model MinistryPersonPosition {
+  id               String         @id @default(uuid(7))
+  ministryPersonId String
+  ministryPerson   MinistryPerson @relation(fields: [ministryPersonId], references: [id], onDelete: Cascade)
+  positionId       String
+  position         Position       @relation(fields: [positionId], references: [id], onDelete: Cascade)
+  createdAt        DateTime       @default(now())
+
+  @@unique([ministryPersonId, positionId])
+  @@index([positionId])
+  @@map("ministryPersonPosition")
 }
 
 // ── Unavailability (src/features/unavailability) ─────────────────────────────

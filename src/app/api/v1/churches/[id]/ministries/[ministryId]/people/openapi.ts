@@ -5,11 +5,12 @@ import {
     listPeopleCandidatesQuery,
     ministryPersonRefSchema,
     ministryPersonSchema,
+    updateMinistryPersonPositionsSchema,
 } from "@/features/ministries/schemas";
 import { paginatedSchema } from "@/lib/api/pagination";
 import { ErrorResponseSchema, authenticated, registry } from "@/lib/openapi";
 
-// Who serves in a Ministry: /people (GET, POST), /people/{personId} (DELETE) and /people-candidates (GET)
+// Who serves in a Ministry: /people (GET, POST), /people/{personId} (PATCH, DELETE) and /people-candidates (GET)
 
 export const MinistryPerson = ministryPersonSchema.meta({ id: "MinistryPerson" });
 /** Candidate references may carry a visible minor mark; webhook references remain id, name and photo. */
@@ -17,6 +18,7 @@ const MinistryPersonRef = ministryPersonRefSchema.meta({ id: "MinistryPersonRef"
 // Documentation only: the English translator isn't needed to describe the shape
 const noTranslation = ((key: string) => key) as never;
 const AddMinistryPerson = addMinistryPersonSchema(noTranslation).meta({ id: "AddMinistryPerson" });
+const UpdateMinistryPersonPositions = updateMinistryPersonPositionsSchema(noTranslation).meta({ id: "UpdateMinistryPersonPositions" });
 
 const json = <T extends z.ZodType>(description: string, schema: T) => ({ description, content: { "application/json": { schema } } });
 const error = (description: string) => json(description, ErrorResponseSchema);
@@ -37,8 +39,8 @@ const forbidden = (scope: "read" | "write") =>
 
 const DOCS = `Who serves in a Ministry: any active Person of the Church, with or without a login, Guests included; serving gates
 nothing (anyone may be scheduled) and leading does not imply serving. Everyone linked to the Church sees who serves by
-name and photo. Administrators and Ministry leaders also receive the minor mark, including outside their own Ministries. The Ministry's leaders, the Church's administrators and the Instance administrator also see phone,
-e-mail and whether each is active. A Church administrator, or a leader of that Ministry, adds and removes people; a
+name, photo and specific active Positions (\`allPositions\` and \`positions\`). Administrators and Ministry leaders also receive the minor mark, including outside their own Ministries. The Ministry's leaders, the Church's administrators and the Instance administrator also see phone,
+e-mail and whether each is active. Only managers (\`ministry:manage-people\`) receive \`hasNoActivePositions\` and may update a Person's Position scope. A Church administrator, or a leader of that Ministry, adds and removes people; a
 person serving may leave by removing themselves, never join. Deactivating a Person's Link keeps their marks (out of the
 default list, \`filter=inactive\` shows them to who sees contacts); deleting the Ministry ends them all, with no
 per-person event.`;
@@ -55,7 +57,7 @@ registry.registerPath({
     request: { params: ministryParams, query: listMinistryPeopleQuery },
     responses: {
         200: json(
-            "People in alphabetical order (phone, e-mail and active omitted for who may not read them)",
+            "People in alphabetical order (phone, e-mail and active omitted for who may not read them; hasNoActivePositions only for managers)",
             paginatedSchema(MinistryPerson),
         ),
         400: error("Invalid query"),
@@ -70,8 +72,9 @@ registry.registerPath({
     path: `${base}/people`,
     tags: ["Ministries"],
     summary: "Add a Person to who serves in a Ministry",
-    description: `Adds an active Person of the Church (find one with \`people-candidates\`). Adding someone already serving changes
-nothing and answers 200. Sends \`ministry.person_added\`. Send an \`Idempotency-Key\` to retry safely.`,
+    description: `Adds an active Person of the Church (find one with \`people-candidates\`). Newly added people default to
+\`allPositions = true\`. Adding someone already serving changes nothing and answers 200. Sends \`ministry.person_added\`.
+Send an \`Idempotency-Key\` to retry safely.`,
     security: authenticated,
     request: { params: ministryParams, body: { content: { "application/json": { schema: AddMinistryPerson } } } },
     responses: {
@@ -85,12 +88,36 @@ nothing and answers 200. Sends \`ministry.person_added\`. Send an \`Idempotency-
 });
 
 registry.registerPath({
+    method: "patch",
+    path: `${base}/people/{personId}`,
+    tags: ["Ministries"],
+    summary: "Update a serving Person's Positions in a Ministry",
+    description: `Sets whether an active Person serving in this Ministry is open to any Position (\`{ allPositions: true }\`)
+or limited to specific active explicit Positions (\`{ allPositions: false, positionIds: [...] }\`). Setting specific
+Positions requires at least one active explicit Position belonging to this Ministry.`,
+    security: authenticated,
+    request: {
+        params: personParams,
+        body: { content: { "application/json": { schema: UpdateMinistryPersonPositions } } },
+    },
+    responses: {
+        200: json("Updated serving Person with current Position scope", MinistryPerson),
+        400: error(
+            "Invalid body, empty positionIds (VALIDATION_ERROR / MINISTRY_PERSON_POSITIONS_REQUIRED), or an archived/unknown/other-Ministry Position (MINISTRY_PERSON_POSITION_INVALID)",
+        ),
+        ...common,
+        403: forbidden("write"),
+        404: notFound("; MINISTRY_PERSON_NOT_FOUND: the Person doesn't actively serve in this Ministry"),
+    },
+});
+
+registry.registerPath({
     method: "delete",
     path: `${base}/people/{personId}`,
     tags: ["Ministries"],
     summary: "Remove a Person from who serves in a Ministry, or leave it",
-    description: `Ends the Person's serving mark (inactive Persons included). A caller removing their own Person leaves the Ministry,
-which needs no permission. Sends \`ministry.person_removed\`.`,
+    description: `Ends the Person's serving mark (inactive Persons included) and clears any specific Position selections. A
+caller removing their own Person leaves the Ministry, which needs no permission. Sends \`ministry.person_removed\`.`,
     security: authenticated,
     request: { params: personParams },
     responses: {

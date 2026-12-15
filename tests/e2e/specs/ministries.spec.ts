@@ -1,4 +1,5 @@
 import { type APIRequestContext, type Browser, expect, test } from "@playwright/test";
+import { expectAccessible } from "../setup/axe";
 import { churchRunByNewLogin, kenyaChurch, linkToChurch, unique } from "../setup/churches";
 import { newUserContext } from "../setup/users";
 
@@ -773,6 +774,9 @@ test.describe("Who serves in a Ministry", () => {
                     phone: "+5511987650013",
                     email: null,
                     active: true,
+                    allPositions: true,
+                    positions: [],
+                    hasNoActivePositions: false,
                 },
             ],
             pagination: { page: 1, pageSize: 20, total: 1 },
@@ -782,9 +786,11 @@ test.describe("Who serves in a Ministry", () => {
         expect(unknown.status()).toBe(404);
         expect((await unknown.json()).error.code).toBe("MINISTRY_PERSON_CANDIDATE_NOT_FOUND");
 
-        // A plain Link sees names only, can't add (not even themselves) nor see the inactive, and may leave
+        // A plain Link sees names, photos and Position tags only, can't add (not even themselves) nor see the inactive, and may leave
         const memberApi = member.context.request;
-        expect((await (await memberApi.get(people)).json()).data).toEqual([{ personId: carla.id, name: `Carla ${suffix}`, photo: null }]);
+        expect((await (await memberApi.get(people)).json()).data).toEqual([
+            { personId: carla.id, name: `Carla ${suffix}`, photo: null, allPositions: true, positions: [] },
+        ]);
         expect((await memberApi.post(people, { data: { personId: member.personId } })).status()).toBe(403);
         expect((await memberApi.get(`${people}?filter=inactive`)).status()).toBe(403);
         expect((await memberApi.delete(`${people}/${carla.id}`)).status()).toBe(403);
@@ -943,4 +949,217 @@ test("deleting a Ministry is blocked with named Service and series references un
         await request.delete(base, { data: { name: church.name } });
         await administrator.context.close();
     }
+});
+
+test.describe("Person Positions in a Ministry", () => {
+    test("manager edits specific Positions, sees post-archive warning, non-manager sees badges read-only, and passes accessibility", async ({
+        request,
+        browser,
+        baseURL,
+    }) => {
+        const { church, administrator } = await newChurch(request, browser, baseURL!);
+        const api = administrator.context.request;
+        const base = `/api/v1/churches/${church.id}`;
+        const suffix = unique();
+        const ana = await plainLink(browser, baseURL!, church, api, `Ana ${suffix}`);
+        const bruno = await plainLink(browser, baseURL!, church, api, `Bruno ${suffix}`);
+        const member = await plainLink(browser, baseURL!, church, api, `Clara ${suffix}`);
+
+        const adminPage = await administrator.context.newPage();
+        const memberPage = await member.context.newPage();
+        try {
+            const music = await (await api.post(`${base}/ministries`, { data: { name: "Music" } })).json();
+            const guitar = await (
+                await api.post(`${base}/ministries/${music.id}/positions`, { data: { name: "Guitar", defaultCoverage: 1 } })
+            ).json();
+            await api.post(`${base}/ministries/${music.id}/positions`, { data: { name: "Vocals", defaultCoverage: 2 } });
+            expect((await api.post(`${base}/ministries/${music.id}/people`, { data: { personId: ana.personId } })).status()).toBe(201);
+            expect((await api.post(`${base}/ministries/${music.id}/people`, { data: { personId: bruno.personId } })).status()).toBe(201);
+
+            await adminPage.goto(`/${church.slug}/ministries/${music.id}`);
+            const peopleList = adminPage.getByRole("list", { name: "People" });
+            const anaRow = peopleList.getByRole("listitem").filter({ hasText: `Ana ${suffix}` });
+            const brunoRow = peopleList.getByRole("listitem").filter({ hasText: `Bruno ${suffix}` });
+
+            // Newly added people default to any Position (no extra badge shown)
+            await expect(anaRow.getByText("Guitar", { exact: true })).toHaveCount(0);
+            await expect(brunoRow.getByText("Guitar", { exact: true })).toHaveCount(0);
+
+            // Manager opens dialog, validates empty specific selection, then selects Guitar
+            await anaRow.getByRole("button", { name: `Edit Positions for Ana ${suffix}` }).click();
+            const dialog = adminPage.getByRole("dialog", { name: `Positions for Ana ${suffix}` });
+            await expect(dialog).toBeVisible();
+            await dialog.getByRole("radio", { name: /Specific Positions/ }).check();
+            await dialog.getByRole("button", { name: "Save Positions" }).click();
+            await expect(dialog.getByText("Choose at least one Position")).toBeVisible();
+            await dialog.getByRole("checkbox", { name: "Guitar", exact: true }).click();
+            await expectAccessible(adminPage, { label: "edit person Positions dialog", colorSchemes: ["light", "dark"] });
+            await dialog.getByRole("button", { name: "Save Positions" }).click();
+            await expect(dialog).toBeHidden();
+            await expect(adminPage.getByText(`Positions updated for Ana ${suffix}`, { exact: true })).toBeVisible();
+            await expect(anaRow.getByText("Guitar", { exact: true })).toBeVisible();
+            await expect(brunoRow.getByText("Guitar", { exact: true })).toHaveCount(0);
+
+            // Non-manager sees discrete Position badge without edit controls or warnings
+            await memberPage.goto(`/${church.slug}/ministries/${music.id}`);
+            const memberPeopleList = memberPage.getByRole("list", { name: "People" });
+            const memberAnaRow = memberPeopleList.getByRole("listitem").filter({ hasText: `Ana ${suffix}` });
+            await expect(memberAnaRow.getByText("Guitar", { exact: true })).toBeVisible();
+            await expect(memberPeopleList.getByRole("button", { name: /Edit Positions/ })).toHaveCount(0);
+
+            // Archive Guitar -> manager sees "No active Positions" warning badge; non-manager does not
+            expect((await api.post(`${base}/ministries/${music.id}/positions/${guitar.id}/archive`)).status()).toBe(200);
+            await adminPage.reload();
+            await expect(anaRow.getByText("No active Positions", { exact: true })).toBeVisible();
+            await expect(anaRow.getByText("Guitar", { exact: true })).toHaveCount(0);
+            await expectAccessible(adminPage, { label: "Ministry page with no active Positions warning", colorSchemes: ["light", "dark"] });
+
+            await memberPage.reload();
+            await expect(memberAnaRow.getByText("No active Positions", { exact: true })).toHaveCount(0);
+            await expect(memberAnaRow.getByText("Guitar", { exact: true })).toHaveCount(0);
+
+            // Manager switches Ana to Vocals -> warning clears; then switches back to Any Position -> badge clears
+            await anaRow.getByRole("button", { name: `Edit Positions for Ana ${suffix}` }).click();
+            await dialog.getByRole("checkbox", { name: "Vocals", exact: true }).click();
+            await dialog.getByRole("button", { name: "Save Positions" }).click();
+            await expect(dialog).toBeHidden();
+            await expect(anaRow.getByText("No active Positions", { exact: true })).toHaveCount(0);
+            await expect(anaRow.getByText("Vocals", { exact: true })).toBeVisible();
+
+            await anaRow.getByRole("button", { name: `Edit Positions for Ana ${suffix}` }).click();
+            await dialog.getByRole("radio", { name: /Any Position/ }).check();
+            await dialog.getByRole("button", { name: "Save Positions" }).click();
+            await expect(dialog).toBeHidden();
+            await expect(anaRow.getByText("Vocals", { exact: true })).toHaveCount(0);
+        } finally {
+            await ana.context.close();
+            await bruno.context.close();
+            await member.context.close();
+            await administrator.context.close();
+        }
+    });
+
+    test("API exposes Person Positions and enforces status codes (200, 400, 401, 403, 404) and API-key access", async ({
+        request,
+        browser,
+        baseURL,
+        playwright,
+    }) => {
+        const { church, administrator } = await newChurch(request, browser, baseURL!);
+        const adminApi = administrator.context.request;
+        const base = `/api/v1/churches/${church.id}`;
+        const suffix = unique();
+        const ana = await plainLink(browser, baseURL!, church, adminApi, `Ana ${suffix}`);
+        const soundLeader = await plainLink(browser, baseURL!, church, adminApi, `Leo ${suffix}`);
+        const member = await plainLink(browser, baseURL!, church, adminApi, `Eva ${suffix}`);
+
+        const adminPage = await administrator.context.newPage();
+        await adminPage.goto("/api-keys");
+        await adminPage.getByRole("button", { name: "New API key" }).click();
+        await adminPage.getByLabel("Name").fill("Person positions sync");
+        await adminPage.getByRole("button", { name: "Create key" }).click();
+        const key = await adminPage.getByLabel("Key", { exact: true }).inputValue();
+        const keyApi = await playwright.request.newContext({
+            baseURL,
+            storageState: { cookies: [], origins: [] },
+            extraHTTPHeaders: { "x-api-key": key },
+        });
+        const anonApi = await playwright.request.newContext({
+            baseURL,
+            storageState: { cookies: [], origins: [] },
+        });
+
+        try {
+            const music = await (await adminApi.post(`${base}/ministries`, { data: { name: "Music" } })).json();
+            const sound = await (await adminApi.post(`${base}/ministries`, { data: { name: "Sound" } })).json();
+            const keyboard = await (
+                await adminApi.post(`${base}/ministries/${music.id}/positions`, { data: { name: "Keyboard", defaultCoverage: 1 } })
+            ).json();
+            const archived = await (
+                await adminApi.post(`${base}/ministries/${music.id}/positions`, { data: { name: "Drums", defaultCoverage: 1 } })
+            ).json();
+            await adminApi.post(`${base}/ministries/${music.id}/positions/${archived.id}/archive`);
+            const mixer = await (
+                await adminApi.post(`${base}/ministries/${sound.id}/positions`, { data: { name: "Mixer", defaultCoverage: 1 } })
+            ).json();
+
+            await adminApi.post(`${base}/ministries/${music.id}/people`, { data: { personId: ana.personId } });
+            await adminApi.post(`${base}/ministries/${sound.id}/leaders`, { data: { personId: soundLeader.personId } });
+
+            const personUrl = `${base}/ministries/${music.id}/people/${ana.personId}`;
+
+            // 401 unauthenticated
+            expect((await anonApi.patch(personUrl, { data: { allPositions: true } })).status()).toBe(401);
+
+            // 403 for regular member and leader of another Ministry
+            expect(
+                (await member.context.request.patch(personUrl, { data: { allPositions: false, positionIds: [keyboard.id] } })).status(),
+            ).toBe(403);
+            expect(
+                (
+                    await soundLeader.context.request.patch(personUrl, { data: { allPositions: false, positionIds: [keyboard.id] } })
+                ).status(),
+            ).toBe(403);
+
+            // 400 for empty list, archived Position, other Ministry Position, unknown Position
+            expect((await keyApi.patch(personUrl, { data: { allPositions: false, positionIds: [] } })).status()).toBe(400);
+            for (const badId of [archived.id, mixer.id, "unknown-pos"]) {
+                const res = await keyApi.patch(personUrl, { data: { allPositions: false, positionIds: [badId] } });
+                expect(res.status()).toBe(400);
+                expect(await res.json()).toMatchObject({ error: { code: "MINISTRY_PERSON_POSITION_INVALID" } });
+            }
+
+            // 404 for person not serving in Music and unknown Ministry
+            const notServing = await keyApi.patch(`${base}/ministries/${music.id}/people/${member.personId}`, {
+                data: { allPositions: true },
+            });
+            expect(notServing.status()).toBe(404);
+            expect(await notServing.json()).toMatchObject({ error: { code: "MINISTRY_PERSON_NOT_FOUND" } });
+            expect(
+                (await keyApi.patch(`${base}/ministries/unknown/people/${ana.personId}`, { data: { allPositions: true } })).status(),
+            ).toBe(404);
+
+            // 200 via API key: set specific Position and verify GET for manager vs non-manager
+            const updated = await keyApi.patch(personUrl, { data: { allPositions: false, positionIds: [keyboard.id] } });
+            expect(updated.status()).toBe(200);
+            expect(await updated.json()).toMatchObject({
+                personId: ana.personId,
+                allPositions: false,
+                positions: [{ id: keyboard.id, name: "Keyboard" }],
+                hasNoActivePositions: false,
+            });
+
+            const listManager = await (await keyApi.get(`${base}/ministries/${music.id}/people`)).json();
+            expect(listManager.data).toEqual([
+                expect.objectContaining({
+                    personId: ana.personId,
+                    allPositions: false,
+                    positions: [{ id: keyboard.id, name: "Keyboard" }],
+                    hasNoActivePositions: false,
+                }),
+            ]);
+
+            const listMember = await (await member.context.request.get(`${base}/ministries/${music.id}/people`)).json();
+            expect(listMember.data).toEqual([
+                expect.objectContaining({
+                    personId: ana.personId,
+                    allPositions: false,
+                    positions: [{ id: keyboard.id, name: "Keyboard" }],
+                }),
+            ]);
+            expect(listMember.data[0]).not.toHaveProperty("hasNoActivePositions");
+
+            // 200 back to any Position
+            const reset = await keyApi.patch(personUrl, { data: { allPositions: true } });
+            expect(reset.status()).toBe(200);
+            expect(await reset.json()).toMatchObject({ allPositions: true, positions: [], hasNoActivePositions: false });
+        } finally {
+            await keyApi.dispose();
+            await anonApi.dispose();
+            await ana.context.close();
+            await soundLeader.context.close();
+            await member.context.close();
+            await administrator.context.close();
+        }
+    });
 });

@@ -320,10 +320,18 @@ export type NameMinistryLeaderFormValues = z.input<ReturnType<typeof nameMinistr
 
 // ── Who serves in a Ministry ─────────────────────────────────────────────────
 
+/** An active explicit Position selected for a Person serving in a Ministry. */
+export const ministryPersonPositionSchema = z.object({
+    id: z.string(),
+    name: z.string(),
+});
+
+export type MinistryPersonPosition = z.infer<typeof ministryPersonPositionSchema>;
+
 /**
- * A Person serving in a Ministry. Everyone linked to the Church sees name and photo; the Ministry's leaders, the Church's
- * administrators and the Instance administrator also see the contacts and whether the Person is active (omitted, never
- * null, for anyone else).
+ * A Person serving in a Ministry. Everyone linked to the Church sees name, photo and specific Positions; the Ministry's
+ * leaders, the Church's administrators and the Instance administrator also see the contacts and whether the Person is
+ * active (omitted, never null, for anyone else). Only managers (`ministry:manage-people`) see `hasNoActivePositions`.
  */
 export const ministryPersonSchema = z.object({
     /** Only Church/Instance administrators and Ministry leaders see the minor mark. */
@@ -337,6 +345,12 @@ export const ministryPersonSchema = z.object({
     email: z.email().nullable().optional(),
     /** false = deactivated in the Church: still serving, out of the list unless asked for (`filter=inactive`) */
     active: z.boolean().optional(),
+    /** true = open to any Position of the Ministry; false = limited to selected Positions */
+    allPositions: z.boolean(),
+    /** Active selected explicit Positions (empty when `allPositions` is true) */
+    positions: z.array(ministryPersonPositionSchema),
+    /** Manager-only: true when `!allPositions`, zero selected Positions are active, and the Ministry has active explicit Positions */
+    hasNoActivePositions: z.boolean().optional(),
 });
 
 export type MinistryPerson = z.infer<typeof ministryPersonSchema>;
@@ -372,3 +386,20 @@ export const addMinistryPersonSchema = (t: ValidationT) =>
 
 export type AddMinistryPersonInput = z.infer<ReturnType<typeof addMinistryPersonSchema>>;
 export type AddMinistryPersonFormValues = z.input<ReturnType<typeof addMinistryPersonSchema>>;
+
+export const updateMinistryPersonPositionsSchema = (t: ValidationT) =>
+    z.discriminatedUnion("allPositions", [
+        z.object({
+            allPositions: z.literal(true),
+        }),
+        z.object({
+            allPositions: z.literal(false),
+            positionIds: z
+                .array(z.string().trim().min(1))
+                .min(1, t("ministryPersonPositionsRequired"))
+                .transform((ids) => [...new Set(ids)]),
+        }),
+    ]);
+
+export type UpdateMinistryPersonPositionsInput = z.infer<ReturnType<typeof updateMinistryPersonPositionsSchema>>;
+export type UpdateMinistryPersonPositionsFormValues = z.input<ReturnType<typeof updateMinistryPersonPositionsSchema>>;

@@ -208,6 +208,8 @@ describe("Logical deletion (ADR 0004)", () => {
         person: "privacy: a Person without a login removed with its only Link, a deleted login's; a Church's Person merged into a login",
         link: "privacy: a Link removed (by an administrator, leaving, retention, a login or a Church deleted)",
         ministryPerson: "privacy: a Link removed, its serving marks with it",
+        ministryPersonPosition:
+            "current Position selections of a MinistryPerson: replaced on update, cleared when serving ends, erased with its Link (history is in the audit log)",
         ministryLeader: "privacy: a Link removed, its leader marks with it",
         invitation: "an Invitation accepted or cancelled: its history is the audit log; privacy: a Link removed, with its Invitation",
         session: "Better Auth",

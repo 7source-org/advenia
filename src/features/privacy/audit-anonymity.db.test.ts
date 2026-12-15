@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import { getChurchImport, runChurchImport, startChurchImport } from "@/features/church-transfer/church-import";
 import { downloadChurchExport, requestChurchExport, runChurchExport } from "@/features/church-transfer/service";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
-import { addMinistryPerson, createMinistry, nameMinistryLeader } from "@/features/ministries/service";
+import { addMinistryPerson, createMinistry, nameMinistryLeader, updateMinistryPersonPositions } from "@/features/ministries/service";
 import { cancelInvitation, registerPerson, sendInvitation, updateMyProfile, updatePerson } from "@/features/persons/service";
+import { createPosition } from "@/features/positions/service";
 import { runUnsentInvitations, sendUnsentInvitations } from "@/features/persons/unsent-invitations";
 import { participationQuery } from "@/features/reports/schemas";
 import { participationReport } from "@/features/reports/service";
@@ -107,6 +108,14 @@ describe("audit metadata", () => {
         await updatePerson(context, otavio.login.personId, { churchAdministrator: true });
         await nameMinistryLeader(context, sound.id, { personId: otavio.login.personId });
         await addMinistryPerson(context, sound.id, { personId: otavio.login.personId });
+        const music = await createMinistry(context, { name: "Music", description: null, icon: "music", color: "violet" });
+        const keyboard = await createPosition(context, music.id, { name: "Keyboard", defaultCoverage: 1 });
+        await addMinistryPerson(context, music.id, { personId: otavio.login.personId });
+        await updateMinistryPersonPositions(context, music.id, otavio.login.personId, {
+            allPositions: false,
+            positionIds: [keyboard.id],
+        });
+        await updateMinistryPersonPositions(context, music.id, otavio.login.personId, { allPositions: true });
 
         // Scheduling, publishing, confirming and declining Assignments for Otávio before removal
         await updateChurch(admin.actor, church.id, { confirmationDeadlineDays: 2, requireConsent: false });
@@ -281,6 +290,7 @@ describe("audit metadata", () => {
                 "person.invite",
                 "person.invite-unsent",
                 "consent.resend-pending",
+                "ministry.personPositionsUpdated",
             ]),
         );
         const leaks = entries.flatMap(({ action, metadata }) => {

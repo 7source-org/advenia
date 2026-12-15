@@ -10,6 +10,8 @@ import { UserAvatar } from "@/components/user-avatar";
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import { listMinistriesQuery, listMinistryLeadersQuery, listMinistryPeopleQuery } from "@/features/ministries/schemas";
 import { listMinistries, listMinistryLeaders, listMinistryPeople, resolveMinistryContext } from "@/features/ministries/service";
+import { listPositionsQuery } from "@/features/positions/schemas";
+import { listPositions } from "@/features/positions/service";
 import { ApiError } from "@/lib/api/errors";
 import { MAX_PAGE_SIZE } from "@/lib/api/pagination";
 import { can } from "@/lib/auth/permissions";
@@ -20,6 +22,7 @@ import { MinistryTile } from "../ministry-appearance";
 import { LeaderActions } from "./leader-actions";
 import { MinistryNoteSection } from "./ministry-note-section";
 import { PersonPickerDialog } from "./person-picker-dialog";
+import { PersonPositionsDialog } from "./person-positions-dialog";
 import { PositionsSection } from "./positions-section";
 import { ServingActions } from "./serving-actions";
 
@@ -61,10 +64,16 @@ export default async function MinistryPage(props: MinistryPageProps) {
     const filter = seesDetails && searchParams.people === "inactive" ? "inactive" : "active";
     const t = await getTranslations("Ministries");
     const tPeople = await getTranslations("People");
-    const [leaders, people] = await Promise.all([
+    const [leaders, people, positionsPage] = await Promise.all([
         listMinistryLeaders(context, ministry.id, listMinistryLeadersQuery.parse({ pageSize: MAX_PAGE_SIZE })),
         listMinistryPeople(context, ministry.id, listMinistryPeopleQuery.parse({ pageSize: MAX_PAGE_SIZE, filter })),
+        canManagePeople
+            ? listPositions(context, ministry.id, listPositionsQuery.parse({ pageSize: MAX_PAGE_SIZE }))
+            : Promise.resolve(null),
     ]);
+    const activeExplicitPositions = (positionsPage?.data ?? [])
+        .filter((position): position is typeof position & { name: string } => !position.implicit && position.name !== null)
+        .map(({ id, name }) => ({ id, name }));
     // Registering from here starts in this Ministry, among those the registrant may add people to
     const canRegister = canManagePeople && can(context, "church:register-people");
     const ministries = canRegister
@@ -241,15 +250,43 @@ export default async function MinistryPage(props: MinistryPageProps) {
                                             )}
                                         </span>
                                     )}
+                                    {person.active !== false &&
+                                        ((!person.allPositions && person.positions.length > 0) ||
+                                            (canManagePeople && person.hasNoActivePositions)) && (
+                                            <span className="mt-1 flex flex-wrap gap-1">
+                                                {!person.allPositions &&
+                                                    person.positions.map((position) => (
+                                                        <Badge key={position.id} variant="outline" className="text-muted-foreground">
+                                                            {position.name}
+                                                        </Badge>
+                                                    ))}
+                                                {canManagePeople && person.hasNoActivePositions && (
+                                                    <Badge variant="destructive">{t("personNoActivePositions")}</Badge>
+                                                )}
+                                            </span>
+                                        )}
                                 </span>
-                                {canManagePeople && person.personId !== myPersonId && (
-                                    <ServingActions
-                                        churchId={church.id}
-                                        ministryId={ministry.id}
-                                        ministryName={ministry.name}
-                                        person={person}
-                                        self={false}
-                                    />
+                                {canManagePeople && (
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        {person.active !== false && activeExplicitPositions.length > 0 && (
+                                            <PersonPositionsDialog
+                                                churchId={church.id}
+                                                ministryId={ministry.id}
+                                                ministryName={ministry.name}
+                                                person={person}
+                                                activePositions={activeExplicitPositions}
+                                            />
+                                        )}
+                                        {person.personId !== myPersonId && (
+                                            <ServingActions
+                                                churchId={church.id}
+                                                ministryId={ministry.id}
+                                                ministryName={ministry.name}
+                                                person={person}
+                                                self={false}
+                                            />
+                                        )}
+                                    </div>
                                 )}
                             </li>
                         ))}
