@@ -122,6 +122,10 @@ under its privacy notice; it is given, refused or revoked per Link, and no one i
 (_consentimento_).
 _Avoid_: Opt-in, acceptance, terms
 
+**Advenia assistant**:
+The conversational way to consult and act in Advenia within the permissions of the person making the request
+(_assistente do Advenia_).
+
 **WhatsApp authorization**:
 Permission for a **Church** to send WhatsApp **Notifications** to a specific number under a **Person**'s **Link**
 when using Meta Cloud API. For a minor, the **Guardian** decides and may authorize the minor's own number
