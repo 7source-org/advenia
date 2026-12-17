@@ -52,9 +52,10 @@ export function AppShell({ user, churches, visitingChurchRoles, showChurchList, 
                         <ThemeToggle />
                     </div>
                 </header>
-                <main className="flex flex-1 flex-col gap-6 p-6">{children}</main>
+                <main className="flex flex-1 flex-col gap-6 p-6">
+                    <ShellAssistant churches={churches}>{children}</ShellAssistant>
+                </main>
             </SidebarInset>
-            <ShellAssistant churches={churches} />
         </SidebarProvider>
     );
 }

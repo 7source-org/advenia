@@ -7,6 +7,6 @@ import type { ChurchContext } from "@/features/churches/service";
 export async function AskAssistant({ context, about }: { context: ChurchContext; about: AttachedContext }) {
     if (!context.link || context.actor.via !== "session") return null;
     const access = await getAssistantAccess(context.actor, context.link.id);
-    if (!access.eligible || access.guardian) return null;
+    if (!access.canChat) return null;
     return <AssistantShortcut name={access.name} context={about} />;
 }

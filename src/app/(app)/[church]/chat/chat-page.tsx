@@ -1,10 +1,22 @@
 "use client";
 import { useRef } from "react";
 import { AssistantWorkspace } from "@/components/assistant/assistant-workspace";
-import { useAssistantChat } from "@/components/assistant/use-assistant-chat";
+import { useSharedAssistantChat } from "@/components/assistant/shell-assistant";
+import { useAssistantChat, type AssistantChat } from "@/components/assistant/use-assistant-chat";
 
-export function ChatPage({ linkId, name, churchName }: { linkId: string; name: string; churchName: string }) {
-    const chat = useAssistantChat(linkId, name);
+type Props = { linkId: string; name: string; churchName: string };
+
+/** The dedicated page shows the chat the shell holds, so a reply streaming in the popup carries on here. */
+export function ChatPage(props: Props) {
+    const shared = useSharedAssistantChat(props.linkId);
+    return shared ? <Workspace chat={shared} {...props} /> : <OwnChat {...props} />;
+}
+
+function OwnChat(props: Props) {
+    return <Workspace chat={useAssistantChat(props.linkId, props.name)} {...props} />;
+}
+
+function Workspace({ chat, name, churchName }: Props & { chat: AssistantChat }) {
     const composer = useRef<HTMLTextAreaElement | null>(null);
     return (
         <div className="flex h-[calc(100dvh-8rem)] min-h-[28rem] flex-col overflow-hidden rounded-2xl border bg-background">

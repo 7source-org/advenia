@@ -131,11 +131,14 @@ const tooLarge = () => new ApiError(413, "AI_REQUEST_TOO_LARGE", "The request do
 export const windowOf = (model: Model) => model.context ?? model.reportedContext ?? 8192;
 export const outputOf = (model: Model) => Math.min(model.output ?? model.reportedOutput ?? 1024, Math.floor(windowOf(model) / 2));
 
+/** Transparent retries of one model, before any text has reached the Person. */
+const retriesBeforeText = 1;
+
 /**
  * Streams a conversation reply through the routed, verified models. `prepare` fits the turn to each model's window
  * (null when even the minimal request does not fit, which moves on to an authorized larger-window fallback). Before
- * the first visible text, a failure moves on to the next authorized model; after it, the stream ends with
- * StreamInterrupted. Returns which model answered and what it reported.
+ * the first visible text, a failure is retried once on the same model and then moves on to the next authorized
+ * model; after it, the stream ends with StreamInterrupted. Returns which model answered and what it reported.
  */
 export async function* streamAI(
     prepare: (model: Model) => ChatRequest | null,
@@ -145,6 +148,7 @@ export async function* streamAI(
     const { config } = state;
     if (!config.enabled || !availability(config).text) throw unavailable();
     let overflow = false;
+    let tried = false;
     for (const model of chain(config, "conversation")) {
         if (!verified(model, "tools")) continue;
         const request = prepare(model);
@@ -152,36 +156,43 @@ export async function* streamAI(
             overflow = true;
             continue;
         }
-        const slot = await acquire(config, model);
-        let visible = false;
-        try {
-            const guard = guardOf(state.updatedAt, model);
-            await guard();
-            const run = stream(model, credential(model), slot.seconds, request, guard, signal);
-            let pending = "";
-            for (;;) {
-                const next = await run.next();
-                if (next.done) {
-                    if (!visible) break;
-                    return { ...next.value, model: model.id };
+        tried = true;
+        // A transient failure before anything visible is retried once on the same model, then the chain moves on.
+        for (let attempt = 0; attempt < retriesBeforeText + 1; attempt++) {
+            const slot = await acquire(config, model);
+            let visible = false;
+            try {
+                const guard = guardOf(state.updatedAt, model);
+                await guard();
+                const run = stream(model, credential(model), slot.seconds, request, guard, signal);
+                let pending = "";
+                for (;;) {
+                    const next = await run.next();
+                    if (next.done) {
+                        if (!visible) break;
+                        return { ...next.value, model: model.id };
+                    }
+                    if (visible) yield next.value;
+                    else if ((pending += next.value).trim()) {
+                        visible = true;
+                        yield pending;
+                    }
                 }
-                if (visible) yield next.value;
-                else if ((pending += next.value).trim()) {
-                    visible = true;
-                    yield pending;
+                break; // an empty reply: the next model may do better
+            } catch (error) {
+                if (visible || signal?.aborted) throw new StreamInterrupted();
+                if (error instanceof ProviderError && error.incompatible) {
+                    model.passed.conversation = false;
+                    if (!availability(config).text) config.enabled = false;
+                    state.updatedAt = await persistAI(config, state.updatedAt, "capability-failed");
+                    break;
                 }
+            } finally {
+                slot.release();
             }
-        } catch (error) {
-            if (visible || signal?.aborted) throw new StreamInterrupted();
-            if (error instanceof ProviderError && error.incompatible) {
-                model.passed.conversation = false;
-                if (!availability(config).text) config.enabled = false;
-                state.updatedAt = await persistAI(config, state.updatedAt, "capability-failed");
-                if (!config.enabled) break;
-            }
-        } finally {
-            slot.release();
         }
+        if (!config.enabled) break;
     }
-    throw overflow ? tooLarge() : unavailable();
+    // Too large only when no model that could take the request was tried: a larger one that failed is unavailability.
+    throw overflow && !tried ? tooLarge() : unavailable();
 }

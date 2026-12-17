@@ -10,22 +10,21 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 import { AssistantWorkspace } from "./assistant-workspace";
 import { assistantEvent, type AssistantRequest } from "./assistant-shortcut";
-import { useAssistantChat } from "./use-assistant-chat";
+import type { AssistantChat } from "./use-assistant-chat";
 
-type Props = { linkId: string; name: string; churchName: string; churchSlug: string };
+type Props = { chat: AssistantChat; name: string; churchName: string; churchSlug: string };
 
 /**
  * The assistant's entry point on every screen of a Church (Option 1): a pill fixed to the bottom-right of the window,
  * opening the Variant A popup. On desktop the popup is a non-modal dialog floating over the page, which it never
  * squeezes or reflows; on mobile it opens as a full-screen modal dialog with the same workspace.
  */
-export function AssistantLauncher({ linkId, name, churchName, churchSlug }: Props) {
+export function AssistantLauncher({ chat, name, churchName, churchSlug }: Props) {
     const t = useTranslations("AssistantChat");
     const mobile = useIsMobile();
     const pathname = usePathname();
     const [open, setOpen] = React.useState(false);
     const [expanded, setExpanded] = React.useState(false);
-    const chat = useAssistantChat(linkId, name);
     const launcher = React.useRef<HTMLButtonElement | null>(null);
     const composer = React.useRef<HTMLTextAreaElement | null>(null);
     const page = `/${churchSlug}/chat`;

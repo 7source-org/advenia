@@ -117,9 +117,8 @@ export function useAssistantChat(linkId: string, name: string) {
         };
         setMessages((list) => [...list, placeholder]);
         setStreaming({ replyId: null });
-        const { subject, ...page } = context ?? { subject: null };
-        void subject;
-        await follow(id, api.send(id, content, context ? page : undefined, abort.signal), placeholder);
+        const page = context ? { serviceId: context.serviceId, ministryId: context.ministryId } : undefined;
+        await follow(id, api.send(id, content, page, abort.signal), placeholder);
     }
 
     async function retry(messageId: string) {
@@ -160,6 +159,7 @@ export function useAssistantChat(linkId: string, name: string) {
 
     const active = conversations?.find((c) => c.id === activeId) ?? null;
     return {
+        linkId,
         conversations,
         query,
         setQuery,

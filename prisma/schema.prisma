@@ -1393,6 +1393,8 @@ model AssistantMessage {
   status         AssistantMessageStatus @default(complete)
   /// The Person's rating of a reply: 1 helpful, -1 not helpful
   rating         Int?
+  /// The screen a request was about (`serviceId`, `ministryId`), checked again whenever it is answered
+  pageContext    Json?
   createdAt      DateTime               @default(now())
   updatedAt      DateTime               @updatedAt
 

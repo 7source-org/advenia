@@ -97,6 +97,7 @@ function describe(link: Link, enabled: boolean, actor: Actor, names: Map<string,
         link.active &&
         link.church.active &&
         !isAwaitingConsent(link.church.requireConsent, link.consentState);
+    const eligible = available && accepted && !link.assistantOptOut;
     return {
         id: link.id,
         churchId: link.churchId,
@@ -104,7 +105,8 @@ function describe(link: Link, enabled: boolean, actor: Actor, names: Map<string,
         churchSlug: link.church.slug,
         name: settings.name,
         support: settings.support,
-        eligible: available && accepted && !link.assistantOptOut,
+        eligible,
+        canChat: eligible && !guardian,
         accepted,
         preferences: guardian ? null : link.assistantPreferences,
         optOut: link.assistantOptOut,

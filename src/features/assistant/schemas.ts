@@ -101,6 +101,8 @@ export const assistantAccessSchema = z
         name: z.string(),
         support: z.string(),
         eligible: z.boolean(),
+        /** The Link's own Person may chat on it now (a Guardian manages it, never chats as the Person) */
+        canChat: z.boolean(),
         accepted: z.boolean(),
         preferences: z.string().nullable(),
         optOut: z.boolean(),
@@ -156,3 +158,6 @@ export type ConversationCreate = z.infer<typeof conversationCreate>;
 export type ConversationChange = z.infer<typeof conversationChange>;
 export type MessageCreate = z.infer<typeof messageCreate>;
 export type PageContext = z.infer<typeof pageContext>;
+/** A conversation and a message as the API answers them (JSON: dates as ISO strings) */
+export type ConversationJson = z.infer<typeof conversationSchema>;
+export type MessageJson = z.infer<typeof messageSchema>;

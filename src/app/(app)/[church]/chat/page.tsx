@@ -13,7 +13,7 @@ export async function generateMetadata() {
 export default async function Page({ params }: { params: Promise<{ church: string }> }) {
     const context = await currentChurch((await params).church);
     const access = context.link ? await getAssistantAccess(context.actor, context.link.id) : null;
-    if (!access?.eligible || access.guardian) {
+    if (!access?.canChat) {
         const [t, nav] = await Promise.all([getTranslations("AssistantChat"), getTranslations("Nav")]);
         return (
             <div className="max-w-xl space-y-4">

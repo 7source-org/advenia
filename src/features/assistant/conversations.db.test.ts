@@ -109,6 +109,17 @@ it("organizes private conversations on the Person's own Link and hides them from
 
     await deleteConversation(actor, linkId, first.id);
     await expect(getConversation(actor, linkId, first.id)).rejects.toMatchObject({ status: 404 });
+    // Audited with ids and field names only: titles are the Person's own words.
+    const audited = await db.auditLog.findMany({
+        where: { entityId: first.id },
+        select: { action: true, churchId: true, metadata: true },
+        orderBy: { createdAt: "asc" },
+    });
+    expect(audited).toEqual([
+        { action: "assistant.conversation-created", churchId: church.id, metadata: null },
+        { action: "assistant.conversation-updated", churchId: church.id, metadata: { fields: ["title"] } },
+        { action: "assistant.conversation-deleted", churchId: church.id, metadata: null },
+    ]);
     await expect(listConversations(apiKeyActorFor({ id: actor.userId }), linkId, page)).rejects.toMatchObject({ status: 403 });
 });
 
@@ -151,12 +162,16 @@ it("falls back before the first visible token, and after it stops cleanly and re
     await instance([{ id: "main" }, { id: "spare" }], ["spare"]);
     const { actor, linkId } = await person();
     const conversation = await createConversation(actor, linkId, {});
-    // A transient failure after only whitespace is still before the first visible token.
+    // A transient failure after only whitespace is still before the first visible token: the same model is retried.
     const requests = replies([" ", outage()], ["One complete reply."]);
     const events = await collect(sendMessage(actor, linkId, conversation.id, { content: "Next Sabbath?" }));
-    expect(requests.map((r) => r.model)).toEqual(["main", "spare"]);
+    expect(requests.map((r) => r.model)).toEqual(["main", "main"]);
     expect(text(events)).toBe("One complete reply.");
     expect(events.at(-1)).toMatchObject({ reply: { status: "complete", content: "One complete reply." } });
+    // A model that fails again hands the request to the authorized fallback.
+    const fallback = replies([outage()], [outage()], ["From the spare."]);
+    expect(ended(await collect(sendMessage(actor, linkId, conversation.id, { content: "Who preaches?" }))).content).toBe("From the spare.");
+    expect(fallback.map((r) => r.model)).toEqual(["main", "main", "spare"]);
 
     // Two paragraphs streamed, then the connection drops: no other model takes over, nothing is duplicated.
     const broken = replies(["First paragraph.\n\n", "Second paragraph.\n\n", outage()], ["Unused"]);
@@ -177,6 +192,8 @@ it("falls back before the first visible token, and after it stops cleanly and re
         ["assistant", "complete", "Full answer."],
         ["assistant", "interrupted", "First paragraph.\n\nSecond paragraph.\n\n"],
         ["user", "complete", "And the youth?"],
+        ["assistant", "complete", "From the spare."],
+        ["user", "complete", "Who preaches?"],
         ["assistant", "complete", "One complete reply."],
         ["user", "complete", "Next Sabbath?"],
     ]);
@@ -187,12 +204,12 @@ it("reports unavailability when every authorized model fails before any text, wi
     await instance([{ id: "main" }, { id: "unrouted" }]);
     const { actor, linkId } = await person();
     const conversation = await createConversation(actor, linkId, {});
-    const requests = replies([outage()], ["never"]);
+    const requests = replies([outage()], [outage()], ["never"]);
     await expect(collect(sendMessage(actor, linkId, conversation.id, { content: "Hello" }))).rejects.toMatchObject({
         status: 503,
         code: "AI_UNAVAILABLE",
     });
-    expect(requests.map((r) => r.model)).toEqual(["main"]);
+    expect(requests.map((r) => r.model)).toEqual(["main", "main"]);
     const [reply] = (await listMessages(actor, linkId, conversation.id, page)).data;
     expect(reply).toMatchObject({ role: "assistant", status: "interrupted", content: "" });
 });
@@ -214,6 +231,16 @@ it("stops a reply in progress keeping its text, and rates only finished replies"
     await expect(rateMessage(actor, linkId, conversation.id, reply.id, -1, reply.updatedAt)).rejects.toMatchObject({ status: 412 });
     expect((await rateMessage(actor, linkId, conversation.id, reply.id, null, rated.updatedAt)).rating).toBeNull();
     await expect(rateMessage(actor, linkId, conversation.id, start.request!.id, 1)).rejects.toMatchObject({ status: 409 });
+    expect(await db.auditLog.count({ where: { action: "assistant.reply-rated", entityId: reply.id } })).toBe(2);
+
+    // The Person leaving (the request's signal) is not their stop: the reply was interrupted and can be retried.
+    replies(["Partial ", "more", " and more"]);
+    const left = new AbortController();
+    const gone = sendMessage(actor, linkId, conversation.id, { content: "Again" }, left.signal);
+    await gone.next();
+    await gone.next();
+    left.abort();
+    expect(ended(await collect(gone))).toMatchObject({ status: "interrupted", content: "Partial " });
 });
 
 it("uses page context only as far as the Person may see it, never revealing what exists elsewhere", async () => {
@@ -245,6 +272,15 @@ it("uses page context only as far as the Person may see it, never revealing what
     // Neither the other Church's Service nor an id that exists nowhere shows up, and both look alike: absent.
     expect(requests[1]!.system).not.toContain("Hidden Vigil");
     expect(requests[1]!.system).not.toContain("on screen");
+
+    // Retrying a reply asks again with the page its request was about, checked again.
+    replies(["Half", outage()], ["Whole."]);
+    const cut = ended(
+        await collect(sendMessage(actor, linkId, conversation.id, { content: "Who sings?", context: { ministryId: choir.id } })),
+    );
+    const again = replies(["Whole."]);
+    await collect(retryMessage(actor, linkId, conversation.id, cut.id));
+    expect(again[0]!.system).toContain("Ministry on screen: Choir");
 });
 
 it("moves an oversized request to an authorized larger window, or asks to narrow it without keeping it", async () => {
@@ -265,17 +301,22 @@ it("moves an oversized request to an authorized larger window, or asks to narrow
     const long = "word ".repeat(400);
     expect(ended(await collect(sendMessage(actor, linkId, conversation.id, { content: long }))).content).toBe("Fits here.");
     expect(requests.map((r) => r.model)).toEqual(["large"]);
+    // The larger model failing is unavailability, not a request too large to answer.
+    replies([outage()], [outage()]);
+    await expect(collect(sendMessage(actor, linkId, conversation.id, { content: long }))).rejects.toMatchObject({ status: 503 });
 
     // Local-only takes the external larger window away: nothing fits, so the request is refused and not stored.
     await changeAI(admin, { op: "configure", localOnly: true });
-    replies(["never"]);
-    await expect(collect(sendMessage(actor, linkId, conversation.id, { content: long }))).rejects.toMatchObject({
+    const none = replies(["never"]);
+    const fresh = await createConversation(actor, linkId, {});
+    await expect(collect(sendMessage(actor, linkId, fresh.id, { content: long }))).rejects.toMatchObject({
         status: 413,
         code: "AI_REQUEST_TOO_LARGE",
     });
-    expect(stream).toHaveBeenCalledTimes(1);
-    expect((await listMessages(actor, linkId, conversation.id, page)).pagination.total).toBe(2);
+    expect(none).toEqual([]);
+    expect((await listMessages(actor, linkId, fresh.id, page)).pagination.total).toBe(0);
+    expect((await getConversation(actor, linkId, fresh.id)).title).toBe("");
     // A short request still fits the local model.
     replies(["Local reply."]);
-    expect(ended(await collect(sendMessage(actor, linkId, conversation.id, { content: "Short?" }))).content).toBe("Local reply.");
+    expect(ended(await collect(sendMessage(actor, linkId, fresh.id, { content: "Short?" }))).content).toBe("Local reply.");
 });

@@ -1,17 +1,10 @@
 // Client for the assistant's conversation API (/api/v1/me/assistant/{link}/conversations): the web chat uses the same
 // endpoints as any other session client.
+import type { ConversationJson, MessageJson, PageContext } from "@/features/assistant/schemas";
 
-export type ChatMessage = {
-    id: string;
-    role: "user" | "assistant";
-    content: string;
-    status: "streaming" | "complete" | "stopped" | "interrupted";
-    rating: 1 | -1 | null;
-    createdAt: string;
-    updatedAt: string;
-};
-export type Conversation = { id: string; title: string; pinned: boolean; createdAt: string; updatedAt: string };
-export type PageContext = { serviceId?: string; ministryId?: string };
+export type ChatMessage = MessageJson;
+export type Conversation = ConversationJson;
+export type { PageContext };
 export type StreamEvent =
     | { type: "start"; request?: ChatMessage; reply: ChatMessage }
     | { type: "delta"; text: string }
@@ -28,6 +21,7 @@ export class ChatApiError extends Error {
     }
 }
 
+/** `If-Match` for a row read as JSON: the format of `etagOf` (`@/lib/api/concurrency`, server-only). */
 const etag = (updatedAt: string) => `"${Date.parse(updatedAt)}"`;
 
 export function chatApi(linkId: string) {

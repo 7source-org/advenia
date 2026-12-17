@@ -71,6 +71,12 @@ export function AssistantWorkspace({ chat, name, churchName, controls, onEscape,
         setPanel(false);
         requestAnimationFrame(() => trigger.current?.focus());
     };
+    /** Back from the list to the chat of the conversation just opened, ready to write. */
+    const toChat = () => {
+        setPanel(false);
+        setTab("chat");
+        requestAnimationFrame(() => composerRef.current?.focus());
+    };
     const title = chat.active ? chat.active.title || t("untitled") : t("untitled");
 
     return (
@@ -116,15 +122,11 @@ export function AssistantWorkspace({ chat, name, churchName, controls, onEscape,
                     onBack={closePanel}
                     onOpen={(id) => {
                         void chat.select(id);
-                        setPanel(false);
-                        setTab("chat");
-                        requestAnimationFrame(() => composerRef.current?.focus());
+                        toChat();
                     }}
                     onCreate={async () => {
                         await chat.create();
-                        setPanel(false);
-                        setTab("chat");
-                        requestAnimationFrame(() => composerRef.current?.focus());
+                        toChat();
                     }}
                 />
             ) : (
@@ -217,6 +219,12 @@ function ConversationPanel({
                                 <form
                                     method="post"
                                     className="flex items-center gap-1 p-1.5"
+                                    // Esc cancels the rename alone, leaving the list open (the innermost view closes first).
+                                    onKeyDown={(event) => {
+                                        if (event.key !== "Escape") return;
+                                        event.preventDefault();
+                                        setRenaming(null);
+                                    }}
                                     onSubmit={(event) => {
                                         event.preventDefault();
                                         const value = String(new FormData(event.currentTarget).get("title") ?? "").trim();
@@ -402,6 +410,8 @@ function Bubble({ message, name, chat, retryable }: { message: ChatMessage; name
     );
 }
 
+const subjectKeys = { service: "thisService", ministry: "thisMinistry", schedule: "thisSchedule" } as const;
+
 function Composer({
     chat,
     name,
@@ -419,17 +429,7 @@ function Composer({
         setText("");
         void chat.send(content);
     };
-    const subject = chat.context
-        ? t("about", {
-              subject: t(
-                  chat.context.subject === "service"
-                      ? "thisService"
-                      : chat.context.subject === "ministry"
-                        ? "thisMinistry"
-                        : "thisSchedule",
-              ),
-          })
-        : null;
+    const subject = chat.context ? t("about", { subject: t(subjectKeys[chat.context.subject]) }) : null;
     return (
         <form
             method="post"

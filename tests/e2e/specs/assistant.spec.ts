@@ -311,6 +311,11 @@ test("Persons chat with their Church's assistant in the floating popup, on its p
             await popup.getByRole("button", { name: "New conversation" }).click();
             await expect(composer).toBeFocused();
             await trigger.click();
+            // Esc in the rename form cancels the rename alone: the list stays open.
+            await popup.getByRole("button", { name: "Rename New conversation" }).click();
+            await popup.getByRole("textbox", { name: "Conversation title" }).press("Escape");
+            await expect(popup.getByRole("textbox", { name: "Conversation title" })).toHaveCount(0);
+            await expect(popup.getByRole("button", { name: "Rename New conversation" })).toBeVisible();
             await popup.getByRole("button", { name: "Rename New conversation" }).click();
             await popup.getByRole("textbox", { name: "Conversation title" }).fill("Youth retreat");
             await popup.getByRole("button", { name: "Save", exact: true }).click();
@@ -364,10 +369,21 @@ test("Persons chat with their Church's assistant in the floating popup, on its p
         await test.step("the dedicated page shares the same conversations", async () => {
             await page.setViewportSize({ width: 1280, height: 800 });
             await page.goto(`/${church.slug}`);
+            // A reply streaming in the popup carries on, stoppable, on the page it opens.
+            await launcher.click();
+            ai.plays.push({ chunks: ["Still ", "streaming ", "here."], pauseMs: 1500 });
+            await send("Keep going?");
+            await expect(popup.getByRole("log").getByText("Still")).toBeVisible();
+            await popup.getByRole("link", { name: "Open the full page" }).click();
+            await expect(page.getByRole("heading", { level: 1, name: "Daniel" })).toBeVisible();
+            await expect(page.getByRole("button", { name: "Stop reply" })).toBeVisible();
+            await expect(page.getByRole("log").getByText("Still streaming here.")).toBeVisible();
+
+            await page.goto(`/${church.slug}`);
             await page.getByRole("link", { name: "Chat with assistant" }).click();
             await expect(page.getByRole("heading", { level: 1, name: "Daniel" })).toBeVisible();
             await expect(launcher).toHaveCount(0);
-            await expect(page.getByRole("log").getByText("It meets on Fridays.")).toBeVisible();
+            await expect(page.getByRole("log").getByText("Still streaming here.")).toBeVisible();
             ai.plays.push({ chunks: ["Same workspace."] });
             await page.getByRole("textbox", { name: "Message to Daniel" }).fill("Still there?");
             await page.getByRole("textbox", { name: "Message to Daniel" }).press("Enter");

@@ -9,6 +9,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- People can chat with their Church's AI assistant from a button on every Church screen, from its own page in the menu
+  and from "Ask" shortcuts on Service, Schedule and Ministry screens. Replies appear as they are written and can be
+  stopped, retried, copied and rated; conversations can be searched, renamed, pinned and deleted. Clients use
+  `/api/v1/me/assistant/{id}/conversations`.
+
 - Instance administrators can select the Resend HTTP API for e-mail. Notifications show Resend's delivery
   confirmation in the Delivery log and the versioned API. Account e-mail outcomes are available in operational logs.
 
