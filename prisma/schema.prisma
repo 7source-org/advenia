@@ -411,6 +411,7 @@ model Link {
   unavailabilities Unavailability[]
   requestedSwaps   SwapRequest[]    @relation("SwapRequesterLink")
   receivedSwaps    SwapRequest[]    @relation("SwapRecipientLink")
+  assistantConversations AssistantConversation[]
 
   @@unique([personId, churchId])
   @@index([churchId])
@@ -1350,6 +1351,53 @@ model AssistantInstance {
   updatedAt DateTime @updatedAt
 
   @@map("assistantInstance")
+}
+
+/// A private conversation of a Person with the Church's assistant, on one Link. Personal data: the Person deletes it
+/// (physically), and it goes with its Link.
+model AssistantConversation {
+  id        String             @id @default(uuid(7))
+  linkId    String
+  link      Link               @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  title     String
+  pinnedAt  DateTime?
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+  messages  AssistantMessage[]
+
+  @@index([linkId, updatedAt])
+  @@map("assistantConversation")
+}
+
+enum AssistantRole {
+  user
+  assistant
+}
+
+enum AssistantMessageStatus {
+  /// A reply still streaming
+  streaming
+  complete
+  /// Stopped by the Person: its partial text stays
+  stopped
+  /// Failed after (or before) its first visible text: retried by a new reply, never overwritten
+  interrupted
+}
+
+model AssistantMessage {
+  id             String                 @id @default(uuid(7))
+  conversationId String
+  conversation   AssistantConversation  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           AssistantRole
+  content        String
+  status         AssistantMessageStatus @default(complete)
+  /// The Person's rating of a reply: 1 helpful, -1 not helpful
+  rating         Int?
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+
+  @@index([conversationId, createdAt])
+  @@map("assistantMessage")
 }
 
 // ── Better Auth ──────────────────────────────────────────────────────────────

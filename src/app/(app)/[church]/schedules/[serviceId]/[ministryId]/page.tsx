@@ -9,6 +9,7 @@ import { getSchedule } from "@/features/schedules/service";
 import { ApiError } from "@/lib/api/errors";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../../../current-church";
+import { AskAssistant } from "../../../ask-assistant";
 import { formatServiceHours } from "../../../services/format-service-hours";
 import { CoverageForm } from "../../coverage-form";
 import { AddPerson } from "../../staffing-controls";
@@ -74,9 +75,15 @@ export default async function SchedulePage({ params, searchParams }: Props) {
                         <h1 className="type-title">{ministry.name}</h1>
                         <Badge variant="secondary">{t(schedule.status)}</Badge>
                     </div>
-                    {schedule.canAutoFill && (
-                        <SingleAutoFillDialog churchId={context.church.id} scheduleKey={key.data} ministryName={ministry.name} />
-                    )}
+                    <div className="flex flex-wrap items-center gap-2">
+                        <AskAssistant
+                            context={context}
+                            about={{ subject: "schedule", serviceId: ids.serviceId, ministryId: ids.ministryId }}
+                        />
+                        {schedule.canAutoFill && (
+                            <SingleAutoFillDialog churchId={context.church.id} scheduleKey={key.data} ministryName={ministry.name} />
+                        )}
+                    </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     <p className="font-semibold">{service.name}</p>

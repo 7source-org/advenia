@@ -1,0 +1,333 @@
+import type { Prisma } from "@prisma/client";
+import type { Actor } from "@/lib/auth";
+import { nextUpdatedAt } from "@/lib/api/concurrency";
+import { ApiError } from "@/lib/api/errors";
+import { toPrismaPage, type PaginationQuery } from "@/lib/api/pagination";
+import { db } from "@/lib/db";
+import { churchIdentity, getAssistantAccess } from "./access";
+import { isLocale } from "@/i18n/config";
+import { resolveChurchContext } from "@/features/churches/service";
+import { getMinistry } from "@/features/ministries/service";
+import { getService } from "@/features/services/service";
+import { fitContext, type Turn } from "./budget";
+import { frame } from "./framing";
+import { outputOf, streamAI, StreamInterrupted, windowOf } from "./gateway";
+import type { ConversationChange, ConversationCreate, ConversationsQuery, MessageCreate, PageContext } from "./schemas";
+
+// Private conversations of a Person with their Church's assistant. Each lives on one Link: the Person who owns it
+// (never their Guardian) reaches it while the assistant is available and accepted there.
+
+const conversationSelect = { id: true, title: true, pinnedAt: true, createdAt: true, updatedAt: true } as const;
+export const messageSelect = { id: true, role: true, content: true, status: true, rating: true, createdAt: true, updatedAt: true } as const;
+type ConversationRow = Prisma.AssistantConversationGetPayload<{ select: typeof conversationSelect }>;
+export type MessageRow = Prisma.AssistantMessageGetPayload<{ select: typeof messageSelect }>;
+
+const toConversation = ({ pinnedAt, ...row }: ConversationRow) => ({ ...row, pinned: pinnedAt !== null });
+export const toMessage = (row: MessageRow) => ({ ...row, rating: row.rating === 1 || row.rating === -1 ? row.rating : null });
+const notFound = () => ApiError.notFound("Conversation not found", "AI_CONVERSATION_NOT_FOUND");
+
+/** The Link, if its own Person may chat on it now. */
+export async function chatLink(actor: Actor, linkId: string) {
+    const access = await getAssistantAccess(actor, linkId);
+    if (access.guardian || !access.eligible) {
+        throw ApiError.forbidden("The assistant is not available on this Link", "AI_NOT_ELIGIBLE");
+    }
+    return access;
+}
+
+export async function findConversation(linkId: string, id: string, tx: Prisma.TransactionClient = db) {
+    const row = await tx.assistantConversation.findFirst({ where: { id, linkId }, select: conversationSelect });
+    if (!row) throw notFound();
+    return row;
+}
+
+export async function listConversations(actor: Actor, linkId: string, query: ConversationsQuery) {
+    await chatLink(actor, linkId);
+    const where: Prisma.AssistantConversationWhereInput = {
+        linkId,
+        ...(query.q ? { title: { contains: query.q, mode: "insensitive" } } : {}),
+    };
+    const [rows, total] = await Promise.all([
+        db.assistantConversation.findMany({
+            where,
+            select: conversationSelect,
+            orderBy: [{ pinnedAt: { sort: "desc", nulls: "last" } }, { updatedAt: "desc" }, { id: "desc" }],
+            ...toPrismaPage(query),
+        }),
+        db.assistantConversation.count({ where }),
+    ]);
+    return { data: rows.map(toConversation), pagination: { page: query.page, pageSize: query.pageSize, total } };
+}
+
+export async function createConversation(actor: Actor, linkId: string, input: ConversationCreate) {
+    await chatLink(actor, linkId);
+    const row = await db.assistantConversation.create({ data: { linkId, title: input.title ?? "" }, select: conversationSelect });
+    return toConversation(row);
+}
+
+export async function getConversation(actor: Actor, linkId: string, id: string) {
+    await chatLink(actor, linkId);
+    return toConversation(await findConversation(linkId, id));
+}
+
+export async function updateConversation(actor: Actor, linkId: string, id: string, input: ConversationChange, expected?: Date) {
+    await chatLink(actor, linkId);
+    const current = await findConversation(linkId, id);
+    const updatedAt = nextUpdatedAt(current.updatedAt);
+    const data: Prisma.AssistantConversationUpdateManyMutationInput = { updatedAt };
+    if (input.title !== undefined) data.title = input.title;
+    if (input.pinned !== undefined) data.pinnedAt = input.pinned ? (current.pinnedAt ?? new Date()) : null;
+    const result = await db.assistantConversation.updateMany({ where: { id, linkId, updatedAt: expected ?? current.updatedAt }, data });
+    if (!result.count) throw ApiError.preconditionFailed();
+    return toConversation(await findConversation(linkId, id));
+}
+
+export async function deleteConversation(actor: Actor, linkId: string, id: string) {
+    await chatLink(actor, linkId);
+    await findConversation(linkId, id);
+    // Personal data the Person chose to erase: its messages go with it (cascade).
+    await db.assistantConversation.deleteMany({ where: { id, linkId } });
+}
+
+export async function listMessages(actor: Actor, linkId: string, id: string, query: PaginationQuery) {
+    await chatLink(actor, linkId);
+    await findConversation(linkId, id);
+    const where = { conversationId: id };
+    const [rows, total] = await Promise.all([
+        db.assistantMessage.findMany({
+            where,
+            select: messageSelect,
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            ...toPrismaPage(query),
+        }),
+        db.assistantMessage.count({ where }),
+    ]);
+    return { data: rows.map(toMessage), pagination: { page: query.page, pageSize: query.pageSize, total } };
+}
+
+export type Message = ReturnType<typeof toMessage>;
+export type ChatEvent =
+    { type: "start"; request?: Message; reply: Message } | { type: "delta"; text: string } | { type: "end"; reply: Message };
+
+/** Whether a stream has something to show yet: its first text, or the end of a reply that had none. */
+export const isVisibleEvent = (event: ChatEvent) => event.type !== "start";
+
+/** Replies streaming in this process, so a stop request ends them at once. */
+const running = new Map<string, AbortController>();
+const historyLimit = 200;
+
+/** Who is chatting and how the assistant is framed for them. */
+async function chatSetting(actor: Actor, linkId: string) {
+    const access = await chatLink(actor, linkId);
+    const [link, user] = await Promise.all([
+        db.link.findUniqueOrThrow({ where: { id: linkId }, select: { church: { select: { assistant: true, defaultLanguage: true } } } }),
+        db.user.findUniqueOrThrow({ where: { id: actor.userId }, select: { locale: true } }),
+    ]);
+    const language = [user.locale, link.church.defaultLanguage].find(isLocale) ?? "en";
+    return { access, identity: churchIdentity(link.church.assistant), locale: language };
+}
+
+/** What the screen is about, as the Person may see it: anything they may not see is left out without a trace. */
+async function describePage(actor: Actor, churchId: string, page: PageContext | undefined) {
+    if (!page?.serviceId && !page?.ministryId) return [];
+    const context = await resolveChurchContext(actor, { id: churchId });
+    const visible = <T>(read: Promise<T>) => read.catch((error: unknown) => (error instanceof ApiError ? null : Promise.reject(error)));
+    const [service, ministry] = await Promise.all([
+        page.serviceId ? visible(getService(context, page.serviceId)) : null,
+        page.ministryId ? visible(getMinistry(context, page.ministryId)) : null,
+    ]);
+    return [
+        ...(service
+            ? [`Service on screen: ${service.name}, ${service.localDate} ${service.startTime}–${service.endTime} (${service.timeZone})`]
+            : []),
+        ...(ministry ? [`Ministry on screen: ${ministry.name}`] : []),
+    ];
+}
+
+/** The answered turns of a conversation before a moment, oldest first. */
+async function turnsBefore(conversationId: string, before: Date): Promise<Turn[]> {
+    const rows = await db.assistantMessage.findMany({
+        where: { conversationId, createdAt: { lt: before }, status: { in: ["complete", "stopped"] }, content: { not: "" } },
+        select: { role: true, content: true },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: historyLimit,
+    });
+    return rows.toReversed();
+}
+
+const titleOf = (content: string) => content.split("\n")[0]!.slice(0, 80).trim();
+
+export async function* sendMessage(
+    actor: Actor,
+    linkId: string,
+    conversationId: string,
+    input: MessageCreate,
+    signal?: AbortSignal,
+): AsyncGenerator<ChatEvent> {
+    const setting = await chatSetting(actor, linkId);
+    const conversation = await findConversation(linkId, conversationId);
+    const page = await describePage(actor, setting.access.churchId, input.context);
+    const now = new Date();
+    const history = await turnsBefore(conversationId, now);
+    const [request, reply] = await db.$transaction(async (tx) => {
+        const created = await Promise.all([
+            tx.assistantMessage.create({
+                data: { conversationId, role: "user", content: input.content, createdAt: now },
+                select: messageSelect,
+            }),
+            tx.assistantMessage.create({
+                data: { conversationId, role: "assistant", content: "", status: "streaming", createdAt: new Date(+now + 1) },
+                select: messageSelect,
+            }),
+        ]);
+        await tx.assistantConversation.update({
+            where: { id: conversationId },
+            data: { title: conversation.title || titleOf(input.content) },
+        });
+        return created;
+    });
+    yield { type: "start", request: toMessage(request), reply: toMessage(reply) };
+    // A request no authorized model can take is refused, not kept: it would overflow every later turn too.
+    yield* answer(setting, page, history, input.content, reply.id, [request.id, reply.id], signal);
+}
+
+/** Answers again the request of a reply that was interrupted or stopped, as a new reply after it. */
+export async function* retryMessage(
+    actor: Actor,
+    linkId: string,
+    conversationId: string,
+    messageId: string,
+    signal?: AbortSignal,
+): AsyncGenerator<ChatEvent> {
+    const setting = await chatSetting(actor, linkId);
+    await findConversation(linkId, conversationId);
+    const [latest, request] = await Promise.all([
+        db.assistantMessage.findFirst({
+            where: { conversationId },
+            select: { id: true, role: true, status: true, createdAt: true },
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        }),
+        db.assistantMessage.findFirst({
+            where: { conversationId, role: "user", createdAt: { lt: (await findMessage(conversationId, messageId)).createdAt } },
+            select: { content: true, createdAt: true },
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        }),
+    ]);
+    if (latest?.id !== messageId || latest.role !== "assistant" || !["interrupted", "stopped"].includes(latest.status) || !request) {
+        throw ApiError.conflict("Only the latest interrupted or stopped reply can be retried", "AI_RETRY_UNAVAILABLE");
+    }
+    const history = await turnsBefore(conversationId, request.createdAt);
+    const reply = await db.assistantMessage.create({
+        data: {
+            conversationId,
+            role: "assistant",
+            content: "",
+            status: "streaming",
+            createdAt: new Date(Math.max(Date.now(), +latest.createdAt + 1)),
+        },
+        select: messageSelect,
+    });
+    yield { type: "start", reply: toMessage(reply) };
+    yield* answer(setting, [], history, request.content, reply.id, [reply.id], signal);
+}
+
+async function findMessage(conversationId: string, id: string) {
+    const row = await db.assistantMessage.findFirst({ where: { id, conversationId }, select: messageSelect });
+    if (!row) throw ApiError.notFound("Message not found", "AI_MESSAGE_NOT_FOUND");
+    return row;
+}
+
+async function* answer(
+    { access, identity, locale }: Awaited<ReturnType<typeof chatSetting>>,
+    page: string[],
+    history: Turn[],
+    current: string,
+    replyId: string,
+    discardable: string[],
+    signal?: AbortSignal,
+): AsyncGenerator<ChatEvent> {
+    const controller = new AbortController();
+    running.set(replyId, controller);
+    const stop = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
+    const system = frame({ identity, churchName: access.churchName, locale, preferences: access.preferences, page });
+    let content = "";
+    let failure: unknown = null;
+    let finished = false;
+    let stopped: boolean | undefined;
+    let flushed = Date.now();
+    try {
+        const run = streamAI((model) => {
+            const fitted = fitContext({ window: windowOf(model), output: outputOf(model), system, history, current });
+            return fitted && { system, messages: fitted.messages, maxOutputTokens: outputOf(model) };
+        }, stop);
+        for await (const text of run) {
+            content += text;
+            yield { type: "delta", text };
+            if (Date.now() - flushed > 2000) {
+                flushed = Date.now();
+                // Keeps the partial text and notices a stop asked through another server process.
+                // eslint-disable-next-line advenia/no-query-in-loop -- a throttled flush (once per 2 s), not a query per item
+                const saved = await db.assistantMessage.updateMany({ where: { id: replyId, status: "streaming" }, data: { content } });
+                if (!saved.count) controller.abort();
+            }
+        }
+        finished = true;
+    } catch (error) {
+        failure = error;
+    } finally {
+        stopped = stop.aborted;
+        const status = stopped ? "stopped" : finished ? "complete" : "interrupted";
+        controller.abort();
+        running.delete(replyId);
+        if (failure instanceof ApiError && failure.code === "AI_REQUEST_TOO_LARGE") {
+            await db.assistantMessage.deleteMany({ where: { id: { in: discardable } } });
+        } else {
+            // A stop asked meanwhile wins over how the stream ended.
+            const { status: saved } = await db.assistantMessage.findUniqueOrThrow({ where: { id: replyId }, select: { status: true } });
+            await db.assistantMessage.update({
+                where: { id: replyId },
+                data: { content, status: saved === "stopped" ? "stopped" : status },
+            });
+        }
+    }
+    if (failure && !(failure instanceof StreamInterrupted) && !stopped) throw failure;
+    yield { type: "end", reply: toMessage(await findMessage((await replyConversation(replyId)).conversationId, replyId)) };
+}
+
+const replyConversation = (id: string) => db.assistantMessage.findUniqueOrThrow({ where: { id }, select: { conversationId: true } });
+
+/** Stops a reply in progress: its text so far stays, marked as stopped. */
+export async function stopMessage(actor: Actor, linkId: string, conversationId: string, messageId: string) {
+    await chatLink(actor, linkId);
+    await findConversation(linkId, conversationId);
+    await findMessage(conversationId, messageId);
+    await db.assistantMessage.updateMany({
+        where: { id: messageId, conversationId, role: "assistant", status: "streaming" },
+        data: { status: "stopped" },
+    });
+    running.get(messageId)?.abort();
+    return toMessage(await findMessage(conversationId, messageId));
+}
+
+/** The Person's rating of a finished reply (null clears it). */
+export async function rateMessage(
+    actor: Actor,
+    linkId: string,
+    conversationId: string,
+    messageId: string,
+    rating: 1 | -1 | null,
+    expected?: Date,
+) {
+    await chatLink(actor, linkId);
+    await findConversation(linkId, conversationId);
+    const message = await findMessage(conversationId, messageId);
+    if (message.role !== "assistant" || message.status === "streaming") {
+        throw ApiError.conflict("Only a finished reply can be rated", "AI_RATING_UNAVAILABLE");
+    }
+    const result = await db.assistantMessage.updateMany({
+        where: { id: messageId, updatedAt: expected ?? message.updatedAt },
+        data: { rating, updatedAt: nextUpdatedAt(message.updatedAt) },
+    });
+    if (!result.count) throw ApiError.preconditionFailed();
+    return toMessage(await findMessage(conversationId, messageId));
+}

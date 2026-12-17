@@ -119,6 +119,8 @@ for (const colorScheme of ["light", "dark"] as const) {
                 `/${church.slug}/people?person=${me.personId}&tab=unavailability`,
                 // The Privacy notice's draft in its editor
                 `/${church.slug}/privacy-notice`,
+                // Without assistant acceptance: the way to My assistant (the chat itself is scanned in assistant.spec.ts)
+                `/${church.slug}/chat`,
             ];
             for (const path of paths) {
                 await page.goto(path);

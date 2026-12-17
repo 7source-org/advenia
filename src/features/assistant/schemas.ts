@@ -1,3 +1,4 @@
+import { paginationQuery } from "@/lib/api/pagination";
 import { z } from "zod";
 export const purposes = ["conversation", "summary", "complex", "transcription", "embedding"] as const;
 export const checks = ["conversation", "tools", "transcription", "embedding", "tokens", "charges"] as const;
@@ -96,6 +97,7 @@ export const assistantAccessSchema = z
         id: z.string(),
         churchId: z.string(),
         churchName: z.string(),
+        churchSlug: z.string(),
         name: z.string(),
         support: z.string(),
         eligible: z.boolean(),
@@ -111,3 +113,46 @@ export const assistantAccessSchema = z
         available: z.boolean(),
     })
     .meta({ id: "AssistantAccess" });
+
+// Conversations on the web (and the native app): private to the Person, on one of their Links.
+export const conversationsQuery = paginationQuery.extend({ q: z.string().trim().max(100).optional() });
+export type ConversationsQuery = z.infer<typeof conversationsQuery>;
+export const conversationCreate = z
+    .strictObject({ title: z.string().trim().max(120).optional() })
+    .meta({ id: "AssistantConversationCreate" });
+export const conversationChange = z
+    .strictObject({ title: z.string().trim().max(120), pinned: z.boolean() })
+    .partial()
+    .meta({ id: "AssistantConversationChange" });
+export const conversationSchema = z
+    .object({
+        id: z.string(),
+        title: z.string(),
+        pinned: z.boolean(),
+        createdAt: z.iso.datetime(),
+        updatedAt: z.iso.datetime(),
+    })
+    .meta({ id: "AssistantConversation" });
+/** What the request is about on screen: only ids, each checked against what the Person may see before it is used. */
+export const pageContext = z.strictObject({ serviceId: z.uuid().optional(), ministryId: z.uuid().optional() });
+export const messageCreate = z
+    .strictObject({ content: z.string().trim().min(1).max(4000), context: pageContext.optional() })
+    .meta({ id: "AssistantMessageCreate" });
+export const messageChange = z
+    .strictObject({ rating: z.union([z.literal(1), z.literal(-1), z.null()]) })
+    .meta({ id: "AssistantMessageChange" });
+export const messageSchema = z
+    .object({
+        id: z.string(),
+        role: z.enum(["user", "assistant"]),
+        content: z.string(),
+        status: z.enum(["streaming", "complete", "stopped", "interrupted"]),
+        rating: z.union([z.literal(1), z.literal(-1)]).nullable(),
+        createdAt: z.iso.datetime(),
+        updatedAt: z.iso.datetime(),
+    })
+    .meta({ id: "AssistantMessage" });
+export type ConversationCreate = z.infer<typeof conversationCreate>;
+export type ConversationChange = z.infer<typeof conversationChange>;
+export type MessageCreate = z.infer<typeof messageCreate>;
+export type PageContext = z.infer<typeof pageContext>;

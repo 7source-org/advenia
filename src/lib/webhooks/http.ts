@@ -1,5 +1,5 @@
 import { lookup } from "node:dns";
-import http from "node:http";
+import http, { type IncomingMessage } from "node:http";
 import https from "node:https";
 import { BlockList, isIP } from "node:net";
 
@@ -65,10 +65,36 @@ export function postWebhook(url: URL, body: string, options: RequestOptions): Pr
 }
 
 /** Makes a bounded HTTP request with DNS checked on the socket's actual lookup. */
-export function requestOutbound(
+export async function requestOutbound(url: URL, { responseLimit, ...options }: OutboundRequestOptions): Promise<WebhookResponse> {
+    const response = await openOutbound(url, options);
+    let received = "";
+    response.body.setEncoding("utf8");
+    for await (const chunk of response.body as AsyncIterable<string>) {
+        if (received.length < responseLimit) received += chunk.slice(0, responseLimit - received.length);
+    }
+    return { status: response.status, body: received, retryAfter: response.retryAfter };
+}
+
+export type OpenResponse = { status: number; retryAfter?: string; contentType?: string; body: IncomingMessage };
+
+/**
+ * Starts an HTTP request with DNS checked on the socket's actual lookup and answers as soon as the response headers
+ * arrive: the caller reads (and bounds) the body as it streams. `signal` ends the request early, on top of the timeout.
+ */
+export function openOutbound(
     url: URL,
-    { method, body: text, binary, headers, timeoutMs, allowPrivate, responseLimit }: OutboundRequestOptions,
-): Promise<WebhookResponse> {
+    {
+        method,
+        body: text,
+        binary,
+        headers,
+        timeoutMs,
+        allowPrivate,
+        signal,
+    }: Omit<OutboundRequestOptions, "responseLimit"> & {
+        signal?: AbortSignal;
+    },
+): Promise<OpenResponse> {
     const body = binary ?? text;
     const client = url.protocol === "https:" ? https : http;
     // IP literals (http://10.0.0.1/) skip DNS — and so the lookup below — check them here
@@ -76,6 +102,7 @@ export function requestOutbound(
     if (isIP(literal) && !allowPrivate && !isPublicAddress(literal)) {
         return Promise.reject(new BlockedAddressError(literal));
     }
+    const timeout = AbortSignal.timeout(timeoutMs);
 
     return new Promise((resolve, reject) => {
         const request = client.request(
@@ -90,7 +117,7 @@ export function requestOutbound(
                               "content-type": headers["content-type"] ?? "application/json",
                               "content-length": Buffer.byteLength(body),
                           },
-                signal: AbortSignal.timeout(timeoutMs),
+                signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
                 lookup: (hostname, options, callback) =>
                     lookup(hostname, { ...options, all: true }, (error, addresses) => {
                         if (error) return callback(error, "", 0);
@@ -101,17 +128,13 @@ export function requestOutbound(
                         callback(null, addresses[0].address, addresses[0].family);
                     }),
             },
-            (response) => {
-                let received = "";
-                response.setEncoding("utf8");
-                response.on("data", (chunk: string) => {
-                    if (received.length < responseLimit) received += chunk.slice(0, responseLimit - received.length);
-                });
-                response.on("error", reject);
-                response.on("end", () =>
-                    resolve({ status: response.statusCode ?? 0, body: received, retryAfter: response.headers["retry-after"] }),
-                );
-            },
+            (response) =>
+                resolve({
+                    status: response.statusCode ?? 0,
+                    retryAfter: response.headers["retry-after"],
+                    contentType: response.headers["content-type"],
+                    body: response,
+                }),
         );
         request.on("error", reject);
         request.end(body);

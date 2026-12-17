@@ -85,3 +85,17 @@ export async function changeAI(actor: Actor, input: Change, expected?: Date) {
     return view(config, await persistAI(config, updatedAt, input.op, actor.userId));
 }
 export { getChurchAssistant, updateChurchAssistant, listAssistantAccess, getAssistantAccess, updateAssistantAccess } from "./access";
+export {
+    listConversations,
+    createConversation,
+    getConversation,
+    updateConversation,
+    deleteConversation,
+    listMessages,
+    sendMessage,
+    retryMessage,
+    stopMessage,
+    rateMessage,
+    isVisibleEvent,
+    type ChatEvent,
+} from "./conversations";

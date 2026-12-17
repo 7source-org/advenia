@@ -17,6 +17,7 @@ import { MAX_PAGE_SIZE } from "@/lib/api/pagination";
 import { can } from "@/lib/auth/permissions";
 import { formatPhone } from "@/lib/phone";
 import { currentChurch } from "../../current-church";
+import { AskAssistant } from "../../ask-assistant";
 import { RegisterPersonDialog } from "../../people/person-form-dialog";
 import { MinistryTile } from "../ministry-appearance";
 import { LeaderActions } from "./leader-actions";
@@ -101,6 +102,7 @@ export default async function MinistryPage(props: MinistryPageProps) {
                     </div>
                     {ministry.description && <p className="max-w-prose break-words text-muted-foreground">{ministry.description}</p>}
                 </div>
+                <AskAssistant context={context} about={{ subject: "ministry", ministryId: ministry.id }} />
                 {context.serving && myPersonId && (
                     <ServingActions
                         churchId={church.id}

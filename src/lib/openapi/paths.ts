@@ -61,3 +61,4 @@ import "@/app/api/v1/instance/ai/openapi";
 import "@/app/api/v1/churches/[id]/assistant/openapi";
 import "@/app/api/v1/me/assistant/[id]/openapi";
 import "@/app/api/v1/me/assistant/openapi";
+import "@/app/api/v1/me/assistant/[id]/conversations/openapi";

@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/api/errors";
-import { invoke, type AIRequest, type AIResult } from "@/lib/integrations/ai/client";
+import { invoke, stream, ProviderError, type AIRequest, type AIResult, type ChatRequest } from "@/lib/integrations/ai/client";
 import { credential, local, readAI, persistAI } from "./config";
 import type { Check, Config, Model, Purpose } from "./schemas";
 import hello from "./hello.json";
@@ -23,25 +23,36 @@ export function availability(config: Config) {
 const pools = { custom: { active: 0, waiting: [] as (() => void)[] }, hosted: { active: 0, waiting: [] as (() => void)[] } };
 const unavailable = () => new ApiError(503, "AI_UNAVAILABLE", "AI capability unavailable");
 
-async function call(config: Config, version: Date, model: Model, request: AIRequest) {
+async function acquire(config: Config, model: Model) {
     const group = model.url ? "custom" : "hosted";
     const pool = pools[group];
-    const limits = config[group];
-    if (pool.active >= limits.concurrency) {
+    if (pool.active >= config[group].concurrency) {
         if (pool.waiting.length >= 32) throw unavailable();
         await new Promise<void>((resolve) => pool.waiting.push(resolve));
     }
     pool.active++;
+    return {
+        seconds: config[group].seconds,
+        release() {
+            pool.active--;
+            pool.waiting.shift()?.();
+        },
+    };
+}
+// Rechecked before dispatch and every retry: a changed configuration or local-only mode stops the call.
+const guardOf = (version: Date, model: Model) => async () => {
+    const current = await readAI();
+    if (+current.updatedAt !== +version || (current.config.localOnly && !local(model))) throw unavailable();
+};
+
+async function call(config: Config, version: Date, model: Model, request: AIRequest) {
+    const slot = await acquire(config, model);
     try {
-        const guard = async () => {
-            const current = await readAI();
-            if (+current.updatedAt !== +version || (current.config.localOnly && !local(model))) throw unavailable();
-        };
+        const guard = guardOf(version, model);
         await guard();
-        return await invoke(model, credential(model), limits.seconds, request, guard);
+        return await invoke(model, credential(model), slot.seconds, request, guard);
     } finally {
-        pool.active--;
-        pool.waiting.shift()?.();
+        slot.release();
     }
 }
 
@@ -107,4 +118,70 @@ export async function runAI(purpose: Purpose, request: AIRequest) {
     if (!attempted && request.check === "transcription" && availability(config).voice)
         throw ApiError.badRequest("Unsupported audio format. Please type your request.", "AI_AUDIO_UNSUPPORTED");
     throw unavailable();
+}
+
+/** A reply stream that failed after its first visible text: never retried or replaced by another model. */
+export class StreamInterrupted extends Error {
+    constructor() {
+        super("Reply interrupted");
+    }
+}
+const tooLarge = () => new ApiError(413, "AI_REQUEST_TOO_LARGE", "The request does not fit any authorized model. Narrow it or split it.");
+// Effective window and reply room: the operator's override, else what the provider reported, else a safe default.
+export const windowOf = (model: Model) => model.context ?? model.reportedContext ?? 8192;
+export const outputOf = (model: Model) => Math.min(model.output ?? model.reportedOutput ?? 1024, Math.floor(windowOf(model) / 2));
+
+/**
+ * Streams a conversation reply through the routed, verified models. `prepare` fits the turn to each model's window
+ * (null when even the minimal request does not fit, which moves on to an authorized larger-window fallback). Before
+ * the first visible text, a failure moves on to the next authorized model; after it, the stream ends with
+ * StreamInterrupted. Returns which model answered and what it reported.
+ */
+export async function* streamAI(
+    prepare: (model: Model) => ChatRequest | null,
+    signal?: AbortSignal,
+): AsyncGenerator<string, AIResult & { model: string }> {
+    const state = await readAI();
+    const { config } = state;
+    if (!config.enabled || !availability(config).text) throw unavailable();
+    let overflow = false;
+    for (const model of chain(config, "conversation")) {
+        if (!verified(model, "tools")) continue;
+        const request = prepare(model);
+        if (!request) {
+            overflow = true;
+            continue;
+        }
+        const slot = await acquire(config, model);
+        let visible = false;
+        try {
+            const guard = guardOf(state.updatedAt, model);
+            await guard();
+            const run = stream(model, credential(model), slot.seconds, request, guard, signal);
+            let pending = "";
+            for (;;) {
+                const next = await run.next();
+                if (next.done) {
+                    if (!visible) break;
+                    return { ...next.value, model: model.id };
+                }
+                if (visible) yield next.value;
+                else if ((pending += next.value).trim()) {
+                    visible = true;
+                    yield pending;
+                }
+            }
+        } catch (error) {
+            if (visible || signal?.aborted) throw new StreamInterrupted();
+            if (error instanceof ProviderError && error.incompatible) {
+                model.passed.conversation = false;
+                if (!availability(config).text) config.enabled = false;
+                state.updatedAt = await persistAI(config, state.updatedAt, "capability-failed");
+                if (!config.enabled) break;
+            }
+        } finally {
+            slot.release();
+        }
+    }
+    throw overflow ? tooLarge() : unavailable();
 }

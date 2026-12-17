@@ -2,6 +2,7 @@ import { LocaleSwitcher } from "@/components/locale-switcher";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Separator } from "@/components/ui/separator";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { ShellAssistant } from "@/components/assistant/shell-assistant";
 import { AppSidebar } from "./app-sidebar";
 import type { ChurchRole } from "@/lib/auth/permissions";
 import { ChurchSwitcher } from "./church-switcher";
@@ -14,6 +15,8 @@ export type ShellChurch = {
     name: string;
     churchRoles: readonly ChurchRole[];
     hasPendingPersonalAction: boolean;
+    /** The Church's assistant, when the person may chat with it on their own Link there */
+    assistant?: { linkId: string; name: string };
 };
 
 type AppShellProps = {
@@ -51,6 +54,7 @@ export function AppShell({ user, churches, visitingChurchRoles, showChurchList, 
                 </header>
                 <main className="flex flex-1 flex-col gap-6 p-6">{children}</main>
             </SidebarInset>
+            <ShellAssistant churches={churches} />
         </SidebarProvider>
     );
 }

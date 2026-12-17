@@ -16,7 +16,7 @@ import { churchAssistantChange, type AccessChange, type Identity } from "./schem
 
 type Tx = Prisma.TransactionClient;
 const defaults: Identity = { enabled: false, name: "Gabriel", greeting: "", tone: "", instructions: "", information: "", support: "" };
-const identity = (value: Prisma.JsonValue) => ({ ...defaults, ...churchAssistantChange.parse(value ?? {}) });
+export const churchIdentity = (value: Prisma.JsonValue) => ({ ...defaults, ...churchAssistantChange.parse(value ?? {}) });
 async function instanceEnabled(tx: Tx) {
     const { config } = await readAI(tx);
     return config.enabled && !!availability(config).text;
@@ -27,7 +27,7 @@ async function churchSettings(tx: Tx, context: ChurchContext) {
     authorizeInSession(await resolveChurchContext(actor, { id: church.id }, tx), "church:administer");
     const row = await tx.church.findFirst({ where: { id: church.id, ...notDeleted }, select: { assistant: true, updatedAt: true } });
     if (!row) throw ApiError.notFound();
-    return { ...identity(row.assistant), updatedAt: row.updatedAt, instanceEnabled: await instanceEnabled(tx) };
+    return { ...churchIdentity(row.assistant), updatedAt: row.updatedAt, instanceEnabled: await instanceEnabled(tx) };
 }
 export async function getChurchAssistant(context: ChurchContext) {
     authorizeInSession(context, "church:administer");
@@ -72,7 +72,7 @@ const linkSelect = {
     assistantPreferences: true,
     assistantOptOut: true,
     person: { select: { userId: true } },
-    church: { select: { active: true, name: true, requireConsent: true, assistant: true } },
+    church: { select: { active: true, name: true, slug: true, requireConsent: true, assistant: true } },
 } as const;
 type Link = Prisma.LinkGetPayload<{ select: typeof linkSelect }>;
 async function visibleLinks(tx: Tx, actor: Actor): Promise<Prisma.LinkWhereInput> {
@@ -89,7 +89,7 @@ async function visibleLinks(tx: Tx, actor: Actor): Promise<Prisma.LinkWhereInput
 }
 function describe(link: Link, enabled: boolean, actor: Actor, names: Map<string, string>) {
     const guardian = link.person.userId !== actor.userId;
-    const settings = identity(link.church.assistant);
+    const settings = churchIdentity(link.church.assistant);
     const accepted = !!link.assistantAcceptedAt;
     const available =
         enabled &&
@@ -101,6 +101,7 @@ function describe(link: Link, enabled: boolean, actor: Actor, names: Map<string,
         id: link.id,
         churchId: link.churchId,
         churchName: link.church.name,
+        churchSlug: link.church.slug,
         name: settings.name,
         support: settings.support,
         eligible: available && accepted && !link.assistantOptOut,

@@ -1,0 +1,61 @@
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
+
+/** A streamed reply: its pieces, an optional pause after each, and where the connection drops (if it does). */
+export type Play = { chunks: string[]; pauseMs?: number; dropAfter?: number };
+type ChatBody = { stream?: boolean; tools?: unknown; messages?: { role: string; content: string }[] };
+
+const piece = (delta: object, finish: string | null = null) =>
+    `data: ${JSON.stringify({ id: "1", object: "chat.completion.chunk", created: 0, model: "m", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
+
+/**
+ * An OpenAI-compatible model on loopback (`AI_LOCAL_URLS` in tests/e2e/server.env trusts it): it passes the
+ * conversation and tool checks, and streams the queued plays in order (a default reply when none is queued).
+ */
+export async function startFakeAI(port = 4593) {
+    const requests: ChatBody[] = [];
+    const plays: Play[] = [];
+    const server = createServer(async (req, res) => {
+        let data = "";
+        for await (const part of req) data += part;
+        const body = JSON.parse(data) as ChatBody;
+        requests.push(body);
+        if (!body.stream) {
+            const message = body.tools
+                ? {
+                      role: "assistant",
+                      content: null,
+                      tool_calls: [{ type: "function", id: "1", function: { name: "ping", arguments: "{}" } }],
+                  }
+                : { role: "assistant", content: "hello" };
+            res.writeHead(200, { "content-type": "application/json" });
+            res.end(
+                JSON.stringify({
+                    choices: [{ index: 0, message, finish_reason: body.tools ? "tool_calls" : "stop" }],
+                    usage: { prompt_tokens: 1, completion_tokens: 2, total_tokens: 3 },
+                }),
+            );
+            return;
+        }
+        const play = plays.shift() ?? { chunks: ["Hello from the assistant."] };
+        res.writeHead(200, { "content-type": "text/event-stream" });
+        for (const [index, text] of play.chunks.entries()) {
+            if (play.dropAfter === index) {
+                // Let the pieces already sent arrive first: an immediate reset would discard them unread.
+                await delay(300);
+                return res.destroy();
+            }
+            if (res.destroyed) return;
+            res.write(piece(index === 0 ? { role: "assistant", content: text } : { content: text }));
+            if (play.pauseMs) await delay(play.pauseMs);
+        }
+        if (res.destroyed) return;
+        res.end(piece({}, "stop") + "data: [DONE]\n\n");
+    });
+    server.listen(port, "127.0.0.1");
+    await once(server, "listening");
+    /** The streamed requests (conversation turns), oldest first */
+    const turns = () => requests.filter((r) => r.stream);
+    return { url: `http://127.0.0.1:${port}/v1`, requests, turns, plays, close: () => server.close() };
+}

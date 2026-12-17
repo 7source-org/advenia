@@ -5,6 +5,11 @@ import { once } from "node:events";
 import { test, expect } from "@playwright/test";
 import { newUserContext, newInstanceAdministrator } from "../setup/users";
 import { expectAccessible } from "../setup/axe";
+import { createReadKey } from "../setup/api-keys";
+import { startFakeAI } from "../setup/fake-ai";
+
+// One Instance AI configuration serves every test here: they run one after the other.
+test.describe.configure({ mode: "serial" });
 
 const path = "/api/v1/instance/ai";
 
@@ -175,6 +180,205 @@ test("Instance administrators verify a local model before activation", async ({ 
         server.close();
         await admin.context.close();
         await request.patch(path, { data: { op: "remove", id } });
+        await request.patch(path, { data: { ...original, op: "configure" } });
+    }
+});
+
+test("Persons chat with their Church's assistant in the floating popup, on its page and through the API", async ({
+    request,
+    browser,
+    baseURL,
+    playwright,
+}) => {
+    test.setTimeout(240000);
+    const ai = await startFakeAI();
+    const original = await (await request.get(path)).json();
+    const model = "chat" + Date.now();
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const stranger = await newUserContext(browser, baseURL!);
+    try {
+        for (const data of [
+            { op: "save", id: model, kind: "ollama", model: "sample", url: ai.url },
+            { op: "probe", id: model, check: "conversation", acceptCharges: true },
+            { op: "probe", id: model, check: "tools", acceptCharges: true },
+            { op: "configure", enabled: true, localOnly: false, primary: model, routes: {} },
+        ])
+            expect((await request.patch(path, { data })).status()).toBe(200);
+        const api = administrator.context.request;
+        const base = "/api/v1/churches/" + church.id;
+        expect((await api.patch(base, { data: { requireConsent: false } })).status()).toBe(200);
+        expect(
+            (await api.patch(base + "/assistant", { data: { enabled: true, name: "Daniel", support: "help@example.org" } })).status(),
+        ).toBe(200);
+        const linkId = (await (await api.get("/api/v1/me/assistant")).json()).data[0].id as string;
+        const conversations = `/api/v1/me/assistant/${linkId}/conversations`;
+        // Not accepted yet: no chat.
+        expect((await api.get(conversations)).status()).toBe(403);
+        expect((await api.patch(`/api/v1/me/assistant/${linkId}`, { data: { accepted: true } })).status()).toBe(200);
+
+        await test.step("the API serves conversations and streams replies to the Person's session only", async () => {
+            const guest = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+            expect((await guest.get(conversations)).status()).toBe(401);
+            await guest.dispose();
+            const keyPage = await administrator.context.newPage();
+            const key = await createReadKey(keyPage);
+            await keyPage.close();
+            const integration = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { "x-api-key": key } });
+            expect((await integration.get(conversations)).status()).toBe(403);
+            await integration.dispose();
+            expect((await stranger.context.request.get(conversations)).status()).toBe(404);
+
+            const created = await api.post(conversations, { data: { title: "From the API" } });
+            expect(created.status()).toBe(201);
+            const conversation = await created.json();
+            const one = `${conversations}/${conversation.id}`;
+            expect((await stranger.context.request.get(one)).status()).toBe(404);
+            expect((await api.patch(one, { data: { title: 5 } })).status()).toBe(400);
+            const renamed = await api.patch(one, { data: { title: "Renamed" }, headers: { "If-Match": created.headers().etag } });
+            expect(renamed.status()).toBe(200);
+            expect((await api.patch(one, { data: { pinned: true }, headers: { "If-Match": created.headers().etag } })).status()).toBe(412);
+
+            ai.plays.push({ chunks: ["Streamed ", "over SSE."] });
+            const sent = await api.post(`${one}/messages`, { data: { content: "Hello?" } });
+            expect(sent.status()).toBe(200);
+            expect(sent.headers()["content-type"]).toContain("text/event-stream");
+            const events = await sent.text();
+            expect(events).toContain("event: delta");
+            expect(events).toMatch(/event: end\ndata: .*"status":"complete","rating":null/);
+            const stored = (await (await api.get(`${one}/messages`)).json()).data;
+            expect(stored.map((m: { role: string; content: string }) => [m.role, m.content])).toEqual([
+                ["assistant", "Streamed over SSE."],
+                ["user", "Hello?"],
+            ]);
+            expect((await api.post(`${one}/messages`, { data: { content: "" } })).status()).toBe(400);
+            const rated = await api.patch(`${one}/messages/${stored[0].id}`, { data: { rating: 1 } });
+            expect((await rated.json()).rating).toBe(1);
+            expect((await api.delete(one)).status()).toBe(204);
+            expect((await api.get(one)).status()).toBe(404);
+        });
+
+        const page = await administrator.context.newPage();
+        await administrator.context.grantPermissions(["clipboard-read", "clipboard-write"]);
+        const launcher = page.getByRole("button", { name: "Open Daniel, AI assistant" });
+        const popup = page.getByRole("dialog", { name: "Daniel AI assistant" });
+        const composer = popup.getByRole("textbox", { name: "Message to Daniel" });
+        const send = async (text: string) => {
+            await composer.fill(text);
+            await composer.press("Enter");
+        };
+
+        await test.step("the desktop popup floats over the page without resizing it", async () => {
+            await page.setViewportSize({ width: 1280, height: 800 });
+            await page.goto(`/${church.slug}`);
+            const before = await page.locator("main main").boundingBox();
+            await launcher.click();
+            await expect(popup).toHaveAttribute("aria-modal", "false");
+            await expect(composer).toBeFocused();
+            expect(await page.locator("main main").boundingBox()).toEqual(before);
+
+            ai.plays.push({ chunks: ["Hello ", "from Daniel."] });
+            await send("What is on Sabbath?");
+            await expect(popup.getByRole("log").getByText("Hello from Daniel.")).toBeVisible();
+            await popup.getByRole("button", { name: "Copy reply" }).click();
+            await expect(popup.getByRole("button", { name: "Copied" })).toBeVisible();
+            expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("Hello from Daniel.");
+            await popup.getByRole("button", { name: "Helpful reply", exact: true }).click();
+            await expect(popup.getByRole("button", { name: "Helpful reply", exact: true })).toHaveAttribute("aria-pressed", "true");
+        });
+
+        await test.step("a reply can be stopped and retried, and a broken stream ends without duplicated text", async () => {
+            ai.plays.push({ chunks: ["Partial answer", " never shown"], pauseMs: 8000 });
+            await send("A long question");
+            await expect(popup.getByRole("log").getByText("Partial answer")).toBeVisible();
+            await popup.getByRole("button", { name: "Stop reply" }).click();
+            await expect(popup.getByRole("log").getByText("You stopped this reply.")).toBeVisible();
+            ai.plays.push({ chunks: ["Complete answer."] });
+            await popup.getByRole("button", { name: "Try again" }).click();
+            await expect(popup.getByRole("log").getByText("Complete answer.")).toBeVisible();
+            await expect(popup.getByRole("log").getByText("Partial answer", { exact: true })).toBeVisible();
+
+            ai.plays.push({ chunks: ["First paragraph.\n\n", "Second paragraph.\n\n", "never"], dropAfter: 2 });
+            await send("And the youth?");
+            await expect(popup.getByRole("log").getByText("This reply was interrupted before it finished.")).toBeVisible();
+            await expect(popup.getByRole("log").getByText(/Second paragraph\./)).toHaveCount(1);
+            await expect(popup.getByRole("button", { name: "Try again" })).toBeVisible();
+            await expectAccessible(page, { label: "assistant popup", colorSchemes: ["light", "dark"] });
+        });
+
+        await test.step("conversations are managed in the slide-over, and Esc closes the subview before the popup", async () => {
+            const trigger = popup.getByRole("button", { name: "Conversations" });
+            await trigger.click();
+            await popup.getByRole("button", { name: "New conversation" }).click();
+            await expect(composer).toBeFocused();
+            await trigger.click();
+            await popup.getByRole("button", { name: "Rename New conversation" }).click();
+            await popup.getByRole("textbox", { name: "Conversation title" }).fill("Youth retreat");
+            await popup.getByRole("button", { name: "Save", exact: true }).click();
+            await popup.getByRole("button", { name: "Pin Youth retreat" }).click();
+            await expect(popup.getByRole("button", { name: "Unpin Youth retreat" })).toHaveAttribute("aria-pressed", "true");
+            await popup.getByRole("searchbox", { name: "Search conversations" }).fill("youth");
+            await expect(popup.getByRole("button", { name: /^Delete / })).toHaveCount(1);
+            await expectAccessible(page, { label: "assistant conversations", colorSchemes: ["light", "dark"] });
+            await page.keyboard.press("Escape");
+            await expect(trigger).toBeFocused();
+            await expect(popup.getByRole("tab", { name: "Chat" })).toBeVisible();
+            await page.keyboard.press("Escape");
+            await expect(popup).toBeHidden();
+            await expect(launcher).toBeFocused();
+
+            await launcher.click();
+            await popup.getByRole("button", { name: "Conversations" }).click();
+            await popup.getByRole("button", { name: "Delete Youth retreat" }).click();
+            await page.getByRole("alertdialog").getByRole("button", { name: "Delete conversation" }).click();
+            await expect(page.getByText("Conversation deleted")).toBeVisible();
+            await expect(popup.getByRole("button", { name: "Delete Youth retreat" })).toHaveCount(0);
+        });
+
+        await test.step("a contextual shortcut sends what is on screen, checked by the server", async () => {
+            const name = "Choir " + Date.now();
+            const ministry = await (await api.post(base + "/ministries", { data: { name } })).json();
+            await page.goto(`/${church.slug}/ministries/${ministry.id}`);
+            await page.getByRole("button", { name: "Ask Daniel" }).click();
+            await expect(popup.getByText("About this Ministry")).toBeVisible();
+            await expect(composer).toBeFocused();
+            ai.plays.push({ chunks: ["It meets on Fridays."] });
+            await send("Who leads it?");
+            await expect(popup.getByRole("log").getByText("It meets on Fridays.")).toBeVisible();
+            expect(ai.turns().at(-1)!.messages![0]!.content).toContain(`Ministry on screen: ${name}`);
+        });
+
+        await test.step("on mobile the popup is a full-screen modal dialog", async () => {
+            await page.setViewportSize({ width: 390, height: 844 });
+            await page.goto(`/${church.slug}`);
+            await launcher.click();
+            await expect(popup).toHaveAttribute("aria-modal", "true");
+            await expect(composer).toBeFocused();
+            // Once the opening animation settles
+            await expect(async () => expect(await popup.boundingBox()).toMatchObject({ x: 0, y: 0, width: 390, height: 844 })).toPass();
+            await expectAccessible(page, { label: "assistant on mobile", colorSchemes: ["light", "dark"] });
+            await page.keyboard.press("Escape");
+            await expect(popup).toBeHidden();
+            await expect(launcher).toBeFocused();
+        });
+
+        await test.step("the dedicated page shares the same conversations", async () => {
+            await page.setViewportSize({ width: 1280, height: 800 });
+            await page.goto(`/${church.slug}`);
+            await page.getByRole("link", { name: "Chat with assistant" }).click();
+            await expect(page.getByRole("heading", { level: 1, name: "Daniel" })).toBeVisible();
+            await expect(launcher).toHaveCount(0);
+            await expect(page.getByRole("log").getByText("It meets on Fridays.")).toBeVisible();
+            ai.plays.push({ chunks: ["Same workspace."] });
+            await page.getByRole("textbox", { name: "Message to Daniel" }).fill("Still there?");
+            await page.getByRole("textbox", { name: "Message to Daniel" }).press("Enter");
+            await expect(page.getByRole("log").getByText("Same workspace.")).toBeVisible();
+            await expectAccessible(page, { label: "assistant page", colorSchemes: ["light", "dark"] });
+        });
+    } finally {
+        ai.close();
+        await administrator.context.close();
+        await stranger.context.close();
+        await request.patch(path, { data: { op: "remove", id: model } });
         await request.patch(path, { data: { ...original, op: "configure" } });
     }
 });

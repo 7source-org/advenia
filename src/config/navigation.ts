@@ -12,6 +12,7 @@ import {
     type LucideIcon,
     ScrollTextIcon,
     SettingsIcon,
+    SparklesIcon,
     ShieldCheckIcon,
     UserRoundCogIcon,
     UsersRoundIcon,
@@ -38,6 +39,8 @@ export type ChurchNavItem = {
     icon: LucideIcon;
     /** Hidden without it in the current Church (the page and the service check it too) */
     permission: ChurchPermission;
+    /** Shown only while the person may chat with the Church's assistant on their own Link */
+    assistant?: true;
 };
 
 // Menu of the authenticated area, in three groups. Add one entry per feature (and its "Nav" translation): Church-scoped
@@ -47,6 +50,7 @@ export type ChurchNavItem = {
 /** The screens of the Church in the URL (`/<slug>/...`), shown while one is open. */
 export const churchNavigation: ChurchNavItem[] = [
     { titleKey: "home", path: "", icon: HouseIcon, permission: "church:view" },
+    { titleKey: "churchChat", path: "/chat", icon: SparklesIcon, permission: "church:view", assistant: true },
     { titleKey: "churchPeople", path: "/people", icon: UsersRoundIcon, permission: "church:people" },
     { titleKey: "churchServices", path: "/services", icon: CalendarDaysIcon, permission: "church:services" },
     { titleKey: "churchSchedules", path: "/schedules", icon: CalendarDaysIcon, permission: "church:schedules" },

@@ -10,6 +10,7 @@ import { serviceParams } from "@/features/services/schemas";
 import { ApiError } from "@/lib/api/errors";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../../current-church";
+import { AskAssistant } from "../../ask-assistant";
 import { formatServiceHours } from "../../services/format-service-hours";
 import { monthOrigin } from "../month-origin";
 import { UnifiedMinistryCard } from "../unified-ministry-card";
@@ -51,9 +52,12 @@ export default async function UnifiedSchedulePage({ params, searchParams }: Prop
     return (
         <>
             <section className="space-y-4">
-                <Link href={`${href}?${origin}`} prefetch={false} className={buttonVariants({ variant: "outline" })}>
-                    {schedules("back")}
-                </Link>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Link href={`${href}?${origin}`} prefetch={false} className={buttonVariants({ variant: "outline" })}>
+                        {schedules("back")}
+                    </Link>
+                    <AskAssistant context={context} about={{ subject: "service", serviceId }} />
+                </div>
                 <div className="space-y-1">
                     <p className="text-sm font-medium text-muted-foreground">{t("unifiedSchedule")}</p>
                     <div className="flex flex-wrap items-center gap-2">

@@ -272,6 +272,9 @@ describe("Logical deletion (ADR 0004)", () => {
         whatsAppAuthorization:
             "privacy: withdrawn by the Person or Guardian, voided when a new Guardian takes over, or removed with its Link",
         sentReminder: "privacy: a removed Person's reminder records in that Church (their Notifications stay, anonymised)",
+        assistantConversation:
+            "privacy: a Person erases their own assistant conversation (its messages go with it), or it goes with its Link",
+        assistantMessage: "privacy: a request no model can take is refused, not kept; erased with its conversation",
     };
     const sources = [...filesUnder("src/features", /\.tsx?$/), ...filesUnder("src/lib", /\.tsx?$/)].filter(
         (file) => !/\.test\.tsx?$/.test(file),
@@ -517,6 +520,7 @@ describe("Welcome phrases", () => {
         "src/app/(app)/settings/churches/[churchId]/page.tsx": "My Churches: the person's data and Consent in one",
         "src/app/(app)/settings/export/page.tsx": "export of personal data",
         "src/app/(app)/settings/assistant/page.tsx": "Assistant acceptance and Guardian authorization",
+        "src/app/(app)/[church]/chat/page.tsx": "Interactive assistant chat (no Welcome phrase in chat, its prompts or errors)",
         "src/app/(app)/[church]/people/[personId]/export/page.tsx": "export of personal data",
         "src/app/(app)/[church]/reports/page.tsx": "only redirects",
         "src/app/(auth)/consent/[token]/page.tsx": "asks for Consent",
