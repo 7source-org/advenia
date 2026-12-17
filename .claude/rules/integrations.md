@@ -30,3 +30,6 @@ See "Inbound webhooks" in `api-first.md`: signature verification, idempotency, f
 
 An integration that shapes the architecture (a queue, a message broker, a new datastore) updates `AGENTS.md`,
 `.claude/rules/` and the README with it, and gets an ADR in `docs/adr/`.
+
+Assistant inference, including synthetic checks and fallbacks, goes through the assistant gateway
+([ADR 0011](../../docs/adr/0011-assistant-ai-gateway.md)). Only its adapter calls the AI SDK.

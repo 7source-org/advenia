@@ -30,6 +30,15 @@ const schema = z.object({
     DATABASE_STATEMENT_TIMEOUT_MS: z.coerce.number().int().min(0).default(30_000),
 
     BETTER_AUTH_SECRET: z.string().min(32, "generate with: openssl rand -base64 32"),
+    AI_LOCAL_URLS: z
+        .string()
+        .default("")
+        .transform((value) =>
+            value
+                .split(",")
+                .map((url) => url.trim())
+                .filter(Boolean),
+        ),
     BETTER_AUTH_URL: z.url(),
 
     /** Anyone can create an account. false = invite-only (admins invite from the Users screen) */

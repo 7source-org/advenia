@@ -1,0 +1,84 @@
+import { consumeRateLimit } from "@/lib/rate-limit";
+import { availability, probeModel } from "./gateway";
+import type { Actor } from "@/lib/auth";
+import { authorizeInSession } from "@/lib/auth/authorize";
+import { ApiError } from "@/lib/api/errors";
+import { local, persistAI, readAI, seal } from "./config";
+import type { Change, Config } from "./schemas";
+
+function view(config: Config, updatedAt: Date) {
+    const { removed, models, ...settings } = config;
+    void removed;
+    return {
+        ...settings,
+        available: availability(config),
+        updatedAt,
+        models: models.map(({ secret, ...m }) => ({ ...m, hasKey: !!secret, local: local({ ...m, secret }) })),
+        chargeWarning: "Synthetic checks may incur provider charges. Set acceptCharges to true to proceed.",
+    };
+}
+export async function getAI(actor: Actor) {
+    authorizeInSession(actor, "instance:manage-ai");
+    const { config, updatedAt } = await readAI();
+    return view(config, updatedAt);
+}
+export async function changeAI(actor: Actor, input: Change, expected?: Date) {
+    authorizeInSession(actor, "instance:manage-ai");
+    const { config, updatedAt } = await readAI();
+    if (expected && +expected !== +updatedAt) throw ApiError.preconditionFailed();
+    if (input.op === "save") {
+        const { op, apiKey, ...model } = input;
+        void op;
+        const prior = config.models.find((m) => m.id === model.id);
+        if (!!model.url !== (model.kind === "compatible" || model.kind === "ollama") || (!prior && config.models.length >= 32))
+            throw ApiError.badRequest("Invalid provider configuration", "AI_CONFIGURATION");
+        const secret = apiKey
+            ? seal(apiKey)
+            : apiKey === undefined && prior?.kind === model.kind && prior.url === model.url
+              ? prior.secret
+              : null;
+        config.models = config.models.filter((m) => m !== prior);
+        const unchanged =
+            prior && prior.kind === model.kind && prior.model === model.model && prior.url === model.url && prior.secret === secret;
+        const saved: Config["models"][number] = { ...model, secret, passed: {}, formats: [] };
+        if (unchanged) {
+            saved.passed = prior.passed;
+            saved.formats = prior.formats;
+            saved.reportedContext = prior.reportedContext;
+            saved.reportedOutput = prior.reportedOutput;
+            if (model.dimensions === prior.dimensions) saved.vectorSize = prior.vectorSize;
+            else delete saved.passed.embedding;
+            if (model.output !== prior.output || model.context !== prior.context) {
+                for (const check of ["conversation", "tools", "tokens", "charges"] as const) delete saved.passed[check];
+            }
+        }
+        config.models.push(saved);
+    } else if (input.op === "configure") {
+        const { op, ...settings } = input;
+        void op;
+        Object.assign(config, settings);
+    } else {
+        const model = config.models.find((m) => m.id === input.id);
+        if (!model) throw ApiError.notFound();
+        if (input.op === "remove") {
+            config.models = config.models.filter((m) => m !== model);
+            config.removed.push({ id: model.id, deletedAt: new Date().toISOString() });
+            if (config.primary === input.id) config.primary = null;
+            for (const route of Object.values(config.routes)) {
+                if (route.override === input.id) route.override = null;
+                route.fallbacks = route.fallbacks.filter((id) => id !== input.id);
+            }
+        } else {
+            await consumeRateLimit("ai-probe:" + actor.userId, { points: 30, duration: 60 });
+            await probeModel(config, updatedAt, model, input.check);
+        }
+    }
+    const references = [config.primary, ...Object.values(config.routes).flatMap((r) => [r.override, ...r.fallbacks])];
+    if (references.some((id) => id && !config.models.some((m) => m.id === id)))
+        throw ApiError.badRequest("Unknown model", "AI_CONFIGURATION");
+    if (!availability(config).text) {
+        if (input.op === "configure" && input.enabled) throw ApiError.conflict("Verify conversation and tools first", "AI_UNVERIFIED");
+        config.enabled = false;
+    }
+    return view(config, await persistAI(config, updatedAt, input.op, actor.userId));
+}

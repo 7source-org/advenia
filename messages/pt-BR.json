@@ -258,7 +258,10 @@
             "CHURCH_IMPORT_SLUG_TAKEN": "Este endereço já está em uso ou é reservado aqui. Escolha outro",
             "CHURCH_IMPORT_CORRUPTED": "O arquivo está danificado ou incompleto, e nada foi importado. Baixe a exportação novamente e envie-a outra vez",
             "CHURCH_IMPORT_FAILED": "Algo deu errado durante a importação, e nada foi guardado. Envie o arquivo novamente",
-            "CHURCH_IMPORT_NOT_FOUND": "Esta importação não foi encontrada"
+            "CHURCH_IMPORT_NOT_FOUND": "Esta importação não foi encontrada",
+            "AI_CONFIGURATION": "Confira os apelidos dos modelos e a URL do provedor.",
+            "AI_UNVERIFIED": "Teste conversa e chamadas de ferramentas antes de ativar o assistente.",
+            "AI_UNAVAILABLE": "Recurso de IA indisponível. Confira o provedor e o modo somente local."
         }
     },
     "SignIn": {
@@ -320,7 +323,8 @@
         "churchMinistries": "Ministérios",
         "churchPeople": "Pessoas",
         "churchPrivacyNotice": "Aviso de privacidade",
-        "whatsAppSettings": "Configurar WhatsApp"
+        "whatsAppSettings": "Configurar WhatsApp",
+        "assistant": "Assistente de IA"
     },
     "UserMenu": {
         "label": "Menu do usuário",
@@ -2985,5 +2989,48 @@
             "downloadOf": "Baixar a exportação de {date}",
             "empty": "Nenhuma exportação ainda."
         }
+    },
+    "AI": {
+        "title": "Assistente de IA da instância",
+        "intro": "Salve um modelo, teste conversa e chamadas de ferramentas, escolha o modelo principal e ative o assistente.",
+        "model": "Nome do modelo",
+        "id": "Apelido do modelo",
+        "kind": "Provedor",
+        "url": "URL base com /v1 (somente personalizados)",
+        "apiKey": "Chave da API",
+        "hasKey": "Chave salva. Deixe em branco para mantê-la neste provedor e URL.",
+        "context": "Janela de contexto (tokens)",
+        "output": "Saída máxima (tokens)",
+        "dimensions": "Dimensões do vetor (até 4.000)",
+        "save": "Salvar modelo",
+        "saved": "Alterações salvas",
+        "add": "Adicionar modelo",
+        "edit": "Editar modelo",
+        "remove": "Remover modelo",
+        "warning": "Os testes sintéticos podem gerar cobranças do provedor. A transcrição testa cinco formatos de áudio separadamente. Nenhum dado da igreja é enviado.",
+        "conversation": "Conversa",
+        "tools": "Chamadas de ferramentas",
+        "transcription": "Transcrição",
+        "embedding": "Vetores",
+        "tokens": "Contagem de tokens",
+        "charges": "Relatório de cobranças",
+        "summary": "Resumos",
+        "complex": "Tarefas complexas",
+        "passed": "Aprovado",
+        "failed": "Falhou",
+        "untested": "Sem teste",
+        "enabled": "Ativar assistente",
+        "localOnly": "Usar apenas IA local",
+        "local": "Local",
+        "external": "Externo",
+        "primary": "Apelido do modelo principal",
+        "routing": "Modelos por finalidade",
+        "help": "Informe o apelido ou deixe em branco para usar o modelo principal. Separe as alternativas por vírgulas na ordem de uso.",
+        "fallbacks": "Alternativas",
+        "hosted": "Provedores hospedados",
+        "custom": "Ollama e serviços personalizados",
+        "concurrency": "Chamadas simultâneas",
+        "seconds": "Tempo limite (segundos)",
+        "apply": "Salvar configurações"
     }
 }

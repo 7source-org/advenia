@@ -227,3 +227,16 @@ James Version and Reina-Valera 1960. They belong to their holders and are not co
 
 The license does not grant rights to the Advenia name, logos or brand assets (section 6). A fork or a commercial
 offering must use its own name and identity and must not present itself as the official Advenia.
+
+### Optional assistant providers
+
+After deploying migrations, open **AI assistant** as an Instance administrator. Save a model alias and the provider's
+model identifier. For Ollama or an OpenAI-compatible service enter the full API base URL, including `/v1`. For
+private inference set `AI_LOCAL_URLS` on every server to a comma-separated list of trusted base URLs without trailing
+slashes, for example `http://ollama:11434/v1`. Only include servers restricted to local processing. Restart the app
+after changes. Enable local-only mode before testing if data must stay local. Hosted providers require an API key.
+Keep `BETTER_AUTH_SECRET` stable or re-enter all provider keys after rotation.
+
+Run the conversation and tool checks (provider charges may apply), enter the primary alias and enable the assistant.
+Check transcription and embeddings separately. Overrides and fallback lists use saved aliases. Only verified
+capabilities can be used. See [ADR 0011](docs/adr/0011-assistant-ai-gateway.md) for deployment limits.

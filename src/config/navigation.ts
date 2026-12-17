@@ -1,5 +1,6 @@
 import {
     ArrowLeftRightIcon,
+    BotIcon,
     CalendarDaysIcon,
     ChartColumnIcon,
     ChurchIcon,
@@ -63,6 +64,7 @@ export const churchNavigation: ChurchNavItem[] = [
 export const instanceNavigation: NavItem[] = [
     { titleKey: "churches", href: "/churches", icon: ChurchIcon, permission: "churches:manage" },
     { titleKey: "whatsAppSettings", href: "/churches/whatsapp-settings", icon: MessageCircleIcon, permission: "instance:manage-whatsapp" },
+    { titleKey: "assistant", href: "/churches/ai", icon: BotIcon, permission: "instance:manage-ai" },
     { titleKey: "users", href: "/users", icon: UserRoundCogIcon, permission: "users:read" },
     { titleKey: "auditLog", href: "/audit-log", icon: ScrollTextIcon, permission: "audit:read" },
 ];

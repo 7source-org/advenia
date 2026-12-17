@@ -258,7 +258,10 @@
             "CHURCH_IMPORT_SLUG_TAKEN": "This address is already in use or reserved here. Choose another",
             "CHURCH_IMPORT_CORRUPTED": "The file is damaged or incomplete, and nothing was imported. Download the export again and send it once more",
             "CHURCH_IMPORT_FAILED": "Something went wrong during the import, and nothing was kept. Send the file again",
-            "CHURCH_IMPORT_NOT_FOUND": "This import was not found"
+            "CHURCH_IMPORT_NOT_FOUND": "This import was not found",
+            "AI_CONFIGURATION": "Check the model aliases and provider URL.",
+            "AI_UNVERIFIED": "Verify conversation and tool calling before enabling the assistant.",
+            "AI_UNAVAILABLE": "This AI capability is unavailable. Check the provider and local-only settings."
         }
     },
     "SignIn": {
@@ -320,7 +323,8 @@
         "churchMinistries": "Ministries",
         "churchPeople": "People",
         "churchPrivacyNotice": "Privacy notice",
-        "whatsAppSettings": "WhatsApp settings"
+        "whatsAppSettings": "WhatsApp settings",
+        "assistant": "AI assistant"
     },
     "UserMenu": {
         "label": "User menu",
@@ -2985,5 +2989,48 @@
             "downloadOf": "Download the export of {date}",
             "empty": "No export yet."
         }
+    },
+    "AI": {
+        "title": "Instance AI assistant",
+        "intro": "Save a model, check conversation and tool calling, then select the primary model and enable the assistant.",
+        "model": "Model name",
+        "id": "Model alias",
+        "kind": "Provider",
+        "url": "Base URL including /v1 (custom only)",
+        "apiKey": "API key",
+        "hasKey": "Key saved. Leave blank to keep it for this provider and URL.",
+        "context": "Context window (tokens)",
+        "output": "Maximum output (tokens)",
+        "dimensions": "Embedding dimensions (up to 4,000)",
+        "save": "Save model",
+        "saved": "Changes saved",
+        "add": "Add a model",
+        "edit": "Edit model",
+        "remove": "Remove model",
+        "warning": "Synthetic checks may incur provider charges. Transcription tests five audio formats separately. No Church data is sent.",
+        "conversation": "Conversation",
+        "tools": "Tool calling",
+        "transcription": "Transcription",
+        "embedding": "Embeddings",
+        "tokens": "Token reporting",
+        "charges": "Charge reporting",
+        "summary": "Summaries",
+        "complex": "Complex tasks",
+        "passed": "Passed",
+        "failed": "Failed",
+        "untested": "Untested",
+        "enabled": "Enable assistant",
+        "localOnly": "Only use local AI",
+        "local": "Local",
+        "external": "External",
+        "primary": "Primary model alias",
+        "routing": "Models by purpose",
+        "help": "Enter a model alias or leave blank to use the primary model. Separate fallback aliases with commas in order of use.",
+        "fallbacks": "Fallbacks",
+        "hosted": "Hosted providers",
+        "custom": "Ollama and custom endpoints",
+        "concurrency": "Concurrent calls",
+        "seconds": "Timeout (seconds)",
+        "apply": "Save settings"
     }
 }

@@ -13,6 +13,7 @@ const signedInPages = [
     "/",
     "/churches",
     "/churches/whatsapp-settings",
+    "/churches/ai",
     "/users",
     "/api-keys",
     "/history",

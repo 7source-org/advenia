@@ -60,6 +60,8 @@ Check the existing code or the docs in `node_modules` before using an API "you a
 | Zod 4              | `z.email()`, `z.stringbool()`, `z.flattenError()`; name OpenAPI schemas with `.meta({ id })`.                              |
 | Vitest 5 / Vite 8  | Explicit imports from `vitest`.                                                                                            |
 
+Assistant inference goes through the [AI SDK gateway](docs/adr/0011-assistant-ai-gateway.md).
+
 ## Commands
 
 All scripts live in `package.json`. Non-obvious local conventions:
