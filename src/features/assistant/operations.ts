@@ -1,6 +1,6 @@
 // The assistant's operations and how a Church confirms each one (pure data: the settings form reads it too).
 //
-// Every action the assistant can take is one operation, named after its tool; every read is the one `read` operation.
+// Each tool has its own operation, including each read.
 // A Church sets a mode per operation: `auto` (runs at once), `conversation` (the Person approves a summary in the
 // conversation), `authenticated` (the Person approves in Advenia, in a secure form, with a signed-in session) or
 // `disabled` (never offered). A session-only operation is confirmed in Advenia whatever the Church sets: confirmation
@@ -23,7 +23,24 @@ type Operation = {
 };
 
 export const operations = {
-    read: { group: "read", mode: "auto" },
+    my_assignments: { group: "read", mode: "auto" },
+    schedules: { group: "read", mode: "auto" },
+    schedule: { group: "read", mode: "auto" },
+    service_schedule: { group: "read", mode: "auto" },
+    monthly_schedule: { group: "read", mode: "auto" },
+    services: { group: "read", mode: "auto" },
+    ministries: { group: "read", mode: "auto" },
+    positions: { group: "read", mode: "auto" },
+    my_unavailability: { group: "read", mode: "auto" },
+    person_unavailability: { group: "read", mode: "auto" },
+    swaps: { group: "read", mode: "auto" },
+    church_attention: { group: "read", mode: "auto" },
+    people: { group: "read", mode: "auto" },
+    person: { group: "read", mode: "auto" },
+    church_settings: { group: "read", mode: "auto" },
+    instance_settings: { group: "read", mode: "auto" },
+    participation_report: { group: "read", mode: "auto" },
+    my_assignment_history: { group: "read", mode: "auto" },
     record_my_unavailability: { group: "personal", mode: "auto" },
     respond_to_assignment: { group: "personal", mode: "auto" },
     request_swap: { group: "personal", mode: "conversation" },
@@ -34,6 +51,7 @@ export const operations = {
     unassign_in_draft: { group: "schedules", mode: "auto" },
     auto_fill_drafts: { group: "schedules", mode: "auto" },
     change_published_schedule: { group: "schedules", mode: "conversation" },
+    publish_month: { group: "schedules", mode: "conversation" },
     publish_schedule: { group: "schedules", mode: "conversation" },
     discard_draft: { group: "schedules", mode: "conversation" },
     remove_schedule: { group: "schedules", mode: "conversation" },
@@ -60,12 +78,15 @@ export const operations = {
     delete_service: { group: "services", mode: "conversation" },
     update_church_settings: { group: "church", mode: "conversation" },
     export_church: { group: "church", mode: "authenticated", sessionOnly: true },
+    update_instance_limits: { group: "instance", mode: "authenticated", sessionOnly: true },
+    toggle_meta: { group: "instance", mode: "authenticated", sessionOnly: true },
+    toggle_evolution: { group: "instance", mode: "authenticated", sessionOnly: true },
     create_church: { group: "instance", mode: "conversation" },
     delete_church: { group: "instance", mode: "authenticated", sessionOnly: true },
 } as const satisfies Record<string, Operation>;
 export type OperationName = keyof typeof operations;
 export const operationNames = Object.keys(operations) as OperationName[];
-export const isOperation = (name: string): name is OperationName => name in operations;
+export const isOperation = (name: string): name is OperationName => Object.hasOwn(operations, name);
 /** The default confirmation expiry, in minutes */
 export const defaultConfirmationMinutes = 15;
 
@@ -77,6 +98,5 @@ export const stricter = (mode: ConfirmationMode, than: ConfirmationMode) => rank
 export function effectiveMode(policies: Partial<Record<OperationName, ConfirmationMode>>, operation: OperationName): ConfirmationMode {
     const definition: Operation = operations[operation];
     const mode = policies[operation] ?? definition.mode;
-    if (operation === "read") return mode === "disabled" ? "disabled" : "auto";
     return definition.sessionOnly && !stricter(mode, "conversation") ? "authenticated" : mode;
 }

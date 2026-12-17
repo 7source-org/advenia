@@ -77,7 +77,7 @@ export function ConfirmationPolicies({
                                 .filter((name) => operations[name].group === group)
                                 .map((name) => {
                                     const label = `${id}-${name}`;
-                                    const modes = name === "read" ? (["auto", "disabled"] as const) : confirmationModes;
+                                    const modes = confirmationModes;
                                     const items = Object.fromEntries(modes.map((mode) => [mode, t(`modes.${mode}`)]));
                                     // A session rule overrides a lower choice: say so next to it.
                                     const raised = effectiveMode({ [name]: chosen[name] }, name) !== chosen[name];

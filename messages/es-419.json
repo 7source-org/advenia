@@ -283,6 +283,7 @@
             "AI_BUDGET_SUSPENDED": "El asistente alcanzó el límite mensual de esta Iglesia. Vuelve el próximo mes o cuando un administrador aumente el límite.",
             "AI_BUDGET_ABOVE_CAP": "El límite de la Iglesia no puede superar el tope de la Instancia. Bájalo.",
             "AI_COSTS_UNREPORTED": "Los modelos de IA en uso no informan cargos. Define primero un límite de tokens o una estimación de costo local para cada modelo.",
+            "AI_MONTH_SELECTION": "Elige un mes con 1 a 100 borradores listos o publica una escala a la vez.",
             "AI_TOOL_PUBLISHED_SCHEDULE": "El asistente solo cambia Programas en Borrador sin confirmación.",
             "AI_TOOL_PAST_PERIOD": "Ese período ya pasó.",
             "AI_CONFIRMATION_NOT_FOUND": "No se encontró esta confirmación.",
@@ -3212,6 +3213,13 @@
         "stepCap": "Me detuve después de {steps} pasos para mantener esta respuesta breve. Pídeme que continúe o acota la solicitud."
     },
     "AssistantBlocks": {
+        "swapStatus": {
+            "pending": "Pendiente",
+            "accepted": "Aceptado",
+            "refused": "Rechazado",
+            "withdrawn": "Retirado",
+            "void": "Anulado"
+        },
         "myAssignments": "Tus próximas Asignaciones",
         "schedules": "Programas de {month}",
         "services": "Cultos de {month}",
@@ -3225,6 +3233,7 @@
         "history": "Tu historial de Asignaciones",
         "recorded": "Indisponibilidad registrada",
         "autoFilled": "{count, plural, one {# Asignación agregada} other {# Asignaciones agregadas}} a los Borradores de {month}",
+        "monthlyAssignments": "{count, plural, one {# asignación} other {# asignaciones}}",
         "autoFillProposal": "{count, plural, one {# Asignación propuesta} other {# Asignaciones propuestas}} para los Borradores de {month}",
         "unfilled": "{count, plural, one {# vacante quedó} other {# vacantes quedaron}} sin cubrir",
         "vacant": "Vacante",
@@ -3289,6 +3298,7 @@
                 "add": "Agregar a la escala publicada: {ministry} · {service} · {date}",
                 "remove": "Quitar de la escala publicada: {ministry} · {service} · {date}"
             },
+            "publish_month": "Publicar los borradores listos de {ministry} · {month}",
             "publish_schedule": "Publicar la escala: {ministry} · {service} · {date}",
             "discard_draft": "Descartar el borrador: {ministry} · {service} · {date}",
             "remove_schedule": "Quitar la escala publicada: {ministry} · {service} · {date}",
@@ -3331,6 +3341,11 @@
             "delete_church": "Eliminar la iglesia {church}"
         },
         "field": {
+            "enabled": "Activado",
+            "messagesPerMinute": "Mensajes por minuto",
+            "transcriptionsPerMinute": "Transcripciones de voz por minuto",
+            "concurrentTasks": "Tareas en segundo plano a la vez",
+
             "name": "Nombre",
             "description": "Descripción",
             "icon": "Ícono",
@@ -3530,7 +3545,24 @@
             "instance": "Instancia"
         },
         "operations": {
-            "read": "Leer datos de Advenia que la persona puede ver",
+            "my_assignments": "Mis asignaciones",
+            "schedules": "Escalas",
+            "schedule": "Una escala",
+            "service_schedule": "Escala unificada",
+            "monthly_schedule": "Escala mensual",
+            "services": "Cultos",
+            "ministries": "Ministerios",
+            "positions": "Funciones",
+            "my_unavailability": "Mi indisponibilidad",
+            "person_unavailability": "Indisponibilidad de una persona",
+            "swaps": "Intercambios y traspasos",
+            "church_attention": "Pendientes de la iglesia",
+            "people": "Personas",
+            "person": "Datos de una persona",
+            "church_settings": "Configuración de la iglesia",
+            "instance_settings": "Configuración de la instancia",
+            "participation_report": "Informe de participación",
+            "my_assignment_history": "Mi historial de asignaciones",
             "record_my_unavailability": "Registrar la propia indisponibilidad",
             "respond_to_assignment": "Confirmar o rechazar la propia asignación",
             "request_swap": "Pedir un intercambio o traspaso",
@@ -3541,6 +3573,7 @@
             "unassign_in_draft": "Quitar personas de borradores de escala",
             "auto_fill_drafts": "Completar borradores con el llenado automático",
             "change_published_schedule": "Cambiar una escala publicada",
+            "publish_month": "Publicar los borradores listos del mes",
             "publish_schedule": "Publicar una escala",
             "discard_draft": "Descartar un borrador de escala",
             "remove_schedule": "Quitar una escala publicada",
@@ -3567,6 +3600,9 @@
             "delete_service": "Eliminar un culto",
             "update_church_settings": "Cambiar la configuración de la iglesia",
             "export_church": "Exportar los datos de la iglesia",
+            "update_instance_limits": "Cambiar límites del asistente en la instancia",
+            "toggle_meta": "Activar o desactivar Meta en la instancia",
+            "toggle_evolution": "Activar o desactivar EvolutionAPI en la instancia",
             "create_church": "Crear una iglesia",
             "delete_church": "Eliminar una iglesia"
         }

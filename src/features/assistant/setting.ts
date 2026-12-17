@@ -51,7 +51,9 @@ export type Setting = Awaited<ReturnType<typeof chatSetting>>;
 export async function toolContext(actor: Actor, setting: Setting, request: string): Promise<ToolContext> {
     const { locale, timeZone, identity } = setting;
     const t = createTranslator({ locale, messages: await messagesFor(locale), namespace: "AssistantBlocks" });
+    const policies = createTranslator({ locale, messages: await messagesFor(locale), namespace: "AssistantPolicies.operations" });
     return {
+        operationLabel: (name) => policies(name),
         actor,
         church: await resolveChurchContext(actor, { id: setting.access.churchId }),
         locale,

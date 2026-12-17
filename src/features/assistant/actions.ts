@@ -25,15 +25,21 @@ import {
     addAssignment,
     discardDraft,
     getSchedule,
+    previewMonthlyPublication,
+    publishMonthSchedules,
     publishSchedule,
     removeAssignment,
     removeSchedule,
     resendAssignmentNotification,
     respondToAssignment,
 } from "@/features/schedules/service";
+import { monthPublishSelectionItemSchema } from "@/features/schedules/schemas";
 import { changeServiceStatus, createService, deleteService, getService, updateService } from "@/features/services/service";
 import { createServiceSchema, updateServiceSchema } from "@/features/services/schemas";
-import { acceptSwap, createSwap, getSwap, refuseSwap, withdrawSwap } from "@/features/swaps/service";
+import { getEvolutionSettings, getMetaSettings, updateEvolutionSettings, updateMetaSettings } from "@/features/whatsapp/service";
+import { getAI, changeAI } from "./instance";
+import { safeguards } from "./schemas";
+import { getSwapOptions, acceptSwap, createSwap, getSwap, refuseSwap, withdrawSwap } from "@/features/swaps/service";
 import { createSwapSchema } from "@/features/swaps/schemas";
 import { createMyUnavailability } from "@/features/unavailability/service";
 import {
@@ -173,7 +179,26 @@ const personal: Tool[] = [
         impact: "action",
         input: z.strictObject({ request: grounded, swap: createSwapSchema(v) }),
         available: (c) => can(c.church, "church:swaps") && !!c.church.link,
-        prepare: async (c, input) => ({ title: c.t(`confirm.request_swap.${input.swap.kind}`), state: input.swap }),
+        async prepare(c, { swap }) {
+            const options = await getSwapOptions(c.church, { assignmentId: swap.requesterAssignmentId });
+            const target =
+                swap.kind === "swap" ? options.swapTargets.find((item) => item.assignmentId === swap.targetAssignmentId) : undefined;
+            const recipient =
+                swap.kind === "handover"
+                    ? options.handoverRecipients.find((item) => item.personId === swap.recipientPersonId)
+                    : target?.person;
+            const lines = [
+                recipient?.name ?? c.t("none"),
+                ...[options.assignment, target].flatMap((item) =>
+                    item ? [`${item.service.name} · ${day(c, item.service.localDate)} · ${hour(c, item.service.startTime)}`] : [],
+                ),
+            ];
+            return {
+                title: c.t(`confirm.request_swap.${swap.kind}`),
+                lines,
+                state: [options.assignment, options.blocker, options.pendingSwapId, target, recipient],
+            };
+        },
         run: async (c, input) => done({ swapId: (await createSwap(c.church, input.swap)).id }),
     }),
     ...(
@@ -211,7 +236,33 @@ const personal: Tool[] = [
     ),
 ];
 
+const monthlySelection = z.array(monthPublishSelectionItemSchema).min(1).max(100);
 const schedules: Tool[] = [
+    defineTool({
+        name: "publish_month",
+        description:
+            "Publishes all ready Draft Schedules for one Ministry in one month, notifying everyone assigned. Leaves blocked Drafts alone.",
+        impact: "action",
+        input: z.strictObject({ request: grounded, month, ministryId: id }),
+        available: manages,
+        async prepare(c, input) {
+            const preview = await previewMonthlyPublication(c.church, input);
+            return {
+                title: c.t("confirm.publish_month", { ministry: preview.ministry.name, month: monthName(c, input.month) }),
+                lines: preview.ready.map(
+                    ({ service, assignmentCount }) =>
+                        `${day(c, service.localDate)} · ${service.name} · ${hour(c, service.startTime)} · ${c.t("monthlyAssignments", { count: assignmentCount })}`,
+                ),
+                state: preview.ready.map(({ scheduleId, fingerprint }) => ({ scheduleId, fingerprint })),
+            };
+        },
+        async run(c, input, { prepared }) {
+            const selection = monthlySelection.safeParse(prepared?.state ?? (await previewMonthlyPublication(c.church, input)).ready);
+            if (!selection.success) throw ApiError.conflict("Choose between one and 100 ready Drafts", "AI_MONTH_SELECTION");
+            const { published } = await publishMonthSchedules(c.church, { ...input, selection: selection.data });
+            return done({ count: published.length });
+        },
+    }),
     defineTool({
         name: "assign_in_draft",
         description: "Adds a Person to a Position of a Draft Schedule (never a published one), creating the Draft if needed.",
@@ -260,14 +311,14 @@ const schedules: Tool[] = [
                 state: preview.fingerprint,
             };
         },
-        async run(c, input) {
+        async run(c, input, { prepared }) {
             const preview = await previewMonthSchedulesAutoFill(c.church, { month: input.month, ministryId: input.ministryId, variant: 0 });
             const applied = input.apply
                 ? await applyMonthSchedulesAutoFill(c.church, {
                       month: input.month,
                       ministryId: input.ministryId,
                       variant: 0,
-                      fingerprint: preview.fingerprint,
+                      fingerprint: typeof prepared?.state === "string" ? prepared.state : preview.fingerprint,
                   })
                 : null;
             const unfilled = preview.unfilled.map((u) => ({
@@ -625,9 +676,13 @@ const ministries: Tool[] = [
             async prepare(c, input) {
                 const [ministry, person] = await Promise.all([
                     getMinistry(c.church, input.ministryId),
-                    named(c, getPerson(c.church, input.personId)),
+                    getPerson(c.church, input.personId),
                 ]);
-                return { title: c.t(`confirm.${name}`, { name: person, ministry: ministry.name }) };
+                const membership = person.ministries.find((item) => item.id === ministry.id);
+                return {
+                    title: c.t(`confirm.${name}`, { name: person.name, ministry: ministry.name }),
+                    state: [ministry.updatedAt, person.updatedAt, membership],
+                };
             },
             async run(c, input) {
                 const { ministryId, personId } = input;
@@ -776,17 +831,68 @@ const church: Tool[] = [
             const contents = await getChurchExportContents(c.church);
             return {
                 title: c.t("confirm.export_church", { church: c.church.church.name }),
-                lines: [c.t("exported", { count: contents.exported.length }), c.t("notExported", { count: contents.notExported.length })],
+                lines: [
+                    contents.warning,
+                    c.t("exported", { count: contents.exported.length }),
+                    ...contents.exported.map((item) => item.text),
+                    c.t("notExported", { count: contents.notExported.length }),
+                    ...contents.notExported.map((item) => item.text),
+                ],
+                state: c.church.church.updatedAt,
             };
         },
-        async run(c, _input, { secrets }) {
-            const started = await requestChurchExport(c.church, { acknowledged: true, password: secrets.password ?? "" });
+        async run(c, _input, { secrets, acknowledged }) {
+            const started = await requestChurchExport(c.church, { acknowledged: acknowledged === true, password: secrets.password ?? "" });
             return done({ exportId: started.id });
         },
     }),
 ];
 
 const instance: Tool[] = [
+    defineTool({
+        name: "update_instance_limits",
+        description: "Changes this Instance's limits for messages, voice transcriptions and concurrent assistant tasks.",
+        impact: "action",
+        input: z.strictObject({
+            request: grounded,
+            change: safeguards
+                .pick({ messagesPerMinute: true, transcriptionsPerMinute: true, concurrentTasks: true })
+                .partial()
+                .strict()
+                .refine((change) => Object.keys(change).length > 0),
+        }),
+        available: (c) => can(c.actor, "instance:manage-ai"),
+        async prepare(c, { change }) {
+            const settings = await getAI(c.actor);
+            return { title: c.operationLabel("update_instance_limits"), lines: changes(c, change), version: settings.updatedAt };
+        },
+        async run(c, { change }, { version }) {
+            await changeAI(c.actor, { op: "configure", safeguards: change }, version);
+            return done();
+        },
+    }),
+    ...(
+        [
+            ["toggle_meta", "Meta", getMetaSettings, updateMetaSettings],
+            ["toggle_evolution", "EvolutionAPI", getEvolutionSettings, updateEvolutionSettings],
+        ] as const
+    ).map(([name, provider, get, update]) =>
+        defineTool({
+            name,
+            description: `Enables or disables the configured ${provider} WhatsApp provider on the Instance. Never accepts credentials.`,
+            impact: "action",
+            input: z.strictObject({ request: grounded, enabled: z.boolean() }),
+            available: (c) => can(c.actor, "instance:manage-whatsapp"),
+            async prepare(c, { enabled }) {
+                const settings = await get(c.actor);
+                return { title: c.operationLabel(name), lines: changes(c, { enabled }), version: settings.updatedAt };
+            },
+            async run(c, { enabled }, { version }) {
+                await update(c.actor, { enabled }, version);
+                return done();
+            },
+        }),
+    ),
     defineTool({
         name: "create_church",
         description: "Creates a Church on this Instance and invites its first administrator.",

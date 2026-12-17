@@ -18,12 +18,14 @@ const common = {
     429: error("Rate limit exceeded"),
 };
 const approval = {
+    400: error("Malformed If-Match header"),
     200: {
-        description: "Approved: the action ran once (`executed`), or the service refused it (`failed`, with its code)",
+        description:
+            "The operation is still running (`executing`, check again), ran once (`executed`), or the service refused it (`failed`, with its code)",
         ...json(confirmationSchema),
     },
     403: error(
-        "You may no longer do this (AI_CONFIRMATION_FORBIDDEN), or it is approved only in Advenia's secure form with a signed-in session (AI_CONFIRMATION_AUTHENTICATED)",
+        "Session required, assistant unavailable, you may no longer do this (AI_CONFIRMATION_FORBIDDEN), or it is approved only in Advenia's secure form with a signed-in session (AI_CONFIRMATION_AUTHENTICATED)",
     ),
     409: error(
         "No longer awaiting approval: its target changed or the Church now asks more (AI_CONFIRMATION_INVALIDATED, with `details.confirmation`, the refreshed request), it expired (AI_CONFIRMATION_EXPIRED), was rejected (AI_CONFIRMATION_REJECTED) or the Church disabled it (AI_CONFIRMATION_CANCELLED)",
@@ -38,7 +40,11 @@ registry.registerPath({
     summary: "List your confirmations on this Link: pending and invalidated ones (`open`, each checked again first) or all",
     security,
     request: { params: link, query: confirmationsQuery },
-    responses: { 200: { description: "Confirmations, newest first", ...json(paginatedSchema(confirmationSchema)) }, ...common },
+    responses: {
+        400: error("Invalid query or pagination"),
+        200: { description: "Confirmations, newest first", ...json(paginatedSchema(confirmationSchema)) },
+        ...common,
+    },
 });
 
 registry.registerPath({
@@ -62,7 +68,7 @@ registry.registerPath({
         "Approve a `conversation` confirmation. Checked again first (deadline under the Church's current expiry, policy, your permissions, its target); approving twice or from two channels at once runs it once and answers the same outcome",
     security,
     request: { params: one, headers },
-    responses: { ...approval, ...common },
+    responses: { ...common, ...approval },
 });
 
 registry.registerPath({
@@ -70,10 +76,10 @@ registry.registerPath({
     path: `${base}/{confirmationId}/approve-authenticated`,
     tags,
     summary:
-        "Approve in Advenia's secure form, with a signed-in session: any confirmation, an `authenticated` one only here, with the secrets it asks for (`secrets`: an export's password, a typed name). Never asked in the conversation",
+        "Approve in Advenia's secure form, with a signed-in session: any confirmation, an `authenticated` one only here, with the secrets it asks for (`secrets`: an export's password, a typed name). Church export also requires acknowledged: true after reading the disclosure. Never asked in the conversation",
     security,
     request: { params: one, headers, body: json(confirmationApproval) },
-    responses: { ...approval, 400: error("A secret the confirmation needs is missing (AI_CONFIRMATION_SECRET)"), ...common },
+    responses: { ...common, ...approval, 400: error("Malformed If-Match, missing or invalid secret, or export contents not acknowledged") },
 });
 
 registry.registerPath({
@@ -84,6 +90,7 @@ registry.registerPath({
     security,
     request: { params: one, headers },
     responses: {
+        400: error("Malformed If-Match header"),
         200: { description: "Rejected", ...json(confirmationSchema) },
         409: error("Already approved, expired or cancelled"),
         412: error("Changed since read (If-Match)"),

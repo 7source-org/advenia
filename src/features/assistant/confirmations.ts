@@ -1,3 +1,4 @@
+import { requestChurchExportSchema } from "@/features/church-transfer/schemas";
 import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import type { Actor } from "@/lib/auth";
@@ -8,8 +9,8 @@ import { db } from "@/lib/db";
 import { blockSchema, type Block, type ConfirmationApproval, type ConfirmationsQuery } from "./schemas";
 import { isOperation, stricter, type ApprovalMode, type OperationName } from "./operations";
 import { chatSetting, toolContext, type Setting } from "./setting";
-import { operationOf, type Outcome, type Prepared, type Secrets, type Tool, type ToolContext } from "./toolkit";
-import { actionNamed } from "./tools";
+import { validation, operationOf, type Outcome, type Prepared, type Secrets, type Tool, type ToolContext } from "./toolkit";
+import { toolNamed } from "./tools";
 
 // Confirmations: an action the assistant proposed, waiting for its Person's approval. Each is an immutable proposal
 // with a deadline. It is checked again whenever it is read or approved: past its deadline (the Church's current expiry,
@@ -51,7 +52,7 @@ const summaryOf = (prepared: Prepared): Summary => ({ title: prepared.title, lin
 export function toConfirmation(row: Row) {
     const summary = row.summary as Summary;
     const outcome = row.outcome as Result | null;
-    const tool = actionNamed(row.operation);
+    const tool = toolNamed(row.operation);
     return {
         id: row.id,
         conversationId: row.conversationId,
@@ -78,6 +79,10 @@ async function find(linkId: string, id: string) {
     return row;
 }
 
+function proposal(prepared: Prepared, minutes: number) {
+    return { summary: summaryOf(prepared), fingerprint: fingerprintOf(prepared), expiresAt: new Date(Date.now() + minutes * minute) };
+}
+
 /** Proposes an action for the Person's approval: what it will do and its target's state now, with a deadline. */
 export async function proposeConfirmation(
     context: ToolContext,
@@ -94,12 +99,11 @@ export async function proposeConfirmation(
             operation: tool.name,
             input: input as Prisma.InputJsonValue,
             mode,
-            summary: summaryOf(prepared),
-            fingerprint: fingerprintOf(prepared),
-            expiresAt: new Date(Date.now() + where.minutes * minute),
+            ...proposal(prepared, where.minutes),
         },
         select,
     });
+    await auditConfirmation(context.actor, context.church.church.id, row, "proposed");
     return {
         output: {
             confirmation: row.id,
@@ -122,19 +126,32 @@ const retire = (id: string, tx: Prisma.TransactionClient = db) =>
     tx.assistantConfirmation.updateMany({ where: { replacedById: id, status: "invalidated" }, data: { expiresAt: new Date() } });
 
 /** Closes a still-open confirmation (expired, cancelled, rejected): another caller may have settled it first. */
-async function close(row: Row, status: "expired" | "cancelled" | "rejected", reason: string | null = null): Promise<Row> {
+async function close(
+    actor: Actor,
+    churchId: string,
+    row: Row,
+    status: "expired" | "cancelled" | "rejected",
+    reason: string | null = null,
+    expected?: Date,
+): Promise<Row> {
     await db.$transaction(async (tx) => {
-        await tx.assistantConfirmation.updateMany({
-            where: { id: row.id, status: { in: ["pending", "invalidated"] } },
+        const changed = await tx.assistantConfirmation.updateMany({
+            where: { id: row.id, status: row.status, updatedAt: expected },
             data: { status, reason },
         });
+        if (!changed.count) {
+            if (expected) throw ApiError.preconditionFailed();
+            return;
+        }
         await retire(row.id, tx);
+        await auditConfirmation(actor, churchId, { ...row, status }, status, tx);
     });
     return find(row.linkId, row.id);
 }
 
 /** Invalidates a confirmation and proposes the refreshed one in its place, in the mode the Church asks now. */
 async function replace(
+    context: ToolContext,
     row: Row,
     from: "pending" | "executing",
     reason: "stale" | "policy",
@@ -151,11 +168,9 @@ async function replace(
                     operation: row.operation,
                     input: row.input as Prisma.InputJsonValue,
                     mode,
-                    summary: summaryOf(prepared),
-                    fingerprint: fingerprintOf(prepared),
-                    expiresAt: new Date(Date.now() + minutes * minute),
+                    ...proposal(prepared, minutes),
                 },
-                select: { id: true },
+                select,
             });
             const changed = await tx.assistantConfirmation.updateMany({
                 where: { id: row.id, status: from },
@@ -164,7 +179,10 @@ async function replace(
             // Another check settled it first: its replacement stands, this one is not kept.
             if (!changed.count) throw new Settled();
             await retire(row.id, tx);
-            return tx.assistantConfirmation.findUniqueOrThrow({ where: { id: row.id }, select });
+            const invalidated = await tx.assistantConfirmation.findUniqueOrThrow({ where: { id: row.id }, select });
+            await auditConfirmation(context.actor, context.church.church.id, invalidated, "invalidated", tx);
+            await auditConfirmation(context.actor, context.church.church.id, fresh, "proposed", tx);
+            return invalidated;
         })
         .catch(async (error: unknown) => (error instanceof Settled ? find(row.linkId, row.id) : Promise.reject(error)));
 }
@@ -174,7 +192,7 @@ class Settled extends Error {}
  * Checks a pending confirmation against now: its deadline under the Church's current expiry, the Church's current
  * policy, the Person's current permissions and its target's current state.
  */
-async function check(row: Row, context: ToolContext, setting: Setting): Promise<Checked> {
+async function check(row: Row, context: ToolContext, setting: Setting, reads?: Map<string, Promise<Prepared>>): Promise<Checked> {
     if (row.status !== "pending") return { row };
     // The earlier of its deadline and the current expiry counted from its creation: never extended, never revived.
     const deadline = new Date(Math.min(+row.expiresAt, +row.createdAt + setting.identity.confirmationMinutes * minute));
@@ -182,16 +200,19 @@ async function check(row: Row, context: ToolContext, setting: Setting): Promise<
         await db.assistantConfirmation.updateMany({ where: { id: row.id, status: "pending" }, data: { expiresAt: deadline } });
         row = { ...row, expiresAt: deadline };
     }
-    if (Date.now() >= +deadline) return { row: await close(row, "expired") };
-    const tool = isOperation(row.operation) ? actionNamed(row.operation) : undefined;
-    if (!tool) return { row: await close(row, "cancelled", "disabled") };
+    if (Date.now() >= +deadline) return { row: await close(context.actor, setting.access.churchId, row, "expired") };
+    const tool = isOperation(row.operation) ? toolNamed(row.operation) : undefined;
+    if (!tool) return { row: await close(context.actor, setting.access.churchId, row, "cancelled", "disabled") };
     const mode = context.mode(operationOf(tool));
-    if (mode === "disabled") return { row: await close(row, "cancelled", "disabled") };
+    if (mode === "disabled") return { row: await close(context.actor, setting.access.churchId, row, "cancelled", "disabled") };
     // Confirmation never grants a permission: the Person must still be allowed the action itself.
     if (!tool.available(context)) return { row, tool, forbidden: true };
     let prepared: Prepared;
     try {
-        prepared = await tool.prepare!(context, row.input as never);
+        const key = JSON.stringify([row.operation, row.input]);
+        const target = reads?.get(key) ?? tool.prepare!(context, row.input as never);
+        reads?.set(key, target);
+        prepared = await target;
     } catch (error) {
         // A target the Person can no longer reach (deleted, or out of their sight) is not theirs to approve.
         if (error instanceof ApiError && (error.status === 403 || error.status === 404)) return { row, tool, forbidden: true };
@@ -199,9 +220,9 @@ async function check(row: Row, context: ToolContext, setting: Setting): Promise<
     }
     // A stricter policy asks for a new request in the channel it requires; a relaxed one keeps this one as it is.
     if (mode !== "auto" && stricter(mode, row.mode as ApprovalMode))
-        return { row: await replace(row, "pending", "policy", mode, prepared, setting.identity.confirmationMinutes) };
+        return { row: await replace(context, row, "pending", "policy", mode, prepared, setting.identity.confirmationMinutes) };
     if (fingerprintOf(prepared) !== row.fingerprint)
-        return { row: await replace(row, "pending", "stale", row.mode, prepared, setting.identity.confirmationMinutes) };
+        return { row: await replace(context, row, "pending", "stale", row.mode, prepared, setting.identity.confirmationMinutes) };
     return { row, prepared, tool };
 }
 
@@ -236,16 +257,21 @@ async function settled(row: Row) {
 export async function listConfirmations(actor: Actor, linkId: string, query: ConfirmationsQuery) {
     const setting = await chatSetting(actor, linkId);
     const context = await toolContext(actor, setting, "");
-    const open = await db.assistantConfirmation.findMany({ where: { linkId, status: "pending" }, select, take: 100 });
-    for (const row of open) await check(row, context, setting);
     const where: Prisma.AssistantConfirmationWhereInput =
         query.status === "open"
             ? { linkId, OR: [{ status: "pending" }, { status: "invalidated", expiresAt: { gt: new Date() } }] }
             : { linkId };
-    const [rows, total] = await Promise.all([
-        db.assistantConfirmation.findMany({ where, select, orderBy: [{ createdAt: "desc" }, { id: "desc" }], ...toPrismaPage(query) }),
-        db.assistantConfirmation.count({ where }),
-    ]);
+    const page = () =>
+        db.assistantConfirmation.findMany({ where, select, orderBy: [{ createdAt: "desc" }, { id: "desc" }], ...toPrismaPage(query) });
+    let rows = await page();
+    const pending = rows.filter((row) => row.status === "pending");
+    // Only revalidate this page. Bound parallel reads and reuse a preparation for identical targets in the poll.
+    const reads = new Map<string, Promise<Prepared>>();
+    for (let i = 0; i < pending.length; i += 4) {
+        await Promise.all(pending.slice(i, i + 4).map((row) => check(row, context, setting, reads)));
+    }
+    if (pending.length) rows = await page();
+    const total = await db.assistantConfirmation.count({ where });
     return { data: rows.map(toConfirmation), pagination: { page: query.page, pageSize: query.pageSize, total } };
 }
 
@@ -261,21 +287,23 @@ export async function rejectConfirmation(actor: Actor, linkId: string, id: strin
     const row = await find(linkId, id);
     if (expected && +expected !== +row.updatedAt) throw ApiError.preconditionFailed();
     if (!["pending", "invalidated", "rejected"].includes(row.status)) await closed(row);
-    const rejected = row.status === "rejected" ? row : await close(row, "rejected");
+    const rejected = row.status === "rejected" ? row : await close(actor, setting.access.churchId, row, "rejected", null, expected);
     if (rejected.status !== "rejected") await closed(rejected);
-    await auditConfirmation(actor, setting, rejected, "rejected");
     return toConfirmation(rejected);
 }
 
-function auditConfirmation(actor: Actor, setting: Setting, row: Row, action: string) {
-    return audit({
-        action: `assistant.confirmation-${action}`,
-        userId: actor.userId,
-        entity: "assistantConfirmation",
-        entityId: row.id,
-        churchId: setting.access.churchId,
-        metadata: { operation: row.operation, mode: row.mode, status: row.status },
-    });
+function auditConfirmation(actor: Actor, churchId: string, row: Row, action: string, tx?: Prisma.TransactionClient) {
+    return audit(
+        {
+            action: `assistant.confirmation-${action}`,
+            userId: actor.userId,
+            entity: "assistantConfirmation",
+            entityId: row.id,
+            churchId,
+            metadata: { operation: row.operation, mode: row.mode, status: row.status },
+        },
+        tx,
+    );
 }
 
 /**
@@ -294,11 +322,15 @@ export async function approveConfirmation(
     let row = await find(linkId, id);
     if (expected && +expected !== +row.updatedAt) throw ApiError.preconditionFailed();
     row = await settled(row);
-    if (row.status === "executed" || row.status === "failed") return toConfirmation(row);
+    if (row.status === "executing" || row.status === "executed" || row.status === "failed") return toConfirmation(row);
     if (row.status !== "pending") return closed(row);
     const context = await toolContext(actor, setting, "");
     const checked = await check(row, context, setting);
-    if (checked.row.status !== "pending") return closed(checked.row);
+    if (checked.row.status !== "pending") {
+        const latest = await settled(checked.row);
+        if (["executing", "executed", "failed"].includes(latest.status)) return toConfirmation(latest);
+        return closed(latest);
+    }
     if (checked.forbidden) throw ApiError.forbidden("You may no longer do this", "AI_CONFIRMATION_FORBIDDEN");
     const { tool, prepared } = checked as Required<Checked>;
     // A session rule is never lifted: an authenticated confirmation is approved only in Advenia, signed in.
@@ -311,15 +343,31 @@ export async function approveConfirmation(
             throw ApiError.badRequest("This confirmation needs its secure form", "AI_CONFIRMATION_SECRET");
         secrets[name] = value;
     }
+    if (tool.name === "export_church") {
+        if (!input.acknowledged) throw ApiError.badRequest("Read what is and is not exported", "CHURCH_EXPORT_NOT_ACKNOWLEDGED");
+        if (!requestChurchExportSchema(validation).safeParse({ acknowledged: input.acknowledged, password: secrets.password }).success)
+            throw ApiError.badRequest("Invalid export password length", "AI_CONFIRMATION_SECRET");
+    }
     // Exactly one approval claims it; any other waits for its outcome.
-    const claimed = await db.assistantConfirmation.updateMany({ where: { id, status: "pending" }, data: { status: "executing" } });
+    const claimed = await db.assistantConfirmation.updateMany({
+        where: { id, status: "pending", updatedAt: expected, expiresAt: { gt: new Date() } },
+        data: { status: "executing" },
+    });
     if (!claimed.count) {
         row = await settled(await find(linkId, id));
-        return row.status === "executed" || row.status === "failed" ? toConfirmation(row) : closed(row);
+        if (row.status === "pending" && +row.expiresAt <= Date.now())
+            return closed(await close(actor, setting.access.churchId, row, "expired"));
+        if (expected && !["executing", "executed", "failed"].includes(row.status)) throw ApiError.preconditionFailed();
+        return row.status === "executing" || row.status === "executed" || row.status === "failed" ? toConfirmation(row) : closed(row);
     }
     let result: Result;
     try {
-        const outcome = await tool.run(context, row.input as never, { version: prepared.version, secrets, prepared });
+        const outcome = await tool.run(context, row.input as never, {
+            version: prepared.version,
+            secrets,
+            prepared,
+            acknowledged: input.acknowledged,
+        });
         result = { ok: true, text: context.t("outcome.done", { title: prepared.title }), blocks: outcome.blocks ?? [] };
     } catch (error) {
         if (!(error instanceof ApiError)) {
@@ -327,9 +375,9 @@ export async function approveConfirmation(
             throw error;
         }
         // Its target changed between the check and the change: the service refused it, so it is refreshed instead.
-        if (error.status === 412) {
+        if (error.status === 412 || error.code === "SCHEDULE_PREVIEW_STALE") {
             const fresh = await tool.prepare!(context, row.input as never);
-            return closed(await replace(row, "executing", "stale", row.mode, fresh, setting.identity.confirmationMinutes));
+            return closed(await replace(context, row, "executing", "stale", row.mode, fresh, setting.identity.confirmationMinutes));
         }
         result = { ok: false, text: context.t("outcome.failed", { title: prepared.title }), code: error.code, blocks: [] };
     }
@@ -352,6 +400,6 @@ export async function approveConfirmation(
             });
         return saved;
     });
-    await auditConfirmation(actor, setting, row, "approved");
+    await auditConfirmation(actor, setting.access.churchId, row, "approved");
     return toConfirmation(row);
 }

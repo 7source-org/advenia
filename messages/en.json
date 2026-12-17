@@ -283,6 +283,7 @@
             "AI_BUDGET_SUSPENDED": "The assistant reached this Church's monthly limit. It returns next month or when an administrator raises the limit.",
             "AI_BUDGET_ABOVE_CAP": "A Church limit can't be above the Instance cap. Lower it.",
             "AI_COSTS_UNREPORTED": "The AI models in use don't report charges. Set a token limit, or a local cost estimate for each model, first.",
+            "AI_MONTH_SELECTION": "Choose a month with 1 to 100 ready Drafts or publish Schedules individually.",
             "AI_TOOL_PUBLISHED_SCHEDULE": "The assistant only changes Draft Schedules without confirmation.",
             "AI_TOOL_PAST_PERIOD": "That period has already passed.",
             "AI_CONFIRMATION_NOT_FOUND": "This confirmation was not found.",
@@ -3212,6 +3213,7 @@
         "stepCap": "I stopped after {steps} steps to keep this reply short. Tell me to continue, or narrow the request."
     },
     "AssistantBlocks": {
+        "swapStatus": { "pending": "Pending", "accepted": "Accepted", "refused": "Refused", "withdrawn": "Withdrawn", "void": "Void" },
         "myAssignments": "Your upcoming Assignments",
         "schedules": "Schedules of {month}",
         "services": "Services of {month}",
@@ -3225,6 +3227,7 @@
         "history": "Your Assignment history",
         "recorded": "Unavailability recorded",
         "autoFilled": "{count, plural, one {# Assignment added} other {# Assignments added}} to the Drafts of {month}",
+        "monthlyAssignments": "{count, plural, one {# Assignment} other {# Assignments}}",
         "autoFillProposal": "{count, plural, one {# Assignment proposed} other {# Assignments proposed}} for the Drafts of {month}",
         "unfilled": "{count, plural, one {# vacancy} other {# vacancies}} left unfilled",
         "vacant": "Vacant",
@@ -3289,6 +3292,7 @@
                 "add": "Add to the published Schedule: {ministry} · {service} · {date}",
                 "remove": "Remove from the published Schedule: {ministry} · {service} · {date}"
             },
+            "publish_month": "Publish ready Drafts for {ministry} · {month}",
             "publish_schedule": "Publish the Schedule: {ministry} · {service} · {date}",
             "discard_draft": "Discard the Draft: {ministry} · {service} · {date}",
             "remove_schedule": "Remove the published Schedule: {ministry} · {service} · {date}",
@@ -3331,6 +3335,11 @@
             "delete_church": "Delete the Church {church}"
         },
         "field": {
+            "enabled": "Enabled",
+            "messagesPerMinute": "Messages per minute",
+            "transcriptionsPerMinute": "Voice transcriptions per minute",
+            "concurrentTasks": "Background tasks at once",
+
             "name": "Name",
             "description": "Description",
             "icon": "Icon",
@@ -3530,7 +3539,24 @@
             "instance": "Instance"
         },
         "operations": {
-            "read": "Read Advenia data the person may see",
+            "my_assignments": "My Assignments",
+            "schedules": "Schedules",
+            "schedule": "One Schedule",
+            "service_schedule": "Unified Schedule",
+            "monthly_schedule": "Monthly Schedule",
+            "services": "Services",
+            "ministries": "Ministries",
+            "positions": "Positions",
+            "my_unavailability": "My Unavailability",
+            "person_unavailability": "A Person’s Unavailability",
+            "swaps": "Swaps and Handovers",
+            "church_attention": "Church reminders",
+            "people": "People",
+            "person": "A Person’s details",
+            "church_settings": "Church settings",
+            "instance_settings": "Instance settings",
+            "participation_report": "Participation Report",
+            "my_assignment_history": "My Assignment history",
             "record_my_unavailability": "Record one's own Unavailability",
             "respond_to_assignment": "Confirm or decline one's own Assignment",
             "request_swap": "Ask for a Swap or Handover",
@@ -3541,6 +3567,7 @@
             "unassign_in_draft": "Remove people from Draft Schedules",
             "auto_fill_drafts": "Fill Draft Schedules with auto-fill",
             "change_published_schedule": "Change a published Schedule",
+            "publish_month": "Publish ready Drafts for a month",
             "publish_schedule": "Publish a Schedule",
             "discard_draft": "Discard a Draft Schedule",
             "remove_schedule": "Remove a published Schedule",
@@ -3567,6 +3594,9 @@
             "delete_service": "Delete a Service",
             "update_church_settings": "Change the Church's settings",
             "export_church": "Export the Church's data",
+            "update_instance_limits": "Change Instance assistant limits",
+            "toggle_meta": "Enable or disable Meta for this Instance",
+            "toggle_evolution": "Enable or disable EvolutionAPI for this Instance",
             "create_church": "Create a Church",
             "delete_church": "Delete a Church"
         }

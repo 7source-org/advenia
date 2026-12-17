@@ -6,6 +6,8 @@ import { CheckIcon, LockIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
+import { CHURCH_EXPORT_PASSWORD_MIN_LENGTH, CHURCH_EXPORT_PASSWORD_MAX_LENGTH } from "@/features/church-transfer/schemas";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { Confirmation } from "./chat-api";
@@ -121,10 +123,13 @@ export function ConfirmationCard({
 function SecureForm({ confirmation, chat, onClose }: { confirmation: Confirmation; chat: AssistantChat; onClose: () => void }) {
     const t = useTranslations("AssistantConfirmations");
     const id = React.useId();
+    const exporting = confirmation.operation === "export_church";
+    const [acknowledged, setAcknowledged] = React.useState(false);
+    const exportText = useTranslations("ChurchExport");
     const [busy, setBusy] = React.useState(false);
     return (
         <Dialog open onOpenChange={(open) => !open && onClose()}>
-            <DialogContent className="sm:max-w-md">
+            <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
                 <form
                     method="post"
                     className="flex flex-col gap-4"
@@ -133,7 +138,7 @@ function SecureForm({ confirmation, chat, onClose }: { confirmation: Confirmatio
                         const data = new FormData(event.currentTarget);
                         const secrets = Object.fromEntries(confirmation.secrets.map((name) => [name, String(data.get(name) ?? "")]));
                         setBusy(true);
-                        const decided = await chat.approveSecurely(confirmation.id, secrets);
+                        const decided = await chat.approveSecurely(confirmation.id, secrets, exporting ? acknowledged : undefined);
                         setBusy(false);
                         if (decided) onClose();
                     }}>
@@ -149,6 +154,14 @@ function SecureForm({ confirmation, chat, onClose }: { confirmation: Confirmatio
                             </p>
                         ))}
                     </div>
+                    {exporting && (
+                        <Field orientation="horizontal">
+                            <Checkbox id={id} aria-labelledby={id + "-label"} checked={acknowledged} onCheckedChange={setAcknowledged} />
+                            <FieldLabel id={id + "-label"} htmlFor={id}>
+                                {exportText("acknowledgement")}
+                            </FieldLabel>
+                        </Field>
+                    )}
                     {confirmation.secrets.map((name) => (
                         <Field key={name}>
                             <FieldLabel htmlFor={`${id}-${name}`}>{t(`secret.${name}`)}</FieldLabel>
@@ -157,7 +170,8 @@ function SecureForm({ confirmation, chat, onClose }: { confirmation: Confirmatio
                                 name={name}
                                 type={name === "password" ? "password" : "text"}
                                 autoComplete={name === "password" ? "new-password" : "off"}
-                                minLength={name === "password" ? 12 : 1}
+                                minLength={name === "password" ? CHURCH_EXPORT_PASSWORD_MIN_LENGTH : 1}
+                                maxLength={name === "password" ? CHURCH_EXPORT_PASSWORD_MAX_LENGTH : 200}
                                 required
                             />
                         </Field>
@@ -166,7 +180,7 @@ function SecureForm({ confirmation, chat, onClose }: { confirmation: Confirmatio
                         <Button type="button" variant="outline" onClick={onClose}>
                             {t("cancel")}
                         </Button>
-                        <Button type="submit" disabled={busy}>
+                        <Button type="submit" disabled={busy || (exporting && !acknowledged)}>
                             {t("confirm")}
                         </Button>
                     </DialogFooter>

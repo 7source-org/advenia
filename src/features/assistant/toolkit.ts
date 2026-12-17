@@ -21,6 +21,7 @@ export type ToolContext = {
     t: (key: string, values?: Record<string, string | number>) => string;
     format: ReturnType<typeof createFormatter>;
     /** How the Church confirms each operation now */
+    operationLabel: (name: OperationName) => string;
     mode: (operation: OperationName) => ConfirmationMode;
     /** Proposes an action for the Person's approval (a turn in a conversation only) */
     propose?: (tool: Tool, input: unknown, mode: ApprovalMode) => Promise<Outcome>;
@@ -38,7 +39,7 @@ export type Prepared = {
     /** The target's version the action expects (sent to the service, which refuses a newer one) */
     version?: Date;
 };
-type Approval = { version?: Date; secrets: Secrets; prepared?: Prepared };
+type Approval = { acknowledged?: boolean; version?: Date; secrets: Secrets; prepared?: Prepared };
 export type Tool = {
     name: string;
     description: string;
@@ -57,8 +58,8 @@ type Defined<S extends z.ZodType> = Omit<Tool, "input" | "run" | "prepare"> & {
     run: (c: ToolContext, i: z.infer<S>, approved: Approval) => Promise<Outcome>;
 };
 export const defineTool = <S extends z.ZodType>(tool: Defined<S>) => tool as unknown as Tool;
-/** The operation a tool's calls are confirmed as: every read is `read`; an action is its own. */
-export const operationOf = (tool: Pick<Tool, "name" | "impact">) => (tool.impact === "read" ? "read" : tool.name) as OperationName;
+/** The policy key is the tool name. */
+export const operationOf = (tool: Pick<Tool, "name" | "impact">) => tool.name as OperationName;
 
 export const month = z
     .string()
@@ -92,13 +93,22 @@ export function shown(c: ToolContext, value: unknown): string {
     if (typeof value === "boolean") return c.t(value ? "yes" : "no");
     if (Array.isArray(value)) return value.length ? value.map((v) => shown(c, v)).join(", ") : c.t("none");
     if (typeof value === "object") return c.t("details");
+    if (typeof value === "number") return c.format.number(value);
     return String(value);
 }
 /** The fields an action changes, one line each ("Name: Sound"), with field names in the Person's language. */
 export function changes(c: ToolContext, values: Record<string, unknown>, skip: readonly string[] = []) {
     return Object.entries(values)
         .filter(([key, value]) => value !== undefined && !skip.includes(key))
-        .map(([key, value]) => `${c.t(`field.${key}`)}: ${shown(c, value)}`);
+        .map(([key, value]) => {
+            const formatted =
+                typeof value === "string" && ["localDate", "birthDate"].includes(key)
+                    ? day(c, value)
+                    : typeof value === "string" && ["startTime", "endTime"].includes(key)
+                      ? hour(c, value)
+                      : shown(c, value);
+            return `${c.t(`field.${key}`)}: ${formatted}`;
+        });
 }
 
 export type UnavailabilityPeriod = {

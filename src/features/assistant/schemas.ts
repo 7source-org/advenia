@@ -431,6 +431,7 @@ export const confirmationsQuery = paginationQuery.extend({
 export type ConfirmationsQuery = z.infer<typeof confirmationsQuery>;
 export const confirmationApproval = z
     .strictObject({
+        acknowledged: z.boolean().optional(),
         /** The secrets the secure form collected (authenticated approval only) */
         secrets: z.partialRecord(z.enum(confirmationSecrets), z.string().max(200)).optional(),
     })

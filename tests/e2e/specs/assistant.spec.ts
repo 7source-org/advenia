@@ -704,6 +704,13 @@ test("Churches choose how the assistant confirms actions, which run only once ap
         });
 
         await test.step("the API lists, refuses and approves confirmations as the session only", async () => {
+            expect((await api.get(`${confirmations}?status=unknown`)).status()).toBe(400);
+            const signedOut = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+            try {
+                expect((await signedOut.request.get(confirmations)).status()).toBe(401);
+            } finally {
+                await signedOut.close();
+            }
             const all = (await (await api.get(`${confirmations}?status=all`)).json()).data as { id: string; status: string }[];
             expect(all.map((c) => c.status)).toEqual(expect.arrayContaining(["executed", "rejected", "invalidated"]));
             const rejected = all.find((c) => c.status === "rejected")!;
@@ -720,6 +727,11 @@ test("Churches choose how the assistant confirms actions, which run only once ap
             const one = await api.get(`${confirmations}/${pending.id}`);
             expect(one.status()).toBe(200);
             expect(one.headers().etag).toBeTruthy();
+            for (const action of ["approve", "reject"]) {
+                expect((await api.post(`${confirmations}/${pending.id}/${action}`, { headers: { "If-Match": "invalid" } })).status()).toBe(
+                    400,
+                );
+            }
             const stale = await api.post(`${confirmations}/${pending.id}/approve`, {
                 headers: { "If-Match": `"${new Date(2000, 0, 1).getTime()}"` },
             });

@@ -103,10 +103,21 @@ export function chatApi(linkId: string) {
     return {
         access,
         transcribe,
-        confirmations: () => confirmation<{ data: Confirmation[] }>("?status=all&pageSize=50").then((r) => r.data),
+        async confirmations() {
+            type Page = { data: Confirmation[]; pagination: { total: number } };
+            const recent = await confirmation<Page>("?status=all&pageSize=50");
+            if (recent.pagination.total <= 50) return recent.data;
+            const rows = new Map(recent.data.map((row) => [row.id, row]));
+            for (let page = 1; ; page++) {
+                const open = await confirmation<Page>(`?status=open&pageSize=50&page=${page}`);
+                for (const row of open.data) rows.set(row.id, row);
+                if (page * 50 >= open.pagination.total || !open.data.length) break;
+            }
+            return [...rows.values()];
+        },
         approve: (id: string) => confirmation<Confirmation>(`/${id}/approve`, "POST"),
-        approveSecurely: (id: string, secrets: Record<string, string>) =>
-            confirmation<Confirmation>(`/${id}/approve-authenticated`, "POST", { secrets }),
+        approveSecurely: (id: string, secrets: Record<string, string>, acknowledged?: boolean) =>
+            confirmation<Confirmation>(`/${id}/approve-authenticated`, "POST", { secrets, acknowledged }),
         reject: (id: string) => confirmation<Confirmation>(`/${id}/reject`, "POST"),
         list: (q: string) => call<{ data: Conversation[] }>(`?pageSize=100${q ? "&q=" + encodeURIComponent(q) : ""}`).then((r) => r.data),
         create: () => call<Conversation>("", { method: "POST", body: "{}" }),

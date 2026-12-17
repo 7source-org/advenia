@@ -13,12 +13,14 @@ import { getMonthlySchedule, getUnifiedSchedule } from "@/features/schedules/not
 import { listServices } from "@/features/services/service";
 import { listSwaps } from "@/features/swaps/service";
 import { listChurchUnavailabilities, listMyUnavailabilities } from "@/features/unavailability/service";
+import type { SheetPosition } from "@/features/schedules/schemas";
 import { actions } from "./actions";
 import { toolOutputCap, truncateOutput } from "./budget";
 import { data } from "./framing";
 import { normalize } from "./screening";
 import type { Block } from "./schemas";
 import {
+    changes,
     day,
     defineTool,
     hour,
@@ -61,6 +63,23 @@ const period = ({ id, kind, startDate, endDate, weekday, startTime, endTime }: U
     startTime,
     endTime,
 });
+
+/** A read approved after the model turn must still present its result in the conversation. */
+function rosterBlock(c: ToolContext, title: string, groups: { label: string; positions: SheetPosition[] }[], column: string): Block {
+    return {
+        type: "table",
+        title,
+        columns: [column, c.t("column.position"), c.t("column.person"), c.t("column.vacancies")],
+        rows: groups.flatMap(({ label, positions }) =>
+            positions.map((position) => [
+                label,
+                position.name ?? c.t("none"),
+                position.people.map((p) => p.person?.name ?? c.t("none")).join(", ") || c.t("none"),
+                c.format.number(position.vacancies),
+            ]),
+        ),
+    };
+}
 
 const tools: Tool[] = [
     defineTool({
@@ -184,7 +203,20 @@ const tools: Tool[] = [
         impact: "read",
         input: z.strictObject({ serviceId: id }),
         available: (c) => can(c.church, "church:schedules"),
-        run: async (c, input) => ({ output: minimize(await getUnifiedSchedule(c.church, input.serviceId)) }),
+        async run(c, input) {
+            const sheet = await getUnifiedSchedule(c.church, input.serviceId);
+            return {
+                output: minimize(sheet),
+                blocks: [
+                    rosterBlock(
+                        c,
+                        sheet.service.name,
+                        sheet.ministries.map((m) => ({ label: m.name, positions: m.positions })),
+                        c.t("column.ministry"),
+                    ),
+                ],
+            };
+        },
     }),
     defineTool({
         name: "monthly_schedule",
@@ -192,9 +224,23 @@ const tools: Tool[] = [
         impact: "read",
         input: z.strictObject({ month: month.optional(), ministryId: id }),
         available: (c) => can(c.church, "church:schedules"),
-        run: async (c, input) => ({
-            output: minimize(await getMonthlySchedule(c.church, { month: input.month ?? thisMonth(c), ministryId: input.ministryId })),
-        }),
+        async run(c, input) {
+            const sheet = await getMonthlySchedule(c.church, { month: input.month ?? thisMonth(c), ministryId: input.ministryId });
+            return {
+                output: minimize(sheet),
+                blocks: [
+                    rosterBlock(
+                        c,
+                        sheet.ministry.name,
+                        sheet.services.map(({ service, positions }) => ({
+                            label: `${day(c, service.localDate)} · ${service.name}`,
+                            positions,
+                        })),
+                        c.t("column.service"),
+                    ),
+                ],
+            };
+        },
     }),
     defineTool({
         name: "services",
@@ -252,7 +298,12 @@ const tools: Tool[] = [
         available: (c) => can(c.church, "church:ministries"),
         async run(c, input) {
             const { data: rows } = await listPositions(c.church, input.ministryId, { ...page, pageSize: 100, sort: "name:asc" });
-            return { output: minimize(rows) };
+            return {
+                output: minimize(rows),
+                blocks: [
+                    { type: "list", title: c.operationLabel("positions"), items: rows.map((row) => ({ label: row.name ?? c.t("none") })) },
+                ],
+            };
         },
     }),
     defineTool({
@@ -293,11 +344,22 @@ const tools: Tool[] = [
             ministryId: id.optional(),
         }),
         available: (c) => can(c.church, "church:swaps"),
-        run: async (c, input) => ({
-            output: minimize(
-                await listSwaps(c.church, { ...page, status: input.status, scope: input.scope, ministryId: input.ministryId }),
-            ),
-        }),
+        async run(c, input) {
+            const swaps = await listSwaps(c.church, { ...page, status: input.status, scope: input.scope, ministryId: input.ministryId });
+            return {
+                output: minimize(swaps),
+                blocks: [
+                    {
+                        type: "list",
+                        title: c.operationLabel("swaps"),
+                        items: swaps.data.map((row) => ({
+                            label: `${row.ministry.name} · ${row.requesterAssignment.service.name} · ${day(c, row.requesterAssignment.service.localDate)}`,
+                            detail: c.t(`swapStatus.${row.status}`),
+                        })),
+                    },
+                ],
+            };
+        },
     }),
     defineTool({
         name: "church_attention",
@@ -305,7 +367,25 @@ const tools: Tool[] = [
         impact: "read",
         input: z.strictObject({}),
         available: (c) => can(c.church, "church:view"),
-        run: async (c) => ({ output: minimize(await getChurchHome(c.church)) }),
+        async run(c) {
+            const home = await getChurchHome(c.church);
+            return {
+                output: minimize(home),
+                blocks: [
+                    {
+                        type: "list",
+                        title: c.operationLabel("church_attention"),
+                        items: [
+                            { label: c.church.church.name, href: `/${c.church.church.slug}` },
+                            ...(home.ministryAttention ?? []).map((m) => ({
+                                label: m.ministry.name,
+                                detail: `${c.t("column.vacancies")}: ${c.format.number(m.vacantPositions.reduce((total, position) => total + position.remainingVacancies, 0))}`,
+                            })),
+                        ],
+                    },
+                ],
+            };
+        },
     }),
     defineTool({
         name: "people",
@@ -361,7 +441,13 @@ const tools: Tool[] = [
         available: (c) => can(c.church, "church:view"),
         run: async (c) => {
             const { name, timeZone, defaultLanguage, country, active } = c.church.church;
-            return { output: { name, timeZone, defaultLanguage, country, active } };
+            const output = { name, timeZone, defaultLanguage, country, active };
+            return {
+                output,
+                blocks: [
+                    { type: "list", title: c.operationLabel("church_settings"), items: changes(c, output).map((label) => ({ label })) },
+                ],
+            };
         },
     }),
     defineTool({
@@ -370,7 +456,19 @@ const tools: Tool[] = [
         impact: "read",
         input: z.strictObject({}),
         available: () => true,
-        run: async () => ({ output: minimize(getInstance()) }),
+        async run(c) {
+            const instance = getInstance();
+            return {
+                output: minimize(instance),
+                blocks: [
+                    {
+                        type: "list",
+                        title: c.operationLabel("instance_settings"),
+                        items: [{ label: instance.name, detail: instance.version }],
+                    },
+                ],
+            };
+        },
     }),
     defineTool({
         name: "participation_report",
@@ -461,14 +559,20 @@ export function minimize(value: unknown): unknown {
     return value;
 }
 
-const every = [...tools, ...actions];
+const every: Tool[] = [
+    ...tools.map((tool) => ({
+        ...tool,
+        prepare: async (c: ToolContext, input: never) => ({ title: c.operationLabel(operationOf(tool)), state: input }),
+    })),
+    ...actions,
+];
 
 /** The tools the Person may use in this turn: what their standing allows and the Church has not disabled. */
 export function toolsFor(context: ToolContext) {
     return every.filter((tool) => context.mode(operationOf(tool)) !== "disabled" && tool.available(context));
 }
-/** An action by name, whoever may use it (what a confirmation runs, its availability checked again). */
-export const actionNamed = (name: string) => actions.find((tool) => tool.name === name);
+/** A tool by name, whoever may use it (what a confirmation runs, its availability checked again). */
+export const toolNamed = (name: string) => every.find((tool) => tool.name === name);
 
 /** A JSON schema as a model needs it: a format says enough without its pattern, and the dialect goes without saying. */
 function compact(schema: unknown): unknown {
@@ -524,33 +628,27 @@ export async function runTool(context: ToolContext, available: Tool[], call: Too
     if (!tool) return answer({ error: "AI_TOOL_UNAVAILABLE", message: "This tool is not available to this person." }, false);
     const input = tool.input.safeParse(call.input);
     if (!input.success) return answer({ error: "AI_TOOL_INVALID_INPUT", issues: z.flattenError(input.error).fieldErrors }, false);
+    const { request, ...rest } = input.data as { request?: unknown };
     if (tool.impact === "action") {
-        const { request, ...rest } = input.data as { request?: unknown };
         if (!grounds(String(request ?? ""), context.request))
             return answer(
                 { error: "AI_TOOL_NOT_REQUESTED", message: "The person did not ask for this action in their message. Ask them instead." },
                 false,
             );
-        const mode = context.mode(operationOf(tool));
-        // An action the Church confirms is proposed, never run: the Person approves it, in the conversation or in Advenia.
-        if (mode === "conversation" || mode === "authenticated" || tool.secrets?.length) {
-            if (!context.propose) return answer({ error: "AI_CONFIRMATION_UNAVAILABLE" }, false);
-            try {
-                const { output, blocks = [] } = await context.propose(
-                    tool,
-                    rest,
-                    mode === "conversation" ? "conversation" : "authenticated",
-                );
-                return answer(output, true, blocks);
-            } catch (error) {
-                if (!(error instanceof ApiError)) throw error;
-                return answer({ error: error.code, status: error.status, message: error.message }, false);
-            }
+    }
+    const mode = context.mode(operationOf(tool));
+    // An action the Church confirms is proposed, never run: the Person approves it, in the conversation or in Advenia.
+    if (mode === "conversation" || mode === "authenticated" || tool.secrets?.length) {
+        if (!context.propose) return answer({ error: "AI_CONFIRMATION_UNAVAILABLE" }, false);
+        try {
+            const { output, blocks = [] } = await context.propose(tool, rest, mode === "conversation" ? "conversation" : "authenticated");
+            return answer(output, true, blocks);
+        } catch (error) {
+            if (!(error instanceof ApiError)) throw error;
+            return answer({ error: error.code, status: error.status, message: error.message }, false);
         }
     }
     try {
-        // What a service receives: the action's input without the Person's quoted request.
-        const { request: _request, ...rest } = input.data as { request?: unknown };
         const { output, blocks = [] } = await tool.run(context, (tool.impact === "action" ? rest : input.data) as never, { secrets: {} });
         return answer(output, true, blocks);
     } catch (error) {

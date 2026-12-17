@@ -1,5 +1,6 @@
+import { getAI } from "./service";
 import { beforeEach, expect, it, vi } from "vitest";
-import { apiKeyActorFor, linkLogin, regularLogin } from "@test/db/factories";
+import { apiKeyActorFor, instanceAdministrator, linkLogin, regularLogin } from "@test/db/factories";
 import {
     assistantInstance as instance,
     assistantPerson as person,
@@ -24,7 +25,7 @@ import { createConversation, listMessages, sendMessage } from "./conversations";
 import { getChurchAssistant, updateChurchAssistant } from "./access";
 import type { Actor } from "@/lib/auth";
 import { actions } from "./actions";
-import { operationNames } from "./operations";
+import { operationNames, operations } from "./operations";
 
 vi.mock(import("@/lib/integrations/ai/client"), async (original) => ({ ...(await original()), invoke: vi.fn(), stream: vi.fn() }));
 beforeEach(() => vi.mocked(stream).mockReset());
@@ -89,7 +90,7 @@ const failure = (promise: Promise<unknown>) =>
 const policy = (c: Church, change: Parameters<typeof updateChurchAssistant>[1]) => updateChurchAssistant(c.ctx, change);
 
 it("confirms every action as an operation of its own, and every operation is an action or the reads", () => {
-    expect(actions.map((a) => a.name).toSorted()).toEqual(operationNames.filter((name) => name !== "read").toSorted());
+    expect(actions.map((a) => a.name).toSorted()).toEqual(operationNames.filter((name) => operations[name].group !== "read").toSorted());
     expect(actions.every((a) => a.impact === "action" && a.prepare)).toBe(true);
     expect(actions.map((a) => a.name)).toEqual(expect.arrayContaining(["accept_swap", "refuse_swap", "withdraw_swap"]));
 });
@@ -376,9 +377,107 @@ it("runs actions across domains through their services, with secrets only throug
     // The export's password is never asked of a model: the action waits for the secure form.
     const { id } = await request(c.admin.actor, c.admin.linkId, "export_church", {}, "Please export all of our Church data now");
     expect(await getConfirmation(c.admin.actor, c.admin.linkId, id!)).toMatchObject({ mode: "authenticated", secrets: ["password"] });
-    const done = await approve(c.admin.actor, c.admin.linkId, id!, "authenticated", { password: "correct horse battery" });
+    const confirmExport = (password: string, acknowledged: boolean) =>
+        approveConfirmation(c.admin.actor, c.admin.linkId, id!, { secrets: { password }, acknowledged }, { channel: "authenticated" });
+    expect(await failure(confirmExport("correct horse battery", false))).toMatchObject({ code: "CHURCH_EXPORT_NOT_ACKNOWLEDGED" });
+    expect(await failure(confirmExport("short", true))).toMatchObject({ status: 400 });
+    expect(await failure(confirmExport("x".repeat(129), true))).toMatchObject({ status: 400 });
+    const done = await confirmExport("correct horse battery", true);
     expect(done).toMatchObject({ status: "executed", outcome: { ok: true } });
     expect(
         JSON.stringify(await db.assistantConfirmation.findMany({ select: { input: true, summary: true, outcome: true } })),
     ).not.toContain("correct horse");
+});
+
+it("waits for authenticated approval before reading the Person's Assignments", async () => {
+    const c = await church();
+    await policy(c, { policies: { my_assignments: "authenticated" } });
+    const { actor, linkId } = c.admin;
+    replies([call("my_assignments", {})], ["Waiting."]);
+    const conversation = await createConversation(actor, linkId, {});
+    const reply = ended(await collect(sendMessage(actor, linkId, conversation.id, { content: "Show my upcoming Assignments" })));
+    expect(reply.blocks).toMatchObject([{ type: "confirmation" }]);
+    const [pending] = (await listConfirmations(actor, linkId, open)).data;
+    expect(pending).toMatchObject({ mode: "authenticated" });
+    expect(await approve(actor, linkId, pending!.id, "authenticated")).toMatchObject({
+        status: "executed",
+        outcome: { blocks: [{ type: "calendar" }] },
+    });
+});
+
+it("invalidates a Ministry role change when the Person is already appointed", async () => {
+    const c = await church();
+    const { actor, linkId } = c.admin;
+    const { id } = await request(
+        actor,
+        linkId,
+        "name_ministry_leader",
+        { ministryId: c.sound.id, personId: c.ann.personId },
+        "Name Ann a leader of Sound",
+    );
+    expect(id).toBeTruthy();
+    await nameMinistryLeader(c.ctx, c.sound.id, { personId: c.ann.personId });
+    expect(await failure(approve(actor, linkId, id!))).toMatchObject({ code: "AI_CONFIRMATION_INVALIDATED" });
+});
+
+it("changes Instance limits only after the Instance administrator confirms in Advenia", async () => {
+    const c = await church();
+    const { login } = await instanceAdministrator();
+    await linkLogin(login, c.admin.church);
+    const { actor, linkId } = await chatter(login, c.admin.church);
+    const { id } = await request(
+        actor,
+        linkId,
+        "update_instance_limits",
+        { change: { concurrentTasks: 2 } },
+        "Limit the Instance to two concurrent tasks per person",
+    );
+    expect(id).toBeTruthy();
+    expect(await failure(approve(actor, linkId, id!))).toMatchObject({ status: 403 });
+    expect((await approve(actor, linkId, id!, "authenticated")).status).toBe("executed");
+    expect((await getAI(actor)).safeguards.concurrentTasks).toBe(2);
+});
+
+it("audits the proposal and its rejection once even after a retry", async () => {
+    const c = await church();
+    const { actor, linkId } = c.admin;
+    const { id } = await publish(c);
+    const pending = await getConfirmation(actor, linkId, id!);
+    await rejectConfirmation(actor, linkId, id!, pending.updatedAt);
+    await rejectConfirmation(actor, linkId, id!);
+    const log = await db.auditLog.findMany({ where: { entityId: id! }, select: { action: true }, orderBy: { createdAt: "asc" } });
+    expect(log.map((entry) => entry.action)).toEqual(["assistant.confirmation-proposed", "assistant.confirmation-rejected"]);
+});
+
+it("publishes only the reviewed monthly selection, refreshing it if the roster changed", async () => {
+    const c = await church();
+    const { actor, linkId } = c.admin;
+    const { id } = await request(
+        actor,
+        linkId,
+        "publish_month",
+        { month: "2028-12", ministryId: c.sound.id },
+        "Publish the ready Sound drafts for December 2028",
+    );
+    expect(id).toBeTruthy();
+    await addAssignment(c.ctx, c.key, { positionId: c.desk.id, personId: c.bob.personId });
+    expect(await failure(approve(actor, linkId, id!))).toMatchObject({ code: "AI_CONFIRMATION_INVALIDATED" });
+    expect(await status(c)).toBe("draft");
+    const { replacedById } = await getConfirmation(actor, linkId, id!);
+    expect((await approve(actor, linkId, replacedById!)).status).toBe("executed");
+    expect(await status(c)).toBe("published");
+});
+
+it("shows the approved Positions even without another model turn", async () => {
+    const c = await church();
+    await policy(c, { policies: { positions: "conversation" } });
+    const { actor, linkId } = c.admin;
+    replies([call("positions", { ministryId: c.sound.id })], ["Waiting."]);
+    const conversation = await createConversation(actor, linkId, {});
+    await collect(sendMessage(actor, linkId, conversation.id, { content: "Show the Positions in Sound" }));
+    const [pending] = (await listConfirmations(actor, linkId, open)).data;
+    const outcome = await approve(actor, linkId, pending!.id);
+    expect(outcome.outcome?.blocks).toMatchObject([
+        { type: "list", items: expect.arrayContaining([expect.objectContaining({ label: "Desk" })]) },
+    ]);
 });

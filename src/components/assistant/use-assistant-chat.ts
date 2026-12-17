@@ -307,7 +307,8 @@ export function useAssistantChat(link: ChatLink) {
         /** Confirmations awaiting the Person: counted in the Tasks tab and on the launcher */
         attention: confirmations.filter((c) => isOpen(c)).length,
         approve: (id: string) => decide(() => api.approve(id)),
-        approveSecurely: (id: string, secrets: Record<string, string>) => decide(() => api.approveSecurely(id, secrets)),
+        approveSecurely: (id: string, secrets: Record<string, string>, acknowledged?: boolean) =>
+            decide(() => api.approveSecurely(id, secrets, acknowledged)),
         reject: (id: string) => decide(() => api.reject(id)),
         select,
         create,
