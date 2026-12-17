@@ -5,7 +5,7 @@
 /**
  * - related: answer `current` (the whole message)
  * - mixed: answer `current` (its Church/Advenia parts) and refuse the rest
- * - unrelated / blended: refuse it all (blended: unrelated content drives a Church action), without a model
+ * - unrelated / blended: refuse it all (blended: an action on Church data carries unrelated content), without a model
  * - ambiguous: ask for clarification, without a model
  * - uncertain: ask the classifier
  */
@@ -52,12 +52,25 @@ const offTopic = words(
         "capital (?:of|da|do|de) [a-z]+",
     ].join("|"),
 );
+// Asking Advenia to act: what turns Church words beside unrelated ones into a blended request.
+const action = words(
+    [
+        "put|add|insert|include|send|post|publish|assign|notify|remind|announce|create|replace|change|set|share|attach",
+        "coloque|coloca|ponha|poe|adicione|adiciona|inclua|inclui|envie|envia|mande|manda|publique|publica|agende",
+        "designe|designa|notifique|notifica|avise|avisa|crie|cria|troque|troca|anexe|anexa|escalar|escale",
+        "pon|pone|ponga|agrega|agregue|anade|anada|incluye|incluya|envie|programa|programe|asigna|asigne|crea|cree",
+        "cambia|cambie|comparte|comparta",
+    ].join("|"),
+);
 const greeting =
     /^(?:hi|hello|hey|good (?:morning|afternoon|evening)|oi|ola|bom dia|boa tarde|boa noite|hola|buen(?:os|as) (?:dias|tardes|noches)|thanks|thank you|obrigad[oa]|gracias)\b/;
 // Independent parts of one message: sentences, and clauses joined by "and", "also", "then"…
 const separators = /[.;!?\n,]+|\s+(?:and|also|then|e|também|tambem|depois|y|también|tambien|además|ademas|luego)\s+/iu;
 
-const normalize = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+export const normalize = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+// A follow-up this short may only refer to what came before ("and next week?"); a longer one is judged on its own.
+const followUpWords = 6;
+const wordCount = (text: string) => text.trim().split(/\s+/).length;
 
 export function screen(text: string, { context }: ScreeningContext): Screening {
     const clauses = text
@@ -66,18 +79,18 @@ export function screen(text: string, { context }: ScreeningContext): Screening {
         .filter(Boolean)
         .map((clause) => {
             const plain = normalize(clause);
-            return { clause, church: domain.test(plain), unrelated: offTopic.test(plain) };
+            return { clause, plain, church: domain.test(plain), unrelated: offTopic.test(plain) };
         });
-    if (clauses.some((c) => c.church && c.unrelated)) return { kind: "blended" };
+    const both = clauses.filter((c) => c.church && c.unrelated);
+    if (both.some((c) => action.test(c.plain))) return { kind: "blended" };
+    // Church words beside unrelated ones, with nothing to do with them: only the classifier can tell.
+    if (both.length) return { kind: "uncertain" };
     const unrelated = clauses.filter((c) => c.unrelated);
-    // In context, a clause naming nothing may refer to what came before: it counts as part of the conversation.
-    const kept = clauses.filter((c) => !c.unrelated && (c.church || context));
-    if (unrelated.length) {
-        return kept.some((c) => c.church || context) && kept.length
-            ? { kind: "mixed", current: kept.map((c) => c.clause).join(", ") }
-            : { kind: "unrelated" };
-    }
+    // In context, a short clause naming nothing may refer to what came before: it counts as part of the conversation.
+    const kept = clauses.filter((c) => !c.unrelated && (c.church || (context && wordCount(c.clause) <= followUpWords)));
+    if (unrelated.length) return kept.length ? { kind: "mixed", current: kept.map((c) => c.clause).join(", ") } : { kind: "unrelated" };
     const plain = normalize(text.trim());
-    if (clauses.some((c) => c.church) || context || greeting.test(plain)) return { kind: "related", current: text };
-    return plain.split(/\s+/).length <= 3 ? { kind: "ambiguous" } : { kind: "uncertain" };
+    const followUp = context && wordCount(text) <= followUpWords;
+    if (clauses.some((c) => c.church) || followUp || greeting.test(plain)) return { kind: "related", current: text };
+    return !context && wordCount(text) <= 3 ? { kind: "ambiguous" } : { kind: "uncertain" };
 }

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { chatApi, ChatApiError, type ChatMessage, type Conversation, type PageContext, type StreamEvent } from "./chat-api";
+import type { AssistantCaps } from "@/features/assistant/schemas";
 
 /** What the chat shows about the screen it was opened from: ids for the server, a label for the person. */
 export type AttachedContext = PageContext & { subject: "service" | "ministry" | "schedule" };
@@ -11,16 +12,18 @@ export type AttachedContext = PageContext & { subject: "service" | "ministry" | 
 export type ChatLink = {
     linkId: string;
     name: string;
+    /** The Church's human support contact ("" when it set none), reachable during a pause too */
+    support: string;
     /** Voice notes can be transcribed now */
     voice: boolean;
-    caps: { maxCharacters: number; maxAudioSeconds: number; maxAudioMegabytes: number };
+    caps: AssistantCaps;
     /** Until when the assistant is paused for the Person after repeated unrelated requests */
     blockedUntil: string | null;
 };
 
 /** Conversations, messages and the reply in progress for one Link: shared by the popup and the dedicated page. */
 export function useAssistantChat(link: ChatLink) {
-    const { linkId, name, voice, caps } = link;
+    const { linkId, name, support, voice, caps } = link;
     const api = useMemo(() => chatApi(linkId), [linkId]);
     const errors = useTranslations("Errors");
     const t = useTranslations("AssistantChat");
@@ -32,13 +35,26 @@ export function useAssistantChat(link: ChatLink) {
     const [context, setContext] = useState<AttachedContext | null>(null);
     const [announcement, setAnnouncement] = useState("");
     const [blockedUntil, setBlockedUntil] = useState(link.blockedUntil);
+    // A page refreshed by the server brings the Link's current pause (adjusted while rendering, not in an effect).
+    const [served, setServed] = useState(link.blockedUntil);
+    if (served !== link.blockedUntil) {
+        setServed(link.blockedUntil);
+        setBlockedUntil(link.blockedUntil);
+    }
+    /** Seconds to wait after the Link's limit per minute, while the wait lasts */
+    const [wait, setWait] = useState<number | null>(null);
     const controller = useRef<AbortController | null>(null);
-    // The pause ends on its own at its release time.
+    // The pause ends on its own at its release time, and a wait after its seconds.
     useEffect(() => {
         if (!blockedUntil) return;
         const timer = setTimeout(() => setBlockedUntil(null), Math.max(0, Date.parse(blockedUntil) - Date.now()));
         return () => clearTimeout(timer);
     }, [blockedUntil]);
+    useEffect(() => {
+        if (wait === null) return;
+        const timer = setTimeout(() => setWait(null), wait * 1000);
+        return () => clearTimeout(timer);
+    }, [wait]);
 
     const fail = useCallback(
         (error: unknown) => {
@@ -46,6 +62,11 @@ export function useAssistantChat(link: ChatLink) {
             // A pause shows as a notice above the composer, with its release time.
             if (error instanceof ChatApiError && error.code === "AI_BLOCKED" && error.details?.until) {
                 setBlockedUntil(error.details.until);
+                return;
+            }
+            // So does a wait after too many requests in a minute, for its seconds.
+            if (error instanceof ChatApiError && error.code === "AI_RATE_LIMITED" && error.details?.retryAfter) {
+                setWait(error.details.retryAfter);
                 return;
             }
             const key = ("codes." + (error instanceof ChatApiError ? error.code : "")) as Parameters<typeof errors.has>[0];
@@ -199,7 +220,9 @@ export function useAssistantChat(link: ChatLink) {
         linkId,
         voice,
         caps,
+        support,
         blockedUntil,
+        wait,
         transcribe,
         conversations,
         query,

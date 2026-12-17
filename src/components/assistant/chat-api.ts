@@ -16,10 +16,16 @@ export class ChatApiError extends Error {
     constructor(
         readonly status: number,
         readonly code: string,
-        readonly details?: { until?: string },
+        readonly details?: { until?: string; retryAfter?: number },
     ) {
         super(code);
     }
+}
+
+/** The API's error answer as a `ChatApiError` (its body may be missing or not JSON). */
+async function failure(response: Response) {
+    const body = await response.json().catch(() => null);
+    return new ChatApiError(response.status, body?.error?.code ?? "internal", body?.error?.details);
 }
 
 /** `If-Match` for a row read as JSON: the format of `etagOf` (`@/lib/api/concurrency`, server-only). */
@@ -33,10 +39,9 @@ export function chatApi(linkId: string) {
             ...rest,
             headers: { "Content-Type": "application/json", ...(version ? { "If-Match": etag(version) } : {}) },
         });
+        if (!response.ok) throw await failure(response);
         if (response.status === 204) return undefined as T;
-        const body = await response.json().catch(() => null);
-        if (!response.ok) throw new ChatApiError(response.status, body?.error?.code ?? "internal", body?.error?.details);
-        return body as T;
+        return (await response.json()) as T;
     }
     /** Posts and reads the Server-Sent Events of a reply as they arrive. */
     async function* events(path: string, body: unknown, signal: AbortSignal): AsyncGenerator<StreamEvent> {
@@ -46,10 +51,7 @@ export function chatApi(linkId: string) {
             body: JSON.stringify(body ?? {}),
             signal,
         });
-        if (!response.ok || !response.body) {
-            const error = await response.json().catch(() => null);
-            throw new ChatApiError(response.status, error?.error?.code ?? "internal", error?.error?.details);
-        }
+        if (!response.ok || !response.body) throw await failure(response);
         const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
         let buffer = "";
         for (;;) {
@@ -72,7 +74,7 @@ export function chatApi(linkId: string) {
     /** The Link's assistant state: its caps, whether voice notes can be transcribed and an active block. */
     async function access() {
         const response = await fetch(`/api/v1/me/assistant/${linkId}`, { cache: "no-store" });
-        if (!response.ok) throw new ChatApiError(response.status, "internal");
+        if (!response.ok) throw await failure(response);
         return (await response.json()) as AccessJson;
     }
     /** A recorded voice note's transcript, for the Person to review before sending. */
@@ -82,9 +84,8 @@ export function chatApi(linkId: string) {
             headers: { "Content-Type": "application/octet-stream" },
             body: audio,
         });
-        const body = await response.json().catch(() => null);
-        if (!response.ok) throw new ChatApiError(response.status, body?.error?.code ?? "internal", body?.error?.details);
-        return (body as { text: string }).text;
+        if (!response.ok) throw await failure(response);
+        return ((await response.json()) as { text: string }).text;
     }
     return {
         access,

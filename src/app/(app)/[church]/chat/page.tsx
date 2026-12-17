@@ -1,3 +1,4 @@
+import { toChatLink } from "@/components/assistant/chat-link";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { buttonVariants } from "@/components/ui/button";
@@ -25,14 +26,5 @@ export default async function Page({ params }: { params: Promise<{ church: strin
             </div>
         );
     }
-    return (
-        <ChatPage
-            linkId={access.id}
-            name={access.name}
-            churchName={access.churchName}
-            voice={access.voice}
-            caps={access.caps}
-            blockedUntil={access.blockedUntil?.toISOString() ?? null}
-        />
-    );
+    return <ChatPage {...toChatLink(access)} churchName={access.churchName} />;
 }

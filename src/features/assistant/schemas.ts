@@ -67,6 +67,9 @@ export const ceilings = [
     "maxAudioSeconds",
     "maxAudioMegabytes",
 ] as const satisfies (keyof Safeguards)[];
+/** The inbound caps a client needs to know: longest message, longest and largest voice note. */
+export const capKeys = ["maxCharacters", "maxAudioSeconds", "maxAudioMegabytes"] as const satisfies (keyof Safeguards)[];
+export type AssistantCaps = Pick<Safeguards, (typeof capKeys)[number]>;
 const chain = z.object({ override: id.nullable(), fallbacks: z.array(id).max(10) });
 const settings = z.object({
     enabled: z.boolean(),
@@ -166,7 +169,7 @@ export const assistantAccessSchema = z
         /** Until when AI requests are paused after repeated unrelated requests (null when they are not) */
         blockedUntil: z.iso.datetime().nullable(),
         /** The inbound caps of this Link: longest message, longest and largest voice note */
-        caps: z.object({ maxCharacters: z.int(), maxAudioSeconds: z.int(), maxAudioMegabytes: z.int() }),
+        caps: safeguards.pick({ maxCharacters: true, maxAudioSeconds: true, maxAudioMegabytes: true }),
     })
     .meta({ id: "AssistantAccess" });
 

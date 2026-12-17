@@ -16,7 +16,7 @@ import { getService } from "@/features/services/service";
 import { fitContext, type Turn } from "./budget";
 import { frame } from "./framing";
 import { classify, outputOf, streamAI, StreamInterrupted, windowOf } from "./gateway";
-import { admit, countStrike, linkSafeguards } from "./safeguards";
+import { admit, countStrike, linkSafeguards, undoStrike } from "./safeguards";
 import { screen, type Screening } from "./screening";
 import {
     pageContext,
@@ -168,10 +168,11 @@ async function chatSetting(actor: Actor, linkId: string) {
 type Setting = Awaited<ReturnType<typeof chatSetting>>;
 
 /** Screens a request: locally first, then (only when that cannot tell) through the classifier. */
-async function screenRequest(content: string, context: boolean): Promise<Screening> {
+/** Local screening, then the classifier when it cannot tell, reading the Person's previous permitted request. */
+async function screenRequest(content: string, context: boolean, history: Turn[]): Promise<Screening> {
     const local = screen(content, { context });
     if (local.kind !== "uncertain") return local;
-    const verdict = await classify(content);
+    const verdict = await classify(content, history.findLast((turn) => turn.role === "user")?.content);
     return verdict === "related" ? { kind: "related", current: content } : { kind: verdict ?? "ambiguous" };
 }
 
@@ -185,7 +186,12 @@ async function fixedTexts({ locale, timeZone, identity, access, safeguards }: Se
         partRefused: t("partRefused", values),
         clarify: t("clarify", values),
         warning: t("warning", { ...values, minutes: safeguards.abuseBlockMinutes }),
-        blocked: (until: Date) => t("blocked", { ...values, time: format.dateTime(until, { dateStyle: "medium", timeStyle: "short" }) }),
+        // Human support stays reachable during a pause: the reply says how.
+        blocked: (until: Date) =>
+            [
+                t("blocked", { ...values, time: format.dateTime(until, { dateStyle: "medium", timeStyle: "short" }) }),
+                ...(access.support ? [t("support", { support: access.support })] : []),
+            ].join(" "),
     };
 }
 
@@ -243,7 +249,7 @@ export async function* sendMessage(
     const page = await describePage(actor, setting.access.churchId, input.context);
     const now = new Date();
     const history = await turnsBefore(conversationId, now);
-    const screening = await screenRequest(input.content, history.length > 0 || page.length > 0);
+    const screening = await screenRequest(input.content, history.length > 0 || page.length > 0, history);
     const answered = screening.kind === "related" || screening.kind === "mixed";
     const modelContent = !answered ? "" : screening.current === input.content ? null : screening.current;
     const [request, reply] = await db.$transaction(async (tx) => {
@@ -271,7 +277,7 @@ export async function* sendMessage(
         return created;
     });
     yield { type: "start", request: toMessage(request), reply: toMessage(reply) };
-    const notice = await screeningNotice(setting, screening, linkId, request.id);
+    const notice = await screeningNotice(setting, screening, { actor, linkId, content: input.content });
     if (!answered) {
         yield* fixedReply(conversationId, reply.id, notice);
         return;
@@ -290,6 +296,8 @@ export async function* sendMessage(
             Promise.all([
                 tx.assistantMessage.deleteMany({ where: { id: { in: [request.id, reply.id] } } }),
                 tx.assistantConversation.update({ where: { id: conversationId }, data: { title: conversation.title } }),
+                // A request that is not kept is not counted either: sent again, it counts then.
+                ...(screening.kind === "mixed" ? [undoStrike(linkId, input.content, tx)] : []),
             ]),
     });
 }
@@ -298,11 +306,14 @@ export async function* sendMessage(
  * What the assistant adds to its answer after screening: the refusal of a request (or of its unrelated parts) or a
  * request for clarification, then a private warning or the block the counted request earned.
  */
-async function screeningNotice(setting: Setting, screening: Screening, linkId: string, requestId: string) {
+async function screeningNotice(setting: Setting, screening: Screening, sent: { actor: Actor; linkId: string; content: string }) {
     if (screening.kind === "related") return "";
     const texts = await fixedTexts(setting);
     if (screening.kind === "ambiguous" || screening.kind === "uncertain") return texts.clarify;
-    const strike = await countStrike(linkId, requestId, setting.safeguards);
+    const strike = await countStrike(sent.linkId, sent.content, setting.safeguards, {
+        churchId: setting.access.churchId,
+        userId: sent.actor.userId,
+    });
     return [
         screening.kind === "mixed" ? texts.partRefused : texts.refusal,
         ...(strike.warning ? [texts.warning] : []),
@@ -340,7 +351,14 @@ export async function* retryMessage(
             orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         }),
     ]);
-    if (latest?.id !== messageId || latest.role !== "assistant" || !["interrupted", "stopped"].includes(latest.status) || !request) {
+    // A request refused whole (no model content) never had a reply to retry.
+    if (
+        latest?.id !== messageId ||
+        latest.role !== "assistant" ||
+        !["interrupted", "stopped"].includes(latest.status) ||
+        !request ||
+        request.modelContent === ""
+    ) {
         throw ApiError.conflict("Only the latest interrupted or stopped reply can be retried", "AI_RETRY_UNAVAILABLE");
     }
     const history = await turnsBefore(conversationId, request.createdAt);
@@ -360,8 +378,8 @@ export async function* retryMessage(
         setting,
         page,
         history,
-        // Only what screening let through: a request refused whole never had a reply to retry.
-        current: request.modelContent || request.content,
+        // Only what screening let through.
+        current: request.modelContent ?? request.content,
         conversationId,
         replyId: reply.id,
         signal,

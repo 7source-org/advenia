@@ -12,8 +12,8 @@ import { authorizeInSession } from "@/lib/auth/authorize";
 import { db, notDeleted } from "@/lib/db";
 import { readAI } from "./config";
 import { availability } from "./gateway";
-import { checkChurchSafeguards, effectiveSafeguards } from "./safeguards";
-import { churchAssistantChange, type AccessChange, type Identity } from "./schemas";
+import { activeBlock, checkChurchSafeguards, effectiveSafeguards } from "./safeguards";
+import { capKeys, churchAssistantChange, type AccessChange, type Identity } from "./schemas";
 
 type Tx = Prisma.TransactionClient;
 const pick = <T extends object, K extends keyof T>(value: T, keys: K[]) =>
@@ -141,12 +141,8 @@ function describe(link: Link, instance: Instance, actor: Actor, names: Map<strin
         personName: names.get(link.personId) ?? "",
         available,
         voice: eligible && instance.voice,
-        blockedUntil: link.assistantBlockedUntil && link.assistantBlockedUntil > new Date() ? link.assistantBlockedUntil : null,
-        caps: pick(effectiveSafeguards(instance.safeguards, settings.safeguards), [
-            "maxCharacters",
-            "maxAudioSeconds",
-            "maxAudioMegabytes",
-        ]),
+        blockedUntil: activeBlock(link.assistantBlockedUntil),
+        caps: pick(effectiveSafeguards(instance.safeguards, settings.safeguards), capKeys),
     };
 }
 async function access(tx: Tx, actor: Actor, id: string) {

@@ -78,7 +78,55 @@ it("warns one occurrence before the threshold, blocks at it, and only expiry lif
     expect((await getAssistantAccess(actor, linkId)).blockedUntil).toBeNull();
     expect(await ask(actor, linkId, "Who plays the piano on Sabbath?")).toBe("Fine.");
     expect(await ask(actor, linkId, offTopic)).not.toMatch(warning);
-    expect(await ask(actor, linkId, offTopic)).toMatch(warning);
+    expect(await ask(actor, linkId, "Tell me a joke")).toMatch(warning);
+});
+
+it("audits the start of a block with ids only, and counts a message delivered twice once", async () => {
+    await assistantInstance();
+    const { actor, linkId, church } = await assistantPerson();
+    replies();
+
+    await ask(actor, linkId, offTopic);
+    // A resend or a double click of the same request is one occurrence.
+    expect(await ask(actor, linkId, ` ${offTopic.toUpperCase()} `)).not.toMatch(warning);
+    expect(await ask(actor, linkId, "Tell me a joke")).toMatch(warning);
+    // Outside the window an old occurrence is spent: the same text counts anew.
+    minutes(11);
+    expect(await ask(actor, linkId, offTopic)).not.toMatch(warning);
+    expect(await ask(actor, linkId, "Tell me a joke")).toMatch(warning);
+    expect(await ask(actor, linkId, "Qual a previsão do tempo?")).toMatch(/paused for you until/);
+
+    const entries = await db.auditLog.findMany({ where: { action: "link.assistant-blocked" } });
+    expect(entries).toEqual([
+        expect.objectContaining({
+            churchId: church.id,
+            userId: actor.userId,
+            entity: "link",
+            entityId: linkId,
+            metadata: { minutes: 15, until: new Date(+start + 11 * 60000 + 15 * 60000).toISOString() },
+        }),
+    ]);
+});
+
+it("judges a longer follow-up on its own, reading the previous request, and lets a short one refer to it", async () => {
+    await assistantInstance();
+    const { actor, linkId } = await assistantPerson();
+    const requests = replies();
+    const conversation = await createConversation(actor, linkId, {});
+    const say = async (content: string) => ended(await collect(sendMessage(actor, linkId, conversation.id, { content }))).content;
+
+    expect(await say("Who preaches on Sabbath?")).toBe("Fine.");
+    minutes(1);
+    expect(await say("And the week after?")).toBe("Fine.");
+    minutes(2);
+    const calls = vi.mocked(invoke).mock.calls.length;
+    answers("UNRELATED");
+    expect(await say("Explain the causes of the French revolution in detail")).toMatch(refusal);
+    expect(vi.mocked(invoke).mock.calls.length).toBe(calls + 1);
+    expect(vi.mocked(invoke).mock.calls.at(-1)![3]).toMatchObject({
+        prompt: expect.stringContaining("<previous>\nAnd the week after?\n</previous>"),
+    });
+    expect(requests).toHaveLength(2);
 });
 
 it("counts no operational limit, oversized input, ambiguous request or failed transcription as abuse", async () => {
@@ -189,4 +237,20 @@ it("transcribes a voice note for review without keeping it, and never sends it t
         code: "AI_VOICE_UNAVAILABLE",
     });
     expect(vi.mocked(invoke).mock.calls.length).toBe(calls);
+});
+
+it("transcribes only for the Person's own Link, from a session", async () => {
+    await assistantInstance([{ id: "main", checks: ["transcription"] }]);
+    const { actor, linkId } = await assistantPerson();
+    const stranger = await assistantPerson();
+    const note = () => {
+        const bytes = Buffer.from(hello["audio/webm"], "base64");
+        return { seconds: 2, length: bytes.byteLength, body: new Blob([bytes]).stream() };
+    };
+
+    await expect(transcribeVoice(stranger.actor, linkId, note())).rejects.toMatchObject({ status: 404 });
+    await expect(transcribeVoice({ ...actor, via: "apiKey" }, linkId, note())).rejects.toMatchObject({
+        status: 403,
+        code: "SESSION_REQUIRED",
+    });
 });

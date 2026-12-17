@@ -3152,22 +3152,25 @@
         "transcribing": "Transcribing your voice note…",
         "reviewTranscript": "Review the transcript and edit it if needed, then send it.",
         "microphoneDenied": "Allow the microphone to record a voice note, or type your request.",
-        "blocked": "{name} is paused for you until {time} after repeated unrelated requests. Your conversations stay available."
+        "blocked": "{name} is paused for you until {time} after repeated unrelated requests. Your conversations stay available.",
+        "support": "For help now, contact {support}.",
+        "wait": "Too many messages in a row. You can send again in {seconds, plural, one {# second} other {# seconds}}."
     },
     "AssistantReplies": {
         "refusal": "I can only help with {church} and its use of Advenia, so I can't help with that.",
         "partRefused": "I left out the part of your message that isn't about {church} or Advenia.",
         "clarify": "I'm not sure what you need. Could you tell me more about what you'd like to do in {church} or in Advenia?",
         "warning": "Please keep to {church} and Advenia: one more unrelated request pauses {name} for you for {minutes, plural, one {# minute} other {# minutes}}.",
-        "blocked": "{name} is paused for you until {time} after repeated unrelated requests. Your conversations, tasks and settings stay available."
+        "blocked": "{name} is paused for you until {time} after repeated unrelated requests. Your conversations, tasks and settings stay available.",
+        "support": "For help now, contact {support}."
     },
     "AssistantSafeguards": {
         "title": "Limits and safeguards",
         "instanceDescription": "Ceilings each Church may lower for its people, and the default pause after repeated unrelated requests. They apply per person in each Church, on every channel.",
         "churchDescription": "Leave a field empty to follow the Instance. Limits and caps can only be lower than the Instance's; the pause after unrelated requests can be set either way.",
-        "group0": "Operational limits",
-        "group1": "Message and voice note caps",
-        "group2": "Unrelated requests",
+        "limits": "Operational limits",
+        "caps": "Message and voice note caps",
+        "abuse": "Unrelated requests",
         "messagesPerMinute": "Messages per minute",
         "transcriptionsPerMinute": "Voice transcriptions per minute",
         "concurrentTasks": "Background tasks at once",

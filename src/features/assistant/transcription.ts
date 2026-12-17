@@ -51,6 +51,7 @@ export type VoiceNote = {
 /**
  * Transcribes a voice note of the Person's own Link. Its caps are checked before the audio is read, then the Link's
  * transcription limit and an active block, so nothing is transcribed while the Link is paused. Never counted as abuse.
+ * The transcript is cut at the Link's message cap: it fills the composer, where the Person reviews it before sending.
  */
 export async function transcribeVoice(actor: Actor, linkId: string, note: VoiceNote) {
     const access = await chatLink(actor, linkId);
@@ -61,8 +62,9 @@ export async function transcribeVoice(actor: Actor, linkId: string, note: VoiceN
             max: safeguards.maxAudioSeconds,
         });
     if (note.length !== null && note.length > max) throw tooLarge(max);
-    await admit(linkId, safeguards, "transcription");
+    // Unavailable voice spends nothing of the Link's transcription limit.
     if (!access.voice) throw ApiError.conflict("Voice notes can't be transcribed now. Please type your request.", "AI_VOICE_UNAVAILABLE");
+    await admit(linkId, safeguards, "transcription");
     const audio = await readAudio(note.body, max);
     try {
         const mime = audioFormat(audio);

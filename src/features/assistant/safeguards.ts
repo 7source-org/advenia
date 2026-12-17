@@ -1,9 +1,12 @@
+import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { ApiError } from "@/lib/api/errors";
+import { audit } from "@/lib/audit";
 import { db } from "@/lib/db";
 import { consumeQuota } from "@/lib/rate-limit";
 import { readAI } from "./config";
 import { ceilings, churchAssistantChange, type Safeguards } from "./schemas";
+import { normalize } from "./screening";
 
 // Per-Link safeguards of every assistant request, on every channel: operational anti-flooding limits (never counted as
 // abuse) and the temporary block that repeated unrelated requests earn.
@@ -58,31 +61,62 @@ export async function admit(linkId: string, safeguards: Safeguards, kind: "messa
     if (until) throw blocked(until);
 }
 
+/** A block's release time while it still holds, else null. */
+export const activeBlock = (until: Date | null | undefined) => (until && until > new Date() ? until : null);
+
 /** When the Link's block ends, while it lasts. */
 export async function blockedUntil(linkId: string, tx: Prisma.TransactionClient = db) {
     const link = await tx.link.findUnique({ where: { id: linkId }, select: { assistantBlockedUntil: true } });
-    const until = link?.assistantBlockedUntil;
-    return until && until > new Date() ? until : null;
+    return activeBlock(link?.assistantBlockedUntil);
 }
 
+/** One key per request text, so the same message delivered twice (a resend, a double click) counts once. */
+const strikeKey = (content: string) => createHash("sha256").update(normalize(content).trim()).digest("hex");
+
 /**
- * Counts a submitted message that held a clearly unrelated request, once per message. One occurrence before the
- * threshold earns a private warning; the threshold starts the block from now and clears the count.
+ * Counts a submitted message that held a clearly unrelated request, once per distinct message within the window. One
+ * occurrence before the threshold earns a private warning; the threshold starts the block from now (audited, with ids
+ * only) and clears the count.
  */
-export async function countStrike(linkId: string, messageKey: string, safeguards: Safeguards) {
+export async function countStrike(
+    linkId: string,
+    content: string,
+    safeguards: Safeguards,
+    by: { churchId: string; userId: string | null },
+) {
     const now = new Date();
+    const windowStart = new Date(+now - safeguards.abuseWindowMinutes * 60000);
     return db.$transaction(async (tx) => {
         // One count at a time per Link, so two messages arriving together never both pass the threshold unseen.
         await tx.$queryRaw`SELECT 1 FROM "link" WHERE "id" = ${linkId} FOR UPDATE`;
-        const added = await tx.assistantStrike.createMany({ data: { linkId, messageKey, createdAt: now }, skipDuplicates: true });
-        if (!added.count) return { warning: false, blockedUntil: null };
-        const count = await tx.assistantStrike.count({
-            where: { linkId, createdAt: { gt: new Date(+now - safeguards.abuseWindowMinutes * 60000) } },
+        // Counts outside the window are spent: the same text sent again later counts anew.
+        await tx.assistantStrike.deleteMany({ where: { linkId, createdAt: { lte: windowStart } } });
+        const added = await tx.assistantStrike.createMany({
+            data: { linkId, messageKey: strikeKey(content), createdAt: now },
+            skipDuplicates: true,
         });
+        if (!added.count) return { warning: false, blockedUntil: null };
+        const count = await tx.assistantStrike.count({ where: { linkId } });
         if (count < safeguards.abuseThreshold) return { warning: count === safeguards.abuseThreshold - 1, blockedUntil: null };
         const until = new Date(+now + safeguards.abuseBlockMinutes * 60000);
         await tx.link.update({ where: { id: linkId }, data: { assistantBlockedUntil: until } });
         await tx.assistantStrike.deleteMany({ where: { linkId } });
+        await audit(
+            {
+                action: "link.assistant-blocked",
+                churchId: by.churchId,
+                userId: by.userId,
+                entity: "link",
+                entityId: linkId,
+                metadata: { minutes: safeguards.abuseBlockMinutes, until: until.toISOString() },
+            },
+            tx,
+        );
         return { warning: false, blockedUntil: until };
     });
+}
+
+/** Takes back the count of a message that was not kept after all. */
+export async function undoStrike(linkId: string, content: string, tx: Prisma.TransactionClient) {
+    await tx.assistantStrike.deleteMany({ where: { linkId, messageKey: strikeKey(content) } });
 }

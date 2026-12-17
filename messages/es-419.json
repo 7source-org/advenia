@@ -3152,22 +3152,25 @@
         "transcribing": "Transcribiendo tu nota de voz…",
         "reviewTranscript": "Revisa la transcripción, corrígela si hace falta y luego envíala.",
         "microphoneDenied": "Permite el micrófono para grabar una nota de voz, o escribe tu pedido.",
-        "blocked": "{name} está en pausa para ti hasta {time} tras pedidos repetidos ajenos al tema. Tus conversaciones siguen disponibles."
+        "blocked": "{name} está en pausa para ti hasta {time} tras pedidos repetidos ajenos al tema. Tus conversaciones siguen disponibles.",
+        "support": "Para ayuda ahora, contacta a {support}.",
+        "wait": "Demasiados mensajes seguidos. Puedes enviar de nuevo en {seconds, plural, one {# segundo} other {# segundos}}."
     },
     "AssistantReplies": {
         "refusal": "Solo puedo ayudar con {church} y el uso de Advenia, así que no puedo ayudar con eso.",
         "partRefused": "Dejé fuera la parte de tu mensaje que no trata de {church} ni de Advenia.",
         "clarify": "No estoy seguro de lo que necesitas. ¿Puedes contarme más sobre lo que quieres hacer en {church} o en Advenia?",
         "warning": "Mantén la conversación sobre {church} y Advenia: un pedido más ajeno al tema pausa a {name} para ti por {minutes, plural, one {# minuto} other {# minutos}}.",
-        "blocked": "{name} está en pausa para ti hasta {time} tras pedidos repetidos ajenos al tema. Tus conversaciones, tareas y configuraciones siguen disponibles."
+        "blocked": "{name} está en pausa para ti hasta {time} tras pedidos repetidos ajenos al tema. Tus conversaciones, tareas y configuraciones siguen disponibles.",
+        "support": "Para ayuda ahora, contacta a {support}."
     },
     "AssistantSafeguards": {
         "title": "Límites y salvaguardas",
         "instanceDescription": "Topes que cada Iglesia puede reducir para sus personas, y la pausa predeterminada tras pedidos repetidos ajenos al tema. Se aplican por persona en cada Iglesia, en todos los canales.",
         "churchDescription": "Deja un campo vacío para seguir la Instancia. Los límites y topes solo pueden ser menores que los de la Instancia; la pausa tras pedidos ajenos al tema puede ajustarse hacia arriba o hacia abajo.",
-        "group0": "Límites de uso",
-        "group1": "Tamaño de mensajes y notas de voz",
-        "group2": "Pedidos ajenos al tema",
+        "limits": "Límites de uso",
+        "caps": "Tamaño de mensajes y notas de voz",
+        "abuse": "Pedidos ajenos al tema",
         "messagesPerMinute": "Mensajes por minuto",
         "transcriptionsPerMinute": "Transcripciones de voz por minuto",
         "concurrentTasks": "Tareas en segundo plano a la vez",

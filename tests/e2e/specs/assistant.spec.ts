@@ -372,7 +372,7 @@ test("Persons chat with their Church's assistant in the floating popup, on its p
             // A reply streaming in the popup carries on, stoppable, on the page it opens.
             await launcher.click();
             ai.plays.push({ chunks: ["Still ", "streaming ", "here."], pauseMs: 1500 });
-            await send("Keep going?");
+            await send("Keep going with the Sabbath schedule?");
             await expect(popup.getByRole("log").getByText("Still")).toBeVisible();
             await popup.getByRole("link", { name: "Open the full page" }).click();
             await expect(page.getByRole("heading", { level: 1, name: "Daniel" })).toBeVisible();
@@ -403,6 +403,7 @@ test("Persons dictate voice notes, stay within their Church's limits and are pau
     request,
     browser,
     baseURL,
+    playwright,
     page: instancePage,
 }) => {
     test.setTimeout(240000);
@@ -420,7 +421,8 @@ test("Persons dictate voice notes, stay within their Church's limits and are pau
         const api = administrator.context.request;
         const base = "/api/v1/churches/" + church.id;
         expect((await api.patch(base, { data: { requireConsent: false } })).status()).toBe(200);
-        expect((await api.patch(base + "/assistant", { data: { enabled: true, name: "Daniel" } })).status()).toBe(200);
+        const assistant = { enabled: true, name: "Daniel", support: "help@example.org" };
+        expect((await api.patch(base + "/assistant", { data: assistant })).status()).toBe(200);
         const linkId = (await (await api.get("/api/v1/me/assistant")).json()).data[0].id as string;
         expect((await api.patch(`/api/v1/me/assistant/${linkId}`, { data: { accepted: true } })).status()).toBe(200);
         const page = await administrator.context.newPage();
@@ -482,6 +484,22 @@ test("Persons dictate voice notes, stay within their Church's limits and are pau
             expect(await refused(transcriptions + "?seconds=301", Buffer.from("OggS"))).toEqual([413, "AI_AUDIO_TOO_LONG"]);
             expect(await refused(transcriptions + "?seconds=30", Buffer.alloc(10 * 1024 * 1024 + 1))).toEqual([413, "AI_AUDIO_TOO_LARGE"]);
             expect(await refused(transcriptions + "?seconds=3", Buffer.from("not audio at all"))).toEqual([400, "AI_AUDIO_UNSUPPORTED"]);
+
+            // Only the Person's own session transcribes on their Link.
+            const note = { data: Buffer.from("OggS"), headers: { "content-type": "application/octet-stream" } };
+            const guest = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+            expect((await guest.post(transcriptions + "?seconds=3", note)).status()).toBe(401);
+            await guest.dispose();
+            const keyPage = await administrator.context.newPage();
+            const key = await createReadKey(keyPage);
+            await keyPage.close();
+            const integration = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { "x-api-key": key } });
+            const byKey = await integration.post(transcriptions + "?seconds=3", note);
+            expect([byKey.status(), (await byKey.json()).error.code]).toEqual([403, "SESSION_REQUIRED"]);
+            await integration.dispose();
+            const stranger = await newUserContext(browser, baseURL!);
+            expect((await stranger.context.request.post(transcriptions + "?seconds=3", note)).status()).toBe(404);
+            await stranger.context.close();
             expect(ai.audio).toHaveLength(calls);
             const conversation = await (await api.post(`/api/v1/me/assistant/${linkId}/conversations`, { data: {} })).json();
             const long = await api.post(`/api/v1/me/assistant/${linkId}/conversations/${conversation.id}/messages`, {
@@ -498,7 +516,13 @@ test("Persons dictate voice notes, stay within their Church's limits and are pau
             await expect(log.getByText(/one more unrelated request pauses Daniel for you for 15 minutes/)).toBeVisible();
             await send("Qual a previsão do tempo?");
             await expect(log.getByText(/Daniel is paused for you until/)).toBeVisible();
-            await expect(popup.getByRole("status").filter({ hasText: "Daniel is paused for you until" })).toBeVisible();
+            // Human support stays reachable during the pause.
+            await expect(log.getByText(/paused for you until .* For help now, contact help@example\.org\./)).toBeVisible();
+            await expect(
+                popup
+                    .getByRole("status")
+                    .filter({ hasText: /Daniel is paused for you until .* For help now, contact help@example\.org\./ }),
+            ).toBeVisible();
             await composer.fill("Who preaches on Sabbath?");
             await expect(popup.getByRole("button", { name: "Send message" })).toBeDisabled();
             expect(ai.turns()).toHaveLength(turns);

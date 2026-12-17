@@ -3152,22 +3152,25 @@
         "transcribing": "Transcrevendo seu áudio…",
         "reviewTranscript": "Revise a transcrição, ajuste se precisar e depois envie.",
         "microphoneDenied": "Permita o microfone para gravar um áudio, ou digite o pedido.",
-        "blocked": "{name} está pausado para você até {time} após pedidos repetidos fora do assunto. Suas conversas continuam disponíveis."
+        "blocked": "{name} está pausado para você até {time} após pedidos repetidos fora do assunto. Suas conversas continuam disponíveis.",
+        "support": "Para ajuda agora, fale com {support}.",
+        "wait": "Muitas mensagens seguidas. Você pode enviar de novo em {seconds, plural, one {# segundo} other {# segundos}}."
     },
     "AssistantReplies": {
         "refusal": "Só posso ajudar com a {church} e o uso do Advenia, então não posso ajudar com isso.",
         "partRefused": "Deixei de lado a parte da sua mensagem que não é sobre a {church} nem sobre o Advenia.",
         "clarify": "Não entendi bem do que você precisa. Pode contar mais sobre o que quer fazer na {church} ou no Advenia?",
         "warning": "Mantenha a conversa sobre a {church} e o Advenia: mais um pedido fora do assunto pausa {name} para você por {minutes, plural, one {# minuto} other {# minutos}}.",
-        "blocked": "{name} está pausado para você até {time} após pedidos repetidos fora do assunto. Suas conversas, tarefas e configurações continuam disponíveis."
+        "blocked": "{name} está pausado para você até {time} após pedidos repetidos fora do assunto. Suas conversas, tarefas e configurações continuam disponíveis.",
+        "support": "Para ajuda agora, fale com {support}."
     },
     "AssistantSafeguards": {
         "title": "Limites e salvaguardas",
         "instanceDescription": "Tetos que cada Igreja pode reduzir para as suas pessoas, e a pausa padrão após pedidos repetidos fora do assunto. Valem por pessoa em cada Igreja, em todos os canais.",
         "churchDescription": "Deixe um campo vazio para seguir a Instância. Limites e tetos só podem ser menores que os da Instância; a pausa após pedidos fora do assunto pode ser ajustada para mais ou para menos.",
-        "group0": "Limites de uso",
-        "group1": "Tamanho de mensagens e áudios",
-        "group2": "Pedidos fora do assunto",
+        "limits": "Limites de uso",
+        "caps": "Tamanho de mensagens e áudios",
+        "abuse": "Pedidos fora do assunto",
         "messagesPerMinute": "Mensagens por minuto",
         "transcriptionsPerMinute": "Transcrições de áudio por minuto",
         "concurrentTasks": "Tarefas em segundo plano ao mesmo tempo",

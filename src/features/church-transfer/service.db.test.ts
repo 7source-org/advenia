@@ -609,7 +609,7 @@ describe("what the file holds", () => {
                 "link",
                 [
                     // A different Instance can process data through different providers. Require fresh acceptance there.
-                    ...["assistantAcceptedAt", "assistantOptOut", "assistantPreferences"],
+                    ...["assistantAcceptedAt", "assistantOptOut", "assistantPreferences", "assistantBlockedUntil"],
                     ...["churchId", "consentNonce", "consentManageNonce", "consentBatchId", "lastUsedAt", "retentionWarnedAt"],
                     ...["retentionWarningId", "retentionWarningQueuedAt", "retentionWarningRecipients", "retentionWarningPending"],
                 ],
@@ -648,6 +648,8 @@ describe("what the file holds", () => {
                 // Private conversations stay on the Instance whose providers processed them.
                 "assistantConversation",
                 "assistantMessage",
+                // A pause for repeated unrelated requests, and its count, belong to this Instance's assistant.
+                "assistantStrike",
                 "evolutionSettings",
                 "metaSettings",
                 "metaTemplate",

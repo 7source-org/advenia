@@ -3,7 +3,7 @@ import { administeredChurch, createChurchRow, instanceAdministrator, linkLogin }
 import { changeAI, updateAssistantAccess, updateChurchAssistant, type ChatEvent } from "@/features/assistant/service";
 import { resolveChurchContext } from "@/features/churches/service";
 import { db } from "@/lib/db";
-import { invoke, stream } from "@/lib/integrations/ai/client";
+import { invoke, ProviderError, stream } from "@/lib/integrations/ai/client";
 
 // The assistant's test setting. The test file mocks the provider adapter:
 // vi.mock(import("@/lib/integrations/ai/client"), async (original) => ({ ...(await original()), invoke: vi.fn(), stream: vi.fn() }));
@@ -17,25 +17,31 @@ export function answers(classification = "ADVENIA") {
     );
 }
 
-/** Turns on the Instance assistant with verified models (`main` first). */
+/** Turns on the Instance assistant with verified models (`main` first), then the conversation's fallbacks. */
 export async function assistantInstance(
-    models: { id: string; url?: string; checks?: ("transcription" | "embedding")[] }[] = [{ id: "main" }],
+    models: { id: string; url?: string; context?: number; checks?: ("transcription" | "embedding")[] }[] = [{ id: "main" }],
+    fallbacks: string[] = [],
 ) {
     const { actor } = await instanceAdministrator();
     answers();
-    for (const { id, url, checks = [] } of models) {
+    for (const { id, url, context, checks = [] } of models) {
         const kind = url ? "ollama" : "openai";
-        await changeAI(actor, { op: "save", id, kind, model: "test", url, apiKey: url ? undefined : "key" });
+        await changeAI(actor, { op: "save", id, kind, model: "test", url, context, apiKey: url ? undefined : "key" });
         for (const check of ["conversation", "tools", ...checks] as const)
             await changeAI(actor, { op: "probe", id, check, acceptCharges: true });
     }
-    await changeAI(actor, { op: "configure", primary: models[0]!.id, enabled: true });
+    await changeAI(actor, {
+        op: "configure",
+        primary: models[0]!.id,
+        enabled: true,
+        routes: { conversation: { override: null, fallbacks } },
+    });
     return actor;
 }
 
-/** Enables the assistant ("Daniel") in a Church and accepts it on the login's Link there, in English. */
+/** Enables the assistant ("Daniel", with a support contact) in a Church and accepts it on the login's Link, in English. */
 async function chatting(context: Awaited<ReturnType<typeof administeredChurch>>["context"]) {
-    await updateChurchAssistant(context, { enabled: true, name: "Daniel" });
+    await updateChurchAssistant(context, { enabled: true, name: "Daniel", support: "office@example.org" });
     const link = context.link!;
     await db.link.update({ where: { id: link.id }, data: { consentState: "given", consentDate: new Date() } });
     await db.user.update({ where: { id: context.actor.userId }, data: { locale: "en", timeZone: "UTC" } });
@@ -56,13 +62,22 @@ export async function assistantPerson() {
     return { ...church, actor, linkId, another };
 }
 
-/** Plays a provider reply chunk by chunk, and keeps what each streamed request asked. */
-export function replies(...plays: string[][]) {
+/** The adapter's contract: an outage (or a refusal) is a ProviderError. */
+export const outage = () => new ProviderError(false);
+
+/**
+ * Plays a provider reply chunk by chunk (an Error in the list is thrown at that point, an abort as an outage), and
+ * keeps what each streamed request asked. A call past the plays answers "Fine.".
+ */
+export function replies(...plays: (string | Error)[][]) {
     const requests: { model: string; system: string; messages: { role: string; content: string }[] }[] = [];
     let call = 0;
-    vi.mocked(stream).mockImplementation(async function* (endpoint, _key, _seconds, request) {
+    vi.mocked(stream).mockImplementation(async function* (endpoint, _key, _seconds, request, _guard, signal) {
         requests.push({ model: endpoint.id, ...request });
-        for (const chunk of plays[call++] ?? ["Fine."]) yield chunk;
+        for (const chunk of plays[call++] ?? ["Fine."]) {
+            if (chunk instanceof Error || signal?.aborted) throw signal?.aborted ? outage() : chunk;
+            yield chunk;
+        }
         return {};
     });
     return requests;

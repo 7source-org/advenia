@@ -9,10 +9,10 @@ import { Input } from "@/components/ui/input";
 import { ceilings, safeguards as safeguardsSchema, type Safeguards } from "@/features/assistant/schemas";
 
 const groups = [
-    ["messagesPerMinute", "transcriptionsPerMinute", "concurrentTasks"],
-    ["maxCharacters", "maxAudioSeconds", "maxAudioMegabytes"],
-    ["abuseThreshold", "abuseWindowMinutes", "abuseBlockMinutes"],
-] as const satisfies (keyof Safeguards)[][];
+    { label: "limits", keys: ["messagesPerMinute", "transcriptionsPerMinute", "concurrentTasks"] },
+    { label: "caps", keys: ["maxCharacters", "maxAudioSeconds", "maxAudioMegabytes"] },
+    { label: "abuse", keys: ["abuseThreshold", "abuseWindowMinutes", "abuseBlockMinutes"] },
+] as const satisfies { label: string; keys: (keyof Safeguards)[] }[];
 const bounds = safeguardsSchema.shape;
 
 /**
@@ -49,20 +49,22 @@ export function SafeguardsForm({
                         event.preventDefault();
                         const data = new FormData(event.currentTarget);
                         const entered = Object.fromEntries(
-                            groups.flat().flatMap((key) => {
-                                const value = String(data.get(key) ?? "").trim();
-                                return value ? [[key, Number(value)]] : [];
-                            }),
+                            groups
+                                .flatMap((group) => group.keys)
+                                .flatMap((key) => {
+                                    const value = String(data.get(key) ?? "").trim();
+                                    return value ? [[key, Number(value)]] : [];
+                                }),
                         );
                         const parsed = (instance ? safeguardsSchema.partial() : safeguardsSchema).safeParse(entered);
                         if (!parsed.success) toast.error(errors("invalidData"));
                         else onSave(parsed.data);
                     }}>
                     <fieldset disabled={busy} className="space-y-5">
-                        {groups.map((group, index) => (
-                            <fieldset key={index} className="grid gap-3 sm:grid-cols-3">
-                                <legend className="mb-2 font-medium">{t(`group${index}` as "group0")}</legend>
-                                {group.map((key) => {
+                        {groups.map((group) => (
+                            <fieldset key={group.label} className="grid gap-3 sm:grid-cols-3">
+                                <legend className="mb-2 font-medium">{t(group.label)}</legend>
+                                {group.keys.map((key) => {
                                     const capped = instance && (ceilings as readonly string[]).includes(key);
                                     return (
                                         <Field key={key}>

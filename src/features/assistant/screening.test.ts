@@ -16,6 +16,13 @@ describe("local screening", () => {
     it("refuses a whole request when unrelated content drives a domain action", () => {
         expect(screen("put a cake recipe on the Sabbath schedule", first)).toEqual({ kind: "blended" });
         expect(screen("pon una receta de pastel en la escala del sábado", first)).toEqual({ kind: "blended" });
+        expect(screen("Agende uma piada no culto de sábado", first)).toEqual({ kind: "blended" });
+    });
+
+    it("leaves Church words beside unrelated ones, with no action, to the classifier", () => {
+        // Neither asks Advenia to act on unrelated content: they are not refused or counted on sight.
+        expect(screen("Will the Sabbath service move because of the weather?", first)).toEqual({ kind: "uncertain" });
+        expect(screen("youth football at church", first)).toEqual({ kind: "uncertain" });
     });
 
     it("refuses clearly unrelated requests without a model", () => {
@@ -38,12 +45,12 @@ describe("local screening", () => {
         expect(screen("yes?", followUp)).toEqual({ kind: "related", current: "yes?" });
     });
 
-    it("leaves an unclear first request to the classifier, and reads follow-ups in their context", () => {
+    it("leaves an unclear request to the classifier, and lets a short follow-up refer to what came before", () => {
         expect(screen("Can you help me with something tomorrow morning?", first)).toEqual({ kind: "uncertain" });
-        expect(screen("Can you help me with something tomorrow morning?", followUp)).toEqual({
-            kind: "related",
-            current: "Can you help me with something tomorrow morning?",
-        });
+        // A longer request is judged on its own, follow-up or not: context never waves it through.
+        expect(screen("Explain the causes of the French revolution in detail", followUp)).toEqual({ kind: "uncertain" });
+        expect(screen("And the week after that?", followUp)).toEqual({ kind: "related", current: "And the week after that?" });
+        expect(screen("tell me a joke and who is on it?", followUp)).toEqual({ kind: "mixed", current: "who is on it" });
     });
 
     it("never reads a word inside another one", () => {

@@ -62,7 +62,9 @@ Server Action (UI)     API route /api/v1/<feature> (other systems)
   of doing it in the request.
 - **Rate limits**: `runAction` limits every action per user (60/min; `runAction(fn, { rateLimit })` for a stricter
   one) and `apiHandler` every request. Operations expensive however they are called (sending e-mails, calling other
-  systems, heavy exports) also call `consumeRateLimit` in the service, so UI and API share the budget.
+  systems, heavy exports) also call `consumeRateLimit` in the service, so UI and API share the budget. A limit that is a
+  product rule people see (such as the assistant's messages per minute per Link, set by administrators) calls
+  `consumeQuota` instead: it applies even with `RATE_LIMIT_ENABLED=false`, which only turns off infrastructure limits.
 
 ## Endpoint design
 

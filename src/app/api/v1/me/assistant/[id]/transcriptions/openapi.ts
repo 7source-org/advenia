@@ -7,7 +7,7 @@ const error = (description: string) => ({ description, content: { "application/j
 registry.registerPath({
     method: "post",
     path: "/api/v1/me/assistant/{id}/transcriptions",
-    tags: ["Privacy"],
+    tags: ["Assistant"],
     summary: "Transcribe a voice note for you to review and edit before sending it",
     description:
         "Send the recorded audio as the body (WebM, Ogg, MP4, MPEG or WAV, told by its content) and its length in seconds. " +

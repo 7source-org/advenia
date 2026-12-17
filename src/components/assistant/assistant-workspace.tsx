@@ -427,9 +427,10 @@ function Composer({
     const [text, setText] = React.useState("");
     const [reviewing, setReviewing] = React.useState(false);
     const blocked = chat.blockedUntil;
+    const paused = !!blocked || chat.wait !== null;
     const submit = () => {
         const content = text.trim();
-        if (!content || chat.streaming || blocked) return;
+        if (!content || chat.streaming || paused) return;
         setText("");
         setReviewing(false);
         void chat.send(content);
@@ -447,6 +448,12 @@ function Composer({
             {blocked && (
                 <p role="status" className="mb-2 rounded-lg bg-secondary px-2.5 py-1.5 text-xs text-secondary-foreground">
                     {t("blocked", { name, time: format.dateTime(new Date(blocked), { dateStyle: "medium", timeStyle: "short" }) })}
+                    {chat.support && " " + t("support", { support: chat.support })}
+                </p>
+            )}
+            {chat.wait !== null && !blocked && (
+                <p role="status" className="mb-2 rounded-lg bg-secondary px-2.5 py-1.5 text-xs text-secondary-foreground">
+                    {t("wait", { seconds: chat.wait })}
                 </p>
             )}
             {reviewing && !blocked && (
@@ -487,7 +494,7 @@ function Composer({
                 {chat.voice && !chat.streaming && (
                     <VoiceNoteButton
                         chat={chat}
-                        disabled={!!blocked}
+                        disabled={paused}
                         onTranscript={(transcript) => {
                             setText((current) => (current.trim() ? current.trimEnd() + " " + transcript : transcript));
                             setReviewing(true);
@@ -500,7 +507,7 @@ function Composer({
                         <SquareIcon aria-hidden="true" />
                     </Button>
                 ) : (
-                    <Button type="submit" size="icon" aria-label={t("send")} disabled={!text.trim() || !!blocked}>
+                    <Button type="submit" size="icon" aria-label={t("send")} disabled={!text.trim() || paused}>
                         <SendIcon aria-hidden="true" />
                     </Button>
                 )}

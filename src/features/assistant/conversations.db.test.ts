@@ -1,8 +1,8 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { administeredChurch, instanceAdministrator, linkLogin, ministryRow, regularLogin, apiKeyActorFor } from "@test/db/factories";
+import { administeredChurch, linkLogin, ministryRow, regularLogin, apiKeyActorFor } from "@test/db/factories";
 import { createService } from "@/features/services/service";
-import { answers } from "@test/db/assistant";
-import { ProviderError, stream } from "@/lib/integrations/ai/client";
+import { assistantInstance as instance, assistantPerson as person, collect, ended, outage, replies } from "@test/db/assistant";
+import { stream } from "@/lib/integrations/ai/client";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { changeAI, updateAssistantAccess, updateChurchAssistant } from "./service";
@@ -21,64 +21,9 @@ import {
 } from "./conversations";
 
 vi.mock(import("@/lib/integrations/ai/client"), async (original) => ({ ...(await original()), invoke: vi.fn(), stream: vi.fn() }));
-/** The adapter's contract: an outage (or a refusal) is a ProviderError. */
-const outage = () => new ProviderError(false);
 const page = { page: 1, pageSize: 20 };
 
-/** Turns on the Instance assistant with verified models (`main` first). */
-async function instance(models: { id: string; context?: number; url?: string }[] = [{ id: "main" }], fallbacks: string[] = []) {
-    const { actor } = await instanceAdministrator();
-    answers();
-    for (const { id, context, url } of models) {
-        const kind = url ? "ollama" : "openai";
-        await changeAI(actor, { op: "save", id, kind, model: "test", url, context, apiKey: url ? undefined : "key" });
-        for (const check of ["conversation", "tools"] as const) await changeAI(actor, { op: "probe", id, check, acceptCharges: true });
-    }
-    await changeAI(actor, {
-        op: "configure",
-        primary: models[0]!.id,
-        enabled: true,
-        routes: { conversation: { override: null, fallbacks } },
-    });
-    return actor;
-}
-
-/** A Church administrator who accepted the assistant on their Link, in a Church that enabled it as "Daniel". */
-async function person() {
-    const church = await administeredChurch({ name: "Central Church" });
-    await updateChurchAssistant(church.context, { enabled: true, name: "Daniel", support: "office@example.org" });
-    const link = church.context.link!;
-    await db.link.update({ where: { id: link.id }, data: { consentState: "given", consentDate: new Date() } });
-    await updateAssistantAccess(church.context.actor, link.id, { accepted: true });
-    return { ...church, actor: church.context.actor, linkId: link.id };
-}
-
-/** Plays a provider reply chunk by chunk; an Error in the list is thrown at that point. */
-function replies(...plays: (string | Error)[][]) {
-    const requests: { model: string; system: string; messages: { role: string; content: string }[] }[] = [];
-    let call = 0;
-    vi.mocked(stream).mockImplementation(async function* (endpoint, _key, _seconds, request, _guard, signal) {
-        requests.push({ model: endpoint.id, ...request });
-        for (const chunk of plays[call++] ?? []) {
-            if (chunk instanceof Error || signal?.aborted) throw signal?.aborted ? outage() : chunk;
-            yield chunk;
-        }
-        return {};
-    });
-    return requests;
-}
-async function collect(events: AsyncIterable<ChatEvent>) {
-    const seen: ChatEvent[] = [];
-    for await (const event of events) seen.push(event);
-    return seen;
-}
 const text = (events: ChatEvent[]) => events.map((e) => (e.type === "delta" ? e.text : "")).join("");
-/** The reply as the stream ended it. */
-function ended(events: ChatEvent[]) {
-    const last = events.at(-1);
-    if (last?.type !== "end") throw Error("The stream did not end");
-    return last.reply;
-}
 
 beforeEach(() => vi.mocked(stream).mockReset());
 
@@ -140,6 +85,7 @@ it("lets no one chat without assistant acceptance, on a disabled Church or for s
 it("streams a reply in the Person's language framed by the Church's customization", async () => {
     await instance();
     const { actor, linkId } = await person();
+    await db.user.update({ where: { id: actor.userId }, data: { locale: "pt-BR" } });
     const requests = replies(["Olá! ", "Posso ajudar."]);
     const conversation = await createConversation(actor, linkId, {});
     const events = await collect(sendMessage(actor, linkId, conversation.id, { content: "Who can help me?" }));
