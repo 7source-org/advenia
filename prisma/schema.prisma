@@ -415,6 +415,7 @@ model Link {
   receivedSwaps          SwapRequest[]           @relation("SwapRecipientLink")
   assistantConversations AssistantConversation[]
   assistantStrikes       AssistantStrike[]
+  assistantConfirmations AssistantConfirmation[]
 
   @@unique([personId, churchId])
   @@index([guardianEmail])
@@ -1360,14 +1361,15 @@ model AssistantInstance {
 /// A private conversation of a Person with the Church's assistant, on one Link. Personal data: the Person deletes it
 /// (physically), and it goes with its Link.
 model AssistantConversation {
-  id        String             @id @default(uuid(7))
-  linkId    String
-  link      Link               @relation(fields: [linkId], references: [id], onDelete: Cascade)
-  title     String
-  pinnedAt  DateTime?
-  createdAt DateTime           @default(now())
-  updatedAt DateTime           @updatedAt
-  messages  AssistantMessage[]
+  id            String                  @id @default(uuid(7))
+  linkId        String
+  link          Link                    @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  title         String
+  pinnedAt      DateTime?
+  createdAt     DateTime                @default(now())
+  updatedAt     DateTime                @updatedAt
+  messages      AssistantMessage[]
+  confirmations AssistantConfirmation[]
 
   @@index([linkId, updatedAt])
   @@map("assistantConversation")
@@ -1414,6 +1416,50 @@ model AssistantMessage {
 /// One AI call, as its usage and cost were reported: aggregate telemetry with no personal data, kept after a Person or
 /// Link is removed. A null `churchId` is Instance usage (before a Church is chosen, Instance administration, probes),
 /// never counted in any Church's totals or budget.
+enum AssistantConfirmationStatus {
+  pending
+  executing
+  executed
+  failed
+  rejected
+  expired
+  cancelled
+  invalidated
+}
+
+/// An action the assistant proposed that awaits the Person's approval: an immutable proposal (a changed target or a
+/// stricter Church policy invalidates it and a refreshed one replaces it)
+model AssistantConfirmation {
+  id             String                      @id @default(uuid(7))
+  linkId         String
+  link           Link                        @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  /// The conversation it was proposed in (kept when the Person deletes it)
+  conversationId String?
+  conversation   AssistantConversation?      @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  /// The operation (its tool) and its validated input, without the Person's quoted request
+  operation      String
+  input          Json
+  /// conversation | authenticated: where it is approved
+  mode           String
+  status         AssistantConfirmationStatus @default(pending)
+  /// What happens, in the Person's language: `{ title, lines }`
+  summary        Json
+  /// A hash of the target's state when proposed (versions, roster, recipients)
+  fingerprint    String
+  /// stale | policy | disabled | permission
+  reason         String?
+  replacedById   String?
+  /// What the approved action did: `{ ok, text, code?, blocks }`
+  outcome        Json?
+  expiresAt      DateTime
+  createdAt      DateTime                    @default(now())
+  updatedAt      DateTime                    @updatedAt
+
+  @@index([linkId, status])
+  @@index([conversationId])
+  @@map("assistantConfirmation")
+}
+
 model AssistantUsage {
   id                String   @id @default(uuid(7))
   churchId          String?

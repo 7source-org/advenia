@@ -412,7 +412,7 @@ test("The assistant reads and acts through permission-scoped tools, with rich re
     const member = await newUserContext(browser, baseURL!, {}, "Mia Member");
     try {
         for (const data of [
-            { op: "save", id: model, kind: "ollama", model: "sample", url: ai.url },
+            { op: "save", id: model, kind: "ollama", model: "sample", url: ai.url, context: 65536 },
             { op: "probe", id: model, check: "conversation", acceptCharges: true },
             { op: "probe", id: model, check: "tools", acceptCharges: true },
             { op: "configure", enabled: true, localOnly: false, primary: model, routes: {} },
@@ -553,6 +553,215 @@ test("The assistant reads and acts through permission-scoped tools, with rich re
             expect(events).toMatch(/event: block\ndata: .*"type":"calendar","title":"Your upcoming Assignments"/);
             const stored = (await (await memberApi.get(messages)).json()).data;
             expect(stored[0].blocks).toEqual([expect.objectContaining({ type: "calendar", title: "Your upcoming Assignments" })]);
+        });
+    } finally {
+        ai.close();
+        await administrator.context.close();
+        await member.context.close();
+        await request.patch(path, { data: { op: "remove", id: model } });
+        await request.patch(path, { data: { ...original, op: "configure" } });
+    }
+});
+
+test("Churches choose how the assistant confirms actions, which run only once approved in the chat, in Tasks or in Advenia", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    test.setTimeout(300000);
+    const ai = await startFakeAI();
+    const original = await (await request.get(path)).json();
+    const model = "confirm" + Date.now();
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const member = await newUserContext(browser, baseURL!, {}, "Mia Member");
+    try {
+        for (const data of [
+            { op: "save", id: model, kind: "ollama", model: "sample", url: ai.url, context: 65536 },
+            { op: "probe", id: model, check: "conversation", acceptCharges: true },
+            { op: "probe", id: model, check: "tools", acceptCharges: true },
+            { op: "configure", enabled: true, localOnly: false, primary: model, routes: {} },
+        ])
+            expect((await request.patch(path, { data })).status()).toBe(200);
+        const api = administrator.context.request;
+        const base = "/api/v1/churches/" + church.id;
+        expect((await api.patch(base, { data: { requireConsent: false } })).status()).toBe(200);
+        expect((await api.patch(base + "/assistant", { data: { enabled: true, name: "Daniel" } })).status()).toBe(200);
+        const memberId = await linkToChurch(api, church, member);
+        const sound = await (await api.post(base + "/ministries", { data: { name: "Sound " + Date.now() } })).json();
+        const desk = await (
+            await api.post(`${base}/ministries/${sound.id}/positions`, { data: { name: "Desk", defaultCoverage: 2 } })
+        ).json();
+        const persons = (await (await api.get(`${base}/persons`)).json()).data as { id: string; name: string }[];
+        const lead = persons.find((p) => p.id !== memberId)!;
+        for (const personId of [memberId, lead.id])
+            expect((await api.post(`${base}/ministries/${sound.id}/people`, { data: { personId } })).status()).toBe(201);
+        const service = await (
+            await api.post(`${base}/services`, {
+                data: {
+                    name: "Divine Service",
+                    localDate: "2029-01-13",
+                    startTime: "10:30",
+                    endTime: "12:00",
+                    endsNextDay: false,
+                    ministries: [{ ministryId: sound.id, positions: [{ positionId: desk.id }] }],
+                },
+            })
+        ).json();
+        const schedule = `${base}/schedules/${service.id}/${sound.id}`;
+        const assign = async (personId: string) =>
+            expect((await api.post(`${schedule}/assignments`, { data: { personId, positionId: desk.id } })).status()).toBe(201);
+        const linkId = (await (await api.get("/api/v1/me/assistant")).json()).data[0].id as string;
+        expect((await api.patch(`/api/v1/me/assistant/${linkId}`, { data: { accepted: true } })).status()).toBe(200);
+        const confirmations = `/api/v1/me/assistant/${linkId}/confirmations`;
+
+        const page = await administrator.context.newPage();
+        const popup = page.getByRole("dialog", { name: "Daniel" });
+        const composer = popup.getByRole("textbox", { name: "Message to Daniel" });
+        const log = popup.getByRole("log");
+        /** Asks for an action: the model proposes it, then answers in words. */
+        const ask = async (text: string, call: { name: string; input: object }, reply: string) => {
+            ai.plays.push({ chunks: [], calls: [{ name: call.name, input: { request: text, ...call.input } }] });
+            ai.plays.push({ chunks: [reply] });
+            await composer.fill(text);
+            await composer.press("Enter");
+            await expect(log.getByText(reply)).toBeVisible();
+        };
+        const publish = { name: "publish_schedule", input: { serviceId: service.id, ministryId: sound.id } };
+
+        await test.step("administrators change a confirmation and restore the defaults", async () => {
+            await page.goto(`/${church.slug}/assistant`);
+            const policies = page.getByRole("heading", { name: "Assistant confirmations" });
+            await expect(policies).toBeVisible();
+            await page.getByRole("combobox", { name: "Publish a Schedule" }).click();
+            await page.getByRole("option", { name: "Confirm in Advenia, signed in" }).click();
+            await expect(page.getByText("Always confirmed in Advenia, signed in.").first()).toBeVisible();
+            await page.getByRole("spinbutton", { name: "Confirmations wait (minutes)" }).fill("30");
+            await page.getByRole("button", { name: "Save confirmations" }).click();
+            await expect
+                .poll(async () => await (await api.get(base + "/assistant")).json())
+                .toMatchObject({ policies: { publish_schedule: "authenticated" }, confirmationMinutes: 30 });
+            await page.mouse.move(0, 0);
+            await expectAccessible(page, { label: "assistant confirmation policies", colorSchemes: ["light", "dark"] });
+
+            await page.getByRole("button", { name: "Restore defaults" }).click();
+            await page.getByRole("alertdialog").getByRole("button", { name: "Restore defaults" }).click();
+            await expect
+                .poll(async () => await (await api.get(base + "/assistant")).json())
+                .toMatchObject({ policies: {}, confirmationMinutes: 15 });
+            await page.reload();
+            await expect(page.getByRole("combobox", { name: "Publish a Schedule" })).toContainText("Confirm in the conversation");
+        });
+
+        await page.goto(`/${church.slug}`);
+        await page.getByRole("button", { name: "Daniel AI" }).click();
+
+        await test.step("a Draft changed before approval is not published: an alert points to the refreshed request", async () => {
+            await assign(memberId);
+            await ask("Please publish the Sound Schedule of January 13, 2029", publish, "It awaits your approval.");
+            const card = log.getByRole("region", { name: /^Publish the Schedule: Sound/ });
+            await expect(card).toContainText("Mia Member");
+            await expect(card.getByRole("button", { name: "Approve" })).toBeVisible();
+            expect(ai.toolResults().at(-1)).toContain("Nothing has changed yet");
+            await assign(lead.id);
+            const alert = card.first().getByRole("alert");
+            await expect(alert).toContainText("has changed since it was proposed", { timeout: 30000 });
+            await expect(popup.getByRole("tab", { name: "Tasks (2)" })).toBeVisible();
+            await alert.getByRole("button", { name: "Review the updated summary" }).click();
+            const refreshed = card.last();
+            await expect(refreshed).toBeFocused();
+            await expect(refreshed).toContainText(lead.name);
+            await page.mouse.move(0, 0);
+            await expectAccessible(page, { label: "assistant invalidated confirmation", colorSchemes: ["light", "dark"] });
+            await refreshed.getByRole("button", { name: "Reject" }).click();
+            await expect(refreshed).toContainText("Rejected");
+            expect((await (await api.get(schedule)).json()).status).toBe("draft");
+        });
+
+        await test.step("approving in the conversation publishes it once and answers there", async () => {
+            await ask("Now publish the Sound Schedule of January 13, 2029", publish, "Approve it when ready.");
+            const card = log.getByRole("region", { name: /^Publish the Schedule: Sound/ }).last();
+            await card.getByRole("button", { name: "Approve" }).click();
+            await expect(card).toContainText("Done");
+            // The outcome is told in the conversation it came from, as a message of the assistant.
+            await expect(log.getByText(/^Done: Publish the Schedule: Sound/)).toHaveCount(2);
+            expect((await (await api.get(schedule)).json()).status).toBe("published");
+        });
+
+        await test.step("a confirmation waits in Tasks, where it is rejected", async () => {
+            await ask(
+                "Delete the Sound Ministry",
+                { name: "delete_ministry", input: { ministryId: sound.id } },
+                "Approve it in Tasks if you are sure.",
+            );
+            await popup.getByRole("tab", { name: "Tasks (1)" }).click();
+            const waiting = popup.getByRole("region", { name: "Awaiting you (1)" });
+            const card = waiting.getByRole("region", { name: /^Delete the Ministry Sound/ });
+            await card.getByRole("button", { name: "Reject" }).click();
+            await expect(page.getByText("Rejected: nothing was changed.")).toBeVisible();
+            await expect(popup.getByRole("tab", { name: "Tasks (0)" })).toBeVisible();
+            expect((await api.get(`${base}/ministries/${sound.id}`)).status()).toBe(200);
+            await popup.getByRole("tab", { name: "Chat" }).click();
+        });
+
+        await test.step("the API lists, refuses and approves confirmations as the session only", async () => {
+            const all = (await (await api.get(`${confirmations}?status=all`)).json()).data as { id: string; status: string }[];
+            expect(all.map((c) => c.status)).toEqual(expect.arrayContaining(["executed", "rejected", "invalidated"]));
+            const rejected = all.find((c) => c.status === "rejected")!;
+            const again = await api.post(`${confirmations}/${rejected.id}/approve`);
+            expect(again.status()).toBe(409);
+            expect((await again.json()).error.code).toBe("AI_CONFIRMATION_REJECTED");
+
+            await ask(
+                "Remove the Desk Position",
+                { name: "archive_position", input: { ministryId: sound.id, positionId: desk.id } },
+                "Waiting.",
+            );
+            const pending = (await (await api.get(confirmations)).json()).data[0] as { id: string };
+            const one = await api.get(`${confirmations}/${pending.id}`);
+            expect(one.status()).toBe(200);
+            expect(one.headers().etag).toBeTruthy();
+            const stale = await api.post(`${confirmations}/${pending.id}/approve`, {
+                headers: { "If-Match": `"${new Date(2000, 0, 1).getTime()}"` },
+            });
+            expect(stale.status()).toBe(412);
+            const outsider = await member.context.request.get(`${confirmations}/${pending.id}`);
+            expect(outsider.status()).toBe(404);
+            const key = await createReadKey(page, "Confirmations");
+            const keyed = await (
+                await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } })
+            ).request.get(confirmations, { headers: { "x-api-key": key } });
+            expect(keyed.status()).toBe(403);
+            expect((await keyed.json()).error.code).toBe("SESSION_REQUIRED");
+            const approved = await api.post(`${confirmations}/${pending.id}/approve`, { headers: { "If-Match": one.headers().etag } });
+            expect(approved.status()).toBe(200);
+            expect(await approved.json()).toMatchObject({ status: "executed", outcome: { ok: true } });
+            await page.goto(`/${church.slug}`);
+            await page.getByRole("button", { name: "Daniel AI" }).click();
+        });
+
+        await test.step("removing a Person is confirmed in Advenia, signed in, typing their name outside the chat", async () => {
+            await ask(
+                "Remove Mia Member from the Church",
+                { name: "remove_person", input: { personId: memberId } },
+                "Confirm it in Advenia.",
+            );
+            const card = log.getByRole("region", { name: /^Remove Mia Member/ });
+            await expect(card.getByRole("button", { name: "Approve" })).toHaveCount(0);
+            await card.getByRole("button", { name: "Confirm in Advenia" }).click();
+            const form = page.getByRole("dialog", { name: "Confirm in Advenia" });
+            await expect(form).toContainText("Remove Mia Member and their data from the Church");
+            await expectAccessible(page, { label: "assistant secure confirmation", colorSchemes: ["light", "dark"] });
+            await form.getByRole("textbox", { name: "Type the name to confirm" }).fill("Mia Member");
+            await form.getByRole("button", { name: "Confirm" }).click();
+            await expect(form).toBeHidden();
+            await expect(card).toContainText("Done");
+            expect((await api.get(`${base}/persons/${memberId}`)).status()).toBe(404);
+            expect(
+                ai
+                    .turns()
+                    .map((turn) => JSON.stringify(turn.messages))
+                    .join(),
+            ).not.toContain('"confirmation":"Mia Member"');
         });
     } finally {
         ai.close();

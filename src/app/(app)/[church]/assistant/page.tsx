@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { ChurchBudget, ChurchSafeguards, IdentityForm } from "@/components/assistant-settings";
+import { ConfirmationPolicies } from "@/components/assistant/confirmation-policies";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { WelcomePhrase } from "@/components/welcome-phrase";
@@ -17,8 +18,9 @@ export default async function Page({ params }: { params: Promise<{ church: strin
     if (!can(context, "church:administer")) notFound();
     const t = await getTranslations("Assistant");
     const usage = await getTranslations("AssistantUsage");
-    const { updatedAt, instanceEnabled, instanceSafeguards, instanceBudget, currency, month, ...initial } =
+    const { updatedAt, instanceEnabled, instanceSafeguards, instanceBudget, currency, month, policies, confirmationMinutes, ...identity } =
         await getChurchAssistant(context);
+    const initial = { ...identity, policies, confirmationMinutes };
     const format = await getFormatter();
     return (
         <>
@@ -64,6 +66,13 @@ export default async function Page({ params }: { params: Promise<{ church: strin
                     churchId={context.church.id}
                     values={initial.budget}
                     instance={instanceBudget}
+                    version={updatedAt.toISOString()}
+                />
+                <ConfirmationPolicies
+                    key={"policies" + +updatedAt}
+                    churchId={context.church.id}
+                    policies={policies}
+                    minutes={confirmationMinutes}
                     version={updatedAt.toISOString()}
                 />
                 <ChurchSafeguards

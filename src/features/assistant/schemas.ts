@@ -1,5 +1,6 @@
 import { paginationQuery } from "@/lib/api/pagination";
 import { z } from "zod";
+import { confirmationModes, operationNames } from "./operations";
 export const purposes = ["conversation", "summary", "complex", "transcription", "embedding"] as const;
 export const checks = ["conversation", "tools", "transcription", "embedding", "tokens", "charges"] as const;
 export const kinds = ["openai", "google", "anthropic", "compatible", "ollama"] as const;
@@ -166,6 +167,10 @@ const identity = z.object({
     safeguards: safeguards.partial().strict(),
     /** The Church's own monthly limits (a missing one follows the Instance; never above its caps) */
     budget: budget.partial().strict(),
+    /** How each operation is confirmed in the Church (a missing one follows the shipped default); `{}` restores them */
+    policies: z.partialRecord(z.enum(operationNames), z.enum(confirmationModes)),
+    /** How long a confirmation waits for the Person's approval, in minutes */
+    confirmationMinutes: z.int().min(1).max(1440),
 });
 export const churchAssistantChange = identity.partial().strict().meta({ id: "ChurchAssistantChange" });
 export const churchAssistantSchema = identity
@@ -295,6 +300,12 @@ export const blockSchema = z
             bars: z.array(z.object({ label: z.string(), value: z.number() })),
         }),
         z.object({
+            type: z.literal("confirmation"),
+            /** An action awaiting the Person's approval: its current state comes from the confirmations endpoints */
+            id: z.string(),
+            title: blockTitle,
+        }),
+        z.object({
             type: z.literal("download"),
             title: blockTitle,
             files: z.array(z.object({ label: z.string(), format: z.enum(["pdf", "xlsx", "csv"]), href: path })),
@@ -373,3 +384,55 @@ export const instanceUsageReportSchema = usageReportBase
     .meta({ id: "AssistantInstanceUsageReport" });
 export type ChurchUsageReport = z.infer<typeof churchUsageReportSchema>;
 export type InstanceUsageReport = z.infer<typeof instanceUsageReportSchema>;
+
+// Confirmations: an action of the assistant awaiting the Person's approval, in the conversation or in Advenia.
+export const confirmationStatuses = [
+    "pending",
+    "executing",
+    "executed",
+    "failed",
+    "rejected",
+    "expired",
+    "cancelled",
+    "invalidated",
+] as const;
+export type ConfirmationStatus = (typeof confirmationStatuses)[number];
+/** Secrets an authenticated confirmation collects in its secure form, never in the conversation */
+export const confirmationSecrets = ["password", "confirmation"] as const;
+export const confirmationSchema = z
+    .object({
+        id: z.string(),
+        conversationId: z.string().nullable(),
+        operation: z.enum(operationNames),
+        /** Where it is approved: in the conversation, or in Advenia with a signed-in session (a secure form) */
+        mode: z.enum(["conversation", "authenticated"]),
+        status: z.enum(confirmationStatuses),
+        /** What happens, in the Person's language, as of the latest check of its target */
+        title: z.string(),
+        lines: z.array(z.string()),
+        /** The secrets the secure form asks for (`password`, a typed `confirmation`) */
+        secrets: z.array(z.enum(confirmationSecrets)),
+        /** Why it was invalidated (`stale`: its target changed; `policy`: the Church now asks more) or cancelled */
+        reason: z.enum(["stale", "policy", "disabled", "permission"]).nullable(),
+        /** The refreshed confirmation that replaced an invalidated one */
+        replacedById: z.string().nullable(),
+        /** What the approved action did, or the error that stopped it */
+        outcome: z.object({ ok: z.boolean(), text: z.string(), code: z.string().optional(), blocks: z.array(blockSchema) }).nullable(),
+        expiresAt: z.iso.datetime(),
+        createdAt: z.iso.datetime(),
+        updatedAt: z.iso.datetime(),
+    })
+    .meta({ id: "AssistantConfirmation" });
+export type ConfirmationJson = z.infer<typeof confirmationSchema>;
+export const confirmationsQuery = paginationQuery.extend({
+    /** `open` (default): pending and invalidated ones still in their window; `all`: every one, newest first */
+    status: z.enum(["open", "all"]).default("open"),
+});
+export type ConfirmationsQuery = z.infer<typeof confirmationsQuery>;
+export const confirmationApproval = z
+    .strictObject({
+        /** The secrets the secure form collected (authenticated approval only) */
+        secrets: z.partialRecord(z.enum(confirmationSecrets), z.string().max(200)).optional(),
+    })
+    .meta({ id: "AssistantConfirmationApproval" });
+export type ConfirmationApproval = z.infer<typeof confirmationApproval>;

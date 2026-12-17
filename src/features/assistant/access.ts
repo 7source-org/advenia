@@ -13,6 +13,7 @@ import { db, notDeleted } from "@/lib/db";
 import { readAI } from "./config";
 import { availability, modelsInUse } from "./gateway";
 import { activeBlock, checkChurchSafeguards, effectiveSafeguards } from "./safeguards";
+import { defaultConfirmationMinutes } from "./operations";
 import { capKeys, churchAssistantChange, type AccessChange, type Config, type Identity } from "./schemas";
 import { checkChurchBudget, checkCostsKnown, churchMonth } from "./usage";
 
@@ -29,6 +30,8 @@ const defaults: Identity = {
     support: "",
     safeguards: {},
     budget: {},
+    policies: {},
+    confirmationMinutes: defaultConfirmationMinutes,
 };
 export const churchIdentity = (value: Prisma.JsonValue) => ({ ...defaults, ...churchAssistantChange.parse(value ?? {}) });
 async function instanceState(tx: Tx) {
@@ -92,6 +95,18 @@ export async function updateChurchAssistant(context: ChurchContext, input: Parti
             const version = nextUpdatedAt(updatedAt);
             const result = await tx.church.updateMany({ where: { id, ...notDeleted, updatedAt }, data: { assistant, updatedAt: version } });
             if (!result.count) throw ApiError.preconditionFailed();
+            // Record the shorter deadline even if nobody opens the chat before the next policy change.
+            if (assistant.confirmationMinutes < current.confirmationMinutes) {
+                await tx.$executeRaw`
+                    UPDATE "assistantConfirmation" AS c
+                    SET "expiresAt" = c."createdAt" + ${assistant.confirmationMinutes} * interval '1 minute',
+                        "updatedAt" = CURRENT_TIMESTAMP
+                    FROM "link" AS l
+                    WHERE c."linkId" = l.id AND l."churchId" = ${id}
+                      AND c.status IN ('pending', 'invalidated')
+                      AND c."expiresAt" > c."createdAt" + ${assistant.confirmationMinutes} * interval '1 minute'
+                `;
+            }
             await audit(
                 {
                     action: "church.assistant-updated",
@@ -99,7 +114,13 @@ export async function updateChurchAssistant(context: ChurchContext, input: Parti
                     entity: "church",
                     entityId: id,
                     userId: context.actor.userId,
-                    metadata: { fields: Object.keys(input), ...(input.budget && { budget: input.budget }) },
+                    // Policies are operation names and modes: what changed, never anyone's data.
+                    metadata: {
+                        fields: Object.keys(input),
+                        ...(input.budget && { budget: input.budget }),
+                        ...(input.policies && { policies: input.policies }),
+                        ...(input.confirmationMinutes && { confirmationMinutes: input.confirmationMinutes }),
+                    },
                 },
                 tx,
             );

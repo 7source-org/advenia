@@ -128,7 +128,11 @@ export function AssistantLauncher({ chat, name, churchName, churchSlug }: Props)
                 type="button"
                 aria-expanded={open}
                 aria-controls={open && !mobile ? "assistant-popup" : undefined}
-                aria-label={open ? t("launcherClose", { name }) : t("launcherOpen", { name })}
+                aria-label={
+                    open
+                        ? t("launcherClose", { name })
+                        : [t("launcherOpen", { name }), ...(chat.attention ? [t("attention", { count: chat.attention })] : [])].join(", ")
+                }
                 onClick={() => (open ? close() : show())}
                 className={cn(
                     "fixed right-5 bottom-5 z-40 inline-flex h-12 items-center gap-2 rounded-full px-4 shadow-xl transition-transform hover:scale-[1.02] focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none active:scale-[0.98]",
@@ -141,6 +145,12 @@ export function AssistantLauncher({ chat, name, churchName, churchSlug }: Props)
                 {!open && (
                     <span className="rounded-full bg-secondary px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-secondary-foreground uppercase">
                         {t("aiTag")}
+                    </span>
+                )}
+                {/* What awaits the Person: confirmations to approve or review */}
+                {!open && chat.attention > 0 && (
+                    <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-background px-1.5 text-xs font-semibold text-foreground">
+                        {chat.attention}
                     </span>
                 )}
             </button>

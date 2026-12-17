@@ -2,7 +2,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { chatApi, ChatApiError, type ChatMessage, type Conversation, type PageContext, type StreamEvent } from "./chat-api";
+import {
+    chatApi,
+    ChatApiError,
+    type ChatMessage,
+    type Confirmation,
+    type Conversation,
+    type PageContext,
+    type StreamEvent,
+} from "./chat-api";
 import type { AssistantCaps } from "@/features/assistant/schemas";
 
 /** What the chat shows about the screen it was opened from: ids for the server, a label for the person. */
@@ -20,6 +28,12 @@ export type ChatLink = {
     /** Until when the assistant is paused for the Person after repeated unrelated requests */
     blockedUntil: string | null;
 };
+
+/** How often confirmations are checked again while the chat is open: a change elsewhere can invalidate one. */
+const confirmationsEvery = 15_000;
+/** Whether a confirmation still asks something of the Person: approval, or a look at what changed. */
+export const isOpen = (c: Confirmation, now = Date.now()) =>
+    c.status === "pending" || (c.status === "invalidated" && Date.parse(c.expiresAt) > now);
 
 /** Conversations, messages and the reply in progress for one Link: shared by the popup and the dedicated page. */
 export function useAssistantChat(link: ChatLink) {
@@ -44,6 +58,10 @@ export function useAssistantChat(link: ChatLink) {
     /** Seconds to wait after the Link's limit per minute, while the wait lasts */
     const [wait, setWait] = useState<number | null>(null);
     const controller = useRef<AbortController | null>(null);
+    const [confirmations, setConfirmations] = useState<Confirmation[]>([]);
+    /** What is announced at once (`aria-live="assertive"`): a confirmation invalidated */
+    const [urgent, setUrgent] = useState("");
+    const seen = useRef<Map<string, Confirmation["status"]> | null>(null);
     // The pause ends on its own at its release time, and a wait after its seconds.
     useEffect(() => {
         if (!blockedUntil) return;
@@ -74,6 +92,27 @@ export function useAssistantChat(link: ChatLink) {
         },
         [errors, t, name],
     );
+
+    const refreshConfirmations = useCallback(
+        () =>
+            api
+                .confirmations()
+                .then((list) => {
+                    // A confirmation that was pending and is now invalidated is announced at once.
+                    const before = seen.current;
+                    const changed = before ? list.find((c) => c.status === "invalidated" && before.get(c.id) === "pending") : undefined;
+                    if (changed) setUrgent(t("confirmationInvalidated", { title: changed.title }));
+                    seen.current = new Map(list.map((c) => [c.id, c.status]));
+                    setConfirmations(list);
+                })
+                .catch(() => undefined),
+        [api, t],
+    );
+    useEffect(() => {
+        void refreshConfirmations();
+        const timer = setInterval(() => void refreshConfirmations(), confirmationsEvery);
+        return () => clearInterval(timer);
+    }, [refreshConfirmations]);
 
     const select = useCallback(
         async (id: string | null) => {
@@ -145,6 +184,7 @@ export function useAssistantChat(link: ChatLink) {
             setStreaming(null);
             controller.current = null;
             void refresh();
+            void refreshConfirmations();
             // A counted request may have started a pause.
             void api
                 .access()
@@ -219,6 +259,31 @@ export function useAssistantChat(link: ChatLink) {
         }
     }
 
+    /** Approves or rejects a confirmation, then shows what happened (the conversation tells it too). */
+    async function decide(run: () => Promise<Confirmation>) {
+        try {
+            const decided = await run();
+            if (decided.status === "executed") toast.success(decided.outcome?.text ?? t("approved"));
+            else if (decided.status === "failed") {
+                const key = ("codes." + (decided.outcome?.code ?? "")) as Parameters<typeof errors.has>[0];
+                toast.error(errors.has(key) ? errors(key) : (decided.outcome?.text ?? t("failed", { name })));
+            } else if (decided.status === "rejected") toast.success(t("rejected"));
+            return decided;
+        } catch (error) {
+            if (error instanceof ChatApiError && error.code === "AI_CONFIRMATION_INVALIDATED")
+                setUrgent(errors("codes.AI_CONFIRMATION_INVALIDATED"));
+            else fail(error);
+            return null;
+        } finally {
+            await refreshConfirmations();
+            if (activeId)
+                await api
+                    .messages(activeId)
+                    .then(setMessages)
+                    .catch(() => undefined);
+        }
+    }
+
     const active = conversations?.find((c) => c.id === activeId) ?? null;
     return {
         linkId,
@@ -237,6 +302,13 @@ export function useAssistantChat(link: ChatLink) {
         context,
         setContext,
         announcement,
+        urgent,
+        confirmations,
+        /** Confirmations awaiting the Person: counted in the Tasks tab and on the launcher */
+        attention: confirmations.filter((c) => isOpen(c)).length,
+        approve: (id: string) => decide(() => api.approve(id)),
+        approveSecurely: (id: string, secrets: Record<string, string>) => decide(() => api.approveSecurely(id, secrets)),
+        reject: (id: string) => decide(() => api.reject(id)),
         select,
         create,
         send,

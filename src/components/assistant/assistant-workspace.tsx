@@ -1,6 +1,7 @@
 "use client";
 
 import { AssistantBlocks } from "./assistant-blocks";
+import { ConfirmationCard, PendingConfirmations } from "./assistant-confirmation";
 import * as React from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import {
@@ -69,6 +70,14 @@ export function AssistantWorkspace({ chat, name, churchName, controls, onEscape,
     const [panel, setPanel] = React.useState(false);
     const [tab, setTab] = React.useState<"chat" | "tasks">("chat");
     const trigger = React.useRef<HTMLButtonElement | null>(null);
+    const focusComposer = React.useRef(false);
+    // After an async creation React can commit the new panel later than the next animation frame.
+    React.useLayoutEffect(() => {
+        if (!panel && tab === "chat" && focusComposer.current) {
+            focusComposer.current = false;
+            composerRef.current?.focus();
+        }
+    }, [panel, tab, composerRef]);
     const Heading = heading;
     const closePanel = () => {
         setPanel(false);
@@ -78,7 +87,7 @@ export function AssistantWorkspace({ chat, name, churchName, controls, onEscape,
     const toChat = () => {
         setPanel(false);
         setTab("chat");
-        requestAnimationFrame(() => composerRef.current?.focus());
+        focusComposer.current = true;
     };
     const title = chat.active ? chat.active.title || t("untitled") : t("untitled");
 
@@ -145,7 +154,7 @@ export function AssistantWorkspace({ chat, name, churchName, controls, onEscape,
                             </TabsTrigger>
                             <TabsTrigger value="tasks">
                                 <ListTodoIcon aria-hidden="true" />
-                                {t("tasks", { count: 0 })}
+                                {t("tasks", { count: chat.attention })}
                             </TabsTrigger>
                         </TabsList>
                     </div>
@@ -157,13 +166,20 @@ export function AssistantWorkspace({ chat, name, churchName, controls, onEscape,
                         <Composer chat={chat} name={name} composerRef={composerRef} />
                     </TabsContent>
                     <TabsContent value="tasks" className="flex min-h-0 flex-1 flex-col overflow-y-auto p-3.5">
-                        <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t("tasksHeading")}</p>
-                        <p className="mt-3 text-sm text-muted-foreground">{t("noTasks")}</p>
+                        <div className="flex flex-col gap-3">
+                            <PendingConfirmations chat={chat} />
+                            <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t("tasksHeading")}</p>
+                            <p className="text-sm text-muted-foreground">{t("noTasks")}</p>
+                        </div>
                     </TabsContent>
                 </Tabs>
             )}
             <p aria-live="polite" className="sr-only">
                 {chat.announcement}
+            </p>
+            {/* An invalidated confirmation is announced at once: approving it would no longer do what it said. */}
+            <p aria-live="assertive" className="sr-only">
+                {chat.urgent}
             </p>
         </div>
     );
@@ -364,7 +380,10 @@ function Bubble({ message, name, chat, retryable }: { message: ChatMessage; name
                     <span>{time}</span>
                 </p>
                 {message.content && <p className="whitespace-pre-wrap">{message.content}</p>}
-                <AssistantBlocks blocks={message.blocks} />
+                <AssistantBlocks
+                    blocks={message.blocks}
+                    confirmation={(block) => <ConfirmationCard id={block.id} title={block.title} chat={chat} />}
+                />
             </div>
             {assistant && (message.status === "interrupted" || message.status === "stopped") && (
                 <div role="status" className="flex flex-wrap items-center gap-2 pl-1 text-xs text-muted-foreground">

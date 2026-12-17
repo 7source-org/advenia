@@ -284,7 +284,17 @@
             "AI_BUDGET_ABOVE_CAP": "A Church limit can't be above the Instance cap. Lower it.",
             "AI_COSTS_UNREPORTED": "The AI models in use don't report charges. Set a token limit, or a local cost estimate for each model, first.",
             "AI_TOOL_PUBLISHED_SCHEDULE": "The assistant only changes Draft Schedules without confirmation.",
-            "AI_TOOL_PAST_PERIOD": "That period has already passed."
+            "AI_TOOL_PAST_PERIOD": "That period has already passed.",
+            "AI_CONFIRMATION_NOT_FOUND": "This confirmation was not found.",
+            "AI_CONFIRMATION_INVALIDATED": "What this would change has changed. Review the updated summary before approving.",
+            "AI_CONFIRMATION_EXPIRED": "This confirmation expired. Ask the assistant again.",
+            "AI_CONFIRMATION_REJECTED": "This confirmation was rejected.",
+            "AI_CONFIRMATION_CANCELLED": "Your Church no longer lets the assistant do this.",
+            "AI_CONFIRMATION_FORBIDDEN": "You may no longer do this, so it was not done.",
+            "AI_CONFIRMATION_AUTHENTICATED": "Confirm this in Advenia, signed in, in its secure form.",
+            "AI_CONFIRMATION_SECRET": "Fill in the secure form to confirm this.",
+            "AI_TOOL_ASSIGNMENT_NOT_FOUND": "This Assignment was not found.",
+            "AI_TOOL_INVALID_INPUT": "Some details of this request are missing."
         }
     },
     "SignIn": {
@@ -3185,7 +3195,11 @@
         "blockDownload": "Download {format}",
         "calendarDay": "{count, plural, one {# event} other {# events}}",
         "noRows": "Nothing to show.",
-        "chartValue": "{label}: {value}"
+        "chartValue": "{label}: {value}",
+        "confirmationInvalidated": "Needs a new look: {title}. What it would change has changed.",
+        "approved": "Done.",
+        "rejected": "Rejected: nothing was changed.",
+        "attention": "{count, plural, one {# item awaits you} other {# items await you}}"
     },
     "AssistantReplies": {
         "refusal": "I can only help with {church} and its use of Advenia, so I can't help with that.",
@@ -3241,6 +3255,114 @@
             "to": "To",
             "hours": "Hours",
             "vacancies": "Vacancies"
+        },
+        "yes": "Yes",
+        "no": "No",
+        "details": "Details",
+        "recipients": "{count, plural, one {# person to ask} other {# people to ask}}",
+        "typeName": "You type the name in Advenia to confirm.",
+        "exported": "{count, plural, one {# kind of data exported} other {# kinds of data exported}}",
+        "notExported": "{count, plural, one {# kind of data not exported} other {# kinds of data not exported}}",
+        "outcome": {
+            "done": "Done: {title}.",
+            "failed": "It could not be done: {title}."
+        },
+        "confirm": {
+            "record_my_unavailability": "Record your Unavailability from {from} to {to}",
+            "respond_to_assignment": {
+                "confirm": "Confirm your Assignment: {ministry} · {service} · {date}",
+                "decline": "Decline your Assignment: {ministry} · {service} · {date}"
+            },
+            "request_swap": {
+                "swap": "Ask for a Swap of your Assignment",
+                "handover": "Ask for a Handover of your Assignment"
+            },
+            "refuse_swap": { "swap": "Refuse the Swap", "handover": "Refuse the Handover" },
+            "withdraw_swap": { "swap": "Withdraw the Swap request", "handover": "Withdraw the Handover request" },
+            "accept_swap": {
+                "swap": "Accept the Swap asked of you",
+                "handover": "Accept the Handover asked of you"
+            },
+            "assign_in_draft": "Add to the Draft: {ministry} · {service} · {date}",
+            "unassign_in_draft": "Remove from the Draft: {ministry} · {service} · {date}",
+            "change_published_schedule": {
+                "add": "Add to the published Schedule: {ministry} · {service} · {date}",
+                "remove": "Remove from the published Schedule: {ministry} · {service} · {date}"
+            },
+            "publish_schedule": "Publish the Schedule: {ministry} · {service} · {date}",
+            "discard_draft": "Discard the Draft: {ministry} · {service} · {date}",
+            "remove_schedule": "Remove the published Schedule: {ministry} · {service} · {date}",
+            "cancel_service": {
+                "cancel": "Cancel the Service {service} on {date}",
+                "reopen": "Reopen the Service {service} on {date}"
+            },
+            "resend_assignment_notification": "Send the Notification again: {ministry} · {service} · {date}",
+            "send_consent_requests": {
+                "all": "Send Consent requests to everyone who needs one",
+                "resend": "Send Consent requests again to everyone whose link no longer works"
+            },
+            "register_person": "Register {name}",
+            "update_person": "Change the registration of {name}",
+            "set_person_active": {
+                "true": "Reactivate {name}",
+                "false": "Deactivate {name}"
+            },
+            "set_church_administrator": {
+                "true": "Make {name} a Church administrator",
+                "false": "Remove {name} as Church administrator"
+            },
+            "remove_person": "Remove {name} and their data from the Church",
+            "create_ministry": "Create the Ministry {name}",
+            "update_ministry": "Change the Ministry {name}",
+            "delete_ministry": "Delete the Ministry {name}",
+            "name_ministry_leader": "Name {name} a leader of {ministry}",
+            "remove_ministry_leader": "End the leadership of {name} in {ministry}",
+            "add_ministry_person": "Add {name} to {ministry}",
+            "remove_ministry_person": "Take {name} out of {ministry}",
+            "create_position": "Create the Position {name} in {ministry}",
+            "update_position": "Change the Position {name}",
+            "archive_position": "Archive the Position {name}",
+            "create_service": "Create the Service {service} on {date}",
+            "update_service": "Change the Service {service} on {date}",
+            "delete_service": "Delete the Service {service} on {date}",
+            "update_church_settings": "Change the settings of {church}",
+            "export_church": "Export the data of {church}",
+            "create_church": "Create the Church {church}",
+            "delete_church": "Delete the Church {church}"
+        },
+        "field": {
+            "name": "Name",
+            "description": "Description",
+            "icon": "Icon",
+            "color": "Color",
+            "note": "Note",
+            "defaultCoverage": "People needed",
+            "localDate": "Date",
+            "startTime": "Starts",
+            "endTime": "Ends",
+            "endsNextDay": "Ends the next day",
+            "ministries": "Ministries and Positions",
+            "discardDraftIds": "Drafts to discard",
+            "phone": "Phone",
+            "email": "E-mail",
+            "birthDate": "Birth date",
+            "language": "Language",
+            "guest": "Guest",
+            "guestFrom": "Guest from",
+            "churchOffice": "Church office",
+            "invite": "Invite to a login",
+            "receiveReminders": "Reminders",
+            "country": "Country",
+            "timeZone": "Time zone",
+            "defaultLanguage": "Language",
+            "requireConsent": "Consent required",
+            "retentionMonths": "Retention (months)",
+            "confirmationDeadlineDays": "Days to confirm",
+            "reminderDays": "Reminder days",
+            "active": "Active",
+            "slug": "Address",
+            "administratorEmail": "Administrator's e-mail",
+            "administratorName": "Administrator's name"
         }
     },
     "AssistantSafeguards": {
@@ -3347,5 +3469,106 @@
         "suspend": "Suspend new assistant requests when a limit is reached",
         "instanceSuspends": "The Instance already suspends at its limits.",
         "save": "Save monthly limits"
+    },
+    "AssistantConfirmations": {
+        "heading": "Awaiting you ({count})",
+        "approve": "Approve",
+        "approveSecurely": "Confirm in Advenia",
+        "reject": "Reject",
+        "review": "Review the updated summary",
+        "until": "Waits until {time}.",
+        "invalidatedStale": "What this would change has changed since it was proposed, so it was not done. Review the updated summary before approving.",
+        "invalidatedPolicy": "Your Church now confirms this differently, so it was not done. Review the new request.",
+        "secureTitle": "Confirm in Advenia",
+        "secureDescription": "This action is confirmed here, signed in, never in the chat. Check what it will do.",
+        "secret": {
+            "password": "Password for the export file (at least 12 characters)",
+            "confirmation": "Type the name to confirm"
+        },
+        "cancel": "Cancel",
+        "confirm": "Confirm",
+        "mode": {
+            "conversation": "Approve it here.",
+            "authenticated": "Confirm it in Advenia, signed in."
+        },
+        "status": {
+            "pending": "Awaiting you",
+            "executing": "In progress",
+            "executed": "Done",
+            "failed": "Not done",
+            "rejected": "Rejected",
+            "expired": "Expired",
+            "cancelled": "Cancelled",
+            "invalidated": "Changed"
+        }
+    },
+    "AssistantPolicies": {
+        "title": "Assistant confirmations",
+        "description": "Choose how the assistant confirms each action in this Church. Confirming never grants a permission, and actions that need a signed-in session are always confirmed in Advenia.",
+        "sessionOnly": "Always confirmed in Advenia, signed in.",
+        "minutes": "Confirmations wait (minutes)",
+        "minutesHint": "A confirmation not approved in this time expires. Shortening it applies to pending ones at once; lengthening it never extends them.",
+        "save": "Save confirmations",
+        "restore": "Restore defaults",
+        "restoreTitle": "Restore the default confirmations?",
+        "restoreDescription": "Every action goes back to how Advenia confirms it, and confirmations wait {minutes} minutes.",
+        "restoreConfirm": "Restore defaults",
+        "modes": {
+            "auto": "Do it without asking",
+            "conversation": "Confirm in the conversation",
+            "authenticated": "Confirm in Advenia, signed in",
+            "disabled": "Turned off"
+        },
+        "groups": {
+            "read": "Reading",
+            "personal": "Your own Assignments",
+            "schedules": "Schedules",
+            "people": "People",
+            "ministries": "Ministries and Positions",
+            "services": "Services",
+            "church": "Church",
+            "instance": "Instance"
+        },
+        "operations": {
+            "read": "Read Advenia data the person may see",
+            "record_my_unavailability": "Record one's own Unavailability",
+            "respond_to_assignment": "Confirm or decline one's own Assignment",
+            "request_swap": "Ask for a Swap or Handover",
+            "refuse_swap": "Refuse a Swap or Handover",
+            "withdraw_swap": "Withdraw a Swap or Handover request",
+            "accept_swap": "Accept a Swap or Handover",
+            "assign_in_draft": "Add people to Draft Schedules",
+            "unassign_in_draft": "Remove people from Draft Schedules",
+            "auto_fill_drafts": "Fill Draft Schedules with auto-fill",
+            "change_published_schedule": "Change a published Schedule",
+            "publish_schedule": "Publish a Schedule",
+            "discard_draft": "Discard a Draft Schedule",
+            "remove_schedule": "Remove a published Schedule",
+            "cancel_service": "Cancel or reopen a Service",
+            "resend_assignment_notification": "Send a Notification again",
+            "send_consent_requests": "Send Consent requests in bulk",
+            "register_person": "Register a Person",
+            "update_person": "Change a Person's registration",
+            "set_person_active": "Deactivate or reactivate a Person",
+            "set_church_administrator": "Grant or remove Church administration",
+            "remove_person": "Remove a Person and their data",
+            "create_ministry": "Create a Ministry",
+            "update_ministry": "Change a Ministry",
+            "delete_ministry": "Delete a Ministry",
+            "name_ministry_leader": "Name a Ministry leader",
+            "remove_ministry_leader": "End a Ministry leadership",
+            "add_ministry_person": "Add a Person to a Ministry",
+            "remove_ministry_person": "Take a Person out of a Ministry",
+            "create_position": "Create a Position",
+            "update_position": "Change a Position",
+            "archive_position": "Archive a Position",
+            "create_service": "Create a Service",
+            "update_service": "Change a Service",
+            "delete_service": "Delete a Service",
+            "update_church_settings": "Change the Church's settings",
+            "export_church": "Export the Church's data",
+            "create_church": "Create a Church",
+            "delete_church": "Delete a Church"
+        }
     }
 }

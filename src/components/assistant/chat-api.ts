@@ -1,9 +1,10 @@
 // Client for the assistant's conversation API (/api/v1/me/assistant/{link}/conversations): the web chat uses the same
 // endpoints as any other session client.
-import type { AccessJson, Block, ConversationJson, MessageJson, PageContext } from "@/features/assistant/schemas";
+import type { AccessJson, Block, ConfirmationJson, ConversationJson, MessageJson, PageContext } from "@/features/assistant/schemas";
 
 export type ChatMessage = MessageJson;
 export type Conversation = ConversationJson;
+export type Confirmation = ConfirmationJson;
 export type { PageContext };
 export type StreamEvent =
     | { type: "start"; request?: ChatMessage; reply: ChatMessage }
@@ -17,7 +18,7 @@ export class ChatApiError extends Error {
     constructor(
         readonly status: number,
         readonly code: string,
-        readonly details?: { until?: string; retryAfter?: number },
+        readonly details?: { until?: string; retryAfter?: number; replacedById?: string | null },
     ) {
         super(code);
     }
@@ -88,9 +89,25 @@ export function chatApi(linkId: string) {
         if (!response.ok) throw await failure(response);
         return ((await response.json()) as { text: string }).text;
     }
+    /** Confirmations of this Link (`/confirmations`): what awaits the Person's approval and what became of it. */
+    async function confirmation<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+        const response = await fetch(`/api/v1/me/assistant/${linkId}/confirmations${path}`, {
+            method,
+            cache: "no-store",
+            headers: { "Content-Type": "application/json" },
+            ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        });
+        if (!response.ok) throw await failure(response);
+        return (await response.json()) as T;
+    }
     return {
         access,
         transcribe,
+        confirmations: () => confirmation<{ data: Confirmation[] }>("?status=all&pageSize=50").then((r) => r.data),
+        approve: (id: string) => confirmation<Confirmation>(`/${id}/approve`, "POST"),
+        approveSecurely: (id: string, secrets: Record<string, string>) =>
+            confirmation<Confirmation>(`/${id}/approve-authenticated`, "POST", { secrets }),
+        reject: (id: string) => confirmation<Confirmation>(`/${id}/reject`, "POST"),
         list: (q: string) => call<{ data: Conversation[] }>(`?pageSize=100${q ? "&q=" + encodeURIComponent(q) : ""}`).then((r) => r.data),
         create: () => call<Conversation>("", { method: "POST", body: "{}" }),
         update: (c: Conversation, change: { title?: string; pinned?: boolean }) =>

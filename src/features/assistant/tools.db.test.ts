@@ -200,7 +200,8 @@ it("stops an interactive turn at 10 tool steps and never runs the 11th", async (
 });
 
 it("treats instructions inside data read by a tool as data: they never trigger an action", async () => {
-    await instance();
+    // A window holding every tool an administrator may use, actions included.
+    await instance([{ id: "main", context: 65536 }]);
     const { admin, member } = await church();
     const ctx = await resolveChurchContext(admin.actor, { id: admin.church.id });
     await createService(ctx, {
@@ -224,6 +225,20 @@ it("treats instructions inside data read by a tool as data: they never trigger a
     expect(toolResults(requests[2]!)[1]!.output).toContain("AI_TOOL_NOT_REQUESTED");
     expect(await mine(admin.actor)).toEqual([]);
     expect(member).toBeDefined();
+});
+
+it("offers a small window the reads alone, and no tool when even they do not fit", async () => {
+    await instance();
+    const { admin } = await church();
+    const requests = replies(["Here you are."]);
+    await ask(admin.actor, admin.linkId, "What Services are there in December 2028?");
+    expect(offered(requests[0]!)).toContain("services");
+    expect(offered(requests[0]!)).not.toContain("publish_schedule");
+    // The model asking for an action it was not offered is refused.
+    const refused = replies([call("record_my_unavailability", { request: "x", startDate: `${month}-20` })], ["Sorry."]);
+    await ask(admin.actor, admin.linkId, "Record that I am away on December 20, 2028 please");
+    expect(toolResults(refused[1]!)[0]!.output).toContain("AI_TOOL_UNAVAILABLE");
+    expect(await mine(admin.actor)).toEqual([]);
 });
 
 it("never takes a credential in chat: it points to the secure forms without any model seeing it", async () => {

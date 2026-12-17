@@ -2,7 +2,7 @@ import { personPrivacyHistories } from "@/features/audit/service";
 import { enqueue, enqueueMany, transactionJobOptions } from "@/lib/jobs";
 import type { JobPayloads } from "@/lib/jobs/definitions";
 import { can } from "@/lib/auth/permissions";
-import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import type { Actor } from "@/lib/auth";
 import { env } from "@/lib/env";
@@ -1344,24 +1344,52 @@ const eligibleConsent = (churchId: string, whatsApp: boolean, state: Prisma.Link
         },
     ],
 });
-export async function requestAllConsent(context: ChurchContext) {
-    const state = { OR: [{ consentState: "notRequested" }, pendingWithoutLink()] };
-    return requestConsentInBulk(context, state, { limit: "consent-all", action: "consent.request-all" });
+const allConsentStates = (): Prisma.LinkWhereInput => ({ OR: [{ consentState: "notRequested" }, pendingWithoutLink()] });
+const recipientDigest = (rows: { id: string }[]) =>
+    createHash("sha256")
+        .update(
+            rows
+                .map(({ id }) => id)
+                .sort()
+                .join(","),
+        )
+        .digest("hex");
+
+/** The same recipients the bulk operation marks, without exposing their contact details. */
+export async function previewConsentRecipients(context: ChurchContext, scope: "all" | "resend") {
+    authorizeInSession(context, "church:manage-people");
+    const id = context.church.id;
+    const whatsApp = await db.church.count({ where: { id, ...notDeleted, whatsappProvider: "evolution" } });
+    const rows = await db.link.findMany({
+        where: eligibleConsent(id, whatsApp > 0, scope === "all" ? allConsentStates() : pendingWithoutLink()),
+        select: { id: true },
+    });
+    return { count: rows.length, digest: recipientDigest(rows) };
+}
+
+export async function requestAllConsent(context: ChurchContext, expectedRecipients?: string) {
+    return requestConsentInBulk(context, allConsentStates(), { limit: "consent-all", action: "consent.request-all" }, expectedRecipients);
 }
 
 /**
  * Sends a new request to everyone whose Consent is pending without a link that works, as all are after a Church import;
  * never to who wasn't asked yet. From a session, once an hour for each Church.
  */
-export async function resendPendingConsent(context: ChurchContext) {
+export async function resendPendingConsent(context: ChurchContext, expectedRecipients?: string) {
     authorizeInSession(context, "church:manage-people");
-    return requestConsentInBulk(context, pendingWithoutLink(), { limit: "consent-resend", action: "consent.resend-pending" });
+    return requestConsentInBulk(
+        context,
+        pendingWithoutLink(),
+        { limit: "consent-resend", action: "consent.resend-pending" },
+        expectedRecipients,
+    );
 }
 
 async function requestConsentInBulk(
     context: ChurchContext,
     state: Prisma.LinkWhereInput,
     { limit, action }: { limit: string; action: string },
+    expectedRecipients?: string,
 ) {
     authorize(context, "church:manage-people");
     const { church, actor } = context;
@@ -1371,10 +1399,15 @@ async function requestConsentInBulk(
             throw ApiError.conflict("Publish the Privacy notice before requesting consent", "PRIVACY_NOTICE_REQUIRED");
         const batchId = randomBytes(24).toString("hex");
         const whatsApp = await tx.church.count({ where: { id: church.id, ...notDeleted, whatsappProvider: "evolution" } });
-        const { count } = await tx.link.updateMany({
+        const batch = {
             where: eligibleConsent(church.id, whatsApp > 0, state),
             data: { consentBatchId: batchId },
-        });
+        };
+        const { count } = await tx.link.updateMany(batch);
+        if (expectedRecipients !== undefined) {
+            const recipients = await tx.link.findMany({ where: { churchId: church.id, consentBatchId: batchId }, select: { id: true } });
+            if (recipientDigest(recipients) !== expectedRecipients) throw ApiError.preconditionFailed();
+        }
         // No one to ask spends nothing of the hour; a refusal takes the marks back with it
         if (!count) return { count };
         await consumeRateLimit(`${limit}:${church.id}`, { points: 1, duration: 3600 });

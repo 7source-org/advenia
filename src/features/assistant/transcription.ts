@@ -1,6 +1,6 @@
 import type { Actor } from "@/lib/auth";
 import { ApiError } from "@/lib/api/errors";
-import { chatLink } from "./conversations";
+import { chatLink } from "./setting";
 import { runAI } from "./gateway";
 import { webScope } from "./usage";
 import { admit, linkSafeguards } from "./safeguards";

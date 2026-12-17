@@ -107,3 +107,4 @@ export {
     type ChatEvent,
 } from "./conversations";
 export { transcribeVoice } from "./transcription";
+export { listConfirmations, getConfirmation, approveConfirmation, rejectConfirmation } from "./confirmations";

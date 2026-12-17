@@ -5,9 +5,8 @@ import { ApiError } from "@/lib/api/errors";
 import { toPrismaPage, type PaginationQuery } from "@/lib/api/pagination";
 import { audit } from "@/lib/audit";
 import { db } from "@/lib/db";
-import { env } from "@/lib/env";
-import { churchIdentity, getAssistantAccess } from "./access";
-import { isLocale } from "@/i18n/config";
+import { proposeConfirmation } from "./confirmations";
+import { chatLink, chatSetting, toolContext, type Setting } from "./setting";
 import { messagesFor } from "@/i18n/messages";
 import { createFormatter, createTranslator } from "next-intl";
 import { resolveChurchContext } from "@/features/churches/service";
@@ -17,9 +16,10 @@ import { estimateTokens, fitContext, type Turn } from "./budget";
 import { frame } from "./framing";
 import { webScope } from "./usage";
 import { classify, outputOf, streamAI, StreamInterrupted, windowOf, type ChatTurn } from "./gateway";
-import { admit, countStrike, linkSafeguards, undoStrike } from "./safeguards";
+import { admit, countStrike, undoStrike } from "./safeguards";
 import { asksForCredentials, screen, type Screening } from "./screening";
-import { runTool, specsOf, toolsFor, type ToolContext } from "./tools";
+import { runTool, specsOf, toolsFor, type Tool } from "./tools";
+import type { ApprovalMode } from "./operations";
 import {
     blockSchema,
     pageContext,
@@ -69,14 +69,7 @@ function auditChat(actor: Actor, churchId: string, action: string, entity: strin
     });
 }
 
-/** The Link, if its own Person may chat on it now. */
-export async function chatLink(actor: Actor, linkId: string) {
-    const access = await getAssistantAccess(actor, linkId);
-    if (!access.canChat) {
-        throw ApiError.forbidden("The assistant is not available on this Link", "AI_NOT_ELIGIBLE");
-    }
-    return access;
-}
+export { chatLink };
 
 export async function findConversation(linkId: string, id: string, tx: Prisma.TransactionClient = db) {
     const row = await tx.assistantConversation.findFirst({ where: { id, linkId }, select: conversationSelect });
@@ -169,28 +162,6 @@ const historyLimit = 200;
 export const interactiveStepCap = 10;
 /** How long a stop waits for its reply's text to be saved before answering with what is stored. */
 const stopWait = 5_000;
-
-/** Who is chatting and how the assistant is framed for them. */
-async function chatSetting(actor: Actor, linkId: string) {
-    const access = await chatLink(actor, linkId);
-    const [link, user, safeguards] = await Promise.all([
-        db.link.findUniqueOrThrow({
-            where: { id: linkId },
-            select: { church: { select: { assistant: true, defaultLanguage: true, timeZone: true } } },
-        }),
-        db.user.findUniqueOrThrow({ where: { id: actor.userId }, select: { locale: true, timeZone: true } }),
-        linkSafeguards(linkId),
-    ]);
-    const language = [user.locale, link.church.defaultLanguage].find(isLocale) ?? env.APP_DEFAULT_LOCALE;
-    return {
-        access,
-        identity: churchIdentity(link.church.assistant),
-        locale: language,
-        timeZone: user.timeZone ?? link.church.timeZone ?? env.APP_DEFAULT_TIMEZONE,
-        safeguards,
-    };
-}
-type Setting = Awaited<ReturnType<typeof chatSetting>>;
 
 /** Screens a request: locally first, then (only when that cannot tell) through the classifier. */
 /** Local screening, then the classifier when it cannot tell, reading the Person's previous permitted request. */
@@ -447,21 +418,6 @@ type Answer = {
     discard: (tx: Prisma.TransactionClient) => Promise<unknown>;
 };
 
-/** What the tools of a turn act with: the Person's current standing in the Church, read again for every turn. */
-async function toolContext(actor: Actor, setting: Setting, request: string): Promise<ToolContext> {
-    const { locale, timeZone } = setting;
-    const t = createTranslator({ locale, messages: await messagesFor(locale), namespace: "AssistantBlocks" });
-    return {
-        actor,
-        church: await resolveChurchContext(actor, { id: setting.access.churchId }),
-        locale,
-        timeZone,
-        request,
-        t: (key, values) => t(key as Parameters<typeof t>[0], values),
-        format: createFormatter({ locale, timeZone }),
-    };
-}
-
 async function* answer({
     actor,
     setting,
@@ -492,10 +448,13 @@ async function* answer({
     let flushed = Date.now();
     let suffix: string | undefined;
     try {
-        const context = await toolContext(actor, setting, current);
-        const available = toolsFor(context);
-        const specs = specsOf(available);
-        const schemaTokens = estimateTokens(JSON.stringify(specs));
+        // What a model is offered: every tool the Person may use or, when its window cannot hold them all, the reads.
+        const allowed = toolsFor(await toolContext(actor, setting, current));
+        const tiers = [allowed, allowed.filter((tool) => tool.impact === "read")].map((tools) => {
+            const specs = specsOf(tools);
+            return { tools, specs, tokens: estimateTokens(JSON.stringify(specs)) };
+        });
+        let offered: Tool[] = [];
         // This turn's tool calls and their results, after the request: they always go in whole.
         const exchange: ChatTurn[] = [];
         let window = 8192;
@@ -505,9 +464,14 @@ async function* answer({
                     window = windowOf(model);
                     const output = outputOf(model);
                     const turn = estimateTokens(JSON.stringify(exchange));
-                    const fitted = fitContext({ window, output, reserve: schemaTokens + turn, system, history, current });
-                    if (fitted) return { system, messages: [...fitted.messages, ...exchange], maxOutputTokens: output, tools: specs };
+                    for (const tier of tiers) {
+                        const fitted = fitContext({ window, output, reserve: tier.tokens + turn, system, history, current });
+                        if (!fitted) continue;
+                        offered = tier.tools;
+                        return { system, messages: [...fitted.messages, ...exchange], maxOutputTokens: output, tools: tier.specs };
+                    }
                     // A window too small for the tools still answers in words, before any tool has run.
+                    offered = [];
                     const plain = !exchange.length && fitContext({ window, output, system, history, current });
                     return plain ? { system, messages: plain.messages, maxOutputTokens: output } : null;
                 },
@@ -540,6 +504,15 @@ async function* answer({
                     break;
                 }
                 steps++;
+                // The Church may have changed permissions or policies while the model was answering.
+                const latest = await chatSetting(actor, access.id);
+                const base = await toolContext(actor, latest, current);
+                const where = { linkId: access.id, conversationId, minutes: latest.identity.confirmationMinutes };
+                const context = {
+                    ...base,
+                    propose: (tool: Tool, input: unknown, mode: ApprovalMode) => proposeConfirmation(base, where, tool, input, mode),
+                };
+                const available = toolsFor(context).filter((tool) => offered.includes(tool));
                 const ran = await runTool(context, available, call, window);
                 results.push({ id: call.id, name: call.name, output: ran.output });
                 for (const block of ran.blocks) {

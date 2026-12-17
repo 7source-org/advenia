@@ -1,5 +1,6 @@
 "use client";
 
+import * as React from "react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { FileDownload } from "@/components/file-download";
@@ -216,7 +217,14 @@ function Downloads({ block }: { block: Extract<Block, { type: "download" }> }) {
     );
 }
 
-export function AssistantBlocks({ blocks }: { blocks: Block[] }) {
+export function AssistantBlocks({
+    blocks,
+    confirmation,
+}: {
+    blocks: Block[];
+    /** How an action awaiting approval shows (its card, with the chat's current state of it) */
+    confirmation?: (block: Extract<Block, { type: "confirmation" }>) => React.ReactNode;
+}) {
     if (!blocks.length) return null;
     return (
         <div className="mt-2 flex w-full flex-col gap-3">
@@ -232,6 +240,10 @@ export function AssistantBlocks({ blocks }: { blocks: Block[] }) {
                         return <Chart key={index} block={block} />;
                     case "download":
                         return <Downloads key={index} block={block} />;
+                    case "confirmation":
+                        return (
+                            <React.Fragment key={index}>{confirmation?.(block) ?? <p className={heading}>{block.title}</p>}</React.Fragment>
+                        );
                 }
             })}
         </div>

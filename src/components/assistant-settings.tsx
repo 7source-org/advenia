@@ -51,7 +51,14 @@ export function IdentityForm({
                 <form
                     method="post"
                     onSubmit={handleSubmit(
-                        (input) => save("/api/v1/churches/" + churchId + "/assistant", version, input, () => router.refresh()),
+                        // Only what this form shows: limits and policies have forms of their own.
+                        ({ enabled, name, greeting, tone, instructions, information, support }) =>
+                            save(
+                                "/api/v1/churches/" + churchId + "/assistant",
+                                version,
+                                { enabled, name, greeting, tone, instructions, information, support },
+                                () => router.refresh(),
+                            ),
                         () => toast.error(errors("invalidData")),
                     )}>
                     <fieldset disabled={busy} className="space-y-4">

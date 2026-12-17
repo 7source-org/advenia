@@ -284,7 +284,17 @@
             "AI_BUDGET_ABOVE_CAP": "El límite de la Iglesia no puede superar el tope de la Instancia. Bájalo.",
             "AI_COSTS_UNREPORTED": "Los modelos de IA en uso no informan cargos. Define primero un límite de tokens o una estimación de costo local para cada modelo.",
             "AI_TOOL_PUBLISHED_SCHEDULE": "El asistente solo cambia Programas en Borrador sin confirmación.",
-            "AI_TOOL_PAST_PERIOD": "Ese período ya pasó."
+            "AI_TOOL_PAST_PERIOD": "Ese período ya pasó.",
+            "AI_CONFIRMATION_NOT_FOUND": "No se encontró esta confirmación.",
+            "AI_CONFIRMATION_INVALIDATED": "Lo que esto cambiaría cambió. Revisa el resumen actualizado antes de aprobar.",
+            "AI_CONFIRMATION_EXPIRED": "Esta confirmación venció. Pídelo de nuevo al asistente.",
+            "AI_CONFIRMATION_REJECTED": "Esta confirmación fue rechazada.",
+            "AI_CONFIRMATION_CANCELLED": "Tu iglesia ya no permite que el asistente haga esto.",
+            "AI_CONFIRMATION_FORBIDDEN": "Ya no puedes hacer esto, así que no se hizo.",
+            "AI_CONFIRMATION_AUTHENTICATED": "Confírmalo en Advenia, con tu sesión, en su formulario seguro.",
+            "AI_CONFIRMATION_SECRET": "Completa el formulario seguro para confirmar.",
+            "AI_TOOL_ASSIGNMENT_NOT_FOUND": "No se encontró esta asignación.",
+            "AI_TOOL_INVALID_INPUT": "Faltan detalles en este pedido."
         }
     },
     "SignIn": {
@@ -3185,7 +3195,11 @@
         "blockDownload": "Descargar {format}",
         "calendarDay": "{count, plural, one {# evento} other {# eventos}}",
         "noRows": "Nada que mostrar.",
-        "chartValue": "{label}: {value}"
+        "chartValue": "{label}: {value}",
+        "confirmationInvalidated": "Necesita una nueva revisión: {title}. Lo que cambiaría cambió.",
+        "approved": "Hecho.",
+        "rejected": "Rechazado: no se cambió nada.",
+        "attention": "{count, plural, one {# elemento te espera} other {# elementos te esperan}}"
     },
     "AssistantReplies": {
         "refusal": "Solo puedo ayudar con {church} y el uso de Advenia, así que no puedo ayudar con eso.",
@@ -3241,6 +3255,114 @@
             "to": "Hasta",
             "hours": "Horario",
             "vacancies": "Vacantes"
+        },
+        "yes": "Sí",
+        "no": "No",
+        "details": "Detalles",
+        "recipients": "{count, plural, one {# persona a consultar} other {# personas a consultar}}",
+        "typeName": "Escribes el nombre en Advenia para confirmar.",
+        "exported": "{count, plural, one {# tipo de dato exportado} other {# tipos de datos exportados}}",
+        "notExported": "{count, plural, one {# tipo de dato no exportado} other {# tipos de datos no exportados}}",
+        "outcome": {
+            "done": "Hecho: {title}.",
+            "failed": "No se pudo hacer: {title}."
+        },
+        "confirm": {
+            "record_my_unavailability": "Registrar tu indisponibilidad del {from} al {to}",
+            "respond_to_assignment": {
+                "confirm": "Confirmar tu asignación: {ministry} · {service} · {date}",
+                "decline": "Rechazar tu asignación: {ministry} · {service} · {date}"
+            },
+            "request_swap": {
+                "swap": "Pedir un intercambio de tu asignación",
+                "handover": "Pedir un traspaso de tu asignación"
+            },
+            "refuse_swap": { "swap": "Rechazar el intercambio", "handover": "Rechazar el traspaso" },
+            "withdraw_swap": { "swap": "Retirar la solicitud de intercambio", "handover": "Retirar la solicitud de traspaso" },
+            "accept_swap": {
+                "swap": "Aceptar el intercambio que te pidieron",
+                "handover": "Aceptar el traspaso que te pidieron"
+            },
+            "assign_in_draft": "Agregar al borrador: {ministry} · {service} · {date}",
+            "unassign_in_draft": "Quitar del borrador: {ministry} · {service} · {date}",
+            "change_published_schedule": {
+                "add": "Agregar a la escala publicada: {ministry} · {service} · {date}",
+                "remove": "Quitar de la escala publicada: {ministry} · {service} · {date}"
+            },
+            "publish_schedule": "Publicar la escala: {ministry} · {service} · {date}",
+            "discard_draft": "Descartar el borrador: {ministry} · {service} · {date}",
+            "remove_schedule": "Quitar la escala publicada: {ministry} · {service} · {date}",
+            "cancel_service": {
+                "cancel": "Cancelar el culto {service} del {date}",
+                "reopen": "Reabrir el culto {service} del {date}"
+            },
+            "resend_assignment_notification": "Enviar de nuevo la notificación: {ministry} · {service} · {date}",
+            "send_consent_requests": {
+                "all": "Enviar solicitudes de consentimiento a todos los que la necesitan",
+                "resend": "Reenviar solicitudes de consentimiento a quienes tienen un enlace que ya no funciona"
+            },
+            "register_person": "Registrar a {name}",
+            "update_person": "Cambiar el registro de {name}",
+            "set_person_active": {
+                "true": "Reactivar a {name}",
+                "false": "Desactivar a {name}"
+            },
+            "set_church_administrator": {
+                "true": "Hacer a {name} administrador de la iglesia",
+                "false": "Quitar a {name} de la administración de la iglesia"
+            },
+            "remove_person": "Quitar a {name} y sus datos de la iglesia",
+            "create_ministry": "Crear el ministerio {name}",
+            "update_ministry": "Cambiar el ministerio {name}",
+            "delete_ministry": "Eliminar el ministerio {name}",
+            "name_ministry_leader": "Nombrar a {name} líder de {ministry}",
+            "remove_ministry_leader": "Terminar el liderazgo de {name} en {ministry}",
+            "add_ministry_person": "Agregar a {name} a {ministry}",
+            "remove_ministry_person": "Quitar a {name} de {ministry}",
+            "create_position": "Crear la función {name} en {ministry}",
+            "update_position": "Cambiar la función {name}",
+            "archive_position": "Archivar la función {name}",
+            "create_service": "Crear el culto {service} del {date}",
+            "update_service": "Cambiar el culto {service} del {date}",
+            "delete_service": "Eliminar el culto {service} del {date}",
+            "update_church_settings": "Cambiar la configuración de {church}",
+            "export_church": "Exportar los datos de {church}",
+            "create_church": "Crear la iglesia {church}",
+            "delete_church": "Eliminar la iglesia {church}"
+        },
+        "field": {
+            "name": "Nombre",
+            "description": "Descripción",
+            "icon": "Ícono",
+            "color": "Color",
+            "note": "Nota",
+            "defaultCoverage": "Personas necesarias",
+            "localDate": "Fecha",
+            "startTime": "Inicio",
+            "endTime": "Fin",
+            "endsNextDay": "Termina al día siguiente",
+            "ministries": "Ministerios y funciones",
+            "discardDraftIds": "Borradores a descartar",
+            "phone": "Teléfono",
+            "email": "Correo",
+            "birthDate": "Fecha de nacimiento",
+            "language": "Idioma",
+            "guest": "Visitante",
+            "guestFrom": "Visitante de",
+            "churchOffice": "Cargo en la iglesia",
+            "invite": "Invitar a un acceso",
+            "receiveReminders": "Recordatorios",
+            "country": "País",
+            "timeZone": "Zona horaria",
+            "defaultLanguage": "Idioma",
+            "requireConsent": "Consentimiento requerido",
+            "retentionMonths": "Retención (meses)",
+            "confirmationDeadlineDays": "Días para confirmar",
+            "reminderDays": "Días de recordatorio",
+            "active": "Activa",
+            "slug": "Dirección",
+            "administratorEmail": "Correo del administrador",
+            "administratorName": "Nombre del administrador"
         }
     },
     "AssistantSafeguards": {
@@ -3347,5 +3469,106 @@
         "suspend": "Suspender nuevas solicitudes al asistente al alcanzar un límite",
         "instanceSuspends": "La Instancia ya suspende al alcanzar sus límites.",
         "save": "Guardar límites mensuales"
+    },
+    "AssistantConfirmations": {
+        "heading": "Te espera ({count})",
+        "approve": "Aprobar",
+        "approveSecurely": "Confirmar en Advenia",
+        "reject": "Rechazar",
+        "review": "Revisar el resumen actualizado",
+        "until": "Espera hasta las {time}.",
+        "invalidatedStale": "Lo que esto cambiaría cambió desde que se propuso, así que no se hizo. Revisa el resumen actualizado antes de aprobar.",
+        "invalidatedPolicy": "Tu iglesia ahora confirma esto de otra forma, así que no se hizo. Revisa el nuevo pedido.",
+        "secureTitle": "Confirmar en Advenia",
+        "secureDescription": "Esta acción se confirma aquí, con tu sesión, nunca en el chat. Revisa lo que hará.",
+        "secret": {
+            "password": "Contraseña del archivo de exportación (al menos 12 caracteres)",
+            "confirmation": "Escribe el nombre para confirmar"
+        },
+        "cancel": "Cancelar",
+        "confirm": "Confirmar",
+        "mode": {
+            "conversation": "Apruébalo aquí.",
+            "authenticated": "Confírmalo en Advenia, con tu sesión."
+        },
+        "status": {
+            "pending": "Te espera",
+            "executing": "En curso",
+            "executed": "Hecho",
+            "failed": "No hecho",
+            "rejected": "Rechazado",
+            "expired": "Vencido",
+            "cancelled": "Cancelado",
+            "invalidated": "Cambiado"
+        }
+    },
+    "AssistantPolicies": {
+        "title": "Confirmaciones del asistente",
+        "description": "Elige cómo el asistente confirma cada acción en esta iglesia. Confirmar nunca otorga un permiso, y las acciones que requieren sesión siempre se confirman en Advenia.",
+        "sessionOnly": "Siempre se confirma en Advenia, con sesión.",
+        "minutes": "Las confirmaciones esperan (minutos)",
+        "minutesHint": "Una confirmación no aprobada en este tiempo vence. Acortarlo se aplica enseguida a las pendientes; alargarlo nunca las extiende.",
+        "save": "Guardar confirmaciones",
+        "restore": "Restaurar valores predeterminados",
+        "restoreTitle": "¿Restaurar las confirmaciones predeterminadas?",
+        "restoreDescription": "Cada acción vuelve a confirmarse como Advenia lo define, y las confirmaciones esperan {minutes} minutos.",
+        "restoreConfirm": "Restaurar valores predeterminados",
+        "modes": {
+            "auto": "Hacerlo sin preguntar",
+            "conversation": "Confirmar en la conversación",
+            "authenticated": "Confirmar en Advenia, con sesión",
+            "disabled": "Desactivada"
+        },
+        "groups": {
+            "read": "Lectura",
+            "personal": "Tus propias asignaciones",
+            "schedules": "Escalas",
+            "people": "Personas",
+            "ministries": "Ministerios y funciones",
+            "services": "Cultos",
+            "church": "Iglesia",
+            "instance": "Instancia"
+        },
+        "operations": {
+            "read": "Leer datos de Advenia que la persona puede ver",
+            "record_my_unavailability": "Registrar la propia indisponibilidad",
+            "respond_to_assignment": "Confirmar o rechazar la propia asignación",
+            "request_swap": "Pedir un intercambio o traspaso",
+            "refuse_swap": "Rechazar un intercambio o traspaso",
+            "withdraw_swap": "Retirar una solicitud de intercambio o traspaso",
+            "accept_swap": "Aceptar un intercambio o traspaso",
+            "assign_in_draft": "Agregar personas a borradores de escala",
+            "unassign_in_draft": "Quitar personas de borradores de escala",
+            "auto_fill_drafts": "Completar borradores con el llenado automático",
+            "change_published_schedule": "Cambiar una escala publicada",
+            "publish_schedule": "Publicar una escala",
+            "discard_draft": "Descartar un borrador de escala",
+            "remove_schedule": "Quitar una escala publicada",
+            "cancel_service": "Cancelar o reabrir un culto",
+            "resend_assignment_notification": "Enviar de nuevo una notificación",
+            "send_consent_requests": "Enviar solicitudes de consentimiento en lote",
+            "register_person": "Registrar a una persona",
+            "update_person": "Cambiar el registro de una persona",
+            "set_person_active": "Desactivar o reactivar a una persona",
+            "set_church_administrator": "Dar o quitar la administración de la iglesia",
+            "remove_person": "Quitar a una persona y sus datos",
+            "create_ministry": "Crear un ministerio",
+            "update_ministry": "Cambiar un ministerio",
+            "delete_ministry": "Eliminar un ministerio",
+            "name_ministry_leader": "Nombrar a un líder de ministerio",
+            "remove_ministry_leader": "Terminar un liderazgo de ministerio",
+            "add_ministry_person": "Agregar a una persona a un ministerio",
+            "remove_ministry_person": "Quitar a una persona de un ministerio",
+            "create_position": "Crear una función",
+            "update_position": "Cambiar una función",
+            "archive_position": "Archivar una función",
+            "create_service": "Crear un culto",
+            "update_service": "Cambiar un culto",
+            "delete_service": "Eliminar un culto",
+            "update_church_settings": "Cambiar la configuración de la iglesia",
+            "export_church": "Exportar los datos de la iglesia",
+            "create_church": "Crear una iglesia",
+            "delete_church": "Eliminar una iglesia"
+        }
     }
 }

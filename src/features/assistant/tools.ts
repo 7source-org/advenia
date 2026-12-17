@@ -1,10 +1,6 @@
-import { Temporal } from "@js-temporal/polyfill";
 import { z } from "zod";
-import type { createFormatter } from "next-intl";
-import type { Actor } from "@/lib/auth";
 import { ApiError } from "@/lib/api/errors";
 import { can } from "@/lib/auth/permissions";
-import type { Locale } from "@/i18n/config";
 import type { ToolCall, ToolSpec } from "./gateway";
 import { getChurchHome } from "@/features/home/service";
 import { getInstance } from "@/features/instance/service";
@@ -12,71 +8,43 @@ import { listMinistries } from "@/features/ministries/service";
 import { getPerson, listPersons } from "@/features/persons/service";
 import { listPositions } from "@/features/positions/service";
 import { participationReport } from "@/features/reports/service";
-import { applyMonthSchedulesAutoFill, previewMonthSchedulesAutoFill } from "@/features/schedules/auto-fill";
-import { addAssignment, getSchedule, listMyAssignments, listSchedules, removeAssignment } from "@/features/schedules/service";
+import { getSchedule, listMyAssignments, listSchedules } from "@/features/schedules/service";
 import { getMonthlySchedule, getUnifiedSchedule } from "@/features/schedules/notice-board";
 import { listServices } from "@/features/services/service";
 import { listSwaps } from "@/features/swaps/service";
-import { createMyUnavailability, listChurchUnavailabilities, listMyUnavailabilities } from "@/features/unavailability/service";
-import type { ChurchContext } from "@/features/churches/service";
+import { listChurchUnavailabilities, listMyUnavailabilities } from "@/features/unavailability/service";
+import { actions } from "./actions";
 import { toolOutputCap, truncateOutput } from "./budget";
 import { data } from "./framing";
 import { normalize } from "./screening";
 import type { Block } from "./schemas";
+import {
+    day,
+    defineTool,
+    hour,
+    hours,
+    id,
+    manages,
+    month,
+    monthName,
+    operationOf,
+    page,
+    thisMonth,
+    unavailabilityTable,
+    type Tool,
+    type ToolContext,
+    type UnavailabilityPeriod,
+} from "./toolkit";
 
 // The assistant's tools: existing Advenia services called with the Person's own Actor and Church context, so their
 // authorization, validation, locks, Notifications and audit apply as on any screen. The set is computed for every turn
-// from the Person's current standing: a tool they may not use is neither offered nor run. What reaches the model is
-// minimal (ids as references, no contacts or photos); rich results are built here, in the Person's language.
+// from the Person's current standing and the Church's confirmation policies: a tool they may not use, or one the Church
+// disabled, is neither offered nor run. An action runs at once only when the Church lets it (`auto`); otherwise it is
+// proposed for the Person's approval. What reaches the model is minimal (ids as references, no contacts or photos);
+// rich results are built here, in the Person's language.
 
-export type ToolContext = {
-    actor: Actor;
-    church: ChurchContext;
-    locale: Locale;
-    timeZone: string;
-    /** What the Person asked in this turn, as screening let it through: what grounds an action */
-    request: string;
-    /** The `AssistantBlocks` texts in the Person's language */
-    t: (key: string, values?: Record<string, string | number>) => string;
-    format: ReturnType<typeof createFormatter>;
-};
-type Outcome = { output: unknown; blocks?: Block[] };
-type Tool = {
-    name: string;
-    description: string;
-    input: z.ZodType;
-    /** `read` answers; `auto` changes something without extra confirmation, only when the Person asked for it */
-    impact: "read" | "auto";
-    available: (context: ToolContext) => boolean;
-    run: (context: ToolContext, input: never) => Promise<Outcome>;
-};
-const defineTool = <S extends z.ZodType>(
-    tool: Omit<Tool, "input" | "run"> & { input: S; run: (c: ToolContext, i: z.infer<S>) => Promise<Outcome> },
-) => tool as unknown as Tool;
+export type { Tool, ToolContext } from "./toolkit";
 
-const month = z
-    .string()
-    .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
-    .describe("A month, YYYY-MM");
-const id = z.uuid();
-/** Every action quotes the Person's own words asking for it: what grounds it in their request, never in data read. */
-const grounded = z
-    .string()
-    .min(1)
-    .describe("The person's current message asking for this action (all of it, or most of it), copied verbatim");
-const page = { page: 1, pageSize: 50 } as const;
-
-const today = (c: ToolContext) => Temporal.Now.plainDateISO(c.church.church.timeZone);
-const thisMonth = (c: ToolContext) => today(c).toPlainYearMonth().toString();
-const day = (c: ToolContext, date: string) => c.format.dateTime(new Date(`${date}T12:00:00Z`), { dateStyle: "medium", timeZone: "UTC" });
-const manages = (c: ToolContext) => can(c.church, "church:manage-schedules");
-/** A month written out in the Person's language ("December 2028"). */
-const monthName = (c: ToolContext, value: string) =>
-    c.format.dateTime(new Date(`${value}-15T12:00:00Z`), { month: "long", year: "numeric", timeZone: "UTC" });
-/** A local time of day ("HH:MM") as the Person's language writes it. */
-const hour = (c: ToolContext, value: string) =>
-    c.format.dateTime(new Date(`1970-01-01T${value}:00Z`), { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
-const hours = (c: ToolContext, start: string, end: string) => `${hour(c, start)}–${hour(c, end)}`;
 /** The downloads of one authorized `/api/v1` file route, one per format it serves. */
 const downloads = (c: ToolContext, title: string, href: string): Block => ({
     type: "download",
@@ -451,159 +419,7 @@ const tools: Tool[] = [
             blocks: [downloads(c, c.t("history"), "/api/v1/me/assignment-history")],
         }),
     }),
-    defineTool({
-        name: "record_my_unavailability",
-        description:
-            'Records the person\'s own Unavailability. Only when they explicitly and unambiguously give the period (a day or days, optionally hours); when it is vague ("sometime next month"), ask instead.',
-        impact: "auto",
-        input: z.strictObject({
-            request: grounded,
-            startDate: z.iso.date(),
-            endDate: z.iso.date().optional(),
-            startTime: z
-                .string()
-                .regex(/^\d{2}:\d{2}$/)
-                .optional(),
-            endTime: z
-                .string()
-                .regex(/^\d{2}:\d{2}$/)
-                .optional(),
-        }),
-        available: () => true,
-        async run(c, input) {
-            if (input.startDate < today(c).toString()) throw ApiError.badRequest("The period has passed", "AI_TOOL_PAST_PERIOD");
-            const saved = await createMyUnavailability(c.actor, {
-                kind: "dates",
-                startDate: input.startDate,
-                endDate: input.endDate && input.endDate !== input.startDate ? input.endDate : null,
-                weekday: null,
-                startTime: input.startTime ?? null,
-                endTime: input.endTime ?? null,
-                reason: null,
-            });
-            return {
-                output: { recorded: true, id: saved.id, affectedAssignments: saved.affectedAssignments.length },
-                blocks: [unavailabilityTable(c, c.t("recorded"), [saved])],
-            };
-        },
-    }),
-    defineTool({
-        name: "assign_in_draft",
-        description: "Adds a Person to a Position of a Draft Schedule (never a published one), creating the Draft if needed.",
-        impact: "auto",
-        input: z.strictObject({ request: grounded, serviceId: id, ministryId: id, positionId: z.string().min(1), personId: id }),
-        available: manages,
-        async run(c, { serviceId, ministryId, positionId, personId }) {
-            const current = await draftOf(c, { serviceId, ministryId });
-            const schedule = await addAssignment(c.church, { serviceId, ministryId }, { positionId, personId }, current?.updatedAt);
-            return { output: { status: schedule.status, assigned: true } };
-        },
-    }),
-    defineTool({
-        name: "unassign_in_draft",
-        description: "Removes an Assignment from a Draft Schedule (never a published one).",
-        impact: "auto",
-        input: z.strictObject({ request: grounded, serviceId: id, ministryId: id, assignmentId: id }),
-        available: manages,
-        async run(c, { serviceId, ministryId, assignmentId }) {
-            const current = await draftOf(c, { serviceId, ministryId });
-            await removeAssignment(c.church, { serviceId, ministryId }, assignmentId, current?.updatedAt);
-            return { output: { removed: true } };
-        },
-    }),
-    defineTool({
-        name: "auto_fill_drafts",
-        description:
-            "Proposes (apply false) or fills (apply true) a month's Draft Schedules with Schedule auto-fill, for one Ministry or every one the person manages. Never publishes; reports vacancies left unfilled.",
-        impact: "auto",
-        input: z.strictObject({ request: grounded, month, ministryId: id.optional(), apply: z.boolean() }),
-        available: manages,
-        async run(c, input) {
-            const preview = await previewMonthSchedulesAutoFill(c.church, { month: input.month, ministryId: input.ministryId, variant: 0 });
-            const applied = input.apply
-                ? await applyMonthSchedulesAutoFill(c.church, {
-                      month: input.month,
-                      ministryId: input.ministryId,
-                      variant: 0,
-                      fingerprint: preview.fingerprint,
-                  })
-                : null;
-            const unfilled = preview.unfilled.map((u) => ({
-                service: u.service.name,
-                date: u.service.localDate,
-                ministry: u.ministryName,
-                position: u.positionName,
-                count: u.count,
-                reason: u.reason,
-            }));
-            return {
-                output: {
-                    applied: !!applied,
-                    draftsChanged: applied?.appliedSchedules.length ?? 0,
-                    assignmentsAdded: applied?.addedCount ?? 0,
-                    proposed: preview.proposedCount,
-                    unfilled,
-                    skipped: preview.skippedCount,
-                },
-                blocks: [
-                    {
-                        type: "table",
-                        title: c.t(applied ? "autoFilled" : "autoFillProposal", {
-                            month: monthName(c, input.month),
-                            count: applied?.addedCount ?? preview.proposedCount,
-                        }),
-                        columns: [
-                            c.t("column.date"),
-                            c.t("column.service"),
-                            c.t("column.ministry"),
-                            c.t("column.position"),
-                            c.t("column.person"),
-                        ],
-                        rows: preview.proposals.flatMap((g) =>
-                            g.assignments.map((a) => [
-                                day(c, g.service.localDate),
-                                g.service.name,
-                                g.ministry.name,
-                                a.positionName ?? c.t("none"),
-                                a.personName,
-                            ]),
-                        ),
-                    },
-                    ...(unfilled.length
-                        ? [
-                              {
-                                  type: "table" as const,
-                                  title: c.t("unfilled", { count: preview.unfilledCount }),
-                                  columns: [
-                                      c.t("column.date"),
-                                      c.t("column.service"),
-                                      c.t("column.ministry"),
-                                      c.t("column.position"),
-                                      c.t("column.vacancies"),
-                                  ],
-                                  rows: unfilled.map((u) => [
-                                      day(c, u.date),
-                                      u.service,
-                                      u.ministry,
-                                      u.position ?? c.t("none"),
-                                      String(u.count),
-                                  ]),
-                              },
-                          ]
-                        : []),
-                ],
-            };
-        },
-    }),
 ];
-
-/** A Schedule the assistant may change on its own: a Draft, or none yet. A published one is never changed here. */
-async function draftOf(c: ToolContext, key: { serviceId: string; ministryId: string }) {
-    const schedule = await getSchedule(c.church, key);
-    if (schedule.status === "published")
-        throw ApiError.conflict("Only a Draft Schedule changes without confirmation", "AI_TOOL_PUBLISHED_SCHEDULE");
-    return schedule.id ? schedule : null;
-}
 
 /**
  * A Person in a reply: name, office and a link to their page. Contacts stay on that page, shown to whoever may see
@@ -614,28 +430,6 @@ function personItem(c: ToolContext, person: { id: string; name: string; churchOf
         label: person.name,
         detail: person.churchOffice ?? undefined,
         href: `/${c.church.church.slug}/people/${person.id}`,
-    };
-}
-
-type UnavailabilityPeriod = {
-    startDate: string;
-    endDate: string | null;
-    kind: string;
-    weekday: number | null;
-    startTime: string | null;
-    endTime: string | null;
-};
-
-function unavailabilityTable(c: ToolContext, title: string, rows: UnavailabilityPeriod[]): Block {
-    return {
-        type: "table",
-        title,
-        columns: [c.t("column.from"), c.t("column.to"), c.t("column.hours")],
-        rows: rows.map((u) => [
-            day(c, u.startDate),
-            u.endDate ? day(c, u.endDate) : u.kind === "weekly" ? c.t("weekly") : day(c, u.startDate),
-            u.startTime && u.endTime ? hours(c, u.startTime, u.endTime) : c.t("allDay"),
-        ]),
     };
 }
 
@@ -667,16 +461,28 @@ export function minimize(value: unknown): unknown {
     return value;
 }
 
-/** The tools the Person may use in this turn. */
+const every = [...tools, ...actions];
+
+/** The tools the Person may use in this turn: what their standing allows and the Church has not disabled. */
 export function toolsFor(context: ToolContext) {
-    return tools.filter((tool) => tool.available(context));
+    return every.filter((tool) => context.mode(operationOf(tool)) !== "disabled" && tool.available(context));
+}
+/** An action by name, whoever may use it (what a confirmation runs, its availability checked again). */
+export const actionNamed = (name: string) => actions.find((tool) => tool.name === name);
+
+/** A JSON schema as a model needs it: a format says enough without its pattern, and the dialect goes without saying. */
+function compact(schema: unknown): unknown {
+    if (Array.isArray(schema)) return schema.map(compact);
+    if (!schema || typeof schema !== "object") return schema;
+    const entries = Object.entries(schema).filter(([key]) => key !== "$schema" && !(key === "pattern" && "format" in schema));
+    return Object.fromEntries(entries.map(([key, value]) => [key, compact(value)]));
 }
 
 export function specsOf(available: Tool[]): ToolSpec[] {
     return available.map(({ name, description, input }) => ({
         name,
         description,
-        parameters: z.toJSONSchema(input, { io: "input", unrepresentable: "any" }) as Record<string, unknown>,
+        parameters: compact(z.toJSONSchema(input, { io: "input", unrepresentable: "any" })) as Record<string, unknown>,
     }));
 }
 
@@ -718,15 +524,34 @@ export async function runTool(context: ToolContext, available: Tool[], call: Too
     if (!tool) return answer({ error: "AI_TOOL_UNAVAILABLE", message: "This tool is not available to this person." }, false);
     const input = tool.input.safeParse(call.input);
     if (!input.success) return answer({ error: "AI_TOOL_INVALID_INPUT", issues: z.flattenError(input.error).fieldErrors }, false);
-    if (tool.impact === "auto") {
-        if (!grounds(String((input.data as { request?: unknown }).request ?? ""), context.request))
+    if (tool.impact === "action") {
+        const { request, ...rest } = input.data as { request?: unknown };
+        if (!grounds(String(request ?? ""), context.request))
             return answer(
                 { error: "AI_TOOL_NOT_REQUESTED", message: "The person did not ask for this action in their message. Ask them instead." },
                 false,
             );
+        const mode = context.mode(operationOf(tool));
+        // An action the Church confirms is proposed, never run: the Person approves it, in the conversation or in Advenia.
+        if (mode === "conversation" || mode === "authenticated" || tool.secrets?.length) {
+            if (!context.propose) return answer({ error: "AI_CONFIRMATION_UNAVAILABLE" }, false);
+            try {
+                const { output, blocks = [] } = await context.propose(
+                    tool,
+                    rest,
+                    mode === "conversation" ? "conversation" : "authenticated",
+                );
+                return answer(output, true, blocks);
+            } catch (error) {
+                if (!(error instanceof ApiError)) throw error;
+                return answer({ error: error.code, status: error.status, message: error.message }, false);
+            }
+        }
     }
     try {
-        const { output, blocks = [] } = await tool.run(context, input.data as never);
+        // What a service receives: the action's input without the Person's quoted request.
+        const { request: _request, ...rest } = input.data as { request?: unknown };
+        const { output, blocks = [] } = await tool.run(context, (tool.impact === "action" ? rest : input.data) as never, { secrets: {} });
         return answer(output, true, blocks);
     } catch (error) {
         if (!(error instanceof ApiError)) throw error;
