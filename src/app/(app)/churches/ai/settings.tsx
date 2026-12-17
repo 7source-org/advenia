@@ -1,6 +1,7 @@
 "use client";
-import { useState, useTransition } from "react";
-import { useTranslations } from "next-intl";
+import { useAssistantSave } from "@/components/use-assistant-save";
+import { useState } from "react";
+import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import type { z } from "zod";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -12,7 +13,6 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@
 import { aiSchema, changeSchema, checks, purposes, type Change } from "@/features/assistant/schemas";
 type Settings = z.infer<typeof aiSchema>;
 type Profile = Settings["models"][number];
-const providers = { openai: "OpenAI", google: "Google", anthropic: "Anthropic", compatible: "OpenAI-compatible", ollama: "Ollama" };
 function Entry({
     name,
     label,
@@ -91,33 +91,18 @@ export function AISettings({ initial }: { initial: Settings }) {
     const [state, setState] = useState(initial);
     const [editing, setEditing] = useState<Profile>();
     const [confirm, setConfirm] = useState<Extract<Change, { op: "remove" | "probe" }>>();
-    const [busy, start] = useTransition();
+    const providers = { openai: "OpenAI", google: "Google", anthropic: "Anthropic", compatible: t("compatible"), ollama: "Ollama" };
+    const { busy, save } = useAssistantSave();
+    const format = useFormatter();
     function submit(value: unknown) {
         const change = changeSchema.safeParse(value);
         if (!change.success) {
             toast.error(errors("invalidData"));
             return;
         }
-        start(async () => {
-            try {
-                // Keep credentials out of development Server Action logs.
-                const response = await fetch("/api/v1/instance/ai", {
-                    method: "PATCH",
-                    headers: { "Content-Type": "application/json", "If-Match": '"' + Date.parse(state.updatedAt) + '"' },
-                    body: JSON.stringify(change.data),
-                });
-                const body = await response.json();
-                if (!response.ok) {
-                    const code = ("codes." + body.error.code) as Parameters<typeof errors.has>[0];
-                    toast.error(errors.has(code) ? errors(code) : errors("invalidData"));
-                    return;
-                }
-                setState(aiSchema.parse(body));
-                setEditing(undefined);
-                toast.success(t("saved"));
-            } catch {
-                toast.error(errors("internal"));
-            }
+        save("/api/v1/instance/ai", state.updatedAt, change.data, (body) => {
+            setState(aiSchema.parse(body));
+            setEditing(undefined);
         });
     }
     return (
@@ -201,7 +186,7 @@ export function AISettings({ initial }: { initial: Settings }) {
                                     [t("embedding"), m.vectorSize],
                                 ]
                                     .filter(([, value]) => value)
-                                    .map((pair) => pair.join(" "))
+                                    .map(([label, value]) => [label, format.number(Number(value))].join(" "))
                                     .join(" · ")}
                             </p>
                             <div className="flex gap-2">

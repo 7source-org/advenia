@@ -263,8 +263,9 @@
             "AI_UNVERIFIED": "Verify conversation and tool calling before enabling the assistant.",
             "AI_UNAVAILABLE": "This AI capability is unavailable. Check the provider and local-only settings.",
             "AI_DISABLED": "The assistant is unavailable. Check your Church and Instance settings.",
-            "AI_GUARDIAN": "Only the current Guardian can authorize or revoke access.",
-            "AI_ACCEPTANCE": "Accept assistant processing before saving preferences."
+            "AI_GUARDIAN": "Only the current Guardian can authorize access.",
+            "AI_ACCEPTANCE": "Accept assistant processing before saving preferences.",
+            "AI_AUDIO_UNSUPPORTED": "Unsupported audio format. Please type your request."
         }
     },
     "SignIn": {
@@ -2949,7 +2950,7 @@
         "notExported": {
             "logins": "Passwords, two-factor codes, sessions and sign-in accounts",
             "ownUnavailability": "The Unavailabilities people declared themselves: they belong to them, across Churches",
-            "integrations": "WhatsApp settings, webhooks and API keys: set them up again on the new Instance",
+            "integrations": "WhatsApp settings, webhooks, API keys, assistant settings, acceptance and preferences. Set them up again on the new Instance.",
             "notifications": "Notifications and the Delivery log",
             "tokens": "Links already sent by e-mail or WhatsApp: they stop working for the Church on the new Instance",
             "removedPeople": "The data of people removed from the Church: their past Assignments go only as \"Removed person\""
@@ -3036,7 +3037,8 @@
         "custom": "Ollama and custom endpoints",
         "concurrency": "Concurrent calls",
         "seconds": "Timeout (seconds)",
-        "apply": "Save settings"
+        "apply": "Save settings",
+        "compatible": "OpenAI-compatible"
     },
     "Assistant": {
         "churchTitle": "Church assistant",
@@ -3069,6 +3071,7 @@
         "guardianHelp": "Guardians need a verified login matching the email recorded by the Church. If only a phone is recorded, ask the Church to add an email.",
         "active": "Access enabled",
         "inactive": "Access disabled",
-        "unavailable": "Access requires an active Church and membership, any required Church Consent and an enabled assistant."
+        "unavailable": "Access requires an active Church and Link, any required Church Consent and an enabled assistant.",
+        "erase": "This permanently clears personal assistant preferences for this Church."
     }
 }

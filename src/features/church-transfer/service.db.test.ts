@@ -600,7 +600,7 @@ describe("what the file holds", () => {
             church: [
                 "church",
                 [
-                    ...["active", "whatsappProvider", "evolutionConnected", "whatsappIncidentAt"],
+                    ...["active", "assistant", "whatsappProvider", "evolutionConnected", "whatsappIncidentAt"],
                     ...["importedAt", "importActivatedAt", "deletedAt"],
                 ],
             ],
@@ -608,6 +608,8 @@ describe("what the file holds", () => {
             links: [
                 "link",
                 [
+                    // A different Instance can process data through different providers. Require fresh acceptance there.
+                    ...["assistantAcceptedAt", "assistantOptOut", "assistantPreferences"],
                     ...["churchId", "consentNonce", "consentManageNonce", "consentBatchId", "lastUsedAt", "retentionWarnedAt"],
                     ...["retentionWarningId", "retentionWarningQueuedAt", "retentionWarningRecipients", "retentionWarningPending"],
                 ],
@@ -642,6 +644,7 @@ describe("what the file holds", () => {
                 "upload",
                 "churchExport",
                 "churchImport",
+                "assistantInstance",
                 "evolutionSettings",
                 "metaSettings",
                 "metaTemplate",

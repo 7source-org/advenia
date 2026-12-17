@@ -1,5 +1,7 @@
 "use client";
-import { useState, useTransition } from "react";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { useAssistantSave } from "@/components/use-assistant-save";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useForm } from "react-hook-form";
@@ -18,35 +20,6 @@ import type { Paginated } from "@/lib/api/pagination";
 import { authClient } from "@/lib/auth/client";
 
 type Access = z.infer<typeof assistantAccessSchema>;
-function useSave() {
-    const [busy, start] = useTransition();
-    const t = useTranslations("Assistant");
-    const errors = useTranslations("Errors");
-    const router = useRouter();
-    function save(url: string, updatedAt: string, change: AccessChange | Partial<Identity>, done?: (data: unknown) => void) {
-        start(async () => {
-            try {
-                const response = await fetch(url, {
-                    method: "PATCH",
-                    headers: { "Content-Type": "application/json", "If-Match": '"' + Date.parse(updatedAt) + '"' },
-                    body: JSON.stringify(change),
-                });
-                const body = await response.json();
-                if (!response.ok) {
-                    const key = ("codes." + body.error.code) as Parameters<typeof errors.has>[0];
-                    toast.error(errors.has(key) ? errors(key) : errors("invalidData"));
-                    return;
-                }
-                done?.(body);
-                toast.success(t("saved"));
-                router.refresh();
-            } catch {
-                toast.error(errors("internal"));
-            }
-        });
-    }
-    return { busy, save };
-}
 export function IdentityForm({
     churchId,
     initial,
@@ -60,7 +33,8 @@ export function IdentityForm({
 }) {
     const t = useTranslations("Assistant");
     const errors = useTranslations("Errors");
-    const { busy, save } = useSave();
+    const { busy, save } = useAssistantSave();
+    const router = useRouter();
     const { register, handleSubmit } = useForm({ resolver: zodResolver(churchAssistantChange), defaultValues: initial });
     return (
         <Card className="max-w-2xl">
@@ -68,7 +42,7 @@ export function IdentityForm({
                 <form
                     method="post"
                     onSubmit={handleSubmit(
-                        (input) => save("/api/v1/churches/" + churchId + "/assistant", version, input),
+                        (input) => save("/api/v1/churches/" + churchId + "/assistant", version, input, () => router.refresh()),
                         () => toast.error(errors("invalidData")),
                     )}>
                     <fieldset disabled={busy} className="space-y-4">
@@ -101,12 +75,16 @@ export function AccessTable({ links, unverified }: { links: Paginated<Access>; u
     const t = useTranslations("Assistant");
     const errors = useTranslations("Errors");
     const [selected, setSelected] = useState<Access>();
-    const { busy, save } = useSave();
+    const { busy, save } = useAssistantSave();
+    const router = useRouter();
+    const [confirmation, setConfirmation] = useState<"clear" | "withdraw" | "revoke">();
     function change(input: AccessChange) {
         if (selected)
-            save("/api/v1/me/assistant/" + selected.id, selected.updatedAt, input, (body) =>
-                setSelected(assistantAccessSchema.parse(body)),
-            );
+            save("/api/v1/me/assistant/" + selected.id, selected.updatedAt, input, (body) => {
+                const next = assistantAccessSchema.parse(body);
+                setSelected((current) => (current?.id === next.id ? next : current));
+                router.refresh();
+            });
     }
     const columns: DataTableColumn<Access>[] = [
         { accessorKey: "churchName", header: () => t("church") },
@@ -141,7 +119,10 @@ export function AccessTable({ links, unverified }: { links: Paginated<Access>; u
                 <Dialog
                     open
                     onOpenChange={(open) => {
-                        if (!open) setSelected(undefined);
+                        if (!open) {
+                            setSelected(undefined);
+                            setConfirmation(undefined);
+                        }
                     }}>
                     <DialogContent className="max-h-[90dvh] overflow-y-auto">
                         <DialogHeader>
@@ -152,13 +133,17 @@ export function AccessTable({ links, unverified }: { links: Paginated<Access>; u
                             {selected.support && <p className="break-words">{[t("support"), selected.support].join(" · ")}</p>}
                             <p role="status">{t(selected.eligible ? "active" : "inactive")}</p>
                             {!selected.available && <p>{t("unavailable")}</p>}
-                            {selected.minor && !selected.guardian ? (
+                            {selected.minor && !selected.guardian && !selected.accepted ? (
                                 <p>{errors("codes.AI_GUARDIAN")}</p>
                             ) : (
                                 <Button
                                     variant="outline"
                                     disabled={!selected.accepted && !selected.available}
-                                    onClick={() => change({ accepted: !selected.accepted })}>
+                                    onClick={() =>
+                                        selected.accepted
+                                            ? setConfirmation(selected.guardian ? "withdraw" : "revoke")
+                                            : change({ accepted: true })
+                                    }>
                                     {t(
                                         selected.guardian
                                             ? selected.accepted
@@ -184,10 +169,9 @@ export function AccessTable({ links, unverified }: { links: Paginated<Access>; u
                                             className="space-y-3"
                                             onSubmit={(event) => {
                                                 event.preventDefault();
-                                                change({
-                                                    preferences:
-                                                        String(new FormData(event.currentTarget).get("preferences")).trim() || null,
-                                                });
+                                                const preferences = String(new FormData(event.currentTarget).get("preferences")).trim();
+                                                if (preferences) change({ preferences });
+                                                else setConfirmation("clear");
                                             }}>
                                             <Field>
                                                 <FieldLabel htmlFor="preferences">{t("preferences")}</FieldLabel>
@@ -202,7 +186,7 @@ export function AccessTable({ links, unverified }: { links: Paginated<Access>; u
                                                 <Button type="submit" className="hover:bg-primary hover:underline">
                                                     {t("save")}
                                                 </Button>
-                                                <Button type="button" variant="outline" onClick={() => change({ preferences: null })}>
+                                                <Button type="button" variant="outline" onClick={() => setConfirmation("clear")}>
                                                     {t("clear")}
                                                 </Button>
                                             </div>
@@ -211,6 +195,18 @@ export function AccessTable({ links, unverified }: { links: Paginated<Access>; u
                                 </>
                             )}
                         </fieldset>
+                        {confirmation && (
+                            <ConfirmDialog
+                                open
+                                title={t(confirmation)}
+                                description={t("erase")}
+                                destructive
+                                onOpenChange={(open) => {
+                                    if (!open) setConfirmation(undefined);
+                                }}
+                                onConfirm={() => change(confirmation === "clear" ? { preferences: null } : { accepted: false })}
+                            />
+                        )}
                     </DialogContent>
                 </Dialog>
             )}

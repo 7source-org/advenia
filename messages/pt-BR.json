@@ -262,9 +262,10 @@
             "AI_CONFIGURATION": "Confira os apelidos dos modelos e a URL do provedor.",
             "AI_UNVERIFIED": "Teste conversa e chamadas de ferramentas antes de ativar o assistente.",
             "AI_UNAVAILABLE": "Recurso de IA indisponível. Confira o provedor e o modo somente local.",
-            "AI_DISABLED": "Assistente indisponível. Confira as configurações da igreja e da instância.",
-            "AI_GUARDIAN": "Só o responsável atual pode autorizar ou revogar o acesso.",
-            "AI_ACCEPTANCE": "Aceite o processamento pelo assistente antes de salvar preferências."
+            "AI_DISABLED": "Assistente indisponível. Confira as configurações da igreja e da instalação.",
+            "AI_GUARDIAN": "Só o responsável atual pode autorizar o acesso.",
+            "AI_ACCEPTANCE": "Aceite o processamento pelo assistente antes de salvar preferências.",
+            "AI_AUDIO_UNSUPPORTED": "Formato de áudio incompatível. Digite o pedido."
         }
     },
     "SignIn": {
@@ -2949,7 +2950,7 @@
         "notExported": {
             "logins": "Senhas, códigos de duas etapas, sessões e contas de acesso",
             "ownUnavailability": "As indisponibilidades que as próprias pessoas declararam: são delas e valem em todas as igrejas",
-            "integrations": "Configurações de WhatsApp, webhooks e chaves de API: configure-os de novo na nova instalação",
+            "integrations": "Configurações de WhatsApp, webhooks, chaves de API, configurações, aceites e preferências do assistente. Configure esses recursos novamente na nova instalação.",
             "notifications": "As notificações e o registro de envios",
             "tokens": "Os links já enviados por e-mail ou WhatsApp: eles não funcionam para a igreja na nova instalação",
             "removedPeople": "Os dados de quem foi removido da igreja: as escalações passadas vão só como \"Pessoa removida\""
@@ -2996,7 +2997,7 @@
         }
     },
     "AI": {
-        "title": "Assistente de IA da instância",
+        "title": "Assistente de IA da instalação",
         "intro": "Salve um modelo, teste conversa e chamadas de ferramentas, escolha o modelo principal e ative o assistente.",
         "model": "Nome do modelo",
         "id": "Apelido do modelo",
@@ -3036,7 +3037,8 @@
         "custom": "Ollama e serviços personalizados",
         "concurrency": "Chamadas simultâneas",
         "seconds": "Tempo limite (segundos)",
-        "apply": "Salvar configurações"
+        "apply": "Salvar configurações",
+        "compatible": "Compatível com OpenAI"
     },
     "Assistant": {
         "churchTitle": "Assistente da igreja",
@@ -3066,9 +3068,10 @@
         "clear": "Apagar preferências",
         "verify": "Verificar meu e-mail",
         "sent": "Confira o link de verificação no seu e-mail.",
-        "guardianHelp": "Responsáveis precisam de uma conta verificada com o e-mail registrado na igreja. Se houver apenas telefone, peça à igreja para incluir o e-mail.",
+        "guardianHelp": "Responsáveis precisam de um login verificado com o e-mail registrado na igreja. Se houver apenas telefone, peça à igreja para incluir o e-mail.",
         "active": "Acesso liberado",
         "inactive": "Acesso desativado",
-        "unavailable": "O acesso exige igreja e vínculo ativos, consentimento da igreja quando exigido e assistente habilitado."
+        "unavailable": "O acesso exige igreja e vínculo ativos, consentimento da igreja quando exigido e assistente habilitado.",
+        "erase": "As preferências pessoais do assistente nesta igreja serão apagadas de forma permanente."
     }
 }

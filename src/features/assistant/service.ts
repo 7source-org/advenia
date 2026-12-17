@@ -1,3 +1,4 @@
+import { localizedChargeWarning } from "./notices";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { availability, probeModel } from "./gateway";
 import type { Actor } from "@/lib/auth";
@@ -14,7 +15,8 @@ function view(config: Config, updatedAt: Date) {
         available: availability(config),
         updatedAt,
         models: models.map(({ secret, ...m }) => ({ ...m, hasKey: !!secret, local: local({ ...m, secret }) })),
-        chargeWarning: "Synthetic checks may incur provider charges. Set acceptCharges to true to proceed.",
+        chargeWarning: localizedChargeWarning.en,
+        localizedChargeWarning,
     };
 }
 export async function getAI(actor: Actor) {

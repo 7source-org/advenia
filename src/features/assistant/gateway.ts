@@ -6,7 +6,7 @@ import hello from "./hello.json";
 
 function chain(config: Config, purpose: Purpose) {
     const route = config.routes[purpose];
-    return [route?.override ?? config.primary, ...(route?.fallbacks ?? [])]
+    return Array.from(new Set([route?.override ?? config.primary, ...(route?.fallbacks ?? [])]))
         .map((id) => config.models.find((m) => m.id === id))
         .filter((m): m is Model => m !== undefined && (!config.localOnly || local(m)));
 }
@@ -70,7 +70,7 @@ export async function probeModel(config: Config, version: Date, model: Model, ch
     if (check === "transcription") {
         model.formats = [];
         for (const [mime, base64] of Object.entries(hello)) {
-            const result = await call(config, version, model, { check, audio: Buffer.from(base64, "base64") }).catch(() => null);
+            const result = await call(config, version, model, { check, mime, audio: Buffer.from(base64, "base64") }).catch(() => null);
             if (result?.text?.toLowerCase().includes("hello")) model.formats.push(mime);
         }
         model.passed.transcription = model.formats.length > 0;
@@ -84,17 +84,27 @@ export async function probeModel(config: Config, version: Date, model: Model, ch
 
 // Internal entry point for authorized assistant operations. Only explicitly routed, verified models may run.
 export async function runAI(purpose: Purpose, request: AIRequest) {
-    const { config, updatedAt } = await readAI();
-    if (!config.enabled) throw unavailable();
+    const state = await readAI();
+    const { config } = state;
+    if (!config.enabled || !availability(config).text) throw unavailable();
+    let attempted = false;
     for (const model of chain(config, purpose)) {
         if (!verified(model, request.check)) continue;
-        const result = await call(config, updatedAt, model, request).catch(() => null);
+        if (purpose === "conversation" && !verified(model, "tools")) continue;
+        if (request.check === "transcription" && !model.formats.includes(request.mime)) continue;
+        attempted = true;
+        const result = await call(config, state.updatedAt, model, request).catch(() => null);
         if (!result) continue;
         if (record(model, request.check, result)) return result;
-        model.passed[request.check] = false;
+        if (request.check === "transcription") {
+            model.formats = model.formats.filter((format) => format !== request.mime);
+            model.passed.transcription = model.formats.length > 0;
+        } else model.passed[request.check] = false;
         if (!availability(config).text) config.enabled = false;
-        await persistAI(config, updatedAt, "capability-failed");
-        return runAI(purpose, request);
+        state.updatedAt = await persistAI(config, state.updatedAt, "capability-failed");
+        if (!config.enabled) break;
     }
+    if (!attempted && request.check === "transcription" && availability(config).voice)
+        throw ApiError.badRequest("Unsupported audio format. Please type your request.", "AI_AUDIO_UNSUPPORTED");
     throw unavailable();
 }

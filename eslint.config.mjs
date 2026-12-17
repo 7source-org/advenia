@@ -230,6 +230,10 @@ const config = [
                 {
                     patterns: [
                         {
+                            regex: "^(?:ai(?:/|$)|@ai-sdk/)",
+                            message: "Use the assistant gateway. Only the AI transport adapter imports the SDK.",
+                        },
+                        {
                             group: ["next", "next/*", "react", "react-dom"],
                             message: "Services can't use Next.js/React: revalidatePath/redirect belong in the Server Action.",
                         },

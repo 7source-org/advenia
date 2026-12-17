@@ -1,3 +1,5 @@
+import { authorize } from "@/lib/auth/authorize";
+import type { Permission } from "@/lib/auth/permissions";
 import { z } from "zod";
 import { corsHeaders } from "@/lib/api/cors";
 import { ApiError, toErrorResponse } from "@/lib/api/errors";
@@ -24,6 +26,8 @@ type HandlerOptions<RequireAuth extends boolean> = {
      * read into memory. Default: true
      */
     idempotency?: boolean;
+    /** Recheck this Instance permission before serving a cached mutation result. */
+    replayPermission?: Permission;
     /** Add CORS headers here — only for routes src/proxy.ts skips (it adds them to every other route). Default: false */
     cors?: boolean;
 };
@@ -81,6 +85,7 @@ export function apiHandler<Params = Record<string, string>, RequireAuth extends 
             // Idempotency-Key: a retried mutation gets the stored response instead of running twice
             const claim = actor && idempotency ? await claimIdempotencyKey(request, rateLimitKey(actor, request)) : null;
             if (claim && "replay" in claim) {
+                if (actor && options.replayPermission) authorize(actor, options.replayPermission);
                 response = claim.replay;
             } else {
                 claimId = claim?.id;

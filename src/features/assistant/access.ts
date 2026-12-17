@@ -1,3 +1,4 @@
+import { localizedDisclosure } from "./notices";
 import type { Actor } from "@/lib/auth";
 import { isAwaitingConsent } from "@/features/schedules/drafts";
 import type { Prisma } from "@prisma/client";
@@ -59,8 +60,6 @@ export async function updateChurchAssistant(context: ChurchContext, input: Parti
     });
 }
 
-const disclosure =
-    "The assistant processes messages, preferences and permitted Church records using configured AI providers, which may be external. Acceptance is optional and separate from Church Consent. Revoke it to stop access and clear preferences without changing ordinary notifications.";
 const linkSelect = {
     id: true,
     churchId: true,
@@ -108,7 +107,8 @@ function describe(link: Link, enabled: boolean, actor: Actor, names: Map<string,
         accepted,
         preferences: guardian ? null : link.assistantPreferences,
         optOut: link.assistantOptOut,
-        disclosure,
+        disclosure: localizedDisclosure.en,
+        localizedDisclosure,
         updatedAt: link.updatedAt,
         minor: !!link.guardianName,
         guardian,
@@ -143,7 +143,8 @@ export async function updateAssistantAccess(actor: Actor, id: string, input: Acc
         const data: Prisma.LinkUpdateManyMutationInput = { updatedAt: nextUpdatedAt(state.updatedAt) };
         if (state.guardian && !("accepted" in input)) throw ApiError.forbidden();
         if ("accepted" in input) {
-            if (state.minor && !state.guardian) throw ApiError.forbidden("The current Guardian must authorize", "AI_GUARDIAN");
+            if (input.accepted && state.minor && !state.guardian)
+                throw ApiError.forbidden("The current Guardian must authorize", "AI_GUARDIAN");
             if (input.accepted && !state.available) throw ApiError.conflict("Assistant unavailable", "AI_DISABLED");
             data.assistantAcceptedAt = input.accepted ? new Date() : null;
             if (!input.accepted) data.assistantPreferences = null;

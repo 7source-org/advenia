@@ -93,6 +93,9 @@ it("only the current Guardian may authorize and the minor controls opt-out and p
     expect((await getAssistantAccess(minor.actor, id)).eligible).toBe(true);
     await updateAssistantAccess(minor.actor, id, { preferences: "Private" });
     expect((await getAssistantAccess(first.actor, id)).preferences).toBeNull();
+    expect(await updateAssistantAccess(minor.actor, id, { accepted: false })).toMatchObject({ eligible: false, preferences: null });
+    await expect(updateAssistantAccess(minor.actor, id, { accepted: true })).rejects.toMatchObject({ status: 403 });
+    await updateAssistantAccess(first.actor, id, { accepted: true });
     await expect(updateAssistantAccess(first.actor, id, { preferences: "No" })).rejects.toMatchObject({ status: 403 });
     expect((await updateAssistantAccess(minor.actor, id, { optOut: true })).eligible).toBe(false);
     await updateAssistantAccess(first.actor, id, { accepted: false });

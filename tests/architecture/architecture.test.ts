@@ -34,6 +34,17 @@ const apiRoutes = filesUnder("src/app/api/v1", /^route\.ts$/).map((file) => {
     return { file, source, path: routePath(file), methods };
 });
 
+describe("Assistant provider boundary", () => {
+    it("keeps the AI SDK behind the adapter and all inference behind the verified gateway", () => {
+        const sources = filesUnder("src", /\.tsx?$/).filter((file) => !file.endsWith(".test.ts") && !file.endsWith(".test.tsx"));
+        const importing = (pattern: RegExp) => sources.filter((file) => pattern.test(read(file)));
+        expect(importing(/(?:from\s*|import\s*\(\s*)["'](?:ai(?:\/[^"']*)?|@ai-sdk\/[^"']+)["']/)).toEqual([
+            "src/lib/integrations/ai/client.ts",
+        ]);
+        expect(importing(/["'][^"']*integrations\/ai\/client["']/)).toEqual(["src/features/assistant/gateway.ts"]);
+    });
+});
+
 describe("API-first", () => {
     it("finds the v1 API routes", () => {
         expect(apiRoutes.length).toBeGreaterThan(0);

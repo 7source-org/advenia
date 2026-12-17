@@ -57,11 +57,13 @@ export const configSchema = settings.extend({
 });
 export type Config = z.infer<typeof configSchema>;
 export type Model = Config["models"][number];
+const notice = z.object({ en: z.string(), "pt-BR": z.string(), "es-419": z.string() });
 export const aiSchema = settings
     .extend({
         models: z.array(status.extend({ hasKey: z.boolean(), local: z.boolean() })),
         updatedAt: z.iso.datetime(),
         chargeWarning: z.string(),
+        localizedChargeWarning: notice,
         available: z.object({ text: z.boolean(), voice: z.boolean(), knowledge: z.boolean() }),
     })
     .meta({ id: "AssistantInstance" });
@@ -101,6 +103,7 @@ export const assistantAccessSchema = z
         preferences: z.string().nullable(),
         optOut: z.boolean(),
         disclosure: z.string(),
+        localizedDisclosure: notice,
         updatedAt: z.iso.datetime(),
         minor: z.boolean(),
         guardian: z.boolean(),

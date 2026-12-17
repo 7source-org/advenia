@@ -108,14 +108,26 @@ test("Instance administrators verify a local model before activation", async ({ 
                 await screen.goto("/settings/assistant");
                 await screen.getByRole("button", { name: "Daniel" }).click();
                 await expect(screen.getByText(/help@example.org/)).toBeVisible();
+                const ownLink = mine + "/" + (await (await api.get(mine)).json()).data[0].id;
+                const before = await api.get(ownLink);
+                expect((await guardian.context.request.get(ownLink)).status()).toBe(404);
+                expect((await guardian.context.request.patch(ownLink, { data: { accepted: true } })).status()).toBe(404);
                 await screen.getByRole("button", { name: "Accept assistant processing" }).click();
+                await expect(screen.getByText("Access enabled", { exact: true })).toBeVisible();
+                expect(
+                    (await api.patch(ownLink, { headers: { "If-Match": before.headers().etag }, data: { accepted: false } })).status(),
+                ).toBe(412);
                 await expect(screen.getByText("Access enabled", { exact: true })).toBeVisible();
                 await screen.getByLabel("Personal preferences").fill("Short responses");
                 await screen.getByRole("button", { name: "Save changes" }).click();
                 await expect.poll(async () => (await (await api.get(mine)).json()).data[0].preferences).toBe("Short responses");
+                await screen.getByRole("button", { name: "Clear preferences" }).click();
+                await screen.getByRole("alertdialog").getByRole("button", { name: "Confirm" }).click();
+                await expect(screen.getByLabel("Personal preferences")).toHaveValue("");
                 await screen.getByRole("button", { name: "Opt out" }).click();
                 await expect(screen.getByText("Access disabled", { exact: true })).toBeVisible();
                 await screen.getByRole("button", { name: "Revoke acceptance" }).click();
+                await screen.getByRole("alertdialog").getByRole("button", { name: "Confirm" }).click();
                 await expect(screen.getByRole("button", { name: "Accept assistant processing" })).toBeVisible();
                 await expectAccessible(screen, { colorSchemes: ["light", "dark"] });
                 const minorId = await linkToChurch(api, church, minor);
@@ -142,6 +154,7 @@ test("Instance administrators verify a local model before activation", async ({ 
                 expect((await (await child.get(link)).json()).eligible).toBe(true);
                 await expectAccessible(parent, { colorSchemes: ["light", "dark"] });
                 await parent.getByRole("button", { name: "Revoke authorization" }).click();
+                await parent.getByRole("alertdialog").getByRole("button", { name: "Confirm" }).click();
                 await expect.poll(async () => (await (await child.get(link)).json()).eligible).toBe(false);
             } finally {
                 await administrator.context.close();
@@ -149,6 +162,15 @@ test("Instance administrators verify a local model before activation", async ({ 
                 await minor.context.close();
             }
         });
+
+        const asAdmin = admin.context.request;
+        const replay = { headers: { "Idempotency-Key": id }, data: { op: "probe", id, check: "conversation", acceptCharges: true } };
+        expect((await asAdmin.patch(path, replay)).status()).toBe(200);
+        expect((await asAdmin.patch(path, replay)).headers()["idempotent-replayed"]).toBe("true");
+        expect(calls).toHaveLength(3);
+        const me = await (await asAdmin.get("/api/v1/me")).json();
+        expect((await request.patch("/api/v1/users/" + me.id, { data: { role: "user" } })).status()).toBe(200);
+        expect((await asAdmin.patch(path, replay)).status()).toBe(403);
     } finally {
         server.close();
         await admin.context.close();

@@ -263,8 +263,9 @@
             "AI_UNVERIFIED": "Verifica la conversación y las llamadas a herramientas antes de activar el asistente.",
             "AI_UNAVAILABLE": "Función de IA no disponible. Revisa el proveedor y el modo solo local.",
             "AI_DISABLED": "Asistente no disponible. Revisa la configuración de la iglesia y de la instancia.",
-            "AI_GUARDIAN": "Solo el responsable actual puede autorizar o revocar el acceso.",
-            "AI_ACCEPTANCE": "Acepta el procesamiento del asistente antes de guardar preferencias."
+            "AI_GUARDIAN": "Solo el responsable actual puede autorizar el acceso.",
+            "AI_ACCEPTANCE": "Acepta el procesamiento del asistente antes de guardar preferencias.",
+            "AI_AUDIO_UNSUPPORTED": "Formato de audio no compatible. Escribe tu solicitud."
         }
     },
     "SignIn": {
@@ -2949,7 +2950,7 @@
         "notExported": {
             "logins": "Contraseñas, códigos de dos pasos, sesiones y cuentas de acceso",
             "ownUnavailability": "Las indisponibilidades que declararon las propias personas: son suyas y valen en todas las iglesias",
-            "integrations": "La configuración de WhatsApp, los webhooks y las claves de API: configúralos de nuevo en la nueva instalación",
+            "integrations": "Configuración de WhatsApp, webhooks, claves de API, configuración, aceptaciones y preferencias del asistente. Configura estos recursos de nuevo en la nueva instalación.",
             "notifications": "Las notificaciones y el registro de envíos",
             "tokens": "Los enlaces ya enviados por correo o WhatsApp: no funcionan para la iglesia en la nueva instalación",
             "removedPeople": "Los datos de quienes fueron eliminados de la iglesia: sus asignaciones pasadas van solo como \"Persona eliminada\""
@@ -3036,7 +3037,8 @@
         "custom": "Ollama y servicios personalizados",
         "concurrency": "Llamadas simultáneas",
         "seconds": "Tiempo límite (segundos)",
-        "apply": "Guardar configuración"
+        "apply": "Guardar configuración",
+        "compatible": "Compatible con OpenAI"
     },
     "Assistant": {
         "churchTitle": "Asistente de la iglesia",
@@ -3069,6 +3071,7 @@
         "guardianHelp": "Los responsables necesitan una cuenta verificada con el correo registrado en la iglesia. Si solo hay un teléfono, pide a la iglesia que agregue el correo.",
         "active": "Acceso habilitado",
         "inactive": "Acceso desactivado",
-        "unavailable": "El acceso requiere una iglesia y un vínculo activos, el consentimiento de la iglesia cuando corresponda y el asistente habilitado."
+        "unavailable": "El acceso requiere una iglesia y un vínculo activos, el consentimiento de la iglesia cuando corresponda y el asistente habilitado.",
+        "erase": "Se borrarán de forma permanente las preferencias personales del asistente en esta iglesia."
     }
 }

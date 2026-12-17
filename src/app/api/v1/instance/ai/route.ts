@@ -11,7 +11,7 @@ export const GET = apiHandler({ route, sessionOnly: true }, async (_request, { a
     return NextResponse.json(settings, { headers: { ETag: etagOf(settings.updatedAt), "Cache-Control": "no-store" } });
 });
 
-export const PATCH = apiHandler({ route, sessionOnly: true }, async (request, { actor }) => {
+export const PATCH = apiHandler({ route, sessionOnly: true, replayPermission: "instance:manage-ai" }, async (request, { actor }) => {
     const input = changeSchema.parse(await request.json());
     const settings = await changeAI(actor, input, expectedVersion(request));
     return NextResponse.json(settings, { headers: { ETag: etagOf(settings.updatedAt), "Cache-Control": "no-store" } });

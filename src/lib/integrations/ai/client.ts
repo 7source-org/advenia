@@ -19,7 +19,7 @@ type Endpoint = {
     dimensions?: number;
 };
 export type AIRequest =
-    | { check: "transcription"; audio: Uint8Array }
+    | { check: "transcription"; mime: string; audio: Uint8Array }
     | { check: "conversation" | "tools" | "embedding" | "tokens" | "charges"; prompt: string };
 export type AIResult = {
     text?: string;

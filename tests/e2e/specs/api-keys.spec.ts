@@ -53,6 +53,9 @@ test("an API key created in the UI authenticates API calls until it is revoked",
     expect(me.status()).toBe(200);
     expect(await me.json()).toMatchObject({ email: ADMIN.email, authenticatedVia: "apiKey" });
 
+    expect((await integration.get("/api/v1/instance/ai")).status()).toBe(403);
+    expect((await integration.patch("/api/v1/instance/ai", { data: { op: "configure", enabled: false } })).status()).toBe(403);
+
     // Revoke it in the UI
     await page
         .getByRole("row", { name })
@@ -80,6 +83,14 @@ test("an API key acts with its owner's standing, Church by Church", async ({ req
     const asKey = (key: string) => playwright.request.newContext({ baseURL, ...signedOut, extraHTTPHeaders: { "x-api-key": key } });
     const write = await asKey(writeKey);
     const read = await asKey(readKey);
+
+    const assistant = "/api/v1/me/assistant";
+    const ownLink = (await (await owner.context.request.get(assistant)).json()).data[0].id;
+    for (const accepted of [true, false]) {
+        const denied = await write.patch(assistant + "/" + ownLink, { data: { accepted } });
+        expect(denied.status()).toBe(403);
+        expect((await denied.json()).error.code).toBe("SESSION_REQUIRED");
+    }
 
     // It sees the owner's Churches only
     const mine = await (await write.get("/api/v1/me/church-contexts")).json();

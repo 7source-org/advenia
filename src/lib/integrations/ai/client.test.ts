@@ -33,7 +33,7 @@ it("preserves multipart audio and the MIME type on the protected transport", asy
         { id: "speech", kind: "openai", model: "whisper-1" },
         "test",
         5,
-        { check: "transcription", audio: Buffer.from("RIFF0000WAVEfmt ") },
+        { check: "transcription", mime: "audio/wav", audio: Buffer.from("RIFF0000WAVEfmt ") },
         async () => {},
     );
     expect(response.text).toBe("Hello");

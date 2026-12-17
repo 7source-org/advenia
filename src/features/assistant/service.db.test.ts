@@ -96,7 +96,9 @@ it("blocks hosted fallbacks and voice even with previous verification, including
             return {};
         });
         await expect(changeAI(actor, probe("transcription"))).rejects.toMatchObject({ status: 503 });
-        await expect(runAI("transcription", { check: "transcription", audio: Buffer.alloc(1) })).rejects.toMatchObject({ status: 503 });
+        await expect(runAI("transcription", { check: "transcription", mime: "audio/wav", audio: Buffer.alloc(1) })).rejects.toMatchObject({
+            status: 503,
+        });
         await expect(runAI("conversation", { check: "conversation", prompt: "hello" })).rejects.toMatchObject({ status: 503 });
         expect(calls).toEqual(["local"]);
         expect((await getAI(actor)).enabled).toBe(false);
@@ -115,4 +117,43 @@ it("changing only the vector size keeps text verification and removes the old ve
     expect(result.enabled).toBe(true);
     expect(result.available.knowledge).toBe(false);
     expect((await changeAI(actor, { op: "remove", id: "main" })).models).toEqual([]);
+});
+
+it("skips partially verified conversation models and never repeats a paid candidate", async () => {
+    const { actor } = await instanceAdministrator();
+    vi.mocked(invoke).mockResolvedValue({ text: "hello", tool: true });
+    for (const id of ["main", "a", "b", "c"]) {
+        await changeAI(actor, { ...primary, id });
+        await changeAI(actor, probe("conversation", id));
+        if (id !== "main") await changeAI(actor, probe("tools", id));
+    }
+    await changeAI(actor, { ...enable, routes: { conversation: { override: null, fallbacks: ["a", "b", "a", "c"] } } });
+    const calls: string[] = [];
+    vi.mocked(invoke).mockImplementation(async (m) => {
+        calls.push(m.id);
+        if (m.id === "a") throw Error("Unavailable");
+        return m.id === "b" ? {} : { text: m.id };
+    });
+    expect(await runAI("conversation", { check: "conversation", prompt: "hello" })).toMatchObject({ text: "c" });
+    expect(calls).toEqual(["a", "b", "c"]);
+    expect((await getAI(actor)).models.find((m) => m.id === "b")?.passed.conversation).toBe(false);
+});
+
+it("routes only verified audio containers and preserves the other formats on failure", async () => {
+    const { actor } = await instanceAdministrator();
+    vi.mocked(invoke).mockResolvedValue({ text: "hello", tool: true });
+    await changeAI(actor, primary);
+    await changeAI(actor, probe("conversation"));
+    await changeAI(actor, probe("tools"));
+    await changeAI(actor, enable);
+    vi.mocked(invoke).mockImplementation(async (_m, _key, _timeout, request) =>
+        request.check === "transcription" && ["audio/wav", "audio/webm"].includes(request.mime) ? { text: "hello" } : {},
+    );
+    await changeAI(actor, probe("transcription"));
+    vi.mocked(invoke).mockClear().mockResolvedValue({});
+    const request = { check: "transcription", audio: Buffer.alloc(1) } as const;
+    await expect(runAI("transcription", { ...request, mime: "audio/ogg" })).rejects.toMatchObject({ code: "AI_AUDIO_UNSUPPORTED" });
+    expect(invoke).not.toHaveBeenCalled();
+    await expect(runAI("transcription", { ...request, mime: "audio/webm" })).rejects.toMatchObject({ status: 503 });
+    expect((await getAI(actor)).models[0].formats).toEqual(["audio/wav"]);
 });
