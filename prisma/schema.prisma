@@ -147,6 +147,7 @@ enum WhatsAppProvider {
 
 /// A local congregation: the unit whose data the Instance keeps apart from every other Church's (GLOSSARY.md).
 model Church {
+  assistant                  Json?
   id                         String                 @id @default(uuid(7))
   name                       String
   /// In every Church-scoped UI path (`/<slug>`, ADR 0001): unique among Churches not deleted, never a reserved
@@ -342,6 +343,11 @@ model Invitation {
 /// and what the Church keeps about the Person (church office, notes, the Guest mark). A database check keeps "where
 /// from" null unless the Guest mark is on.
 model Link {
+  assistantAcceptedAt        DateTime?
+  assistantPreferences       String?
+  assistantOptOut            Boolean          @default(false)
+
+  @@index([guardianEmail])
   id                         String           @id @default(uuid(7))
   personId                   String
   person                     Person           @relation(fields: [personId], references: [id], onDelete: Cascade)

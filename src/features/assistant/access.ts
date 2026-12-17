@@ -1,0 +1,173 @@
+import type { Actor } from "@/lib/auth";
+import { isAwaitingConsent } from "@/features/schedules/drafts";
+import type { Prisma } from "@prisma/client";
+import { resolveChurchContext, type ChurchContext } from "@/features/churches/service";
+import { toPrismaPage, type PaginationQuery } from "@/lib/api/pagination";
+import { effectiveNames, lockChurch } from "@/features/persons/service";
+import { nextUpdatedAt } from "@/lib/api/concurrency";
+import { ApiError } from "@/lib/api/errors";
+import { audit } from "@/lib/audit";
+import { authorizeInSession } from "@/lib/auth/authorize";
+import { db, notDeleted } from "@/lib/db";
+import { readAI } from "./config";
+import { availability } from "./gateway";
+import { churchAssistantChange, type AccessChange, type Identity } from "./schemas";
+
+type Tx = Prisma.TransactionClient;
+const defaults: Identity = { enabled: false, name: "Gabriel", greeting: "", tone: "", instructions: "", information: "", support: "" };
+const identity = (value: Prisma.JsonValue) => ({ ...defaults, ...churchAssistantChange.parse(value ?? {}) });
+async function instanceEnabled(tx: Tx) {
+    const { config } = await readAI(tx);
+    return config.enabled && !!availability(config).text;
+}
+
+async function churchSettings(tx: Tx, context: ChurchContext) {
+    const { actor, church } = context;
+    authorizeInSession(await resolveChurchContext(actor, { id: church.id }, tx), "church:administer");
+    const row = await tx.church.findFirst({ where: { id: church.id, ...notDeleted }, select: { assistant: true, updatedAt: true } });
+    if (!row) throw ApiError.notFound();
+    return { ...identity(row.assistant), updatedAt: row.updatedAt, instanceEnabled: await instanceEnabled(tx) };
+}
+export async function getChurchAssistant(context: ChurchContext) {
+    authorizeInSession(context, "church:administer");
+    return churchSettings(db, context);
+}
+export async function updateChurchAssistant(context: ChurchContext, input: Partial<Identity>, expected?: Date) {
+    authorizeInSession(context, "church:administer");
+    const id = context.church.id;
+    return db.$transaction(async (tx) => {
+        await lockChurch(tx, id);
+        const { updatedAt, instanceEnabled, ...current } = await churchSettings(tx, context);
+        if (expected && +expected !== +updatedAt) throw ApiError.preconditionFailed();
+        if (input.enabled && !instanceEnabled) throw ApiError.conflict("Enable AI on the Instance first", "AI_DISABLED");
+        const assistant = { ...current, ...input };
+        const version = nextUpdatedAt(updatedAt);
+        const result = await tx.church.updateMany({ where: { id, ...notDeleted, updatedAt }, data: { assistant, updatedAt: version } });
+        if (!result.count) throw ApiError.preconditionFailed();
+        await audit(
+            {
+                action: "church.assistant-updated",
+                churchId: id,
+                entity: "church",
+                entityId: id,
+                userId: context.actor.userId,
+                metadata: { fields: Object.keys(input) },
+            },
+            tx,
+        );
+        return { ...assistant, instanceEnabled, updatedAt: version };
+    });
+}
+
+const disclosure =
+    "The assistant processes messages, preferences and permitted Church records using configured AI providers, which may be external. Acceptance is optional and separate from Church Consent. Revoke it to stop access and clear preferences without changing ordinary notifications.";
+const linkSelect = {
+    id: true,
+    churchId: true,
+    personId: true,
+    updatedAt: true,
+    active: true,
+    guardianName: true,
+    consentState: true,
+    assistantAcceptedAt: true,
+    assistantPreferences: true,
+    assistantOptOut: true,
+    person: { select: { userId: true } },
+    church: { select: { active: true, name: true, requireConsent: true, assistant: true } },
+} as const;
+type Link = Prisma.LinkGetPayload<{ select: typeof linkSelect }>;
+async function visibleLinks(tx: Tx, actor: Actor): Promise<Prisma.LinkWhereInput> {
+    authorizeInSession(actor, "assistant:personal");
+    const user = await tx.user.findUnique({ where: { id: actor.userId }, select: { emailVerified: true, email: true } });
+    if (!user) throw ApiError.unauthorized();
+    return {
+        church: { ...notDeleted },
+        OR: [
+            { person: { userId: actor.userId } },
+            ...(user.emailVerified ? [{ guardianName: { not: null }, guardianEmail: user.email.toLowerCase() }] : []),
+        ],
+    };
+}
+function describe(link: Link, enabled: boolean, actor: Actor, names: Map<string, string>) {
+    const guardian = link.person.userId !== actor.userId;
+    const settings = identity(link.church.assistant);
+    const accepted = !!link.assistantAcceptedAt;
+    const available =
+        enabled &&
+        settings.enabled &&
+        link.active &&
+        link.church.active &&
+        !isAwaitingConsent(link.church.requireConsent, link.consentState);
+    return {
+        id: link.id,
+        churchId: link.churchId,
+        churchName: link.church.name,
+        name: settings.name,
+        support: settings.support,
+        eligible: available && accepted && !link.assistantOptOut,
+        accepted,
+        preferences: guardian ? null : link.assistantPreferences,
+        optOut: link.assistantOptOut,
+        disclosure,
+        updatedAt: link.updatedAt,
+        minor: !!link.guardianName,
+        guardian,
+        personName: names.get(link.personId) ?? "",
+        available,
+    };
+}
+async function access(tx: Tx, actor: Actor, id: string) {
+    const link = await tx.link.findFirst({ where: { id, ...(await visibleLinks(tx, actor)) }, select: linkSelect });
+    if (!link) throw ApiError.notFound();
+    return describe(link, await instanceEnabled(tx), actor, await effectiveNames([link.personId], tx));
+}
+export async function listAssistantAccess(actor: Actor, query: PaginationQuery) {
+    const where = await visibleLinks(db, actor);
+    const [links, total, enabled] = await Promise.all([
+        db.link.findMany({ where, select: linkSelect, orderBy: { id: "asc" }, ...toPrismaPage(query) }),
+        db.link.count({ where }),
+        instanceEnabled(db),
+    ]);
+    const names = await effectiveNames(links.map((l) => l.personId));
+    return { data: links.map((link) => describe(link, enabled, actor, names)), pagination: { ...query, total } };
+}
+export async function getAssistantAccess(actor: Actor, id: string) {
+    return access(db, actor, id);
+}
+export async function updateAssistantAccess(actor: Actor, id: string, input: AccessChange, expected?: Date) {
+    const { churchId } = await access(db, actor, id);
+    return db.$transaction(async (tx) => {
+        await lockChurch(tx, churchId);
+        const state = await access(tx, actor, id);
+        if (expected && +expected !== +state.updatedAt) throw ApiError.preconditionFailed();
+        const data: Prisma.LinkUpdateManyMutationInput = { updatedAt: nextUpdatedAt(state.updatedAt) };
+        if (state.guardian && !("accepted" in input)) throw ApiError.forbidden();
+        if ("accepted" in input) {
+            if (state.minor && !state.guardian) throw ApiError.forbidden("The current Guardian must authorize", "AI_GUARDIAN");
+            if (input.accepted && !state.available) throw ApiError.conflict("Assistant unavailable", "AI_DISABLED");
+            data.assistantAcceptedAt = input.accepted ? new Date() : null;
+            if (!input.accepted) data.assistantPreferences = null;
+        } else if ("preferences" in input) {
+            if (input.preferences && !state.accepted) throw ApiError.conflict("Acceptance required", "AI_ACCEPTANCE");
+            data.assistantPreferences = input.preferences;
+        } else data.assistantOptOut = input.optOut;
+        const result = await tx.link.updateMany({ where: { id, updatedAt: state.updatedAt }, data });
+        if (!result.count) throw ApiError.preconditionFailed();
+        await audit(
+            {
+                action: "assistant.access-updated",
+                userId: actor.userId,
+                entity: "link",
+                entityId: id,
+                churchId,
+                metadata: {
+                    fields: Object.keys(input),
+                    guardian: state.guardian,
+                    ...("accepted" in input ? { accepted: input.accepted } : {}),
+                },
+            },
+            tx,
+        );
+        return access(tx, actor, id);
+    });
+}

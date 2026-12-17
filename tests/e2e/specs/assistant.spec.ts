@@ -1,3 +1,5 @@
+import { churchRunByNewLogin, linkToChurch } from "../setup/churches";
+import { waitForEmail } from "../setup/mailpit";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { test, expect } from "@playwright/test";
@@ -7,7 +9,7 @@ import { expectAccessible } from "../setup/axe";
 const path = "/api/v1/instance/ai";
 
 test("Instance administrators verify a local model before activation", async ({ request, browser, baseURL, playwright }) => {
-    test.setTimeout(90000);
+    test.setTimeout(180000);
     const guest = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
     expect((await guest.get(path)).status()).toBe(401);
     await guest.dispose();
@@ -75,6 +77,78 @@ test("Instance administrators verify a local model before activation", async ({ 
             .poll(async () => await (await request.get(path)).json())
             .toMatchObject({ enabled: true, localOnly: true, primary: id });
         await expectAccessible(page, { colorSchemes: ["light", "dark"] });
+
+        await test.step("Church assistant access, personal acceptance and current Guardian", async () => {
+            const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+            const api = administrator.context.request;
+            const base = "/api/v1/churches/" + church.id;
+            const mine = "/api/v1/me/assistant";
+            const guardian = await newUserContext(browser, baseURL!);
+            const minor = await newUserContext(browser, baseURL!, {}, "Young Reader");
+            try {
+                expect((await api.patch(base, { data: { requireConsent: false } })).status()).toBe(200);
+                const settings = await api.get(base + "/assistant");
+                expect((await settings.json()).name).toBe("Gabriel");
+                expect((await request.get(base + "/assistant")).status()).toBe(403);
+                const screen = await administrator.context.newPage();
+                await screen.goto("/" + church.slug + "/assistant");
+                await screen.getByLabel("Enable for this Church").check();
+                await screen.getByLabel("Display name").fill("Daniel");
+                await screen.getByLabel("Human support contact").fill("help@example.org");
+                await screen.getByRole("button", { name: "Save changes" }).click();
+                await expect
+                    .poll(async () => await (await api.get(base + "/assistant")).json())
+                    .toMatchObject({ enabled: true, name: "Daniel", support: "help@example.org" });
+                expect(
+                    (
+                        await api.patch(base + "/assistant", { headers: { "If-Match": settings.headers().etag }, data: { enabled: false } })
+                    ).status(),
+                ).toBe(412);
+                await expectAccessible(screen, { colorSchemes: ["light", "dark"] });
+                await screen.goto("/settings/assistant");
+                await screen.getByRole("button", { name: "Daniel" }).click();
+                await expect(screen.getByText(/help@example.org/)).toBeVisible();
+                await screen.getByRole("button", { name: "Accept assistant processing" }).click();
+                await expect(screen.getByText("Access enabled", { exact: true })).toBeVisible();
+                await screen.getByLabel("Personal preferences").fill("Short responses");
+                await screen.getByRole("button", { name: "Save changes" }).click();
+                await expect.poll(async () => (await (await api.get(mine)).json()).data[0].preferences).toBe("Short responses");
+                await screen.getByRole("button", { name: "Opt out" }).click();
+                await expect(screen.getByText("Access disabled", { exact: true })).toBeVisible();
+                await screen.getByRole("button", { name: "Revoke acceptance" }).click();
+                await expect(screen.getByRole("button", { name: "Accept assistant processing" })).toBeVisible();
+                await expectAccessible(screen, { colorSchemes: ["light", "dark"] });
+                const minorId = await linkToChurch(api, church, minor);
+                expect(
+                    (
+                        await api.patch(base + "/persons/" + minorId, {
+                            data: { guardian: { name: "Guardian", email: guardian.user.email } },
+                        })
+                    ).status(),
+                ).toBe(200);
+                const child = minor.context.request;
+                const link = mine + "/" + (await (await child.get(mine)).json()).data[0].id;
+                expect((await child.patch(link, { data: { accepted: true } })).status()).toBe(403);
+                expect((await guardian.context.request.get(link)).status()).toBe(404);
+                const parent = await guardian.context.newPage();
+                await parent.goto("/settings/assistant");
+                await parent.getByRole("button", { name: "Verify my email" }).click();
+                const verification = await waitForEmail(guardian.user.email, { text: /verify-email/ });
+                await parent.goto(verification.link!);
+                await parent.goto("/settings/assistant");
+                await parent.getByRole("button", { name: "Daniel" }).click();
+                await parent.getByRole("button", { name: "Authorize as Guardian" }).click();
+                await expect(parent.getByRole("button", { name: "Revoke authorization" })).toBeVisible();
+                expect((await (await child.get(link)).json()).eligible).toBe(true);
+                await expectAccessible(parent, { colorSchemes: ["light", "dark"] });
+                await parent.getByRole("button", { name: "Revoke authorization" }).click();
+                await expect.poll(async () => (await (await child.get(link)).json()).eligible).toBe(false);
+            } finally {
+                await administrator.context.close();
+                await guardian.context.close();
+                await minor.context.close();
+            }
+        });
     } finally {
         server.close();
         await admin.context.close();

@@ -17,6 +17,7 @@ const permissions = {
     /** Configure the Instance-managed WhatsApp providers. */
     "instance:manage-whatsapp": ["admin"],
     "instance:manage-ai": ["admin"],
+    "assistant:personal": ["admin", "user"],
     /** Instance administrator: list every Church, create, configure, deactivate and delete Churches */
     "churches:manage": ["admin"],
 } satisfies Record<string, Role[]>;

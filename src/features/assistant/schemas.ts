@@ -65,3 +65,46 @@ export const aiSchema = settings
         available: z.object({ text: z.boolean(), voice: z.boolean(), knowledge: z.boolean() }),
     })
     .meta({ id: "AssistantInstance" });
+
+const identity = z.object({
+    enabled: z.boolean(),
+    name: z.string().trim().min(1).max(80),
+    greeting: z.string().trim().max(500),
+    tone: z.string().trim().max(250),
+    instructions: z.string().trim().max(4000),
+    information: z.string().trim().max(4000),
+    support: z.string().trim().max(300),
+});
+export const churchAssistantChange = identity.partial().strict().meta({ id: "ChurchAssistantChange" });
+export const churchAssistantSchema = identity
+    .extend({ updatedAt: z.iso.datetime(), instanceEnabled: z.boolean() })
+    .meta({ id: "ChurchAssistant" });
+export type Identity = z.infer<typeof identity>;
+
+export const assistantAccessChange = z
+    .union([
+        z.strictObject({ accepted: z.boolean() }),
+        z.strictObject({ preferences: z.string().trim().min(1).max(2000).nullable() }),
+        z.strictObject({ optOut: z.boolean() }),
+    ])
+    .meta({ id: "AssistantAccessChange" });
+export type AccessChange = z.infer<typeof assistantAccessChange>;
+export const assistantAccessSchema = z
+    .object({
+        id: z.string(),
+        churchId: z.string(),
+        churchName: z.string(),
+        name: z.string(),
+        support: z.string(),
+        eligible: z.boolean(),
+        accepted: z.boolean(),
+        preferences: z.string().nullable(),
+        optOut: z.boolean(),
+        disclosure: z.string(),
+        updatedAt: z.iso.datetime(),
+        minor: z.boolean(),
+        guardian: z.boolean(),
+        personName: z.string(),
+        available: z.boolean(),
+    })
+    .meta({ id: "AssistantAccess" });

@@ -1,3 +1,4 @@
+import { updateChurchAssistant, updateAssistantAccess } from "@/features/assistant/service";
 import { describe, expect, it, vi } from "vitest";
 import { getChurchImport, runChurchImport, startChurchImport } from "@/features/church-transfer/church-import";
 import { downloadChurchExport, requestChurchExport, runChurchExport } from "@/features/church-transfer/service";
@@ -74,6 +75,8 @@ describe("audit metadata", () => {
         const admin = await regularLogin({ name: "Ana Admin" });
         await linkLogin(admin.login, church, { churchAdministrator: true });
         const context = await resolveChurchContext(admin.actor, { id: church.id });
+        await updateChurchAssistant(context, { support: PERSONAL.contactEmail, instructions: PERSONAL.notes });
+        await updateAssistantAccess(admin.actor, context.link!.id, { optOut: true });
         const sound = await createMinistry(context, { name: "Sound", description: null, icon: "audio-lines", color: "blue" });
 
         // A Person without a login, every field filled, invited, edited, deactivated and removed

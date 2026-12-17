@@ -21,6 +21,7 @@ const signedInPages = [
     "/settings",
     "/settings/churches",
     "/settings/export",
+    "/settings/assistant",
 ];
 const signedOutPages = [
     "/sign-in",
@@ -339,6 +340,18 @@ for (const colorScheme of ["light", "dark"] as const) {
             // Deleting the Church deletes its endpoint
             await request.delete(`/api/v1/churches/${church.id}`, { data: { name: church.name } });
             await context.close();
+        });
+
+        test("Church assistant access has no WCAG violations", async ({ request, browser, baseURL }) => {
+            const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+            try {
+                const page = await administrator.context.newPage();
+                await page.goto("/" + church.slug + "/assistant");
+                await expect(page.getByRole("heading", { level: 1, name: "Church assistant" })).toBeVisible();
+                await expectAccessible(page, { colorSchemes: [colorScheme] });
+            } finally {
+                await administrator.context.close();
+            }
         });
 
         test("an invitation page has no WCAG violations", async ({ request, browser, baseURL }) => {

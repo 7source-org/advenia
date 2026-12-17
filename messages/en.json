@@ -261,7 +261,10 @@
             "CHURCH_IMPORT_NOT_FOUND": "This import was not found",
             "AI_CONFIGURATION": "Check the model aliases and provider URL.",
             "AI_UNVERIFIED": "Verify conversation and tool calling before enabling the assistant.",
-            "AI_UNAVAILABLE": "This AI capability is unavailable. Check the provider and local-only settings."
+            "AI_UNAVAILABLE": "This AI capability is unavailable. Check the provider and local-only settings.",
+            "AI_DISABLED": "The assistant is unavailable. Check your Church and Instance settings.",
+            "AI_GUARDIAN": "Only the current Guardian can authorize or revoke access.",
+            "AI_ACCEPTANCE": "Accept assistant processing before saving preferences."
         }
     },
     "SignIn": {
@@ -324,7 +327,9 @@
         "churchPeople": "People",
         "churchPrivacyNotice": "Privacy notice",
         "whatsAppSettings": "WhatsApp settings",
-        "assistant": "AI assistant"
+        "assistant": "AI assistant",
+        "myAssistant": "My assistant",
+        "churchAssistant": "Church assistant"
     },
     "UserMenu": {
         "label": "User menu",
@@ -3032,5 +3037,38 @@
         "concurrency": "Concurrent calls",
         "seconds": "Timeout (seconds)",
         "apply": "Save settings"
+    },
+    "Assistant": {
+        "churchTitle": "Church assistant",
+        "title": "My assistant",
+        "enabled": "Enable for this Church",
+        "name": "Display name",
+        "greeting": "Greeting",
+        "tone": "Tone",
+        "instructions": "Instructions",
+        "information": "Institutional information",
+        "support": "Human support contact",
+        "rules": "Custom instructions always respect permissions and privacy rules.",
+        "save": "Save changes",
+        "saved": "Changes saved",
+        "disclosure": "The assistant processes messages, preferences and permitted Church records using configured AI providers, which may be external. Acceptance is optional and separate from Church Consent. Revoke it to stop access and clear preferences without changing ordinary notifications.",
+        "church": "Church",
+        "person": "Person",
+        "manage": "Manage access",
+        "empty": "No linked Churches found.",
+        "accept": "Accept assistant processing",
+        "authorize": "Authorize as Guardian",
+        "revoke": "Revoke acceptance",
+        "withdraw": "Revoke authorization",
+        "pause": "Opt out",
+        "resume": "Opt back in",
+        "preferences": "Personal preferences",
+        "clear": "Clear preferences",
+        "verify": "Verify my email",
+        "sent": "Check your inbox for a verification link.",
+        "guardianHelp": "Guardians need a verified login matching the email recorded by the Church. If only a phone is recorded, ask the Church to add an email.",
+        "active": "Access enabled",
+        "inactive": "Access disabled",
+        "unavailable": "Access requires an active Church and membership, any required Church Consent and an enabled assistant."
     }
 }

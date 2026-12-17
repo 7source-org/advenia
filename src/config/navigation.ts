@@ -54,6 +54,7 @@ export const churchNavigation: ChurchNavItem[] = [
     { titleKey: "churchMinistries", path: "/ministries", icon: HeartHandshakeIcon, permission: "church:ministries" },
     { titleKey: "churchPrivacyNotice", path: "/privacy-notice", icon: ShieldCheckIcon, permission: "church:view" },
     { titleKey: "churchSettings", path: "/settings", icon: SettingsIcon, permission: "church:settings" },
+    { titleKey: "churchAssistant", path: "/assistant", icon: BotIcon, permission: "church:administer" },
     { titleKey: "churchDeliveryLog", path: "/delivery-log", icon: MailCheckIcon, permission: "church:delivery-log" },
     { titleKey: "churchReports", path: "/reports", icon: ChartColumnIcon, permission: "church:reports" },
     { titleKey: "churchAuditLog", path: "/audit-log", icon: ScrollTextIcon, permission: "church:audit" },
@@ -70,4 +71,7 @@ export const instanceNavigation: NavItem[] = [
 ];
 
 /** The person's own screens, the same in every Church (account settings are in the user menu). */
-export const personalNavigation: NavItem[] = [{ titleKey: "apiKeys", href: "/api-keys", icon: KeyRoundIcon }];
+export const personalNavigation: NavItem[] = [
+    { titleKey: "myAssistant", href: "/settings/assistant", icon: BotIcon },
+    { titleKey: "apiKeys", href: "/api-keys", icon: KeyRoundIcon },
+];

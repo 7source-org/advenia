@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { nextUpdatedAt } from "@/lib/api/concurrency";
 import { ApiError } from "@/lib/api/errors";
@@ -20,8 +21,8 @@ export function credential(model: Model) {
     return Buffer.concat([cipher.update(data.subarray(12, -16)), cipher.final()]).toString();
 }
 export const local = (m: Model) => !!m.url && (m.kind === "ollama" || m.kind === "compatible") && env.AI_LOCAL_URLS.includes(m.url);
-export async function readAI() {
-    const row = await db.assistantInstance.findUnique({ where: { id }, select: { config: true, updatedAt: true } });
+export async function readAI(tx: Prisma.TransactionClient = db) {
+    const row = await tx.assistantInstance.findUnique({ where: { id }, select: { config: true, updatedAt: true } });
     const config: Config = row
         ? configSchema.parse(row.config)
         : {

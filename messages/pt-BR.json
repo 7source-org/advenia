@@ -261,7 +261,10 @@
             "CHURCH_IMPORT_NOT_FOUND": "Esta importação não foi encontrada",
             "AI_CONFIGURATION": "Confira os apelidos dos modelos e a URL do provedor.",
             "AI_UNVERIFIED": "Teste conversa e chamadas de ferramentas antes de ativar o assistente.",
-            "AI_UNAVAILABLE": "Recurso de IA indisponível. Confira o provedor e o modo somente local."
+            "AI_UNAVAILABLE": "Recurso de IA indisponível. Confira o provedor e o modo somente local.",
+            "AI_DISABLED": "Assistente indisponível. Confira as configurações da igreja e da instância.",
+            "AI_GUARDIAN": "Só o responsável atual pode autorizar ou revogar o acesso.",
+            "AI_ACCEPTANCE": "Aceite o processamento pelo assistente antes de salvar preferências."
         }
     },
     "SignIn": {
@@ -324,7 +327,9 @@
         "churchPeople": "Pessoas",
         "churchPrivacyNotice": "Aviso de privacidade",
         "whatsAppSettings": "Configurar WhatsApp",
-        "assistant": "Assistente de IA"
+        "assistant": "Assistente de IA",
+        "myAssistant": "Meu assistente",
+        "churchAssistant": "Assistente da igreja"
     },
     "UserMenu": {
         "label": "Menu do usuário",
@@ -3032,5 +3037,38 @@
         "concurrency": "Chamadas simultâneas",
         "seconds": "Tempo limite (segundos)",
         "apply": "Salvar configurações"
+    },
+    "Assistant": {
+        "churchTitle": "Assistente da igreja",
+        "title": "Meu assistente",
+        "enabled": "Ativar nesta igreja",
+        "name": "Nome de exibição",
+        "greeting": "Saudação",
+        "tone": "Tom de voz",
+        "instructions": "Instruções",
+        "information": "Informações institucionais",
+        "support": "Contato para atendimento humano",
+        "rules": "As instruções personalizadas sempre respeitam as permissões e as regras de privacidade.",
+        "save": "Salvar alterações",
+        "saved": "Alterações salvas",
+        "disclosure": "O assistente processa mensagens, preferências e dados da igreja que você pode acessar usando provedores de IA que podem ser externos. O aceite é opcional e separado do consentimento da igreja. A revogação interrompe o acesso e apaga as preferências sem alterar as notificações comuns.",
+        "church": "Igreja",
+        "person": "Pessoa",
+        "manage": "Gerenciar acesso",
+        "empty": "Nenhum vínculo com igrejas encontrado.",
+        "accept": "Aceitar o processamento pelo assistente",
+        "authorize": "Autorizar como responsável",
+        "revoke": "Revogar aceite",
+        "withdraw": "Revogar autorização",
+        "pause": "Desativar para mim",
+        "resume": "Reativar para mim",
+        "preferences": "Preferências pessoais",
+        "clear": "Apagar preferências",
+        "verify": "Verificar meu e-mail",
+        "sent": "Confira o link de verificação no seu e-mail.",
+        "guardianHelp": "Responsáveis precisam de uma conta verificada com o e-mail registrado na igreja. Se houver apenas telefone, peça à igreja para incluir o e-mail.",
+        "active": "Acesso liberado",
+        "inactive": "Acesso desativado",
+        "unavailable": "O acesso exige igreja e vínculo ativos, consentimento da igreja quando exigido e assistente habilitado."
     }
 }

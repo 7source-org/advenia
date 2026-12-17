@@ -505,6 +505,7 @@ describe("Welcome phrases", () => {
         "src/app/(app)/settings/churches/page.tsx": "My Churches: Consent and leaving a Church",
         "src/app/(app)/settings/churches/[churchId]/page.tsx": "My Churches: the person's data and Consent in one",
         "src/app/(app)/settings/export/page.tsx": "export of personal data",
+        "src/app/(app)/settings/assistant/page.tsx": "Assistant acceptance and Guardian authorization",
         "src/app/(app)/[church]/people/[personId]/export/page.tsx": "export of personal data",
         "src/app/(app)/[church]/reports/page.tsx": "only redirects",
         "src/app/(auth)/consent/[token]/page.tsx": "asks for Consent",
