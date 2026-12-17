@@ -7,8 +7,20 @@ import { chatApi, ChatApiError, type ChatMessage, type Conversation, type PageCo
 /** What the chat shows about the screen it was opened from: ids for the server, a label for the person. */
 export type AttachedContext = PageContext & { subject: "service" | "ministry" | "schedule" };
 
+/** The Link the chat is on, as the server described it to the page. */
+export type ChatLink = {
+    linkId: string;
+    name: string;
+    /** Voice notes can be transcribed now */
+    voice: boolean;
+    caps: { maxCharacters: number; maxAudioSeconds: number; maxAudioMegabytes: number };
+    /** Until when the assistant is paused for the Person after repeated unrelated requests */
+    blockedUntil: string | null;
+};
+
 /** Conversations, messages and the reply in progress for one Link: shared by the popup and the dedicated page. */
-export function useAssistantChat(linkId: string, name: string) {
+export function useAssistantChat(link: ChatLink) {
+    const { linkId, name, voice, caps } = link;
     const api = useMemo(() => chatApi(linkId), [linkId]);
     const errors = useTranslations("Errors");
     const t = useTranslations("AssistantChat");
@@ -19,11 +31,23 @@ export function useAssistantChat(linkId: string, name: string) {
     const [streaming, setStreaming] = useState<{ replyId: string | null } | null>(null);
     const [context, setContext] = useState<AttachedContext | null>(null);
     const [announcement, setAnnouncement] = useState("");
+    const [blockedUntil, setBlockedUntil] = useState(link.blockedUntil);
     const controller = useRef<AbortController | null>(null);
+    // The pause ends on its own at its release time.
+    useEffect(() => {
+        if (!blockedUntil) return;
+        const timer = setTimeout(() => setBlockedUntil(null), Math.max(0, Date.parse(blockedUntil) - Date.now()));
+        return () => clearTimeout(timer);
+    }, [blockedUntil]);
 
     const fail = useCallback(
         (error: unknown) => {
             if (error instanceof DOMException && error.name === "AbortError") return;
+            // A pause shows as a notice above the composer, with its release time.
+            if (error instanceof ChatApiError && error.code === "AI_BLOCKED" && error.details?.until) {
+                setBlockedUntil(error.details.until);
+                return;
+            }
             const key = ("codes." + (error instanceof ChatApiError ? error.code : "")) as Parameters<typeof errors.has>[0];
             toast.error(errors.has(key) ? errors(key) : t("failed", { name }));
         },
@@ -97,7 +121,20 @@ export function useAssistantChat(linkId: string, name: string) {
             setStreaming(null);
             controller.current = null;
             void refresh();
+            // A counted request may have started a pause.
+            void api
+                .access()
+                .then((state) => setBlockedUntil(state.blockedUntil))
+                .catch(() => undefined);
         }
+    }
+
+    /** The transcript of a recorded voice note, or null when it could not be transcribed (the reason is shown). */
+    async function transcribe(audio: Blob, seconds: number) {
+        return api.transcribe(audio, seconds).catch((error: unknown) => {
+            fail(error);
+            return null;
+        });
     }
 
     async function send(content: string) {
@@ -160,6 +197,10 @@ export function useAssistantChat(linkId: string, name: string) {
     const active = conversations?.find((c) => c.id === activeId) ?? null;
     return {
         linkId,
+        voice,
+        caps,
+        blockedUntil,
+        transcribe,
         conversations,
         query,
         setQuery,

@@ -15,7 +15,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         <div className="flex flex-col gap-4">
             <h1 className="type-title">{t("title")}</h1>
             <AccessTable
-                links={{ ...links, data: links.data.map((link) => ({ ...link, updatedAt: link.updatedAt.toISOString() })) }}
+                links={{
+                    ...links,
+                    data: links.data.map((link) => ({
+                        ...link,
+                        updatedAt: link.updatedAt.toISOString(),
+                        blockedUntil: link.blockedUntil?.toISOString() ?? null,
+                    })),
+                }}
                 unverified={user.emailVerified ? undefined : user.email}
             />
         </div>

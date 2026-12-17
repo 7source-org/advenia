@@ -1,0 +1,76 @@
+import type { Actor } from "@/lib/auth";
+import { ApiError } from "@/lib/api/errors";
+import { chatLink } from "./conversations";
+import { runAI } from "./gateway";
+import { admit, linkSafeguards } from "./safeguards";
+import { providerAudioMegabytes } from "./schemas";
+
+// Voice notes from the web chat (and the native app): transcribed for the Person to review and edit before sending, so
+// screening runs on the text they send. The audio is held in memory for the call alone: it never reaches storage and
+// is wiped once transcribed.
+
+const megabyte = 1024 * 1024;
+
+/** The audio formats transcription models are checked with (`hello.json`), told by their content, never their name. */
+export function audioFormat(audio: Uint8Array) {
+    const ascii = (start: number, end: number) => String.fromCharCode(...audio.subarray(start, end));
+    if (audio[0] === 0x1a && audio[1] === 0x45 && audio[2] === 0xdf && audio[3] === 0xa3) return "audio/webm";
+    if (ascii(0, 4) === "OggS") return "audio/ogg";
+    if (ascii(4, 8) === "ftyp") return "audio/mp4";
+    if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WAVE") return "audio/wav";
+    if (ascii(0, 3) === "ID3" || (audio[0] === 0xff && ((audio[1] ?? 0) & 0xe0) === 0xe0)) return "audio/mpeg";
+    return null;
+}
+
+const tooLarge = (max: number) =>
+    new ApiError(413, "AI_AUDIO_TOO_LARGE", "The voice note is too large. Record a shorter one or type your request.", { max });
+
+async function readAudio(body: ReadableStream<Uint8Array> | null, max: number) {
+    if (!body) throw ApiError.badRequest("Send the voice note as the request body", "AI_AUDIO_UNSUPPORTED");
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    for await (const chunk of body) {
+        size += chunk.byteLength;
+        if (size > max) {
+            await body.cancel().catch(() => undefined);
+            throw tooLarge(max);
+        }
+        chunks.push(chunk);
+    }
+    return Buffer.concat(chunks);
+}
+
+export type VoiceNote = {
+    /** Its length in seconds, as the recorder measured it */
+    seconds: number;
+    /** Its declared size in bytes (`Content-Length`), when known */
+    length: number | null;
+    body: ReadableStream<Uint8Array> | null;
+};
+
+/**
+ * Transcribes a voice note of the Person's own Link. Its caps are checked before the audio is read, then the Link's
+ * transcription limit and an active block, so nothing is transcribed while the Link is paused. Never counted as abuse.
+ */
+export async function transcribeVoice(actor: Actor, linkId: string, note: VoiceNote) {
+    const access = await chatLink(actor, linkId);
+    const safeguards = await linkSafeguards(linkId);
+    const max = Math.min(safeguards.maxAudioMegabytes, providerAudioMegabytes) * megabyte;
+    if (note.seconds > safeguards.maxAudioSeconds)
+        throw new ApiError(413, "AI_AUDIO_TOO_LONG", "The voice note is too long. Record a shorter one or type your request.", {
+            max: safeguards.maxAudioSeconds,
+        });
+    if (note.length !== null && note.length > max) throw tooLarge(max);
+    await admit(linkId, safeguards, "transcription");
+    if (!access.voice) throw ApiError.conflict("Voice notes can't be transcribed now. Please type your request.", "AI_VOICE_UNAVAILABLE");
+    const audio = await readAudio(note.body, max);
+    try {
+        const mime = audioFormat(audio);
+        if (!mime) throw ApiError.badRequest("Unsupported audio format. Please type your request.", "AI_AUDIO_UNSUPPORTED");
+        const { text = "" } = await runAI("transcription", { check: "transcription", mime, audio });
+        if (!text.trim()) throw new ApiError(422, "AI_TRANSCRIPTION_EMPTY", "No speech was recognized. Try again or type your request.");
+        return { text: text.trim().slice(0, safeguards.maxCharacters) };
+    } finally {
+        audio.fill(0);
+    }
+}

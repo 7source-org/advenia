@@ -271,7 +271,15 @@
             "AI_MESSAGE_NOT_FOUND": "No encontramos el mensaje en esta conversación.",
             "AI_RETRY_UNAVAILABLE": "Solo se puede reintentar la última respuesta interrumpida o detenida.",
             "AI_RATING_UNAVAILABLE": "Solo se puede calificar una respuesta terminada.",
-            "AI_REQUEST_TOO_LARGE": "Esta solicitud es demasiado larga para el asistente. Acórtala o divídela en preguntas más pequeñas."
+            "AI_REQUEST_TOO_LARGE": "Esta solicitud es demasiado larga para el asistente. Acórtala o divídela en preguntas más pequeñas.",
+            "AI_BLOCKED": "El asistente está en pausa para ti tras pedidos repetidos ajenos al tema. Vuelve solo cuando termine la pausa.",
+            "AI_RATE_LIMITED": "Demasiados mensajes en poco tiempo. Espera un momento y vuelve a intentarlo.",
+            "AI_MESSAGE_TOO_LONG": "Este mensaje es demasiado largo para el asistente. Acórtalo o divídelo en partes.",
+            "AI_AUDIO_TOO_LARGE": "Esta nota de voz es demasiado grande. Graba una más corta o escribe tu pedido.",
+            "AI_AUDIO_TOO_LONG": "Esta nota de voz es demasiado larga. Graba una más corta o escribe tu pedido.",
+            "AI_VOICE_UNAVAILABLE": "Ahora no se pueden transcribir notas de voz. Escribe tu pedido.",
+            "AI_TRANSCRIPTION_EMPTY": "No se reconoció ninguna voz en esta nota. Inténtalo de nuevo o escribe tu pedido.",
+            "AI_SAFEGUARD_ABOVE_CEILING": "Un límite de la Iglesia no puede ser mayor que el de la Instancia."
         }
     },
     "SignIn": {
@@ -3082,7 +3090,7 @@
         "erase": "Se borrarán de forma permanente las preferencias personales del asistente en esta iglesia."
     },
     "AssistantChat": {
-        "launcherOpen": "Abrir {name}, asistente de IA",
+        "launcherOpen": "Abrir el asistente {name} IA",
         "launcherClose": "Cerrar {name}",
         "aiTag": "IA",
         "close": "Cerrar",
@@ -3138,6 +3146,39 @@
         "pageTitle": "Conversar con {name}",
         "unavailable": "El asistente no está disponible para ti en esta iglesia. Revisa tu aceptación en Mi asistente.",
         "settingsLink": "Ir a Mi asistente",
-        "failed": "No se pudo hablar con {name}. Intenta de nuevo en un momento."
+        "failed": "No se pudo hablar con {name}. Intenta de nuevo en un momento.",
+        "record": "Grabar nota de voz",
+        "stopRecording": "Detener grabación",
+        "transcribing": "Transcribiendo tu nota de voz…",
+        "reviewTranscript": "Revisa la transcripción, corrígela si hace falta y luego envíala.",
+        "microphoneDenied": "Permite el micrófono para grabar una nota de voz, o escribe tu pedido.",
+        "blocked": "{name} está en pausa para ti hasta {time} tras pedidos repetidos ajenos al tema. Tus conversaciones siguen disponibles."
+    },
+    "AssistantReplies": {
+        "refusal": "Solo puedo ayudar con {church} y el uso de Advenia, así que no puedo ayudar con eso.",
+        "partRefused": "Dejé fuera la parte de tu mensaje que no trata de {church} ni de Advenia.",
+        "clarify": "No estoy seguro de lo que necesitas. ¿Puedes contarme más sobre lo que quieres hacer en {church} o en Advenia?",
+        "warning": "Mantén la conversación sobre {church} y Advenia: un pedido más ajeno al tema pausa a {name} para ti por {minutes, plural, one {# minuto} other {# minutos}}.",
+        "blocked": "{name} está en pausa para ti hasta {time} tras pedidos repetidos ajenos al tema. Tus conversaciones, tareas y configuraciones siguen disponibles."
+    },
+    "AssistantSafeguards": {
+        "title": "Límites y salvaguardas",
+        "instanceDescription": "Topes que cada Iglesia puede reducir para sus personas, y la pausa predeterminada tras pedidos repetidos ajenos al tema. Se aplican por persona en cada Iglesia, en todos los canales.",
+        "churchDescription": "Deja un campo vacío para seguir la Instancia. Los límites y topes solo pueden ser menores que los de la Instancia; la pausa tras pedidos ajenos al tema puede ajustarse hacia arriba o hacia abajo.",
+        "group0": "Límites de uso",
+        "group1": "Tamaño de mensajes y notas de voz",
+        "group2": "Pedidos ajenos al tema",
+        "messagesPerMinute": "Mensajes por minuto",
+        "transcriptionsPerMinute": "Transcripciones de voz por minuto",
+        "concurrentTasks": "Tareas en segundo plano a la vez",
+        "maxCharacters": "Mensaje más largo (caracteres)",
+        "maxAudioSeconds": "Nota de voz más larga (segundos)",
+        "maxAudioMegabytes": "Nota de voz más grande (MB)",
+        "abuseThreshold": "Pedidos ajenos al tema antes de la pausa",
+        "abuseWindowMinutes": "Contados en (minutos)",
+        "abuseBlockMinutes": "Duración de la pausa (minutos)",
+        "ceiling": "Tope de la Instancia: {value}",
+        "instanceDefault": "Predeterminado de la Instancia: {value}",
+        "save": "Guardar límites"
     }
 }

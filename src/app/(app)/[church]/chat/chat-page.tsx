@@ -2,9 +2,9 @@
 import { useRef } from "react";
 import { AssistantWorkspace } from "@/components/assistant/assistant-workspace";
 import { useSharedAssistantChat } from "@/components/assistant/shell-assistant";
-import { useAssistantChat, type AssistantChat } from "@/components/assistant/use-assistant-chat";
+import { useAssistantChat, type AssistantChat, type ChatLink } from "@/components/assistant/use-assistant-chat";
 
-type Props = { linkId: string; name: string; churchName: string };
+type Props = ChatLink & { churchName: string };
 
 /** The dedicated page shows the chat the shell holds, so a reply streaming in the popup carries on here. */
 export function ChatPage(props: Props) {
@@ -13,7 +13,7 @@ export function ChatPage(props: Props) {
 }
 
 function OwnChat(props: Props) {
-    return <Workspace chat={useAssistantChat(props.linkId, props.name)} {...props} />;
+    return <Workspace chat={useAssistantChat(props)} {...props} />;
 }
 
 function Workspace({ chat, name, churchName }: Props & { chat: AssistantChat }) {

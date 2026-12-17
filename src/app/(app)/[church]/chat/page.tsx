@@ -25,5 +25,14 @@ export default async function Page({ params }: { params: Promise<{ church: strin
             </div>
         );
     }
-    return <ChatPage linkId={access.id} name={access.name} churchName={access.churchName} />;
+    return (
+        <ChatPage
+            linkId={access.id}
+            name={access.name}
+            churchName={access.churchName}
+            voice={access.voice}
+            caps={access.caps}
+            blockedUntil={access.blockedUntil?.toISOString() ?? null}
+        />
+    );
 }

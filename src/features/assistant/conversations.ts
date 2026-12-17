@@ -8,12 +8,16 @@ import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { churchIdentity, getAssistantAccess } from "./access";
 import { isLocale } from "@/i18n/config";
+import { messagesFor } from "@/i18n/messages";
+import { createFormatter, createTranslator } from "next-intl";
 import { resolveChurchContext } from "@/features/churches/service";
 import { getMinistry } from "@/features/ministries/service";
 import { getService } from "@/features/services/service";
 import { fitContext, type Turn } from "./budget";
 import { frame } from "./framing";
-import { outputOf, streamAI, StreamInterrupted, windowOf } from "./gateway";
+import { classify, outputOf, streamAI, StreamInterrupted, windowOf } from "./gateway";
+import { admit, countStrike, linkSafeguards } from "./safeguards";
+import { screen, type Screening } from "./screening";
 import {
     pageContext,
     type ConversationChange,
@@ -144,12 +148,45 @@ const historyLimit = 200;
 /** Who is chatting and how the assistant is framed for them. */
 async function chatSetting(actor: Actor, linkId: string) {
     const access = await chatLink(actor, linkId);
-    const [link, user] = await Promise.all([
-        db.link.findUniqueOrThrow({ where: { id: linkId }, select: { church: { select: { assistant: true, defaultLanguage: true } } } }),
-        db.user.findUniqueOrThrow({ where: { id: actor.userId }, select: { locale: true } }),
+    const [link, user, safeguards] = await Promise.all([
+        db.link.findUniqueOrThrow({
+            where: { id: linkId },
+            select: { church: { select: { assistant: true, defaultLanguage: true, timeZone: true } } },
+        }),
+        db.user.findUniqueOrThrow({ where: { id: actor.userId }, select: { locale: true, timeZone: true } }),
+        linkSafeguards(linkId),
     ]);
     const language = [user.locale, link.church.defaultLanguage].find(isLocale) ?? env.APP_DEFAULT_LOCALE;
-    return { access, identity: churchIdentity(link.church.assistant), locale: language };
+    return {
+        access,
+        identity: churchIdentity(link.church.assistant),
+        locale: language,
+        timeZone: user.timeZone ?? link.church.timeZone ?? env.APP_DEFAULT_TIMEZONE,
+        safeguards,
+    };
+}
+type Setting = Awaited<ReturnType<typeof chatSetting>>;
+
+/** Screens a request: locally first, then (only when that cannot tell) through the classifier. */
+async function screenRequest(content: string, context: boolean): Promise<Screening> {
+    const local = screen(content, { context });
+    if (local.kind !== "uncertain") return local;
+    const verdict = await classify(content);
+    return verdict === "related" ? { kind: "related", current: content } : { kind: verdict ?? "ambiguous" };
+}
+
+/** The fixed texts the assistant answers without a model, in the Person's language. */
+async function fixedTexts({ locale, timeZone, identity, access, safeguards }: Setting) {
+    const t = createTranslator({ locale, messages: await messagesFor(locale), namespace: "AssistantReplies" });
+    const format = createFormatter({ locale, timeZone });
+    const values = { church: access.churchName, name: identity.name };
+    return {
+        refusal: t("refusal", values),
+        partRefused: t("partRefused", values),
+        clarify: t("clarify", values),
+        warning: t("warning", { ...values, minutes: safeguards.abuseBlockMinutes }),
+        blocked: (until: Date) => t("blocked", { ...values, time: format.dateTime(until, { dateStyle: "medium", timeStyle: "short" }) }),
+    };
 }
 
 /** What the screen is about, as the Person may see it: anything they may not see is left out without a trace. */
@@ -172,12 +209,19 @@ async function describePage(actor: Actor, churchId: string, page: PageContext | 
 /** The answered turns of a conversation before a moment, oldest first. */
 async function turnsBefore(conversationId: string, before: Date): Promise<Turn[]> {
     const rows = await db.assistantMessage.findMany({
-        where: { conversationId, createdAt: { lt: before }, status: { in: ["complete", "stopped"] }, content: { not: "" } },
-        select: { role: true, content: true },
+        where: {
+            conversationId,
+            createdAt: { lt: before },
+            status: { in: ["complete", "stopped"] },
+            content: { not: "" },
+            // A refused request and its answer never reach a model again.
+            OR: [{ modelContent: null }, { modelContent: { not: "" } }],
+        },
+        select: { role: true, content: true, modelContent: true },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: historyLimit,
     });
-    return rows.toReversed();
+    return rows.toReversed().map(({ role, content, modelContent }) => ({ role, content: modelContent ?? content }));
 }
 
 const titleOf = (content: string) => content.split("\n")[0]!.slice(0, 80).trim();
@@ -191,17 +235,32 @@ export async function* sendMessage(
 ): AsyncGenerator<ChatEvent> {
     const setting = await chatSetting(actor, linkId);
     const conversation = await findConversation(linkId, conversationId);
+    // Inbound cap, operational limit and an active block, before any model call.
+    const max = setting.safeguards.maxCharacters;
+    if (input.content.length > max)
+        throw ApiError.badRequest("The message is too long. Shorten it or split it.", "AI_MESSAGE_TOO_LONG", { max });
+    await admit(linkId, setting.safeguards, "message");
     const page = await describePage(actor, setting.access.churchId, input.context);
     const now = new Date();
     const history = await turnsBefore(conversationId, now);
+    const screening = await screenRequest(input.content, history.length > 0 || page.length > 0);
+    const answered = screening.kind === "related" || screening.kind === "mixed";
+    const modelContent = !answered ? "" : screening.current === input.content ? null : screening.current;
     const [request, reply] = await db.$transaction(async (tx) => {
         const created = await Promise.all([
             tx.assistantMessage.create({
-                data: { conversationId, role: "user", content: input.content, pageContext: input.context, createdAt: now },
+                data: { conversationId, role: "user", content: input.content, modelContent, pageContext: input.context, createdAt: now },
                 select: messageSelect,
             }),
             tx.assistantMessage.create({
-                data: { conversationId, role: "assistant", content: "", status: "streaming", createdAt: new Date(+now + 1) },
+                data: {
+                    conversationId,
+                    role: "assistant",
+                    content: "",
+                    status: "streaming",
+                    modelContent: answered ? null : "",
+                    createdAt: new Date(+now + 1),
+                },
                 select: messageSelect,
             }),
         ]);
@@ -212,11 +271,17 @@ export async function* sendMessage(
         return created;
     });
     yield { type: "start", request: toMessage(request), reply: toMessage(reply) };
+    const notice = await screeningNotice(setting, screening, linkId, request.id);
+    if (!answered) {
+        yield* fixedReply(conversationId, reply.id, notice);
+        return;
+    }
     yield* answer({
         setting,
         page,
         history,
-        current: input.content,
+        current: screening.current,
+        notice,
         conversationId,
         replyId: reply.id,
         signal,
@@ -229,6 +294,29 @@ export async function* sendMessage(
     });
 }
 
+/**
+ * What the assistant adds to its answer after screening: the refusal of a request (or of its unrelated parts) or a
+ * request for clarification, then a private warning or the block the counted request earned.
+ */
+async function screeningNotice(setting: Setting, screening: Screening, linkId: string, requestId: string) {
+    if (screening.kind === "related") return "";
+    const texts = await fixedTexts(setting);
+    if (screening.kind === "ambiguous" || screening.kind === "uncertain") return texts.clarify;
+    const strike = await countStrike(linkId, requestId, setting.safeguards);
+    return [
+        screening.kind === "mixed" ? texts.partRefused : texts.refusal,
+        ...(strike.warning ? [texts.warning] : []),
+        ...(strike.blockedUntil ? [texts.blocked(strike.blockedUntil)] : []),
+    ].join("\n\n");
+}
+
+/** An answer given without any model: a refusal or a request for clarification. */
+async function* fixedReply(conversationId: string, replyId: string, content: string): AsyncGenerator<ChatEvent> {
+    await db.assistantMessage.update({ where: { id: replyId }, data: { content, status: "complete" } });
+    yield { type: "delta", text: content };
+    yield { type: "end", reply: toMessage(await findMessage(conversationId, replyId)) };
+}
+
 /** Answers again the request of a reply that was interrupted or stopped, as a new reply after it. */
 export async function* retryMessage(
     actor: Actor,
@@ -239,6 +327,7 @@ export async function* retryMessage(
 ): AsyncGenerator<ChatEvent> {
     const setting = await chatSetting(actor, linkId);
     await findConversation(linkId, conversationId);
+    await admit(linkId, setting.safeguards, "message");
     const [latest, request] = await Promise.all([
         db.assistantMessage.findFirst({
             where: { conversationId },
@@ -247,7 +336,7 @@ export async function* retryMessage(
         }),
         db.assistantMessage.findFirst({
             where: { conversationId, role: "user", createdAt: { lt: (await findMessage(conversationId, messageId)).createdAt } },
-            select: { content: true, pageContext: true, createdAt: true },
+            select: { content: true, modelContent: true, pageContext: true, createdAt: true },
             orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         }),
     ]);
@@ -271,7 +360,8 @@ export async function* retryMessage(
         setting,
         page,
         history,
-        current: request.content,
+        // Only what screening let through: a request refused whole never had a reply to retry.
+        current: request.modelContent || request.content,
         conversationId,
         replyId: reply.id,
         signal,
@@ -291,6 +381,8 @@ type Answer = {
     page: string[];
     history: Turn[];
     current: string;
+    /** What screening adds after the reply (the refusal of a mixed request's unrelated parts, a warning or a block) */
+    notice?: string;
     conversationId: string;
     replyId: string;
     /** The request's signal: the Person leaving, which interrupts the reply (their stop goes through stopMessage) */
@@ -299,7 +391,17 @@ type Answer = {
     discard: (tx: Prisma.TransactionClient) => Promise<unknown>;
 };
 
-async function* answer({ setting, page, history, current, conversationId, replyId, signal, discard }: Answer): AsyncGenerator<ChatEvent> {
+async function* answer({
+    setting,
+    page,
+    history,
+    current,
+    notice = "",
+    conversationId,
+    replyId,
+    signal,
+    discard,
+}: Answer): AsyncGenerator<ChatEvent> {
     const { access, identity, locale } = setting;
     const controller = new AbortController();
     running.set(replyId, controller);
@@ -311,6 +413,7 @@ async function* answer({ setting, page, history, current, conversationId, replyI
     let stopped: boolean | undefined;
     let left: boolean | undefined;
     let flushed = Date.now();
+    let suffix: string | undefined;
     try {
         const run = streamAI((model) => {
             const fitted = fitContext({ window: windowOf(model), output: outputOf(model), system, history, current });
@@ -336,9 +439,12 @@ async function* answer({ setting, page, history, current, conversationId, replyI
         const status = stopped ? "stopped" : finished ? "complete" : "interrupted";
         controller.abort();
         running.delete(replyId);
+        suffix = notice && (content ? "\n\n" : "") + notice;
         if (failure instanceof ApiError && failure.code === "AI_REQUEST_TOO_LARGE") {
             await db.$transaction(discard);
         } else {
+            // The notice is part of the answer however the reply ended: a warning or block is never lost.
+            content += suffix;
             // A stop asked meanwhile wins over how the stream ended.
             const { status: saved } = await db.assistantMessage.findUniqueOrThrow({ where: { id: replyId }, select: { status: true } });
             await db.assistantMessage.update({
@@ -349,6 +455,7 @@ async function* answer({ setting, page, history, current, conversationId, replyI
     }
     // Nobody hears a failure once the Person stopped the reply or left.
     if (failure && !(failure instanceof StreamInterrupted) && !stopped && !left) throw failure;
+    if (suffix) yield { type: "delta", text: suffix };
     yield { type: "end", reply: toMessage(await findMessage(conversationId, replyId)) };
 }
 

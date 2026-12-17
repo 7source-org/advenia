@@ -11,15 +11,26 @@ const piece = (delta: object, finish: string | null = null) =>
 
 /**
  * An OpenAI-compatible model on loopback (`AI_LOCAL_URLS` in tests/e2e/server.env trusts it): it passes the
- * conversation and tool checks, and streams the queued plays in order (a default reply when none is queued).
+ * conversation, tool and transcription checks, reads every request the screening classifier asks about as about the
+ * Church, transcribes the queued transcripts in order ("hello" when none is queued) and streams the queued plays in
+ * order (a default reply when none is queued).
  */
 export async function startFakeAI(port = 4593) {
     const requests: ChatBody[] = [];
     const plays: Play[] = [];
+    const transcripts: string[] = [];
+    /** The size in bytes of each audio file sent for transcription */
+    const audio: number[] = [];
     const server = createServer(async (req, res) => {
-        let data = "";
-        for await (const part of req) data += part;
-        const body = JSON.parse(data) as ChatBody;
+        const parts: Buffer[] = [];
+        for await (const part of req) parts.push(Buffer.from(part));
+        if (req.url?.endsWith("/audio/transcriptions")) {
+            audio.push(Buffer.concat(parts).byteLength);
+            res.writeHead(200, { "content-type": "application/json" });
+            res.end(JSON.stringify({ text: transcripts.shift() ?? "hello" }));
+            return;
+        }
+        const body = JSON.parse(Buffer.concat(parts).toString("utf8")) as ChatBody;
         requests.push(body);
         if (!body.stream) {
             const message = body.tools
@@ -28,7 +39,7 @@ export async function startFakeAI(port = 4593) {
                       content: null,
                       tool_calls: [{ type: "function", id: "1", function: { name: "ping", arguments: "{}" } }],
                   }
-                : { role: "assistant", content: "hello" };
+                : { role: "assistant", content: JSON.stringify(body.messages).includes("<message>") ? "ADVENIA" : "hello" };
             res.writeHead(200, { "content-type": "application/json" });
             res.end(
                 JSON.stringify({
@@ -57,5 +68,5 @@ export async function startFakeAI(port = 4593) {
     await once(server, "listening");
     /** The streamed requests (conversation turns), oldest first */
     const turns = () => requests.filter((r) => r.stream);
-    return { url: `http://127.0.0.1:${port}/v1`, requests, turns, plays, close: () => server.close() };
+    return { url: `http://127.0.0.1:${port}/v1`, requests, turns, plays, transcripts, audio, close: () => server.close() };
 }

@@ -27,6 +27,46 @@ const model = z.object({
     dimensions: z.int().min(1).max(4000).optional(),
 });
 const limits = z.object({ concurrency: z.int().min(1).max(100), seconds: z.int().min(1).max(600) });
+/** Transcription providers take at most 25 MB per audio file: no setting goes beyond it. */
+export const providerAudioMegabytes = 25;
+/**
+ * Per-Link safeguards. Operational limits and inbound caps are Instance ceilings a Church may only lower; the abuse
+ * threshold, window and block duration are defaults a Church may override for its Links.
+ */
+export const safeguards = z
+    .object({
+        messagesPerMinute: z.int().min(1).max(600),
+        transcriptionsPerMinute: z.int().min(1).max(120),
+        concurrentTasks: z.int().min(1).max(50),
+        maxCharacters: z.int().min(100).max(20000),
+        maxAudioSeconds: z.int().min(5).max(3600),
+        maxAudioMegabytes: z.int().min(1).max(providerAudioMegabytes),
+        abuseThreshold: z.int().min(1).max(100),
+        abuseWindowMinutes: z.int().min(1).max(1440),
+        abuseBlockMinutes: z.int().min(1).max(10080),
+    })
+    .meta({ id: "AssistantSafeguards" });
+export type Safeguards = z.infer<typeof safeguards>;
+export const defaultSafeguards: Safeguards = {
+    messagesPerMinute: 20,
+    transcriptionsPerMinute: 5,
+    concurrentTasks: 3,
+    maxCharacters: 4000,
+    maxAudioSeconds: 300,
+    maxAudioMegabytes: 10,
+    abuseThreshold: 3,
+    abuseWindowMinutes: 10,
+    abuseBlockMinutes: 15,
+};
+/** The safeguards a Church may only lower (the rest it may override either way). */
+export const ceilings = [
+    "messagesPerMinute",
+    "transcriptionsPerMinute",
+    "concurrentTasks",
+    "maxCharacters",
+    "maxAudioSeconds",
+    "maxAudioMegabytes",
+] as const satisfies (keyof Safeguards)[];
 const chain = z.object({ override: id.nullable(), fallbacks: z.array(id).max(10) });
 const settings = z.object({
     enabled: z.boolean(),
@@ -35,12 +75,13 @@ const settings = z.object({
     hosted: limits,
     custom: limits,
     routes: z.partialRecord(z.enum(purposes), chain),
+    safeguards: safeguards.default(defaultSafeguards),
 });
 export const changeSchema = z
     .discriminatedUnion("op", [
         model.extend({ op: z.literal("save"), apiKey: z.string().trim().min(1).max(4096).nullable().optional() }),
         z.object({ op: z.literal("remove"), id }),
-        settings.partial().extend({ op: z.literal("configure") }),
+        settings.partial().extend({ op: z.literal("configure"), safeguards: safeguards.partial().optional() }),
         z.object({ op: z.literal("probe"), id, check: z.enum(checks), acceptCharges: z.literal(true) }),
     ])
     .meta({ id: "AssistantInstanceChange" });
@@ -77,10 +118,17 @@ const identity = z.object({
     instructions: z.string().trim().max(4000),
     information: z.string().trim().max(4000),
     support: z.string().trim().max(300),
+    /** The Church's own safeguards (a missing one follows the Instance); the whole set is replaced on change */
+    safeguards: safeguards.partial().strict(),
 });
 export const churchAssistantChange = identity.partial().strict().meta({ id: "ChurchAssistantChange" });
 export const churchAssistantSchema = identity
-    .extend({ updatedAt: z.iso.datetime(), instanceEnabled: z.boolean() })
+    .extend({
+        updatedAt: z.iso.datetime(),
+        instanceEnabled: z.boolean(),
+        /** The Instance's safeguards: ceilings for the Church's operational limits and caps, defaults for the rest */
+        instanceSafeguards: safeguards,
+    })
     .meta({ id: "ChurchAssistant" });
 export type Identity = z.infer<typeof identity>;
 
@@ -113,6 +161,12 @@ export const assistantAccessSchema = z
         guardian: z.boolean(),
         personName: z.string(),
         available: z.boolean(),
+        /** Voice notes can be transcribed for this Link now */
+        voice: z.boolean(),
+        /** Until when AI requests are paused after repeated unrelated requests (null when they are not) */
+        blockedUntil: z.iso.datetime().nullable(),
+        /** The inbound caps of this Link: longest message, longest and largest voice note */
+        caps: z.object({ maxCharacters: z.int(), maxAudioSeconds: z.int(), maxAudioMegabytes: z.int() }),
     })
     .meta({ id: "AssistantAccess" });
 
@@ -138,7 +192,8 @@ export const conversationSchema = z
 /** What the request is about on screen: only ids, each checked against what the Person may see before it is used. */
 export const pageContext = z.strictObject({ serviceId: z.uuid().optional(), ministryId: z.uuid().optional() });
 export const messageCreate = z
-    .strictObject({ content: z.string().trim().min(1).max(4000), context: pageContext.optional() })
+    // The Link's own cap (4,000 characters by default) is checked by the service.
+    .strictObject({ content: z.string().trim().min(1).max(20000), context: pageContext.optional() })
     .meta({ id: "AssistantMessageCreate" });
 export const messageChange = z
     .strictObject({ rating: z.union([z.literal(1), z.literal(-1), z.null()]) })
@@ -161,3 +216,9 @@ export type PageContext = z.infer<typeof pageContext>;
 /** A conversation and a message as the API answers them (JSON: dates as ISO strings) */
 export type ConversationJson = z.infer<typeof conversationSchema>;
 export type MessageJson = z.infer<typeof messageSchema>;
+export type AccessJson = z.infer<typeof assistantAccessSchema>;
+
+/** A voice note's transcript, for the Person to review and edit before sending it. */
+export const transcriptSchema = z.object({ text: z.string() }).meta({ id: "AssistantTranscript" });
+/** The voice note's declared length in seconds (the recorder knows it; the audio is never transcoded to measure it) */
+export const transcriptionQuery = z.object({ seconds: z.coerce.number().positive().max(86400) });

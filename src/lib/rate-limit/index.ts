@@ -58,17 +58,25 @@ function getLimiter({ points, duration }: RateLimitOptions) {
     return limiter;
 }
 
+/**
+ * Consumes 1 point for the key whatever `RATE_LIMIT_ENABLED` says: for a limit the product promises (a Church's
+ * per-Link limit), not one that protects the infrastructure. Returns the seconds to wait when over it, else null.
+ */
+export async function consumeQuota(key: string, options: RateLimitOptions): Promise<number | null> {
+    try {
+        await getLimiter(options).consume(key);
+        return null;
+    } catch (error) {
+        if (error instanceof RateLimiterRes) return Math.max(1, Math.ceil(error.msBeforeNext / 1000));
+        throw error;
+    }
+}
+
 /** Consumes 1 point for the key (IP or user). Throws ApiError 429 when the limit is exceeded. */
 export async function consumeRateLimit(key: string, options: RateLimitOptions = DEFAULT_RATE_LIMIT) {
     if (!env.RATE_LIMIT_ENABLED) return;
-    try {
-        await getLimiter(options).consume(key);
-    } catch (error) {
-        if (error instanceof RateLimiterRes) {
-            throw ApiError.tooManyRequests(Math.ceil(error.msBeforeNext / 1000));
-        }
-        throw error;
-    }
+    const wait = await consumeQuota(key, options);
+    if (wait !== null) throw ApiError.tooManyRequests(wait);
 }
 
 export function getClientIp(request: Request) {

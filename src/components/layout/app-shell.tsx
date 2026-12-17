@@ -3,6 +3,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { Separator } from "@/components/ui/separator";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { ShellAssistant } from "@/components/assistant/shell-assistant";
+import type { ChatLink } from "@/components/assistant/use-assistant-chat";
 import { AppSidebar } from "./app-sidebar";
 import type { ChurchRole } from "@/lib/auth/permissions";
 import { ChurchSwitcher } from "./church-switcher";
@@ -16,7 +17,7 @@ export type ShellChurch = {
     churchRoles: readonly ChurchRole[];
     hasPendingPersonalAction: boolean;
     /** The Church's assistant, when the person may chat with it on their own Link there */
-    assistant?: { linkId: string; name: string };
+    assistant?: ChatLink;
 };
 
 type AppShellProps = {

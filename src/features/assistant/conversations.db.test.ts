@@ -1,7 +1,8 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { administeredChurch, instanceAdministrator, linkLogin, ministryRow, regularLogin, apiKeyActorFor } from "@test/db/factories";
 import { createService } from "@/features/services/service";
-import { invoke, ProviderError, stream } from "@/lib/integrations/ai/client";
+import { answers } from "@test/db/assistant";
+import { ProviderError, stream } from "@/lib/integrations/ai/client";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { changeAI, updateAssistantAccess, updateChurchAssistant } from "./service";
@@ -27,7 +28,7 @@ const page = { page: 1, pageSize: 20 };
 /** Turns on the Instance assistant with verified models (`main` first). */
 async function instance(models: { id: string; context?: number; url?: string }[] = [{ id: "main" }], fallbacks: string[] = []) {
     const { actor } = await instanceAdministrator();
-    vi.mocked(invoke).mockResolvedValue({ text: "hello", tool: true });
+    answers();
     for (const { id, context, url } of models) {
         const kind = url ? "ollama" : "openai";
         await changeAI(actor, { op: "save", id, kind, model: "test", url, context, apiKey: url ? undefined : "key" });
@@ -219,7 +220,7 @@ it("stops a reply in progress keeping its text, and rates only finished replies"
     const { actor, linkId } = await person();
     const conversation = await createConversation(actor, linkId, {});
     replies(["Hello ", "and more", " and more"]);
-    const run = sendMessage(actor, linkId, conversation.id, { content: "Tell me everything" });
+    const run = sendMessage(actor, linkId, conversation.id, { content: "Tell me everything about the Church" });
     const start = (await run.next()).value as Extract<ChatEvent, { type: "start" }>;
     expect((await run.next()).value).toEqual({ type: "delta", text: "Hello " });
     expect((await stopMessage(actor, linkId, conversation.id, start.reply.id)).status).toBe("stopped");
@@ -318,5 +319,7 @@ it("moves an oversized request to an authorized larger window, or asks to narrow
     expect((await getConversation(actor, linkId, fresh.id)).title).toBe("");
     // A short request still fits the local model.
     replies(["Local reply."]);
-    expect(ended(await collect(sendMessage(actor, linkId, fresh.id, { content: "Short?" }))).content).toBe("Local reply.");
+    expect(ended(await collect(sendMessage(actor, linkId, fresh.id, { content: "Who preaches on Sabbath?" }))).content).toBe(
+        "Local reply.",
+    );
 });

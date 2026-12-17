@@ -22,9 +22,14 @@ const etag = { ETag: { schema: { type: "string" as const } } };
 const error = (description: string) => ({ description, content: { "application/json": { schema: ErrorResponseSchema } } });
 const common = {
     401: error("Sign-in required"),
-    403: error("Session required (API keys are refused), or the assistant is not available to you on this Link (AI_NOT_ELIGIBLE)"),
+    403: error(
+        "Session required (API keys are refused), the assistant is not available to you on this Link (AI_NOT_ELIGIBLE), or it is " +
+            "paused after repeated unrelated requests (AI_BLOCKED, sending or retrying; details.until is the release time)",
+    ),
     404: error("Link, conversation or message not found for you"),
-    429: error("Rate limit exceeded"),
+    429: error(
+        "Rate limit exceeded, or the Link's assistant messages per minute (AI_RATE_LIMITED, with Retry-After) when sending or retrying",
+    ),
 };
 const json = <T extends z.ZodType>(schema: T) => ({ content: { "application/json": { schema } } });
 
@@ -113,12 +118,15 @@ registry.registerPath({
     tags,
     summary: "Send a request, with optional page context, and stream the reply",
     description:
-        "Page context ids are checked against what you may see; anything you may not see is ignored without saying whether it exists.",
+        "Page context ids are checked against what you may see; anything you may not see is ignored without saying whether it exists. " +
+        "Every request is screened the same way on every channel: a clearly unrelated request (or part of one) gets a fixed refusal " +
+        "without any model call and counts toward a temporary block of the Link; an unclear one may be classified first or answered " +
+        "with a request for clarification. Refusals, warnings and block notices arrive as the reply's text.",
     security,
     request: { params: conversation, body: json(messageCreate) },
     responses: {
         ...stream,
-        400: error("Invalid request"),
+        400: error("Invalid request, or longer than the Link's cap (AI_MESSAGE_TOO_LONG, details.max)"),
         413: error("The request does not fit any authorized model: narrow or split it (AI_REQUEST_TOO_LARGE). Nothing is kept."),
         503: error("No authorized model answered before any text (AI_UNAVAILABLE); the reply is kept as interrupted"),
         ...common,

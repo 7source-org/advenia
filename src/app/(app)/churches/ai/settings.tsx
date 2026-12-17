@@ -1,4 +1,5 @@
 "use client";
+import { SafeguardsForm } from "@/components/assistant/safeguards-form";
 import { useAssistantSave } from "@/components/use-assistant-save";
 import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
@@ -261,6 +262,12 @@ export function AISettings({ initial }: { initial: Settings }) {
                     </CardContent>
                 </Card>
             </fieldset>
+            <SafeguardsForm
+                key={"safeguards" + state.updatedAt}
+                values={state.safeguards}
+                busy={busy}
+                onSave={(safeguards) => submit({ op: "configure", safeguards })}
+            />
             {confirm && (
                 <ConfirmDialog
                     open

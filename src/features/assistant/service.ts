@@ -56,9 +56,10 @@ export async function changeAI(actor: Actor, input: Change, expected?: Date) {
         }
         config.models.push(saved);
     } else if (input.op === "configure") {
-        const { op, ...settings } = input;
+        const { op, safeguards, ...settings } = input;
         void op;
         Object.assign(config, settings);
+        config.safeguards = { ...config.safeguards, ...safeguards };
     } else {
         const model = config.models.find((m) => m.id === input.id);
         if (!model) throw ApiError.notFound();
@@ -99,3 +100,4 @@ export {
     isVisibleEvent,
     type ChatEvent,
 } from "./conversations";
+export { transcribeVoice } from "./transcription";

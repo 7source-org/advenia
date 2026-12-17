@@ -22,7 +22,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         actor.via === "session" ? listAssistantAccess(actor, page) : null,
     ]);
     // The assistant a person may chat with in each of their Churches (never a minor's, which a Guardian only authorizes)
-    const assistants = new Map((access?.data ?? []).filter((a) => a.canChat).map((a) => [a.churchSlug, { linkId: a.id, name: a.name }]));
+    const assistants = new Map(
+        (access?.data ?? [])
+            .filter((a) => a.canChat)
+            .map((a) => [
+                a.churchSlug,
+                { linkId: a.id, name: a.name, voice: a.voice, caps: a.caps, blockedUntil: a.blockedUntil?.toISOString() ?? null },
+            ]),
+    );
     const churches = contexts.data.map(({ slug, name, churchAdministrator, ministryLeader, hasPendingPersonalAction }) => ({
         slug,
         name,

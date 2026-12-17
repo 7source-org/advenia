@@ -97,6 +97,8 @@ export default defineConfig({
                 ...devices["Desktop Chrome"],
                 viewport: { width: 1280, height: 720 },
                 channel: "chrome", // Default: undefined
+                // A synthetic microphone for voice notes (assistant.spec.ts), granted without a prompt
+                launchOptions: { args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] },
             },
             dependencies: [], // Default: []
         },

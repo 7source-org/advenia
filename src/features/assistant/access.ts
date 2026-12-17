@@ -12,14 +12,27 @@ import { authorizeInSession } from "@/lib/auth/authorize";
 import { db, notDeleted } from "@/lib/db";
 import { readAI } from "./config";
 import { availability } from "./gateway";
+import { checkChurchSafeguards, effectiveSafeguards } from "./safeguards";
 import { churchAssistantChange, type AccessChange, type Identity } from "./schemas";
 
 type Tx = Prisma.TransactionClient;
-const defaults: Identity = { enabled: false, name: "Gabriel", greeting: "", tone: "", instructions: "", information: "", support: "" };
+const pick = <T extends object, K extends keyof T>(value: T, keys: K[]) =>
+    Object.fromEntries(keys.map((key) => [key, value[key]])) as Pick<T, K>;
+const defaults: Identity = {
+    enabled: false,
+    name: "Gabriel",
+    greeting: "",
+    tone: "",
+    instructions: "",
+    information: "",
+    support: "",
+    safeguards: {},
+};
 export const churchIdentity = (value: Prisma.JsonValue) => ({ ...defaults, ...churchAssistantChange.parse(value ?? {}) });
-async function instanceEnabled(tx: Tx) {
+async function instanceState(tx: Tx) {
     const { config } = await readAI(tx);
-    return config.enabled && !!availability(config).text;
+    const available = availability(config);
+    return { enabled: config.enabled && available.text, voice: config.enabled && available.voice, safeguards: config.safeguards };
 }
 
 async function churchSettings(tx: Tx, context: ChurchContext) {
@@ -27,7 +40,13 @@ async function churchSettings(tx: Tx, context: ChurchContext) {
     authorizeInSession(await resolveChurchContext(actor, { id: church.id }, tx), "church:administer");
     const row = await tx.church.findFirst({ where: { id: church.id, ...notDeleted }, select: { assistant: true, updatedAt: true } });
     if (!row) throw ApiError.notFound();
-    return { ...churchIdentity(row.assistant), updatedAt: row.updatedAt, instanceEnabled: await instanceEnabled(tx) };
+    const instance = await instanceState(tx);
+    return {
+        ...churchIdentity(row.assistant),
+        updatedAt: row.updatedAt,
+        instanceEnabled: instance.enabled,
+        instanceSafeguards: instance.safeguards,
+    };
 }
 export async function getChurchAssistant(context: ChurchContext) {
     authorizeInSession(context, "church:administer");
@@ -38,9 +57,10 @@ export async function updateChurchAssistant(context: ChurchContext, input: Parti
     const id = context.church.id;
     return db.$transaction(async (tx) => {
         await lockChurch(tx, id);
-        const { updatedAt, instanceEnabled, ...current } = await churchSettings(tx, context);
+        const { updatedAt, instanceEnabled, instanceSafeguards, ...current } = await churchSettings(tx, context);
         if (expected && +expected !== +updatedAt) throw ApiError.preconditionFailed();
         if (input.enabled && !instanceEnabled) throw ApiError.conflict("Enable AI on the Instance first", "AI_DISABLED");
+        if (input.safeguards) checkChurchSafeguards(instanceSafeguards, input.safeguards);
         const assistant = { ...current, ...input };
         const version = nextUpdatedAt(updatedAt);
         const result = await tx.church.updateMany({ where: { id, ...notDeleted, updatedAt }, data: { assistant, updatedAt: version } });
@@ -56,7 +76,7 @@ export async function updateChurchAssistant(context: ChurchContext, input: Parti
             },
             tx,
         );
-        return { ...assistant, instanceEnabled, updatedAt: version };
+        return { ...assistant, instanceEnabled, instanceSafeguards, updatedAt: version };
     });
 }
 
@@ -71,6 +91,7 @@ const linkSelect = {
     assistantAcceptedAt: true,
     assistantPreferences: true,
     assistantOptOut: true,
+    assistantBlockedUntil: true,
     person: { select: { userId: true } },
     church: { select: { active: true, name: true, slug: true, requireConsent: true, assistant: true } },
 } as const;
@@ -87,7 +108,9 @@ async function visibleLinks(tx: Tx, actor: Actor): Promise<Prisma.LinkWhereInput
         ],
     };
 }
-function describe(link: Link, enabled: boolean, actor: Actor, names: Map<string, string>) {
+type Instance = Awaited<ReturnType<typeof instanceState>>;
+function describe(link: Link, instance: Instance, actor: Actor, names: Map<string, string>) {
+    const enabled = instance.enabled;
     const guardian = link.person.userId !== actor.userId;
     const settings = churchIdentity(link.church.assistant);
     const accepted = !!link.assistantAcceptedAt;
@@ -117,22 +140,29 @@ function describe(link: Link, enabled: boolean, actor: Actor, names: Map<string,
         guardian,
         personName: names.get(link.personId) ?? "",
         available,
+        voice: eligible && instance.voice,
+        blockedUntil: link.assistantBlockedUntil && link.assistantBlockedUntil > new Date() ? link.assistantBlockedUntil : null,
+        caps: pick(effectiveSafeguards(instance.safeguards, settings.safeguards), [
+            "maxCharacters",
+            "maxAudioSeconds",
+            "maxAudioMegabytes",
+        ]),
     };
 }
 async function access(tx: Tx, actor: Actor, id: string) {
     const link = await tx.link.findFirst({ where: { id, ...(await visibleLinks(tx, actor)) }, select: linkSelect });
     if (!link) throw ApiError.notFound();
-    return describe(link, await instanceEnabled(tx), actor, await effectiveNames([link.personId], tx));
+    return describe(link, await instanceState(tx), actor, await effectiveNames([link.personId], tx));
 }
 export async function listAssistantAccess(actor: Actor, query: PaginationQuery) {
     const where = await visibleLinks(db, actor);
-    const [links, total, enabled] = await Promise.all([
+    const [links, total, instance] = await Promise.all([
         db.link.findMany({ where, select: linkSelect, orderBy: { id: "asc" }, ...toPrismaPage(query) }),
         db.link.count({ where }),
-        instanceEnabled(db),
+        instanceState(db),
     ]);
     const names = await effectiveNames(links.map((l) => l.personId));
-    return { data: links.map((link) => describe(link, enabled, actor, names)), pagination: { ...query, total } };
+    return { data: links.map((link) => describe(link, instance, actor, names)), pagination: { ...query, total } };
 }
 export async function getAssistantAccess(actor: Actor, id: string) {
     return access(db, actor, id);

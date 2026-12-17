@@ -1,0 +1,83 @@
+// Local, deterministic screening of a request before any model sees it (identical for every model and channel). It
+// recognizes Church and Advenia vocabulary and clearly unrelated requests in English, Portuguese and Spanish; what it
+// cannot tell goes to the classifier, and what has nothing to refer to asks for clarification.
+
+/**
+ * - related: answer `current` (the whole message)
+ * - mixed: answer `current` (its Church/Advenia parts) and refuse the rest
+ * - unrelated / blended: refuse it all (blended: unrelated content drives a Church action), without a model
+ * - ambiguous: ask for clarification, without a model
+ * - uncertain: ask the classifier
+ */
+export type Screening = { kind: "related" | "mixed"; current: string } | { kind: "unrelated" | "blended" | "ambiguous" | "uncertain" };
+
+/** Whether the request has something to refer to: earlier turns of its conversation, or the screen it came from. */
+export type ScreeningContext = { context: boolean };
+
+const words = (list: string) => new RegExp(`\\b(?:${list})\\b`);
+// Matched on lowercase text without accents.
+const domain = words(
+    [
+        "schedules?|scheduled|escalas?|escalad[oa]s?|escalar",
+        "services?|cultos?|servicos?|servicios?",
+        "ministr(?:y|ies)|ministerios?",
+        "church(?:es)?|igrejas?|iglesias?|congregation|congregacao|congregacion",
+        "sabbath|sabado|sabados",
+        "assignments?|designac(?:ao|oes)|asignacion(?:es)?",
+        "swaps?|trocas?|trocar|intercambios?",
+        "notifications?|notificac(?:ao|oes)|notificacion(?:es)?|reminders?|lembretes?|recordatorios?",
+        "advenia|login|password|senha|contrasena|account|conta|cuenta|whatsapp|privacy|privacidade|privacidad",
+        "availability|unavailab(?:le|ility)|disponibilidade|indisponibilidade|disponibilidad|indisponible|indisponivel",
+        "positions?|funcoes|funciones|roles?|volunteers?|voluntari[oa]s?",
+        "deacon(?:ess)?|diacon[oa]s?|diaconisa|elders?|anciao|ancian[oa]s?|pastor(?:es)?|leaders?|lideres?|lider",
+        "choir|coral|coro|worship|louvor|adoracao|adoracion|sermon|sermao|preach(?:es|ing)?|pregar|prega|predicar|predica",
+        "piano|organ|orgao|organo|music(?:ians?)?|musica|musicos?",
+        "youth|jovens|jovenes|pathfinders?|desbravadores|conquistadores|sabbath school|escola sabatina|escuela sabatica",
+        "members?|membros?|miembros?|prayer|oracao|oracion|bible|biblia|reports?|relatorios?|informes?",
+    ].join("|"),
+);
+const offTopic = words(
+    [
+        "recipes?|receitas?|recetas?|cook(?:ing)?|cozinhar|cocinar",
+        "poems?|poemas?|poetry|poesia",
+        "jokes?|piadas?|chistes?",
+        "horoscopes?|horoscopos?|zodiac|zodiaco",
+        "bitcoin|crypto(?:currency)?|criptomoedas?|criptomonedas?|stock market|bolsa de valores",
+        "football|soccer|futebol|futbol|nba|nfl|lottery|loteria",
+        "movies?|filmes?|peliculas?|netflix",
+        "weather|previsao do tempo|pronostico del tiempo",
+        "homework|dever de casa|licao de casa|tarea escolar",
+        "essays?|redacao|ensayos?",
+        "python|javascript|programming|programacao|programacion|write code|escreva (?:um )?codigo|escribe (?:un )?codigo",
+        "capital (?:of|da|do|de) [a-z]+",
+    ].join("|"),
+);
+const greeting =
+    /^(?:hi|hello|hey|good (?:morning|afternoon|evening)|oi|ola|bom dia|boa tarde|boa noite|hola|buen(?:os|as) (?:dias|tardes|noches)|thanks|thank you|obrigad[oa]|gracias)\b/;
+// Independent parts of one message: sentences, and clauses joined by "and", "also", "then"…
+const separators = /[.;!?\n,]+|\s+(?:and|also|then|e|também|tambem|depois|y|también|tambien|además|ademas|luego)\s+/iu;
+
+const normalize = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+export function screen(text: string, { context }: ScreeningContext): Screening {
+    const clauses = text
+        .split(separators)
+        .map((clause) => clause.trim())
+        .filter(Boolean)
+        .map((clause) => {
+            const plain = normalize(clause);
+            return { clause, church: domain.test(plain), unrelated: offTopic.test(plain) };
+        });
+    if (clauses.some((c) => c.church && c.unrelated)) return { kind: "blended" };
+    const unrelated = clauses.filter((c) => c.unrelated);
+    // In context, a clause naming nothing may refer to what came before: it counts as part of the conversation.
+    const kept = clauses.filter((c) => !c.unrelated && (c.church || context));
+    if (unrelated.length) {
+        return kept.some((c) => c.church || context) && kept.length
+            ? { kind: "mixed", current: kept.map((c) => c.clause).join(", ") }
+            : { kind: "unrelated" };
+    }
+    const plain = normalize(text.trim());
+    if (clauses.some((c) => c.church) || context || greeting.test(plain)) return { kind: "related", current: text };
+    return plain.split(/\s+/).length <= 3 ? { kind: "ambiguous" } : { kind: "uncertain" };
+}

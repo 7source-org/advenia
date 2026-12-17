@@ -259,7 +259,7 @@ test("Persons chat with their Church's assistant in the floating popup, on its p
 
         const page = await administrator.context.newPage();
         await administrator.context.grantPermissions(["clipboard-read", "clipboard-write"]);
-        const launcher = page.getByRole("button", { name: "Open Daniel, AI assistant" });
+        const launcher = page.getByRole("button", { name: "Open the Daniel AI assistant" });
         const popup = page.getByRole("dialog", { name: "Daniel AI assistant" });
         const composer = popup.getByRole("textbox", { name: "Message to Daniel" });
         const send = async (text: string) => {
@@ -394,6 +394,146 @@ test("Persons chat with their Church's assistant in the floating popup, on its p
         ai.close();
         await administrator.context.close();
         await stranger.context.close();
+        await request.patch(path, { data: { op: "remove", id: model } });
+        await request.patch(path, { data: { ...original, op: "configure" } });
+    }
+});
+
+test("Persons dictate voice notes, stay within their Church's limits and are paused after repeated unrelated requests", async ({
+    request,
+    browser,
+    baseURL,
+    page: instancePage,
+}) => {
+    test.setTimeout(240000);
+    const ai = await startFakeAI();
+    const original = await (await request.get(path)).json();
+    const model = "voice" + Date.now();
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    try {
+        for (const data of [
+            { op: "save", id: model, kind: "ollama", model: "sample", url: ai.url },
+            ...["conversation", "tools", "transcription"].map((check) => ({ op: "probe", id: model, check, acceptCharges: true })),
+            { op: "configure", enabled: true, localOnly: false, primary: model, routes: {} },
+        ])
+            expect((await request.patch(path, { data })).status()).toBe(200);
+        const api = administrator.context.request;
+        const base = "/api/v1/churches/" + church.id;
+        expect((await api.patch(base, { data: { requireConsent: false } })).status()).toBe(200);
+        expect((await api.patch(base + "/assistant", { data: { enabled: true, name: "Daniel" } })).status()).toBe(200);
+        const linkId = (await (await api.get("/api/v1/me/assistant")).json()).data[0].id as string;
+        expect((await api.patch(`/api/v1/me/assistant/${linkId}`, { data: { accepted: true } })).status()).toBe(200);
+        const page = await administrator.context.newPage();
+
+        await test.step("the Instance sets ceilings and the Church lowers them, never above", async () => {
+            await instancePage.goto("/churches/ai");
+            await expect(instancePage.getByRole("spinbutton", { name: "Messages per minute" })).toHaveValue(
+                String(original.safeguards.messagesPerMinute),
+            );
+            await page.goto(`/${church.slug}/assistant`);
+            const limit = page.getByRole("spinbutton", { name: "Messages per minute" });
+            await expect(limit).toHaveAttribute("placeholder", String(original.safeguards.messagesPerMinute));
+            await limit.fill("10");
+            await page.getByRole("button", { name: "Save limits" }).click();
+            await expect(page.getByText("Changes saved")).toBeVisible();
+            const above = await api.patch(base + "/assistant", {
+                data: { safeguards: { messagesPerMinute: original.safeguards.messagesPerMinute + 5 } },
+            });
+            expect(above.status()).toBe(400);
+            expect((await above.json()).error.code).toBe("AI_SAFEGUARD_ABOVE_CEILING");
+            expect((await (await api.get(base + "/assistant")).json()).safeguards).toEqual({ messagesPerMinute: 10 });
+            await expectAccessible(page, { label: "church assistant limits", colorSchemes: ["light", "dark"] });
+        });
+
+        const launcher = page.getByRole("button", { name: "Open the Daniel AI assistant" });
+        const popup = page.getByRole("dialog", { name: "Daniel AI assistant" });
+        const composer = popup.getByRole("textbox", { name: "Message to Daniel" });
+        const log = popup.getByRole("log");
+        const send = async (text: string) => {
+            await composer.fill(text);
+            await composer.press("Enter");
+        };
+
+        await test.step("a voice note becomes text to review before it is sent", async () => {
+            await administrator.context.grantPermissions(["microphone"]);
+            await page.goto(`/${church.slug}`);
+            await launcher.click();
+            ai.transcripts.push("Who plays the piano on Sabbath?");
+            await popup.getByRole("button", { name: "Record a voice note" }).click();
+            // The recording is under way once its stop button replaces the microphone.
+            await popup.getByRole("button", { name: "Stop recording" }).click();
+            await expect(composer).toHaveValue("Who plays the piano on Sabbath?");
+            await expect(popup.getByText("Review the transcript and edit it if needed, then send it.")).toBeVisible();
+            expect(ai.audio.at(-1)).toBeGreaterThan(0);
+            await composer.fill("Who plays the piano on Sabbath morning?");
+            ai.plays.push({ chunks: ["Ana plays it."] });
+            await composer.press("Enter");
+            await expect(log.getByText("Ana plays it.")).toBeVisible();
+            expect(ai.turns().at(-1)!.messages!.at(-1)!.content).toBe("Who plays the piano on Sabbath morning?");
+        });
+
+        await test.step("oversized and unsupported inputs are refused before any model call", async () => {
+            const transcriptions = `/api/v1/me/assistant/${linkId}/transcriptions`;
+            const calls = ai.audio.length;
+            const refused = async (url: string, data: Buffer) => {
+                const response = await api.post(url, { data, headers: { "content-type": "application/octet-stream" } });
+                return [response.status(), (await response.json()).error.code];
+            };
+            expect(await refused(transcriptions + "?seconds=301", Buffer.from("OggS"))).toEqual([413, "AI_AUDIO_TOO_LONG"]);
+            expect(await refused(transcriptions + "?seconds=30", Buffer.alloc(10 * 1024 * 1024 + 1))).toEqual([413, "AI_AUDIO_TOO_LARGE"]);
+            expect(await refused(transcriptions + "?seconds=3", Buffer.from("not audio at all"))).toEqual([400, "AI_AUDIO_UNSUPPORTED"]);
+            expect(ai.audio).toHaveLength(calls);
+            const conversation = await (await api.post(`/api/v1/me/assistant/${linkId}/conversations`, { data: {} })).json();
+            const long = await api.post(`/api/v1/me/assistant/${linkId}/conversations/${conversation.id}/messages`, {
+                data: { content: "a".repeat(4001) },
+            });
+            expect([long.status(), (await long.json()).error.code]).toEqual([400, "AI_MESSAGE_TOO_LONG"]);
+        });
+
+        await test.step("unrelated requests are refused without a model, warned about privately, then paused", async () => {
+            const turns = ai.turns().length;
+            await send("write a cake recipe");
+            await expect(log.getByText(/can't help with that/)).toHaveCount(1);
+            await send("Tell me a joke");
+            await expect(log.getByText(/one more unrelated request pauses Daniel for you for 15 minutes/)).toBeVisible();
+            await send("Qual a previsão do tempo?");
+            await expect(log.getByText(/Daniel is paused for you until/)).toBeVisible();
+            await expect(popup.getByRole("status").filter({ hasText: "Daniel is paused for you until" })).toBeVisible();
+            await composer.fill("Who preaches on Sabbath?");
+            await expect(popup.getByRole("button", { name: "Send message" })).toBeDisabled();
+            expect(ai.turns()).toHaveLength(turns);
+            await expectAccessible(page, { label: "assistant paused", colorSchemes: ["light", "dark"] });
+
+            const conversations = `/api/v1/me/assistant/${linkId}/conversations`;
+            const conversation = await (await api.post(conversations, { data: {} })).json();
+            const blocked = await api.post(`${conversations}/${conversation.id}/messages`, {
+                data: { content: "Who preaches on Sabbath?" },
+            });
+            expect(blocked.status()).toBe(403);
+            const { error } = await blocked.json();
+            expect(error.code).toBe("AI_BLOCKED");
+            expect(Date.parse(error.details.until)).toBeGreaterThan(Date.now() + 14 * 60000);
+            // History stays readable during the pause.
+            expect((await api.get(conversations)).status()).toBe(200);
+        });
+
+        await test.step("the Church's message limit answers 429 without counting as abuse", async () => {
+            const conversations = `/api/v1/me/assistant/${linkId}/conversations`;
+            const conversation = await (await api.post(conversations, { data: {} })).json();
+            let status = 0;
+            for (let sent = 0; sent < 11 && status !== 429; sent++) {
+                const response = await api.post(`${conversations}/${conversation.id}/messages`, { data: { content: "Hello?" } });
+                status = response.status();
+                if (status === 429) {
+                    expect((await response.json()).error.code).toBe("AI_RATE_LIMITED");
+                    expect(Number(response.headers()["retry-after"])).toBeGreaterThan(0);
+                }
+            }
+            expect(status).toBe(429);
+        });
+    } finally {
+        ai.close();
+        await administrator.context.close();
         await request.patch(path, { data: { op: "remove", id: model } });
         await request.patch(path, { data: { ...original, op: "configure" } });
     }

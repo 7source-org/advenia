@@ -14,6 +14,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   stopped, retried, copied and rated; conversations can be searched, renamed, pinned and deleted. Clients use
   `/api/v1/me/assistant/{id}/conversations`.
 
+- The Church's assistant keeps to the Church and Advenia the same way on every channel: clearly unrelated requests get a
+  fixed refusal without any AI call, repeated ones pause the assistant for that person for a while (with a private
+  warning first), and per-person limits on messages, voice transcriptions, message length and voice note size protect
+  the Instance. Instance administrators set the ceilings and Church administrators may lower them. People can also
+  dictate a voice note in the web chat and review its transcript before sending it; the audio is never stored.
+
 - Instance administrators can select the Resend HTTP API for e-mail. Notifications show Resend's delivery
   confirmation in the Delivery log and the versioned API. Account e-mail outcomes are available in operational logs.
 

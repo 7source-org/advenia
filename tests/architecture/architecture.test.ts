@@ -275,6 +275,7 @@ describe("Logical deletion (ADR 0004)", () => {
         assistantConversation:
             "privacy: a Person erases their own assistant conversation (its messages go with it), or it goes with its Link",
         assistantMessage: "privacy: a request no model can take is refused, not kept; erased with its conversation",
+        assistantStrike: "infrastructure: a rolling count of unrelated requests, cleared when the block it earned starts",
     };
     const sources = [...filesUnder("src/features", /\.tsx?$/), ...filesUnder("src/lib", /\.tsx?$/)].filter(
         (file) => !/\.test\.tsx?$/.test(file),

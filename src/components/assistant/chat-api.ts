@@ -1,6 +1,6 @@
 // Client for the assistant's conversation API (/api/v1/me/assistant/{link}/conversations): the web chat uses the same
 // endpoints as any other session client.
-import type { ConversationJson, MessageJson, PageContext } from "@/features/assistant/schemas";
+import type { AccessJson, ConversationJson, MessageJson, PageContext } from "@/features/assistant/schemas";
 
 export type ChatMessage = MessageJson;
 export type Conversation = ConversationJson;
@@ -16,6 +16,7 @@ export class ChatApiError extends Error {
     constructor(
         readonly status: number,
         readonly code: string,
+        readonly details?: { until?: string },
     ) {
         super(code);
     }
@@ -34,7 +35,7 @@ export function chatApi(linkId: string) {
         });
         if (response.status === 204) return undefined as T;
         const body = await response.json().catch(() => null);
-        if (!response.ok) throw new ChatApiError(response.status, body?.error?.code ?? "internal");
+        if (!response.ok) throw new ChatApiError(response.status, body?.error?.code ?? "internal", body?.error?.details);
         return body as T;
     }
     /** Posts and reads the Server-Sent Events of a reply as they arrive. */
@@ -47,7 +48,7 @@ export function chatApi(linkId: string) {
         });
         if (!response.ok || !response.body) {
             const error = await response.json().catch(() => null);
-            throw new ChatApiError(response.status, error?.error?.code ?? "internal");
+            throw new ChatApiError(response.status, error?.error?.code ?? "internal", error?.error?.details);
         }
         const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
         let buffer = "";
@@ -68,7 +69,26 @@ export function chatApi(linkId: string) {
             }
         }
     }
+    /** The Link's assistant state: its caps, whether voice notes can be transcribed and an active block. */
+    async function access() {
+        const response = await fetch(`/api/v1/me/assistant/${linkId}`, { cache: "no-store" });
+        if (!response.ok) throw new ChatApiError(response.status, "internal");
+        return (await response.json()) as AccessJson;
+    }
+    /** A recorded voice note's transcript, for the Person to review before sending. */
+    async function transcribe(audio: Blob, seconds: number) {
+        const response = await fetch(`/api/v1/me/assistant/${linkId}/transcriptions?seconds=${Math.max(1, Math.ceil(seconds))}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/octet-stream" },
+            body: audio,
+        });
+        const body = await response.json().catch(() => null);
+        if (!response.ok) throw new ChatApiError(response.status, body?.error?.code ?? "internal", body?.error?.details);
+        return (body as { text: string }).text;
+    }
     return {
+        access,
+        transcribe,
         list: (q: string) => call<{ data: Conversation[] }>(`?pageSize=100${q ? "&q=" + encodeURIComponent(q) : ""}`).then((r) => r.data),
         create: () => call<Conversation>("", { method: "POST", body: "{}" }),
         update: (c: Conversation, change: { title?: string; pinned?: boolean }) =>

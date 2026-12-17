@@ -136,6 +136,8 @@ export function AssistantLauncher({ chat, name, churchName, churchSlug }: Props)
                 )}>
                 {open ? <XIcon className="size-5" aria-hidden="true" /> : <SparklesIcon className="size-5" aria-hidden="true" />}
                 <span className="text-sm font-semibold">{open ? t("close") : name}</span>
+                {/* Separates the name from its tag in the text the label must contain (WCAG 2.5.3) */}
+                {!open && " "}
                 {!open && (
                     <span className="rounded-full bg-secondary px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-secondary-foreground uppercase">
                         {t("aiTag")}

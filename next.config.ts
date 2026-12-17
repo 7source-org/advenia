@@ -9,7 +9,8 @@ const securityHeaders = [
     { key: "X-Content-Type-Options", value: "nosniff" },
     { key: "X-Frame-Options", value: "DENY" },
     { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-    { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+    // The microphone only for this origin: the assistant takes voice notes (recorded only when the person asks).
+    { key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=()" },
     ...(isHttps ? [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" }] : []),
 ];
 

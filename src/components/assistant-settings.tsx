@@ -15,7 +15,14 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { assistantAccessSchema, churchAssistantChange, type AccessChange, type Identity } from "@/features/assistant/schemas";
+import {
+    assistantAccessSchema,
+    churchAssistantChange,
+    type AccessChange,
+    type Identity,
+    type Safeguards,
+} from "@/features/assistant/schemas";
+import { SafeguardsForm } from "@/components/assistant/safeguards-form";
 import type { Paginated } from "@/lib/api/pagination";
 import { authClient } from "@/lib/auth/client";
 
@@ -68,6 +75,30 @@ export function IdentityForm({
                 </form>
             </CardContent>
         </Card>
+    );
+}
+
+/** A Church's own safeguards, lower than the Instance's ceilings. */
+export function ChurchSafeguards({
+    churchId,
+    values,
+    instance,
+    version,
+}: {
+    churchId: string;
+    values: Partial<Safeguards>;
+    instance: Safeguards;
+    version: string;
+}) {
+    const { busy, save } = useAssistantSave();
+    const router = useRouter();
+    return (
+        <SafeguardsForm
+            values={values}
+            instance={instance}
+            busy={busy}
+            onSave={(safeguards) => save("/api/v1/churches/" + churchId + "/assistant", version, { safeguards }, () => router.refresh())}
+        />
     );
 }
 

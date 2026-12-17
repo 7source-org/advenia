@@ -29,6 +29,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import type { ChatMessage, Conversation } from "./chat-api";
 import type { AssistantChat } from "./use-assistant-chat";
+import { VoiceNoteButton } from "./voice-note-button";
 
 /** The assistant's symbol: AI sparkles on the brand's secondary surface. */
 export function AssistantSymbol({ className }: { className?: string }) {
@@ -422,11 +423,15 @@ function Composer({
     composerRef: React.RefObject<HTMLTextAreaElement | null>;
 }) {
     const t = useTranslations("AssistantChat");
+    const format = useFormatter();
     const [text, setText] = React.useState("");
+    const [reviewing, setReviewing] = React.useState(false);
+    const blocked = chat.blockedUntil;
     const submit = () => {
         const content = text.trim();
-        if (!content || chat.streaming) return;
+        if (!content || chat.streaming || blocked) return;
         setText("");
+        setReviewing(false);
         void chat.send(content);
     };
     const subject = chat.context ? t("about", { subject: t(subjectKeys[chat.context.subject]) }) : null;
@@ -439,6 +444,16 @@ function Composer({
                 event.preventDefault();
                 submit();
             }}>
+            {blocked && (
+                <p role="status" className="mb-2 rounded-lg bg-secondary px-2.5 py-1.5 text-xs text-secondary-foreground">
+                    {t("blocked", { name, time: format.dateTime(new Date(blocked), { dateStyle: "medium", timeStyle: "short" }) })}
+                </p>
+            )}
+            {reviewing && !blocked && (
+                <p role="status" className="mb-2 text-xs text-muted-foreground">
+                    {t("reviewTranscript")}
+                </p>
+            )}
             {subject && (
                 <div className="mb-2 flex items-center justify-between gap-2 rounded-lg bg-secondary px-2.5 py-1 text-xs text-secondary-foreground">
                     <span>{subject}</span>
@@ -457,7 +472,7 @@ function Composer({
                     ref={composerRef}
                     aria-label={t("composer", { name })}
                     value={text}
-                    maxLength={4000}
+                    maxLength={chat.caps.maxCharacters}
                     onChange={(event) => setText(event.target.value)}
                     onKeyDown={(event) => {
                         if (event.key === "Enter" && !event.shiftKey) {
@@ -469,12 +484,23 @@ function Composer({
                     placeholder={t("placeholder", { name })}
                     className="max-h-40 min-h-10 resize-none bg-background text-sm"
                 />
+                {chat.voice && !chat.streaming && (
+                    <VoiceNoteButton
+                        chat={chat}
+                        disabled={!!blocked}
+                        onTranscript={(transcript) => {
+                            setText((current) => (current.trim() ? current.trimEnd() + " " + transcript : transcript));
+                            setReviewing(true);
+                            composerRef.current?.focus();
+                        }}
+                    />
+                )}
                 {chat.streaming ? (
                     <Button type="button" variant="destructive" size="icon" aria-label={t("stop")} onClick={() => void chat.stop()}>
                         <SquareIcon aria-hidden="true" />
                     </Button>
                 ) : (
-                    <Button type="submit" size="icon" aria-label={t("send")} disabled={!text.trim()}>
+                    <Button type="submit" size="icon" aria-label={t("send")} disabled={!text.trim() || !!blocked}>
                         <SendIcon aria-hidden="true" />
                     </Button>
                 )}

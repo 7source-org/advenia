@@ -271,7 +271,15 @@
             "AI_MESSAGE_NOT_FOUND": "Message not found in this conversation.",
             "AI_RETRY_UNAVAILABLE": "Only the latest interrupted or stopped reply can be tried again.",
             "AI_RATING_UNAVAILABLE": "Only a finished reply can be rated.",
-            "AI_REQUEST_TOO_LARGE": "This request is too long for the assistant. Shorten it or split it into smaller questions."
+            "AI_REQUEST_TOO_LARGE": "This request is too long for the assistant. Shorten it or split it into smaller questions.",
+            "AI_BLOCKED": "The assistant is paused for you after repeated unrelated requests. It comes back on its own when the pause ends.",
+            "AI_RATE_LIMITED": "Too many messages in a short time. Wait a moment and try again.",
+            "AI_MESSAGE_TOO_LONG": "This message is too long for the assistant. Shorten it or split it into parts.",
+            "AI_AUDIO_TOO_LARGE": "This voice note is too large. Record a shorter one or type your request.",
+            "AI_AUDIO_TOO_LONG": "This voice note is too long. Record a shorter one or type your request.",
+            "AI_VOICE_UNAVAILABLE": "Voice notes can't be transcribed right now. Please type your request.",
+            "AI_TRANSCRIPTION_EMPTY": "No speech was recognized in this voice note. Try again or type your request.",
+            "AI_SAFEGUARD_ABOVE_CEILING": "A Church limit can't be higher than the Instance's."
         }
     },
     "SignIn": {
@@ -3082,7 +3090,7 @@
         "erase": "This permanently clears personal assistant preferences for this Church."
     },
     "AssistantChat": {
-        "launcherOpen": "Open {name}, AI assistant",
+        "launcherOpen": "Open the {name} AI assistant",
         "launcherClose": "Close {name}",
         "aiTag": "AI",
         "close": "Close",
@@ -3138,6 +3146,39 @@
         "pageTitle": "Chat with {name}",
         "unavailable": "The assistant isn't available to you in this Church. Review your acceptance in My assistant.",
         "settingsLink": "Go to My assistant",
-        "failed": "Couldn't reach {name}. Try again in a moment."
+        "failed": "Couldn't reach {name}. Try again in a moment.",
+        "record": "Record a voice note",
+        "stopRecording": "Stop recording",
+        "transcribing": "Transcribing your voice note…",
+        "reviewTranscript": "Review the transcript and edit it if needed, then send it.",
+        "microphoneDenied": "Allow the microphone to record a voice note, or type your request.",
+        "blocked": "{name} is paused for you until {time} after repeated unrelated requests. Your conversations stay available."
+    },
+    "AssistantReplies": {
+        "refusal": "I can only help with {church} and its use of Advenia, so I can't help with that.",
+        "partRefused": "I left out the part of your message that isn't about {church} or Advenia.",
+        "clarify": "I'm not sure what you need. Could you tell me more about what you'd like to do in {church} or in Advenia?",
+        "warning": "Please keep to {church} and Advenia: one more unrelated request pauses {name} for you for {minutes, plural, one {# minute} other {# minutes}}.",
+        "blocked": "{name} is paused for you until {time} after repeated unrelated requests. Your conversations, tasks and settings stay available."
+    },
+    "AssistantSafeguards": {
+        "title": "Limits and safeguards",
+        "instanceDescription": "Ceilings each Church may lower for its people, and the default pause after repeated unrelated requests. They apply per person in each Church, on every channel.",
+        "churchDescription": "Leave a field empty to follow the Instance. Limits and caps can only be lower than the Instance's; the pause after unrelated requests can be set either way.",
+        "group0": "Operational limits",
+        "group1": "Message and voice note caps",
+        "group2": "Unrelated requests",
+        "messagesPerMinute": "Messages per minute",
+        "transcriptionsPerMinute": "Voice transcriptions per minute",
+        "concurrentTasks": "Background tasks at once",
+        "maxCharacters": "Longest message (characters)",
+        "maxAudioSeconds": "Longest voice note (seconds)",
+        "maxAudioMegabytes": "Largest voice note (MB)",
+        "abuseThreshold": "Unrelated requests before a pause",
+        "abuseWindowMinutes": "Counted within (minutes)",
+        "abuseBlockMinutes": "Pause length (minutes)",
+        "ceiling": "Instance ceiling: {value}",
+        "instanceDefault": "Instance default: {value}",
+        "save": "Save limits"
     }
 }

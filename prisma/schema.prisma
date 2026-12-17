@@ -346,6 +346,8 @@ model Link {
   assistantAcceptedAt        DateTime?
   assistantPreferences       String?
   assistantOptOut            Boolean          @default(false)
+  /// Until when the assistant refuses this Link's AI requests after repeated unrelated requests (only expiry lifts it)
+  assistantBlockedUntil      DateTime?
 
   @@index([guardianEmail])
   id                         String           @id @default(uuid(7))
@@ -412,6 +414,7 @@ model Link {
   requestedSwaps   SwapRequest[]    @relation("SwapRequesterLink")
   receivedSwaps    SwapRequest[]    @relation("SwapRecipientLink")
   assistantConversations AssistantConversation[]
+  assistantStrikes       AssistantStrike[]
 
   @@unique([personId, churchId])
   @@index([churchId])
@@ -1395,11 +1398,29 @@ model AssistantMessage {
   rating         Int?
   /// The screen a request was about (`serviceId`, `ministryId`), checked again whenever it is answered
   pageContext    Json?
+  /// What a model reads of this message, when screening kept less than its content: the Church/Advenia parts of a
+  /// mixed request, or nothing ("") for a request refused or answered without a model, and for that answer
+  modelContent   String?
   createdAt      DateTime               @default(now())
   updatedAt      DateTime               @updatedAt
 
   @@index([conversationId, createdAt])
   @@map("assistantMessage")
+}
+
+/// One submitted message of a Link that held a clearly unrelated request, counted once toward a temporary block within
+/// the rolling window. Cleared when the block starts; goes with its Link.
+model AssistantStrike {
+  id        String   @id @default(uuid(7))
+  linkId    String
+  link      Link     @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  /// The message counted (a web message id, a WhatsApp message id): a duplicate delivery never counts twice
+  messageKey String
+  createdAt DateTime @default(now())
+
+  @@unique([linkId, messageKey])
+  @@index([linkId, createdAt])
+  @@map("assistantStrike")
 }
 
 // ── Better Auth ──────────────────────────────────────────────────────────────

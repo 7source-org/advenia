@@ -21,8 +21,8 @@ function ChurchChat({
     church: ShellChurch & { assistant: NonNullable<ShellChurch["assistant"]> };
     children: ReactNode;
 }) {
-    const { linkId, name } = church.assistant;
-    const chat = useAssistantChat(linkId, name);
+    const { name } = church.assistant;
+    const chat = useAssistantChat(church.assistant);
     return (
         <SharedChat.Provider value={chat}>
             {children}

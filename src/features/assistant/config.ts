@@ -5,7 +5,7 @@ import { ApiError } from "@/lib/api/errors";
 import { audit } from "@/lib/audit";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
-import { configSchema, type Config, type Model } from "./schemas";
+import { configSchema, defaultSafeguards, type Config, type Model } from "./schemas";
 const id = "instance";
 const key = () => createHash("sha256").update("assistant-credentials-v1\0").update(env.BETTER_AUTH_SECRET).digest();
 export function seal(value: string) {
@@ -34,6 +34,7 @@ export async function readAI(tx: Prisma.TransactionClient = db) {
               routes: {},
               hosted: { concurrency: 10, seconds: 60 },
               custom: { concurrency: 2, seconds: 120 },
+              safeguards: defaultSafeguards,
           };
     return { config, updatedAt: row?.updatedAt ?? new Date(0) };
 }

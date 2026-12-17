@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
-import { IdentityForm } from "@/components/assistant-settings";
+import { ChurchSafeguards, IdentityForm } from "@/components/assistant-settings";
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import { getChurchAssistant } from "@/features/assistant/service";
 import { can } from "@/lib/auth/permissions";
@@ -13,7 +13,7 @@ export default async function Page({ params }: { params: Promise<{ church: strin
     const context = await currentChurch((await params).church);
     if (!can(context, "church:administer")) notFound();
     const t = await getTranslations("Assistant");
-    const { updatedAt, instanceEnabled, ...initial } = await getChurchAssistant(context);
+    const { updatedAt, instanceEnabled, instanceSafeguards, ...initial } = await getChurchAssistant(context);
     return (
         <>
             <div className="space-y-4">
@@ -25,6 +25,13 @@ export default async function Page({ params }: { params: Promise<{ church: strin
                     initial={initial}
                     version={updatedAt.toISOString()}
                     instanceEnabled={instanceEnabled}
+                />
+                <ChurchSafeguards
+                    key={"safeguards" + +updatedAt}
+                    churchId={context.church.id}
+                    values={initial.safeguards}
+                    instance={instanceSafeguards}
+                    version={updatedAt.toISOString()}
                 />
             </div>
             <WelcomePhrase subject="administration" />
