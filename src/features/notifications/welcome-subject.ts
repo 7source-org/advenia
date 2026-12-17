@@ -25,6 +25,7 @@ const SUBJECT_OF: Record<NotificationKind, (content: Stated) => WelcomeSubject |
     swapCompleted: none,
     whatsappDisconnected: none,
     churchExportReady: none,
+    assistantBudget: none,
 };
 
 /** The subject of the Welcome phrases that suits a Notification, or null when it carries none. */

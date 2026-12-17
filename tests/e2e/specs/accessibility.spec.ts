@@ -14,6 +14,7 @@ const signedInPages = [
     "/churches",
     "/churches/whatsapp-settings",
     "/churches/ai",
+    "/churches/ai/usage",
     "/users",
     "/api-keys",
     "/history",
@@ -351,6 +352,9 @@ for (const colorScheme of ["light", "dark"] as const) {
                 await page.goto("/" + church.slug + "/assistant");
                 await expect(page.getByRole("heading", { level: 1, name: "Church assistant" })).toBeVisible();
                 await expectAccessible(page, { colorSchemes: [colorScheme] });
+                await page.goto("/" + church.slug + "/assistant/usage");
+                await expect(page.getByRole("heading", { level: 1, name: "Assistant usage and costs" })).toBeVisible();
+                await expectAccessible(page, { colorSchemes: [colorScheme], label: "assistant usage" });
             } finally {
                 await administrator.context.close();
             }

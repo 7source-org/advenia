@@ -1,0 +1,38 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { getTranslations } from "next-intl/server";
+import { UsageReport } from "@/components/assistant/usage-report";
+import { WelcomePhrase } from "@/components/welcome-phrase";
+import { churchUsageReport, usagePeriod } from "@/features/assistant/usage-reports";
+import { can } from "@/lib/auth/permissions";
+import { currentChurch } from "../../current-church";
+
+export async function generateMetadata() {
+    return { title: (await getTranslations("AssistantUsage"))("churchTitle") };
+}
+
+export default async function Page({
+    params,
+    searchParams,
+}: {
+    params: Promise<{ church: string }>;
+    searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+    const context = await currentChurch((await params).church);
+    if (!can(context, "church:administer")) notFound();
+    const t = await getTranslations("AssistantUsage");
+    const report = await churchUsageReport(context, usagePeriod(await searchParams));
+    return (
+        <>
+            <div className="max-w-5xl space-y-4">
+                <h1 className="type-title">{t("churchTitle")}</h1>
+                <p>{t("churchIntro")}</p>
+                <Link href={`/${context.church.slug}/assistant`} prefetch={false} className="text-sm underline">
+                    {t("backToSettings")}
+                </Link>
+                <UsageReport report={report} path={`/api/v1/churches/${context.church.id}/assistant/usage`} />
+            </div>
+            <WelcomePhrase subject="administration" />
+        </>
+    );
+}

@@ -1,6 +1,9 @@
 import { notFound } from "next/navigation";
-import { getTranslations } from "next-intl/server";
-import { ChurchSafeguards, IdentityForm } from "@/components/assistant-settings";
+import Link from "next/link";
+import { getFormatter, getTranslations } from "next-intl/server";
+import { ChurchBudget, ChurchSafeguards, IdentityForm } from "@/components/assistant-settings";
+import { buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import { getChurchAssistant } from "@/features/assistant/service";
 import { can } from "@/lib/auth/permissions";
@@ -13,7 +16,10 @@ export default async function Page({ params }: { params: Promise<{ church: strin
     const context = await currentChurch((await params).church);
     if (!can(context, "church:administer")) notFound();
     const t = await getTranslations("Assistant");
-    const { updatedAt, instanceEnabled, instanceSafeguards, ...initial } = await getChurchAssistant(context);
+    const usage = await getTranslations("AssistantUsage");
+    const { updatedAt, instanceEnabled, instanceSafeguards, instanceBudget, currency, month, ...initial } =
+        await getChurchAssistant(context);
+    const format = await getFormatter();
     return (
         <>
             <div className="space-y-4">
@@ -25,6 +31,40 @@ export default async function Page({ params }: { params: Promise<{ church: strin
                     initial={initial}
                     version={updatedAt.toISOString()}
                     instanceEnabled={instanceEnabled}
+                />
+                <Card className="max-w-2xl">
+                    <CardHeader>
+                        <CardTitle role="heading" aria-level={2}>
+                            {usage("thisMonth")}
+                        </CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-2">
+                        <p>
+                            {usage("monthFigures", {
+                                tokens: format.number(month.tokens),
+                                cost: format.number(month.cost, { style: "currency", currency }),
+                            })}
+                        </p>
+                        {month.incomplete && <p>{usage("incompleteNotice")}</p>}
+                        {month.suspendedUntil && (
+                            <p role="status" className="font-medium">
+                                {usage("suspendedUntil", { date: format.dateTime(new Date(month.suspendedUntil), { dateStyle: "long" }) })}
+                            </p>
+                        )}
+                        <Link
+                            href={`/${context.church.slug}/assistant/usage`}
+                            prefetch={false}
+                            className={buttonVariants({ variant: "outline" })}>
+                            {usage("viewReport")}
+                        </Link>
+                    </CardContent>
+                </Card>
+                <ChurchBudget
+                    key={"budget" + +updatedAt}
+                    churchId={context.church.id}
+                    values={initial.budget}
+                    instance={instanceBudget}
+                    version={updatedAt.toISOString()}
                 />
                 <ChurchSafeguards
                     key={"safeguards" + +updatedAt}

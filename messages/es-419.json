@@ -279,7 +279,10 @@
             "AI_AUDIO_TOO_LONG": "Esta nota de voz es demasiado larga. Graba una más corta o escribe tu pedido.",
             "AI_VOICE_UNAVAILABLE": "Ahora no se pueden transcribir notas de voz. Escribe tu pedido.",
             "AI_TRANSCRIPTION_EMPTY": "No se reconoció ninguna voz en esta nota. Inténtalo de nuevo o escribe tu pedido.",
-            "AI_SAFEGUARD_ABOVE_CEILING": "Un límite de la Iglesia no puede ser mayor que el de la Instancia."
+            "AI_SAFEGUARD_ABOVE_CEILING": "Un límite de la Iglesia no puede ser mayor que el de la Instancia.",
+            "AI_BUDGET_SUSPENDED": "El asistente alcanzó el límite mensual de esta Iglesia. Vuelve el próximo mes o cuando un administrador aumente el límite.",
+            "AI_BUDGET_ABOVE_CAP": "El límite de la Iglesia no puede superar el tope de la Instancia. Bájalo.",
+            "AI_COSTS_UNREPORTED": "Los modelos de IA en uso no informan cargos. Define primero un límite de tokens o una estimación de costo local para cada modelo."
         }
     },
     "SignIn": {
@@ -838,6 +841,22 @@
             "body": "{church} no se importó en {app}.",
             "button": "Abrir las iglesias",
             "footer": "Recibiste este correo porque importaste {church} en {app}."
+        },
+        "assistantBudget": {
+            "threshold": {
+                "subject": "{church}: alerta de uso del asistente",
+                "body": "El asistente de {church} ya usó el {percent}% de su límite mensual."
+            },
+            "suspended": {
+                "subject": "{church}: asistente suspendido este mes",
+                "body": "El asistente de {church} alcanzó su límite mensual. Las nuevas solicitudes quedan suspendidas hasta el próximo mes o hasta que se aumente el límite; las conversaciones siguen disponibles para leer."
+            },
+            "gap": {
+                "subject": "{church}: el uso del asistente no se está informando",
+                "body": "El proveedor de IA dejó de informar los tokens o los cargos que necesita un límite mensual de {church}. El uso conocido se sigue contando y los totales de este mes quedan marcados como incompletos. Se te avisará de nuevo solo después de que el proveedor vuelva a informar y deje de hacerlo otra vez."
+            },
+            "button": "Ver uso",
+            "footer": "Recibiste este correo porque administras {church} o esta Instancia de {app}."
         }
     },
     "ForgotPassword": {
@@ -2291,7 +2310,8 @@
             "handover": "Traspaso completado en tu ministerio"
         },
         "whatsappDisconnected": "WhatsApp desconectado",
-        "churchExportReady": "La exportación de la iglesia está lista"
+        "churchExportReady": "La exportación de la iglesia está lista",
+        "assistantBudget": "Alerta de uso del asistente"
     },
     "ResponseLink": {
         "title": "Tu asignación",
@@ -2381,7 +2401,8 @@
             "swapVoided": "Solicitud de cambio o traspaso anulada",
             "swapCompleted": "Cambio o traspaso completado",
             "whatsappDisconnected": "WhatsApp desconectado",
-            "churchExportReady": "Exportación de la iglesia lista"
+            "churchExportReady": "Exportación de la iglesia lista",
+            "assistantBudget": "Alerta de uso del asistente"
         },
         "empty": "No se envió nada en este período.",
         "resend": "Reenviar",
@@ -3053,7 +3074,11 @@
         "concurrency": "Llamadas simultáneas",
         "seconds": "Tiempo límite (segundos)",
         "apply": "Guardar configuración",
-        "compatible": "Compatible con OpenAI"
+        "compatible": "Compatible con OpenAI",
+        "currency": "Moneda de los cargos (código ISO, USD si está vacío)",
+        "perMillionTokens": "Estimación local por millón de tokens (moneda de los informes)",
+        "perAudioMinute": "Estimación local por minuto de audio (moneda de los informes)",
+        "usageReport": "Ver uso y costos"
     },
     "Assistant": {
         "churchTitle": "Asistente de la iglesia",
@@ -3183,5 +3208,90 @@
         "ceiling": "Tope de la Instancia: {value}",
         "instanceDefault": "Predeterminado de la Instancia: {value}",
         "save": "Guardar límites"
+    },
+    "AssistantUsage": {
+        "title": "Uso y costos del asistente",
+        "currency": "Costos en {currency}, con el tipo de cambio del día de cada solicitud",
+        "incompleteNotice": "Incompleto: algunos cargos no se informaron, por eso los totales de costo no los incluyen.",
+        "total": "Total",
+        "unavailable": "No disponible",
+        "incomplete": "Incompleto",
+        "estimated": "Estimado",
+        "deletedChurch": "{name} (eliminada)",
+        "columns": {
+            "group": "Desglose",
+            "item": "Elemento",
+            "requests": "Solicitudes",
+            "tokens": "Tokens",
+            "input": "Tokens de entrada",
+            "output": "Tokens de salida",
+            "cached": "Tokens en caché",
+            "embedding": "Tokens de embeddings",
+            "audio": "Audio (min)",
+            "cost": "Costo",
+            "status": "Estado del costo"
+        },
+        "groups": {
+            "instance": "Uso de la Instancia",
+            "church": "Iglesia",
+            "month": "Mes",
+            "day": "Día",
+            "model": "Modelo",
+            "channel": "Canal",
+            "feature": "Función"
+        },
+        "channels": {
+            "web": "Web",
+            "whatsapp": "WhatsApp",
+            "instance": "Instancia"
+        },
+        "features": {
+            "conversation": "Conversación",
+            "screening": "Filtrado",
+            "summary": "Resúmenes",
+            "transcription": "Transcripción",
+            "embedding": "Embeddings",
+            "probe": "Pruebas de capacidad"
+        },
+        "instanceTitle": "Uso y costos del asistente",
+        "churchTitle": "Uso y costos del asistente",
+        "instanceIntro": "Lo que usó el asistente de cada Iglesia, y el uso de la Instancia (pruebas de capacidad, administración de la Instancia y solicitudes antes de elegir una Iglesia) aparte de todas las Iglesias.",
+        "churchIntro": "Lo que usó el asistente de esta Iglesia: solicitudes, tokens y costos.",
+        "backToSettings": "Volver a la configuración del asistente",
+        "period": "Período",
+        "from": "Desde",
+        "to": "Hasta",
+        "show": "Mostrar período",
+        "empty": "Sin uso en este período.",
+        "sections": {
+            "churches": "Por Iglesia",
+            "monthly": "Por mes",
+            "daily": "Por día",
+            "models": "Por modelo",
+            "channels": "Por canal",
+            "features": "Por función"
+        },
+        "thisMonth": "Este mes",
+        "monthFigures": "{tokens} tokens · {cost} en costos conocidos",
+        "suspendedUntil": "Se alcanzó el límite mensual: las nuevas solicitudes al asistente quedan suspendidas hasta {date} o hasta que se aumente el límite. Las conversaciones siguen disponibles para leer.",
+        "viewReport": "Ver uso y costos"
+    },
+    "AssistantBudget": {
+        "title": "Límites mensuales",
+        "instanceDescription": "Límites que recibe cada Iglesia por mes. Un administrador de la Iglesia solo puede definir límites menores. Un límite de monto requiere modelos que informen cargos o una estimación local.",
+        "churchDescription": "Los límites mensuales propios de tu Iglesia. Deja un campo vacío para seguir a la Instancia; no puede superar el tope de la Instancia.",
+        "currency": "Moneda de los informes (código ISO)",
+        "rates": "Tipos de cambio a la moneda de los informes",
+        "ratesHint": "Por ejemplo: USD=5.10, EUR=5.90. Cada llamada conserva el tipo de cambio del día en que se hizo.",
+        "tokens": "Límite mensual de tokens",
+        "amount": "Límite mensual de monto (moneda de los informes)",
+        "cap": "Tope de la Instancia: {value}",
+        "noLimit": "Vacío: sin límite",
+        "alerts": "Alertar en estos porcentajes de un límite",
+        "alertsHint": "Por ejemplo: 50, 80. Los administradores reciben un aviso por mes en cada uno.",
+        "instanceAlerts": "La Instancia también alerta en {alerts}%.",
+        "suspend": "Suspender nuevas solicitudes al asistente al alcanzar un límite",
+        "instanceSuspends": "La Instancia ya suspende al alcanzar sus límites.",
+        "save": "Guardar límites mensuales"
     }
 }

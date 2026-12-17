@@ -3,7 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
-import { embed, generateText, streamText, tool, transcribe } from "ai";
+import { embed, generateText, streamText, tool, transcribe, type LanguageModelUsage } from "ai";
 import { z } from "zod";
 import { env } from "@/lib/env";
 import { getLogger } from "@/lib/logger";
@@ -35,7 +35,13 @@ export type AIResult = {
     text?: string;
     tool?: boolean;
     vector?: number[];
+    /** Every token of the call, as the provider reported it */
     tokens?: number;
+    inputTokens?: number;
+    outputTokens?: number;
+    /** Input tokens read from the provider's cache */
+    cachedTokens?: number;
+    /** The charge the provider reported in its own currency (0 when free; undefined when it reported none) */
     charge?: number;
     context?: number;
     output?: number;
@@ -66,14 +72,31 @@ async function read(body: OpenResponse["body"]) {
     }
     return Buffer.concat(chunks).toString("utf8");
 }
-function bounded(body: OpenResponse["body"]) {
+/** The charge an event of a streamed reply reports (`usage.cost`, sent by some providers in its last event). */
+function streamedCharge(line: string) {
+    if (!line.startsWith("data:") || !line.includes('"cost"')) return undefined;
+    try {
+        return metadata.safeParse(JSON.parse(line.slice(5))).data?.usage?.cost;
+    } catch {
+        return undefined;
+    }
+}
+function bounded(body: OpenResponse["body"], result: AIResult) {
     let size = 0;
+    let line = "";
+    const decoder = new TextDecoder();
     return (Readable.toWeb(body) as ReadableStream<Uint8Array>).pipeThrough(
         new TransformStream<Uint8Array, Uint8Array>({
             transform(chunk, controller) {
                 size += chunk.byteLength;
-                if (size > responseLimit) controller.error(Error("Response too large"));
-                else controller.enqueue(chunk);
+                if (size > responseLimit) return controller.error(Error("Response too large"));
+                const lines = (line + decoder.decode(chunk, { stream: true })).split("\n");
+                line = lines.pop()!;
+                for (const event of lines) {
+                    const charge = streamedCharge(event.trim());
+                    if (charge !== undefined) result.charge = charge;
+                }
+                controller.enqueue(chunk);
             },
         }),
     );
@@ -128,7 +151,7 @@ async function transport(
                     throw Error("Provider rejected request");
                 }
                 if (streaming)
-                    return new Response(bounded(response.body), {
+                    return new Response(bounded(response.body, state.result), {
                         headers: { "content-type": response.contentType ?? "text/event-stream" },
                     });
                 state.incompatible = true;
@@ -165,6 +188,16 @@ function providers(endpoint: Endpoint, key: string | undefined, fetch: typeof gl
     return { openai, google, chat };
 }
 const common = { maxRetries: 0, onWarning: () => undefined };
+/** The token counts a provider reported (none it left out). */
+const usageOf = (usage: LanguageModelUsage): AIResult =>
+    Object.fromEntries(
+        Object.entries({
+            tokens: usage.totalTokens,
+            inputTokens: usage.inputTokens,
+            outputTokens: usage.outputTokens,
+            cachedTokens: usage.inputTokenDetails?.cacheReadTokens,
+        }).filter(([, value]) => value !== undefined),
+    );
 
 export async function invoke(
     endpoint: Endpoint,
@@ -182,7 +215,7 @@ export async function invoke(
             if (endpoint.kind === "anthropic") throw Error("Unsupported embedding");
             const model = endpoint.kind === "google" ? google.embedding(name) : openai.embedding(name);
             const answer = await embed({ ...common, model, value: request.prompt, dimensions: endpoint.dimensions });
-            return { ...result, vector: answer.embedding };
+            return { ...result, vector: answer.embedding, tokens: answer.usage.tokens };
         }
         if (request.check === "transcription") {
             if (endpoint.kind === "anthropic" || endpoint.kind === "google") throw Error("Unsupported transcription");
@@ -203,9 +236,9 @@ export async function invoke(
         });
         return {
             ...result,
+            ...usageOf(answer.usage),
             text: answer.text,
             tool: answer.toolCalls.some((call) => call.toolName === "ping" && !call.invalid),
-            tokens: answer.usage.totalTokens,
         };
     } catch {
         // Discard SDK errors: they can include the request body, URL and headers.
@@ -224,7 +257,7 @@ export async function* stream(
     signal?: AbortSignal,
 ): AsyncGenerator<string, AIResult> {
     const { fetch, state } = await transport(endpoint, seconds, "conversation", guard, { streaming: true, signal });
-    const result: AIResult = {};
+    const { result } = state;
     try {
         const answer = streamText({
             ...common,
@@ -239,7 +272,7 @@ export async function* stream(
         for await (const part of answer.stream) {
             if (part.type === "text-delta") yield part.text;
             else if (part.type === "error" || part.type === "abort") throw Error("Stream failed");
-            else if (part.type === "finish") result.tokens = part.totalUsage.totalTokens;
+            else if (part.type === "finish") Object.assign(result, usageOf(part.totalUsage));
         }
     } catch {
         throw new ProviderError(state.incompatible);

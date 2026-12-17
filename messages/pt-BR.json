@@ -279,7 +279,10 @@
             "AI_AUDIO_TOO_LONG": "Este áudio é longo demais. Grave um mais curto ou digite o pedido.",
             "AI_VOICE_UNAVAILABLE": "Não é possível transcrever áudios agora. Digite o pedido.",
             "AI_TRANSCRIPTION_EMPTY": "Nenhuma fala foi reconhecida neste áudio. Tente de novo ou digite o pedido.",
-            "AI_SAFEGUARD_ABOVE_CEILING": "Um limite da Igreja não pode ser maior que o da Instância."
+            "AI_SAFEGUARD_ABOVE_CEILING": "Um limite da Igreja não pode ser maior que o da Instância.",
+            "AI_BUDGET_SUSPENDED": "O assistente atingiu o limite mensal desta Igreja. Ele volta no próximo mês ou quando um administrador aumentar o limite.",
+            "AI_BUDGET_ABOVE_CAP": "O limite da Igreja não pode passar do teto da Instância. Diminua o valor.",
+            "AI_COSTS_UNREPORTED": "Os modelos de IA em uso não informam cobranças. Defina antes um limite de tokens ou uma estimativa de custo local para cada modelo."
         }
     },
     "SignIn": {
@@ -838,6 +841,22 @@
             "body": "{church} não foi importada para o {app}.",
             "button": "Abrir as igrejas",
             "footer": "Você recebeu este e-mail porque importou {church} para o {app}."
+        },
+        "assistantBudget": {
+            "threshold": {
+                "subject": "{church}: alerta de uso do assistente",
+                "body": "O assistente de {church} já usou {percent}% do limite mensal."
+            },
+            "suspended": {
+                "subject": "{church}: assistente suspenso neste mês",
+                "body": "O assistente de {church} atingiu o limite mensal. Novos pedidos ficam suspensos até o próximo mês ou até o limite ser aumentado; as conversas continuam disponíveis para leitura."
+            },
+            "gap": {
+                "subject": "{church}: o uso do assistente não está sendo informado",
+                "body": "O provedor de IA parou de informar os tokens ou as cobranças de que um limite mensal de {church} precisa. O uso conhecido continua sendo contado, e os totais deste mês ficam marcados como incompletos. Você só será avisado de novo depois que o provedor voltar a informar e parar outra vez."
+            },
+            "button": "Ver uso",
+            "footer": "Você recebeu este e-mail porque administra {church} ou esta Instância do {app}."
         }
     },
     "ForgotPassword": {
@@ -2291,7 +2310,8 @@
             "handover": "Repasse concluído no seu ministério"
         },
         "whatsappDisconnected": "WhatsApp desconectado",
-        "churchExportReady": "A exportação da igreja está pronta"
+        "churchExportReady": "A exportação da igreja está pronta",
+        "assistantBudget": "Alerta de uso do assistente"
     },
     "ResponseLink": {
         "title": "Sua escalação",
@@ -2381,7 +2401,8 @@
             "swapVoided": "Pedido de troca ou repasse anulado",
             "swapCompleted": "Troca ou repasse concluído",
             "whatsappDisconnected": "WhatsApp desconectado",
-            "churchExportReady": "Exportação da igreja pronta"
+            "churchExportReady": "Exportação da igreja pronta",
+            "assistantBudget": "Alerta de uso do assistente"
         },
         "empty": "Nada foi enviado neste período.",
         "resend": "Reenviar",
@@ -3053,7 +3074,11 @@
         "concurrency": "Chamadas simultâneas",
         "seconds": "Tempo limite (segundos)",
         "apply": "Salvar configurações",
-        "compatible": "Compatível com OpenAI"
+        "compatible": "Compatível com OpenAI",
+        "currency": "Moeda das cobranças (código ISO, USD se vazio)",
+        "perMillionTokens": "Estimativa local por milhão de tokens (moeda dos relatórios)",
+        "perAudioMinute": "Estimativa local por minuto de áudio (moeda dos relatórios)",
+        "usageReport": "Ver uso e custos"
     },
     "Assistant": {
         "churchTitle": "Assistente da igreja",
@@ -3183,5 +3208,90 @@
         "ceiling": "Teto da Instância: {value}",
         "instanceDefault": "Padrão da Instância: {value}",
         "save": "Salvar limites"
+    },
+    "AssistantUsage": {
+        "title": "Uso e custos do assistente",
+        "currency": "Custos em {currency}, com o câmbio do dia de cada pedido",
+        "incompleteNotice": "Incompleto: algumas cobranças não foram informadas, por isso os totais de custo não as incluem.",
+        "total": "Total",
+        "unavailable": "Indisponível",
+        "incomplete": "Incompleto",
+        "estimated": "Estimado",
+        "deletedChurch": "{name} (excluída)",
+        "columns": {
+            "group": "Detalhamento",
+            "item": "Item",
+            "requests": "Pedidos",
+            "tokens": "Tokens",
+            "input": "Tokens de entrada",
+            "output": "Tokens de saída",
+            "cached": "Tokens em cache",
+            "embedding": "Tokens de embeddings",
+            "audio": "Áudio (min)",
+            "cost": "Custo",
+            "status": "Situação do custo"
+        },
+        "groups": {
+            "instance": "Uso da Instância",
+            "church": "Igreja",
+            "month": "Mês",
+            "day": "Dia",
+            "model": "Modelo",
+            "channel": "Canal",
+            "feature": "Função"
+        },
+        "channels": {
+            "web": "Web",
+            "whatsapp": "WhatsApp",
+            "instance": "Instância"
+        },
+        "features": {
+            "conversation": "Conversa",
+            "screening": "Triagem",
+            "summary": "Resumos",
+            "transcription": "Transcrição",
+            "embedding": "Embeddings",
+            "probe": "Testes de capacidade"
+        },
+        "instanceTitle": "Uso e custos do assistente",
+        "churchTitle": "Uso e custos do assistente",
+        "instanceIntro": "O que o assistente de cada Igreja usou, e o uso da Instância (testes de capacidade, administração da Instância e pedidos antes de escolher uma Igreja) separado de todas as Igrejas.",
+        "churchIntro": "O que o assistente desta Igreja usou: pedidos, tokens e custos.",
+        "backToSettings": "Voltar para as configurações do assistente",
+        "period": "Período",
+        "from": "De",
+        "to": "Até",
+        "show": "Mostrar período",
+        "empty": "Nenhum uso neste período.",
+        "sections": {
+            "churches": "Por Igreja",
+            "monthly": "Por mês",
+            "daily": "Por dia",
+            "models": "Por modelo",
+            "channels": "Por canal",
+            "features": "Por função"
+        },
+        "thisMonth": "Este mês",
+        "monthFigures": "{tokens} tokens · {cost} em custos conhecidos",
+        "suspendedUntil": "O limite mensal foi atingido: novos pedidos ao assistente ficam suspensos até {date} ou até o limite ser aumentado. As conversas continuam disponíveis para leitura.",
+        "viewReport": "Ver uso e custos"
+    },
+    "AssistantBudget": {
+        "title": "Limites mensais",
+        "instanceDescription": "Limites que cada Igreja recebe por mês. O administrador da Igreja só pode definir limites menores. Um limite de valor exige modelos que informem cobranças ou uma estimativa local.",
+        "churchDescription": "Os limites mensais próprios da sua Igreja. Deixe um campo vazio para seguir a Instância; ele não pode passar do teto da Instância.",
+        "currency": "Moeda dos relatórios (código ISO)",
+        "rates": "Câmbio para a moeda dos relatórios",
+        "ratesHint": "Por exemplo: USD=5.10, EUR=5.90. Cada chamada mantém o câmbio do dia em que foi feita.",
+        "tokens": "Limite mensal de tokens",
+        "amount": "Limite mensal de valor (moeda dos relatórios)",
+        "cap": "Teto da Instância: {value}",
+        "noLimit": "Vazio: sem limite",
+        "alerts": "Alertar nestas porcentagens de um limite",
+        "alertsHint": "Por exemplo: 50, 80. Os administradores são avisados uma vez por mês em cada uma.",
+        "instanceAlerts": "A Instância também alerta em {alerts}%.",
+        "suspend": "Suspender novos pedidos ao assistente ao atingir um limite",
+        "instanceSuspends": "A Instância já suspende ao atingir os limites dela.",
+        "save": "Salvar limites mensais"
     }
 }

@@ -44,6 +44,19 @@ export async function recordChurchExportReadyNotice(
     if (told) await recordNotices(tx, told, "churchExportReady", { churchExport: { id: exportId, expiresAt: expiresAt.toISOString() } });
 }
 
+/**
+ * Tells each administrator of the Church what happened to its monthly assistant budget. Call it in the transaction
+ * that recorded the AI call.
+ */
+export async function recordAssistantBudgetNotice(
+    tx: Tx,
+    churchId: string,
+    assistantBudget: NonNullable<NotificationContent["assistantBudget"]>,
+) {
+    const told = await activeChurchWithAdministrators(tx, churchId);
+    if (told) await recordNotices(tx, told, "assistantBudget", { assistantBudget });
+}
+
 async function recordNotices(
     tx: Tx,
     { church, personIds }: NonNullable<Awaited<ReturnType<typeof activeChurchWithAdministrators>>>,

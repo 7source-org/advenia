@@ -169,10 +169,11 @@ type Setting = Awaited<ReturnType<typeof chatSetting>>;
 
 /** Screens a request: locally first, then (only when that cannot tell) through the classifier. */
 /** Local screening, then the classifier when it cannot tell, reading the Person's previous permitted request. */
-async function screenRequest(content: string, context: boolean, history: Turn[]): Promise<Screening> {
+async function screenRequest(content: string, context: boolean, history: Turn[], churchId: string): Promise<Screening> {
     const local = screen(content, { context });
     if (local.kind !== "uncertain") return local;
-    const verdict = await classify(content, history.findLast((turn) => turn.role === "user")?.content);
+    const scope = { churchId, channel: "web", feature: "screening" } as const;
+    const verdict = await classify(content, scope, history.findLast((turn) => turn.role === "user")?.content);
     return verdict === "related" ? { kind: "related", current: content } : { kind: verdict ?? "ambiguous" };
 }
 
@@ -249,7 +250,7 @@ export async function* sendMessage(
     const page = await describePage(actor, setting.access.churchId, input.context);
     const now = new Date();
     const history = await turnsBefore(conversationId, now);
-    const screening = await screenRequest(input.content, history.length > 0 || page.length > 0, history);
+    const screening = await screenRequest(input.content, history.length > 0 || page.length > 0, history, setting.access.churchId);
     const answered = screening.kind === "related" || screening.kind === "mixed";
     const modelContent = !answered ? "" : screening.current === input.content ? null : screening.current;
     const [request, reply] = await db.$transaction(async (tx) => {
@@ -433,10 +434,14 @@ async function* answer({
     let flushed = Date.now();
     let suffix: string | undefined;
     try {
-        const run = streamAI((model) => {
-            const fitted = fitContext({ window: windowOf(model), output: outputOf(model), system, history, current });
-            return fitted && { system, messages: fitted.messages, maxOutputTokens: outputOf(model) };
-        }, stop);
+        const run = streamAI(
+            (model) => {
+                const fitted = fitContext({ window: windowOf(model), output: outputOf(model), system, history, current });
+                return fitted && { system, messages: fitted.messages, maxOutputTokens: outputOf(model) };
+            },
+            { churchId: access.churchId, channel: "web", feature: "conversation" },
+            stop,
+        );
         for await (const text of run) {
             content += text;
             yield { type: "delta", text };

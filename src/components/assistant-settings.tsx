@@ -21,7 +21,9 @@ import {
     type AccessChange,
     type Identity,
     type Safeguards,
+    type Budget,
 } from "@/features/assistant/schemas";
+import { BudgetForm } from "@/components/assistant/budget-form";
 import { SafeguardsForm } from "@/components/assistant/safeguards-form";
 import type { Paginated } from "@/lib/api/pagination";
 import { authClient } from "@/lib/auth/client";
@@ -75,6 +77,32 @@ export function IdentityForm({
                 </form>
             </CardContent>
         </Card>
+    );
+}
+
+/** A Church's own monthly limits, never above the Instance's caps. */
+export function ChurchBudget({
+    churchId,
+    values,
+    instance,
+    version,
+}: {
+    churchId: string;
+    values: Partial<Budget>;
+    instance: Budget;
+    version: string;
+}) {
+    const { busy, save } = useAssistantSave();
+    const router = useRouter();
+    return (
+        <BudgetForm
+            values={values}
+            instance={instance}
+            busy={busy}
+            onSave={({ limits }) =>
+                save("/api/v1/churches/" + churchId + "/assistant", version, { budget: limits }, () => router.refresh())
+            }
+        />
     );
 }
 

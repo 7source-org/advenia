@@ -3,7 +3,13 @@ import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 
 /** A streamed reply: its pieces, an optional pause after each, and where the connection drops (if it does). */
-export type Play = { chunks: string[]; pauseMs?: number; dropAfter?: number };
+export type Play = {
+    chunks: string[];
+    pauseMs?: number;
+    dropAfter?: number;
+    /** What the last event reports: its tokens and, when given, its charge (`cost`) */
+    usage?: { tokens: number; cost?: number };
+};
 type ChatBody = { stream?: boolean; tools?: unknown; messages?: { role: string; content: string }[] };
 
 const piece = (delta: object, finish: string | null = null) =>
@@ -44,7 +50,8 @@ export async function startFakeAI(port = 4593) {
             res.end(
                 JSON.stringify({
                     choices: [{ index: 0, message, finish_reason: body.tools ? "tool_calls" : "stop" }],
-                    usage: { prompt_tokens: 1, completion_tokens: 2, total_tokens: 3 },
+                    // Checks are free: the charges check passes, reporting zero.
+                    usage: { prompt_tokens: 1, completion_tokens: 2, total_tokens: 3, cost: 0 },
                 }),
             );
             return;
@@ -62,7 +69,14 @@ export async function startFakeAI(port = 4593) {
             if (play.pauseMs) await delay(play.pauseMs);
         }
         if (res.destroyed) return;
-        res.end(piece({}, "stop") + "data: [DONE]\n\n");
+        const usage = play.usage && {
+            usage: { prompt_tokens: play.usage.tokens - 1, completion_tokens: 1, total_tokens: play.usage.tokens, cost: play.usage.cost },
+        };
+        // As OpenAI does: usage in a last event without choices, after the finish.
+        const last = usage
+            ? `data: ${JSON.stringify({ id: "1", object: "chat.completion.chunk", created: 0, model: "m", choices: [], ...usage })}\n\n`
+            : "";
+        res.end(piece({}, "stop") + last + "data: [DONE]\n\n");
     });
     server.listen(port, "127.0.0.1");
     await once(server, "listening");

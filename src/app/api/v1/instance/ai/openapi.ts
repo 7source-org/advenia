@@ -32,7 +32,7 @@ registry.registerPath({
     tags: ["Instance"],
     summary: "Update AI settings as an Instance administrator",
     description:
-        "Save a complete model by alias (omit apiKey to retain, null to clear), remove it, configure routing or probe one check. Synthetic probes can incur provider charges, including one call per audio format. Explicit acceptCharges is required. Routes replace the routing table.",
+        "Save a complete model by alias (omit apiKey to retain, null to clear), remove it, configure routing or probe one check. Synthetic probes can incur provider charges, including one call per audio format. Explicit acceptCharges is required. Routes replace the routing table. `usage` sets the reporting currency, exchange rates (locked into each call when it is recorded) and the monthly limits every Church gets as caps; an amount limit needs every model in use to report charges or carry a local estimate (`409 AI_COSTS_UNREPORTED`).",
     security,
     request: {
         headers: z.object({ "If-Match": z.string().optional() }),

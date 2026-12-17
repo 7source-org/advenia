@@ -279,7 +279,10 @@
             "AI_AUDIO_TOO_LONG": "This voice note is too long. Record a shorter one or type your request.",
             "AI_VOICE_UNAVAILABLE": "Voice notes can't be transcribed right now. Please type your request.",
             "AI_TRANSCRIPTION_EMPTY": "No speech was recognized in this voice note. Try again or type your request.",
-            "AI_SAFEGUARD_ABOVE_CEILING": "A Church limit can't be higher than the Instance's."
+            "AI_SAFEGUARD_ABOVE_CEILING": "A Church limit can't be higher than the Instance's.",
+            "AI_BUDGET_SUSPENDED": "The assistant reached this Church's monthly limit. It returns next month or when an administrator raises the limit.",
+            "AI_BUDGET_ABOVE_CAP": "A Church limit can't be above the Instance cap. Lower it.",
+            "AI_COSTS_UNREPORTED": "The AI models in use don't report charges. Set a token limit, or a local cost estimate for each model, first."
         }
     },
     "SignIn": {
@@ -838,6 +841,22 @@
             "body": "{church} was not imported into {app}.",
             "button": "Open the Churches",
             "footer": "You received this e-mail because you imported {church} into {app}."
+        },
+        "assistantBudget": {
+            "threshold": {
+                "subject": "{church}: assistant usage alert",
+                "body": "The assistant of {church} has used {percent}% of its monthly limit."
+            },
+            "suspended": {
+                "subject": "{church}: assistant suspended for the month",
+                "body": "The assistant of {church} reached its monthly limit. New requests are suspended until next month or until the limit is raised; conversations stay readable."
+            },
+            "gap": {
+                "subject": "{church}: assistant usage is not being reported",
+                "body": "The AI provider stopped reporting the tokens or charges a monthly limit of {church} needs. Known usage keeps counting, and this month's totals are marked incomplete. You will be told again only after reporting recovers and stops once more."
+            },
+            "button": "View usage",
+            "footer": "You received this e-mail because you administer {church} or this {app} Instance."
         }
     },
     "ForgotPassword": {
@@ -2291,7 +2310,8 @@
             "handover": "Handover completed in your Ministry"
         },
         "whatsappDisconnected": "WhatsApp disconnected",
-        "churchExportReady": "Your Church export is ready"
+        "churchExportReady": "Your Church export is ready",
+        "assistantBudget": "Assistant usage alert"
     },
     "ResponseLink": {
         "title": "Your Assignment",
@@ -2381,7 +2401,8 @@
             "swapVoided": "Swap or Handover voided",
             "swapCompleted": "Swap or Handover completed",
             "whatsappDisconnected": "WhatsApp disconnected",
-            "churchExportReady": "Church export ready"
+            "churchExportReady": "Church export ready",
+            "assistantBudget": "Assistant usage alert"
         },
         "empty": "Nothing was sent in this period.",
         "resend": "Resend",
@@ -3053,7 +3074,11 @@
         "concurrency": "Concurrent calls",
         "seconds": "Timeout (seconds)",
         "apply": "Save settings",
-        "compatible": "OpenAI-compatible"
+        "compatible": "OpenAI-compatible",
+        "currency": "Charge currency (ISO code, USD when empty)",
+        "perMillionTokens": "Local estimate per million tokens (reporting currency)",
+        "perAudioMinute": "Local estimate per audio minute (reporting currency)",
+        "usageReport": "View usage and costs"
     },
     "Assistant": {
         "churchTitle": "Church assistant",
@@ -3183,5 +3208,90 @@
         "ceiling": "Instance ceiling: {value}",
         "instanceDefault": "Instance default: {value}",
         "save": "Save limits"
+    },
+    "AssistantUsage": {
+        "title": "Assistant usage and costs",
+        "currency": "Costs in {currency}, at the exchange rates of the day each request was made",
+        "incompleteNotice": "Incomplete: some charges were not reported, so cost totals leave them out.",
+        "total": "Total",
+        "unavailable": "Unavailable",
+        "incomplete": "Incomplete",
+        "estimated": "Estimated",
+        "deletedChurch": "{name} (deleted)",
+        "columns": {
+            "group": "Breakdown",
+            "item": "Item",
+            "requests": "Requests",
+            "tokens": "Tokens",
+            "input": "Input tokens",
+            "output": "Output tokens",
+            "cached": "Cached tokens",
+            "embedding": "Embedding tokens",
+            "audio": "Audio (min)",
+            "cost": "Cost",
+            "status": "Cost status"
+        },
+        "groups": {
+            "instance": "Instance usage",
+            "church": "Church",
+            "month": "Month",
+            "day": "Day",
+            "model": "Model",
+            "channel": "Channel",
+            "feature": "Feature"
+        },
+        "channels": {
+            "web": "Web",
+            "whatsapp": "WhatsApp",
+            "instance": "Instance"
+        },
+        "features": {
+            "conversation": "Conversation",
+            "screening": "Screening",
+            "summary": "Summaries",
+            "transcription": "Transcription",
+            "embedding": "Embeddings",
+            "probe": "Capability checks"
+        },
+        "instanceTitle": "Assistant usage and costs",
+        "churchTitle": "Assistant usage and costs",
+        "instanceIntro": "What each Church's assistant used, and Instance usage (capability checks, Instance administration and requests before a Church is chosen) apart from every Church.",
+        "churchIntro": "What this Church's assistant used: requests, tokens and costs.",
+        "backToSettings": "Back to assistant settings",
+        "period": "Period",
+        "from": "From",
+        "to": "To",
+        "show": "Show period",
+        "empty": "No usage in this period.",
+        "sections": {
+            "churches": "By Church",
+            "monthly": "By month",
+            "daily": "By day",
+            "models": "By model",
+            "channels": "By channel",
+            "features": "By feature"
+        },
+        "thisMonth": "This month",
+        "monthFigures": "{tokens} tokens · {cost} in known costs",
+        "suspendedUntil": "The monthly limit was reached: new assistant requests are suspended until {date}, or until the limit is raised. Conversations stay readable.",
+        "viewReport": "View usage and costs"
+    },
+    "AssistantBudget": {
+        "title": "Monthly limits",
+        "instanceDescription": "Limits every Church gets each month. A Church administrator may only set lower ones. An amount limit needs models that report charges, or a local estimate.",
+        "churchDescription": "Your Church's own monthly limits. Leave a field empty to follow the Instance; it can't go above the Instance's cap.",
+        "currency": "Reporting currency (ISO code)",
+        "rates": "Exchange rates into the reporting currency",
+        "ratesHint": "For example: USD=5.10, EUR=5.90. A call keeps the rate of the day it was made.",
+        "tokens": "Monthly token limit",
+        "amount": "Monthly amount limit (reporting currency)",
+        "cap": "Instance cap: {value}",
+        "noLimit": "Empty: no limit",
+        "alerts": "Alert at these percentages of a limit",
+        "alertsHint": "For example: 50, 80. Administrators are told once per month for each.",
+        "instanceAlerts": "The Instance also alerts at {alerts}%.",
+        "suspend": "Suspend new assistant requests when a limit is reached",
+        "instanceSuspends": "The Instance already suspends at its limits.",
+        "save": "Save monthly limits"
     }
 }

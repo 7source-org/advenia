@@ -6,6 +6,9 @@ import { getAI, changeAI } from "./service";
 import { invoke } from "@/lib/integrations/ai/client";
 import { runAI } from "./gateway";
 import { env } from "@/lib/env";
+import { instanceScope } from "./usage";
+
+const scope = instanceScope("probe");
 
 const primary = { op: "save", id: "main", kind: "openai", model: "example", apiKey: "secret-for-test" } as const;
 it("keeps keys write-only and configuration session-only and versioned", async () => {
@@ -64,10 +67,10 @@ it("never silently falls back and only accepts verified vectors up to 4000 dimen
         return { text: "ok" };
     });
     const request = { check: "conversation", prompt: "hello" } as const;
-    await expect(runAI("conversation", request)).rejects.toMatchObject({ status: 503 });
+    await expect(runAI("conversation", request, scope)).rejects.toMatchObject({ status: 503 });
     expect(calls).toEqual(["main"]);
     await changeAI(actor, { op: "configure", routes: { conversation: { override: null, fallbacks: ["other"] } } });
-    expect(await runAI("conversation", request)).toEqual({ text: "ok" });
+    expect(await runAI("conversation", request, scope)).toEqual({ text: "ok" });
 });
 
 it("blocks hosted fallbacks and voice even with previous verification, including runtime failures", async () => {
@@ -96,10 +99,12 @@ it("blocks hosted fallbacks and voice even with previous verification, including
             return {};
         });
         await expect(changeAI(actor, probe("transcription"))).rejects.toMatchObject({ status: 503 });
-        await expect(runAI("transcription", { check: "transcription", mime: "audio/wav", audio: Buffer.alloc(1) })).rejects.toMatchObject({
+        await expect(
+            runAI("transcription", { check: "transcription", mime: "audio/wav", audio: Buffer.alloc(1) }, scope),
+        ).rejects.toMatchObject({
             status: 503,
         });
-        await expect(runAI("conversation", { check: "conversation", prompt: "hello" })).rejects.toMatchObject({ status: 503 });
+        await expect(runAI("conversation", { check: "conversation", prompt: "hello" }, scope)).rejects.toMatchObject({ status: 503 });
         expect(calls).toEqual(["local"]);
         expect((await getAI(actor)).enabled).toBe(false);
     } finally {
@@ -134,7 +139,7 @@ it("skips partially verified conversation models and never repeats a paid candid
         if (m.id === "a") throw Error("Unavailable");
         return m.id === "b" ? {} : { text: m.id };
     });
-    expect(await runAI("conversation", { check: "conversation", prompt: "hello" })).toMatchObject({ text: "c" });
+    expect(await runAI("conversation", { check: "conversation", prompt: "hello" }, scope)).toMatchObject({ text: "c" });
     expect(calls).toEqual(["a", "b", "c"]);
     expect((await getAI(actor)).models.find((m) => m.id === "b")?.passed.conversation).toBe(false);
 });
@@ -152,8 +157,8 @@ it("routes only verified audio containers and preserves the other formats on fai
     await changeAI(actor, probe("transcription"));
     vi.mocked(invoke).mockClear().mockResolvedValue({});
     const request = { check: "transcription", audio: Buffer.alloc(1) } as const;
-    await expect(runAI("transcription", { ...request, mime: "audio/ogg" })).rejects.toMatchObject({ code: "AI_AUDIO_UNSUPPORTED" });
+    await expect(runAI("transcription", { ...request, mime: "audio/ogg" }, scope)).rejects.toMatchObject({ code: "AI_AUDIO_UNSUPPORTED" });
     expect(invoke).not.toHaveBeenCalled();
-    await expect(runAI("transcription", { ...request, mime: "audio/webm" })).rejects.toMatchObject({ status: 503 });
+    await expect(runAI("transcription", { ...request, mime: "audio/webm" }, scope)).rejects.toMatchObject({ status: 503 });
     expect((await getAI(actor)).models[0].formats).toEqual(["audio/wav"]);
 });

@@ -69,7 +69,11 @@ export async function transcribeVoice(actor: Actor, linkId: string, note: VoiceN
     try {
         const mime = audioFormat(audio);
         if (!mime) throw ApiError.badRequest("Unsupported audio format. Please type your request.", "AI_AUDIO_UNSUPPORTED");
-        const { text = "" } = await runAI("transcription", { check: "transcription", mime, audio });
+        const { text = "" } = await runAI(
+            "transcription",
+            { check: "transcription", mime, audio },
+            { churchId: access.churchId, channel: "web", feature: "transcription", audioSeconds: note.seconds },
+        );
         if (!text.trim()) throw new ApiError(422, "AI_TRANSCRIPTION_EMPTY", "No speech was recognized. Try again or type your request.");
         return { text: text.trim().slice(0, safeguards.maxCharacters) };
     } finally {

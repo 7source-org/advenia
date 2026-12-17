@@ -562,3 +562,128 @@ test("Persons dictate voice notes, stay within their Church's limits and are pau
         await request.patch(path, { data: { ...original, op: "configure" } });
     }
 });
+
+test("Administrators set monthly limits, read usage reports with missing charges and download them", async ({
+    request,
+    browser,
+    baseURL,
+    page: instancePage,
+}) => {
+    test.setTimeout(240000);
+    const ai = await startFakeAI();
+    const original = await (await request.get(path)).json();
+    const model = "usage" + Date.now();
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const stranger = await newUserContext(browser, baseURL!);
+    try {
+        for (const data of [
+            { op: "save", id: model, kind: "ollama", model: "sample", url: ai.url, currency: "BRL" },
+            ...["conversation", "tools", "charges"].map((check) => ({ op: "probe", id: model, check, acceptCharges: true })),
+            { op: "configure", enabled: true, localOnly: false, primary: model, routes: {} },
+            // A cap no Church reaches, so this test leaves every other Church alone.
+            { op: "configure", usage: { currency: "BRL", rates: { USD: 5 }, limits: { tokens: 1000000000 } } },
+        ])
+            expect((await request.patch(path, { data })).status()).toBe(200);
+        const api = administrator.context.request;
+        const base = "/api/v1/churches/" + church.id;
+        expect((await api.patch(base, { data: { requireConsent: false } })).status()).toBe(200);
+        expect((await api.patch(base + "/assistant", { data: { enabled: true } })).status()).toBe(200);
+        const linkId = (await (await api.get("/api/v1/me/assistant")).json()).data[0].id as string;
+        expect((await api.patch(`/api/v1/me/assistant/${linkId}`, { data: { accepted: true } })).status()).toBe(200);
+        const conversations = `/api/v1/me/assistant/${linkId}/conversations`;
+        const ask = async () => {
+            const conversation = await (await api.post(conversations, { data: {} })).json();
+            return api.post(`${conversations}/${conversation.id}/messages`, { data: { content: "Who plays the piano on Sabbath?" } });
+        };
+
+        await test.step("the Instance administrator sets the reporting currency, exchange rates and caps on its settings page", async () => {
+            await instancePage.goto("/churches/ai");
+            const form = instancePage.locator("form", { has: instancePage.getByRole("button", { name: "Save monthly limits" }) });
+            await form.getByLabel("Exchange rates into the reporting currency").fill("USD=5.1, eur=6");
+            await form.getByRole("button", { name: "Save monthly limits" }).click();
+            await expect(instancePage.getByText("Changes saved")).toBeVisible();
+            const { usage } = await (await request.get(path)).json();
+            expect(usage).toMatchObject({ currency: "BRL", rates: { USD: 5.1, EUR: 6 }, limits: { tokens: 1000000000, amount: null } });
+        });
+
+        await test.step("a Church administrator sets limits within the Instance's caps on the settings page", async () => {
+            const above = await api.patch(base + "/assistant", { data: { budget: { tokens: 2000000000 } } });
+            expect(above.status()).toBe(400);
+            expect((await above.json()).error.code).toBe("AI_BUDGET_ABOVE_CAP");
+            const page = await administrator.context.newPage();
+            await page.goto(`/${church.slug}/assistant`);
+            const limits = page.locator("form", { has: page.getByRole("button", { name: "Save monthly limits" }) });
+            await limits.getByLabel("Monthly amount limit (reporting currency)").fill("100");
+            await limits.getByLabel("Alert at these percentages of a limit").fill("50");
+            await limits.getByText("Suspend new assistant requests when a limit is reached").click();
+            await limits.getByRole("button", { name: "Save monthly limits" }).click();
+            await expect(page.getByText("Changes saved")).toBeVisible();
+            const settings = await (await api.get(base + "/assistant")).json();
+            expect(settings.budget).toEqual({ tokens: null, amount: 100, alerts: [50], suspend: true });
+            await page.close();
+        });
+
+        await test.step("known charges count through a missing one, and the limit suspends new requests", async () => {
+            ai.plays.push({ chunks: ["One."], usage: { tokens: 10, cost: 60 } }, { chunks: ["Two."], usage: { tokens: 10 } });
+            ai.plays.push({ chunks: ["Three."], usage: { tokens: 10, cost: 40 } });
+            for (let call = 0; call < 3; call++) expect((await ask()).status()).toBe(200);
+            const suspended = await ask();
+            expect(suspended.status()).toBe(403);
+            expect((await suspended.json()).error.code).toBe("AI_BUDGET_SUSPENDED");
+            const { month } = await (await api.get(base + "/assistant")).json();
+            expect(month).toMatchObject({ tokens: 30, cost: 100, incomplete: true });
+            expect(month.suspendedUntil).not.toBeNull();
+            // History stays readable.
+            expect((await api.get(conversations)).status()).toBe(200);
+        });
+
+        const today = new Date().toISOString().slice(0, 10);
+        const period = `?from=${today.slice(0, 8)}01&to=${today}`;
+
+        await test.step("the API serves each report only to who may read it, in every format", async () => {
+            const report = await (await api.get(`${base}/assistant/usage${period}`)).json();
+            expect(report.total).toMatchObject({ requests: 3, tokens: 30, cost: 100, incomplete: true });
+            expect(report.features).toEqual([expect.objectContaining({ feature: "conversation", requests: 3 })]);
+            expect((await api.get(`/api/v1/instance/ai/usage${period}`)).status()).toBe(403);
+            expect((await stranger.context.request.get(`${base}/assistant/usage${period}`)).status()).toBe(404);
+            expect((await api.get(`${base}/assistant/usage?from=${today}&to=2000-01-01`)).status()).toBe(400);
+            const csv = await api.get(`${base}/assistant/usage${period}`, { headers: { Accept: "text/csv" } });
+            expect(csv.headers()["content-type"]).toContain("text/csv");
+            expect(await csv.text()).toContain("Incomplete");
+            for (const [accept, type] of [
+                ["application/pdf", "application/pdf"],
+                ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "spreadsheetml"],
+            ]) {
+                const file = await api.get(`${base}/assistant/usage${period}`, { headers: { Accept: accept } });
+                expect(file.status()).toBe(200);
+                expect(file.headers()["content-type"]).toContain(type);
+                expect(file.headers()["content-disposition"]).toContain("attachment");
+            }
+            const instance = await (await request.get(`/api/v1/instance/ai/usage${period}`)).json();
+            expect(instance.churches).toContainEqual(expect.objectContaining({ id: church.id, requests: 3, cost: 100, incomplete: true }));
+            expect(instance.instance.requests).toBeGreaterThan(0);
+        });
+
+        await test.step("both reports show missing charges as incomplete and download as files", async () => {
+            const page = await administrator.context.newPage();
+            await page.goto(`/${church.slug}/assistant/usage${period}`);
+            await expect(page.getByRole("heading", { level: 1, name: "Assistant usage and costs" })).toBeVisible();
+            await expect(page.getByRole("note")).toContainText("Incomplete");
+            const download = page.waitForEvent("download");
+            await page.getByRole("button", { name: "Download CSV" }).click();
+            expect((await download).suggestedFilename()).toBe(`assistant-usage-${church.slug}-${today.slice(0, 8)}01-${today}.csv`);
+            await expectAccessible(page, { label: "Church usage report" });
+            await page.close();
+            await instancePage.goto(`/churches/ai/usage${period}`);
+            await expect(instancePage.getByRole("cell", { name: church.name, exact: true })).toBeVisible();
+            await expect(instancePage.getByRole("cell", { name: "Instance usage", exact: true })).toBeVisible();
+            await expectAccessible(instancePage, { label: "Instance usage report" });
+        });
+    } finally {
+        ai.close();
+        await administrator.context.close();
+        await stranger.context.close();
+        await request.patch(path, { data: { op: "remove", id: model } });
+        await request.patch(path, { data: { ...original, op: "configure" } });
+    }
+});

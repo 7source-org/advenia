@@ -36,6 +36,7 @@ export const NOTIFICATION_KINDS = [
     "swapCompleted",
     "whatsappDisconnected",
     "churchExportReady",
+    "assistantBudget",
 ] as const;
 export const notificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof notificationKindSchema>;
@@ -176,6 +177,8 @@ export const notificationContentSchema = z.object({
     swap: storedNotifiedSwapSchema.optional(),
     /** `churchExportReady`: the export whose file is ready */
     churchExport: notifiedChurchExportSchema.optional(),
+    /** `assistantBudget`: what happened to the Church's monthly assistant budget (a threshold reached, a suspension, a reporting gap) */
+    assistantBudget: z.object({ event: z.enum(["threshold", "suspended", "gap"]), percent: z.number().int().optional() }).optional(),
 });
 export type NotificationContent = z.infer<typeof notificationContentSchema>;
 

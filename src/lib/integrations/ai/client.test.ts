@@ -119,13 +119,20 @@ it("streams text deltas in order, retrying only before the response starts", asy
         .mockResolvedValueOnce(
             reply({ status: 200, body: [chunk({ role: "assistant", content: "Hel" }), chunk({ content: "lo" }), finish] }),
         );
-    expect(await play()).toEqual({ deltas: ["Hel", "lo"], result: { tokens: 6 } });
+    expect(await play()).toEqual({ deltas: ["Hel", "lo"], result: { tokens: 6, inputTokens: 4, outputTokens: 2, cachedTokens: 0 } });
     expect(provider).toHaveBeenCalledTimes(2);
     const [, options] = provider.mock.calls[1]!;
     expect(JSON.parse(options.binary!.toString())).toMatchObject({
         stream: true,
         messages: [{ role: "system" }, { role: "user", content: "Hi" }],
     });
+});
+it("reads the charge a provider reports in the last event of a stream", async () => {
+    const charged = finish.replace('"total_tokens":6}', '"total_tokens":6,"cost":0.0025}');
+    provider.mockReset().mockResolvedValueOnce(reply({ status: 200, body: [chunk({ role: "assistant", content: "Hi" }), charged] }));
+    expect((await play()).result).toMatchObject({ tokens: 6, charge: 0.0025 });
+    provider.mockReset().mockResolvedValueOnce(reply({ status: 200, body: [chunk({ role: "assistant", content: "Hi" }), finish] }));
+    expect((await play()).result).not.toHaveProperty("charge");
 });
 it("never replays a stream that breaks after it started and tells refusals from outages", async () => {
     provider

@@ -125,6 +125,7 @@ export type EmailTemplates = {
     "church-import-failed": { church: string; failure: ChurchImportFailure; url: string };
     /** To an Instance administrator: Meta refuses the shared WhatsApp credentials or account */
     "whatsapp-provider-incident": { url: string };
+    "assistant-budget-alert": { church: string; event: "threshold" | "suspended" | "gap"; percent?: number; url: string };
     "church-invite": {
         name: string;
         church: string;
@@ -592,6 +593,24 @@ export async function buildEmail<T extends EmailTemplate>(template: T, locale: L
                         buttonLabel={t("churchExportReady.button")}
                         url={url}
                         footer={t("churchExportReady.footer", { church, app })}
+                    />
+                ),
+            };
+        }
+        case "assistant-budget-alert": {
+            const { church, event, percent, url } = props as EmailTemplates["assistant-budget-alert"];
+            const subject = t(`assistantBudget.${event}.subject`, { church });
+            return {
+                subject,
+                element: (
+                    <ActionEmail
+                        lang={locale}
+                        preview={subject}
+                        heading={subject}
+                        paragraphs={[t(`assistantBudget.${event}.body`, { church, percent: percent ?? 0 })]}
+                        buttonLabel={t("assistantBudget.button")}
+                        url={url}
+                        footer={t("assistantBudget.footer", { church, app })}
                     />
                 ),
             };

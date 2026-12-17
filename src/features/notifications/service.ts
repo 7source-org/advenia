@@ -912,6 +912,18 @@ async function emailOf(delivery: DeliveryRow, to: string, url: string | undefine
             locale,
             props: { church, url: `${env.NEXT_PUBLIC_APP_URL}/${content.church.slug}/settings` },
         };
+    if (kind === "assistantBudget")
+        return {
+            template: "assistant-budget-alert",
+            to,
+            locale,
+            props: {
+                church,
+                event: content.assistantBudget?.event ?? "threshold",
+                percent: content.assistantBudget?.percent,
+                url: `${env.NEXT_PUBLIC_APP_URL}/${content.church.slug}/assistant/usage`,
+            },
+        };
     if (kind === "churchExportReady") {
         const { id, expiresAt } = content.churchExport!;
         return {

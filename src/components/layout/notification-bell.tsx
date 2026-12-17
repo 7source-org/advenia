@@ -81,6 +81,7 @@ function presentation(notification: BellNotification, t: ReturnType<typeof useTr
             path: notification.churchExport ? churchExportPath(church.slug, notification.churchExport.id) : `/${church.slug}/settings`,
         };
     if (kind === "whatsappDisconnected") return { title: t("whatsappDisconnected"), path: `/${church.slug}/settings` };
+    if (kind === "assistantBudget") return { title: t("assistantBudget"), path: `/${church.slug}/assistant/usage` };
     return {
         title: assignments.every(({ change }) => change === "added") ? t("assignments", { count }) : t("assignmentsChanged", { count }),
         path: `/${church.slug}`,

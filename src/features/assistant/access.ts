@@ -11,9 +11,10 @@ import { audit } from "@/lib/audit";
 import { authorizeInSession } from "@/lib/auth/authorize";
 import { db, notDeleted } from "@/lib/db";
 import { readAI } from "./config";
-import { availability } from "./gateway";
+import { availability, modelsInUse } from "./gateway";
 import { activeBlock, checkChurchSafeguards, effectiveSafeguards } from "./safeguards";
-import { capKeys, churchAssistantChange, type AccessChange, type Identity } from "./schemas";
+import { capKeys, churchAssistantChange, type AccessChange, type Config, type Identity } from "./schemas";
+import { checkChurchBudget, checkCostsKnown, churchMonth } from "./usage";
 
 type Tx = Prisma.TransactionClient;
 const pick = <T extends object, K extends keyof T>(value: T, keys: K[]) =>
@@ -27,12 +28,26 @@ const defaults: Identity = {
     information: "",
     support: "",
     safeguards: {},
+    budget: {},
 };
 export const churchIdentity = (value: Prisma.JsonValue) => ({ ...defaults, ...churchAssistantChange.parse(value ?? {}) });
 async function instanceState(tx: Tx) {
     const { config } = await readAI(tx);
     const available = availability(config);
-    return { enabled: config.enabled && available.text, voice: config.enabled && available.voice, safeguards: config.safeguards };
+    return {
+        enabled: config.enabled && available.text,
+        voice: config.enabled && available.voice,
+        safeguards: config.safeguards,
+        usage: config.usage,
+        models: modelsInUse(config),
+        config,
+    };
+}
+
+/** The Church's month so far, as its settings show it. */
+async function monthView(churchId: string, config: Config) {
+    const month = await churchMonth(churchId, config);
+    return { ...month, suspendedUntil: month.suspendedUntil?.toISOString() ?? null };
 }
 
 async function churchSettings(tx: Tx, context: ChurchContext) {
@@ -42,42 +57,63 @@ async function churchSettings(tx: Tx, context: ChurchContext) {
     if (!row) throw ApiError.notFound();
     const instance = await instanceState(tx);
     return {
-        ...churchIdentity(row.assistant),
-        updatedAt: row.updatedAt,
-        instanceEnabled: instance.enabled,
-        instanceSafeguards: instance.safeguards,
+        settings: {
+            ...churchIdentity(row.assistant),
+            updatedAt: row.updatedAt,
+            instanceEnabled: instance.enabled,
+            instanceSafeguards: instance.safeguards,
+            instanceBudget: instance.usage.limits,
+            currency: instance.usage.currency,
+        },
+        instance,
     };
 }
 export async function getChurchAssistant(context: ChurchContext) {
     authorizeInSession(context, "church:administer");
-    return churchSettings(db, context);
+    const { settings, instance } = await churchSettings(db, context);
+    return { ...settings, month: await monthView(context.church.id, instance.config) };
 }
 export async function updateChurchAssistant(context: ChurchContext, input: Partial<Identity>, expected?: Date) {
     authorizeInSession(context, "church:administer");
     const id = context.church.id;
-    return db.$transaction(async (tx) => {
-        await lockChurch(tx, id);
-        const { updatedAt, instanceEnabled, instanceSafeguards, ...current } = await churchSettings(tx, context);
-        if (expected && +expected !== +updatedAt) throw ApiError.preconditionFailed();
-        if (input.enabled && !instanceEnabled) throw ApiError.conflict("Enable AI on the Instance first", "AI_DISABLED");
-        if (input.safeguards) checkChurchSafeguards(instanceSafeguards, input.safeguards);
-        const assistant = { ...current, ...input };
-        const version = nextUpdatedAt(updatedAt);
-        const result = await tx.church.updateMany({ where: { id, ...notDeleted, updatedAt }, data: { assistant, updatedAt: version } });
-        if (!result.count) throw ApiError.preconditionFailed();
-        await audit(
-            {
-                action: "church.assistant-updated",
-                churchId: id,
-                entity: "church",
-                entityId: id,
-                userId: context.actor.userId,
-                metadata: { fields: Object.keys(input) },
-            },
-            tx,
-        );
-        return { ...assistant, instanceEnabled, instanceSafeguards, updatedAt: version };
-    });
+    return db
+        .$transaction(async (tx) => {
+            await lockChurch(tx, id);
+            const { settings, instance } = await churchSettings(tx, context);
+            const { updatedAt, instanceEnabled, instanceSafeguards, instanceBudget, currency, ...current } = settings;
+            if (expected && +expected !== +updatedAt) throw ApiError.preconditionFailed();
+            if (input.enabled && !instanceEnabled) throw ApiError.conflict("Enable AI on the Instance first", "AI_DISABLED");
+            if (input.safeguards) checkChurchSafeguards(instanceSafeguards, input.safeguards);
+            if (input.budget) {
+                checkChurchBudget(instanceBudget, input.budget);
+                if (input.budget.amount != null) checkCostsKnown(instance.models);
+            }
+            const assistant = { ...current, ...input };
+            const version = nextUpdatedAt(updatedAt);
+            const result = await tx.church.updateMany({ where: { id, ...notDeleted, updatedAt }, data: { assistant, updatedAt: version } });
+            if (!result.count) throw ApiError.preconditionFailed();
+            await audit(
+                {
+                    action: "church.assistant-updated",
+                    churchId: id,
+                    entity: "church",
+                    entityId: id,
+                    userId: context.actor.userId,
+                    metadata: { fields: Object.keys(input), ...(input.budget && { budget: input.budget }) },
+                },
+                tx,
+            );
+            return {
+                ...assistant,
+                instanceEnabled,
+                instanceSafeguards,
+                instanceBudget,
+                currency,
+                updatedAt: version,
+                config: instance.config,
+            };
+        })
+        .then(async ({ config, ...settings }) => ({ ...settings, month: await monthView(id, config) }));
 }
 
 const linkSelect = {

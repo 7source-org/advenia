@@ -82,8 +82,8 @@ model EvolutionSettings {
 // The Instance-wide Meta Cloud API sender, shared by every Church that selects Meta. The access token, app secret and
 // webhook verify token are write-only: only the provider client and webhook verification read them.
 model MetaSettings {
-  id                 String   @id @default(uuid(7))
-  enabled            Boolean  @default(false)
+  id                 String    @id @default(uuid(7))
+  enabled            Boolean   @default(false)
   /// WhatsApp Business Account that owns the templates and the sender number
   businessAccountId  String?
   /// The shared sender number's Cloud API id
@@ -96,8 +96,8 @@ model MetaSettings {
   /// Since when Meta refuses the shared credentials or account (an incident the Instance administrators were told
   /// about once); null: none open. Churches using Meta show Unavailable meanwhile
   incidentAt         DateTime?
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   @@map("metaSettings")
 }
@@ -105,32 +105,32 @@ model MetaSettings {
 /// The latest Meta submission of one shipped Utility template variant (name and Advenia locale). A variant with a link
 /// is approved for the public origin it was submitted with; another origin needs a new submission.
 model MetaTemplate {
-  id               String    @id @default(uuid(7))
+  id                String    @id @default(uuid(7))
   /// Shipped template name (META_TEMPLATES)
-  name             String
+  name              String
   /// en | pt-BR | es-419
-  locale           String
+  locale            String
   /// The WhatsApp Business Account it was submitted to: another account has not reviewed it
   businessAccountId String
   /// Name and language code the variant was submitted under at Meta
-  metaName         String
-  metaLanguage     String
+  metaName          String
+  metaLanguage      String
   /// Public origin of the URL button prefix; null for a variant without a link
-  origin           String?
+  origin            String?
   /// Meta's template id
-  metaTemplateId   String
+  metaTemplateId    String
   /// pending | approved | rejected | paused | disabled
-  status           String
+  status            String
   /// UTILITY | MARKETING | AUTHENTICATION, as Meta last classified it
-  category         String
+  category          String
   /// Meta's reason for a rejection, pause or disabling
-  providerReason   String?
+  providerReason    String?
   /// When Meta reported the status or category applied, so an older event cannot replace a newer one
-  statusEventAt    DateTime?
-  categoryEventAt  DateTime?
-  submittedAt      DateTime
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  statusEventAt     DateTime?
+  categoryEventAt   DateTime?
+  submittedAt       DateTime
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   @@unique([name, locale])
   @@index([metaTemplateId])
@@ -148,6 +148,7 @@ enum WhatsAppProvider {
 /// A local congregation: the unit whose data the Instance keeps apart from every other Church's (GLOSSARY.md).
 model Church {
   assistant                  Json?
+  assistantUsage             AssistantUsage[]
   id                         String                 @id @default(uuid(7))
   name                       String
   /// In every Church-scoped UI path (`/<slug>`, ADR 0001): unique among Churches not deleted, never a reserved
@@ -345,18 +346,16 @@ model Invitation {
 model Link {
   assistantAcceptedAt        DateTime?
   assistantPreferences       String?
-  assistantOptOut            Boolean          @default(false)
+  assistantOptOut            Boolean                 @default(false)
   /// Until when the assistant refuses this Link's AI requests after repeated unrelated requests (only expiry lifts it)
   assistantBlockedUntil      DateTime?
-
-  @@index([guardianEmail])
-  id                         String           @id @default(uuid(7))
+  id                         String                  @id @default(uuid(7))
   personId                   String
-  person                     Person           @relation(fields: [personId], references: [id], onDelete: Cascade)
+  person                     Person                  @relation(fields: [personId], references: [id], onDelete: Cascade)
   churchId                   String
-  church                     Church           @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  church                     Church                  @relation(fields: [churchId], references: [id], onDelete: Cascade)
   /// false = deactivated in this Church: the person loses access to it only, and holds no role there
-  active                     Boolean          @default(true)
+  active                     Boolean                 @default(true)
   /// When the Link was last deactivated; null while active (reactivating clears it). A database check keeps it and
   /// its cause both set or both null
   deactivatedAt              DateTime?
@@ -367,18 +366,18 @@ model Link {
   retentionWarningId         String?
   retentionWarningQueuedAt   DateTime?
   /// Current administrator Login ids required by this warning batch, including acknowledged recipients
-  retentionWarningRecipients String[]         @default([])
+  retentionWarningRecipients String[]                @default([])
   /// Required administrator Login ids whose delivery has not succeeded yet
-  retentionWarningPending    String[]         @default([])
+  retentionWarningPending    String[]                @default([])
   /// Stored states: notRequested | pending | given | refused | revoked; expiry is derived
   guardianName               String?
   guardianPhone              String?
   guardianEmail              String?
   /// The Guardian's choice of where the minor's WhatsApp Notifications go: the minor's number, the Guardian's, both or
   /// neither (the default, until the Guardian chooses). Cleared when the Guardian changes or is removed.
-  whatsAppToMinor            Boolean          @default(false)
-  whatsAppToGuardian         Boolean          @default(false)
-  consentState               String           @default("notRequested")
+  whatsAppToMinor            Boolean                 @default(false)
+  whatsAppToGuardian         Boolean                 @default(false)
+  consentState               String                  @default("notRequested")
   consentDate                DateTime?
   consentVersion             Int?
   consentLanguage            String?
@@ -391,32 +390,33 @@ model Link {
   consentManageNonce         String?
   /// Private snapshot marker for bounded background consent jobs; cleared after the batch is processed
   consentBatchId             String?
-  churchAdministrator        Boolean          @default(false)
+  churchAdministrator        Boolean                 @default(false)
   /// Free text (elder, deaconess, treasurer...) that grants nothing; max 100
   churchOffice               String?
   /// Private to the Church's administrators (the person can see them); max 1000
   notes                      String?
   /// A Guest: someone from another church or place (a visiting preacher, a singer)
-  guest                      Boolean          @default(false)
+  guest                      Boolean                 @default(false)
   /// Where a Guest comes from; max 100, null unless `guest`
   guestFrom                  String?
   /// Last time the login opened this Church: it lands on the most recent one after signing in
   lastUsedAt                 DateTime?
-  createdAt                  DateTime         @default(now())
-  updatedAt                  DateTime         @updatedAt
+  createdAt                  DateTime                @default(now())
+  updatedAt                  DateTime                @updatedAt
   ministryLeaders            MinistryLeader[]
   ministryPeople             MinistryPerson[]
   whatsAppAuthorizations     WhatsAppAuthorization[]
 
-  assignments      Assignment[]
+  assignments            Assignment[]
   /// The Unavailabilities this Church recorded for the Person
-  unavailabilities Unavailability[]
-  requestedSwaps   SwapRequest[]    @relation("SwapRequesterLink")
-  receivedSwaps    SwapRequest[]    @relation("SwapRecipientLink")
+  unavailabilities       Unavailability[]
+  requestedSwaps         SwapRequest[]           @relation("SwapRequesterLink")
+  receivedSwaps          SwapRequest[]           @relation("SwapRecipientLink")
   assistantConversations AssistantConversation[]
   assistantStrikes       AssistantStrike[]
 
   @@unique([personId, churchId])
+  @@index([guardianEmail])
   @@index([churchId])
   @@index([churchId, consentBatchId])
   @@index([consentBatchId])
@@ -488,15 +488,15 @@ model Ministry {
 
 /// An explicit Ministry Position. Archived rows remain addressable and their names become available for reuse.
 model Position {
-  id                     String                  @id @default(uuid(7))
+  id                     String                   @id @default(uuid(7))
   ministryId             String
-  ministry               Ministry                @relation(fields: [ministryId], references: [id], onDelete: Cascade)
+  ministry               Ministry                 @relation(fields: [ministryId], references: [id], onDelete: Cascade)
   name                   String
   nameKey                String
   defaultCoverage        Int
   archivedAt             DateTime?
-  createdAt              DateTime                @default(now())
-  updatedAt              DateTime                @updatedAt
+  createdAt              DateTime                 @default(now())
+  updatedAt              DateTime                 @updatedAt
   serviceSeriesPositions ServiceSeriesPosition[]
   servicePositions       ServicePosition[]
   ministryPeople         MinistryPersonPosition[]
@@ -757,10 +757,10 @@ model Assignment {
   createdAt            DateTime         @default(now())
   updatedAt            DateTime         @updatedAt
 
-  requesterSwaps       SwapRequest[]    @relation("SwapRequesterAssignment")
-  targetSwaps          SwapRequest[]    @relation("SwapTargetAssignment")
-  resultRequesterSwaps SwapRequest[]    @relation("SwapResultRequesterAssignment")
-  resultRecipientSwaps SwapRequest[]    @relation("SwapResultRecipientAssignment")
+  requesterSwaps       SwapRequest[] @relation("SwapRequesterAssignment")
+  targetSwaps          SwapRequest[] @relation("SwapTargetAssignment")
+  resultRequesterSwaps SwapRequest[] @relation("SwapResultRequesterAssignment")
+  resultRecipientSwaps SwapRequest[] @relation("SwapResultRecipientAssignment")
 
   @@unique([scheduleId, positionId, linkId], where: raw("\"deletedAt\" IS NULL AND \"status\" <> 'declined'"))
   @@index([scheduleId])
@@ -1120,26 +1120,26 @@ model PendingNotification {
 /// A Notification (GLOSSARY.md) sent to a Person: what it said, its in-app read state and one delivery per channel.
 /// Expires after 90 days, read or not.
 model Notification {
-  id          String                 @id @default(uuid(7))
-  churchId    String
-  church      Church                 @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  id               String                        @id @default(uuid(7))
+  churchId         String
+  church           Church                        @relation(fields: [churchId], references: [id], onDelete: Cascade)
   /// The Person it was sent to (no relation: kept out of the Person's own lifecycle)
-  personId    String?
+  personId         String?
   /// The login that sees it in the app; null = no in-app copy (a Person without a login)
-  userId      String?
+  userId           String?
   /// One of NOTIFICATION_KINDS (src/features/notifications/schemas.ts)
-  kind        String
+  kind             String
   /// Language it was written in (en | pt-BR | es-419)
-  locale      String
+  locale           String
   /// What it said, as sent: see `NotificationContent` in the feature's schemas
-  content     Json
+  content          Json
   /// The Ministries of the Assignments it states (the Delivery log's Ministry filter and a leader's view)
-  ministryIds String[]               @default([])
-  readAt      DateTime?
-  createdAt   DateTime               @default(now())
-  updatedAt   DateTime               @updatedAt
-  deliveries  NotificationDelivery[]
-  reminders   SentReminder[]
+  ministryIds      String[]                      @default([])
+  readAt           DateTime?
+  createdAt        DateTime                      @default(now())
+  updatedAt        DateTime                      @updatedAt
+  deliveries       NotificationDelivery[]
+  reminders        SentReminder[]
   assignmentStates NotificationAssignmentState[]
 
   @@index([userId, createdAt])
@@ -1152,30 +1152,30 @@ model Notification {
 
 /// One channel of a Notification. E-mail submission and Resend's delivery confirmation are tracked separately.
 model NotificationDelivery {
-  id             String       @id @default(uuid(7))
-  notificationId String
-  notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  id                String                     @id @default(uuid(7))
+  notificationId    String
+  notification      Notification               @relation(fields: [notificationId], references: [id], onDelete: Cascade)
   /// email | inApp (stored directly: sent) | whatsapp
-  channel        String
+  channel           String
   /// Where it went (lower-cased e-mail); null in the app (inApp) and once its Person is removed from the Church
-  address        String?
+  address           String?
   /// Who it went to: the Person (person) or, for a minor, the Link's Guardian (guardian), whose copy never counts as
   /// reaching the Person
-  recipient      String       @default("person")
+  recipient         String                     @default("person")
   /// pending | accepted | sent | failed | unknown
-  status         String       @default("pending")
-  attempts       Int          @default(0)
+  status            String                     @default("pending")
+  attempts          Int                        @default(0)
   confirmationUntil DateTime?
   evolutionAttempts EvolutionDeliveryAttempt[]
-  metaAttempts   MetaDeliveryAttempt[]
+  metaAttempts      MetaDeliveryAttempt[]
   /// accepted | delivered | failed for Resend; null for other transports or while sending
-  resendStatus   String?
-  resendStatusAt DateTime?
-  resendSubmission ResendSubmission?
-  error          String?
-  sentAt         DateTime?
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  resendStatus      String?
+  resendStatusAt    DateTime?
+  resendSubmission  ResendSubmission?
+  error             String?
+  sentAt            DateTime?
+  createdAt         DateTime                   @default(now())
+  updatedAt         DateTime                   @updatedAt
 
   @@index([notificationId])
   @@index([createdAt])
@@ -1210,17 +1210,17 @@ model ResendSubmission {
 
 /// Correlation for one EvolutionAPI submission, retained with the delivery after recipient Removal.
 model EvolutionDeliveryAttempt {
-  id             String               @id @default(uuid(7))
-  deliveryId     String
-  delivery       NotificationDelivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
-  scope          String
-  messageKey     String?              @unique
+  id         String               @id @default(uuid(7))
+  deliveryId String
+  delivery   NotificationDelivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  scope      String
+  messageKey String?              @unique
   /// Ordinal of this attempt within its delivery (1 = first submission)
-  number         Int                  @default(1)
+  number     Int                  @default(1)
   /// unknown | accepted | sent | failed | rejected
-  status         String
-  createdAt      DateTime             @default(now())
-  updatedAt      DateTime             @updatedAt
+  status     String
+  createdAt  DateTime             @default(now())
+  updatedAt  DateTime             @updatedAt
 
   @@unique([deliveryId, number])
   @@index([scope, createdAt])
@@ -1264,18 +1264,18 @@ model EvolutionDeliveryReceipt {
 
 /// Assignment state a Notification intends to communicate, independent of the actual qualifying delivery.
 model NotificationAssignmentState {
-  id                 String       @id @default(uuid(7))
-  notificationId     String
-  notification       Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
-  assignmentId       String
+  id                   String       @id @default(uuid(7))
+  notificationId       String
+  notification         Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  assignmentId         String
   replacesAssignmentId String?
-  startsAt           DateTime?
-  endsAt             DateTime?
-  positionId         String?
-  status             String?
-  appliedAt          DateTime?
-  createdAt          DateTime     @default(now())
-  updatedAt          DateTime     @updatedAt
+  startsAt             DateTime?
+  endsAt               DateTime?
+  positionId           String?
+  status               String?
+  appliedAt            DateTime?
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
 
   @@index([notificationId])
   @@index([assignmentId, createdAt])
@@ -1348,8 +1348,8 @@ model ResponseLink {
 }
 
 model AssistantInstance {
-  id String @id
-  config Json
+  id        String   @id
+  config    Json
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -1408,15 +1408,68 @@ model AssistantMessage {
   @@map("assistantMessage")
 }
 
+/// One AI call, as its usage and cost were reported: aggregate telemetry with no personal data, kept after a Person or
+/// Link is removed. A null `churchId` is Instance usage (before a Church is chosen, Instance administration, probes),
+/// never counted in any Church's totals or budget.
+model AssistantUsage {
+  id                String   @id @default(uuid(7))
+  churchId          String?
+  church            Church?  @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  /// web | whatsapp | instance
+  channel           String
+  /// conversation | screening | summary | transcription | embedding | probe
+  feature           String
+  /// The provider kind (openai, google, anthropic, compatible, ollama) and its model name
+  provider          String
+  model             String
+  inputTokens       Int?
+  outputTokens      Int?
+  cachedTokens      Int?
+  /// Every token of the call (embedding tokens included); null when the provider did not report them
+  tokens            Int?
+  embeddingTokens   Int?
+  audioSeconds      Float?
+  /// The charge the provider reported, in its own currency: null when missing, 0 when reported as free
+  charge            Decimal? @db.Decimal(18, 8)
+  currency          String?
+  /// The cost in the reporting currency, locked when recorded: the charge at the exchange rate of that moment, or the
+  /// local-model estimate (`estimated`); null when neither is known
+  cost              Decimal? @db.Decimal(18, 8)
+  estimated         Boolean  @default(false)
+  reportingCurrency String
+  /// The exchange rate from `currency` to `reportingCurrency` at record time
+  rate              Decimal? @db.Decimal(18, 8)
+  createdAt         DateTime @default(now())
+
+  @@index([churchId, createdAt])
+  @@index([createdAt])
+  @@map("assistantUsage")
+}
+
+/// What the assistant already told about a Church's (or the Instance's, `scope = "instance"`) monthly budget: the
+/// alert thresholds reached and the suspension of `month`, and an open reporting gap (told once until it recovers).
+model AssistantBudgetState {
+  scope     String   @id
+  /// The month (`YYYY-MM`, Instance time zone) `alerted` and `suspended` are about
+  month     String
+  alerted   Int[]    @default([])
+  suspended Boolean  @default(false)
+  gap       Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("assistantBudgetState")
+}
+
 /// One submitted message of a Link that held a clearly unrelated request, counted once toward a temporary block within
 /// the rolling window. Cleared when the block starts; goes with its Link.
 model AssistantStrike {
-  id        String   @id @default(uuid(7))
-  linkId    String
-  link      Link     @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  id         String   @id @default(uuid(7))
+  linkId     String
+  link       Link     @relation(fields: [linkId], references: [id], onDelete: Cascade)
   /// The message counted (a web message id, a WhatsApp message id): a duplicate delivery never counts twice
   messageKey String
-  createdAt DateTime @default(now())
+  createdAt  DateTime @default(now())
 
   @@unique([linkId, messageKey])
   @@index([linkId, createdAt])

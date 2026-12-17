@@ -1,12 +1,14 @@
 "use client";
 import { SafeguardsForm } from "@/components/assistant/safeguards-form";
+import { BudgetForm } from "@/components/assistant/budget-form";
+import Link from "next/link";
 import { useAssistantSave } from "@/components/use-assistant-save";
 import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import type { z } from "zod";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -46,6 +48,15 @@ function Entry({
     );
 }
 const text = (data: FormData, key: string) => String(data.get(key) ?? "").trim();
+/** A local model's cost estimate, when one was typed (decimals with a point or a comma). */
+function estimateOf(data: FormData) {
+    const amount = (key: string) => {
+        const value = text(data, key).replace(",", ".");
+        return value ? Number(value) : undefined;
+    };
+    const estimate = { perMillionTokens: amount("perMillionTokens"), perAudioMinute: amount("perAudioMinute") };
+    return estimate.perMillionTokens === undefined && estimate.perAudioMinute === undefined ? undefined : estimate;
+}
 function profile(data: FormData) {
     const numeric = (key: string) => Number(text(data, key)) || undefined;
     return {
@@ -58,6 +69,8 @@ function profile(data: FormData) {
         context: numeric("context"),
         output: numeric("output"),
         dimensions: numeric("dimensions"),
+        currency: text(data, "currency").toUpperCase() || undefined,
+        estimate: estimateOf(data),
     };
 }
 function configure(data: FormData) {
@@ -149,6 +162,9 @@ export function AISettings({ initial }: { initial: Settings }) {
                             {(["context", "output", "dimensions"] as const).map((key) => (
                                 <Entry key={key} name={key} label={t(key)} type="number" value={editing?.[key]} />
                             ))}
+                            <Entry name="currency" label={t("currency")} value={editing?.currency} />
+                            <Entry name="perMillionTokens" label={t("perMillionTokens")} value={editing?.estimate?.perMillionTokens} />
+                            <Entry name="perAudioMinute" label={t("perAudioMinute")} value={editing?.estimate?.perAudioMinute} />
                             <Button className="hover:bg-primary hover:underline" type="submit">
                                 {t("save")}
                             </Button>
@@ -268,6 +284,16 @@ export function AISettings({ initial }: { initial: Settings }) {
                 busy={busy}
                 onSave={(safeguards) => submit({ op: "configure", safeguards })}
             />
+            <BudgetForm
+                key={"budget" + state.updatedAt}
+                values={state.usage.limits}
+                usage={state.usage}
+                busy={busy}
+                onSave={(usage) => submit({ op: "configure", usage })}
+            />
+            <Link href="/churches/ai/usage" className={buttonVariants({ variant: "outline" })}>
+                {t("usageReport")}
+            </Link>
             {confirm && (
                 <ConfirmDialog
                     open

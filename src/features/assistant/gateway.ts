@@ -1,9 +1,10 @@
 import { ApiError } from "@/lib/api/errors";
 import { invoke, stream, ProviderError, type AIRequest, type AIResult, type ChatRequest } from "@/lib/integrations/ai/client";
 import { credential, local, readAI, persistAI } from "./config";
-import type { Check, Config, Model, Purpose } from "./schemas";
+import { purposes, type Check, type Config, type Model, type Purpose } from "./schemas";
 import hello from "./hello.json";
 import { data } from "./framing";
+import { assertWithinBudget, instanceScope, recordUsage, type UsageScope } from "./usage";
 
 function chain(config: Config, purpose: Purpose) {
     const route = config.routes[purpose];
@@ -46,15 +47,27 @@ const guardOf = (version: Date, model: Model) => async () => {
     if (+current.updatedAt !== +version || (current.config.localOnly && !local(model))) throw unavailable();
 };
 
-async function call(config: Config, version: Date, model: Model, request: AIRequest) {
+async function call(config: Config, version: Date, model: Model, request: AIRequest, scope: UsageScope) {
     const slot = await acquire(config, model);
+    let result;
     try {
         const guard = guardOf(version, model);
         await guard();
-        return await invoke(model, credential(model), slot.seconds, request, guard);
+        result = await invoke(model, credential(model), slot.seconds, request, guard);
     } finally {
         slot.release();
     }
+    await recordUsage(config, model, scope, result);
+    return result;
+}
+
+export type { AIResult };
+
+/** The models of every purpose that may run now: an amount limit needs each to report its charges. */
+export function modelsInUse(config: Config) {
+    return [...new Set(purposes.flatMap((purpose) => chain(config, purpose)))].filter((model) =>
+        (["conversation", "transcription", "embedding"] as const).some((check) => verified(model, check)),
+    );
 }
 
 function record(model: Model, check: Check, result: AIResult) {
@@ -82,30 +95,36 @@ export async function probeModel(config: Config, version: Date, model: Model, ch
     if (check === "transcription") {
         model.formats = [];
         for (const [mime, base64] of Object.entries(hello)) {
-            const result = await call(config, version, model, { check, mime, audio: Buffer.from(base64, "base64") }).catch(() => null);
+            const result = await call(
+                config,
+                version,
+                model,
+                { check, mime, audio: Buffer.from(base64, "base64") },
+                instanceScope("probe"),
+            ).catch(() => null);
             if (result?.text?.toLowerCase().includes("hello")) model.formats.push(mime);
         }
         model.passed.transcription = model.formats.length > 0;
     } else {
-        const result = await call(config, version, model, { check, prompt: check === "tools" ? "Call ping once." : "Say hello." }).catch(
-            () => null,
-        );
+        const prompt = check === "tools" ? "Call ping once." : "Say hello.";
+        const result = await call(config, version, model, { check, prompt }, instanceScope("probe")).catch(() => null);
         model.passed[check] = !!result && record(model, check, result);
     }
 }
 
 // Internal entry point for authorized assistant operations. Only explicitly routed, verified models may run.
-export async function runAI(purpose: Purpose, request: AIRequest) {
+export async function runAI(purpose: Purpose, request: AIRequest, scope: UsageScope) {
     const state = await readAI();
     const { config } = state;
     if (!config.enabled || !availability(config).text) throw unavailable();
+    await assertWithinBudget(scope.churchId, config);
     let attempted = false;
     for (const model of chain(config, purpose)) {
         if (!verified(model, request.check)) continue;
         if (purpose === "conversation" && !verified(model, "tools")) continue;
         if (request.check === "transcription" && !model.formats.includes(request.mime)) continue;
         attempted = true;
-        const result = await call(config, state.updatedAt, model, request).catch(() => null);
+        const result = await call(config, state.updatedAt, model, request, scope).catch(() => null);
         if (!result) continue;
         if (record(model, request.check, result)) return result;
         if (request.check === "transcription") {
@@ -125,7 +144,7 @@ export async function runAI(purpose: Purpose, request: AIRequest) {
  * Asks an authorized model, without tools, whether a request the local screening could not place is about the Church
  * or Advenia. Null when it cannot tell, or when no authorized model answers: the Person is then asked to clarify.
  */
-export async function classify(text: string, previous?: string): Promise<"related" | "unrelated" | null> {
+export async function classify(text: string, scope: UsageScope, previous?: string): Promise<"related" | "unrelated" | null> {
     const prompt = [
         "You screen requests sent to the assistant of a Church that uses Advenia, its system for Services, Ministries, Schedules, Assignments, Notifications and people.",
         "Answer with one word: ADVENIA when the request inside <message> is about the Church's life or using Advenia, UNRELATED when it clearly asks for something else, UNCLEAR otherwise.",
@@ -137,7 +156,13 @@ export async function classify(text: string, previous?: string): Promise<"relate
         data(text),
         "</message>",
     ].join("\n");
-    const result = await runAI("conversation", { check: "conversation", prompt }).catch(() => null);
+    const result = await runAI("conversation", { check: "conversation", prompt }, { ...scope, feature: "screening" }).catch(
+        (error: unknown) => {
+            // A suspended Church is told so, never asked to clarify.
+            if (error instanceof ApiError && error.code === "AI_BUDGET_SUSPENDED") throw error;
+            return null;
+        },
+    );
     const word = /^\W*(advenia|unrelated)\b/i.exec(result?.text ?? "")?.[1]?.toLowerCase();
     return word === "advenia" ? "related" : word === "unrelated" ? "unrelated" : null;
 }
@@ -164,11 +189,13 @@ const retriesBeforeText = 1;
  */
 export async function* streamAI(
     prepare: (model: Model) => ChatRequest | null,
+    scope: UsageScope,
     signal?: AbortSignal,
 ): AsyncGenerator<string, AIResult & { model: string }> {
     const state = await readAI();
     const { config } = state;
     if (!config.enabled || !availability(config).text) throw unavailable();
+    await assertWithinBudget(scope.churchId, config);
     let overflow = false;
     let tried = false;
     for (const model of chain(config, "conversation")) {
@@ -191,6 +218,7 @@ export async function* streamAI(
                 for (;;) {
                     const next = await run.next();
                     if (next.done) {
+                        await recordUsage(config, model, scope, next.value);
                         if (!visible) break;
                         return { ...next.value, model: model.id };
                     }

@@ -7,6 +7,38 @@ export type Purpose = (typeof purposes)[number];
 export type Check = (typeof checks)[number];
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,48}$/);
 const tokens = z.int().positive().max(100000000);
+const currencyCode = z.string().regex(/^[A-Z]{3}$/);
+const money = z.number().nonnegative().max(1000000000);
+/**
+ * Monthly limits of a Church's assistant: tokens and/or an amount in the reporting currency (null: no limit), the
+ * percentages of a limit that alert its administrators, and whether reaching a limit suspends new AI requests.
+ */
+export const budget = z
+    .object({
+        tokens: z.int().positive().max(100000000000).nullable(),
+        amount: money.positive().nullable(),
+        alerts: z.array(z.int().min(1).max(100)).max(5),
+        suspend: z.boolean(),
+    })
+    .meta({ id: "AssistantBudget" });
+export type Budget = z.infer<typeof budget>;
+/**
+ * Usage and cost settings of the Instance: the reporting currency, the exchange rates from the providers' currencies
+ * into it, and the monthly limits every Church gets (its caps: a Church may only lower them).
+ */
+export const usageSettings = z
+    .object({
+        currency: currencyCode,
+        rates: z.record(currencyCode, z.number().positive().max(1000000)),
+        limits: budget,
+    })
+    .meta({ id: "AssistantUsageSettings" });
+export type UsageSettings = z.infer<typeof usageSettings>;
+export const defaultUsage: UsageSettings = {
+    currency: "USD",
+    rates: {},
+    limits: { tokens: null, amount: null, alerts: [], suspend: false },
+};
 const model = z.object({
     id,
     kind: z.enum(kinds),
@@ -25,6 +57,10 @@ const model = z.object({
     context: tokens.optional(),
     output: tokens.optional(),
     dimensions: z.int().min(1).max(4000).optional(),
+    /** The currency the provider reports its charges in (ISO 4217); USD when not set */
+    currency: currencyCode.optional(),
+    /** A local model's cost estimate in the reporting currency, used only when no charge is reported */
+    estimate: z.strictObject({ perMillionTokens: money.optional(), perAudioMinute: money.optional() }).optional(),
 });
 const limits = z.object({ concurrency: z.int().min(1).max(100), seconds: z.int().min(1).max(600) });
 /** Transcription providers take at most 25 MB per audio file: no setting goes beyond it. */
@@ -79,12 +115,17 @@ const settings = z.object({
     custom: limits,
     routes: z.partialRecord(z.enum(purposes), chain),
     safeguards: safeguards.default(defaultSafeguards),
+    usage: usageSettings.default(defaultUsage),
 });
 export const changeSchema = z
     .discriminatedUnion("op", [
         model.extend({ op: z.literal("save"), apiKey: z.string().trim().min(1).max(4096).nullable().optional() }),
         z.object({ op: z.literal("remove"), id }),
-        settings.partial().extend({ op: z.literal("configure"), safeguards: safeguards.partial().optional() }),
+        settings.partial().extend({
+            op: z.literal("configure"),
+            safeguards: safeguards.partial().optional(),
+            usage: usageSettings.extend({ limits: budget.partial() }).partial().optional(),
+        }),
         z.object({ op: z.literal("probe"), id, check: z.enum(checks), acceptCharges: z.literal(true) }),
     ])
     .meta({ id: "AssistantInstanceChange" });
@@ -123,6 +164,8 @@ const identity = z.object({
     support: z.string().trim().max(300),
     /** The Church's own safeguards (a missing one follows the Instance); the whole set is replaced on change */
     safeguards: safeguards.partial().strict(),
+    /** The Church's own monthly limits (a missing one follows the Instance; never above its caps) */
+    budget: budget.partial().strict(),
 });
 export const churchAssistantChange = identity.partial().strict().meta({ id: "ChurchAssistantChange" });
 export const churchAssistantSchema = identity
@@ -131,6 +174,16 @@ export const churchAssistantSchema = identity
         instanceEnabled: z.boolean(),
         /** The Instance's safeguards: ceilings for the Church's operational limits and caps, defaults for the rest */
         instanceSafeguards: safeguards,
+        /** The Instance's monthly limits (caps for the Church's) and reporting currency */
+        instanceBudget: budget,
+        currency: z.string(),
+        /** This month so far, and whether new AI requests are suspended until `suspendedUntil` */
+        month: z.object({
+            tokens: z.number(),
+            cost: z.number(),
+            incomplete: z.boolean(),
+            suspendedUntil: z.iso.datetime().nullable(),
+        }),
     })
     .meta({ id: "ChurchAssistant" });
 export type Identity = z.infer<typeof identity>;
@@ -225,3 +278,47 @@ export type AccessJson = z.infer<typeof assistantAccessSchema>;
 export const transcriptSchema = z.object({ text: z.string() }).meta({ id: "AssistantTranscript" });
 /** The voice note's declared length in seconds (the recorder knows it; the audio is never transcoded to measure it) */
 export const transcriptionQuery = z.object({ seconds: z.coerce.number().positive().max(86400) });
+
+// Usage and cost reports: a period of local dates (Instance time zone), at most a year.
+const localDate = z.iso.date();
+export const usageQuery = z.object({ from: localDate, to: localDate }).meta({ id: "AssistantUsageQuery" });
+export type UsageQuery = z.infer<typeof usageQuery>;
+/**
+ * What a set of AI calls used. `cost` sums the known costs in the reporting currency; it is null (unavailable, never
+ * zero) when none of the calls has one, and `incomplete` flags a total some call's cost is missing from.
+ */
+const figures = z.object({
+    requests: z.int(),
+    tokens: z.int(),
+    inputTokens: z.int(),
+    outputTokens: z.int(),
+    cachedTokens: z.int(),
+    embeddingTokens: z.int(),
+    audioSeconds: z.number(),
+    cost: z.number().nullable(),
+    /** Some of the cost is a local-model estimate, not a reported charge */
+    estimated: z.boolean(),
+    incomplete: z.boolean(),
+});
+export type UsageFigures = z.infer<typeof figures>;
+const usageReportBase = z.object({
+    from: localDate,
+    to: localDate,
+    currency: z.string(),
+    total: figures,
+    daily: z.array(figures.extend({ date: localDate })),
+    monthly: z.array(figures.extend({ month: z.string() })),
+    models: z.array(figures.extend({ provider: z.string(), model: z.string() })),
+    channels: z.array(figures.extend({ channel: z.string() })),
+    features: z.array(figures.extend({ feature: z.string() })),
+});
+export const churchUsageReportSchema = usageReportBase.meta({ id: "AssistantChurchUsageReport" });
+export const instanceUsageReportSchema = usageReportBase
+    .extend({
+        /** Instance usage: before a Church is chosen, Instance administration and probes; in no Church's figures */
+        instance: figures,
+        churches: z.array(figures.extend({ id: z.string(), name: z.string(), deleted: z.boolean() })),
+    })
+    .meta({ id: "AssistantInstanceUsageReport" });
+export type ChurchUsageReport = z.infer<typeof churchUsageReportSchema>;
+export type InstanceUsageReport = z.infer<typeof instanceUsageReportSchema>;

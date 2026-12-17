@@ -10,7 +10,8 @@ const headers = z.object({ "If-Match": z.string().optional() });
 const error = (description: string) => ({ description, content: { "application/json": { schema: ErrorResponseSchema } } });
 const responses = {
     200: {
-        description: "Church assistant identity and availability",
+        description:
+            "Church assistant identity, availability, safeguards, monthly limits and this month's usage (`month.suspendedUntil` while a monthly limit suspends new AI requests)",
         headers: { ETag: { schema: { type: "string" as const } } },
         content: { "application/json": { schema: churchAssistantSchema } },
     },
@@ -42,8 +43,10 @@ registry.registerPath({
     request: { params, headers, body: { content: { "application/json": { schema: churchAssistantChange } } } },
     responses: {
         ...responses,
-        400: error("Invalid settings or version"),
-        409: error("Assistant unavailable or acceptance required"),
+        400: error("Invalid settings or version; AI_SAFEGUARD_ABOVE_CEILING or AI_BUDGET_ABOVE_CAP: a Church limit above the Instance's"),
+        409: error(
+            "Assistant unavailable or acceptance required; AI_COSTS_UNREPORTED: an amount limit the models in use cannot enforce (they report no charges and carry no estimate)",
+        ),
         412: error("Stale settings"),
 
         429: error("Rate limit exceeded"),

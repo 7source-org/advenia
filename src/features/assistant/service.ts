@@ -1,6 +1,7 @@
 import { localizedChargeWarning } from "./notices";
 import { consumeRateLimit } from "@/lib/rate-limit";
-import { availability, probeModel } from "./gateway";
+import { availability, modelsInUse, probeModel } from "./gateway";
+import { checkCostsKnown } from "./usage";
 import type { Actor } from "@/lib/auth";
 import { authorizeInSession } from "@/lib/auth/authorize";
 import { ApiError } from "@/lib/api/errors";
@@ -56,10 +57,15 @@ export async function changeAI(actor: Actor, input: Change, expected?: Date) {
         }
         config.models.push(saved);
     } else if (input.op === "configure") {
-        const { op, safeguards, ...settings } = input;
+        const { op, safeguards, usage, ...settings } = input;
         void op;
         Object.assign(config, settings);
         config.safeguards = { ...config.safeguards, ...safeguards };
+        if (usage) {
+            const { limits, ...rest } = usage;
+            config.usage = { ...config.usage, ...rest, limits: { ...config.usage.limits, ...limits } };
+            if (limits?.amount != null) checkCostsKnown(modelsInUse(config));
+        }
     } else {
         const model = config.models.find((m) => m.id === input.id);
         if (!model) throw ApiError.notFound();
