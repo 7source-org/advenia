@@ -472,10 +472,10 @@ test("The assistant reads and acts through permission-scoped tools, with rich re
             ai.plays.push({ chunks: ["December has one Service so far."] });
             await send("Which Schedules and Services are there in December 2028?");
             await expect(log.getByText("December has one Service so far.")).toBeVisible();
-            const table = log.getByRole("table", { name: "Schedules of 2028-12" });
+            const table = log.getByRole("table", { name: "Schedules of December 2028" });
             await expect(table.getByRole("row", { name: /Divine Service/ })).toContainText("Not started");
-            await expect(log.getByRole("table", { name: /Services of 2028-12/ })).toBeVisible();
-            await expect(log.getByText("Sat, Dec 9 · 10:30")).toBeVisible();
+            await expect(log.getByRole("table", { name: /Services of December 2028/ })).toBeVisible();
+            await expect(log.getByText("Sat, Dec 9 · 10:30 AM")).toBeVisible();
         });
 
         await test.step("creating and auto-filling a Draft Schedule reports what is left unfilled", async () => {
@@ -491,7 +491,7 @@ test("The assistant reads and acts through permission-scoped tools, with rich re
             ai.plays.push({ chunks: ["Done: one Desk vacancy is left."] });
             await send("Please fill the Sound Drafts for December 2028");
             await expect(log.getByText("Done: one Desk vacancy is left.")).toBeVisible();
-            await expect(log.getByRole("table", { name: "1 Assignment added to the Drafts of 2028-12" })).toContainText("Mia Member");
+            await expect(log.getByRole("table", { name: "1 Assignment added to the Drafts of December 2028" })).toContainText("Mia Member");
             await expect(log.getByRole("table", { name: "1 vacancy left unfilled" })).toBeVisible();
             const schedule = await (await api.get(`${base}/schedules/${service.id}/${sound.id}`)).json();
             expect(schedule.status).toBe("draft");

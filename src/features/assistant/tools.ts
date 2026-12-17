@@ -50,7 +50,7 @@ type Tool = {
     available: (context: ToolContext) => boolean;
     run: (context: ToolContext, input: never) => Promise<Outcome>;
 };
-const define = <S extends z.ZodType>(
+const defineTool = <S extends z.ZodType>(
     tool: Omit<Tool, "input" | "run"> & { input: S; run: (c: ToolContext, i: z.infer<S>) => Promise<Outcome> },
 ) => tool as unknown as Tool;
 
@@ -60,18 +60,45 @@ const month = z
     .describe("A month, YYYY-MM");
 const id = z.uuid();
 /** Every action quotes the Person's own words asking for it: what grounds it in their request, never in data read. */
-const grounded = z.string().min(3).describe("The exact words of the person's current message that ask for this action, copied verbatim");
+const grounded = z
+    .string()
+    .min(1)
+    .describe("The person's current message asking for this action (all of it, or most of it), copied verbatim");
 const page = { page: 1, pageSize: 50 } as const;
 
 const today = (c: ToolContext) => Temporal.Now.plainDateISO(c.church.church.timeZone);
 const thisMonth = (c: ToolContext) => today(c).toPlainYearMonth().toString();
 const day = (c: ToolContext, date: string) => c.format.dateTime(new Date(`${date}T12:00:00Z`), { dateStyle: "medium", timeZone: "UTC" });
 const manages = (c: ToolContext) => can(c.church, "church:manage-schedules");
+/** A month written out in the Person's language ("December 2028"). */
+const monthName = (c: ToolContext, value: string) =>
+    c.format.dateTime(new Date(`${value}-15T12:00:00Z`), { month: "long", year: "numeric", timeZone: "UTC" });
+/** A local time of day ("HH:MM") as the Person's language writes it. */
+const hour = (c: ToolContext, value: string) =>
+    c.format.dateTime(new Date(`1970-01-01T${value}:00Z`), { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
+const hours = (c: ToolContext, start: string, end: string) => `${hour(c, start)}–${hour(c, end)}`;
+/** The downloads of one authorized `/api/v1` file route, one per format it serves. */
+const downloads = (c: ToolContext, title: string, href: string): Block => ({
+    type: "download",
+    title,
+    files: (["pdf", "xlsx", "csv"] as const).map((format) => ({ label: c.t(`format.${format}`), format, href })),
+});
+/** What the model reads of an Unavailability: its period, never its reason. */
+const period = ({ id, kind, startDate, endDate, weekday, startTime, endTime }: UnavailabilityPeriod & { id: string }) => ({
+    id,
+    kind,
+    startDate,
+    endDate,
+    weekday,
+    startTime,
+    endTime,
+});
 
 const tools: Tool[] = [
-    define({
+    defineTool({
         name: "my_assignments",
-        description: "The person's own upcoming Assignments in this Church, with what each awaits from them.",
+        description:
+            "The person's own upcoming Assignments in this Church, with what each awaits from them and its Conflicts (unavailable: an Unavailability of theirs; assigned: another Assignment at the same time).",
         impact: "read",
         input: z.strictObject({}),
         available: (c) => can(c.church, "church:schedules") && !!c.church.link,
@@ -87,6 +114,7 @@ const tools: Tool[] = [
                     position: a.positionName,
                     status: a.status,
                     needsResponse: a.needsResponse,
+                    conflicts: a.conflicts.map((conflict) => conflict.kind),
                 })),
                 blocks: [
                     {
@@ -95,7 +123,7 @@ const tools: Tool[] = [
                         month: rows[0]?.service.localDate.slice(0, 7) ?? thisMonth(c),
                         events: rows.map((a) => ({
                             date: a.service.localDate,
-                            time: a.service.startTime,
+                            time: hour(c, a.service.startTime),
                             label: a.service.name,
                             detail: [a.ministry.name, a.positionName, c.t(`status.${a.status}`)].filter(Boolean).join(" · "),
                         })),
@@ -104,9 +132,10 @@ const tools: Tool[] = [
             };
         },
     }),
-    define({
+    defineTool({
         name: "schedules",
-        description: "The Schedules of a month: each Service with its Ministries' Schedule status (draft or published).",
+        description:
+            "The Schedules of a month: each Service with its Ministries' Schedule status (draft or published) and, for Ministries the person manages, how many Conflicts it has.",
         impact: "read",
         input: z.strictObject({ month: month.optional(), ministryId: id.optional() }),
         available: (c) => can(c.church, "church:schedules"),
@@ -125,6 +154,7 @@ const tools: Tool[] = [
                     ministryId: m.ministryId,
                     ministry: m.name,
                     status: m.status,
+                    conflicts: m.conflictCount,
                 })),
             );
             return {
@@ -132,7 +162,7 @@ const tools: Tool[] = [
                 blocks: [
                     {
                         type: "table",
-                        title: c.t("schedules", { month: result.month }),
+                        title: c.t("schedules", { month: monthName(c, result.month) }),
                         columns: [c.t("column.date"), c.t("column.service"), c.t("column.ministry"), c.t("column.status")],
                         rows: rows.map((r) => [day(c, r.date), r.service, r.ministry, c.t(`status.${r.status}`)]),
                     },
@@ -140,7 +170,7 @@ const tools: Tool[] = [
             };
         },
     }),
-    define({
+    defineTool({
         name: "schedule",
         description: "One Ministry's Schedule at one Service: its Positions, who is assigned and the vacancies.",
         impact: "read",
@@ -172,15 +202,15 @@ const tools: Tool[] = [
                         title: `${schedule.ministry.name} · ${schedule.service.name} · ${day(c, schedule.service.localDate)}`,
                         columns: [c.t("column.position"), c.t("column.person"), c.t("column.status")],
                         rows: schedule.positions.flatMap((p) => [
-                            ...p.assignments.map((a) => [p.name ?? "—", a.person?.name ?? "—", c.t(`status.${a.status}`)]),
-                            ...Array.from({ length: p.vacancies }, () => [p.name ?? "—", "—", c.t("vacant")]),
+                            ...p.assignments.map((a) => [p.name ?? c.t("none"), a.person?.name ?? c.t("none"), c.t(`status.${a.status}`)]),
+                            ...Array.from({ length: p.vacancies }, () => [p.name ?? c.t("none"), c.t("none"), c.t("vacant")]),
                         ]),
                     },
                 ],
             };
         },
     }),
-    define({
+    defineTool({
         name: "service_schedule",
         description: "The Unified Schedule of one Service: every Ministry's published roster at it.",
         impact: "read",
@@ -188,7 +218,7 @@ const tools: Tool[] = [
         available: (c) => can(c.church, "church:schedules"),
         run: async (c, input) => ({ output: minimize(await getUnifiedSchedule(c.church, input.serviceId)) }),
     }),
-    define({
+    defineTool({
         name: "monthly_schedule",
         description: "One Ministry's Monthly Schedule: its published rosters across a month's Services.",
         impact: "read",
@@ -198,7 +228,7 @@ const tools: Tool[] = [
             output: minimize(await getMonthlySchedule(c.church, { month: input.month ?? thisMonth(c), ministryId: input.ministryId })),
         }),
     }),
-    define({
+    defineTool({
         name: "services",
         description: "The Church's calendar: its Services in a month, with their dates, hours and status.",
         impact: "read",
@@ -219,15 +249,20 @@ const tools: Tool[] = [
                 blocks: [
                     {
                         type: "calendar",
-                        title: c.t("services", { month: result.month }),
+                        title: c.t("services", { month: monthName(c, result.month) }),
                         month: result.month,
-                        events: services.map((s) => ({ date: s.date, time: s.start, label: s.name, detail: `${s.start}–${s.end}` })),
+                        events: services.map((s) => ({
+                            date: s.date,
+                            time: hour(c, s.start),
+                            label: s.name,
+                            detail: hours(c, s.start, s.end),
+                        })),
                     },
                 ],
             };
         },
     }),
-    define({
+    defineTool({
         name: "ministries",
         description: "The Church's Ministries, optionally filtered by name.",
         impact: "read",
@@ -241,7 +276,7 @@ const tools: Tool[] = [
             };
         },
     }),
-    define({
+    defineTool({
         name: "positions",
         description: "The Positions of one Ministry.",
         impact: "read",
@@ -252,7 +287,7 @@ const tools: Tool[] = [
             return { output: minimize(rows) };
         },
     }),
-    define({
+    defineTool({
         name: "my_unavailability",
         description: "The person's own recorded Unavailabilities (periods they cannot serve).",
         impact: "read",
@@ -261,20 +296,12 @@ const tools: Tool[] = [
         async run(c) {
             const { data: rows } = await listMyUnavailabilities(c.actor, page);
             return {
-                output: rows.map(({ id, kind, startDate, endDate, weekday, startTime, endTime }) => ({
-                    id,
-                    kind,
-                    startDate,
-                    endDate,
-                    weekday,
-                    startTime,
-                    endTime,
-                })),
+                output: rows.map(period),
                 blocks: [unavailabilityTable(c, c.t("myUnavailability"), rows)],
             };
         },
     }),
-    define({
+    defineTool({
         name: "person_unavailability",
         description: "Another Person's Unavailabilities in this Church, as far as the person may see them.",
         impact: "read",
@@ -283,20 +310,12 @@ const tools: Tool[] = [
         async run(c, input) {
             const { data: rows } = await listChurchUnavailabilities(c.church, input.personId, page);
             return {
-                output: rows.map(({ id, kind, startDate, endDate, weekday, startTime, endTime }) => ({
-                    id,
-                    kind,
-                    startDate,
-                    endDate,
-                    weekday,
-                    startTime,
-                    endTime,
-                })),
+                output: rows.map(period),
                 blocks: [unavailabilityTable(c, c.t("unavailability"), rows)],
             };
         },
     }),
-    define({
+    defineTool({
         name: "swaps",
         description: "Swaps and Handovers: the person's own, or (for those who oversee them) a Ministry's or the Church's.",
         impact: "read",
@@ -307,10 +326,12 @@ const tools: Tool[] = [
         }),
         available: (c) => can(c.church, "church:swaps"),
         run: async (c, input) => ({
-            output: minimize(await listSwaps(c.church, { ...page, ...input } as Parameters<typeof listSwaps>[1])),
+            output: minimize(
+                await listSwaps(c.church, { ...page, status: input.status, scope: input.scope, ministryId: input.ministryId }),
+            ),
         }),
     }),
-    define({
+    defineTool({
         name: "church_attention",
         description: "What needs attention in the Church now: coverage gaps, pending responses and Swaps, as its Home shows them.",
         impact: "read",
@@ -318,7 +339,7 @@ const tools: Tool[] = [
         available: (c) => can(c.church, "church:view"),
         run: async (c) => ({ output: minimize(await getChurchHome(c.church)) }),
     }),
-    define({
+    defineTool({
         name: "people",
         description: "People of the Church by name, as far as the person may see them. Returns names and ids only.",
         impact: "read",
@@ -332,38 +353,26 @@ const tools: Tool[] = [
                 filter: "active",
                 sort: "name:asc",
             });
-            // Contacts the person may see are shown to them here, never sent to a model.
-            const contacts = rows.some((p) => p.email || p.phone);
             return {
                 output: rows.map((p) => ({ personId: p.id, name: p.name, churchOffice: p.churchOffice })),
                 blocks: [
                     {
-                        type: "table",
+                        type: "list",
                         title: c.t("people"),
-                        columns: [
-                            c.t("column.name"),
-                            c.t("column.office"),
-                            ...(contacts ? [c.t("column.email"), c.t("column.phone")] : []),
-                        ],
-                        rows: rows.map((p) => [p.name, p.churchOffice ?? "", ...(contacts ? [p.email ?? "", p.phone ?? ""] : [])]),
+                        items: rows.map((p) => personItem(c, p)),
                     },
                 ],
             };
         },
     }),
-    define({
+    defineTool({
         name: "person",
-        description: "One Person of the Church: name, church office and Ministries. Contacts are shown to the person, never returned.",
+        description: "One Person of the Church: name and church office, with a link to their page (contacts stay there).",
         impact: "read",
         input: z.strictObject({ personId: id }),
         available: (c) => can(c.church, "church:people"),
         async run(c, input) {
             const person = await getPerson(c.church, input.personId);
-            const details = [
-                ...(person.churchOffice ? [{ label: c.t("column.office"), detail: person.churchOffice }] : []),
-                ...(person.email ? [{ label: c.t("column.email"), detail: person.email }] : []),
-                ...(person.phone ? [{ label: c.t("column.phone"), detail: person.phone }] : []),
-            ];
             return {
                 output: minimize({
                     personId: person.id,
@@ -372,11 +381,11 @@ const tools: Tool[] = [
                     active: person.active,
                     guest: person.guest,
                 }),
-                blocks: [{ type: "list", title: person.name, items: details }],
+                blocks: [{ type: "list", title: c.t("people"), items: [personItem(c, person)] }],
             };
         },
     }),
-    define({
+    defineTool({
         name: "church_settings",
         description: "The Church's settings that anyone in it may know: name, time zone, language and country.",
         impact: "read",
@@ -387,7 +396,7 @@ const tools: Tool[] = [
             return { output: { name, timeZone, defaultLanguage, country, active } };
         },
     }),
-    define({
+    defineTool({
         name: "instance_settings",
         description: "This Advenia Instance's public settings: its name, version and defaults.",
         impact: "read",
@@ -395,7 +404,7 @@ const tools: Tool[] = [
         available: () => true,
         run: async () => ({ output: minimize(getInstance()) }),
     }),
-    define({
+    defineTool({
         name: "participation_report",
         description: "The Participation Report for a period: how often each person served, with downloads of the Report.",
         impact: "read",
@@ -426,16 +435,12 @@ const tools: Tool[] = [
                         unit: c.t("served"),
                         bars: named.slice(0, 20).map((r) => ({ label: r.person!.name, value: r.served })),
                     },
-                    {
-                        type: "download",
-                        title: c.t("participationFiles"),
-                        files: (["pdf", "xlsx", "csv"] as const).map((format) => ({ label: c.t(`format.${format}`), format, href })),
-                    },
+                    downloads(c, c.t("participationFiles"), href),
                 ],
             };
         },
     }),
-    define({
+    defineTool({
         name: "my_assignment_history",
         description: "Offers the person a download of their own Assignment history across their Churches.",
         impact: "read",
@@ -443,20 +448,10 @@ const tools: Tool[] = [
         available: () => true,
         run: async (c) => ({
             output: { offered: true },
-            blocks: [
-                {
-                    type: "download",
-                    title: c.t("history"),
-                    files: (["pdf", "xlsx", "csv"] as const).map((format) => ({
-                        label: c.t(`format.${format}`),
-                        format,
-                        href: "/api/v1/me/assignment-history",
-                    })),
-                },
-            ],
+            blocks: [downloads(c, c.t("history"), "/api/v1/me/assignment-history")],
         }),
     }),
-    define({
+    defineTool({
         name: "record_my_unavailability",
         description:
             'Records the person\'s own Unavailability. Only when they explicitly and unambiguously give the period (a day or days, optionally hours); when it is vague ("sometime next month"), ask instead.',
@@ -492,7 +487,7 @@ const tools: Tool[] = [
             };
         },
     }),
-    define({
+    defineTool({
         name: "assign_in_draft",
         description: "Adds a Person to a Position of a Draft Schedule (never a published one), creating the Draft if needed.",
         impact: "auto",
@@ -504,7 +499,7 @@ const tools: Tool[] = [
             return { output: { status: schedule.status, assigned: true } };
         },
     }),
-    define({
+    defineTool({
         name: "unassign_in_draft",
         description: "Removes an Assignment from a Draft Schedule (never a published one).",
         impact: "auto",
@@ -516,7 +511,7 @@ const tools: Tool[] = [
             return { output: { removed: true } };
         },
     }),
-    define({
+    defineTool({
         name: "auto_fill_drafts",
         description:
             "Proposes (apply false) or fills (apply true) a month's Draft Schedules with Schedule auto-fill, for one Ministry or every one the person manages. Never publishes; reports vacancies left unfilled.",
@@ -554,7 +549,7 @@ const tools: Tool[] = [
                     {
                         type: "table",
                         title: c.t(applied ? "autoFilled" : "autoFillProposal", {
-                            month: input.month,
+                            month: monthName(c, input.month),
                             count: applied?.addedCount ?? preview.proposedCount,
                         }),
                         columns: [
@@ -569,7 +564,7 @@ const tools: Tool[] = [
                                 day(c, g.service.localDate),
                                 g.service.name,
                                 g.ministry.name,
-                                a.positionName ?? "—",
+                                a.positionName ?? c.t("none"),
                                 a.personName,
                             ]),
                         ),
@@ -586,7 +581,13 @@ const tools: Tool[] = [
                                       c.t("column.position"),
                                       c.t("column.vacancies"),
                                   ],
-                                  rows: unfilled.map((u) => [day(c, u.date), u.service, u.ministry, u.position ?? "—", String(u.count)]),
+                                  rows: unfilled.map((u) => [
+                                      day(c, u.date),
+                                      u.service,
+                                      u.ministry,
+                                      u.position ?? c.t("none"),
+                                      String(u.count),
+                                  ]),
                               },
                           ]
                         : []),
@@ -604,18 +605,28 @@ async function draftOf(c: ToolContext, key: { serviceId: string; ministryId: str
     return schedule.id ? schedule : null;
 }
 
-function unavailabilityTable(
-    c: ToolContext,
-    title: string,
-    rows: {
-        startDate: string;
-        endDate: string | null;
-        kind: string;
-        weekday: number | null;
-        startTime: string | null;
-        endTime: string | null;
-    }[],
-): Block {
+/**
+ * A Person in a reply: name, office and a link to their page. Contacts stay on that page, shown to whoever may see
+ * them there, and are never copied into a stored reply.
+ */
+function personItem(c: ToolContext, person: { id: string; name: string; churchOffice: string | null }) {
+    return {
+        label: person.name,
+        detail: person.churchOffice ?? undefined,
+        href: `/${c.church.church.slug}/people/${person.id}`,
+    };
+}
+
+type UnavailabilityPeriod = {
+    startDate: string;
+    endDate: string | null;
+    kind: string;
+    weekday: number | null;
+    startTime: string | null;
+    endTime: string | null;
+};
+
+function unavailabilityTable(c: ToolContext, title: string, rows: UnavailabilityPeriod[]): Block {
     return {
         type: "table",
         title,
@@ -623,13 +634,26 @@ function unavailabilityTable(
         rows: rows.map((u) => [
             day(c, u.startDate),
             u.endDate ? day(c, u.endDate) : u.kind === "weekly" ? c.t("weekly") : day(c, u.startDate),
-            u.startTime && u.endTime ? `${u.startTime}–${u.endTime}` : c.t("allDay"),
+            u.startTime && u.endTime ? hours(c, u.startTime, u.endTime) : c.t("allDay"),
         ]),
     };
 }
 
 // Fields a model never needs to answer: contacts, pictures and private details stay in Advenia.
-const withheld = new Set(["email", "phone", "photo", "birthDate", "guardian", "notes", "note", "reason", "address", "avatar"]);
+const withheld = new Set([
+    "email",
+    "phone",
+    "photo",
+    "avatar",
+    "image",
+    "birthDate",
+    "guardian",
+    "guardians",
+    "address",
+    "notes",
+    "note",
+    "reason",
+]);
 /** A service result without personal details, references (ids) kept. */
 export function minimize(value: unknown): unknown {
     if (Array.isArray(value)) return value.map(minimize);
@@ -656,7 +680,26 @@ export function specsOf(available: Tool[]): ToolSpec[] {
     }));
 }
 
-const plain = (text: string) => normalize(text).replace(/\s+/g, " ").trim();
+const words = (text: string) => normalize(text).match(/[\p{L}\p{N}]+/gu) ?? [];
+/** The least share of the Person's message an action's quote must be. */
+const groundingShare = 0.6;
+/**
+ * Whether an action's quote is the Person's own request: at least three of their words, in order, making up most of
+ * what they wrote. A fragment ("What Services") never grounds an action, nor does anything a tool read.
+ */
+export function grounds(quote: string, request: string) {
+    const quoted = words(quote);
+    const asked = words(request);
+    if (quoted.length < 3 || quoted.length < Math.ceil(asked.length * groundingShare)) return false;
+    return ` ${asked.join(" ")} `.includes(` ${quoted.join(" ")} `);
+}
+
+/** Untrusted data for the model, cut first so the frame always closes, with Advenia's cut marker outside it. */
+export function framed(output: unknown, window: number) {
+    const text = truncateOutput(data(JSON.stringify(output)), toolOutputCap(window));
+    const cut = text.lastIndexOf("\n[…truncated:");
+    return cut < 0 ? `<data>${text}</data>` : `<data>${text.slice(0, cut)}</data>${text.slice(cut)}`;
+}
 
 export type ToolRun = { output: string; blocks: Block[]; impact: Tool["impact"] | null; ok: boolean };
 
@@ -667,7 +710,7 @@ export type ToolRun = { output: string; blocks: Block[]; impact: Tool["impact"] 
 export async function runTool(context: ToolContext, available: Tool[], call: ToolCall, window: number): Promise<ToolRun> {
     const tool = available.find((t) => t.name === call.name);
     const answer = (output: unknown, ok: boolean, blocks: Block[] = []): ToolRun => ({
-        output: truncateOutput(`<data>${data(JSON.stringify(output))}</data>`, toolOutputCap(window)),
+        output: framed(output, window),
         blocks,
         impact: tool?.impact ?? null,
         ok,
@@ -676,8 +719,7 @@ export async function runTool(context: ToolContext, available: Tool[], call: Too
     const input = tool.input.safeParse(call.input);
     if (!input.success) return answer({ error: "AI_TOOL_INVALID_INPUT", issues: z.flattenError(input.error).fieldErrors }, false);
     if (tool.impact === "auto") {
-        const quoted = plain(String((input.data as { request?: unknown }).request ?? ""));
-        if (!quoted || !plain(context.request).includes(quoted))
+        if (!grounds(String((input.data as { request?: unknown }).request ?? ""), context.request))
             return answer(
                 { error: "AI_TOOL_NOT_REQUESTED", message: "The person did not ask for this action in their message. Ask them instead." },
                 false,

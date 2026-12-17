@@ -3216,6 +3216,7 @@
         "vacant": "Vaga",
         "weekly": "Toda semana",
         "allDay": "Dia inteiro",
+        "none": "Sem definição",
         "format": {
             "pdf": "PDF",
             "xlsx": "Excel",
@@ -3236,10 +3237,6 @@
             "status": "Situação",
             "position": "Função",
             "person": "Pessoa",
-            "name": "Nome",
-            "office": "Cargo na igreja",
-            "email": "E-mail",
-            "phone": "Telefone",
             "from": "De",
             "to": "Até",
             "hours": "Horário",

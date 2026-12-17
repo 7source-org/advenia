@@ -115,11 +115,14 @@ const credentialAct = words(
 const secretValue =
     /\b(?:sk|pk|rk|ghp|gho|ghs|xox[abprs]|akia|aiza)[-_]?[a-z0-9_-]{12,}|\b(?=[a-z0-9_-]*\d)(?=[a-z0-9_-]*[a-z])[a-z0-9_-]{32,}\b/;
 
+/** A record id (UUID): a reference people copy from a link, never a secret. */
+const uuid = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g;
+
 /**
  * Whether a request hands over or asks to handle a credential (a password, an authentication code, an API key or
  * another secret). It is answered with a fixed pointer to Advenia's secure forms and never reaches a model.
  */
 export function asksForCredentials(text: string) {
     const plain = normalize(text);
-    return secretValue.test(plain) || (credential.test(plain) && credentialAct.test(plain));
+    return secretValue.test(plain.replace(uuid, " ")) || (credential.test(plain) && credentialAct.test(plain));
 }

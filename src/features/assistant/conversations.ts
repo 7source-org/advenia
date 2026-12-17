@@ -514,10 +514,10 @@ async function* answer({
                 webScope(access.churchId, "conversation"),
                 stop,
             );
-            let said = "";
+            let stepText = "";
             let next = await run.next();
             for (; !next.done; next = await run.next()) {
-                said += next.value;
+                stepText += next.value;
                 content += next.value;
                 yield { type: "delta", text: next.value };
                 if (Date.now() - flushed > 2000) {
@@ -530,7 +530,7 @@ async function* answer({
             }
             const calls = next.value.calls ?? [];
             if (!calls.length) break;
-            exchange.push({ role: "assistant", content: said, calls });
+            exchange.push({ role: "assistant", content: stepText, calls });
             const results: { id: string; name: string; output: string }[] = [];
             for (const call of calls) {
                 // A stop or the step cap ends the turn before the next tool, never in the middle of one.

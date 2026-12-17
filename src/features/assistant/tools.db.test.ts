@@ -20,6 +20,7 @@ import { getSchedule, listSchedules } from "@/features/schedules/service";
 import { createService } from "@/features/services/service";
 import { listMyUnavailabilities } from "@/features/unavailability/service";
 import { createConversation, listMessages, sendMessage, type ChatEvent } from "./conversations";
+import { framed, grounds } from "./tools";
 
 vi.mock(import("@/lib/integrations/ai/client"), async (original) => ({ ...(await original()), invoke: vi.fn(), stream: vi.fn() }));
 beforeEach(() => vi.mocked(stream).mockReset());
@@ -89,7 +90,7 @@ it("offers and runs only the tools the Person's current standing allows, through
 
     // The Sound leader fills Sound's Drafts, and is refused (403) for Music by the schedules service itself.
     const leaderAsks = replies(
-        [call("auto_fill_drafts", { request: "fill the Music Drafts", month, ministryId: music.id, apply: true })],
+        [call("auto_fill_drafts", { request: "fill the Music Drafts for December", month, ministryId: music.id, apply: true })],
         ["Music is not yours."],
     );
     await ask(leader.actor, leader.linkId, "Please fill the Music Drafts for December");
@@ -132,7 +133,7 @@ it("records an explicit personal Unavailability at once and writes nothing for a
             type: "table",
             title: "Unavailability recorded",
             columns: ["From", "To", "Hours"],
-            rows: [["Dec 16, 2028", "Dec 16, 2028", "08:00–12:00"]],
+            rows: [["Dec 16, 2028", "Dec 16, 2028", "8:00 AM–12:00 PM"]],
         },
     ]);
     // The rich result is kept with the reply.
@@ -159,6 +160,10 @@ it("records an explicit personal Unavailability at once and writes nothing for a
     );
     await ask(member.actor, member.linkId, "I might be away sometime next month");
     expect(toolResults(unasked[1]!)[0]!.output).toContain("AI_TOOL_NOT_REQUESTED");
+    // Nor does a fragment of a question ground an action: the quote must be most of what the Person asked.
+    const fragment = replies([call("record_my_unavailability", { request: "What Services", startDate: "2029-01-06" })], ["Ok."]);
+    await ask(member.actor, member.linkId, "What Services do we have next month?");
+    expect(toolResults(fragment[1]!)[0]!.output).toContain("AI_TOOL_NOT_REQUESTED");
     expect(await mine(member.actor)).toHaveLength(1);
 });
 
@@ -175,7 +180,7 @@ it("fills a month's Draft Schedules with auto-fill, never publishing, and report
     expect(schedule.positions[0]!.assignments.map((a) => [a.person?.name, a.status])).toEqual([["Sam Sound", "draft"]]);
     const output = JSON.parse(toolResults(requests[1]!)[0]!.output.replace(/^<data>|<\/data>$/g, "")) as Record<string, unknown>;
     expect(output).toMatchObject({ applied: true, assignmentsAdded: 1, unfilled: [{ ministry: "Sound", position: "Desk", count: 1 }] });
-    expect(blocksOf(events).map((b) => b.title)).toEqual(["1 Assignment added to the Drafts of 2028-12", "1 vacancy left unfilled"]);
+    expect(blocksOf(events).map((b) => b.title)).toEqual(["1 Assignment added to the Drafts of December 2028", "1 vacancy left unfilled"]);
 });
 
 it("stops an interactive turn at 10 tool steps and never runs the 11th", async () => {
@@ -236,20 +241,20 @@ it("never takes a credential in chat: it points to the secure forms without any 
     expect(JSON.stringify(later[0]!.messages)).not.toContain("sk-proj");
 });
 
-it("shows people's contacts to the Person who may see them, never to the model", async () => {
+it("keeps people's contacts in Advenia: neither the model nor a stored reply gets them, only a link to the Person", async () => {
     await instance();
-    const { admin } = await church();
+    const { admin, member } = await church();
     const requests = replies([call("people", { search: "Mia" })], ["Mia Member serves in Music."]);
-    const { events } = await ask(admin.actor, admin.linkId, "Who is Mia in our church?");
+    const { events, reply } = await ask(admin.actor, admin.linkId, "Who is Mia in our church?");
     expect(toolResults(requests[1]!)[0]!.output).not.toContain("mia.member@example.org");
     expect(blocksOf(events)).toEqual([
         {
-            type: "table",
+            type: "list",
             title: "People",
-            columns: ["Name", "Church office", "E-mail", "Phone"],
-            rows: [["Mia Member", "", "mia.member@example.org", ""]],
+            items: [{ label: "Mia Member", href: `/${admin.church.slug}/people/${member.login.personId}` }],
         },
     ]);
+    expect(JSON.stringify(reply.blocks)).not.toContain("example.org");
 });
 
 it("reads every domain through its service for a Church administrator", async () => {
@@ -283,4 +288,26 @@ it("reads every domain through its service for a Church administrator", async ()
     expect(results.map((r) => r.name)).toEqual(reads.map((r) => r.call));
     expect(results.filter((r) => r.output.includes('"error"'))).toEqual([]);
     expect(blocksOf(events).map((b) => b.type)).toEqual(expect.arrayContaining(["chart", "download", "table", "list"]));
+});
+
+it("grounds an action only in most of the Person's own words, in order", () => {
+    const asked = "Please fill the Sound Drafts for December 2028";
+    expect(grounds("fill the Sound Drafts for December 2028", asked)).toBe(true);
+    expect(grounds("Please  FILL the sound drafts, for December 2028.", asked)).toBe(true);
+    // A fragment, words out of order or words never said ground nothing.
+    expect(grounds("fill the Drafts", asked)).toBe(false);
+    expect(grounds("What Services", "What Services do we have next month?")).toBe(false);
+    expect(grounds("the Sound fill Drafts for December 2028", asked)).toBe(false);
+    expect(grounds("fill the Music Drafts for December 2028", asked)).toBe(false);
+    expect(grounds("", asked)).toBe(false);
+});
+
+it("frames a tool's data whole even when it is cut to fit the window, with the cut marked outside it", () => {
+    const output = framed(
+        Array.from({ length: 400 }, (_, i) => ({ name: `Person ${i}` })),
+        2048,
+    );
+    expect(output).toMatch(/^<data>[\s\S]*<\/data>\n\[…truncated: \d+ more characters not shown\]$/);
+    expect(output.match(/<\/data>/g)).toHaveLength(1);
+    expect(framed({ ok: true }, 2048)).toBe('<data>{"ok":true}</data>');
 });

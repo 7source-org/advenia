@@ -70,8 +70,11 @@ describe("asksForCredentials", () => {
         "Use this token: 3f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d",
         "Troque a chave de API da integração",
     ])("keeps %s away from any model", (text) => expect(asksForCredentials(text)).toBe(true));
-    it.each(["Who serves next Sabbath?", "Mark me unavailable next Saturday morning", "Which key does the choir sing in?"])(
-        "lets %s through",
-        (text) => expect(asksForCredentials(text)).toBe(false),
-    );
+    it.each([
+        "Who serves next Sabbath?",
+        "Mark me unavailable next Saturday morning",
+        "Which key does the choir sing in?",
+        // Ids are references to records, never secrets.
+        "Open the Schedule 01937a4e-8c1f-7b2d-9e3a-5f6c7d8e9a0b of Sound",
+    ])("lets %s through", (text) => expect(asksForCredentials(text)).toBe(false));
 });

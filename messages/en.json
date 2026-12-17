@@ -3216,6 +3216,7 @@
         "vacant": "Vacant",
         "weekly": "Every week",
         "allDay": "All day",
+        "none": "Not set",
         "format": {
             "pdf": "PDF",
             "xlsx": "Excel",
@@ -3236,10 +3237,6 @@
             "status": "Status",
             "position": "Position",
             "person": "Person",
-            "name": "Name",
-            "office": "Church office",
-            "email": "E-mail",
-            "phone": "Phone",
             "from": "From",
             "to": "To",
             "hours": "Hours",
