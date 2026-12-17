@@ -72,6 +72,8 @@ const churchPermissions = {
     "church:swaps-all": ["churchAdministrator", "instanceAdministrator"],
     /** Inspect Service coverage in Schedules without local management rights. */
     "church:inspect-schedules": ["instanceAdministrator"],
+    /** Manage the Schedules of some Ministry (the schedules service narrows it to the Ministries the caller leads) */
+    "church:manage-schedules": ["churchAdministrator", "ministryLeader"],
     /** Plan the Church's Services */
     "church:manage-services": ["churchAdministrator"],
     /** See the Church's Ministries */

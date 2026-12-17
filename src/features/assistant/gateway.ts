@@ -60,6 +60,7 @@ async function call(config: Config, version: Date, model: Model, request: AIRequ
 }
 
 export type { AIResult };
+export type { ChatTurn, ToolCall, ToolSpec } from "@/lib/integrations/ai/client";
 
 /** The models of every purpose that may run now: an amount limit needs each to report its charges. */
 export function modelsInUse(config: Config) {
@@ -235,7 +236,8 @@ export async function* streamAI(
             }
             if (ended) {
                 await recordUsage(config, model, scope, ended);
-                if (visible) return { ...ended, model: model.id };
+                // A step that only asks for tools is an answer too: its text comes after they run.
+                if (visible || ended.calls?.length) return { ...ended, model: model.id };
                 break; // an empty reply: the next model may do better
             }
             // A reply that broke after the provider started it is a call too, its usage unknown.

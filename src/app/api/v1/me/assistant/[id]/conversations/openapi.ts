@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+    blockSchema,
     conversationChange,
     conversationCreate,
     conversationSchema,
@@ -37,6 +38,7 @@ const chatEvent = z
     .discriminatedUnion("type", [
         z.object({ type: z.literal("start"), request: messageSchema.optional(), reply: messageSchema }),
         z.object({ type: z.literal("delta"), text: z.string() }),
+        z.object({ type: z.literal("block"), block: blockSchema }),
         z.object({ type: z.literal("end"), reply: messageSchema }),
         z.object({ type: z.literal("error"), error: z.object({ code: z.string(), message: z.string() }) }),
     ])
@@ -44,7 +46,7 @@ const chatEvent = z
 const stream = {
     200: {
         description:
-            "Server-Sent Events (`event: <type>`, `data: <JSON>`): `start` with the stored messages, `delta` with each piece of text, then `end` with the reply as stored (`complete`, `stopped` or `interrupted`). The response starts only once the first visible text exists: a failure before it answers with an ordinary error status. A failure after it ends the reply as `interrupted` (retry it with `…/retry`); an unexpected one arrives as an `error` event.",
+            "Server-Sent Events (`event: <type>`, `data: <JSON>`): `start` with the stored messages, `delta` with each piece of text, `block` with each rich result (a table, list, calendar, chart or download) as the assistant's tools return it, then `end` with the reply as stored (`complete`, `stopped` or `interrupted`), its `blocks` included. The assistant acts only through tools the person's current permissions allow, at most 10 tool steps per reply. The response starts only once the first visible text or block exists: a failure before it answers with an ordinary error status. A failure after it ends the reply as `interrupted` (retry it with `…/retry`); an unexpected one arrives as an `error` event.",
         content: { "text/event-stream": { schema: chatEvent } },
     },
 };

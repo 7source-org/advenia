@@ -1,4 +1,6 @@
 "use client";
+
+import { AssistantBlocks } from "./assistant-blocks";
 import * as React from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import {
@@ -344,7 +346,7 @@ function Bubble({ message, name, chat, retryable }: { message: ChatMessage; name
     const author = assistant ? name : t("you");
     const time = format.dateTime(new Date(message.createdAt), { hour: "numeric", minute: "2-digit" });
     const finished = assistant && message.status !== "streaming";
-    if (assistant && !message.content && message.status === "streaming") return null;
+    if (assistant && !message.content && !message.blocks.length && message.status === "streaming") return null;
     return (
         <article aria-label={`${author} · ${time}`} className={cn("flex flex-col gap-1", assistant ? "items-start" : "items-end")}>
             <div
@@ -362,6 +364,7 @@ function Bubble({ message, name, chat, retryable }: { message: ChatMessage; name
                     <span>{time}</span>
                 </p>
                 {message.content && <p className="whitespace-pre-wrap">{message.content}</p>}
+                <AssistantBlocks blocks={message.blocks} />
             </div>
             {assistant && (message.status === "interrupted" || message.status === "stopped") && (
                 <div role="status" className="flex flex-wrap items-center gap-2 pl-1 text-xs text-muted-foreground">

@@ -1402,6 +1402,8 @@ model AssistantMessage {
   /// What a model reads of this message, when screening kept less than its content: the Church/Advenia parts of a
   /// mixed request, or nothing ("") for a request refused or answered without a model, and for that answer
   modelContent   String?
+  /// Rich results shown with a reply (tables, lists, calendars, charts, downloads), built from its tool calls
+  blocks         Json?
   createdAt      DateTime               @default(now())
   updatedAt      DateTime               @updatedAt
 

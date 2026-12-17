@@ -1,9 +1,9 @@
 import { vi } from "vitest";
-import { administeredChurch, createChurchRow, instanceAdministrator, linkLogin } from "./factories";
+import { actorFor, administeredChurch, createChurchRow, instanceAdministrator, linkLogin } from "./factories";
 import { changeAI, updateAssistantAccess, updateChurchAssistant, type ChatEvent } from "@/features/assistant/service";
 import { resolveChurchContext } from "@/features/churches/service";
 import { db } from "@/lib/db";
-import { invoke, ProviderError, stream } from "@/lib/integrations/ai/client";
+import { invoke, ProviderError, stream, type ChatRequest, type ToolCall } from "@/lib/integrations/ai/client";
 
 // The assistant's test setting. The test file mocks the provider adapter:
 // vi.mock(import("@/lib/integrations/ai/client"), async (original) => ({ ...(await original()), invoke: vi.fn(), stream: vi.fn() }));
@@ -49,6 +49,16 @@ async function chatting(context: Awaited<ReturnType<typeof administeredChurch>>[
     return link.id;
 }
 
+/** Another login chatting with the assistant on its Link in the Church (enabled there already), in English. */
+export async function chatter(login: { id: string }, church: { id: string }) {
+    const link = await db.link.findFirstOrThrow({ where: { churchId: church.id, person: { userId: login.id } }, select: { id: true } });
+    await db.link.update({ where: { id: link.id }, data: { consentState: "given", consentDate: new Date() } });
+    await db.user.update({ where: { id: login.id }, data: { locale: "en", timeZone: "UTC" } });
+    const actor = actorFor(login);
+    await updateAssistantAccess(actor, link.id, { accepted: true });
+    return { actor, linkId: link.id };
+}
+
 /** A Church administrator chatting on their Link; `another()` gives them a Link in a second Church, chatting too. */
 export async function assistantPerson() {
     const church = await administeredChurch({ name: "Central Church" });
@@ -65,23 +75,37 @@ export async function assistantPerson() {
 /** The adapter's contract: an outage (or a refusal) is a ProviderError. */
 export const outage = () => new ProviderError(false);
 
+/** A tool call a played reply asks for (its id is generated in order: `call-1`, `call-2`…). */
+export type PlayedCall = { call: string; input: unknown };
+export const call = (name: string, input: unknown = {}): PlayedCall => ({ call: name, input });
+
 /**
- * Plays a provider reply chunk by chunk (an Error in the list is thrown at that point, an abort as an outage), and
- * keeps what each streamed request asked. A call past the plays answers "Fine.".
+ * Plays a provider reply chunk by chunk (an Error in the list is thrown at that point, an abort as an outage; a
+ * `call(...)` is a tool call the reply ends asking for), and keeps what each streamed request asked. A call past the
+ * plays answers "Fine.".
  */
-export function replies(...plays: (string | Error)[][]) {
-    const requests: { model: string; system: string; messages: { role: string; content: string }[] }[] = [];
-    let call = 0;
+export function replies(...plays: (string | Error | PlayedCall)[][]) {
+    const requests: (ChatRequest & { model: string })[] = [];
+    let play = 0;
+    let calls = 0;
     vi.mocked(stream).mockImplementation(async function* (endpoint, _key, _seconds, request, _guard, signal) {
-        requests.push({ model: endpoint.id, ...request });
-        for (const chunk of plays[call++] ?? ["Fine."]) {
+        requests.push({ model: endpoint.id, ...structuredClone(request) });
+        const asked: ToolCall[] = [];
+        for (const chunk of plays[play++] ?? ["Fine."]) {
             if (chunk instanceof Error || signal?.aborted) throw signal?.aborted ? outage() : chunk;
-            yield chunk;
+            if (typeof chunk === "string") yield chunk;
+            else asked.push({ id: `call-${++calls}`, name: chunk.call, input: chunk.input });
         }
-        return {};
+        return asked.length ? { calls: asked } : {};
     });
     return requests;
 }
+
+/** The results a request sent back for the tool calls before it, by tool name, in order. */
+export const toolResults = (request: ChatRequest) =>
+    request.messages.flatMap((m) => (m.role === "tool" ? m.results.map((r) => ({ name: r.name, output: r.output })) : []));
+/** The tool names a request offered. */
+export const offered = (request: ChatRequest) => (request.tools ?? []).map((t) => t.name);
 
 export async function collect(events: AsyncIterable<ChatEvent>) {
     const seen: ChatEvent[] = [];

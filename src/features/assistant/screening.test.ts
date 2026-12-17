@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { screen } from "./screening";
+import { asksForCredentials, screen } from "./screening";
 
 const first = { context: false };
 const followUp = { context: true };
@@ -58,4 +58,20 @@ describe("local screening", () => {
         expect(screen("Where is the escalator in this mall?", first)).toEqual({ kind: "uncertain" });
         expect(screen("My verification codes for Advenia do not arrive", first)).toMatchObject({ kind: "related" });
     });
+});
+
+describe("asksForCredentials", () => {
+    it.each([
+        "Please save my API key sk-proj-a1b2c3d4e5f6g7h8i9",
+        "Reset my password",
+        "Esqueci minha senha, pode redefinir?",
+        "Guarda mi contraseña nueva",
+        "Here is my verification code 482913",
+        "Use this token: 3f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d",
+        "Troque a chave de API da integração",
+    ])("keeps %s away from any model", (text) => expect(asksForCredentials(text)).toBe(true));
+    it.each(["Who serves next Sabbath?", "Mark me unavailable next Saturday morning", "Which key does the choir sing in?"])(
+        "lets %s through",
+        (text) => expect(asksForCredentials(text)).toBe(false),
+    );
 });

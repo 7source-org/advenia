@@ -151,3 +151,39 @@ it("never replays a stream that breaks after it started and tells refusals from 
     await expect(play()).rejects.toMatchObject({ incompatible: true });
     expect(provider).toHaveBeenCalledTimes(1);
 });
+it("offers tools, sends earlier calls and their results back, and returns the calls a reply asks for", async () => {
+    const call = chunk({
+        role: "assistant",
+        tool_calls: [{ index: 0, id: "c2", type: "function", function: { name: "services", arguments: '{"month":"2027-03"}' } }],
+    });
+    const done = `data: ${JSON.stringify({ id: "1", object: "chat.completion.chunk", created: 0, model: "m", choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }] })}\n\ndata: [DONE]\n\n`;
+    provider.mockReset().mockResolvedValueOnce(reply({ status: 200, body: [call, done] }));
+    const parameters = { type: "object", properties: { month: { type: "string" } }, additionalProperties: false };
+    const run = stream(
+        { id: "chat", kind: "openai", model: "example" },
+        "test",
+        3,
+        {
+            system: "Rules",
+            maxOutputTokens: 100,
+            tools: [{ name: "services", description: "The Church's Services", parameters }],
+            messages: [
+                { role: "user", content: "Services?" },
+                { role: "assistant", content: "", calls: [{ id: "c1", name: "services", input: {} }] },
+                { role: "tool", results: [{ id: "c1", name: "services", output: "No month" }] },
+            ],
+        },
+        async () => {},
+    );
+    let next = await run.next();
+    while (!next.done) next = await run.next();
+    expect(next.value.calls).toEqual([{ id: "c2", name: "services", input: { month: "2027-03" } }]);
+    const body = JSON.parse(provider.mock.calls[0]![1].binary!.toString());
+    expect(body.tools).toEqual([
+        expect.objectContaining({ type: "function", function: expect.objectContaining({ name: "services", parameters }) }),
+    ]);
+    expect(body.messages.slice(2)).toEqual([
+        expect.objectContaining({ role: "assistant", tool_calls: [expect.objectContaining({ id: "c1" })] }),
+        { role: "tool", tool_call_id: "c1", content: "No month" },
+    ]);
+});

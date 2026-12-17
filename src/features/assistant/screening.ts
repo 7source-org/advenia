@@ -94,3 +94,32 @@ export function screen(text: string, { context }: ScreeningContext): Screening {
     if (clauses.some((c) => c.church) || followUp || greeting.test(plain)) return { kind: "related", current: text };
     return !context && wordCount(text) <= 3 ? { kind: "ambiguous" } : { kind: "uncertain" };
 }
+
+// Credentials: the assistant never receives them. Matched on lowercase text without accents, like the rest.
+const credential = words(
+    [
+        "passwords?|passcodes?|senhas?|contrasenas?",
+        "api keys?|chaves? de api|claves? de api|access keys?|tokens?|secrets?|segredos?|secretos?",
+        "(?:two-factor|2fa|authentication|verification|security|one-time) codes?|2fa|totp",
+        "codigos? de (?:verificacao|autenticacao|seguranca|verificacion|autenticacion|seguridad)",
+    ].join("|"),
+);
+const credentialAct = words(
+    [
+        "save|store|keep|set|change|reset|update|enter|recover|forgot|remember|use|here(?:'s| is)|my",
+        "salve|salva|guarde|guarda|defina|mude|muda|troque|redefina|redefinir|recupere|esqueci|use|minha|meu|aqui esta",
+        "guarda|guarde|cambia|cambie|restablece|restablecer|recupera|olvide|usa|mi|aqui esta",
+    ].join("|"),
+);
+// What a credential looks like: provider key prefixes, or one long run of letters and digits mixed.
+const secretValue =
+    /\b(?:sk|pk|rk|ghp|gho|ghs|xox[abprs]|akia|aiza)[-_]?[a-z0-9_-]{12,}|\b(?=[a-z0-9_-]*\d)(?=[a-z0-9_-]*[a-z])[a-z0-9_-]{32,}\b/;
+
+/**
+ * Whether a request hands over or asks to handle a credential (a password, an authentication code, an API key or
+ * another secret). It is answered with a fixed pointer to Advenia's secure forms and never reaches a model.
+ */
+export function asksForCredentials(text: string) {
+    const plain = normalize(text);
+    return secretValue.test(plain) || (credential.test(plain) && credentialAct.test(plain));
+}

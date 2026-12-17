@@ -1,6 +1,6 @@
 // Client for the assistant's conversation API (/api/v1/me/assistant/{link}/conversations): the web chat uses the same
 // endpoints as any other session client.
-import type { AccessJson, ConversationJson, MessageJson, PageContext } from "@/features/assistant/schemas";
+import type { AccessJson, Block, ConversationJson, MessageJson, PageContext } from "@/features/assistant/schemas";
 
 export type ChatMessage = MessageJson;
 export type Conversation = ConversationJson;
@@ -8,6 +8,7 @@ export type { PageContext };
 export type StreamEvent =
     | { type: "start"; request?: ChatMessage; reply: ChatMessage }
     | { type: "delta"; text: string }
+    | { type: "block"; block: Block }
     | { type: "end"; reply: ChatMessage }
     | { type: "error"; error: { code: string } };
 

@@ -3,7 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
-import { embed, generateText, streamText, tool, transcribe, type LanguageModelUsage } from "ai";
+import { embed, generateText, jsonSchema, streamText, tool, transcribe, type LanguageModelUsage, type ModelMessage } from "ai";
 import { z } from "zod";
 import { env } from "@/lib/env";
 import { getLogger } from "@/lib/logger";
@@ -19,9 +19,16 @@ type Endpoint = {
     reportedOutput?: number;
     dimensions?: number;
 };
-export type ChatTurn = { role: "user" | "assistant"; content: string };
-/** A conversation turn: framing, the turns that fit the model's window and room for the reply. */
-export type ChatRequest = { system: string; messages: ChatTurn[]; maxOutputTokens: number };
+/** A tool the model asked to run, with the input it generated (unchecked: the caller validates it). */
+export type ToolCall = { id: string; name: string; input: unknown };
+/** A tool offered to the model: its name, what it does and its input as JSON Schema. */
+export type ToolSpec = { name: string; description: string; parameters: Record<string, unknown> };
+export type ChatTurn =
+    | { role: "user"; content: string }
+    | { role: "assistant"; content: string; calls?: ToolCall[] }
+    | { role: "tool"; results: { id: string; name: string; output: string }[] };
+/** A conversation turn: framing, the turns that fit the model's window, room for the reply and the tools it may call. */
+export type ChatRequest = { system: string; messages: ChatTurn[]; maxOutputTokens: number; tools?: ToolSpec[] };
 /** A provider failure; `incompatible` when the provider refused the request itself rather than being unavailable. */
 export class ProviderError extends Error {
     constructor(readonly incompatible: boolean) {
@@ -45,6 +52,8 @@ export type AIResult = {
     charge?: number;
     context?: number;
     output?: number;
+    /** The tools a streamed reply asked to run, in order */
+    calls?: ToolCall[];
 };
 const limit = z.int().positive().max(100000000).catch(0);
 const metadata = z.object({
@@ -247,6 +256,34 @@ export async function invoke(
     }
 }
 
+function modelMessages(turns: ChatTurn[]): ModelMessage[] {
+    return turns.map((turn): ModelMessage => {
+        if (turn.role === "user") return { role: "user", content: turn.content };
+        if (turn.role === "tool")
+            return {
+                role: "tool",
+                content: turn.results.map(({ id, name, output }) => ({
+                    type: "tool-result" as const,
+                    toolCallId: id,
+                    toolName: name,
+                    output: { type: "text" as const, value: output },
+                })),
+            };
+        if (!turn.calls?.length) return { role: "assistant", content: turn.content };
+        return {
+            role: "assistant",
+            content: [
+                ...(turn.content ? [{ type: "text" as const, text: turn.content }] : []),
+                ...turn.calls.map(({ id, name, input }) => ({ type: "tool-call" as const, toolCallId: id, toolName: name, input })),
+            ],
+        };
+    });
+}
+
+/** The offered tools without anything to run them: the caller executes each call itself, one step at a time. */
+const toolSet = (specs: ToolSpec[]) =>
+    Object.fromEntries(specs.map((spec) => [spec.name, tool({ description: spec.description, inputSchema: jsonSchema(spec.parameters) })]));
+
 /** Streams a conversation reply as text deltas. Throws ProviderError (never the SDK's error) when it fails. */
 export async function* stream(
     endpoint: Endpoint,
@@ -263,14 +300,17 @@ export async function* stream(
             ...common,
             model: providers(endpoint, key, fetch).chat(),
             system: request.system,
-            messages: request.messages,
+            messages: modelMessages(request.messages),
             maxOutputTokens: request.maxOutputTokens,
+            ...(request.tools?.length ? { tools: toolSet(request.tools) } : {}),
             abortSignal: signal,
             // The default logs the error, which can include the request.
             onError: () => undefined,
         });
         for await (const part of answer.stream) {
             if (part.type === "text-delta") yield part.text;
+            // An invalid call is still the model's request: the caller answers it with the validation failure.
+            else if (part.type === "tool-call") (result.calls ??= []).push({ id: part.toolCallId, name: part.toolName, input: part.input });
             else if (part.type === "error" || part.type === "abort") throw Error("Stream failed");
             else if (part.type === "finish") Object.assign(result, usageOf(part.totalUsage));
         }

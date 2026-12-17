@@ -399,6 +399,170 @@ test("Persons chat with their Church's assistant in the floating popup, on its p
     }
 });
 
+test("The assistant reads and acts through permission-scoped tools, with rich results in the chat and the API", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    test.setTimeout(240000);
+    const ai = await startFakeAI();
+    const original = await (await request.get(path)).json();
+    const model = "tools" + Date.now();
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const member = await newUserContext(browser, baseURL!, {}, "Mia Member");
+    try {
+        for (const data of [
+            { op: "save", id: model, kind: "ollama", model: "sample", url: ai.url },
+            { op: "probe", id: model, check: "conversation", acceptCharges: true },
+            { op: "probe", id: model, check: "tools", acceptCharges: true },
+            { op: "configure", enabled: true, localOnly: false, primary: model, routes: {} },
+        ])
+            expect((await request.patch(path, { data })).status()).toBe(200);
+        const api = administrator.context.request;
+        const base = "/api/v1/churches/" + church.id;
+        expect((await api.patch(base, { data: { requireConsent: false } })).status()).toBe(200);
+        expect((await api.patch(base + "/assistant", { data: { enabled: true, name: "Daniel" } })).status()).toBe(200);
+        const memberId = await linkToChurch(api, church, member);
+        const sound = await (await api.post(base + "/ministries", { data: { name: "Sound " + Date.now() } })).json();
+        const desk = await (
+            await api.post(`${base}/ministries/${sound.id}/positions`, { data: { name: "Desk", defaultCoverage: 2 } })
+        ).json();
+        expect((await api.post(`${base}/ministries/${sound.id}/people`, { data: { personId: memberId } })).status()).toBe(201);
+        const month = "2028-12";
+        const service = await (
+            await api.post(`${base}/services`, {
+                data: {
+                    name: "Divine Service",
+                    localDate: `${month}-09`,
+                    startTime: "10:30",
+                    endTime: "12:00",
+                    endsNextDay: false,
+                    ministries: [{ ministryId: sound.id, positions: [{ positionId: desk.id }] }],
+                },
+            })
+        ).json();
+        const accept = async (context: typeof api) => {
+            const linkId = (await (await context.get("/api/v1/me/assistant")).json()).data[0].id as string;
+            expect((await context.patch(`/api/v1/me/assistant/${linkId}`, { data: { accepted: true } })).status()).toBe(200);
+            return `/api/v1/me/assistant/${linkId}/conversations`;
+        };
+        await accept(api);
+        const memberConversations = await accept(member.context.request);
+
+        const page = await administrator.context.newPage();
+        await page.goto(`/${church.slug}`);
+        const launcher = page.getByRole("button", { name: "Daniel AI" });
+        const popup = page.getByRole("dialog", { name: "Daniel" });
+        const composer = popup.getByRole("textbox", { name: "Message to Daniel" });
+        const log = popup.getByRole("log");
+        const send = async (text: string) => {
+            await composer.fill(text);
+            await composer.press("Enter");
+        };
+        await launcher.click();
+
+        await test.step("asking for Schedules and Services shows a table and a calendar", async () => {
+            ai.plays.push({
+                chunks: [],
+                calls: [
+                    { name: "schedules", input: { month } },
+                    { name: "services", input: { month } },
+                ],
+            });
+            ai.plays.push({ chunks: ["December has one Service so far."] });
+            await send("Which Schedules and Services are there in December 2028?");
+            await expect(log.getByText("December has one Service so far.")).toBeVisible();
+            const table = log.getByRole("table", { name: "Schedules of 2028-12" });
+            await expect(table.getByRole("row", { name: /Divine Service/ })).toContainText("Not started");
+            await expect(log.getByRole("table", { name: /Services of 2028-12/ })).toBeVisible();
+            await expect(log.getByText("Sat, Dec 9 · 10:30")).toBeVisible();
+        });
+
+        await test.step("creating and auto-filling a Draft Schedule reports what is left unfilled", async () => {
+            ai.plays.push({
+                chunks: [],
+                calls: [
+                    {
+                        name: "auto_fill_drafts",
+                        input: { request: "fill the Sound Drafts for December 2028", month, ministryId: sound.id, apply: true },
+                    },
+                ],
+            });
+            ai.plays.push({ chunks: ["Done: one Desk vacancy is left."] });
+            await send("Please fill the Sound Drafts for December 2028");
+            await expect(log.getByText("Done: one Desk vacancy is left.")).toBeVisible();
+            await expect(log.getByRole("table", { name: "1 Assignment added to the Drafts of 2028-12" })).toContainText("Mia Member");
+            await expect(log.getByRole("table", { name: "1 vacancy left unfilled" })).toBeVisible();
+            const schedule = await (await api.get(`${base}/schedules/${service.id}/${sound.id}`)).json();
+            expect(schedule.status).toBe("draft");
+        });
+
+        await test.step("an explicit Unavailability is recorded at once", async () => {
+            ai.plays.push({
+                chunks: [],
+                calls: [
+                    {
+                        name: "record_my_unavailability",
+                        input: { request: "mark me unavailable on December 16, 2028", startDate: `${month}-16` },
+                    },
+                ],
+            });
+            ai.plays.push({ chunks: ["You are marked unavailable on December 16."] });
+            await send("Mark me unavailable on December 16, 2028");
+            await expect(log.getByRole("table", { name: "Unavailability recorded" })).toContainText("All day");
+            const mine = (await (await api.get("/api/v1/me/unavailabilities")).json()).data;
+            expect(mine.map((u: { startDate: string }) => u.startDate)).toContain(`${month}-16`);
+        });
+
+        await test.step("a Report comes as a chart with authorized downloads", async () => {
+            ai.plays.push({ chunks: [], calls: [{ name: "participation_report", input: { from: `${month}-01`, to: `${month}-31` } }] });
+            ai.plays.push({ chunks: ["Here is December's participation."] });
+            await send("How is participation in December 2028?");
+            await expect(log.getByRole("heading", { name: /Participation from .* · Assignments served/ })).toBeVisible();
+            const download = page.waitForEvent("download");
+            await log.getByRole("button", { name: "Download PDF" }).click();
+            expect((await download).suggestedFilename()).toMatch(/\.pdf$/);
+            await expectAccessible(page, { label: "assistant rich results", colorSchemes: ["light", "dark"] });
+        });
+
+        await test.step("the API streams blocks and keeps them; a member is denied what their role does not allow", async () => {
+            const memberApi = member.context.request;
+            const conversation = await (await memberApi.post(memberConversations, { data: {} })).json();
+            const messages = `${memberConversations}/${conversation.id}/messages`;
+            ai.plays.push({
+                chunks: [],
+                calls: [
+                    { name: "auto_fill_drafts", input: { request: "fill the Sound Drafts", month, ministryId: sound.id, apply: true } },
+                ],
+            });
+            ai.plays.push({ chunks: ["I can't do that for you."] });
+            const denied = await memberApi.post(messages, { data: { content: "Please fill the Sound Drafts for December 2028" } });
+            expect(denied.status()).toBe(200);
+            expect(
+                ai
+                    .turns()
+                    .at(-2)!
+                    .tools!.map((t) => t.function.name),
+            ).not.toContain("auto_fill_drafts");
+            expect(ai.toolResults().at(-1)).toContain("AI_TOOL_UNAVAILABLE");
+
+            ai.plays.push({ chunks: [], calls: [{ name: "my_assignments", input: {} }] });
+            ai.plays.push({ chunks: ["Your Assignments."] });
+            const sent = await memberApi.post(messages, { data: { content: "What are my Assignments?" } });
+            const events = await sent.text();
+            expect(events).toMatch(/event: block\ndata: .*"type":"calendar","title":"Your upcoming Assignments"/);
+            const stored = (await (await memberApi.get(messages)).json()).data;
+            expect(stored[0].blocks).toEqual([expect.objectContaining({ type: "calendar", title: "Your upcoming Assignments" })]);
+        });
+    } finally {
+        ai.close();
+        await administrator.context.close();
+        await member.context.close();
+        await request.patch(path, { data: { op: "remove", id: model } });
+        await request.patch(path, { data: { ...original, op: "configure" } });
+    }
+});
+
 test("Persons dictate voice notes, stay within their Church's limits and are paused after repeated unrelated requests", async ({
     request,
     browser,

@@ -282,7 +282,9 @@
             "AI_SAFEGUARD_ABOVE_CEILING": "Um limite da Igreja não pode ser maior que o da Instância.",
             "AI_BUDGET_SUSPENDED": "O assistente atingiu o limite mensal desta Igreja. Ele volta no próximo mês ou quando um administrador aumentar o limite.",
             "AI_BUDGET_ABOVE_CAP": "O limite da Igreja não pode passar do teto da Instância. Diminua o valor.",
-            "AI_COSTS_UNREPORTED": "Os modelos de IA em uso não informam cobranças. Defina antes um limite de tokens ou uma estimativa de custo local para cada modelo."
+            "AI_COSTS_UNREPORTED": "Os modelos de IA em uso não informam cobranças. Defina antes um limite de tokens ou uma estimativa de custo local para cada modelo.",
+            "AI_TOOL_PUBLISHED_SCHEDULE": "O assistente só altera Escalas em Rascunho sem confirmação.",
+            "AI_TOOL_PAST_PERIOD": "Esse período já passou."
         }
     },
     "SignIn": {
@@ -3179,7 +3181,11 @@
         "microphoneDenied": "Permita o microfone para gravar um áudio, ou digite o pedido.",
         "blocked": "{name} está pausado para você até {time} após pedidos repetidos fora do assunto. Suas conversas continuam disponíveis.",
         "support": "Para ajuda agora, fale com {support}.",
-        "wait": "Muitas mensagens seguidas. Você pode enviar de novo em {seconds, plural, one {# segundo} other {# segundos}}."
+        "wait": "Muitas mensagens seguidas. Você pode enviar de novo em {seconds, plural, one {# segundo} other {# segundos}}.",
+        "blockDownload": "Baixar {format}",
+        "calendarDay": "{count, plural, one {# evento} other {# eventos}}",
+        "noRows": "Nada para mostrar.",
+        "chartValue": "{label}: {value}"
     },
     "AssistantReplies": {
         "refusal": "Só posso ajudar com a {church} e o uso do Advenia, então não posso ajudar com isso.",
@@ -3187,7 +3193,58 @@
         "clarify": "Não entendi bem do que você precisa. Pode contar mais sobre o que quer fazer na {church} ou no Advenia?",
         "warning": "Mantenha a conversa sobre a {church} e o Advenia: mais um pedido fora do assunto pausa {name} para você por {minutes, plural, one {# minuto} other {# minutos}}.",
         "blocked": "{name} está pausado para você até {time} após pedidos repetidos fora do assunto. Suas conversas, tarefas e configurações continuam disponíveis.",
-        "support": "Para ajuda agora, fale com {support}."
+        "support": "Para ajuda agora, fale com {support}.",
+        "credentials": "Por segurança, nunca recebo senhas, códigos de verificação ou chaves de API no chat. Troque sua senha e a autenticação em dois fatores em Configurações e gerencie chaves de API na página Chaves de API.",
+        "stepCap": "Parei depois de {steps} passos para manter esta resposta curta. Peça para eu continuar ou restrinja o pedido."
+    },
+    "AssistantBlocks": {
+        "myAssignments": "Suas próximas Designações",
+        "schedules": "Escalas de {month}",
+        "services": "Cultos de {month}",
+        "ministries": "Ministérios",
+        "myUnavailability": "Sua indisponibilidade",
+        "unavailability": "Indisponibilidade",
+        "people": "Pessoas",
+        "participation": "Participação de {from} a {to}",
+        "served": "Designações cumpridas",
+        "participationFiles": "Relatório de participação",
+        "history": "Seu histórico de Designações",
+        "recorded": "Indisponibilidade registrada",
+        "autoFilled": "{count, plural, one {# Designação adicionada} other {# Designações adicionadas}} aos Rascunhos de {month}",
+        "autoFillProposal": "{count, plural, one {# Designação proposta} other {# Designações propostas}} para os Rascunhos de {month}",
+        "unfilled": "{count, plural, one {# vaga ficou} other {# vagas ficaram}} sem preencher",
+        "vacant": "Vaga",
+        "weekly": "Toda semana",
+        "allDay": "Dia inteiro",
+        "format": {
+            "pdf": "PDF",
+            "xlsx": "Excel",
+            "csv": "CSV"
+        },
+        "status": {
+            "draft": "Rascunho",
+            "published": "Publicada",
+            "absent": "Não iniciada",
+            "pending": "Pendente",
+            "confirmed": "Confirmada",
+            "declined": "Recusada"
+        },
+        "column": {
+            "date": "Data",
+            "service": "Culto",
+            "ministry": "Ministério",
+            "status": "Situação",
+            "position": "Função",
+            "person": "Pessoa",
+            "name": "Nome",
+            "office": "Cargo na igreja",
+            "email": "E-mail",
+            "phone": "Telefone",
+            "from": "De",
+            "to": "Até",
+            "hours": "Horário",
+            "vacancies": "Vagas"
+        }
     },
     "AssistantSafeguards": {
         "title": "Limites e salvaguardas",

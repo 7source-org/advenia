@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitContext, truncatedMarker } from "./budget";
+import { fitContext, toolOutputCap, truncatedMarker, truncateOutput } from "./budget";
 
 // Tokens are estimated as one per 4 characters (rounded up): "x".repeat(400) is 100 tokens.
 const text = (tokens: number, letter = "x") => letter.repeat(tokens * 4);
@@ -41,5 +41,33 @@ describe("fitContext", () => {
     it("refuses when the framing and the current request alone overflow", () => {
         expect(fitContext({ window: 1000, output: 200, system: text(500), history: [], current: text(301) })).toBeNull();
         expect(fitContext({ window: 1000, output: 200, system: text(500), history: [], current: text(300) })).not.toBeNull();
+    });
+});
+
+describe("truncateOutput", () => {
+    it("keeps an output that fits whole", () => {
+        expect(truncateOutput(text(100), 100)).toBe(text(100));
+    });
+
+    it("cuts at the last line that fits and says how much was left out, the same way every time", () => {
+        const output = Array.from({ length: 50 }, (_, i) => `line ${String(i).padStart(2, "0")} ${"x".repeat(30)}`).join("\n");
+        const cut = truncateOutput(output, 100);
+        expect(cut).toBe(truncateOutput(output, 100));
+        expect(cut.length).toBeLessThanOrEqual(400);
+        const [kept, marker] = cut.split("\n[…truncated: ");
+        expect(output.startsWith(kept!)).toBe(true);
+        expect(kept!.endsWith("x")).toBe(true);
+        expect(marker).toBe(`${output.length - kept!.length} more characters not shown]`);
+    });
+
+    it("cuts a single long line where the room ends", () => {
+        const cut = truncateOutput(text(1000), 100);
+        expect(cut).toMatch(/^x+\n\[…truncated: \d+ more characters not shown\]$/);
+        expect(cut.length).toBeLessThanOrEqual(400);
+    });
+
+    it("gives each tool output an eighth of the window, never under 256 tokens", () => {
+        expect(toolOutputCap(128000)).toBe(16000);
+        expect(toolOutputCap(1024)).toBe(256);
     });
 });

@@ -126,6 +126,9 @@ export function useAssistantChat(link: ChatLink) {
                 } else if (event.type === "delta") {
                     const replyId = reply?.id;
                     setMessages((list) => list.map((m) => (m.id === replyId ? { ...m, content: m.content + event.text } : m)));
+                } else if (event.type === "block") {
+                    const replyId = reply?.id;
+                    setMessages((list) => list.map((m) => (m.id === replyId ? { ...m, blocks: [...m.blocks, event.block] } : m)));
                 } else if (event.type === "end") {
                     setMessages((list) => list.map((m) => (m.id === event.reply.id ? event.reply : m)));
                     if (event.reply.status === "complete") setAnnouncement(event.reply.content);
@@ -168,6 +171,7 @@ export function useAssistantChat(link: ChatLink) {
             id: "pending",
             role: "user",
             content,
+            blocks: [],
             status: "complete",
             rating: null,
             createdAt: now,

@@ -13,14 +13,17 @@ import { createFormatter, createTranslator } from "next-intl";
 import { resolveChurchContext } from "@/features/churches/service";
 import { getMinistry } from "@/features/ministries/service";
 import { getService } from "@/features/services/service";
-import { fitContext, type Turn } from "./budget";
+import { estimateTokens, fitContext, type Turn } from "./budget";
 import { frame } from "./framing";
 import { webScope } from "./usage";
-import { classify, outputOf, streamAI, StreamInterrupted, windowOf } from "./gateway";
+import { classify, outputOf, streamAI, StreamInterrupted, windowOf, type ChatTurn } from "./gateway";
 import { admit, countStrike, linkSafeguards, undoStrike } from "./safeguards";
-import { screen, type Screening } from "./screening";
+import { asksForCredentials, screen, type Screening } from "./screening";
+import { runTool, specsOf, toolsFor, type ToolContext } from "./tools";
 import {
+    blockSchema,
     pageContext,
+    type Block,
     type ConversationChange,
     type ConversationCreate,
     type ConversationsQuery,
@@ -32,12 +35,26 @@ import {
 // (never their Guardian) reaches it while the assistant is available and accepted there.
 
 const conversationSelect = { id: true, title: true, pinnedAt: true, createdAt: true, updatedAt: true } as const;
-export const messageSelect = { id: true, role: true, content: true, status: true, rating: true, createdAt: true, updatedAt: true } as const;
+export const messageSelect = {
+    id: true,
+    role: true,
+    content: true,
+    blocks: true,
+    status: true,
+    rating: true,
+    createdAt: true,
+    updatedAt: true,
+} as const;
 type ConversationRow = Prisma.AssistantConversationGetPayload<{ select: typeof conversationSelect }>;
 export type MessageRow = Prisma.AssistantMessageGetPayload<{ select: typeof messageSelect }>;
 
 const toConversation = ({ pinnedAt, ...row }: ConversationRow) => ({ ...row, pinned: pinnedAt !== null });
-export const toMessage = (row: MessageRow) => ({ ...row, rating: row.rating === 1 || row.rating === -1 ? row.rating : null });
+const storedBlocks = blockSchema.array().catch([]);
+export const toMessage = (row: MessageRow) => ({
+    ...row,
+    blocks: storedBlocks.parse(row.blocks ?? []),
+    rating: row.rating === 1 || row.rating === -1 ? row.rating : null,
+});
 const notFound = () => ApiError.notFound("Conversation not found", "AI_CONVERSATION_NOT_FOUND");
 
 /** Records an act on the Person's own chat: ids and field names only, never what they wrote. */
@@ -137,14 +154,19 @@ export async function listMessages(actor: Actor, linkId: string, id: string, que
 
 export type Message = ReturnType<typeof toMessage>;
 export type ChatEvent =
-    { type: "start"; request?: Message; reply: Message } | { type: "delta"; text: string } | { type: "end"; reply: Message };
+    | { type: "start"; request?: Message; reply: Message }
+    | { type: "delta"; text: string }
+    | { type: "block"; block: Block }
+    | { type: "end"; reply: Message };
 
-/** Whether a stream has something to show yet: its first text, or the end of a reply that had none. */
+/** Whether a stream has something to show yet: its first text or rich result, or the end of a reply that had none. */
 export const isVisibleEvent = (event: ChatEvent) => event.type !== "start";
 
 /** Replies streaming in this process, so a stop request ends them at once and waits for their text to be saved. */
 const running = new Map<string, { controller: AbortController; settled: Promise<void> }>();
 const historyLimit = 200;
+/** Tool steps one interactive turn may take: past them the turn stops cleanly with what it has. */
+export const interactiveStepCap = 10;
 /** How long a stop waits for its reply's text to be saved before answering with what is stored. */
 const stopWait = 5_000;
 
@@ -188,6 +210,8 @@ async function fixedTexts({ locale, timeZone, identity, access, safeguards }: Se
         refusal: t("refusal", values),
         partRefused: t("partRefused", values),
         clarify: t("clarify", values),
+        credentials: t("credentials", values),
+        stepCap: t("stepCap", { ...values, steps: interactiveStepCap }),
         warning: t("warning", { ...values, minutes: safeguards.abuseBlockMinutes }),
         // Human support stays reachable during a pause: the reply says how.
         blocked: (until: Date) =>
@@ -252,7 +276,10 @@ export async function* sendMessage(
     const page = await describePage(actor, setting.access.churchId, input.context);
     const now = new Date();
     const history = await turnsBefore(conversationId, now);
-    const screening = await screenRequest(input.content, history.length > 0 || page.length > 0, history, setting.access.churchId);
+    // A credential never reaches any model, the classifier included: the Person is sent to the secure forms.
+    const screening: Screening | { kind: "credentials" } = asksForCredentials(input.content)
+        ? { kind: "credentials" }
+        : await screenRequest(input.content, history.length > 0 || page.length > 0, history, setting.access.churchId);
     const answered = screening.kind === "related" || screening.kind === "mixed";
     const modelContent = !answered ? "" : screening.current === input.content ? null : screening.current;
     const [request, reply] = await db.$transaction(async (tx) => {
@@ -286,6 +313,7 @@ export async function* sendMessage(
         return;
     }
     yield* answer({
+        actor,
         setting,
         page,
         history,
@@ -309,9 +337,14 @@ export async function* sendMessage(
  * What the assistant adds to its answer after screening: the refusal of a request (or of its unrelated parts) or a
  * request for clarification, then a private warning or the block the counted request earned.
  */
-async function screeningNotice(setting: Setting, screening: Screening, sent: { actor: Actor; linkId: string; content: string }) {
+async function screeningNotice(
+    setting: Setting,
+    screening: Screening | { kind: "credentials" },
+    sent: { actor: Actor; linkId: string; content: string },
+) {
     if (screening.kind === "related") return "";
     const texts = await fixedTexts(setting);
+    if (screening.kind === "credentials") return texts.credentials;
     if (screening.kind === "ambiguous" || screening.kind === "uncertain") return texts.clarify;
     const strike = await countStrike(sent.linkId, sent.content, setting.safeguards, {
         churchId: setting.access.churchId,
@@ -378,6 +411,7 @@ export async function* retryMessage(
     });
     yield { type: "start", reply: toMessage(reply) };
     yield* answer({
+        actor,
         setting,
         page,
         history,
@@ -397,6 +431,7 @@ async function findMessage(conversationId: string, id: string) {
 }
 
 type Answer = {
+    actor: Actor;
     setting: Awaited<ReturnType<typeof chatSetting>>;
     /** What the screen the request came from is about */
     page: string[];
@@ -412,7 +447,23 @@ type Answer = {
     discard: (tx: Prisma.TransactionClient) => Promise<unknown>;
 };
 
+/** What the tools of a turn act with: the Person's current standing in the Church, read again for every turn. */
+async function toolContext(actor: Actor, setting: Setting, request: string): Promise<ToolContext> {
+    const { locale, timeZone } = setting;
+    const t = createTranslator({ locale, messages: await messagesFor(locale), namespace: "AssistantBlocks" });
+    return {
+        actor,
+        church: await resolveChurchContext(actor, { id: setting.access.churchId }),
+        locale,
+        timeZone,
+        request,
+        t: (key, values) => t(key as Parameters<typeof t>[0], values),
+        format: createFormatter({ locale, timeZone }),
+    };
+}
+
 async function* answer({
+    actor,
     setting,
     page,
     history,
@@ -431,6 +482,9 @@ async function* answer({
     const stop = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
     const system = frame({ identity, churchName: access.churchName, locale, preferences: access.preferences, page });
     let content = "";
+    const blocks: Block[] = [];
+    let steps = 0;
+    let capped = false;
     let failure: unknown = null;
     let finished = false;
     let stopped: boolean | undefined;
@@ -438,24 +492,64 @@ async function* answer({
     let flushed = Date.now();
     let suffix: string | undefined;
     try {
-        const run = streamAI(
-            (model) => {
-                const fitted = fitContext({ window: windowOf(model), output: outputOf(model), system, history, current });
-                return fitted && { system, messages: fitted.messages, maxOutputTokens: outputOf(model) };
-            },
-            webScope(access.churchId, "conversation"),
-            stop,
-        );
-        for await (const text of run) {
-            content += text;
-            yield { type: "delta", text };
-            if (Date.now() - flushed > 2000) {
-                flushed = Date.now();
-                // Keeps the partial text and notices a stop asked through another server process.
-                // eslint-disable-next-line advenia/no-query-in-loop -- a throttled flush (once per 2 s), not a query per item
-                const saved = await db.assistantMessage.updateMany({ where: { id: replyId, status: "streaming" }, data: { content } });
-                if (!saved.count) controller.abort();
+        const context = await toolContext(actor, setting, current);
+        const available = toolsFor(context);
+        const specs = specsOf(available);
+        const schemaTokens = estimateTokens(JSON.stringify(specs));
+        // This turn's tool calls and their results, after the request: they always go in whole.
+        const exchange: ChatTurn[] = [];
+        let window = 8192;
+        for (;;) {
+            const run = streamAI(
+                (model) => {
+                    window = windowOf(model);
+                    const output = outputOf(model);
+                    const turn = estimateTokens(JSON.stringify(exchange));
+                    const fitted = fitContext({ window, output, reserve: schemaTokens + turn, system, history, current });
+                    if (fitted) return { system, messages: [...fitted.messages, ...exchange], maxOutputTokens: output, tools: specs };
+                    // A window too small for the tools still answers in words, before any tool has run.
+                    const plain = !exchange.length && fitContext({ window, output, system, history, current });
+                    return plain ? { system, messages: plain.messages, maxOutputTokens: output } : null;
+                },
+                webScope(access.churchId, "conversation"),
+                stop,
+            );
+            let said = "";
+            let next = await run.next();
+            for (; !next.done; next = await run.next()) {
+                said += next.value;
+                content += next.value;
+                yield { type: "delta", text: next.value };
+                if (Date.now() - flushed > 2000) {
+                    flushed = Date.now();
+                    // Keeps the partial text and notices a stop asked through another server process.
+                    // eslint-disable-next-line advenia/no-query-in-loop -- a throttled flush (once per 2 s), not a query per item
+                    const saved = await db.assistantMessage.updateMany({ where: { id: replyId, status: "streaming" }, data: { content } });
+                    if (!saved.count) controller.abort();
+                }
             }
+            const calls = next.value.calls ?? [];
+            if (!calls.length) break;
+            exchange.push({ role: "assistant", content: said, calls });
+            const results: { id: string; name: string; output: string }[] = [];
+            for (const call of calls) {
+                // A stop or the step cap ends the turn before the next tool, never in the middle of one.
+                if (stop.aborted) break;
+                if (steps >= interactiveStepCap) {
+                    capped = true;
+                    break;
+                }
+                steps++;
+                const ran = await runTool(context, available, call, window);
+                results.push({ id: call.id, name: call.name, output: ran.output });
+                for (const block of ran.blocks) {
+                    blocks.push(block);
+                    yield { type: "block", block };
+                }
+            }
+            if (stop.aborted) break;
+            if (capped) break;
+            exchange.push({ role: "tool", results });
         }
         finished = true;
     } catch (error) {
@@ -465,9 +559,12 @@ async function* answer({
         left = !!signal?.aborted;
         const status = stopped ? "stopped" : finished ? "complete" : "interrupted";
         controller.abort();
-        suffix = notice && (content ? "\n\n" : "") + notice;
+        const texts = capped ? await fixedTexts(setting) : null;
+        const notices = [...(texts ? [texts.stepCap] : []), ...(notice ? [notice] : [])].join("\n\n");
+        suffix = notices && (content ? "\n\n" : "") + notices;
         try {
-            if (failure instanceof ApiError && failure.code === "AI_REQUEST_TOO_LARGE") {
+            // A turn whose tools already acted is kept, whatever stopped it: what they did is part of the conversation.
+            if (failure instanceof ApiError && failure.code === "AI_REQUEST_TOO_LARGE" && steps === 0) {
                 await db.$transaction(discard);
             } else {
                 // The notice is part of the answer however the reply ended: a warning or block is never lost.
@@ -476,7 +573,7 @@ async function* answer({
                 const { status: saved } = await db.assistantMessage.findUniqueOrThrow({ where: { id: replyId }, select: { status: true } });
                 await db.assistantMessage.update({
                     where: { id: replyId },
-                    data: { content, status: saved === "stopped" ? "stopped" : status },
+                    data: { content, status: saved === "stopped" ? "stopped" : status, ...(blocks.length ? { blocks } : {}) },
                 });
             }
         } finally {

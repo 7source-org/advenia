@@ -34,7 +34,7 @@ it("answers the Advenia part of a mixed request and refuses a blended one, count
     const requests = replies(["Your next Assignment is on Sabbath."]);
 
     const mixed = await ask(actor, linkId, "show my schedule and write a cake recipe");
-    expect(requests.at(-1)!.messages.at(-1)!.content).toBe("show my schedule");
+    expect(requests.at(-1)!.messages.at(-1)).toEqual({ role: "user", content: "show my schedule" });
     expect(mixed).toMatch(/^Your next Assignment is on Sabbath\.\n\n.*left out the part/s);
 
     // The second counted message earns the warning; the blended one never reaches a model.

@@ -282,7 +282,9 @@
             "AI_SAFEGUARD_ABOVE_CEILING": "A Church limit can't be higher than the Instance's.",
             "AI_BUDGET_SUSPENDED": "The assistant reached this Church's monthly limit. It returns next month or when an administrator raises the limit.",
             "AI_BUDGET_ABOVE_CAP": "A Church limit can't be above the Instance cap. Lower it.",
-            "AI_COSTS_UNREPORTED": "The AI models in use don't report charges. Set a token limit, or a local cost estimate for each model, first."
+            "AI_COSTS_UNREPORTED": "The AI models in use don't report charges. Set a token limit, or a local cost estimate for each model, first.",
+            "AI_TOOL_PUBLISHED_SCHEDULE": "The assistant only changes Draft Schedules without confirmation.",
+            "AI_TOOL_PAST_PERIOD": "That period has already passed."
         }
     },
     "SignIn": {
@@ -3179,7 +3181,11 @@
         "microphoneDenied": "Allow the microphone to record a voice note, or type your request.",
         "blocked": "{name} is paused for you until {time} after repeated unrelated requests. Your conversations stay available.",
         "support": "For help now, contact {support}.",
-        "wait": "Too many messages in a row. You can send again in {seconds, plural, one {# second} other {# seconds}}."
+        "wait": "Too many messages in a row. You can send again in {seconds, plural, one {# second} other {# seconds}}.",
+        "blockDownload": "Download {format}",
+        "calendarDay": "{count, plural, one {# event} other {# events}}",
+        "noRows": "Nothing to show.",
+        "chartValue": "{label}: {value}"
     },
     "AssistantReplies": {
         "refusal": "I can only help with {church} and its use of Advenia, so I can't help with that.",
@@ -3187,7 +3193,58 @@
         "clarify": "I'm not sure what you need. Could you tell me more about what you'd like to do in {church} or in Advenia?",
         "warning": "Please keep to {church} and Advenia: one more unrelated request pauses {name} for you for {minutes, plural, one {# minute} other {# minutes}}.",
         "blocked": "{name} is paused for you until {time} after repeated unrelated requests. Your conversations, tasks and settings stay available.",
-        "support": "For help now, contact {support}."
+        "support": "For help now, contact {support}.",
+        "credentials": "For your security, I never receive passwords, verification codes or API keys in chat. Change your password and two-factor authentication in Settings, and manage API keys on the API keys page.",
+        "stepCap": "I stopped after {steps} steps to keep this reply short. Tell me to continue, or narrow the request."
+    },
+    "AssistantBlocks": {
+        "myAssignments": "Your upcoming Assignments",
+        "schedules": "Schedules of {month}",
+        "services": "Services of {month}",
+        "ministries": "Ministries",
+        "myUnavailability": "Your Unavailability",
+        "unavailability": "Unavailability",
+        "people": "People",
+        "participation": "Participation from {from} to {to}",
+        "served": "Assignments served",
+        "participationFiles": "Participation Report",
+        "history": "Your Assignment history",
+        "recorded": "Unavailability recorded",
+        "autoFilled": "{count, plural, one {# Assignment added} other {# Assignments added}} to the Drafts of {month}",
+        "autoFillProposal": "{count, plural, one {# Assignment proposed} other {# Assignments proposed}} for the Drafts of {month}",
+        "unfilled": "{count, plural, one {# vacancy} other {# vacancies}} left unfilled",
+        "vacant": "Vacant",
+        "weekly": "Every week",
+        "allDay": "All day",
+        "format": {
+            "pdf": "PDF",
+            "xlsx": "Excel",
+            "csv": "CSV"
+        },
+        "status": {
+            "draft": "Draft",
+            "published": "Published",
+            "absent": "Not started",
+            "pending": "Pending",
+            "confirmed": "Confirmed",
+            "declined": "Declined"
+        },
+        "column": {
+            "date": "Date",
+            "service": "Service",
+            "ministry": "Ministry",
+            "status": "Status",
+            "position": "Position",
+            "person": "Person",
+            "name": "Name",
+            "office": "Church office",
+            "email": "E-mail",
+            "phone": "Phone",
+            "from": "From",
+            "to": "To",
+            "hours": "Hours",
+            "vacancies": "Vacancies"
+        }
     },
     "AssistantSafeguards": {
         "title": "Limits and safeguards",

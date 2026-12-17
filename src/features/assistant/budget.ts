@@ -43,3 +43,20 @@ export function fitContext({ window, output, reserve = 0, system, history, curre
     while (kept[0]?.role === "assistant") kept.shift();
     return { messages: [...kept, { role: "user" as const, content: current }], dropped: history.length - kept.length };
 }
+
+/** The most of a tool's output one step may add: an eighth of the window, never under 256 tokens. */
+export const toolOutputCap = (window: number) => Math.max(256, Math.floor(window / 8));
+
+/**
+ * A tool's output cut to at most `maxTokens`, at the last line break that fits when there is one, with an explicit
+ * marker that says how much was left out. Deterministic: the same output and cap always give the same text.
+ */
+export function truncateOutput(text: string, maxTokens: number) {
+    if (estimateTokens(text) <= maxTokens) return text;
+    const marker = (left: number) => `\n[…truncated: ${left} more characters not shown]`;
+    const room = Math.max(0, maxTokens * charsPerToken - marker(text.length).length);
+    const slice = text.slice(0, room);
+    const line = slice.lastIndexOf("\n");
+    const kept = line > room / 2 ? slice.slice(0, line) : slice;
+    return kept + marker(text.length - kept.length);
+}

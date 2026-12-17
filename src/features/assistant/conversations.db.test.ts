@@ -132,7 +132,7 @@ it("falls back before the first visible token, and after it stops cleanly and re
     const again = replies(["Full answer."]);
     const retried = await collect(retryMessage(actor, linkId, conversation.id, interrupted.id));
     expect(again[0]!.messages.at(-1)).toEqual({ role: "user", content: "And the youth?" });
-    expect(again[0]!.messages.map((m) => m.content)).not.toContain("First paragraph.\n\nSecond paragraph.\n\n");
+    expect(again[0]!.messages.map((m) => ("content" in m ? m.content : ""))).not.toContain("First paragraph.\n\nSecond paragraph.\n\n");
     expect(retried.at(-1)).toMatchObject({ reply: { status: "complete", content: "Full answer." } });
     const stored = await listMessages(actor, linkId, conversation.id, page);
     expect(stored.data.map((m) => [m.role, m.status, m.content])).toEqual([
@@ -237,7 +237,7 @@ it("moves an oversized request to an authorized larger window, or asks to narrow
     // 500-token request cannot fit, a short one can.
     const admin = await instance(
         [
-            { id: "small", context: 1000, url },
+            { id: "small", context: 1600, url },
             { id: "large", context: 100000 },
         ],
         ["large"],

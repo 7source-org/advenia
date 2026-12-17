@@ -9,8 +9,14 @@ export type Play = {
     dropAfter?: number;
     /** What the last event reports: its tokens and, when given, its charge (`cost`) */
     usage?: { tokens: number; cost?: number };
+    /** Tools the reply asks to run (after its pieces), with their input */
+    calls?: { name: string; input: unknown }[];
 };
-type ChatBody = { stream?: boolean; tools?: unknown; messages?: { role: string; content: string }[] };
+type ChatBody = {
+    stream?: boolean;
+    tools?: { function: { name: string } }[];
+    messages?: { role: string; content: string | null; tool_call_id?: string }[];
+};
 
 const piece = (delta: object, finish: string | null = null) =>
     `data: ${JSON.stringify({ id: "1", object: "chat.completion.chunk", created: 0, model: "m", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
@@ -69,6 +75,16 @@ export async function startFakeAI(port = 4593) {
             if (play.pauseMs) await delay(play.pauseMs);
         }
         if (res.destroyed) return;
+        if (play.calls?.length) {
+            const tool_calls = play.calls.map(({ name, input }, index) => ({
+                index,
+                id: `call-${Date.now()}-${index}`,
+                type: "function",
+                function: { name, arguments: JSON.stringify(input) },
+            }));
+            res.end(piece({ role: "assistant", tool_calls }) + piece({}, "tool_calls") + "data: [DONE]\n\n");
+            return;
+        }
         const usage = play.usage && {
             usage: { prompt_tokens: play.usage.tokens - 1, completion_tokens: 1, total_tokens: play.usage.tokens, cost: play.usage.cost },
         };
@@ -82,5 +98,7 @@ export async function startFakeAI(port = 4593) {
     await once(server, "listening");
     /** The streamed requests (conversation turns), oldest first */
     const turns = () => requests.filter((r) => r.stream);
-    return { url: `http://127.0.0.1:${port}/v1`, requests, turns, plays, transcripts, audio, close: () => server.close() };
+    /** What the streamed requests sent back as tool results, oldest first */
+    const toolResults = () => turns().flatMap((r) => (r.messages ?? []).filter((m) => m.role === "tool").map((m) => m.content ?? ""));
+    return { url: `http://127.0.0.1:${port}/v1`, requests, turns, toolResults, plays, transcripts, audio, close: () => server.close() };
 }

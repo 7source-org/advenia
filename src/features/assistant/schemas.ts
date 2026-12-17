@@ -254,11 +254,62 @@ export const messageCreate = z
 export const messageChange = z
     .strictObject({ rating: z.union([z.literal(1), z.literal(-1), z.null()]) })
     .meta({ id: "AssistantMessageChange" });
+/**
+ * A rich result shown with a reply, built in Advenia from what a tool returned (never by the model), with its texts
+ * already in the Person's language. `href` is always a path inside Advenia: a screen or an authorized download.
+ */
+const blockTitle = z.string();
+const path = z.string().regex(/^\/(?!\/)/);
+export const blockSchema = z
+    .discriminatedUnion("type", [
+        z.object({
+            type: z.literal("table"),
+            title: blockTitle,
+            columns: z.array(z.string()),
+            rows: z.array(z.array(z.string())),
+        }),
+        z.object({
+            type: z.literal("list"),
+            title: blockTitle,
+            items: z.array(z.object({ label: z.string(), detail: z.string().optional(), href: path.optional() })),
+        }),
+        z.object({
+            type: z.literal("calendar"),
+            title: blockTitle,
+            /** The month shown first (`YYYY-MM`) */
+            month: z.string(),
+            events: z.array(
+                z.object({
+                    date: z.iso.date(),
+                    time: z.string().optional(),
+                    label: z.string(),
+                    detail: z.string().optional(),
+                    href: path.optional(),
+                }),
+            ),
+        }),
+        z.object({
+            type: z.literal("chart"),
+            title: blockTitle,
+            unit: z.string().optional(),
+            bars: z.array(z.object({ label: z.string(), value: z.number() })),
+        }),
+        z.object({
+            type: z.literal("download"),
+            title: blockTitle,
+            files: z.array(z.object({ label: z.string(), format: z.enum(["pdf", "xlsx", "csv"]), href: path })),
+        }),
+    ])
+    .meta({ id: "AssistantBlock" });
+export type Block = z.infer<typeof blockSchema>;
+
 export const messageSchema = z
     .object({
         id: z.string(),
         role: z.enum(["user", "assistant"]),
         content: z.string(),
+        /** Rich results of the reply's tool calls, shown after its text (empty for a request or a text-only reply) */
+        blocks: z.array(blockSchema),
         status: z.enum(["streaming", "complete", "stopped", "interrupted"]),
         rating: z.union([z.literal(1), z.literal(-1)]).nullable(),
         createdAt: z.iso.datetime(),
