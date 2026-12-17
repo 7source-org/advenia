@@ -1,5 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { recordAssistantBudgetNotice } from "@/features/notifications/operator-notices";
 import { ApiError } from "@/lib/api/errors";
 import { audit } from "@/lib/audit";
@@ -23,6 +23,13 @@ export type UsageFeature = (typeof usageFeatures)[number];
 /** Who an AI call is for: a Church (`churchId`) or the Instance (null), on which channel and for what. */
 export type UsageScope = { churchId: string | null; channel: UsageChannel; feature: UsageFeature; audioSeconds?: number };
 export const instanceScope = (feature: UsageFeature): UsageScope => ({ churchId: null, channel: "instance", feature });
+/** A Church's call from the web chat (and the native app). */
+export const webScope = (churchId: string, feature: UsageFeature, audioSeconds?: number): UsageScope => ({
+    churchId,
+    channel: "web",
+    feature,
+    ...(audioSeconds !== undefined && { audioSeconds }),
+});
 
 const zone = () => env.APP_DEFAULT_TIMEZONE;
 
@@ -59,12 +66,16 @@ export function checkChurchBudget(instance: Budget, church: Partial<Budget>) {
     if (above.length) throw ApiError.badRequest("A Church limit is above the Instance cap", "AI_BUDGET_ABOVE_CAP", { fields: above });
 }
 
-/** Whether the models in use report charges (or carry a local estimate), so an amount limit can be enforced. */
-export function costsKnown(models: Model[]) {
-    return models.every((model) => model.passed.charges || model.estimate?.perMillionTokens !== undefined);
+/**
+ * Whether every model in use has a cost in the reporting currency, so an amount limit can be enforced: a local
+ * estimate, or charges it reports in a currency that converts (the reporting one, or one with a rate).
+ */
+export function costsKnown(models: Model[], usage: Config["usage"]) {
+    const converts = (currency = "USD") => currency === usage.currency || usage.rates[currency] !== undefined;
+    return models.every((model) => model.estimate?.perMillionTokens !== undefined || (model.passed.charges && converts(model.currency)));
 }
-export function checkCostsKnown(models: Model[]) {
-    if (!costsKnown(models))
+export function checkCostsKnown(models: Model[], usage: Config["usage"]) {
+    if (!costsKnown(models, usage))
         throw ApiError.conflict("The models in use do not report charges: set a token limit or a local estimate", "AI_COSTS_UNREPORTED");
 }
 
@@ -74,15 +85,22 @@ async function churchBudget(churchId: string, config: Config, tx: Tx) {
     return effectiveBudget(config.usage.limits, churchAssistantChange.parse(row?.assistant ?? {}).budget ?? {});
 }
 
-/** A Church's known tokens and cost this month, and whether a charge is missing from it. */
-export async function monthTotals(churchId: string, month: string, tx: Tx = db) {
+/**
+ * A Church's known tokens and cost this month, and whether a cost is missing from it. Only costs recorded in the
+ * current reporting currency add up; one recorded in another (before the currency changed) counts as missing.
+ */
+export async function monthTotals(churchId: string, month: string, currency: string, tx: Tx = db) {
     const { start, end } = monthBounds(month);
     const where = { churchId, createdAt: { gte: start, lt: end } };
-    const [sums, missing] = await Promise.all([
-        tx.assistantUsage.aggregate({ where, _sum: { tokens: true, cost: true } }),
-        tx.assistantUsage.findFirst({ where: { ...where, cost: null }, select: { id: true } }),
+    const [tokens, cost, missing] = await Promise.all([
+        tx.assistantUsage.aggregate({ where, _sum: { tokens: true } }),
+        tx.assistantUsage.aggregate({ where: { ...where, reportingCurrency: currency }, _sum: { cost: true } }),
+        tx.assistantUsage.findFirst({
+            where: { ...where, OR: [{ cost: null }, { reportingCurrency: { not: currency } }] },
+            select: { id: true },
+        }),
     ]);
-    return { tokens: sums._sum.tokens ?? 0, cost: Number(sums._sum.cost ?? 0), incomplete: missing !== null };
+    return { tokens: tokens._sum.tokens ?? 0, cost: Number(cost._sum.cost ?? 0), incomplete: missing !== null };
 }
 
 const reached = (budget: Budget, totals: { tokens: number; cost: number }) =>
@@ -92,7 +110,10 @@ const reached = (budget: Budget, totals: { tokens: number; cost: number }) =>
 export async function churchMonth(churchId: string, config?: Config, now = new Date()) {
     const settings = config ?? (await readAI()).config;
     const month = monthOf(now);
-    const [budget, totals] = await Promise.all([churchBudget(churchId, settings, db), monthTotals(churchId, month)]);
+    const [budget, totals] = await Promise.all([
+        churchBudget(churchId, settings, db),
+        monthTotals(churchId, month, settings.usage.currency),
+    ]);
     return { ...totals, suspendedUntil: budget.suspend && reached(budget, totals) ? monthBounds(month).end : null };
 }
 
@@ -106,20 +127,25 @@ export async function assertWithinBudget(churchId: string | null, config?: Confi
         });
 }
 
-/** The cost of a call in the reporting currency: the reported charge at today's rate, else the local estimate. */
+/**
+ * The cost of a call in the reporting currency, in decimal arithmetic: the reported charge at today's rate, else the
+ * local estimate (of a transcription, by the declared length of its audio).
+ */
 function costOf(config: Config, model: Model, scope: UsageScope, result: AIResult) {
     const currency = model.currency ?? "USD";
     const rate = currency === config.usage.currency ? 1 : (config.usage.rates[currency] ?? null);
-    if (result.charge !== undefined)
-        return { charge: result.charge, currency, rate, cost: rate === null ? null : result.charge * rate, estimated: false };
+    if (result.charge !== undefined) {
+        const charge = new Prisma.Decimal(result.charge);
+        return { charge, currency, rate, cost: rate === null ? null : charge.mul(rate), estimated: false };
+    }
     const estimate = model.estimate;
     const cost =
         scope.feature === "transcription"
             ? estimate?.perAudioMinute !== undefined && scope.audioSeconds !== undefined
-                ? (scope.audioSeconds / 60) * estimate.perAudioMinute
+                ? new Prisma.Decimal(scope.audioSeconds).div(60).mul(estimate.perAudioMinute)
                 : null
             : estimate?.perMillionTokens !== undefined && result.tokens !== undefined
-              ? (result.tokens * estimate.perMillionTokens) / 1000000
+              ? new Prisma.Decimal(result.tokens).mul(estimate.perMillionTokens).div(1000000)
               : null;
     return { charge: null, currency: null, rate: null, cost, estimated: cost !== null };
 }
@@ -131,7 +157,14 @@ type BudgetEvent = { event: "threshold"; percent: number } | { event: "suspended
  * reached, a suspension, or the start of a reporting gap (a metric an active limit needs went missing), told once until
  * a later call reports it again.
  */
-export async function recordUsage(config: Config, model: Model, scope: UsageScope, result: AIResult) {
+export async function recordUsage(
+    config: Config,
+    model: Model,
+    scope: UsageScope,
+    result: AIResult,
+    /** `partial`: a reply that broke before the provider reported its usage; never a reporting gap */
+    { partial = false }: { partial?: boolean } = {},
+) {
     const price = costOf(config, model, scope, result);
     const tokens = result.tokens ?? null;
     const data = {
@@ -155,26 +188,32 @@ export async function recordUsage(config: Config, model: Model, scope: UsageScop
     await db.$transaction(async (tx) => {
         const now = data.createdAt;
         const month = monthOf(now);
-        await tx.assistantBudgetState.createMany({ data: { scope: churchId, month }, skipDuplicates: true });
+        await tx.assistantBudgetState.createMany({ data: { churchId, month }, skipDuplicates: true });
         // One call at a time per Church, so a threshold, suspension or gap is told once.
         const [state] = await tx.$queryRaw<{ month: string; alerted: number[]; suspended: boolean; gap: boolean }[]>`
-            SELECT "month", "alerted", "suspended", "gap" FROM "assistantBudgetState" WHERE "scope" = ${churchId} FOR UPDATE`;
+            SELECT "month", "alerted", "suspended", "gap" FROM "assistantBudgetState" WHERE "churchId" = ${churchId} FOR UPDATE`;
         await tx.assistantUsage.create({ data, select: { id: true } });
         const fresh = state!.month === month;
         const alerted = fresh ? state!.alerted : [];
         let suspended = fresh && state!.suspended;
         let gap = state!.gap;
         const budget = await churchBudget(churchId, config, tx);
-        const totals = await monthTotals(churchId, month, tx);
+        const totals = await monthTotals(churchId, month, config.usage.currency, tx);
         const events: BudgetEvent[] = [];
-        const limited = budget.tokens !== null || budget.amount !== null;
-        const missing =
-            (budget.amount !== null && price.cost === null) ||
-            (budget.tokens !== null && tokens === null && scope.feature !== "transcription");
-        if (missing && !gap) events.push({ event: "gap" });
-        // Open while the metrics stay missing; a call that reports them again closes it.
-        gap = limited && missing;
-        const share = Math.max(budget.tokens ? totals.tokens / budget.tokens : 0, budget.amount ? totals.cost / budget.amount : 0);
+        // The metrics this call must report for the Church's limits: its cost, and its tokens (a transcription has none).
+        const needsCost = budget.amount !== null;
+        const needsTokens = budget.tokens !== null && scope.feature !== "transcription";
+        const missing = (needsCost && price.cost === null) || (needsTokens && tokens === null);
+        // Only a call that had to report a metric opens or closes the gap: open while they stay missing.
+        if (!needsCost && budget.tokens === null) gap = false;
+        else if (!partial && (needsCost || needsTokens)) {
+            if (missing && !gap) events.push({ event: "gap" });
+            gap = missing;
+        }
+        const share = Math.max(
+            budget.tokens !== null ? totals.tokens / budget.tokens : 0,
+            budget.amount !== null ? totals.cost / budget.amount : 0,
+        );
         const crossed = budget.alerts.filter((percent) => share * 100 >= percent && !alerted.includes(percent));
         if (crossed.length) events.push({ event: "threshold", percent: Math.max(...crossed) });
         if (budget.suspend && reached(budget, totals) && !suspended) {
@@ -182,7 +221,7 @@ export async function recordUsage(config: Config, model: Model, scope: UsageScop
             events.push({ event: "suspended" });
         }
         await tx.assistantBudgetState.update({
-            where: { scope: churchId },
+            where: { churchId },
             data: { month, alerted: [...alerted, ...crossed], suspended, gap },
         });
         if (events.length) await tell(tx, churchId, events);

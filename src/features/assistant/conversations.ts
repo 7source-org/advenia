@@ -15,6 +15,7 @@ import { getMinistry } from "@/features/ministries/service";
 import { getService } from "@/features/services/service";
 import { fitContext, type Turn } from "./budget";
 import { frame } from "./framing";
+import { webScope } from "./usage";
 import { classify, outputOf, streamAI, StreamInterrupted, windowOf } from "./gateway";
 import { admit, countStrike, linkSafeguards, undoStrike } from "./safeguards";
 import { screen, type Screening } from "./screening";
@@ -141,9 +142,11 @@ export type ChatEvent =
 /** Whether a stream has something to show yet: its first text, or the end of a reply that had none. */
 export const isVisibleEvent = (event: ChatEvent) => event.type !== "start";
 
-/** Replies streaming in this process, so a stop request ends them at once. */
-const running = new Map<string, AbortController>();
+/** Replies streaming in this process, so a stop request ends them at once and waits for their text to be saved. */
+const running = new Map<string, { controller: AbortController; settled: Promise<void> }>();
 const historyLimit = 200;
+/** How long a stop waits for its reply's text to be saved before answering with what is stored. */
+const stopWait = 5_000;
 
 /** Who is chatting and how the assistant is framed for them. */
 async function chatSetting(actor: Actor, linkId: string) {
@@ -172,8 +175,7 @@ type Setting = Awaited<ReturnType<typeof chatSetting>>;
 async function screenRequest(content: string, context: boolean, history: Turn[], churchId: string): Promise<Screening> {
     const local = screen(content, { context });
     if (local.kind !== "uncertain") return local;
-    const scope = { churchId, channel: "web", feature: "screening" } as const;
-    const verdict = await classify(content, scope, history.findLast((turn) => turn.role === "user")?.content);
+    const verdict = await classify(content, webScope(churchId, "screening"), history.findLast((turn) => turn.role === "user")?.content);
     return verdict === "related" ? { kind: "related", current: content } : { kind: verdict ?? "ambiguous" };
 }
 
@@ -423,7 +425,9 @@ async function* answer({
 }: Answer): AsyncGenerator<ChatEvent> {
     const { access, identity, locale } = setting;
     const controller = new AbortController();
-    running.set(replyId, controller);
+    let settle = () => {};
+    const settled = new Promise<void>((resolve) => (settle = resolve));
+    running.set(replyId, { controller, settled });
     const stop = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
     const system = frame({ identity, churchName: access.churchName, locale, preferences: access.preferences, page });
     let content = "";
@@ -439,7 +443,7 @@ async function* answer({
                 const fitted = fitContext({ window: windowOf(model), output: outputOf(model), system, history, current });
                 return fitted && { system, messages: fitted.messages, maxOutputTokens: outputOf(model) };
             },
-            { churchId: access.churchId, channel: "web", feature: "conversation" },
+            webScope(access.churchId, "conversation"),
             stop,
         );
         for await (const text of run) {
@@ -461,19 +465,23 @@ async function* answer({
         left = !!signal?.aborted;
         const status = stopped ? "stopped" : finished ? "complete" : "interrupted";
         controller.abort();
-        running.delete(replyId);
         suffix = notice && (content ? "\n\n" : "") + notice;
-        if (failure instanceof ApiError && failure.code === "AI_REQUEST_TOO_LARGE") {
-            await db.$transaction(discard);
-        } else {
-            // The notice is part of the answer however the reply ended: a warning or block is never lost.
-            content += suffix;
-            // A stop asked meanwhile wins over how the stream ended.
-            const { status: saved } = await db.assistantMessage.findUniqueOrThrow({ where: { id: replyId }, select: { status: true } });
-            await db.assistantMessage.update({
-                where: { id: replyId },
-                data: { content, status: saved === "stopped" ? "stopped" : status },
-            });
+        try {
+            if (failure instanceof ApiError && failure.code === "AI_REQUEST_TOO_LARGE") {
+                await db.$transaction(discard);
+            } else {
+                // The notice is part of the answer however the reply ended: a warning or block is never lost.
+                content += suffix;
+                // A stop asked meanwhile wins over how the stream ended.
+                const { status: saved } = await db.assistantMessage.findUniqueOrThrow({ where: { id: replyId }, select: { status: true } });
+                await db.assistantMessage.update({
+                    where: { id: replyId },
+                    data: { content, status: saved === "stopped" ? "stopped" : status },
+                });
+            }
+        } finally {
+            running.delete(replyId);
+            settle();
         }
     }
     // Nobody hears a failure once the Person stopped the reply or left.
@@ -491,7 +499,10 @@ export async function stopMessage(actor: Actor, linkId: string, conversationId: 
         where: { id: messageId, conversationId, role: "assistant", status: "streaming" },
         data: { status: "stopped" },
     });
-    running.get(messageId)?.abort();
+    const reply = running.get(messageId);
+    reply?.controller.abort();
+    // The reply keeps the text it had: read it once the stream has saved it.
+    if (reply) await Promise.race([reply.settled, new Promise((resolve) => setTimeout(resolve, stopWait))]);
     return toMessage(await findMessage(conversationId, messageId));
 }
 

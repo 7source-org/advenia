@@ -47,18 +47,16 @@ const guardOf = (version: Date, model: Model) => async () => {
     if (+current.updatedAt !== +version || (current.config.localOnly && !local(model))) throw unavailable();
 };
 
-async function call(config: Config, version: Date, model: Model, request: AIRequest, scope: UsageScope) {
+/** One provider call. Its usage is recorded by the caller, outside any retry, so a failed record never repeats a charged call. */
+async function call(config: Config, version: Date, model: Model, request: AIRequest) {
     const slot = await acquire(config, model);
-    let result;
     try {
         const guard = guardOf(version, model);
         await guard();
-        result = await invoke(model, credential(model), slot.seconds, request, guard);
+        return await invoke(model, credential(model), slot.seconds, request, guard);
     } finally {
         slot.release();
     }
-    await recordUsage(config, model, scope, result);
-    return result;
 }
 
 export type { AIResult };
@@ -95,19 +93,15 @@ export async function probeModel(config: Config, version: Date, model: Model, ch
     if (check === "transcription") {
         model.formats = [];
         for (const [mime, base64] of Object.entries(hello)) {
-            const result = await call(
-                config,
-                version,
-                model,
-                { check, mime, audio: Buffer.from(base64, "base64") },
-                instanceScope("probe"),
-            ).catch(() => null);
+            const result = await call(config, version, model, { check, mime, audio: Buffer.from(base64, "base64") }).catch(() => null);
+            if (result) await recordUsage(config, model, instanceScope("probe"), result);
             if (result?.text?.toLowerCase().includes("hello")) model.formats.push(mime);
         }
         model.passed.transcription = model.formats.length > 0;
     } else {
         const prompt = check === "tools" ? "Call ping once." : "Say hello.";
-        const result = await call(config, version, model, { check, prompt }, instanceScope("probe")).catch(() => null);
+        const result = await call(config, version, model, { check, prompt }).catch(() => null);
+        if (result) await recordUsage(config, model, instanceScope("probe"), result);
         model.passed[check] = !!result && record(model, check, result);
     }
 }
@@ -124,8 +118,9 @@ export async function runAI(purpose: Purpose, request: AIRequest, scope: UsageSc
         if (purpose === "conversation" && !verified(model, "tools")) continue;
         if (request.check === "transcription" && !model.formats.includes(request.mime)) continue;
         attempted = true;
-        const result = await call(config, state.updatedAt, model, request, scope).catch(() => null);
+        const result = await call(config, state.updatedAt, model, request).catch(() => null);
         if (!result) continue;
+        await recordUsage(config, model, scope, result);
         if (record(model, request.check, result)) return result;
         if (request.check === "transcription") {
             model.formats = model.formats.filter((format) => format !== request.mime);
@@ -210,6 +205,10 @@ export async function* streamAI(
         for (let attempt = 0; attempt < retriesBeforeText + 1; attempt++) {
             const slot = await acquire(config, model);
             let visible = false;
+            let received = false;
+            let ended: AIResult | undefined;
+            let interrupted = false;
+            let incompatible = false;
             try {
                 const guard = guardOf(state.updatedAt, model);
                 await guard();
@@ -218,27 +217,35 @@ export async function* streamAI(
                 for (;;) {
                     const next = await run.next();
                     if (next.done) {
-                        await recordUsage(config, model, scope, next.value);
-                        if (!visible) break;
-                        return { ...next.value, model: model.id };
+                        ended = next.value;
+                        break;
                     }
+                    received = true;
                     if (visible) yield next.value;
                     else if ((pending += next.value).trim()) {
                         visible = true;
                         yield pending;
                     }
                 }
-                break; // an empty reply: the next model may do better
             } catch (error) {
-                if (visible || signal?.aborted) throw new StreamInterrupted();
-                if (error instanceof ProviderError && error.incompatible) {
-                    model.passed.conversation = false;
-                    if (!availability(config).text) config.enabled = false;
-                    state.updatedAt = await persistAI(config, state.updatedAt, "capability-failed");
-                    break;
-                }
+                interrupted = visible || !!signal?.aborted;
+                incompatible = error instanceof ProviderError && error.incompatible;
             } finally {
                 slot.release();
+            }
+            if (ended) {
+                await recordUsage(config, model, scope, ended);
+                if (visible) return { ...ended, model: model.id };
+                break; // an empty reply: the next model may do better
+            }
+            // A reply that broke after the provider started it is a call too, its usage unknown.
+            if (received || interrupted) await recordUsage(config, model, scope, {}, { partial: true });
+            if (interrupted) throw new StreamInterrupted();
+            if (incompatible) {
+                model.passed.conversation = false;
+                if (!availability(config).text) config.enabled = false;
+                state.updatedAt = await persistAI(config, state.updatedAt, "capability-failed");
+                break;
             }
         }
         if (!config.enabled) break;

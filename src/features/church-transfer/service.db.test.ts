@@ -650,6 +650,9 @@ describe("what the file holds", () => {
                 "assistantMessage",
                 // A pause for repeated unrelated requests, and its count, belong to this Instance's assistant.
                 "assistantStrike",
+                // Usage, costs and budget alerts were charged by this Instance's providers, at its rates.
+                "assistantUsage",
+                "assistantBudgetState",
                 "evolutionSettings",
                 "metaSettings",
                 "metaTemplate",

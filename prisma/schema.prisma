@@ -149,6 +149,7 @@ enum WhatsAppProvider {
 model Church {
   assistant                  Json?
   assistantUsage             AssistantUsage[]
+  assistantBudgetState       AssistantBudgetState?
   id                         String                 @id @default(uuid(7))
   name                       String
   /// In every Church-scoped UI path (`/<slug>`, ADR 0001): unique among Churches not deleted, never a reserved
@@ -1446,10 +1447,11 @@ model AssistantUsage {
   @@map("assistantUsage")
 }
 
-/// What the assistant already told about a Church's (or the Instance's, `scope = "instance"`) monthly budget: the
-/// alert thresholds reached and the suspension of `month`, and an open reporting gap (told once until it recovers).
+/// What the assistant already told about a Church's monthly budget: the alert thresholds reached and the suspension of
+/// `month`, and an open reporting gap (told once until it recovers).
 model AssistantBudgetState {
-  scope     String   @id
+  churchId  String   @id
+  church    Church   @relation(fields: [churchId], references: [id], onDelete: Cascade)
   /// The month (`YYYY-MM`, Instance time zone) `alerted` and `suspended` are about
   month     String
   alerted   Int[]    @default([])

@@ -64,7 +64,7 @@ export async function changeAI(actor: Actor, input: Change, expected?: Date) {
         if (usage) {
             const { limits, ...rest } = usage;
             config.usage = { ...config.usage, ...rest, limits: { ...config.usage.limits, ...limits } };
-            if (limits?.amount != null) checkCostsKnown(modelsInUse(config));
+            if (config.usage.limits.amount !== null) checkCostsKnown(modelsInUse(config), config.usage);
         }
     } else {
         const model = config.models.find((m) => m.id === input.id);

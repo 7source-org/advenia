@@ -11,7 +11,7 @@ export const GET = apiHandler<{ id: string }>(
         const context = await resolveChurchContext(actor, { id: params.id });
         const format = usageFormat(request.headers.get("accept"));
         const query = usageQuery.parse(Object.fromEntries(new URL(request.url).searchParams));
-        const report = await churchUsageReport(context, query);
+        const report = await churchUsageReport(context, query, format);
         if (format === "json") return NextResponse.json(report, { headers: { "Cache-Control": "private, no-store" } });
         return fileResponse(await usageFile(actor, report, format, context.church));
     },

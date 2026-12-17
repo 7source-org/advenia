@@ -86,7 +86,7 @@ export async function updateChurchAssistant(context: ChurchContext, input: Parti
             if (input.safeguards) checkChurchSafeguards(instanceSafeguards, input.safeguards);
             if (input.budget) {
                 checkChurchBudget(instanceBudget, input.budget);
-                if (input.budget.amount != null) checkCostsKnown(instance.models);
+                if (input.budget.amount != null) checkCostsKnown(instance.models, instance.usage);
             }
             const assistant = { ...current, ...input };
             const version = nextUpdatedAt(updatedAt);

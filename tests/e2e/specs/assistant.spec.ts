@@ -637,8 +637,10 @@ test("Administrators set monthly limits, read usage reports with missing charges
             expect((await api.get(conversations)).status()).toBe(200);
         });
 
-        const today = new Date().toISOString().slice(0, 10);
-        const period = `?from=${today.slice(0, 8)}01&to=${today}`;
+        // Days around today, whatever the Instance time zone the server runs in.
+        const day = (offset: number) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+        const [from, to] = [day(-1), day(1)];
+        const period = `?from=${from}&to=${to}`;
 
         await test.step("the API serves each report only to who may read it, in every format", async () => {
             const report = await (await api.get(`${base}/assistant/usage${period}`)).json();
@@ -646,7 +648,7 @@ test("Administrators set monthly limits, read usage reports with missing charges
             expect(report.features).toEqual([expect.objectContaining({ feature: "conversation", requests: 3 })]);
             expect((await api.get(`/api/v1/instance/ai/usage${period}`)).status()).toBe(403);
             expect((await stranger.context.request.get(`${base}/assistant/usage${period}`)).status()).toBe(404);
-            expect((await api.get(`${base}/assistant/usage?from=${today}&to=2000-01-01`)).status()).toBe(400);
+            expect((await api.get(`${base}/assistant/usage?from=${to}&to=${from}`)).status()).toBe(400);
             const csv = await api.get(`${base}/assistant/usage${period}`, { headers: { Accept: "text/csv" } });
             expect(csv.headers()["content-type"]).toContain("text/csv");
             expect(await csv.text()).toContain("Incomplete");
@@ -669,9 +671,11 @@ test("Administrators set monthly limits, read usage reports with missing charges
             await page.goto(`/${church.slug}/assistant/usage${period}`);
             await expect(page.getByRole("heading", { level: 1, name: "Assistant usage and costs" })).toBeVisible();
             await expect(page.getByRole("note")).toContainText("Incomplete");
-            const download = page.waitForEvent("download");
-            await page.getByRole("button", { name: "Download CSV" }).click();
-            expect((await download).suggestedFilename()).toBe(`assistant-usage-${church.slug}-${today.slice(0, 8)}01-${today}.csv`);
+            for (const format of ["CSV", "PDF"]) {
+                const download = page.waitForEvent("download");
+                await page.getByRole("button", { name: `Download ${format}` }).click();
+                expect((await download).suggestedFilename()).toBe(`assistant-usage-${church.slug}-${from}-${to}.${format.toLowerCase()}`);
+            }
             await expectAccessible(page, { label: "Church usage report" });
             await page.close();
             await instancePage.goto(`/churches/ai/usage${period}`);

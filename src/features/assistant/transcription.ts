@@ -2,6 +2,7 @@ import type { Actor } from "@/lib/auth";
 import { ApiError } from "@/lib/api/errors";
 import { chatLink } from "./conversations";
 import { runAI } from "./gateway";
+import { webScope } from "./usage";
 import { admit, linkSafeguards } from "./safeguards";
 import { providerAudioMegabytes } from "./schemas";
 
@@ -72,7 +73,8 @@ export async function transcribeVoice(actor: Actor, linkId: string, note: VoiceN
         const { text = "" } = await runAI(
             "transcription",
             { check: "transcription", mime, audio },
-            { churchId: access.churchId, channel: "web", feature: "transcription", audioSeconds: note.seconds },
+            // The recorder's declared length (the audio is never transcoded to measure it), bounded by the Link's caps.
+            webScope(access.churchId, "transcription", note.seconds),
         );
         if (!text.trim()) throw new ApiError(422, "AI_TRANSCRIPTION_EMPTY", "No speech was recognized. Try again or type your request.");
         return { text: text.trim().slice(0, safeguards.maxCharacters) };

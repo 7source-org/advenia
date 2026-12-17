@@ -4,7 +4,9 @@ import { queuedEmails } from "@test/db/emails";
 import { linkLogin } from "@test/db/factories";
 import { resolveChurchContext } from "@/features/churches/service";
 import { db } from "@/lib/db";
-import { invoke, stream, type AIResult } from "@/lib/integrations/ai/client";
+import { invoke, ProviderError, stream, type AIResult } from "@/lib/integrations/ai/client";
+import { readAI } from "./config";
+import { recordUsage } from "./usage";
 import { changeAI, getChurchAssistant, updateChurchAssistant } from "./service";
 import { createConversation, sendMessage } from "./conversations";
 import { churchUsageReport, instanceUsageReport } from "./usage-reports";
@@ -191,4 +193,46 @@ it("alerts a Church's administrators once per threshold and month", async () => 
     // Thresholds alone never suspend, and never e-mail the Instance administrators.
     expect(await ask(person)).toBe("Fine.");
     expect((await subjects()).filter(([, template]) => template === "assistant-budget-alert")).toHaveLength(2);
+});
+
+it("never adds up costs of another reporting currency, and refuses an amount limit it could not convert", async () => {
+    const { actor: admin } = await chargedInstance({ op: "configure", usage: { currency: "BRL" } }, "USD");
+    // USD charges with no USD → BRL rate can't be converted: an amount limit could never be enforced.
+    await expect(changeAI(admin, { op: "configure", usage: { limits: { amount: 100 } } })).rejects.toMatchObject({
+        code: "AI_COSTS_UNREPORTED",
+    });
+    await changeAI(admin, { op: "configure", usage: { rates: { USD: 5 } } });
+    const person = await assistantPerson();
+    reporting({ tokens: 10, charge: 2 }, { tokens: 10, charge: 3 });
+    await ask(person);
+    expect((await churchUsageReport(person.context, period)).total).toMatchObject({ cost: 10, incomplete: false });
+    // In USD now: the BRL cost recorded before is left out of the total, which is incomplete.
+    await changeAI(admin, { op: "configure", usage: { currency: "USD", rates: {} } });
+    await ask(person);
+    expect((await churchUsageReport(person.context, period)).total).toMatchObject({ requests: 2, cost: 3, incomplete: true });
+    expect((await getChurchAssistant(person.context)).month).toMatchObject({ cost: 3, incomplete: true });
+});
+
+it("keeps a reporting gap open through calls a limit does not need, and records interrupted replies", async () => {
+    await chargedInstance({ op: "configure", usage: { limits: { tokens: 1000 } } });
+    const person = await assistantPerson();
+    reporting({});
+    await ask(person);
+    const config = (await readAI()).config;
+    const model = config.models[0]!;
+    // A transcription reports no tokens: it neither closes nor reopens the gap.
+    await recordUsage(config, model, { churchId: person.church.id, channel: "web", feature: "transcription", audioSeconds: 30 }, {});
+    reporting({});
+    await ask(person);
+    expect((await subjects()).filter(([, , event]) => event === "gap")).toHaveLength(2);
+
+    // A reply that breaks after its first text is a call too, its usage unknown, never a reporting gap.
+    vi.mocked(stream).mockImplementation(async function* () {
+        yield "Half";
+        throw new ProviderError(false);
+    });
+    await ask(person);
+    const report = await churchUsageReport(person.context, period);
+    expect(report.total).toMatchObject({ requests: 4, incomplete: true });
+    expect((await subjects()).filter(([, , event]) => event === "gap")).toHaveLength(2);
 });

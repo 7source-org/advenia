@@ -6,7 +6,7 @@ import { reportCsv } from "@/features/reports/csv";
 import { reportFormatOf } from "@/features/reports/format";
 import { reportLabels } from "@/features/reports/labels";
 import { reportPdf } from "@/features/reports/pdf";
-import { MAX_REPORT_DAYS, REPORT_FORMATS, REPORT_MEDIA_TYPES, type ReportFileFormat } from "@/features/reports/schemas";
+import { MAX_REPORT_DAYS, REPORT_FORMATS, REPORT_MEDIA_TYPES, type ReportFileFormat, type ReportFormat } from "@/features/reports/schemas";
 import type { ReportCell, ReportDocument, ReportRow } from "@/features/reports/tables";
 import { reportXlsx } from "@/features/reports/xlsx";
 import { isLocale, type Locale } from "@/i18n/config";
@@ -107,8 +107,11 @@ function checkPeriod({ from, to }: UsageQuery) {
     return { start: startOfDay(start), end: startOfDay(end.add({ days: 1 })) };
 }
 
-/** The calls of a period, grouped by local day, Church, model, channel and feature (one Church's alone, when given). */
-async function groupsOf(query: UsageQuery, churchId?: string) {
+/**
+ * The calls of a period, grouped by local day, Church, model, channel and feature (one Church's alone, when given).
+ * Only costs recorded in the current reporting currency add up: one recorded in another counts as missing.
+ */
+async function groupsOf(query: UsageQuery, currency: string, churchId?: string) {
     const { start, end } = checkPeriod(query);
     const church = churchId === undefined ? Prisma.empty : Prisma.sql`AND "churchId" = ${churchId}`;
     return db.$queryRaw<Group[]>`
@@ -116,7 +119,8 @@ async function groupsOf(query: UsageQuery, churchId?: string) {
             "churchId", "provider", "model", "channel", "feature", count(*)::int AS "requests",
             sum("tokens") AS "tokens", sum("inputTokens") AS "inputTokens", sum("outputTokens") AS "outputTokens",
             sum("cachedTokens") AS "cachedTokens", sum("embeddingTokens") AS "embeddingTokens",
-            sum("audioSeconds") AS "audioSeconds", sum("cost") AS "cost", count("cost")::int AS "known",
+            sum("audioSeconds") AS "audioSeconds", sum("cost") FILTER (WHERE "reportingCurrency" = ${currency}) AS "cost",
+            count("cost") FILTER (WHERE "reportingCurrency" = ${currency})::int AS "known",
             bool_or("estimated") AS "estimated"
         FROM "assistantUsage"
         WHERE "createdAt" >= ${start} AND "createdAt" < ${end} ${church}
@@ -124,12 +128,11 @@ async function groupsOf(query: UsageQuery, churchId?: string) {
         ORDER BY 1`;
 }
 
-async function reportOf(query: UsageQuery, groups: Group[]): Promise<ChurchUsageReport> {
-    const { config } = await readAI();
+function reportOf(query: UsageQuery, currency: string, groups: Group[]): ChurchUsageReport {
     return {
         from: query.from,
         to: query.to,
-        currency: config.usage.currency,
+        currency,
         total: total(groups),
         daily: byKey(groups, (group) => group.day, "date"),
         monthly: byKey(groups, (group) => group.day.slice(0, 7), "month"),
@@ -144,12 +147,29 @@ async function reportOf(query: UsageQuery, groups: Group[]): Promise<ChurchUsage
 
 const limit = { points: 20, duration: 60 };
 
-/** Usage across the Instance: every Church apart, and Instance usage apart from all of them. */
-export async function instanceUsageReport(actor: Actor, query: UsageQuery): Promise<InstanceUsageReport> {
-    authorizeInSession(actor, "instance:manage-ai");
+/**
+ * Everything a report request shares: its rate limit, its period's groups in the current reporting currency, and the
+ * audit entry of who read which period in which format (ids, dates and the format alone).
+ */
+async function generate(actor: Actor, query: UsageQuery, format: ReportFormat, churchId?: string) {
     await consumeRateLimit(`assistant-usage:${actor.userId}`, limit);
-    const groups = await groupsOf(query);
-    const report = await reportOf(query, groups);
+    const { currency } = (await readAI()).config.usage;
+    const groups = await groupsOf(query, currency, churchId);
+    await audit({
+        action: churchId ? "church.assistant-usage-reported" : "instance.ai-usage-reported",
+        entity: churchId ? "church" : "instance",
+        entityId: churchId,
+        churchId,
+        userId: actor.userId,
+        metadata: { format, from: query.from, to: query.to },
+    });
+    return { groups, report: reportOf(query, currency, groups) };
+}
+
+/** Usage across the Instance: every Church apart, and Instance usage apart from all of them. */
+export async function instanceUsageReport(actor: Actor, query: UsageQuery, format: ReportFormat = "json"): Promise<InstanceUsageReport> {
+    authorizeInSession(actor, "instance:manage-ai");
+    const { groups, report } = await generate(actor, query, format);
     const ids = [...new Set(groups.flatMap(({ churchId }) => (churchId ? [churchId] : [])))];
     // adr-0004: allow-deleted — a deleted Church's usage stays in the Instance's totals, marked as deleted
     const churches = await db.church.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, deletedAt: true } });
@@ -168,10 +188,13 @@ export async function instanceUsageReport(actor: Actor, query: UsageQuery): Prom
 }
 
 /** One Church's usage, for its administrators. */
-export async function churchUsageReport(context: ChurchContext, query: UsageQuery): Promise<ChurchUsageReport> {
+export async function churchUsageReport(
+    context: ChurchContext,
+    query: UsageQuery,
+    format: ReportFormat = "json",
+): Promise<ChurchUsageReport> {
     authorizeInSession(context, "church:administer");
-    await consumeRateLimit(`assistant-usage:${context.actor.userId}`, limit);
-    return reportOf(query, await groupsOf(query, context.church.id));
+    return (await generate(context.actor, query, format, context.church.id)).report;
 }
 
 /** The format a usage report is served in, from the `Accept` header (JSON, CSV, xlsx or PDF). */
@@ -187,7 +210,10 @@ const FILE_CONTENT_TYPES: Record<ReportFileFormat, string> = {
 async function usageDocument(report: ChurchUsageReport | InstanceUsageReport, locale: Locale, about: string): Promise<ReportDocument> {
     const t = createTranslator({ locale, messages: await messagesFor(locale), namespace: "AssistantUsage" });
     const labels = await reportLabels(locale);
-    const money = (value: number) => Math.round(value * 100) / 100;
+    // Rounded to the currency's own minor unit (2 for BRL and USD, 0 for JPY).
+    const digits =
+        new Intl.NumberFormat("en", { style: "currency", currency: report.currency }).resolvedOptions().maximumFractionDigits ?? 2;
+    const money = (value: number) => Math.round(value * 10 ** digits) / 10 ** digits;
     const status = (row: UsageFigures) =>
         row.cost === null ? t("unavailable") : row.incomplete ? t("incomplete") : row.estimated ? t("estimated") : null;
     const line = (label: string, item: string | null, row: UsageFigures, strong = false): ReportRow => ({
@@ -258,7 +284,7 @@ async function usageDocument(report: ChurchUsageReport | InstanceUsageReport, lo
 }
 
 /**
- * A usage report as a file in the viewer's language, audited with its format and period alone. `church` names the
+ * A usage report as a file in the viewer's language (the report already generated and audited). `church` names the
  * Church of a Church report; an Instance report is named after the Instance.
  */
 export async function usageFile(
@@ -276,14 +302,6 @@ export async function usageFile(
             : format === "xlsx"
               ? await reportXlsx(document)
               : await reportPdf(document, await reportLabels(locale));
-    await audit({
-        action: church ? "church.assistant-usage-exported" : "instance.ai-usage-exported",
-        entity: church ? "church" : "instance",
-        entityId: church?.id,
-        churchId: church?.id,
-        userId: actor.userId,
-        metadata: { format, from: report.from, to: report.to },
-    });
     const name = `assistant-usage-${church?.slug ?? "instance"}-${report.from}-${report.to}.${format}`;
     return downloadOf(body, FILE_CONTENT_TYPES[format], name);
 }
