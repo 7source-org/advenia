@@ -126,6 +126,18 @@ _Avoid_: Opt-in, acceptance, terms
 The conversational way to consult and act in Advenia within the permissions of the person making the request
 (_assistente do Advenia_).
 
+**Assistant acceptance**:
+A Person's own agreement to use the **Advenia assistant** in one Church, given per **Link** (for a minor, by their
+**Guardian**); revoking it erases their conversations, summaries and preferences there. It is not **Consent**, which
+covers the Church keeping their data (_aceite do assistente_).
+_Avoid_: Consent, opt-in
+
+**Conversation retention**:
+How long the **Advenia assistant** keeps conversation messages and their summaries, in days: the **Instance** sets the
+maximums and a **Church** may shorten them; unlike a **Retention period**, it never removes a **Link**
+(_retenção das conversas_).
+_Avoid_: Retention period, TTL
+
 **WhatsApp authorization**:
 Permission for a **Church** to send WhatsApp **Notifications** to a specific number under a **Person**'s **Link**
 when using Meta Cloud API. For a minor, the **Guardian** decides and may authorize the minor's own number

@@ -1217,6 +1217,9 @@ test("Administrators bound conversation retention, and Persons clear their memor
             await screen.goto(`/${church.slug}/assistant`);
             const card = screen.locator("[data-slot='card']", { hasText: "Conversation retention" });
             await expect(card.getByText("At most 30 days (Instance maximum).")).toBeVisible();
+            await card.getByLabel("Messages (days)").fill("45");
+            await card.getByRole("button", { name: "Save retention" }).click();
+            await expect(card.getByText("Enter a whole number of days from 1 to 30.")).toBeVisible();
             await card.getByLabel("Messages (days)").fill("10");
             await card.getByRole("button", { name: "Save retention" }).click();
             await expect(screen.getByText("Changes saved")).toBeVisible();

@@ -257,7 +257,10 @@ describe("lifecycle", () => {
         await instance();
         const central = await person();
         const { actor, linkId, personId } = await member(central);
-        await db.link.update({ where: { id: linkId }, data: { guardianName: "Maria", guardianEmail: "maria@example.org" } });
+        await db.link.update({
+            where: { id: linkId },
+            data: { guardianName: "Maria", guardianEmail: "maria@example.org", assistantAcceptedAt: new Date() },
+        });
         const rows = await assistantRows({ id: linkId, churchId: central.church.id }, actor.userId);
         await updatePerson(central.context, personId, { guardian: { name: "José", email: "jose@example.org", phone: null } });
         expect(await db.link.findUniqueOrThrow({ where: { id: linkId }, select: { assistantAcceptedAt: true } })).toEqual({
@@ -434,17 +437,24 @@ describe("lifecycle", () => {
         });
         await db.assistantSummary.update({ where: { conversationId: rows.conversationId }, data: { coveredUntil: ago(2) } });
 
+        // A reply without tools that repeats what the leadership read is restricted like it.
+        replies(["As noted, Ana is moving away."]);
+        await collect(sendMessage(actor, linkId, rows.conversationId, { content: "Remind me?" }));
+
         await removeMinistryLeader(central.context, sound.id, personId);
         const requests = replies(["Fine."]);
         await collect(sendMessage(actor, linkId, rows.conversationId, { content: "Anything else?" }));
         const read = JSON.stringify(requests[0]);
         expect(read).not.toContain("Ana is moving away");
         expect(read).not.toContain("They planned the Sabbath roster.");
+        expect(read).not.toContain("Remind me?");
         expect(read).toContain("You serve on Sabbath.");
         const history = (await listMessages(actor, linkId, rows.conversationId, page)).data;
         expect(history.map((m) => [m.content, m.restricted])).toEqual([
             ["Fine.", false],
             ["Anything else?", false],
+            ["", true],
+            ["Remind me?", false],
             ["You serve on Sabbath.", false],
             ["My Assignments?", false],
             ["", true],

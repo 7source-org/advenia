@@ -3437,7 +3437,8 @@
         "summaries": "Summaries (days)",
         "days": "Between 1 and 3650 days.",
         "ceiling": "At most {days} days (Instance maximum).",
-        "save": "Save retention"
+        "save": "Save retention",
+        "invalid": "Enter a whole number of days from 1 to {max}."
     },
     "AssistantUsage": {
         "title": "Assistant usage and costs",

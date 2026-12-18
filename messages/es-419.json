@@ -3437,7 +3437,8 @@
         "summaries": "Resúmenes (días)",
         "days": "Entre 1 y 3650 días.",
         "ceiling": "Como máximo {days} días (máximo de la instancia).",
-        "save": "Guardar retención"
+        "save": "Guardar retención",
+        "invalid": "Ingresa un número entero de días de 1 a {max}."
     },
     "AssistantUsage": {
         "title": "Uso y costos del asistente",

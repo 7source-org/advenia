@@ -8,8 +8,9 @@ import { toPrismaPage, type PaginationQuery } from "@/lib/api/pagination";
 import { audit } from "@/lib/audit";
 import { db } from "@/lib/db";
 import { proposeConfirmation } from "./confirmations";
-import { considerSummary, memoryOf } from "./memory";
-import { holds, standing, storedStanding, type Standing } from "./standing";
+import { logger } from "@/lib/logger";
+import { considerSummary, memoryOf, modelTurns, readableTurns, restricted as readRestricted } from "./memory";
+import { standing, storable, widest, type Standing } from "./standing";
 import { chatLink, chatSetting, toolContext, type Setting } from "./setting";
 import { messagesFor } from "@/i18n/messages";
 import { createFormatter, createTranslator } from "next-intl";
@@ -57,7 +58,7 @@ const toConversation = ({ pinnedAt, ...row }: ConversationRow) => ({ ...row, pin
 const storedBlocks = blockSchema.array().catch([]);
 /** A message as the Person sees it now: a reply read with access they no longer hold keeps only its place. */
 export const toMessage = ({ scope, ...row }: MessageRow, current?: Standing) => {
-    const restricted = !!current && row.role === "assistant" && scope !== null && !holds(storedStanding(scope), current);
+    const restricted = !!current && readRestricted(scope, current);
     return {
         ...row,
         ...(restricted && { content: "" }),
@@ -230,34 +231,28 @@ async function describePage(actor: Actor, churchId: string, page: PageContext | 
 /**
  * What a model reads of a conversation before a moment: the summary of its older turns, then the answered turns it
  * does not cover, oldest first. A reply read with a standing the Person no longer holds (a former leadership) never
- * goes back to a model, nor does a summary that covers one; the request it answered goes with it.
+ * goes back to a model, nor does a summary that covers one; the request it answered goes with it. `read` is the
+ * widest standing what is returned was read under (null: nothing restricted), which a reply built on it inherits.
  */
-async function turnsBefore(conversationId: string, before: Date, current: Standing): Promise<{ memory: string | null; history: Turn[] }> {
+async function turnsBefore(
+    conversationId: string,
+    before: Date,
+    current: Standing,
+): Promise<{ memory: string | null; history: Turn[]; read: Standing | null }> {
     const memory = await memoryOf(conversationId, current);
     const rows = await db.assistantMessage.findMany({
-        where: {
-            conversationId,
-            createdAt: { lt: before, ...(memory && { gt: memory.coveredUntil }) },
-            status: { in: ["complete", "stopped"] },
-            content: { not: "" },
-            // A refused request and its answer never reach a model again.
-            OR: [{ modelContent: null }, { modelContent: { not: "" } }],
-        },
+        where: { conversationId, createdAt: { lt: before, ...(memory && { gt: memory.coveredUntil }) }, ...modelTurns },
         select: { role: true, content: true, modelContent: true, scope: true },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: historyLimit,
     });
-    const turns = rows.toReversed();
-    const history: Turn[] = [];
-    for (const [index, { role, content, modelContent, scope }] of turns.entries()) {
-        const restricted = role === "assistant" && scope !== null && !holds(storedStanding(scope), current);
-        if (restricted) {
-            if (history.at(-1)?.role === "user" && turns[index - 1]?.role === "user") history.pop();
-            continue;
-        }
-        history.push({ role, content: modelContent ?? content });
-    }
-    return { memory: memory?.content ?? null, history };
+    const { turns, read } = readableTurns(rows.toReversed(), current);
+    const sources = [...(memory ? [memory.scope] : []), ...(read ? [read] : [])];
+    return {
+        memory: memory?.content ?? null,
+        history: turns.map(({ role, content, modelContent }) => ({ role, content: modelContent ?? content })),
+        read: sources.length ? widest(sources) : null,
+    };
 }
 
 const titleOf = (content: string) => content.split("\n")[0]!.slice(0, 80).trim();
@@ -279,7 +274,7 @@ export async function* sendMessage(
     const page = await describePage(actor, setting.access.churchId, input.context);
     const now = new Date();
     const scope = await standing(actor, linkId);
-    const { memory, history } = await turnsBefore(conversationId, now, scope);
+    const { memory, history, read } = await turnsBefore(conversationId, now, scope);
     // A credential never reaches any model, the classifier included: the Person is sent to the secure forms.
     const taskCommand =
         /^(pause|resume|cancel|pausar?|retomar?|cancelar?|continuar?|reanudar?) (the |my |a |la |minha |mi )?(task|tarefa|tarea)[.!?]?$/.test(
@@ -343,6 +338,7 @@ export async function* sendMessage(
         history,
         memory,
         scope,
+        read,
         current: screening.current,
         notice,
         conversationId,
@@ -424,7 +420,7 @@ export async function* retryMessage(
         throw ApiError.conflict("Only the latest interrupted or stopped reply can be retried", "AI_RETRY_UNAVAILABLE");
     }
     const scope = await standing(actor, linkId);
-    const { memory, history } = await turnsBefore(conversationId, request.createdAt, scope);
+    const { memory, history, read } = await turnsBefore(conversationId, request.createdAt, scope);
     const page = await describePage(actor, setting.access.churchId, pageContext.safeParse(request.pageContext).data);
     const reply = await db.assistantMessage.create({
         data: {
@@ -444,6 +440,7 @@ export async function* retryMessage(
         history,
         memory,
         scope,
+        read,
         // Only what screening let through.
         current: request.modelContent ?? request.content,
         conversationId,
@@ -469,6 +466,8 @@ type Answer = {
     memory: string | null;
     /** The Person's standing as the turn began: recorded on a reply whose tools read anything */
     scope: Standing;
+    /** The standing the history and memory given were read under: recorded on any reply built on them */
+    read: Standing | null;
     current: string;
     /** What screening adds after the reply (the refusal of a mixed request's unrelated parts, a warning or a block) */
     notice?: string;
@@ -487,6 +486,7 @@ async function* answer({
     history,
     memory,
     scope,
+    read,
     current,
     notice = "",
     conversationId,
@@ -639,7 +639,8 @@ async function* answer({
                         content,
                         status: saved === "stopped" ? "stopped" : status,
                         ...(blocks.length ? { blocks } : {}),
-                        ...(steps > 0 ? { scope: scope as unknown as Prisma.InputJsonValue } : {}),
+                        // A reply may repeat what its tools or its context read: it is restricted like them.
+                        ...((steps > 0 || read) && { scope: storable(steps > 0 ? scope : read!) }),
                     },
                 });
             }
@@ -652,7 +653,10 @@ async function* answer({
     if (failure && !(failure instanceof StreamInterrupted) && !stopped && !left) throw failure;
     if (suffix) yield { type: "delta", text: suffix };
     yield { type: "end", reply: toMessage(await findMessage(conversationId, replyId)) };
-    await considerSummary(conversationId).catch(() => undefined);
+    // The reply is already saved: a summary not queued now is asked for again after the next turn.
+    await considerSummary(conversationId).catch((error: unknown) =>
+        logger.warn({ err: error, conversationId }, "assistant summary not queued"),
+    );
 }
 
 /** Stops a reply in progress: its text so far stays, marked as stopped. */

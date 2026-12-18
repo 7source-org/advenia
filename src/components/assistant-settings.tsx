@@ -163,13 +163,21 @@ export function ChurchRetention({
     );
 }
 
+/** What each confirmed act on a Person's own access says and sends. */
+const confirmations = {
+    clear: { description: "erase", change: { preferences: null } },
+    clearMemory: { description: "clearMemoryHelp", change: { clearMemory: true } },
+    withdraw: { description: "revokeHelp", change: { accepted: false } },
+    revoke: { description: "revokeHelp", change: { accepted: false } },
+} as const satisfies Record<string, { description: string; change: AccessChange }>;
+
 export function AccessTable({ links, unverified }: { links: Paginated<Access>; unverified?: string }) {
     const t = useTranslations("Assistant");
     const errors = useTranslations("Errors");
     const [selected, setSelected] = useState<Access>();
     const { busy, save } = useAssistantSave();
     const router = useRouter();
-    const [confirmation, setConfirmation] = useState<"clear" | "withdraw" | "revoke" | "clearMemory">();
+    const [confirmation, setConfirmation] = useState<keyof typeof confirmations>();
     function change(input: AccessChange) {
         if (selected)
             save("/api/v1/me/assistant/" + selected.id, selected.updatedAt, input, (body) => {
@@ -294,22 +302,12 @@ export function AccessTable({ links, unverified }: { links: Paginated<Access>; u
                             <ConfirmDialog
                                 open
                                 title={t(confirmation)}
-                                description={t(
-                                    confirmation === "clearMemory" ? "clearMemoryHelp" : confirmation === "clear" ? "erase" : "revokeHelp",
-                                )}
+                                description={t(confirmations[confirmation].description)}
                                 destructive
                                 onOpenChange={(open) => {
                                     if (!open) setConfirmation(undefined);
                                 }}
-                                onConfirm={() =>
-                                    change(
-                                        confirmation === "clear"
-                                            ? { preferences: null }
-                                            : confirmation === "clearMemory"
-                                              ? { clearMemory: true }
-                                              : { accepted: false },
-                                    )
-                                }
+                                onConfirm={() => change(confirmations[confirmation].change)}
                             />
                         )}
                     </DialogContent>

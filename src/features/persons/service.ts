@@ -1727,10 +1727,14 @@ export async function updatePerson(
             }
             if (person.phone !== undefined || current.guardianPhone !== guardian.guardianPhone)
                 await voidChangedWhatsAppAuthorizations(tx, personId);
-            // The assistant: a closed Link stops its tasks and approvals; a new Guardian authorizes it afresh; a new
-            // number confirms WhatsApp approvals afresh.
-            const guardianChanged = current.guardianName !== guardian.guardianName || current.guardianEmail !== guardian.guardianEmail;
-            if ((activeChanged && !nextActive) || guardianChanged) await closeAssistant(tx, [current.id], church.id, { guardianChanged });
+            // The assistant: a closed Link stops its tasks and approvals; a Guardian with a new name or contact authorizes
+            // it afresh (as the `assistant_guardian_changed` trigger enforces); a new number confirms WhatsApp approvals afresh.
+            const assistantGuardianChanged =
+                current.guardianName !== guardian.guardianName ||
+                current.guardianEmail !== guardian.guardianEmail ||
+                current.guardianPhone !== guardian.guardianPhone;
+            if ((activeChanged && !nextActive) || assistantGuardianChanged)
+                await closeAssistant(tx, [current.id], church.id, { guardianChanged: assistantGuardianChanged });
             if (person.phone !== undefined) await phoneChanged(tx, personId);
             const consentRenewal = await prepareConsentAfterEdit(tx, current.id, {
                 emailChanged: !guardian.guardianName && person.email !== undefined,

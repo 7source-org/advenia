@@ -3437,7 +3437,8 @@
         "summaries": "Resumos (dias)",
         "days": "Entre 1 e 3650 dias.",
         "ceiling": "No máximo {days} dias (máximo da instância).",
-        "save": "Salvar retenção"
+        "save": "Salvar retenção",
+        "invalid": "Informe um número inteiro de dias de 1 a {max}."
     },
     "AssistantUsage": {
         "title": "Uso e custos do assistente",

@@ -24,7 +24,7 @@ export const genericPtBr: ReadyTextSource = {
 <li>os períodos em que você não pode servir, com um motivo se você der um, apagados depois que passam;</li>
 <li>para crianças e adolescentes, o nome e o contato do responsável;</li>
 <li>quando a igreja envia avisos pelo WhatsApp: as autorizações de WhatsApp dadas (número, quem autorizou e quando) e, por 90 dias, as mensagens enviadas e a situação da entrega;</li>
-<li>quando você escolhe usar o assistente do Advenia da igreja: o seu aceite, as suas preferências, as suas conversas com ele (por até 30 dias) e os resumos delas (por até 90 dias), ou menos se a igreja encurtar esses prazos; as mensagens de voz são apagadas logo depois de transcritas, e os administradores da igreja nunca veem as suas conversas.</li>
+<li>quando você escolhe usar o assistente do Advenia da igreja: o seu aceite, as suas preferências, as suas conversas com ele e os resumos delas, pelo prazo que a igreja definir dentro dos limites desta instalação do Advenia (por padrão, 30 dias para as conversas e 90 dias para os resumos); as mensagens de voz são apagadas logo depois de transcritas, e os administradores da igreja nunca veem as suas conversas.</li>
 </ul>
 <h3>Para quê</h3>
 <ul>

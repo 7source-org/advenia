@@ -24,7 +24,7 @@ export const genericEn: ReadyTextSource = {
 <li>the periods when you cannot serve, with a reason if you give one, erased once they are past;</li>
 <li>for children and teenagers, their guardian's name and contact;</li>
 <li>when the church sends notifications by WhatsApp: the WhatsApp authorizations given (number, who gave them and when) and, for 90 days, the messages sent and their delivery status;</li>
-<li>when you choose to use the church's Advenia assistant: your acceptance, your preferences, your conversations with it (for up to 30 days) and their summaries (for up to 90 days), or less if the church shortens these periods; voice notes are deleted right after they are transcribed, and the church's administrators never see your conversations.</li>
+<li>when you choose to use the church's Advenia assistant: your acceptance, your preferences, your conversations with it and their summaries, for as long as the church sets within this Advenia installation's limits (by default, 30 days for conversations and 90 days for summaries); voice notes are deleted right after they are transcribed, and the church's administrators never see your conversations.</li>
 </ul>
 <h3>What for</h3>
 <ul>

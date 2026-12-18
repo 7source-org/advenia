@@ -44,7 +44,7 @@ export function holds(recorded: Standing | null | undefined, current: Standing) 
     );
 }
 
-/** The narrowest standing that holds every given one. */
+/** Every given standing together: what someone must hold to read all that was read under them. */
 export function widest(standings: Standing[]): Standing {
     return {
         instance: [...new Set(standings.flatMap((s) => s.instance))],
@@ -53,10 +53,18 @@ export function widest(standings: Standing[]): Standing {
     };
 }
 
+/** A standing as a JSON column stores it. */
+export const storable = (value: Standing) => value as unknown as Prisma.InputJsonValue;
+
 /** A stored standing, or null when it is not one. */
 export function storedStanding(value: Prisma.JsonValue | null | undefined): Standing | null {
     if (!value || typeof value !== "object" || Array.isArray(value)) return null;
     const { instance, administrator, leaderships } = value as Record<string, unknown>;
     if (!Array.isArray(instance) || typeof administrator !== "boolean" || !Array.isArray(leaderships)) return null;
     return { instance: instance as Permission[], administrator, leaderships: leaderships as string[] };
+}
+
+/** What a stored message was read under: none recorded (a request, a reply no tool or context fed) restricts nothing. */
+export function readUnder(value: Prisma.JsonValue | null): Standing | null {
+    return value === null ? noStanding : storedStanding(value);
 }

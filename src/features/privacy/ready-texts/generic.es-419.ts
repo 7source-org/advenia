@@ -25,7 +25,7 @@ export const genericEs419: ReadyTextSource = {
 <li>los períodos en los que no puedes servir, con un motivo si lo das, borrados cuando pasan;</li>
 <li>para niños y adolescentes, el nombre y el contacto de su responsable;</li>
 <li>cuando la iglesia envía avisos por WhatsApp: las autorizaciones de WhatsApp dadas (número, quién las dio y cuándo) y, durante 90 días, los mensajes enviados y el estado de su entrega;</li>
-<li>cuando eliges usar el asistente de Advenia de la iglesia: tu aceptación, tus preferencias, tus conversaciones con él (hasta 30 días) y sus resúmenes (hasta 90 días), o menos si la iglesia acorta esos plazos; los mensajes de voz se borran justo después de transcribirse, y los administradores de la iglesia nunca ven tus conversaciones.</li>
+<li>cuando eliges usar el asistente de Advenia de la iglesia: tu aceptación, tus preferencias, tus conversaciones con él y sus resúmenes, durante el plazo que la iglesia defina dentro de los límites de esta instalación de Advenia (por defecto, 30 días para las conversaciones y 90 días para los resúmenes); los mensajes de voz se borran justo después de transcribirse, y los administradores de la iglesia nunca ven tus conversaciones.</li>
 </ul>
 <h3>Para qué</h3>
 <ul>

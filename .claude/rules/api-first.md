@@ -48,7 +48,8 @@ Server Action (UI)     API route /api/v1/<feature> (other systems)
   unless the data is the actor's own. Cross-feature reads that feed another service's authorized entry point (such as
   privacy exports' `…ForPrivacy` and `…AcrossChurches`) belong as helpers in the owning feature's service — delegating
   queries to the owner instead of duplicating them in `privacy/service.ts` — and skip `authorize()` because their caller
-  authorizes. New permissions: one line in
+  authorizes. When importing that service would close an import cycle (it imports the caller's feature in turn), the
+  helpers live in a light module of the owning feature that imports none of it, such as `assistant/lifecycle.ts`. New permissions: one line in
   `src/lib/auth/permissions.ts` (roles, never role names in code). API key scopes (read = GET, write = the rest) are
   checked by `apiHandler`. Routes a signed-in person alone may call pass `apiHandler({ route, sessionOnly: true })`, so
   any API key gets `403 SESSION_REQUIRED` whatever its scopes or body; the service still refuses it too.

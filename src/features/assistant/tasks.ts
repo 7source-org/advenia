@@ -30,7 +30,6 @@ type Step = Omit<Task["steps"][number], "conflicts"> & {
 // The private journal carries the standing under which the assistant acquired its data.
 type Journal = { scope: Standing | null; entries: Step[] };
 const journal = (value: Prisma.JsonValue): Journal => (Array.isArray(value) ? { scope: null, entries: [] } : (value as unknown as Journal));
-const retainsAccess = (log: Journal, current: Standing) => holds(log.scope, current);
 const json = (value: unknown) => value as Prisma.InputJsonValue;
 const queue = (tx: Tx, id: string, revision: number) => enqueue("assistant.step", { id, revision }, transactionJobOptions(tx));
 async function lockLink(tx: Tx, linkId: string) {
@@ -126,7 +125,7 @@ type TaskRow = Prisma.AssistantTaskGetPayload<{ select: typeof select }>;
 async function present(actor: Actor, linkId: string, rows: TaskRow[]): Promise<Task[]> {
     if (!rows.length) return [];
     const current = await standing(actor, linkId);
-    const visible = rows.filter((row) => retainsAccess(journal(row.steps), current));
+    const visible = rows.filter((row) => holds(journal(row.steps).scope, current));
     await settleProposals(
         db,
         linkId,
@@ -136,7 +135,7 @@ async function present(actor: Actor, linkId: string, rows: TaskRow[]): Promise<T
     return rows.map((row) => {
         const { claimed, steps, updatedAt, ...rest } = row;
         const log = journal(steps);
-        const visible = retainsAccess(log, current);
+        const visible = holds(log.scope, current);
         const entries = visible ? log.entries : [];
         return {
             ...rest,
@@ -256,7 +255,7 @@ export async function controlTask(actor: Actor, linkId: string, id: string, inpu
         if (!activeTask(row.status)) throw invalid();
         if (action !== "pause") {
             const log = journal(row.steps);
-            if (action !== "cancel" && !retainsAccess(log, current)) throw ApiError.forbidden();
+            if (action !== "cancel" && !holds(log.scope, current)) throw ApiError.forbidden();
             await settleProposals(tx, linkId, log.entries, action === "resume" ? "resume" : "cancel");
             await inventory(tx, log.entries);
             data.steps = json(log);
@@ -411,7 +410,7 @@ export async function runTaskStep({ id, revision }: { id: string; revision: numb
         if (!user || user.banned) throw ApiError.forbidden();
         const actor = sessionActor(user);
         const setting = await chatSetting(actor, row.linkId);
-        if (!retainsAccess(journal(row.steps), await standing(actor, row.linkId))) throw ApiError.forbidden();
+        if (!holds(journal(row.steps).scope, await standing(actor, row.linkId))) throw ApiError.forbidden();
         await assertWithinBudget(setting.access.churchId);
         progress = await advance(row, plan, setting, await toolContext(actor, setting, instructions(row, plan)));
     } catch (error) {
@@ -486,7 +485,7 @@ async function undoDrafts(actor: Actor, setting: Setting, id: string) {
     const steps = log.entries;
     let discarded = 0;
     try {
-        if (!retainsAccess(log, await standing(actor, linkId))) throw ApiError.forbidden();
+        if (!holds(log.scope, await standing(actor, linkId))) throw ApiError.forbidden();
         await settleProposals(db, linkId, steps, "read");
         await inventory(db, steps);
         for (const s of steps) {
