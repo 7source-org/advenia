@@ -14,11 +14,13 @@ import { login, identify, takeInbound, type Inbound } from "./whatsapp-inbound";
 import { deliver, transport, type Destination } from "./whatsapp-delivery";
 import { privateLinks } from "./access";
 import { chatSetting } from "./setting";
-import { createConversation, fixedTexts, messageSelect, sendMessage, toMessage } from "./conversations";
+import { createConversation, fixedTexts, messageSelect, recordFixedTurn, sendMessage, toMessage } from "./conversations";
 import { standing } from "./standing";
 import { admit } from "./safeguards";
 import { replyPage } from "./whatsapp-parts";
 import { privateCommands } from "./whatsapp-commands";
+import { confirmQuoted, confirmsExplicitly } from "./whatsapp-quotes";
+import { quotedNotification } from "@/features/notifications/whatsapp-quote";
 
 async function translator(locale: Locale) {
     return createTranslator({
@@ -48,6 +50,14 @@ export async function processPrivateMessage({ id }: { id: string }) {
     }
     const { actor } = account;
     const links = await privateLinks(actor);
+    // A verified quote names its Notification's Church: the turn goes there, on a Link the Person may chat on now.
+    const quoted =
+        input.quote &&
+        (await quotedNotification(
+            { provider: input.connection.startsWith("meta:") ? "meta" : "evolution", key: input.quote },
+            { personId, phone: input.phone },
+        ));
+    const quotedLink = quoted ? links.find((l) => l.churchId === quoted.churchId) : undefined;
     const key = { personId, connection: input.connection };
     const inboundAt = new Date(input.at);
     const thread = await db.assistantThread.upsert({
@@ -61,8 +71,9 @@ export async function processPrivateMessage({ id }: { id: string }) {
     const switching = /^(church|igreja|iglesia)$/i.test(text);
     const chosen = thread.choices.length && /^\d+$/.test(text) ? thread.choices[Number(text) - 1] : undefined;
     // A queued turn can never follow a new selection or a change in eligibility.
-    const selected = switching ? null : (chosen ?? thread.linkId);
+    const selected = quotedLink ? quotedLink.id : switching ? null : (chosen ?? thread.linkId);
     if (
+        !quotedLink &&
         !switching &&
         ((selected && selected !== input.route) || (!selected && input.route && (links.length !== 1 || input.route !== links[0]?.id)))
     )
@@ -87,7 +98,7 @@ export async function processPrivateMessage({ id }: { id: string }) {
     const local = await translator(setting.locale);
     const more = /^continue$/i.test(text);
     await db.assistantThread.update({ where: { id: thread.id }, data: { linkId: access.id, choices: [], ...(!more && { source: null }) } });
-    if (chosen || switching) {
+    if (!quotedLink && (chosen || switching)) {
         await deliver(input, [local("selected", { church: access.churchName })], target);
         return;
     }
@@ -102,7 +113,8 @@ export async function processPrivateMessage({ id }: { id: string }) {
             return;
         }
         await pending(input, target);
-        await answerPrivate(input, target);
+        if (quoted && confirmsExplicitly(text)) await answerQuoted(input, target, quoted.id, text);
+        else await answerPrivate(input, target);
     } catch (error) {
         if (!(error instanceof ApiError)) throw error;
         const messages = await messagesFor(setting.locale);
@@ -115,6 +127,14 @@ export async function processPrivateMessage({ id }: { id: string }) {
                   : local("unavailable");
         await deliver(input, [reason], target);
     }
+}
+
+async function answerQuoted(input: Inbound, target: Destination, notificationId: string, request: string) {
+    const { actor, setting } = target;
+    const { url } = await privateCommands(target);
+    const reply = await confirmQuoted(actor, setting, notificationId, url);
+    const id = await recordFixedTurn(actor, setting.access.id, request, reply);
+    await prepared(input, target, { kind: "message", id });
 }
 
 async function answerPrivate(input: Inbound, target: Destination) {

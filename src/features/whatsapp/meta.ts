@@ -11,7 +11,7 @@ import { authorize } from "@/lib/auth/authorize";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { createMetaTemplate, editMetaTemplate, findMetaTemplate, metaSenderNumber } from "@/lib/integrations/meta/client";
-import { reconcileMetaStatus } from "@/features/notifications/meta-delivery";
+import { metaQuoteKey, reconcileMetaStatus } from "@/features/notifications/meta-delivery";
 import {
     metaInbound,
     metaMessageStatuses,
@@ -318,6 +318,7 @@ export async function reconcileMetaWebhook(rawBody: string, signature: string | 
                 await queuePrivateMessage(message.id, {
                     connection: metaConnection(businessAccountId, phoneNumberId),
                     phone: message.from,
+                    quote: message.context && metaQuoteKey(businessAccountId, phoneNumberId, message.context.id),
                     at: Math.min(+now, message.timestamp * 1000),
                     text: message.type === "text" ? message.text?.body : undefined,
                     voice:

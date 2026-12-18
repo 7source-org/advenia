@@ -42,6 +42,9 @@ const attemptTokens = signedIds("advenia:meta-attempt:v1");
 /** Identifies the shared sender: a status reported for another account or number never applies to an attempt. */
 const senderScope = (businessAccountId: string, phoneNumberId: string) => digest("meta", businessAccountId, phoneNumberId);
 const messageKeyOf = (scope: string, messageId: string) => digest(scope, messageId);
+/** The key of a message sent from this account and number: what a reply quoting it correlates to, and nothing else. */
+export const metaQuoteKey = (businessAccountId: string, phoneNumberId: string, messageId: string) =>
+    messageKeyOf(senderScope(businessAccountId, phoneNumberId), messageId);
 
 /** Why a Meta send was skipped for its template: the Delivery log's reason. */
 export const META_TEMPLATE_REASONS = {

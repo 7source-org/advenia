@@ -256,3 +256,10 @@ A Person with a Login registers a unique phone number in their profile and accep
 (a minor needs Guardian authorization). Send `church` to switch Churches on Meta, `help` for task and approval
 commands, or `continue` within 15 minutes for the rest of a long reply. The assistant resumes the most recently
 updated conversation on that Link. Actions requiring a session still need sign-in.
+
+A Person can reply to a WhatsApp Notification by quoting it. The assistant reads the quoted Notification only after
+matching the original delivery for that connection and the Person's own number, and only while their Link and acceptance
+are current. That Church's conversation then answers the reply. "I confirm" confirms the Notification's single pending
+Assignment when the Church runs that operation automatically. Otherwise, the assistant asks which Assignment the Person
+means or directs them to the Response link. For EvolutionAPI, quotes are matched only on events that carry the
+`instanceId` of the instance that sent the Notification.

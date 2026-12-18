@@ -40,6 +40,8 @@ const outboundKey = z.object({ id: externalId, fromMe: z.literal(true) });
 
 export const evolutionSendResponseSchema = z.object({ key: outboundKey, instanceId: externalId });
 
+const quoted = z.object({ stanzaId: externalId.nullish() });
+
 const webhookInstance = z.string().regex(/^advenia-[0-9a-f-]{36}$/);
 export const evolutionDeliveryWebhookSchema = z.discriminatedUnion("event", [
     z.object({
@@ -53,11 +55,15 @@ export const evolutionDeliveryWebhookSchema = z.discriminatedUnion("event", [
                 remoteJidAlt: externalId.nullish(),
                 senderPn: externalId.nullish(),
             }),
+            /** The connected instance that received it: with the quoted id, what a quote correlates to */
+            instanceId: externalId.optional(),
+            /** The message this one replies to (quotes), when it does */
+            contextInfo: quoted.nullish(),
             messageTimestamp: z.coerce.number().int().positive().optional(),
             message: z
                 .object({
                     conversation: z.string().optional(),
-                    extendedTextMessage: z.object({ text: z.string() }).optional(),
+                    extendedTextMessage: z.object({ text: z.string(), contextInfo: quoted.nullish() }).optional(),
                     audioMessage: z
                         .object({
                             seconds: z.number().nonnegative().optional(),

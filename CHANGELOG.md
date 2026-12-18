@@ -9,6 +9,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- People can reply on WhatsApp by quoting a Notification. "I confirm" confirms its single pending Assignment in that
+  Church's own conversation. The reply is accepted only when the quote matches the original delivery to their number,
+  and their access and acceptance are current.
+
 - People can continue their Church assistant conversations privately over WhatsApp through Meta or EvolutionAPI.
   Voice messages, task controls and approvals share the web chat's permissions. Long replies support `continue`,
   and delayed Meta results can use an authorized Utility notice.

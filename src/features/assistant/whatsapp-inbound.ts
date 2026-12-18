@@ -13,6 +13,8 @@ export type Inbound = {
     connection: string;
     churchId?: string;
     phone: string;
+    /** The key of the message this one quotes, as the provider's delivery records key it: never the provider's id */
+    quote?: string;
     at: number;
     text?: string;
     voice?: { id: string; seconds?: number; size?: number };
@@ -68,6 +70,7 @@ export async function queuePrivateMessage(id: string, input: Inbound) {
         phone,
         text: person?.userId ? input.text?.slice(0, 20001) : undefined,
         voice: person?.userId ? input.voice : undefined,
+        quote: person?.userId ? input.quote : undefined,
     };
     await db.$transaction(async (tx) => {
         const [event] = await tx.assistantInbound.createManyAndReturn({

@@ -270,9 +270,13 @@ export async function reconcileEvolutionDelivery(token: string, event: Evolution
         const { enabled, serverUrl } = await readEvolutionSettings();
         if (!enabled || !serverUrl || providerScope(serverUrl, churchId) !== scope) return;
         const audio = message.audioMessage;
+        // A quote names a message sent through this server and instance only: any other gives another key.
+        const stanzaId = message.extendedTextMessage?.contextInfo?.stanzaId ?? event.data.contextInfo?.stanzaId;
+        const { instanceId } = event.data;
         await queuePrivateMessage(key.id, {
             connection: evolutionConnection(churchId, scope),
             churchId,
+            quote: stanzaId && instanceId ? messageKeyOf(scope, instanceId, stanzaId) : undefined,
             phone,
             at: messageTimestamp ? Math.min(+now, messageTimestamp * 1000) : +now,
             text: message.conversation ?? message.extendedTextMessage?.text,

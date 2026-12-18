@@ -3697,6 +3697,17 @@
         "more": "Mais de “{title}…” — Envie “continue” em até 15 minutos ou leia tudo no Advenia.",
         "session": "Entre no Advenia para concluir esta ação.",
         "approval": "Responda “aprovar {id}” ou “rejeitar {id}”.",
-        "help": "Envie “tarefas” ou “aprovações” para listar. Use “tarefa ID”, “pausar ID”, “retomar ID”, “cancelar ID”, “corrigir ID pedido” ou “desfazer ID”. Inicie com “segundo plano pedido”."
+        "help": "Envie “tarefas” ou “aprovações” para listar. Use “tarefa ID”, “pausar ID”, “retomar ID”, “cancelar ID”, “corrigir ID pedido” ou “desfazer ID”. Inicie com “segundo plano pedido”.",
+        "quote": {
+            "confirmed": "Confirmado: {assignment}.",
+            "which": "Essa mensagem lista mais de uma escala. Qual você confirma? Diga qual, ou responda cada uma no Advenia:",
+            "answered": "{assignment} já foi respondida.",
+            "confirmedAlready": "{assignment} já está confirmada.",
+            "declined": "{assignment} foi recusada.",
+            "gone": "Essa escala não se aplica mais. Confira sua escala no Advenia: {url}",
+            "changed": "A escala mudou depois dessa mensagem. Confira o que está publicado agora antes de confirmar: {url}",
+            "started": "{assignment} já começou e não pode mais ser confirmada.",
+            "proof": "Sua igreja pede que você confirme pelo link de resposta da mensagem que você citou, ou no Advenia: {url}"
+        }
     }
 }

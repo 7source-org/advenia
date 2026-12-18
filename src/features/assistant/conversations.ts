@@ -394,6 +394,29 @@ async function* fixedReply(conversationId: string, replyId: string, content: str
     yield { type: "end", reply: toMessage(await findMessage(conversationId, replyId)) };
 }
 
+/**
+ * A turn answered without any model (a reply to a quoted Notification), kept in the Link's latest conversation so the
+ * Person reads it in Advenia and a later turn has it as context. Returns the reply's id.
+ */
+export async function recordFixedTurn(actor: Actor, linkId: string, request: string, reply: string) {
+    const conversation =
+        (await db.assistantConversation.findFirst({
+            where: { linkId },
+            orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+            select: { id: true, title: true },
+        })) ?? (await createConversation(actor, linkId, {}));
+    const now = new Date();
+    const [, saved] = await db.$transaction([
+        db.assistantMessage.create({ data: { conversationId: conversation.id, role: "user", content: request, createdAt: now } }),
+        db.assistantMessage.create({
+            data: { conversationId: conversation.id, role: "assistant", content: reply, createdAt: new Date(+now + 1) },
+            select: { id: true },
+        }),
+        db.assistantConversation.update({ where: { id: conversation.id }, data: { title: conversation.title || titleOf(request) } }),
+    ]);
+    return saved.id;
+}
+
 /** Answers again the request of a reply that was interrupted or stopped, as a new reply after it. */
 export async function* retryMessage(
     actor: Actor,

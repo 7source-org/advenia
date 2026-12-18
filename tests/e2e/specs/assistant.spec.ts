@@ -9,6 +9,7 @@ import { newUserContext, newInstanceAdministrator } from "../setup/users";
 import { expectAccessible } from "../setup/axe";
 import { createReadKey } from "../setup/api-keys";
 import { startFakeAI } from "../setup/fake-ai";
+import { publishAssignments } from "../setup/notifications";
 
 // One Instance AI configuration serves every test here: they run one after the other.
 test.describe.configure({ mode: "serial" });
@@ -1486,6 +1487,242 @@ test.describe("Private WhatsApp", () => {
             ai.close();
             await visitor.dispose();
             await administrator.context.close();
+            await request.patch(providers + "meta", { data: { enabled: false } });
+            await request.patch(providers + "evolution", { data: { enabled: false, serverUrl: null, apiKey: null } });
+            await request.patch(path, { data: { op: "remove", id: model } });
+            await request.patch(path, { data: { ...original, op: "configure" } });
+        }
+    });
+
+    test("a reply quoting a WhatsApp Notification confirms its single Assignment in that Church's own conversation", async ({
+        browser,
+        baseURL,
+        request,
+        playwright,
+    }) => {
+        const ai = await startFakeAI();
+        const original = await (await request.get(path)).json();
+        const model = "quotes" + Date.now();
+        const first = await churchRunByNewLogin(request, browser, baseURL!);
+        const second = await churchRunByNewLogin(request, browser, baseURL!);
+        const member = await newUserContext(browser, baseURL!);
+        const visitor = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+        const api = first.administrator.context.request;
+        const mine = member.context.request;
+        const base = "/api/v1/churches/" + first.church.id;
+        const providers = "/api/v1/instance/whatsapp-providers/";
+        const phone = "2547" + String(Date.now()).slice(-8);
+        const credentials = {
+            enabled: true,
+            businessAccountId: String(Date.now()),
+            phoneNumberId: "2000089",
+            appSecret: randomUUID(),
+            verifyToken: randomUUID(),
+            accessToken: randomUUID(),
+        };
+        const instanceName = "advenia-" + first.church.id;
+        const templates: { id: string; name: string; language: string }[] = [];
+        const notices: { id: string; to: string }[] = [];
+        const sent: string[] = [];
+        let token = "";
+        const server = createServer(async (req, res) => {
+            let raw = "";
+            for await (const chunk of req) raw += chunk;
+            const body = raw ? JSON.parse(raw) : {};
+            const url = req.url?.split("?")[0] ?? "";
+            res.setHeader("content-type", "application/json");
+            if (url.endsWith("/message_templates")) {
+                if (req.method === "GET") return res.end(JSON.stringify({ data: [] }));
+                const id = String(Date.now() + templates.length);
+                templates.push({ id, name: body.name, language: body.language });
+                return res.end(JSON.stringify({ id, status: "PENDING", category: "UTILITY" }));
+            }
+            if (url.endsWith("/messages")) {
+                const id = "wamid." + randomUUID();
+                if (body.template) notices.push({ id, to: body.to });
+                else sent.push(body.text.body);
+                return res.end(JSON.stringify({ messages: [{ id }] }));
+            }
+            if (url.endsWith("/" + credentials.phoneNumberId)) return res.end(JSON.stringify({ id: credentials.phoneNumberId }));
+            if (url.includes("connectionState")) return res.end(JSON.stringify({ instance: { instanceName, state: "open" } }));
+            if (url.includes("webhook/set")) {
+                token = body.webhook.headers["x-advenia-evolution-token"];
+                return res.end("{}");
+            }
+            if (url.includes("sendText")) {
+                const id = randomUUID();
+                if (String(body.text).includes("#delivery=")) notices.push({ id, to: body.number });
+                else sent.push(body.text);
+                return res.writeHead(201).end(JSON.stringify({ instanceId: "local", key: { id, fromMe: true } }));
+            }
+            res.writeHead(404).end("{}");
+        });
+        server.listen(4590, "127.0.0.1");
+        await once(server, "listening");
+        const signed = (payload: unknown) => {
+            const data = JSON.stringify(payload);
+            return {
+                data,
+                headers: {
+                    "content-type": "application/json",
+                    "x-hub-signature-256": "sha256=" + createHmac("sha256", credentials.appSecret).update(data).digest("hex"),
+                },
+            };
+        };
+        const meta = async (text: string, quote?: string) => {
+            const before = sent.length;
+            const message = {
+                from: phone,
+                id: randomUUID(),
+                timestamp: String(Math.floor(Date.now() / 1000)),
+                type: "text",
+                text: { body: text },
+                ...(quote && { context: { from: "15550100", id: quote } }),
+            };
+            const value = { metadata: { phone_number_id: credentials.phoneNumberId }, messages: [message] };
+            const event = {
+                object: "whatsapp_business_account",
+                entry: [{ id: credentials.businessAccountId, changes: [{ field: "messages", value }] }],
+            };
+            expect((await visitor.post("/api/v1/webhooks/meta", signed(event))).status()).toBe(200);
+            await expect.poll(() => sent.length, { timeout: 30000 }).toBe(before + 1);
+            return sent.at(-1)!;
+        };
+        const statuses = async (services: { id: string }[], ministry: { id: string }) => {
+            const all = [];
+            for (const service of services) {
+                const schedule = await (await api.get(`${base}/schedules/${service.id}/${ministry.id}`)).json();
+                all.push(schedule.positions[0].assignments[0].status);
+            }
+            return all;
+        };
+        const published = async (dates: string[]) => {
+            const count = notices.length;
+            const result = await publishAssignments(api, first.church, personId, dates);
+            await expect.poll(() => notices.length, { timeout: 30000 }).toBe(count + 1);
+            return { ...result, notice: notices.at(-1)! };
+        };
+        const messageCount = async (churchId: string) => {
+            const own = links.find((l) => l.churchId === churchId)!;
+            const { data } = await (await mine.get(`/api/v1/me/assistant/${own.id}/conversations`)).json();
+            let total = 0;
+            for (const { id } of data)
+                total += (await (await mine.get(`/api/v1/me/assistant/${own.id}/conversations/${id}/messages`)).json()).data.length;
+            return total;
+        };
+        let personId = "";
+        let links: { id: string; churchId: string; churchName: string }[] = [];
+        try {
+            for (const data of [
+                { op: "save", id: model, kind: "ollama", model: "sample", url: ai.url },
+                ...["conversation", "tools"].map((check) => ({ op: "probe", id: model, check, acceptCharges: true })),
+                { op: "configure", enabled: true, localOnly: false, primary: model, routes: {} },
+            ])
+                expect((await request.patch(path, { data })).status()).toBe(200);
+            expect((await request.patch(providers + "meta", { data: credentials })).status()).toBe(200);
+            for (const locale of ["en", "pt-BR", "es-419"]) {
+                expect((await request.post(`${providers}meta/templates/assignments/${locale}/submission`)).status()).toBe(200);
+                const remote = templates.at(-1)!;
+                const value = {
+                    event: "APPROVED",
+                    message_template_id: remote.id,
+                    message_template_name: remote.name,
+                    message_template_language: remote.language,
+                };
+                const event = {
+                    object: "whatsapp_business_account",
+                    entry: [
+                        {
+                            id: credentials.businessAccountId,
+                            time: 1_900_000_000,
+                            changes: [{ field: "message_template_status_update", value }],
+                        },
+                    ],
+                };
+                expect((await visitor.post("/api/v1/webhooks/meta", signed(event))).status()).toBe(200);
+            }
+            personId = await linkToChurch(api, first.church, member);
+            await linkToChurch(second.administrator.context.request, second.church, member);
+            expect((await mine.patch("/api/v1/me", { data: { phone: "+" + phone } })).status()).toBe(200);
+            expect((await mine.patch("/api/v1/me/preferences", { data: { locale: "en" } })).status()).toBe(200);
+            for (const { church, administrator } of [first, second]) {
+                const admin = administrator.context.request;
+                const churchBase = "/api/v1/churches/" + church.id;
+                expect((await admin.patch(churchBase, { data: { requireConsent: false } })).status()).toBe(200);
+                expect((await admin.patch(churchBase + "/assistant", { data: { enabled: true } })).status()).toBe(200);
+                expect((await admin.patch(churchBase + "/whatsapp-settings", { data: { provider: "meta" } })).status()).toBe(200);
+            }
+            const authorization = { recipient: "person", authorizedAt: "2026-01-15", source: "Signed paper form" };
+            expect((await api.put(`${base}/persons/${personId}/whatsapp-authorization`, { data: authorization })).status()).toBe(200);
+            links = (await (await mine.get("/api/v1/me/assistant")).json()).data;
+            for (const { id } of links)
+                expect((await mine.patch("/api/v1/me/assistant/" + id, { data: { accepted: true } })).status()).toBe(200);
+
+            // Chatting with the second Church, the Person quotes the first Church's Notification
+            const menu = await meta("Hello");
+            const choice = (name: string) =>
+                menu
+                    .split("\n")
+                    .find((line) => line.endsWith(". " + name))!
+                    .split(".")[0]!;
+            await meta(choice(first.church.name));
+            expect(await meta("yes")).not.toContain("Sabbath");
+            expect(await meta("church")).toBe(menu);
+            await meta(choice(second.church.name));
+            ai.plays.push({ chunks: ["Hello from the second Church"] });
+            expect(await meta("Show my schedule")).toBe("Hello from the second Church");
+            const requests = ai.requests.length;
+            const single = await published(["2028-11-04"]);
+            expect(await statuses(single.services, single.ministry)).toEqual(["pending"]);
+            expect(await meta("I confirm", single.notice.id)).toContain("Confirmed");
+            expect(await statuses(single.services, single.ministry)).toEqual(["confirmed"]);
+            expect(ai.requests).toHaveLength(requests);
+            expect(await messageCount(second.church.id)).toBe(2);
+            expect(await messageCount(first.church.id)).toBe(4);
+
+            // A Notification of two Assignments asks which; an unknown quote reveals nothing
+            const both = await published(["2028-11-11", "2028-11-18"]);
+            expect(await meta("I confirm", both.notice.id)).toMatch(/Which one/);
+            expect(await meta("I confirm", "wamid." + randomUUID())).not.toContain("Sabbath");
+            expect(await statuses(both.services, both.ministry)).toEqual(["pending", "pending"]);
+
+            // EvolutionAPI correlates the quote through the instance that sent the Notification only
+            expect(
+                (
+                    await request.patch(providers + "evolution", {
+                        data: { enabled: true, serverUrl: "http://127.0.0.1:4590", apiKey: randomUUID() },
+                    })
+                ).status(),
+            ).toBe(200);
+            expect((await api.patch(base + "/whatsapp-settings", { data: { provider: "evolution" } })).status()).toBe(200);
+            expect((await api.post(base + "/whatsapp-settings/pairing")).status()).toBe(200);
+            const evolution = await published(["2028-11-25"]);
+            const reply = async (instanceId: string) => {
+                const before = sent.length;
+                const data = {
+                    event: "messages.upsert",
+                    instance: instanceName,
+                    data: {
+                        key: { id: randomUUID(), remoteJid: phone + "@s.whatsapp.net", fromMe: false },
+                        instanceId,
+                        message: { extendedTextMessage: { text: "I confirm", contextInfo: { stanzaId: evolution.notice.id } } },
+                    },
+                };
+                const headers = { "x-advenia-evolution-token": token };
+                expect((await visitor.post("/api/v1/webhooks/evolution", { data, headers })).status()).toBe(204);
+                await expect.poll(() => sent.length, { timeout: 30000 }).toBe(before + 1);
+                return sent.at(-1)!;
+            };
+            expect(await reply("another")).not.toContain("Sabbath");
+            expect(await statuses(evolution.services, evolution.ministry)).toEqual(["pending"]);
+            expect(await reply("local")).toContain("Confirmed");
+            expect(await statuses(evolution.services, evolution.ministry)).toEqual(["confirmed"]);
+        } finally {
+            server.close();
+            ai.close();
+            await visitor.dispose();
+            await Promise.all([first, second].map(({ administrator }) => administrator.context.close()));
+            await member.context.close();
             await request.patch(providers + "meta", { data: { enabled: false } });
             await request.patch(providers + "evolution", { data: { enabled: false, serverUrl: null, apiKey: null } });
             await request.patch(path, { data: { op: "remove", id: model } });

@@ -124,6 +124,8 @@ const inbound = z.object({
     timestamp: z.coerce.number().int().positive(),
     type: z.enum(["text", "audio"]),
     text: z.object({ body: z.string() }).optional(),
+    /** The message this one replies to (quotes), when it does */
+    context: z.object({ id: z.string().min(1).max(200) }).optional(),
     audio: z
         .object({
             id: metaId,

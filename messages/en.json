@@ -3697,6 +3697,17 @@
         "more": "More from “{title}…” — Send “continue” within 15 minutes or read it all in Advenia.",
         "session": "Sign in to Advenia to complete this action.",
         "approval": "Reply “approve {id}” or “reject {id}”.",
-        "help": "Send “tasks” or “approvals” to list them. Use “task ID”, “pause ID”, “resume ID”, “cancel ID”, “correct ID request” or “undo ID”. Start work with “background request”."
+        "help": "Send “tasks” or “approvals” to list them. Use “task ID”, “pause ID”, “resume ID”, “cancel ID”, “correct ID request” or “undo ID”. Start work with “background request”.",
+        "quote": {
+            "confirmed": "Confirmed: {assignment}.",
+            "which": "That message lists more than one Assignment. Which one do you confirm? Tell me which, or answer each in Advenia:",
+            "answered": "{assignment} was already answered.",
+            "confirmedAlready": "{assignment} is already confirmed.",
+            "declined": "{assignment} was declined.",
+            "gone": "That Assignment no longer applies. Check your Schedule in Advenia: {url}",
+            "changed": "The Schedule changed after that message. Check what is published now before you confirm: {url}",
+            "started": "{assignment} has already started, so it can no longer be confirmed.",
+            "proof": "Your church asks you to confirm this with the Response link in the message you quoted, or in Advenia: {url}"
+        }
     }
 }
