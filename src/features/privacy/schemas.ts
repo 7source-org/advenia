@@ -374,6 +374,15 @@ export const churchDataBlockSchema = z
                 source: z.string().nullable(),
             }),
         ),
+        /** The Person's use of the Church's assistant: acceptance and preferences, never their conversations */
+        assistant: z
+            .object({
+                /** When they accepted it (null: not accepted, or revoked) */
+                acceptedAt: z.date().nullable(),
+                preferences: z.string().nullable(),
+                optOut: z.boolean(),
+            })
+            .nullable(),
     })
     .meta({ id: "ChurchDataBlock" });
 export type ChurchDataBlock = z.infer<typeof churchDataBlockSchema>;

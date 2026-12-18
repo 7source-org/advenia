@@ -1175,3 +1175,138 @@ test("Administrators set monthly limits, read usage reports with missing charges
         await request.patch(path, { data: { ...original, op: "configure" } });
     }
 });
+
+test("Administrators bound conversation retention, and Persons clear their memory, revoke acceptance and see it in their data", async ({
+    request,
+    browser,
+    baseURL,
+    page,
+}) => {
+    test.setTimeout(240000);
+    const ai = await startFakeAI();
+    const original = await (await request.get(path)).json();
+    const model = "memory" + Date.now();
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    try {
+        for (const data of [
+            { op: "save", id: model, kind: "ollama", model: "sample", url: ai.url },
+            { op: "probe", id: model, check: "conversation", acceptCharges: true },
+            { op: "probe", id: model, check: "tools", acceptCharges: true },
+            { op: "configure", enabled: true, localOnly: false, primary: model, routes: {} },
+        ])
+            expect((await request.patch(path, { data })).status()).toBe(200);
+        const api = administrator.context.request;
+        const base = "/api/v1/churches/" + church.id;
+        expect((await api.patch(base, { data: { requireConsent: false } })).status()).toBe(200);
+        expect((await api.patch(base + "/assistant", { data: { enabled: true, name: "Daniel" } })).status()).toBe(200);
+
+        await test.step("the Instance administrator sets the maximum retention of messages and summaries", async () => {
+            await page.goto("/churches/ai");
+            const card = page.locator("[data-slot='card']", { hasText: "Conversation retention" });
+            await card.getByLabel("Messages (days)").fill("30");
+            await card.getByLabel("Summaries (days)").fill("90");
+            await card.getByRole("button", { name: "Save retention" }).click();
+            await expect(page.getByText("Changes saved")).toBeVisible();
+            expect((await (await request.get(path)).json()).retention).toEqual({ messages: 30, summaries: 90 });
+            expect((await request.patch(path, { data: { op: "configure", retention: { messages: 0 } } })).status()).toBe(400);
+            await expectAccessible(page, { label: "Instance assistant retention", colorSchemes: ["light", "dark"] });
+        });
+
+        await test.step("a Church administrator may only shorten it", async () => {
+            const screen = await administrator.context.newPage();
+            await screen.goto(`/${church.slug}/assistant`);
+            const card = screen.locator("[data-slot='card']", { hasText: "Conversation retention" });
+            await expect(card.getByText("At most 30 days (Instance maximum).")).toBeVisible();
+            await card.getByLabel("Messages (days)").fill("10");
+            await card.getByRole("button", { name: "Save retention" }).click();
+            await expect(screen.getByText("Changes saved")).toBeVisible();
+            const settings = await api.get(base + "/assistant");
+            expect(await settings.json()).toMatchObject({
+                retention: { messages: 10 },
+                instanceRetention: { messages: 30, summaries: 90 },
+            });
+            const above = await api.patch(base + "/assistant", { data: { retention: { summaries: 120 } } });
+            expect(above.status()).toBe(400);
+            expect((await above.json()).error.code).toBe("AI_RETENTION_CEILING");
+            expect(
+                (await api.patch(base + "/assistant", { data: { retention: { messages: 5 } }, headers: { "If-Match": '"1"' } })).status(),
+            ).toBe(412);
+            await expectAccessible(screen, { label: "Church assistant retention", colorSchemes: ["light", "dark"] });
+            await screen.close();
+        });
+
+        await test.step("the Person clears their memory, then revokes acceptance with a task still active", async () => {
+            const own = "/api/v1/me/assistant/" + (await (await api.get("/api/v1/me/assistant")).json()).data[0].id;
+            expect((await api.patch(own, { data: { accepted: true } })).status()).toBe(200);
+            expect((await api.patch(own, { data: { preferences: "Short answers, please" } })).status()).toBe(200);
+            const conversations = own + "/conversations";
+            const conversation = await (await api.post(conversations, { data: { title: "Retreat planning" } })).json();
+            const path = conversations + "/" + conversation.id;
+            ai.plays.push({ chunks: ["Noted."] });
+            await (await api.post(path + "/messages", { data: { content: "Plan the private retreat" } })).text();
+            ai.plays.push({ chunks: [], calls: Array.from({ length: 5 }, () => ({ name: "ministries", input: {} })) });
+            expect(
+                (await api.post(path + "/messages", { data: { content: "Show our Church ministries", background: true } })).status(),
+            ).toBe(200);
+            const tasks = own + "/tasks";
+            const task = (await (await api.get(tasks)).json()).data[0];
+            expect((await api.post(tasks + "/" + task.id, { data: { action: "pause" } })).status()).toBe(200);
+
+            const screen = await administrator.context.newPage();
+            await screen.goto("/settings/assistant");
+            await screen.getByRole("button", { name: "Daniel" }).click();
+            await screen.getByRole("button", { name: "Clear memory" }).click();
+            await expect(screen.getByRole("alertdialog")).toContainText("Your conversations stay until you delete them.");
+            await screen.getByRole("alertdialog").getByRole("button", { name: "Confirm" }).click();
+            await expect.poll(async () => (await (await api.get(own)).json()).preferences).toBeNull();
+            expect((await (await api.get(conversations)).json()).data).toHaveLength(1);
+            await expectAccessible(screen, { label: "assistant memory", colorSchemes: ["light", "dark"] });
+
+            await screen.getByRole("button", { name: "Revoke acceptance" }).click();
+            await expect(screen.getByRole("alertdialog")).toContainText("cancels its tasks for you");
+            await screen.getByRole("alertdialog").getByRole("button", { name: "Confirm" }).click();
+            await expect.poll(async () => (await (await api.get(own)).json()).accepted).toBe(false);
+            expect((await api.get(conversations)).status()).toBe(403);
+            // Accepting again starts afresh: no conversation, and the task stays cancelled with nothing of what was asked.
+            expect((await api.patch(own, { data: { accepted: true } })).status()).toBe(200);
+            expect((await (await api.get(conversations)).json()).data).toEqual([]);
+            expect(await (await api.get(tasks + "/" + task.id)).json()).toMatchObject({ status: "cancelled", request: "", title: "" });
+            await screen.close();
+        });
+
+        await test.step("the Church data block shows acceptance and preferences, never a conversation", async () => {
+            const own = "/api/v1/me/assistant/" + (await (await api.get("/api/v1/me/assistant")).json()).data[0].id;
+            expect((await api.patch(own, { data: { preferences: "Call me by my first name" } })).status()).toBe(200);
+            const conversation = await (await api.post(own + "/conversations", { data: { title: "Secret plans" } })).json();
+            ai.plays.push({ chunks: ["Kept private."] });
+            await (
+                await api.post(own + "/conversations/" + conversation.id + "/messages", { data: { content: "My private plan" } })
+            ).text();
+
+            const mine = await (await api.get(`/api/v1/me/churches/${church.id}`)).json();
+            expect(mine.data.assistant).toMatchObject({ preferences: "Call me by my first name", optOut: false });
+            const exported = await (await api.get("/api/v1/me/export")).text();
+            expect(exported).toContain("Call me by my first name");
+            expect(exported).not.toContain("My private plan");
+            expect(exported).not.toContain("Kept private.");
+
+            const screen = await administrator.context.newPage();
+            await screen.goto(`/settings/churches/${church.id}`);
+            const section = screen.locator("section", { has: screen.getByRole("heading", { name: "Assistant", exact: true }) });
+            await expect(section).toContainText("Call me by my first name");
+            await expect(section).toContainText("Conversations with the assistant are private");
+            await expect(screen.getByText("My private plan")).toHaveCount(0);
+            await expectAccessible(screen, { label: "My Church assistant data", colorSchemes: ["light", "dark"] });
+            const personId = mine.data.personId as string;
+            await screen.goto(`/${church.slug}/people/${personId}/export`);
+            await expect(screen.getByText("Call me by my first name")).toBeVisible();
+            await expect(screen.getByText("My private plan")).toHaveCount(0);
+            await screen.close();
+        });
+    } finally {
+        ai.close();
+        await administrator.context.close();
+        await request.patch(path, { data: { op: "remove", id: model } });
+        await request.patch(path, { data: { ...original, op: "configure" } });
+    }
+});

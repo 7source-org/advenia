@@ -6,7 +6,7 @@ export const genericEn: ReadyTextSource = {
     id: "generic",
     country: null,
     locale: "en",
-    version: 5,
+    version: 6,
     retentionPeriod: (months) =>
         months === null
             ? "until the person, or their guardian, asks for it to be removed"
@@ -23,7 +23,8 @@ export const genericEn: ReadyTextSource = {
 <li>notes the church's administrators keep to organise the service;</li>
 <li>the periods when you cannot serve, with a reason if you give one, erased once they are past;</li>
 <li>for children and teenagers, their guardian's name and contact;</li>
-<li>when the church sends notifications by WhatsApp: the WhatsApp authorizations given (number, who gave them and when) and, for 90 days, the messages sent and their delivery status.</li>
+<li>when the church sends notifications by WhatsApp: the WhatsApp authorizations given (number, who gave them and when) and, for 90 days, the messages sent and their delivery status;</li>
+<li>when you choose to use the church's Advenia assistant: your acceptance, your preferences, your conversations with it (for up to 30 days) and their summaries (for up to 90 days), or less if the church shortens these periods; voice notes are deleted right after they are transcribed, and the church's administrators never see your conversations.</li>
 </ul>
 <h3>What for</h3>
 <ul>
@@ -38,6 +39,7 @@ export const genericEn: ReadyTextSource = {
 <li>whoever runs the Advenia installation where the data is hosted;</li>
 <li>the e-mail provider that delivers the system's messages;</li>
 <li>when the church sends notifications by WhatsApp, the WhatsApp provider it selected (an EvolutionAPI server run for this installation or Meta's WhatsApp Business Platform), which receives the number and the message;</li>
+<li>when you use the Advenia assistant, the artificial intelligence provider this installation selected, which receives your requests and what the assistant reads to answer them; usage and cost totals are kept without your name;</li>
 <li>whoever visits the church: schedules with the names of those who serve may be posted on its notice board;</li>
 <li>the systems {{churchName}} connects to Advenia (through webhooks or the API), under its responsibility.</li>
 </ul>

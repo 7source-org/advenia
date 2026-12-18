@@ -111,6 +111,15 @@ export const ceilings = [
 /** The inbound caps a client needs to know: longest message, longest and largest voice note. */
 export const capKeys = ["maxCharacters", "maxAudioSeconds", "maxAudioMegabytes"] as const satisfies (keyof Safeguards)[];
 export type AssistantCaps = Pick<Safeguards, (typeof capKeys)[number]>;
+/**
+ * How many days the assistant keeps conversation messages and summaries: the Instance's maximums, which a Church may
+ * only shorten.
+ */
+export const retention = z
+    .object({ messages: z.int().min(1).max(3650), summaries: z.int().min(1).max(3650) })
+    .meta({ id: "AssistantRetention" });
+export type Retention = z.infer<typeof retention>;
+export const defaultRetention: Retention = { messages: 30, summaries: 90 };
 const chain = z.object({ override: id.nullable(), fallbacks: z.array(id).max(10) });
 const settings = z.object({
     enabled: z.boolean(),
@@ -123,6 +132,7 @@ const settings = z.object({
         .extend({ taskBatch: safeguards.shape.taskBatch.default(50), taskMaximum: safeguards.shape.taskMaximum.default(200) })
         .default(defaultSafeguards),
     usage: usageSettings.default(defaultUsage),
+    retention: retention.default(defaultRetention),
 });
 export const changeSchema = z
     .discriminatedUnion("op", [
@@ -132,6 +142,7 @@ export const changeSchema = z
             op: z.literal("configure"),
             safeguards: safeguards.partial().optional(),
             usage: usageSettings.extend({ limits: budget.partial() }).partial().optional(),
+            retention: retention.partial().optional(),
         }),
         z.object({ op: z.literal("probe"), id, check: z.enum(checks), acceptCharges: z.literal(true) }),
     ])
@@ -177,6 +188,8 @@ const identity = z.object({
     policies: z.partialRecord(z.enum(operationNames), z.enum(confirmationModes)),
     /** How long a confirmation waits for the Person's approval, in minutes */
     confirmationMinutes: z.int().min(1).max(1440),
+    /** The Church's shorter retention, in days (a missing one follows the Instance; never above its maximums) */
+    retention: retention.partial().strict(),
 });
 export const churchAssistantChange = identity.partial().strict().meta({ id: "ChurchAssistantChange" });
 export const churchAssistantSchema = identity
@@ -187,6 +200,8 @@ export const churchAssistantSchema = identity
         instanceSafeguards: safeguards,
         /** The Instance's monthly limits (caps for the Church's) and reporting currency */
         instanceBudget: budget,
+        /** The Instance's maximum retention: the Church may only shorten it */
+        instanceRetention: retention,
         currency: z.string(),
         /** This month so far, and whether new AI requests are suspended until `suspendedUntil` */
         month: z.object({
@@ -204,6 +219,8 @@ export const assistantAccessChange = z
         z.strictObject({ accepted: z.boolean() }),
         z.strictObject({ preferences: z.string().trim().min(1).max(2000).nullable() }),
         z.strictObject({ optOut: z.boolean() }),
+        /** Erases the Person's assistant memory on the Link: every conversation summary and their preferences */
+        z.strictObject({ clearMemory: z.literal(true) }),
     ])
     .meta({ id: "AssistantAccessChange" });
 export type AccessChange = z.infer<typeof assistantAccessChange>;
@@ -329,6 +346,8 @@ export const messageSchema = z
         blocks: z.array(blockSchema),
         status: z.enum(["streaming", "complete", "stopped", "interrupted"]),
         rating: z.union([z.literal(1), z.literal(-1)]).nullable(),
+        /** A reply read with access the Person no longer holds (a former Ministry leadership): its text and results are hidden */
+        restricted: z.boolean(),
         createdAt: z.iso.datetime(),
         updatedAt: z.iso.datetime(),
     })

@@ -46,6 +46,7 @@ import { type EmailJob, queueEmail } from "@/lib/email";
 import { env } from "@/lib/env";
 import { getLogger } from "@/lib/logger";
 import { normalizePhone } from "@/lib/phone";
+import { closeAssistant, phoneChanged } from "@/features/assistant/lifecycle";
 import { consumeInvitationBudget, consumeRateLimit } from "@/lib/rate-limit";
 import { deleteFile, getFile, listFiles, uploadFile } from "@/lib/storage";
 import { emitEvent } from "@/lib/webhooks";
@@ -1726,6 +1727,11 @@ export async function updatePerson(
             }
             if (person.phone !== undefined || current.guardianPhone !== guardian.guardianPhone)
                 await voidChangedWhatsAppAuthorizations(tx, personId);
+            // The assistant: a closed Link stops its tasks and approvals; a new Guardian authorizes it afresh; a new
+            // number confirms WhatsApp approvals afresh.
+            const guardianChanged = current.guardianName !== guardian.guardianName || current.guardianEmail !== guardian.guardianEmail;
+            if ((activeChanged && !nextActive) || guardianChanged) await closeAssistant(tx, [current.id], church.id, { guardianChanged });
+            if (person.phone !== undefined) await phoneChanged(tx, personId);
             const consentRenewal = await prepareConsentAfterEdit(tx, current.id, {
                 emailChanged: !guardian.guardianName && person.email !== undefined,
                 phoneChanged: !guardian.guardianName && person.phone !== undefined,
@@ -1918,7 +1924,10 @@ export async function updateMyProfile(actor: Actor, input: UpdateProfileInput): 
         if (loginChanges.name) await tx.user.update({ where: { id: actor.userId }, data: loginChanges, select: { id: true } });
         if (Object.keys(personChanges).length) {
             await tx.person.update({ where: { id: person.id }, data: personChanges, select: { id: true } });
-            if (personChanges.phone !== undefined) await voidChangedWhatsAppAuthorizations(tx, person.id);
+            if (personChanges.phone !== undefined) {
+                await voidChangedWhatsAppAuthorizations(tx, person.id);
+                await phoneChanged(tx, person.id);
+            }
         }
         // Field names only, in the Instance log: the change is the person's own, in no Church in particular
         await audit(

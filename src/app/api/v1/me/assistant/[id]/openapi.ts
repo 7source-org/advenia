@@ -37,7 +37,8 @@ registry.registerPath({
     method: "patch",
     path,
     tags,
-    summary: "Give or revoke acceptance, opt out, or set or clear private preferences",
+    summary:
+        "Give or revoke acceptance (revoking erases conversations, summaries and preferences), opt out, set or clear preferences, or clear memory",
     security,
     request: { params, headers, body: { content: { "application/json": { schema: assistantAccessChange } } } },
     responses: {

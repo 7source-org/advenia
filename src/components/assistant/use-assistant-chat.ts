@@ -270,6 +270,7 @@ export function useAssistantChat(link: ChatLink) {
             blocks: [],
             status: "complete",
             rating: null,
+            restricted: false,
             createdAt: now,
             updatedAt: now,
         };

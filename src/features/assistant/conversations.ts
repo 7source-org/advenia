@@ -8,6 +8,8 @@ import { toPrismaPage, type PaginationQuery } from "@/lib/api/pagination";
 import { audit } from "@/lib/audit";
 import { db } from "@/lib/db";
 import { proposeConfirmation } from "./confirmations";
+import { considerSummary, memoryOf } from "./memory";
+import { holds, standing, storedStanding, type Standing } from "./standing";
 import { chatLink, chatSetting, toolContext, type Setting } from "./setting";
 import { messagesFor } from "@/i18n/messages";
 import { createFormatter, createTranslator } from "next-intl";
@@ -44,6 +46,7 @@ export const messageSelect = {
     blocks: true,
     status: true,
     rating: true,
+    scope: true,
     createdAt: true,
     updatedAt: true,
 } as const;
@@ -52,11 +55,17 @@ export type MessageRow = Prisma.AssistantMessageGetPayload<{ select: typeof mess
 
 const toConversation = ({ pinnedAt, ...row }: ConversationRow) => ({ ...row, pinned: pinnedAt !== null });
 const storedBlocks = blockSchema.array().catch([]);
-export const toMessage = (row: MessageRow) => ({
-    ...row,
-    blocks: storedBlocks.parse(row.blocks ?? []),
-    rating: row.rating === 1 || row.rating === -1 ? row.rating : null,
-});
+/** A message as the Person sees it now: a reply read with access they no longer hold keeps only its place. */
+export const toMessage = ({ scope, ...row }: MessageRow, current?: Standing) => {
+    const restricted = !!current && row.role === "assistant" && scope !== null && !holds(storedStanding(scope), current);
+    return {
+        ...row,
+        ...(restricted && { content: "" }),
+        blocks: restricted ? [] : storedBlocks.parse(row.blocks ?? []),
+        rating: row.rating === 1 || row.rating === -1 ? row.rating : null,
+        restricted,
+    };
+};
 const notFound = () => ApiError.notFound("Conversation not found", "AI_CONVERSATION_NOT_FOUND");
 
 /** Records an act on the Person's own chat: ids and field names only, never what they wrote. */
@@ -138,7 +147,7 @@ export async function listMessages(actor: Actor, linkId: string, id: string, que
     await chatLink(actor, linkId);
     await findConversation(linkId, id);
     const where = { conversationId: id };
-    const [rows, total] = await Promise.all([
+    const [rows, total, current] = await Promise.all([
         db.assistantMessage.findMany({
             where,
             select: messageSelect,
@@ -146,8 +155,9 @@ export async function listMessages(actor: Actor, linkId: string, id: string, que
             ...toPrismaPage(query),
         }),
         db.assistantMessage.count({ where }),
+        standing(actor, linkId),
     ]);
-    return { data: rows.map(toMessage), pagination: { page: query.page, pageSize: query.pageSize, total } };
+    return { data: rows.map((row) => toMessage(row, current)), pagination: { page: query.page, pageSize: query.pageSize, total } };
 }
 
 export type Message = ReturnType<typeof toMessage>;
@@ -217,22 +227,37 @@ async function describePage(actor: Actor, churchId: string, page: PageContext | 
     ];
 }
 
-/** The answered turns of a conversation before a moment, oldest first. */
-async function turnsBefore(conversationId: string, before: Date): Promise<Turn[]> {
+/**
+ * What a model reads of a conversation before a moment: the summary of its older turns, then the answered turns it
+ * does not cover, oldest first. A reply read with a standing the Person no longer holds (a former leadership) never
+ * goes back to a model, nor does a summary that covers one; the request it answered goes with it.
+ */
+async function turnsBefore(conversationId: string, before: Date, current: Standing): Promise<{ memory: string | null; history: Turn[] }> {
+    const memory = await memoryOf(conversationId, current);
     const rows = await db.assistantMessage.findMany({
         where: {
             conversationId,
-            createdAt: { lt: before },
+            createdAt: { lt: before, ...(memory && { gt: memory.coveredUntil }) },
             status: { in: ["complete", "stopped"] },
             content: { not: "" },
             // A refused request and its answer never reach a model again.
             OR: [{ modelContent: null }, { modelContent: { not: "" } }],
         },
-        select: { role: true, content: true, modelContent: true },
+        select: { role: true, content: true, modelContent: true, scope: true },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: historyLimit,
     });
-    return rows.toReversed().map(({ role, content, modelContent }) => ({ role, content: modelContent ?? content }));
+    const turns = rows.toReversed();
+    const history: Turn[] = [];
+    for (const [index, { role, content, modelContent, scope }] of turns.entries()) {
+        const restricted = role === "assistant" && scope !== null && !holds(storedStanding(scope), current);
+        if (restricted) {
+            if (history.at(-1)?.role === "user" && turns[index - 1]?.role === "user") history.pop();
+            continue;
+        }
+        history.push({ role, content: modelContent ?? content });
+    }
+    return { memory: memory?.content ?? null, history };
 }
 
 const titleOf = (content: string) => content.split("\n")[0]!.slice(0, 80).trim();
@@ -253,7 +278,8 @@ export async function* sendMessage(
     await admit(linkId, setting.safeguards, "message");
     const page = await describePage(actor, setting.access.churchId, input.context);
     const now = new Date();
-    const history = await turnsBefore(conversationId, now);
+    const scope = await standing(actor, linkId);
+    const { memory, history } = await turnsBefore(conversationId, now, scope);
     // A credential never reaches any model, the classifier included: the Person is sent to the secure forms.
     const taskCommand =
         /^(pause|resume|cancel|pausar?|retomar?|cancelar?|continuar?|reanudar?) (the |my |a |la |minha |mi )?(task|tarefa|tarea)[.!?]?$/.test(
@@ -315,6 +341,8 @@ export async function* sendMessage(
         setting,
         page,
         history,
+        memory,
+        scope,
         current: screening.current,
         notice,
         conversationId,
@@ -395,7 +423,8 @@ export async function* retryMessage(
     ) {
         throw ApiError.conflict("Only the latest interrupted or stopped reply can be retried", "AI_RETRY_UNAVAILABLE");
     }
-    const history = await turnsBefore(conversationId, request.createdAt);
+    const scope = await standing(actor, linkId);
+    const { memory, history } = await turnsBefore(conversationId, request.createdAt, scope);
     const page = await describePage(actor, setting.access.churchId, pageContext.safeParse(request.pageContext).data);
     const reply = await db.assistantMessage.create({
         data: {
@@ -413,6 +442,8 @@ export async function* retryMessage(
         setting,
         page,
         history,
+        memory,
+        scope,
         // Only what screening let through.
         current: request.modelContent ?? request.content,
         conversationId,
@@ -434,6 +465,10 @@ type Answer = {
     /** What the screen the request came from is about */
     page: string[];
     history: Turn[];
+    /** The summary of the conversation's older turns */
+    memory: string | null;
+    /** The Person's standing as the turn began: recorded on a reply whose tools read anything */
+    scope: Standing;
     current: string;
     /** What screening adds after the reply (the refusal of a mixed request's unrelated parts, a warning or a block) */
     notice?: string;
@@ -450,6 +485,8 @@ async function* answer({
     setting,
     page,
     history,
+    memory,
+    scope,
     current,
     notice = "",
     conversationId,
@@ -463,7 +500,7 @@ async function* answer({
     const settled = new Promise<void>((resolve) => (settle = resolve));
     running.set(replyId, { controller, settled });
     const stop = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
-    const system = frame({ identity, churchName: access.churchName, locale, preferences: access.preferences, page });
+    const system = frame({ identity, churchName: access.churchName, locale, preferences: access.preferences, page, memory });
     let content = "";
     const blocks: Block[] = [];
     let steps = 0;
@@ -598,7 +635,12 @@ async function* answer({
                 const { status: saved } = await db.assistantMessage.findUniqueOrThrow({ where: { id: replyId }, select: { status: true } });
                 await db.assistantMessage.update({
                     where: { id: replyId },
-                    data: { content, status: saved === "stopped" ? "stopped" : status, ...(blocks.length ? { blocks } : {}) },
+                    data: {
+                        content,
+                        status: saved === "stopped" ? "stopped" : status,
+                        ...(blocks.length ? { blocks } : {}),
+                        ...(steps > 0 ? { scope: scope as unknown as Prisma.InputJsonValue } : {}),
+                    },
                 });
             }
         } finally {
@@ -610,6 +652,7 @@ async function* answer({
     if (failure && !(failure instanceof StreamInterrupted) && !stopped && !left) throw failure;
     if (suffix) yield { type: "delta", text: suffix };
     yield { type: "end", reply: toMessage(await findMessage(conversationId, replyId)) };
+    await considerSummary(conversationId).catch(() => undefined);
 }
 
 /** Stops a reply in progress: its text so far stays, marked as stopped. */

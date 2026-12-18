@@ -1,4 +1,5 @@
 import { deleteExpiredIdempotencyKeys } from "@/lib/api/idempotency";
+import { cleanupAssistantMemory } from "@/features/assistant/lifecycle";
 import { endChurchImports } from "@/features/church-transfer/church-import";
 import { endChurchExports } from "@/features/church-transfer/service";
 import { deleteOldResendWebhookEvents } from "@/features/notifications/resend-delivery";
@@ -27,6 +28,7 @@ export async function cleanup() {
         unavailabilities: expireUnavailabilities,
         "church-exports": endChurchExports,
         "church-imports": endChurchImports,
+        "assistant-memory": () => cleanupAssistantMemory(),
     };
 
     for (const [name, task] of Object.entries(tasks)) {

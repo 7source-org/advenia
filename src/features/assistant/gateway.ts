@@ -8,7 +8,9 @@ import { assertWithinBudget, instanceScope, recordUsage, type UsageScope } from 
 
 function chain(config: Config, purpose: Purpose) {
     const route = config.routes[purpose];
-    return Array.from(new Set([route?.override ?? config.primary, ...(route?.fallbacks ?? [])]))
+    // A summary falls back to the primary model when no economical one answers.
+    const last = purpose === "summary" ? [config.primary] : [];
+    return Array.from(new Set([route?.override ?? config.primary, ...(route?.fallbacks ?? []), ...last]))
         .map((id) => config.models.find((m) => m.id === id))
         .filter((m): m is Model => m !== undefined && (!config.localOnly || local(m)));
 }

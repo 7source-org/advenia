@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
-import { ChurchBudget, ChurchSafeguards, IdentityForm } from "@/components/assistant-settings";
+import { ChurchBudget, ChurchRetention, ChurchSafeguards, IdentityForm } from "@/components/assistant-settings";
 import { ConfirmationPolicies } from "@/components/assistant/confirmation-policies";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,9 +18,20 @@ export default async function Page({ params }: { params: Promise<{ church: strin
     if (!can(context, "church:administer")) notFound();
     const t = await getTranslations("Assistant");
     const usage = await getTranslations("AssistantUsage");
-    const { updatedAt, instanceEnabled, instanceSafeguards, instanceBudget, currency, month, policies, confirmationMinutes, ...identity } =
-        await getChurchAssistant(context);
-    const initial = { ...identity, policies, confirmationMinutes };
+    const {
+        updatedAt,
+        instanceEnabled,
+        instanceSafeguards,
+        instanceBudget,
+        instanceRetention,
+        currency,
+        month,
+        policies,
+        confirmationMinutes,
+        retention,
+        ...identity
+    } = await getChurchAssistant(context);
+    const initial = { ...identity, policies, confirmationMinutes, retention };
     const format = await getFormatter();
     return (
         <>
@@ -73,6 +84,13 @@ export default async function Page({ params }: { params: Promise<{ church: strin
                     churchId={context.church.id}
                     policies={policies}
                     minutes={confirmationMinutes}
+                    version={updatedAt.toISOString()}
+                />
+                <ChurchRetention
+                    key={"retention" + +updatedAt}
+                    churchId={context.church.id}
+                    values={retention}
+                    instance={instanceRetention}
                     version={updatedAt.toISOString()}
                 />
                 <ChurchSafeguards

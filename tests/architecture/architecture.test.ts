@@ -274,7 +274,10 @@ describe("Logical deletion (ADR 0004)", () => {
         sentReminder: "privacy: a removed Person's reminder records in that Church (their Notifications stay, anonymised)",
         assistantConversation:
             "privacy: a Person erases their own assistant conversation (its messages go with it), or it goes with its Link",
-        assistantMessage: "privacy: a request no model can take is refused, not kept; erased with its conversation",
+        assistantMessage: "privacy: a request no model can take is refused, not kept; erased with its conversation or past its retention",
+        assistantSummary: "privacy: a conversation's summary, past its retention, cleared by its Person or erased with their memory",
+        assistantTask: "privacy: a removed Person's assistant tasks, erased before their Link goes",
+        assistantConfirmation: "privacy: a removed Person's pending assistant approvals, erased before their Link goes",
         assistantStrike: "infrastructure: a rolling count of unrelated requests, cleared when the block it earned starts",
     };
     const sources = [...filesUnder("src/features", /\.tsx?$/), ...filesUnder("src/lib", /\.tsx?$/)].filter(

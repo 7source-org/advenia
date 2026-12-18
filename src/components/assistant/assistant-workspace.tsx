@@ -463,6 +463,7 @@ function Bubble({ message, name, chat, retryable }: { message: ChatMessage; name
                     <span>{time}</span>
                 </p>
                 {message.content && <p className="whitespace-pre-wrap">{message.content}</p>}
+                {message.restricted && <p className="text-muted-foreground italic">{t("restricted")}</p>}
                 <AssistantBlocks
                     blocks={message.blocks}
                     confirmation={(block) => <ConfirmationCard id={block.id} title={block.title} chat={chat} />}

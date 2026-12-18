@@ -417,6 +417,7 @@ model Link {
   assistantConversations AssistantConversation[]
   assistantStrikes       AssistantStrike[]
   assistantConfirmations AssistantConfirmation[]
+  assistantSummaries     AssistantSummary[]
 
   @@unique([personId, churchId])
   @@index([guardianEmail])
@@ -1372,6 +1373,7 @@ model AssistantConversation {
   messages      AssistantMessage[]
   confirmations AssistantConfirmation[]
   tasks         AssistantTask[]
+  summary       AssistantSummary?
 
   @@index([linkId, updatedAt])
   @@map("assistantConversation")
@@ -1447,11 +1449,35 @@ model AssistantMessage {
   modelContent   String?
   /// Rich results shown with a reply (tables, lists, calendars, charts, downloads), built from its tool calls
   blocks         Json?
+  /// The standing its tools read under (`{ instance, administrator, leaderships }`): a reply read with a standing the
+  /// Person no longer holds is hidden and never reaches a model again
+  scope          Json?
   createdAt      DateTime               @default(now())
   updatedAt      DateTime               @updatedAt
 
   @@index([conversationId, createdAt])
   @@map("assistantMessage")
+}
+
+/// The summarized history of one conversation: what a model reads of its older turns. Personal data: it goes with
+/// its conversation and Link, expires under the summary retention and is erased with the Person's memory.
+model AssistantSummary {
+  id             String                @id @default(uuid(7))
+  linkId         String
+  link           Link                  @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  conversationId String                @unique
+  conversation   AssistantConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  content        String
+  /// The creation time of the newest message it covers: later turns follow it in full
+  coveredUntil   DateTime
+  /// The widest standing of the replies it covers: losing any of it keeps the summary out of every context
+  scope          Json
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  @@index([linkId])
+  @@index([updatedAt])
+  @@map("assistantSummary")
 }
 
 /// One AI call, as its usage and cost were reported: aggregate telemetry with no personal data, kept after a Person or
@@ -1482,6 +1508,8 @@ model AssistantConfirmation {
   input          Json
   /// conversation | authenticated: where it is approved
   mode           String
+  /// web | whatsapp: where it was proposed (a changed registered phone number invalidates the WhatsApp ones)
+  channel        String                      @default("web")
   status         AssistantConfirmationStatus @default(pending)
   /// What happens, in the Person's language: `{ title, lines }`
   summary        Json

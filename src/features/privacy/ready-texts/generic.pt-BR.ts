@@ -6,7 +6,7 @@ export const genericPtBr: ReadyTextSource = {
     id: "generic",
     country: null,
     locale: "pt-BR",
-    version: 5,
+    version: 6,
     retentionPeriod: (months) =>
         months === null
             ? "até que a pessoa, ou o seu responsável, peça a remoção"
@@ -23,7 +23,8 @@ export const genericPtBr: ReadyTextSource = {
 <li>observações que a administração da igreja registra para organizar o serviço;</li>
 <li>os períodos em que você não pode servir, com um motivo se você der um, apagados depois que passam;</li>
 <li>para crianças e adolescentes, o nome e o contato do responsável;</li>
-<li>quando a igreja envia avisos pelo WhatsApp: as autorizações de WhatsApp dadas (número, quem autorizou e quando) e, por 90 dias, as mensagens enviadas e a situação da entrega.</li>
+<li>quando a igreja envia avisos pelo WhatsApp: as autorizações de WhatsApp dadas (número, quem autorizou e quando) e, por 90 dias, as mensagens enviadas e a situação da entrega;</li>
+<li>quando você escolhe usar o assistente do Advenia da igreja: o seu aceite, as suas preferências, as suas conversas com ele (por até 30 dias) e os resumos delas (por até 90 dias), ou menos se a igreja encurtar esses prazos; as mensagens de voz são apagadas logo depois de transcritas, e os administradores da igreja nunca veem as suas conversas.</li>
 </ul>
 <h3>Para quê</h3>
 <ul>
@@ -38,6 +39,7 @@ export const genericPtBr: ReadyTextSource = {
 <li>quem opera a instalação do Advenia em que os dados ficam hospedados;</li>
 <li>o provedor de e-mail que entrega as mensagens do sistema;</li>
 <li>quando a igreja envia avisos pelo WhatsApp, o provedor de WhatsApp que ela escolheu (um servidor EvolutionAPI operado para esta instalação ou a plataforma WhatsApp Business da Meta), que recebe o número e a mensagem;</li>
+<li>quando você usa o assistente do Advenia, o provedor de inteligência artificial escolhido para esta instalação, que recebe os seus pedidos e o que o assistente lê para respondê-los; os totais de uso e custo são guardados sem o seu nome;</li>
 <li>quem frequenta a igreja: as escalas, com os nomes de quem serve, podem ser afixadas no mural;</li>
 <li>os sistemas que a {{churchName}} conecta ao Advenia (por webhooks ou pela API), sob a responsabilidade dela.</li>
 </ul>

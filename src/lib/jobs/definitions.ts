@@ -9,6 +9,7 @@ export type JobPayloads = {
     "email.send": EmailJob;
     "assistant.recover": Record<string, never>;
     "assistant.step": { id: string; revision: number };
+    "assistant.summarize": { conversationId: string };
     "privacy.retention": Record<string, never>;
     "privacy.notice-changed": { mailingId: string };
     "privacy.consent-requests": { churchId: string; userId: string; batchId: string };
@@ -47,6 +48,11 @@ export const jobDefinitions: { [N in JobName]: JobDefinition<N> } = {
         queue: { retryLimit: 4, retryDelay: 10, expireInSeconds: 900 },
         concurrency: 6,
         handler: async () => (await import("@/features/assistant/service")).runTaskStep,
+    },
+    "assistant.summarize": {
+        queue: { retryLimit: 2, retryDelay: 60, expireInSeconds: 600 },
+        concurrency: 2,
+        handler: async () => (await import("@/features/assistant/service")).summarizeConversation,
     },
     "privacy.notice-changed": {
         queue: { retryLimit: 6, retryDelay: 30, retryBackoff: true, expireInSeconds: 600 },

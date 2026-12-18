@@ -300,7 +300,8 @@
             "AI_TASK_STATE": "This action is unavailable now. Check the task status.",
             "AI_TASK_NOT_FOUND": "Task not found.",
             "AI_TASK_CORRECTION": "Describe the revised Church task without credentials.",
-            "AI_TASK_CHOICE": "Choose whether to keep or cancel the tasks."
+            "AI_TASK_CHOICE": "Choose whether to keep or cancel the tasks.",
+            "AI_RETENTION_CEILING": "A Church can only shorten retention: enter at most the Instance's number of days."
         }
     },
     "SignIn": {
@@ -2244,7 +2245,16 @@
             "person": "the person",
             "guardian": "the Guardian",
             "administrator": "a Church administrator (recorded)"
-        }
+        },
+        "assistant": "Assistant",
+        "emptyAssistant": "Never used the assistant in this Church.",
+        "assistantAcceptance": "Acceptance",
+        "assistantAccepted": "Accepted on {date}",
+        "assistantNotAccepted": "Not accepted",
+        "assistantPreferences": "Preferences",
+        "assistantNoPreferences": "None",
+        "assistantOptOut": "Assistant paused by the person.",
+        "assistantConversationsPrivate": "Conversations with the assistant are private: they are never shown here or to administrators."
     },
     "ConsentManagement": {
         "title": "Manage consent",
@@ -3130,7 +3140,10 @@
         "active": "Access enabled",
         "inactive": "Access disabled",
         "unavailable": "Access requires an active Church and Link, any required Church Consent and an enabled assistant.",
-        "erase": "This permanently clears personal assistant preferences for this Church."
+        "erase": "This permanently clears personal assistant preferences for this Church.",
+        "clearMemory": "Clear memory",
+        "clearMemoryHelp": "This permanently erases the assistant's summaries of your conversations and your preferences in this Church. Your conversations stay until you delete them.",
+        "revokeHelp": "This permanently erases your conversations, their summaries and your preferences with the assistant in this Church, and cancels its tasks for you. Church Consent is not affected."
     },
     "AssistantChat": {
         "launcherOpen": "Open the {name} AI assistant",
@@ -3205,7 +3218,8 @@
         "confirmationInvalidated": "Needs a new look: {title}. What it would change has changed.",
         "approved": "Done.",
         "rejected": "Rejected: nothing was changed.",
-        "attention": "{count, plural, one {# item awaits you} other {# items await you}}"
+        "attention": "{count, plural, one {# item awaits you} other {# items await you}}",
+        "restricted": "This reply is hidden: it used access you no longer have."
     },
     "AssistantReplies": {
         "refusal": "I can only help with {church} and its use of Advenia, so I can't help with that.",
@@ -3414,6 +3428,16 @@
         "steps": "Background task steps",
         "taskBatch": "Steps per batch",
         "taskMaximum": "Maximum steps per task"
+    },
+    "AssistantRetention": {
+        "title": "Conversation retention",
+        "instanceDescription": "How long the assistant keeps conversation messages and summaries before daily cleanup deletes them. Churches may only shorten these periods.",
+        "churchDescription": "Shorten how long the assistant keeps this Church's conversation messages and summaries. An empty field follows the Instance.",
+        "messages": "Messages (days)",
+        "summaries": "Summaries (days)",
+        "days": "Between 1 and 3650 days.",
+        "ceiling": "At most {days} days (Instance maximum).",
+        "save": "Save retention"
     },
     "AssistantUsage": {
         "title": "Assistant usage and costs",

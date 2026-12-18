@@ -17,3 +17,5 @@ export {
 export { transcribeVoice } from "./transcription";
 export { listConfirmations, getConfirmation, approveConfirmation, rejectConfirmation } from "./confirmations";
 export { listTasks, getTask, controlTask, runTaskStep, recoverStalledTasks } from "./tasks";
+export { summarizeConversation } from "./memory";
+export { cleanupAssistantMemory, closeAssistant, eraseRemovedAssistant, phoneChanged, assistantForPrivacy } from "./lifecycle";

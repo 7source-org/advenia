@@ -300,7 +300,8 @@
             "AI_TASK_STATE": "Esta acción no está disponible ahora. Revisa el estado de la tarea.",
             "AI_TASK_NOT_FOUND": "No se encontró la tarea.",
             "AI_TASK_CORRECTION": "Describe la tarea revisada de la iglesia sin incluir credenciales.",
-            "AI_TASK_CHOICE": "Elige si deseas conservar o cancelar las tareas."
+            "AI_TASK_CHOICE": "Elige si deseas conservar o cancelar las tareas.",
+            "AI_RETENTION_CEILING": "La iglesia solo puede acortar la retención: indica como máximo los días de la instancia."
         }
     },
     "SignIn": {
@@ -2244,7 +2245,16 @@
             "person": "la propia persona",
             "guardian": "el responsable",
             "administrator": "un administrador de la iglesia (registrada)"
-        }
+        },
+        "assistant": "Asistente",
+        "emptyAssistant": "Nunca usó el asistente en esta iglesia.",
+        "assistantAcceptance": "Aceptación",
+        "assistantAccepted": "Aceptado el {date}",
+        "assistantNotAccepted": "No aceptado",
+        "assistantPreferences": "Preferencias",
+        "assistantNoPreferences": "Ninguna",
+        "assistantOptOut": "Asistente pausado por la persona.",
+        "assistantConversationsPrivate": "Las conversaciones con el asistente son privadas: nunca aparecen aquí ni para los administradores."
     },
     "ConsentManagement": {
         "title": "Administrar consentimiento",
@@ -3130,7 +3140,10 @@
         "active": "Acceso habilitado",
         "inactive": "Acceso desactivado",
         "unavailable": "El acceso requiere una iglesia y un vínculo activos, el consentimiento de la iglesia cuando corresponda y el asistente habilitado.",
-        "erase": "Se borrarán de forma permanente las preferencias personales del asistente en esta iglesia."
+        "erase": "Se borrarán de forma permanente las preferencias personales del asistente en esta iglesia.",
+        "clearMemory": "Borrar memoria",
+        "clearMemoryHelp": "Esto borra para siempre los resúmenes que el asistente hizo de tus conversaciones y tus preferencias en esta iglesia. Tus conversaciones quedan hasta que las borres.",
+        "revokeHelp": "Esto borra para siempre tus conversaciones, sus resúmenes y tus preferencias con el asistente en esta iglesia, y cancela sus tareas para ti. El consentimiento de la iglesia no cambia."
     },
     "AssistantChat": {
         "launcherOpen": "Abrir el asistente {name} IA",
@@ -3205,7 +3218,8 @@
         "confirmationInvalidated": "Necesita una nueva revisión: {title}. Lo que cambiaría cambió.",
         "approved": "Hecho.",
         "rejected": "Rechazado: no se cambió nada.",
-        "attention": "{count, plural, one {# elemento te espera} other {# elementos te esperan}}"
+        "attention": "{count, plural, one {# elemento te espera} other {# elementos te esperan}}",
+        "restricted": "Esta respuesta está oculta: usó un acceso que ya no tienes."
     },
     "AssistantReplies": {
         "refusal": "Solo puedo ayudar con {church} y el uso de Advenia, así que no puedo ayudar con eso.",
@@ -3414,6 +3428,16 @@
         "steps": "Pasos de tareas en segundo plano",
         "taskBatch": "Pasos por lote",
         "taskMaximum": "Máximo de pasos por tarea"
+    },
+    "AssistantRetention": {
+        "title": "Retención de las conversaciones",
+        "instanceDescription": "Cuánto tiempo el asistente guarda los mensajes y resúmenes de las conversaciones antes de que la limpieza diaria los borre. Las iglesias solo pueden acortar estos plazos.",
+        "churchDescription": "Acorta cuánto tiempo el asistente guarda los mensajes y resúmenes de las conversaciones de esta iglesia. Un campo vacío sigue a la instancia.",
+        "messages": "Mensajes (días)",
+        "summaries": "Resúmenes (días)",
+        "days": "Entre 1 y 3650 días.",
+        "ceiling": "Como máximo {days} días (máximo de la instancia).",
+        "save": "Guardar retención"
     },
     "AssistantUsage": {
         "title": "Uso y costos del asistente",

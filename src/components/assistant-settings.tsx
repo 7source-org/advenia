@@ -22,9 +22,11 @@ import {
     type Identity,
     type Safeguards,
     type Budget,
+    type Retention,
 } from "@/features/assistant/schemas";
 import { BudgetForm } from "@/components/assistant/budget-form";
 import { SafeguardsForm } from "@/components/assistant/safeguards-form";
+import { RetentionForm } from "@/components/assistant/retention-form";
 import type { Paginated } from "@/lib/api/pagination";
 import { authClient } from "@/lib/auth/client";
 
@@ -137,13 +139,37 @@ export function ChurchSafeguards({
     );
 }
 
+/** A Church's shorter retention of assistant messages and summaries. */
+export function ChurchRetention({
+    churchId,
+    values,
+    instance,
+    version,
+}: {
+    churchId: string;
+    values: Partial<Retention>;
+    instance: Retention;
+    version: string;
+}) {
+    const { busy, save } = useAssistantSave();
+    const router = useRouter();
+    return (
+        <RetentionForm
+            values={values}
+            instance={instance}
+            busy={busy}
+            onSave={(retention) => save("/api/v1/churches/" + churchId + "/assistant", version, { retention }, () => router.refresh())}
+        />
+    );
+}
+
 export function AccessTable({ links, unverified }: { links: Paginated<Access>; unverified?: string }) {
     const t = useTranslations("Assistant");
     const errors = useTranslations("Errors");
     const [selected, setSelected] = useState<Access>();
     const { busy, save } = useAssistantSave();
     const router = useRouter();
-    const [confirmation, setConfirmation] = useState<"clear" | "withdraw" | "revoke">();
+    const [confirmation, setConfirmation] = useState<"clear" | "withdraw" | "revoke" | "clearMemory">();
     function change(input: AccessChange) {
         if (selected)
             save("/api/v1/me/assistant/" + selected.id, selected.updatedAt, input, (body) => {
@@ -255,6 +281,9 @@ export function AccessTable({ links, unverified }: { links: Paginated<Access>; u
                                                 <Button type="button" variant="outline" onClick={() => setConfirmation("clear")}>
                                                     {t("clear")}
                                                 </Button>
+                                                <Button type="button" variant="outline" onClick={() => setConfirmation("clearMemory")}>
+                                                    {t("clearMemory")}
+                                                </Button>
                                             </div>
                                         </form>
                                     )}
@@ -265,12 +294,22 @@ export function AccessTable({ links, unverified }: { links: Paginated<Access>; u
                             <ConfirmDialog
                                 open
                                 title={t(confirmation)}
-                                description={t("erase")}
+                                description={t(
+                                    confirmation === "clearMemory" ? "clearMemoryHelp" : confirmation === "clear" ? "erase" : "revokeHelp",
+                                )}
                                 destructive
                                 onOpenChange={(open) => {
                                     if (!open) setConfirmation(undefined);
                                 }}
-                                onConfirm={() => change(confirmation === "clear" ? { preferences: null } : { accepted: false })}
+                                onConfirm={() =>
+                                    change(
+                                        confirmation === "clear"
+                                            ? { preferences: null }
+                                            : confirmation === "clearMemory"
+                                              ? { clearMemory: true }
+                                              : { accepted: false },
+                                    )
+                                }
                             />
                         )}
                     </DialogContent>

@@ -648,6 +648,7 @@ describe("what the file holds", () => {
                 // Private conversations stay on the Instance whose providers processed them.
                 "assistantConversation",
                 "assistantMessage",
+                "assistantSummary",
                 "assistantConfirmation",
                 "assistantTask",
                 // A pause for repeated unrelated requests, and its count, belong to this Instance's assistant.

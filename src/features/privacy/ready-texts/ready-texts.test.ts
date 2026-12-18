@@ -31,7 +31,7 @@ describe("the shipped ready texts", () => {
         }
     });
 
-    it("are all at version 5 and mention Swap and Handover requests, WhatsApp processing and Schedules posted at the church", () => {
+    it("are all at version 6 and mention Swap and Handover requests, WhatsApp and assistant processing and Schedules posted at the church", () => {
         expect(readyTextSources).toHaveLength(4);
         const expectedPhrases: Record<string, RegExp> = {
             "brazil-lgpd/pt-BR": /pedidos de troca e repasse \(com o motivo, quando informado\)/,
@@ -48,7 +48,8 @@ describe("the shipped ready texts", () => {
         };
         for (const source of readyTextSources) {
             const key = `${source.id}/${source.locale}`;
-            expect(source.version).toBe(5);
+            expect(source.version).toBe(6);
+            expect(source.template).toMatch(/Advenia.*30.*90/);
             expect(source.template).toMatch(/WhatsApp.*90/);
             expect(source.template).toMatch(/EvolutionAPI.*Meta/);
             expect(source.template).toMatch(expectedPhrases[key]!);

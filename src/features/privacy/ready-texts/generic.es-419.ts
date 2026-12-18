@@ -7,7 +7,7 @@ export const genericEs419: ReadyTextSource = {
     id: "generic",
     country: null,
     locale: "es-419",
-    version: 5,
+    version: 6,
     retentionPeriod: (months) =>
         months === null
             ? "hasta que la persona, o su responsable, pida que se eliminen"
@@ -24,7 +24,8 @@ export const genericEs419: ReadyTextSource = {
 <li>notas que la administración de la iglesia registra para organizar el servicio;</li>
 <li>los períodos en los que no puedes servir, con un motivo si lo das, borrados cuando pasan;</li>
 <li>para niños y adolescentes, el nombre y el contacto de su responsable;</li>
-<li>cuando la iglesia envía avisos por WhatsApp: las autorizaciones de WhatsApp dadas (número, quién las dio y cuándo) y, durante 90 días, los mensajes enviados y el estado de su entrega.</li>
+<li>cuando la iglesia envía avisos por WhatsApp: las autorizaciones de WhatsApp dadas (número, quién las dio y cuándo) y, durante 90 días, los mensajes enviados y el estado de su entrega;</li>
+<li>cuando eliges usar el asistente de Advenia de la iglesia: tu aceptación, tus preferencias, tus conversaciones con él (hasta 30 días) y sus resúmenes (hasta 90 días), o menos si la iglesia acorta esos plazos; los mensajes de voz se borran justo después de transcribirse, y los administradores de la iglesia nunca ven tus conversaciones.</li>
 </ul>
 <h3>Para qué</h3>
 <ul>
@@ -39,6 +40,7 @@ export const genericEs419: ReadyTextSource = {
 <li>quien opera la instalación de Advenia donde se alojan los datos;</li>
 <li>el proveedor de correo electrónico que entrega los mensajes del sistema;</li>
 <li>cuando la iglesia envía avisos por WhatsApp, el proveedor de WhatsApp que eligió (un servidor EvolutionAPI operado para esta instalación o la plataforma WhatsApp Business de Meta), que recibe el número y el mensaje;</li>
+<li>cuando usas el asistente de Advenia, el proveedor de inteligencia artificial elegido para esta instalación, que recibe tus pedidos y lo que el asistente lee para responderlos; los totales de uso y costo se guardan sin tu nombre;</li>
 <li>quienes visitan la iglesia: los turnos, con los nombres de quienes sirven, pueden colocarse en su tablero de avisos;</li>
 <li>los sistemas que {{churchName}} conecta a Advenia (por webhooks o por la API), bajo su responsabilidad.</li>
 </ul>

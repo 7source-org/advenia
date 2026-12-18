@@ -455,6 +455,30 @@ export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
                     <p>{t("emptyWhatsAppAuthorizations")}</p>
                 )}
             </Section>
+            <Section title={t("assistant")}>
+                {data.assistant ? (
+                    <div className="space-y-1 text-sm">
+                        <dl className="space-y-1">
+                            <div>
+                                <dt className="font-medium">{t("assistantAcceptance")}</dt>
+                                <dd>
+                                    {data.assistant.acceptedAt
+                                        ? t("assistantAccepted", { date: date(data.assistant.acceptedAt) })
+                                        : t("assistantNotAccepted")}
+                                </dd>
+                            </div>
+                            <div>
+                                <dt className="font-medium">{t("assistantPreferences")}</dt>
+                                <dd className="whitespace-pre-wrap">{data.assistant.preferences ?? t("assistantNoPreferences")}</dd>
+                            </div>
+                        </dl>
+                        {data.assistant.optOut && <p>{t("assistantOptOut")}</p>}
+                        <p className="text-muted-foreground">{t("assistantConversationsPrivate")}</p>
+                    </div>
+                ) : (
+                    <p>{t("emptyAssistant")}</p>
+                )}
+            </Section>
         </div>
     );
 }

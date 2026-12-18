@@ -1,3 +1,4 @@
+import { assistantForPrivacy, closeAssistant, eraseRemovedAssistant } from "@/features/assistant/lifecycle";
 import { personPrivacyHistories } from "@/features/audit/service";
 import { enqueue, enqueueMany, transactionJobOptions } from "@/lib/jobs";
 import type { JobPayloads } from "@/lib/jobs/definitions";
@@ -142,6 +143,7 @@ export async function removeLinks(
     await tx.unavailability.deleteMany({ where: { linkId: { in: linkIds } } });
     await tx.invitation.deleteMany({ where: { OR: pairs } });
     await tx.whatsAppAuthorization.deleteMany({ where: { linkId: { in: linkIds } } });
+    await eraseRemovedAssistant(tx, linkIds);
     await tx.webhookDelivery.deleteMany({ where: { OR: pairs.map(({ personId, churchId }) => ({ personId, endpoint: { churchId } })) } });
     await tx.link.deleteMany({ where: { id: { in: linkIds } } });
     // A Person without a login is the Church's alone: it goes with its only Link
@@ -1125,6 +1127,7 @@ async function deactivateLinkForConsentChange(tx: Tx, link: { id: string; person
     await freeFutureAssignmentsForLinks(tx, [link.id], "linkDeactivated", userId);
     await voidSwapsForUnavailableLinks(tx, link.churchId, [link.id], { userId });
     await tx.invitation.deleteMany({ where: { churchId: link.churchId, personId: link.personId } });
+    await closeAssistant(tx, [link.id], link.churchId);
     return ended;
 }
 
@@ -1580,33 +1583,44 @@ async function buildChurchDataBlocks(
     viewer: PrivacySwapViewer,
 ): Promise<ChurchDataBlock[]> {
     if (!churchIds.length) return [];
-    const [churches, persons, assignments, histories, notifications, unavailabilities, swaps, authorizations, servingPositionsByChurch] =
-        await Promise.all([
-            db.church.findMany({
-                where: { id: { in: [...churchIds] }, ...notDeleted },
-                select: { id: true, name: true, slug: true },
-                orderBy: [{ name: "asc" }, { id: "asc" }],
-            }),
-            personAcrossChurchesForPrivacy(churchIds, personId),
-            personAssignmentsAcrossChurches(churchIds, personId),
-            personPrivacyHistories(churchIds, personId),
-            personNotificationsAcrossChurches(churchIds, personId),
-            churchUnavailabilitiesForPrivacy(churchIds, personId),
-            personSwapsAcrossChurches(churchIds, personId, viewer),
-            db.whatsAppAuthorization.findMany({
-                where: { link: { personId, churchId: { in: [...churchIds] } } },
-                select: {
-                    recipient: true,
-                    phone: true,
-                    grantedBy: true,
-                    authorizedAt: true,
-                    source: true,
-                    link: { select: { churchId: true } },
-                },
-                orderBy: [{ recipient: "asc" }],
-            }),
-            servingPositionsForPrivacy(churchIds, personId),
-        ]);
+    const [
+        churches,
+        persons,
+        assignments,
+        histories,
+        notifications,
+        unavailabilities,
+        swaps,
+        authorizations,
+        servingPositionsByChurch,
+        assistants,
+    ] = await Promise.all([
+        db.church.findMany({
+            where: { id: { in: [...churchIds] }, ...notDeleted },
+            select: { id: true, name: true, slug: true },
+            orderBy: [{ name: "asc" }, { id: "asc" }],
+        }),
+        personAcrossChurchesForPrivacy(churchIds, personId),
+        personAssignmentsAcrossChurches(churchIds, personId),
+        personPrivacyHistories(churchIds, personId),
+        personNotificationsAcrossChurches(churchIds, personId),
+        churchUnavailabilitiesForPrivacy(churchIds, personId),
+        personSwapsAcrossChurches(churchIds, personId, viewer),
+        db.whatsAppAuthorization.findMany({
+            where: { link: { personId, churchId: { in: [...churchIds] } } },
+            select: {
+                recipient: true,
+                phone: true,
+                grantedBy: true,
+                authorizedAt: true,
+                source: true,
+                link: { select: { churchId: true } },
+            },
+            orderBy: [{ recipient: "asc" }],
+        }),
+        servingPositionsForPrivacy(churchIds, personId),
+        assistantForPrivacy(churchIds, personId),
+    ]);
     return churches.flatMap((church) => {
         const person = persons.get(church.id);
         if (!person) return [];
@@ -1655,6 +1669,7 @@ async function buildChurchDataBlocks(
                 whatsAppAuthorizations: authorizations
                     .filter(({ link }) => link.churchId === church.id)
                     .map(({ link: _link, ...authorization }) => authorization),
+                assistant: assistants.get(church.id) ?? null,
             }),
         ];
     });

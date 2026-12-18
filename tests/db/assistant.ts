@@ -119,3 +119,88 @@ export function ended(events: ChatEvent[]) {
     if (last?.type !== "end") throw Error("The stream did not end");
     return last.reply;
 }
+
+const scopeOf = (leaderships: string[] = []) => ({ instance: [], administrator: false, leaderships });
+
+/**
+ * What the assistant keeps on a Link, written directly for lifecycle tests: a conversation with an exchange (at `at`),
+ * its summary, a running task, a pending confirmation (proposed on `channel`) and the Church's usage of the turn.
+ */
+export async function assistantRows(
+    link: { id: string; churchId: string },
+    requesterId: string,
+    { at = new Date(), channel = "web", leaderships = [] as string[] } = {},
+) {
+    const conversation = await db.assistantConversation.create({
+        data: { linkId: link.id, title: "Sabbath roster" },
+        select: { id: true },
+    });
+    await db.assistantMessage.createMany({
+        data: [
+            { conversationId: conversation.id, role: "user", content: "Who plays on Sabbath?", createdAt: at },
+            { conversationId: conversation.id, role: "assistant", content: "Ana plays the piano.", createdAt: new Date(+at + 1) },
+        ],
+    });
+    await db.assistantSummary.create({
+        data: {
+            linkId: link.id,
+            conversationId: conversation.id,
+            content: "They planned the Sabbath roster.",
+            coveredUntil: new Date(+at + 1),
+            scope: scopeOf(leaderships),
+            updatedAt: at,
+        },
+    });
+    const task = await db.assistantTask.create({
+        data: {
+            linkId: link.id,
+            conversationId: conversation.id,
+            title: "Sabbath roster",
+            requesterId,
+            request: "Draft the March roster",
+            allowance: 50,
+            plan: { calls: [], results: [], exchange: [] },
+            steps: { scope: scopeOf(leaderships), entries: [] },
+        },
+        select: { id: true },
+    });
+    const confirmation = await db.assistantConfirmation.create({
+        data: {
+            linkId: link.id,
+            conversationId: conversation.id,
+            operation: "record_my_unavailability",
+            input: {},
+            mode: "conversation",
+            channel,
+            summary: { title: "Record an Unavailability", lines: [] },
+            fingerprint: "fingerprint",
+            expiresAt: new Date(Date.now() + 15 * 60_000),
+        },
+        select: { id: true, expiresAt: true, createdAt: true },
+    });
+    await db.assistantUsage.create({
+        data: {
+            churchId: link.churchId,
+            channel: "web",
+            feature: "conversation",
+            provider: "openai",
+            model: "test",
+            tokens: 100,
+            reportingCurrency: "USD",
+        },
+    });
+    return { conversationId: conversation.id, taskId: task.id, confirmation };
+}
+
+/** Every row the assistant keeps on a Link (its Church's usage aside). */
+export async function assistantRowCounts(linkId: string) {
+    const where = { linkId };
+    const [conversations, messages, summaries, tasks, confirmations] = await Promise.all([
+        db.assistantConversation.count({ where }),
+        db.assistantMessage.count({ where: { conversation: where } }),
+        db.assistantSummary.count({ where }),
+        db.assistantTask.count({ where }),
+        db.assistantConfirmation.count({ where }),
+    ]);
+    return { conversations, messages, summaries, tasks, confirmations };
+}

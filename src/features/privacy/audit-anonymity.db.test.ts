@@ -1,4 +1,5 @@
-import { updateChurchAssistant, updateAssistantAccess } from "@/features/assistant/service";
+import { closeAssistant, phoneChanged, updateChurchAssistant, updateAssistantAccess } from "@/features/assistant/service";
+import { assistantRows } from "@test/db/assistant";
 import { describe, expect, it, vi } from "vitest";
 import { getChurchImport, runChurchImport, startChurchImport } from "@/features/church-transfer/church-import";
 import { downloadChurchExport, requestChurchExport, runChurchExport } from "@/features/church-transfer/service";
@@ -77,6 +78,12 @@ describe("audit metadata", () => {
         const context = await resolveChurchContext(admin.actor, { id: church.id });
         await updateChurchAssistant(context, { support: PERSONAL.contactEmail, instructions: PERSONAL.notes });
         await updateAssistantAccess(admin.actor, context.link!.id, { optOut: true });
+        // The assistant's memory and lifecycle: cleared memory, a changed phone, a closed Link
+        const assistantLink = { id: context.link!.id, churchId: church.id };
+        await assistantRows(assistantLink, admin.actor.userId, { channel: "whatsapp" });
+        await updateAssistantAccess(admin.actor, assistantLink.id, { clearMemory: true });
+        await db.$transaction((tx) => phoneChanged(tx, context.link!.personId));
+        await db.$transaction((tx) => closeAssistant(tx, [assistantLink.id], church.id));
         const sound = await createMinistry(context, { name: "Sound", description: null, icon: "audio-lines", color: "blue" });
 
         // A Person without a login, every field filled, invited, edited, deactivated and removed
@@ -316,6 +323,10 @@ describe("audit metadata", () => {
                 "consent.resend-pending",
                 "ministry.personPositionsUpdated",
                 "schedule.autoFilled",
+                "assistant.access-updated",
+                "assistant.confirmation-invalidated",
+                "assistant.access-closed",
+                "assistant.task-cancel",
             ]),
         );
         const leaks = entries.flatMap(({ action, metadata }) => {

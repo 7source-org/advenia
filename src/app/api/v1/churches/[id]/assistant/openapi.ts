@@ -11,7 +11,7 @@ const error = (description: string) => ({ description, content: { "application/j
 const responses = {
     200: {
         description:
-            "Church assistant identity, availability, safeguards, monthly limits and this month's usage (`month.suspendedUntil` while a monthly limit suspends new AI requests)",
+            "Church assistant identity, availability, safeguards, monthly limits, conversation retention (`retention`, at most `instanceRetention`) and this month's usage (`month.suspendedUntil` while a monthly limit suspends new AI requests)",
         headers: { ETag: { schema: { type: "string" as const } } },
         content: { "application/json": { schema: churchAssistantSchema } },
     },
@@ -43,7 +43,9 @@ registry.registerPath({
     request: { params, headers, body: { content: { "application/json": { schema: churchAssistantChange } } } },
     responses: {
         ...responses,
-        400: error("Invalid settings or version; AI_SAFEGUARD_ABOVE_CEILING or AI_BUDGET_ABOVE_CAP: a Church limit above the Instance's"),
+        400: error(
+            "Invalid settings or version; AI_SAFEGUARD_ABOVE_CEILING or AI_BUDGET_ABOVE_CAP: a Church limit above the Instance's; AI_RETENTION_CEILING: a retention period longer than the Instance maximum",
+        ),
         409: error(
             "Assistant unavailable or acceptance required; AI_COSTS_UNREPORTED: an amount limit the models in use cannot enforce (they report no charges and carry no estimate)",
         ),

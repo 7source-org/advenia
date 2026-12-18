@@ -2,7 +2,6 @@ import type { AssistantTask, Prisma, AssistantTaskStatus } from "@prisma/client"
 import { ApiError } from "@/lib/api/errors";
 import { type PaginationQuery, toPrismaPage } from "@/lib/api/pagination";
 import { type Actor, sessionActor } from "@/lib/auth";
-import { type Permission, can } from "@/lib/auth/permissions";
 import { db } from "@/lib/db";
 import { audit, auditMany } from "@/lib/audit";
 import { enqueue, transactionJobOptions } from "@/lib/jobs";
@@ -18,6 +17,7 @@ import { proposeConfirmation } from "./confirmations";
 import { admit } from "./safeguards";
 import { asksForCredentials, screen } from "./screening";
 import { draftVersions, discardDraft } from "@/features/schedules/service";
+import { holds, standing, type Standing } from "./standing";
 
 type Tx = Prisma.TransactionClient;
 
@@ -28,41 +28,9 @@ type Step = Omit<Task["steps"][number], "conflicts"> & {
     drafts?: { id: string; serviceId: string; ministryId: string; version: string; conflict?: boolean; undone?: boolean }[];
 };
 // The private journal carries the standing under which the assistant acquired its data.
-// A later grant must not restore a former leadership: record the actual leadership ids.
-type Standing = { instance: Permission[]; administrator: boolean; leaderships: string[] };
-/** Instance permissions that let a tool read beyond the Church: losing one hides what was read with it. */
-const instancePermissions: Permission[] = [
-    "users:read",
-    "users:manage",
-    "audit:read",
-    "instance:manage-whatsapp",
-    "instance:manage-ai",
-    "churches:manage",
-];
 type Journal = { scope: Standing | null; entries: Step[] };
-async function standing(actor: Actor, linkId: string): Promise<Standing> {
-    const link = await db.link.findUniqueOrThrow({
-        where: { id: linkId },
-        select: {
-            churchAdministrator: true,
-            ministryLeaders: { where: { deletedAt: null, ministry: { deletedAt: null } }, select: { id: true } },
-        },
-    });
-    return {
-        instance: instancePermissions.filter((permission) => can(actor, permission)),
-        administrator: link.churchAdministrator,
-        leaderships: link.ministryLeaders.map((l) => l.id),
-    };
-}
 const journal = (value: Prisma.JsonValue): Journal => (Array.isArray(value) ? { scope: null, entries: [] } : (value as unknown as Journal));
-function retainsAccess(log: Journal, current: Standing) {
-    return (
-        !!log.scope &&
-        log.scope.instance.every((permission) => current.instance.includes(permission)) &&
-        (!log.scope.administrator || current.administrator) &&
-        log.scope.leaderships.every((id) => current.leaderships.includes(id))
-    );
-}
+const retainsAccess = (log: Journal, current: Standing) => holds(log.scope, current);
 const json = (value: unknown) => value as Prisma.InputJsonValue;
 const queue = (tx: Tx, id: string, revision: number) => enqueue("assistant.step", { id, revision }, transactionJobOptions(tx));
 async function lockLink(tx: Tx, linkId: string) {

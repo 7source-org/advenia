@@ -1,3 +1,4 @@
+import { closeAssistant } from "@/features/assistant/lifecycle";
 import { connectedEvolutionInstances, evolutionName, whatsAppSummary } from "@/features/whatsapp/evolution-settings";
 import { metaAvailable, readMetaSettings } from "@/features/whatsapp/meta-settings";
 import { createHash } from "node:crypto";
@@ -506,6 +507,15 @@ export async function updateChurch(actor: Actor, id: string, input: UpdateChurch
                 if (settings.requireConsent !== undefined && settings.requireConsent !== previous.requireConsent) {
                     if (settings.requireConsent) {
                         await voidSwapsForAwaitingConsentInChurch(tx, id, { userId: actor.userId });
+                        const awaiting = await tx.link.findMany({
+                            where: { churchId: id, consentState: { in: ["notRequested", "pending"] } },
+                            select: { id: true },
+                        });
+                        await closeAssistant(
+                            tx,
+                            awaiting.map((link) => link.id),
+                            id,
+                        );
                     }
                     await audit(
                         {

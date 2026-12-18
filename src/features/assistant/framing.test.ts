@@ -13,6 +13,7 @@ const identity = {
     budget: {},
     policies: {},
     confirmationMinutes: 15,
+    retention: {},
 };
 
 describe("conversation framing", () => {

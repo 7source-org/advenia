@@ -1,5 +1,6 @@
 "use client";
 import { SafeguardsForm } from "@/components/assistant/safeguards-form";
+import { RetentionForm } from "@/components/assistant/retention-form";
 import { BudgetForm } from "@/components/assistant/budget-form";
 import Link from "next/link";
 import { useAssistantSave } from "@/components/use-assistant-save";
@@ -283,6 +284,12 @@ export function AISettings({ initial }: { initial: Settings }) {
                 values={state.safeguards}
                 busy={busy}
                 onSave={(safeguards) => submit({ op: "configure", safeguards })}
+            />
+            <RetentionForm
+                key={"retention" + state.updatedAt}
+                values={state.retention}
+                busy={busy}
+                onSave={(retention) => submit({ op: "configure", retention })}
             />
             <BudgetForm
                 key={"budget" + state.updatedAt}

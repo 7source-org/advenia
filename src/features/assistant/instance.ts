@@ -57,9 +57,10 @@ export async function changeAI(actor: Actor, input: Change, expected?: Date) {
         }
         config.models.push(saved);
     } else if (input.op === "configure") {
-        const { op, safeguards, usage, ...settings } = input;
+        const { op, safeguards, usage, retention, ...settings } = input;
         void op;
         Object.assign(config, settings);
+        config.retention = { ...config.retention, ...retention };
         config.safeguards = { ...config.safeguards, ...safeguards };
         if (usage) {
             const { limits, ...rest } = usage;

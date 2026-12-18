@@ -29,6 +29,15 @@ A Guardian change or removal also clears the minor's WhatsApp destinations (the 
 `prepareConsentAfterEdit`; queued WhatsApp deliveries recheck them, with the current numbers, when sent
 (`whatsAppRecipients` in `src/features/notifications/whatsapp-recipient.ts`).
 
+Each of these entry points also calls `closeAssistant` (`src/features/assistant/lifecycle.ts`): the Link's active
+assistant tasks are cancelled and its pending confirmations invalidated (`reason: "access"`), and a Guardian change
+withdraws the assistant authorization. Its history stays, out of reach until the Link is active again, while retention
+keeps running. A registered phone change (`updatePerson`, `updateMyProfile`) calls `phoneChanged`, which re-proposes
+WhatsApp-initiated confirmations under their original deadline. Revoking assistant acceptance
+(`updateAssistantAccess`) calls `eraseAssistantMemory`. A lost Ministry leadership needs no hook: replies, summaries
+and task journals record the standing they were read under (`src/features/assistant/standing.ts`) and are hidden or
+stopped when it no longer holds.
+
 ## Removal (all 5 privacy paths)
 
 Every Removal path — administrator removal (`removePerson`), person leaving (`leaveChurch`), retention
@@ -37,6 +46,8 @@ Every Removal path — administrator removal (`removePerson`), person leaving (`
 
 - Attach transactional cleanup (voiding pending state, erasing personal free-text fields, detaching FKs) inside
   `removeLinks` before `tx.link.deleteMany`.
+- The assistant's Link-scoped rows (conversations, summaries, tasks, confirmations, strikes) go in
+  `eraseRemovedAssistant`; its usage records carry no Person and stay.
 - Attach Notification payload anonymisation inside `eraseRemovedFromNotifications` in
   `src/features/notifications/service.ts`.
 - Verify every new audited mutation in `src/features/privacy/audit-anonymity.db.test.ts`.

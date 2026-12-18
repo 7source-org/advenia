@@ -1,4 +1,5 @@
 import { localizedDisclosure } from "./notices";
+import { eraseAssistantMemory } from "./lifecycle";
 import type { Actor } from "@/lib/auth";
 import { isAwaitingConsent } from "@/features/schedules/drafts";
 import type { Prisma } from "@prisma/client";
@@ -14,7 +15,7 @@ import { readAI } from "./config";
 import { availability, modelsInUse } from "./gateway";
 import { activeBlock, checkChurchSafeguards, effectiveSafeguards } from "./safeguards";
 import { defaultConfirmationMinutes } from "./operations";
-import { capKeys, churchAssistantChange, type AccessChange, type Config, type Identity } from "./schemas";
+import { capKeys, churchAssistantChange, type AccessChange, type Config, type Identity, type Retention } from "./schemas";
 import { checkChurchBudget, checkCostsKnown, churchMonth } from "./usage";
 
 type Tx = Prisma.TransactionClient;
@@ -32,6 +33,7 @@ const defaults: Identity = {
     budget: {},
     policies: {},
     confirmationMinutes: defaultConfirmationMinutes,
+    retention: {},
 };
 export const churchIdentity = (value: Prisma.JsonValue) => ({ ...defaults, ...churchAssistantChange.parse(value ?? {}) });
 async function instanceState(tx: Tx) {
@@ -66,6 +68,7 @@ async function churchSettings(tx: Tx, context: ChurchContext) {
             instanceEnabled: instance.enabled,
             instanceSafeguards: instance.safeguards,
             instanceBudget: instance.usage.limits,
+            instanceRetention: instance.config.retention,
             currency: instance.usage.currency,
         },
         instance,
@@ -83,10 +86,12 @@ export async function updateChurchAssistant(context: ChurchContext, input: Parti
         .$transaction(async (tx) => {
             await lockChurch(tx, id);
             const { settings, instance } = await churchSettings(tx, context);
-            const { updatedAt, instanceEnabled, instanceSafeguards, instanceBudget, currency, ...current } = settings;
+            const { updatedAt, instanceEnabled, instanceSafeguards, instanceBudget, instanceRetention, currency, ...current } = settings;
             if (expected && +expected !== +updatedAt) throw ApiError.preconditionFailed();
             if (input.enabled && !instanceEnabled) throw ApiError.conflict("Enable AI on the Instance first", "AI_DISABLED");
             if (input.safeguards) checkChurchSafeguards(instanceSafeguards, input.safeguards);
+            if (input.retention && Object.entries(input.retention).some(([key, days]) => days > instanceRetention[key as keyof Retention]))
+                throw ApiError.badRequest("Retention above the Instance maximum", "AI_RETENTION_CEILING");
             if (input.budget) {
                 checkChurchBudget(instanceBudget, input.budget);
                 if (input.budget.amount != null) checkCostsKnown(instance.models, instance.usage);
@@ -120,6 +125,7 @@ export async function updateChurchAssistant(context: ChurchContext, input: Parti
                         ...(input.budget && { budget: input.budget }),
                         ...(input.policies && { policies: input.policies }),
                         ...(input.confirmationMinutes && { confirmationMinutes: input.confirmationMinutes }),
+                        ...(input.retention && { retention: input.retention }),
                     },
                 },
                 tx,
@@ -129,6 +135,7 @@ export async function updateChurchAssistant(context: ChurchContext, input: Parti
                 instanceEnabled,
                 instanceSafeguards,
                 instanceBudget,
+                instanceRetention,
                 currency,
                 updatedAt: version,
                 config: instance.config,
@@ -233,10 +240,15 @@ export async function updateAssistantAccess(actor: Actor, id: string, input: Acc
                 throw ApiError.forbidden("The current Guardian must authorize", "AI_GUARDIAN");
             if (input.accepted && !state.available) throw ApiError.conflict("Assistant unavailable", "AI_DISABLED");
             data.assistantAcceptedAt = input.accepted ? new Date() : null;
+            // Revoking erases what the assistant keeps of the Person here, and stops what it was doing for them.
             if (!input.accepted) data.assistantPreferences = null;
+            if (!input.accepted && state.accepted) await eraseAssistantMemory(tx, id, churchId);
         } else if ("preferences" in input) {
             if (input.preferences && !state.accepted) throw ApiError.conflict("Acceptance required", "AI_ACCEPTANCE");
             data.assistantPreferences = input.preferences;
+        } else if ("clearMemory" in input) {
+            await tx.assistantSummary.deleteMany({ where: { linkId: id } });
+            data.assistantPreferences = null;
         } else data.assistantOptOut = input.optOut;
         const result = await tx.link.updateMany({ where: { id, updatedAt: state.updatedAt }, data });
         if (!result.count) throw ApiError.preconditionFailed();
