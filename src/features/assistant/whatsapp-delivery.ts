@@ -1,3 +1,4 @@
+import { metaConnection, evolutionConnection } from "@/features/assistant/whatsapp-routing";
 import { setTimeout as wait } from "node:timers/promises";
 import { db, notDeleted } from "@/lib/db";
 import { consumeQuota } from "@/lib/rate-limit";
@@ -13,12 +14,17 @@ import type { Inbound } from "./whatsapp-inbound";
 import { chatLink, type Setting } from "./setting";
 import type { Actor } from "@/lib/auth";
 
-export type Destination = { actor: Actor; setting: Setting; personId: string; threadId: string };
+export type Destination = {
+    actor: Actor;
+    setting: Setting;
+    personId: string;
+    threadId: string;
+};
 
 export async function transport({ connection, churchId }: Inbound) {
     if (churchId) {
         const { serverUrl, apiKey, enabled } = await readEvolutionSettings();
-        if (!enabled || !serverUrl || !apiKey || connection !== "evolution:" + churchId + ":" + digest(serverUrl, churchId)) return;
+        if (!enabled || !serverUrl || !apiKey || connection !== evolutionConnection(churchId, digest(serverUrl, churchId))) return;
         if (
             !(await db.church.findFirst({
                 where: { id: churchId, ...notDeleted, active: true, whatsappProvider: "evolution" },
@@ -30,7 +36,13 @@ export async function transport({ connection, churchId }: Inbound) {
     }
     const meta = await readMetaSettings();
     const { phoneNumberId, businessAccountId, accessToken } = meta;
-    if (metaAvailable(meta) && phoneNumberId && accessToken && connection === "meta:" + businessAccountId + ":" + phoneNumberId)
+    if (
+        metaAvailable(meta) &&
+        businessAccountId &&
+        phoneNumberId &&
+        accessToken &&
+        connection === metaConnection(businessAccountId, phoneNumberId)
+    )
         return { phoneNumberId, accessToken };
 }
 

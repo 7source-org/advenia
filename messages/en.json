@@ -3694,7 +3694,7 @@
         "selected": "You’re chatting with {church}. What would you like to do?",
         "unavailable": "The assistant is unavailable for this church. Check your access and acceptance in Advenia.",
         "expired": "This continuation has expired. Open the conversation in Advenia.",
-        "more": "There’s more to this result. Send “continue” within 15 minutes or read it all in Advenia.",
+        "more": "More from “{title}…” — Send “continue” within 15 minutes or read it all in Advenia.",
         "session": "Sign in to Advenia to complete this action.",
         "approval": "Reply “approve {id}” or “reject {id}”.",
         "help": "Send “tasks” or “approvals” to list them. Use “task ID”, “pause ID”, “resume ID”, “cancel ID”, “correct ID request” or “undo ID”. Start work with “background request”."

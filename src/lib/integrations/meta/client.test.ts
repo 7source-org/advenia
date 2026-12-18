@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { requestOutbound } from "@/lib/webhooks/http";
-import { createMetaTemplate, editMetaTemplate, findMetaTemplate, metaSenderNumber } from "./client";
+import { openOutbound, requestOutbound } from "@/lib/webhooks/http";
+import { metaAudio, createMetaTemplate, editMetaTemplate, findMetaTemplate, metaSenderNumber } from "./client";
 import { metaTemplateChanges, metaWebhookSchema } from "./schemas";
 
 vi.mock("@/lib/logger", () => ({ getLogger: async () => ({ info: vi.fn() }) }));
-vi.mock(import("@/lib/webhooks/http"), async (original) => ({ ...(await original()), requestOutbound: vi.fn() }));
+vi.mock(import("@/lib/webhooks/http"), async (original) => ({ ...(await original()), openOutbound: vi.fn(), requestOutbound: vi.fn() }));
 
 const provider = vi.mocked(requestOutbound);
 const reply = (status: number, payload: unknown) => ({ status, body: JSON.stringify(payload) });
@@ -103,4 +103,16 @@ it("backs off only on an explicit send refusal and never forwards credentials to
     provider.mockResolvedValueOnce(reply(200, { url: "https://attacker.example/voice", file_size: 10, duration: 1 }));
     await expect(metaAudio(sender, "1")).rejects.toMatchObject({ code: "META_REQUEST_FAILED" });
     expect(provider).toHaveBeenCalledTimes(3);
+});
+
+it("rejects invalid media metadata, untrusted hosts and failed downloads", async () => {
+    const failure = { code: "META_REQUEST_FAILED", status: 502 };
+    provider.mockResolvedValueOnce(reply(200, {})).mockResolvedValueOnce(reply(200, { file_size: 10, url: "https://example.org/voice" }));
+    await expect(metaAudio(sender, "123")).rejects.toMatchObject(failure);
+    await expect(metaAudio(sender, "123")).rejects.toMatchObject(failure);
+    expect(openOutbound).not.toHaveBeenCalled();
+    provider.mockResolvedValueOnce(reply(200, { file_size: 10, url: "https://lookaside.fbsbx.com/voice" }));
+    vi.mocked(openOutbound).mockRejectedValueOnce(new Error("timeout"));
+    const media = await metaAudio(sender, "123");
+    await expect(media.download(10)).rejects.toMatchObject(failure);
 });

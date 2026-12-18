@@ -1,3 +1,4 @@
+import { dedicatedChurch } from "@/features/assistant/whatsapp-routing";
 import { roleUnchanged } from "@/lib/auth/permissions";
 import { localizedDisclosure } from "./notices";
 import { eraseAssistantMemory } from "./lifecycle";
@@ -230,7 +231,7 @@ export async function privateLinks(actor: Actor, id?: string) {
     authorize(actor, "assistant:personal");
     if (actor.via !== "whatsapp" || !actor.whatsapp) throw ApiError.forbidden();
     const { phone, connection } = actor.whatsapp;
-    const evolution = connection.startsWith("evolution:");
+    const evolution = dedicatedChurch(connection);
     const [people, user, links, instance] = await Promise.all([
         db.person.findMany({ where: { phone }, take: 2, select: { userId: true } }),
         db.user.findUnique({ where: { id: actor.userId }, select: { role: true, banned: true } }),
@@ -241,7 +242,7 @@ export async function privateLinks(actor: Actor, id?: string) {
                 church: {
                     ...notDeleted,
                     whatsappProvider: evolution ? "evolution" : "meta",
-                    ...(evolution && { id: connection.split(":")[1] }),
+                    ...(evolution && { id: evolution }),
                 },
             },
             select: linkSelect,

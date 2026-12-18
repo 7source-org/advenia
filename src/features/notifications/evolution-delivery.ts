@@ -1,3 +1,4 @@
+import { evolutionConnection } from "@/features/assistant/whatsapp-routing";
 import { queuePrivateMessage } from "@/features/assistant/whatsapp-inbound";
 import type { Prisma } from "@prisma/client";
 import { effectiveIdentity } from "@/features/persons/service";
@@ -50,7 +51,9 @@ const attemptSelect = {
         },
     },
 } satisfies Prisma.EvolutionDeliveryAttemptSelect;
-type Attempt = Prisma.EvolutionDeliveryAttemptGetPayload<{ select: typeof attemptSelect }>;
+type Attempt = Prisma.EvolutionDeliveryAttemptGetPayload<{
+    select: typeof attemptSelect;
+}>;
 
 const deliverySelect = {
     id: true,
@@ -62,7 +65,9 @@ const deliverySelect = {
         select: { personId: true, churchId: true, kind: true, content: true },
     },
 } satisfies Prisma.NotificationDeliverySelect;
-type Delivery = Prisma.NotificationDeliveryGetPayload<{ select: typeof deliverySelect }>;
+type Delivery = Prisma.NotificationDeliveryGetPayload<{
+    select: typeof deliverySelect;
+}>;
 
 const latestAttempt = (delivery: Delivery) => delivery.evolutionAttempts[0];
 
@@ -266,7 +271,7 @@ export async function reconcileEvolutionDelivery(token: string, event: Evolution
         if (!enabled || !serverUrl || providerScope(serverUrl, churchId) !== scope) return;
         const audio = message.audioMessage;
         await queuePrivateMessage(key.id, {
-            connection: "evolution:" + churchId + ":" + scope,
+            connection: evolutionConnection(churchId, scope),
             churchId,
             phone,
             at: messageTimestamp ? Math.min(+now, messageTimestamp * 1000) : +now,

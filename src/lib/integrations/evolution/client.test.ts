@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { requestOutbound } from "@/lib/webhooks/http";
 import {
+    evolutionAudio,
     configureEvolutionDeliveryWebhook,
     connectEvolutionInstance,
     createEvolutionInstance,
@@ -91,4 +92,15 @@ describe("EvolutionAPI delivery boundary", () => {
         await expect(sendEvolutionText(credential, name, "+5511987654321", "Hello")).resolves.toEqual(outcome);
         expect(provider).toHaveBeenCalledTimes(1);
     });
+});
+
+it("reads a private voice message and maps malformed media and timeouts", async () => {
+    provider
+        .mockResolvedValueOnce(reply(200, { base64: "T2dnUw==" }))
+        .mockResolvedValueOnce(reply(200, { base64: "!" }))
+        .mockRejectedValueOnce(new Error("timeout"));
+    await expect(evolutionAudio(credential, name, "voice")).resolves.toEqual(Buffer.from("OggS"));
+    const failure = { code: "EVOLUTION_REQUEST_FAILED", status: 502 };
+    await expect(evolutionAudio(credential, name, "voice")).rejects.toMatchObject(failure);
+    await expect(evolutionAudio(credential, name, "voice")).rejects.toMatchObject(failure);
 });

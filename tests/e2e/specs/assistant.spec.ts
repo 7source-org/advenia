@@ -1470,6 +1470,17 @@ test.describe("Private WhatsApp", () => {
             expect(history.data).toHaveLength(8);
             expect(history.data).toContainEqual(expect.objectContaining({ content: "My next service" }));
             expect(history.data).toContainEqual(expect.objectContaining({ content: "Show my ministries" }));
+            const screen = await administrator.context.newPage();
+            const link = new URL(sent[2]!.split("\n").at(-1)!);
+            expect(link.searchParams.get("assistantConversation")).toBe(conversation.id);
+            await api.post(own + "/conversations", { data: { title: "A newer conversation" } });
+            await screen.goto(link.pathname + link.search);
+            await expect(screen.getByText("Meta voice answer", { exact: true }).first()).toBeVisible();
+            ai.plays.push({ chunks: [], calls: Array.from({ length: 5 }, () => ({ name: "ministries", input: {} })) });
+            expect((await api.post(messages, { data: { content: "Show our Church ministries", background: true } })).status()).toBe(200);
+            const task = (await (await api.get(own + "/tasks")).json()).data[0];
+            await screen.goto(link.pathname + "?assistantTask=" + task.id);
+            await expect(screen.getByText("Show our Church ministries", { exact: true }).first()).toBeVisible();
         } finally {
             server.close();
             ai.close();

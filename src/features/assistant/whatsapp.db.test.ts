@@ -25,7 +25,7 @@ beforeEach(async () => {
         return { status: 200, body: JSON.stringify({ messages: [{ id: "out" }] }) };
     });
 });
-async function receive(text: string, id = crypto.randomUUID(), at = Date.now()) {
+async function receive(text: string, id = crypto.randomUUID(), at = Date.now(), queueOnly = false) {
     const body = JSON.stringify({
         object: "whatsapp_business_account",
         entry: [
@@ -46,6 +46,7 @@ async function receive(text: string, id = crypto.randomUUID(), at = Date.now()) 
         ],
     });
     await reconcileMetaWebhook(body, "sha256=" + createHmac("sha256", "secret").update(body).digest("hex"));
+    if (queueOnly) return;
     for (const job of await queuedJobs("assistant.private")) await processPrivateMessage(job);
 }
 it("answers an unknown number only once across signed webhook and worker redeliveries, without inference", async () => {
@@ -289,4 +290,83 @@ it("backs off on a Meta pair limit without generating another answer", async () 
     expect(sent).toEqual(["Only once"]);
     expect(calls).toHaveLength(1);
     expect(requestOutbound).toHaveBeenCalledTimes(2);
+});
+
+it("never reroutes queued work to the remaining Church after revocation", async () => {
+    const { actor, linkId, another } = await member();
+    await another();
+    await db.church.updateMany({ data: { whatsappProvider: "meta" } });
+    const calls = replies();
+    await receive("Hello");
+    await receive("1");
+    await receive("Show my schedule", crypto.randomUUID(), Date.now(), true);
+    const { updateAssistantAccess } = await import("./access");
+    await updateAssistantAccess(actor, linkId, { accepted: false });
+    for (const job of await queuedJobs("assistant.private")) await processPrivateMessage(job);
+    expect(calls).toHaveLength(0);
+});
+
+it("leaving another Church preserves queued work and the selected continuation", async () => {
+    const { actor, another } = await member();
+    const elsewhere = await another();
+    const { leaveChurch } = await import("@/features/privacy/service");
+    const { church } = await db.link.update({
+        where: { id: elsewhere },
+        data: { churchAdministrator: false },
+        select: { church: { select: { id: true, name: true } } },
+    });
+    replies(["a".repeat(12000)]);
+    await receive("My schedule");
+    await receive("continue", crypto.randomUUID(), Date.now(), true);
+    await leaveChurch(actor, church.id, { confirmation: church.name });
+    for (const job of await queuedJobs("assistant.private")) await processPrivateMessage(job);
+    expect(sent).toHaveLength(4);
+    expect(sent.at(-1)).toMatch(/^a+$/);
+});
+
+it("preserves a delayed continuation when the next turn also has a short answer", async () => {
+    await member();
+    replies(["b".repeat(12000)], ["Hello"]);
+    await receive("My schedule", crypto.randomUUID(), Date.now() - 25 * 3600000);
+    await receive("My assignments");
+    expect(sent[2]).toContain("continue");
+    expect(sent[3]).toBe("Hello");
+    await receive("continue");
+    expect(sent.at(-1)).toMatch(/^b+$/);
+});
+
+it("continues long approval lists without invoking a model or executing a command again", async () => {
+    const { linkId } = await member();
+    await db.assistantConfirmation.createMany({
+        data: Array.from({ length: 8 }, (_, i) => ({
+            linkId,
+            createdAt: new Date(Date.now() + i * 1000),
+            operation: "create_ministry",
+            input: {},
+            mode: "conversation",
+            status: "invalidated" as const,
+            summary: { title: "Ministry " + i, lines: ["x".repeat(1600)] },
+            fingerprint: "changed",
+            expiresAt: new Date(Date.now() + 600000),
+        })),
+    });
+    await receive("approvals");
+    expect(sent).toHaveLength(3);
+    expect(sent[2]).toContain("More from “Ministry");
+    expect(sent[2]).toContain("continue");
+    await receive("continue");
+    expect(sent.slice(3).join("")).toContain("Ministry 0");
+    expect(stream).not.toHaveBeenCalled();
+    expect(invoke).not.toHaveBeenCalled();
+});
+
+it("rejects malformed task and approval commands before dispatch", async () => {
+    await member();
+    await receive("approve " + "-".repeat(36));
+    await receive("correct " + crypto.randomUUID());
+    await receive("help");
+    expect(sent).toHaveLength(3);
+    expect(sent[0]).toBe(sent[2]);
+    expect(sent[1]).toBe(sent[2]);
+    expect(stream).not.toHaveBeenCalled();
 });

@@ -119,7 +119,7 @@ export async function closeAssistant(tx: Tx, linkIds: string[], churchId: string
  * invalidated. Church Consent and the Person's other Links are untouched.
  */
 export async function eraseAssistantMemory(tx: Tx, linkId: string, churchId: string) {
-    await tx.assistantThread.deleteMany({ where: { linkId } });
+    await clearRoutes(tx, [linkId]);
     await cancelLinkTasks(tx, [linkId], churchId, true);
     await invalidateConfirmations(tx, [linkId], "access");
     await tx.assistantConversation.deleteMany({ where: { linkId } });
@@ -132,11 +132,25 @@ export async function eraseAssistantMemory(tx: Tx, linkId: string, churchId: str
  */
 export async function eraseRemovedAssistant(tx: Tx, linkIds: string[]) {
     if (!linkIds.length) return;
-    const people = await tx.link.findMany({ where: { id: { in: linkIds } }, select: { personId: true } });
-    const personId = { in: people.map((p) => p.personId) };
+    const people = await tx.person.findMany({
+        where: {
+            links: {
+                some: { id: { in: linkIds } },
+                none: { id: { notIn: linkIds } },
+            },
+        },
+        select: { id: true },
+    });
+    const personId = { in: people.map((p) => p.id) };
     await tx.assistantThread.deleteMany({ where: { personId } });
-    await tx.assistantInbound.updateMany({ where: { personId }, data: { payload: Prisma.DbNull, personId: null } });
-    await tx.assistantConfirmation.deleteMany({ where: { linkId: { in: linkIds } } });
+    await tx.assistantInbound.updateMany({
+        where: { personId },
+        data: { payload: Prisma.DbNull, personId: null },
+    });
+    await clearRoutes(tx, linkIds);
+    await tx.assistantConfirmation.deleteMany({
+        where: { linkId: { in: linkIds } },
+    });
     await tx.assistantTask.deleteMany({ where: { linkId: { in: linkIds } } });
     await tx.assistantConversation.deleteMany({ where: { linkId: { in: linkIds } } });
     await tx.assistantSummary.deleteMany({ where: { linkId: { in: linkIds } } });
@@ -210,4 +224,26 @@ export async function assistantForPrivacy(churchIds: readonly string[], personId
                 : null,
         ]),
     );
+}
+
+// Invalidate only the removed selection. A queued turn for a different Link stays with that Link.
+async function clearRoutes(tx: Tx, linkIds: string[]) {
+    await tx.assistantThread.updateMany({
+        where: {
+            OR: [{ linkId: { in: linkIds } }, { choices: { hasSome: linkIds } }],
+        },
+        data: {
+            source: null,
+            offset: 0,
+            expiresAt: null,
+            linkId: null,
+            choices: [],
+        },
+    });
+    await tx.assistantInbound.updateMany({
+        where: {
+            OR: linkIds.map((id) => ({ payload: { path: ["route"], equals: id } })),
+        },
+        data: { payload: Prisma.DbNull, personId: null },
+    });
 }

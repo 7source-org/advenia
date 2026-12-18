@@ -19,7 +19,7 @@ Server Action (UI)     API route /api/v1/<feature> (other systems)
 
 - **Contract** (`src/features/<feature>/schemas.ts`): zod schemas of inputs/outputs. Query schemas (no user-facing
   messages) are plain; form/body schemas are factories receiving the `Validation` translator.
-- **Service** (`service.ts`): receives an `Actor` (`{ userId, role, via: "session" | "apiKey", scopes }`) and validated input, returns
+- **Service** (`service.ts`): receives an `Actor` (`{ userId, role, via: "session" | "apiKey" | "whatsapp", scopes }`) and validated input, returns
   plain data. All authorization and business rules live here. No `next/*` or React imports (lint enforces it) — it
   must be callable from actions, routes, jobs and scripts. A public service (read before anyone signs in, such as
   `instance`) takes no `Actor`: it returns only what any caller may see, and its route still calls `publicCaller`. One exception:
@@ -34,6 +34,8 @@ Server Action (UI)     API route /api/v1/<feature> (other systems)
 - **OpenAPI**: `openapi.ts` next to the route, `security: authenticated`, output schemas named with
   `.meta({ id: "Name" })` (not `.openapi()` — zod 4 methods live on instances), imported in `src/lib/openapi/paths.ts`.
   Every handler must be documented (architecture test).
+- Only verified private assistant webhooks can construct the internal `whatsapp` Actor. Recheck the sender phone, connection
+  and eligible Link on each turn. This channel cannot satisfy session-only checks.
 - **Server Action** (`src/app/(app)/<feature>/actions.ts`): `"use server"`; `runAction` → `requireActor()` →
   `schema(await getTranslations("Validation")).parse()` → service → `revalidatePath()`.
 - **Pages** call the service directly with `await requireActor()` — never the database (lint enforces it).

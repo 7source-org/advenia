@@ -1,3 +1,7 @@
+import type { Actor } from "@/lib/auth";
+import { toRole } from "@/lib/auth/permissions";
+import { ApiError } from "@/lib/api/errors";
+import { privateLinks } from "./access";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { enqueue, transactionJobOptions } from "@/lib/jobs";
@@ -5,6 +9,7 @@ import { normalizePhone } from "@/lib/phone";
 import { digest } from "@/features/notifications/whatsapp-attempt";
 
 export type Inbound = {
+    route?: string;
     connection: string;
     churchId?: string;
     phone: string;
@@ -18,6 +23,39 @@ export async function identify(phone: string) {
     return matches.length === 1 ? matches[0] : null;
 }
 
+export async function login(userId: string, input: Inbound) {
+    const user = await db.user.findUnique({
+        where: { id: userId },
+        select: { role: true, banned: true, locale: true },
+    });
+    if (!user || user.banned) return;
+    const actor: Actor = {
+        via: "whatsapp",
+        whatsapp: { connection: input.connection, phone: input.phone },
+        role: toRole(user.role),
+        userId,
+        scopes: [],
+    };
+    return { actor, locale: user.locale };
+}
+
+async function route(personId: string, userId: string, input: Inbound) {
+    const thread = await db.assistantThread.findUnique({
+        where: { personId_connection: { personId, connection: input.connection } },
+        select: { linkId: true, choices: true },
+    });
+    if (thread?.linkId) return thread.linkId;
+    if (thread?.choices.length) return thread.choices[Number(input.text) - 1];
+    const account = await login(userId, input);
+    if (!account) return;
+    try {
+        const links = await privateLinks(account.actor);
+        return links.length === 1 ? links[0]?.id : undefined;
+    } catch (error) {
+        if (!(error instanceof ApiError)) throw error;
+    }
+}
+
 export async function queuePrivateMessage(id: string, input: Inbound) {
     const phone = normalizePhone("+" + input.phone);
     if (input.at < Date.now() - 30 * 86400000 || !phone || (!input.text?.trim() && !input.voice)) return;
@@ -26,6 +64,7 @@ export async function queuePrivateMessage(id: string, input: Inbound) {
     // Never keep an unknown sender's words, or put personal data in the job log.
     const payload = {
         ...input,
+        route: person?.userId ? await route(person.id, person.userId, { ...input, phone }) : undefined,
         phone,
         text: person?.userId ? input.text?.slice(0, 20001) : undefined,
         voice: person?.userId ? input.voice : undefined,

@@ -48,7 +48,13 @@ const select = {
 } as const;
 type Row = Prisma.AssistantConfirmationGetPayload<{ select: typeof select }>;
 type Summary = { title: string; lines: string[] };
-type Result = { receipt?: ToolReceipt; ok: boolean; text: string; code?: string; blocks: Block[] };
+type Result = {
+    receipt?: ToolReceipt;
+    ok: boolean;
+    text: string;
+    code?: string;
+    blocks: Block[];
+};
 
 /** How long a stalled approval waits for the one already running before answering with what is stored. */
 const settleWait = 20_000;
@@ -133,7 +139,12 @@ export async function proposeConfirmation(
     };
 }
 
-type Checked = { row: Row; prepared?: Prepared; tool?: Tool; forbidden?: boolean };
+type Checked = {
+    row: Row;
+    prepared?: Prepared;
+    tool?: Tool;
+    forbidden?: boolean;
+};
 
 /**
  * Ends the window of the invalidated confirmations a settled one replaced: their notice ("review the refreshed
@@ -273,14 +284,41 @@ async function settled(row: Row) {
 
 /** The pending and invalidated confirmations of a Link (each checked again first), or all of them. */
 export async function listConfirmations(actor: Actor, linkId: string, query: ConfirmationsQuery) {
-    const setting = await chatSetting(actor, linkId);
-    const context = await toolContext(actor, setting, "");
     const where: Prisma.AssistantConfirmationWhereInput =
         query.status === "open"
-            ? { linkId, OR: [{ status: "pending" }, { status: "invalidated", expiresAt: { gt: new Date() } }] }
+            ? {
+                  linkId,
+                  OR: [{ status: "pending" }, { status: "invalidated", expiresAt: { gt: new Date() } }],
+              }
             : { linkId };
+    const data = await checkedPage(actor, linkId, where, toPrismaPage(query));
+    const total = await db.assistantConfirmation.count({ where });
+    return {
+        data,
+        pagination: { page: query.page, pageSize: query.pageSize, total },
+    };
+}
+
+export async function confirmationsById(actor: Actor, linkId: string, ids: string[]) {
+    const rows = ids.length ? await checkedPage(actor, linkId, { linkId, id: { in: ids } }, {}) : [];
+    return new Map(rows.map((row) => [row.id, row]));
+}
+
+async function checkedPage(
+    actor: Actor,
+    linkId: string,
+    where: Prisma.AssistantConfirmationWhereInput,
+    bounds: { take?: number; skip?: number },
+) {
+    const setting = await chatSetting(actor, linkId);
+    const context = await toolContext(actor, setting, "");
     const page = () =>
-        db.assistantConfirmation.findMany({ where, select, orderBy: [{ createdAt: "desc" }, { id: "desc" }], ...toPrismaPage(query) });
+        db.assistantConfirmation.findMany({
+            where,
+            select,
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            ...bounds,
+        });
     let rows = await page();
     const pending = rows.filter((row) => row.status === "pending");
     // Only revalidate this page. Bound parallel reads and reuse a preparation for identical targets in the poll.
@@ -289,8 +327,7 @@ export async function listConfirmations(actor: Actor, linkId: string, query: Con
         await Promise.all(pending.slice(i, i + 4).map((row) => check(row, context, setting, reads)));
     }
     if (pending.length) rows = await page();
-    const total = await db.assistantConfirmation.count({ where });
-    return { data: rows.map(toConfirmation), pagination: { page: query.page, pageSize: query.pageSize, total } };
+    return rows.map(toConfirmation);
 }
 
 /** One confirmation, checked again: a changed target shows its refreshed replacement. */

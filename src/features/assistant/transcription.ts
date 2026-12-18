@@ -57,17 +57,17 @@ export type VoiceNote = {
 export async function transcribeVoice(
     actor: Actor,
     linkId: string,
-    note: VoiceNote | { seconds: number; length: number; download: (max: number) => Promise<Buffer> },
+    note:
+        | VoiceNote
+        | {
+              seconds: number;
+              length: number;
+              download: (max: number) => Promise<Buffer>;
+          },
 ) {
     const access = await chatLink(actor, linkId);
     const safeguards = await linkSafeguards(linkId);
-    const max = Math.min(safeguards.maxAudioMegabytes, actor.via === "whatsapp" ? 10 : providerAudioMegabytes) * megabyte;
-    if (actor.via === "whatsapp") safeguards.maxAudioSeconds = Math.min(300, safeguards.maxAudioSeconds);
-    if (note.seconds > safeguards.maxAudioSeconds)
-        throw new ApiError(413, "AI_AUDIO_TOO_LONG", "The voice note is too long. Record a shorter one or type your request.", {
-            max: safeguards.maxAudioSeconds,
-        });
-    if (note.length !== null && note.length > max) throw tooLarge(max);
+    const max = checkAudioLimits(safeguards, actor.via, note.seconds, note.length);
     // Unavailable voice spends nothing of the Link's transcription limit.
     if (!access.voice) throw ApiError.conflict("Voice notes can't be transcribed now. Please type your request.", "AI_VOICE_UNAVAILABLE");
     await admit(linkId, safeguards, "transcription");
@@ -87,4 +87,20 @@ export async function transcribeVoice(
     } finally {
         audio.fill(0);
     }
+}
+
+export function checkAudioLimits(
+    safeguards: Awaited<ReturnType<typeof linkSafeguards>>,
+    via: Actor["via"],
+    seconds?: number,
+    length?: number | null,
+) {
+    const max = Math.min(safeguards.maxAudioMegabytes, via === "whatsapp" ? 10 : providerAudioMegabytes) * megabyte;
+    const duration = via === "whatsapp" ? Math.min(300, safeguards.maxAudioSeconds) : safeguards.maxAudioSeconds;
+    if (seconds && seconds > duration)
+        throw new ApiError(413, "AI_AUDIO_TOO_LONG", "The voice note is too long. Record a shorter one or type your request.", {
+            max: duration,
+        });
+    if (length && length > max) throw tooLarge(max);
+    return max;
 }

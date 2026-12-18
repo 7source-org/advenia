@@ -3694,7 +3694,7 @@
         "selected": "Estás conversando con {church}. ¿En qué te puedo ayudar?",
         "unavailable": "El asistente no está disponible en esta iglesia. Revisa tu acceso y aceptación en Advenia.",
         "expired": "Esta continuación venció. Abre la conversación en Advenia.",
-        "more": "Hay más información en este resultado. Envía “continue” en los próximos 15 minutos o lee todo en Advenia.",
+        "more": "Más de “{title}…” — Envía “continue” en los próximos 15 minutos o lee todo en Advenia.",
         "session": "Inicia sesión en Advenia para completar esta acción.",
         "approval": "Responde “aprobar {id}” o “rechazar {id}”.",
         "help": "Envía “tareas” o “aprobaciones” para listar. Usa “tarea ID”, “pausar ID”, “reanudar ID”, “cancelar ID”, “corregir ID solicitud” o “deshacer ID”. Empieza con “segundo plano solicitud”."

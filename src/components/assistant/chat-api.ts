@@ -111,6 +111,8 @@ export function chatApi(linkId: string) {
     }
     return {
         access,
+        conversation: (id: string) => call<Conversation>("/" + id),
+        task: (id: string) => resourceRequest<Task>("/" + id, "GET", undefined, "tasks"),
         tasks: (page = 1, active = false) =>
             resourceRequest<{ data: Task[]; pagination: { total: number } }>(
                 `?pageSize=50&page=${page}&active=${active}`,

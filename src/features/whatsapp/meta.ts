@@ -1,3 +1,4 @@
+import { metaConnection } from "@/features/assistant/whatsapp-routing";
 import { queuePrivateMessage } from "@/features/assistant/whatsapp-inbound";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { Prisma } from "@prisma/client";
@@ -315,7 +316,7 @@ export async function reconcileMetaWebhook(rawBody: string, signature: string | 
             for (const message of metaInbound(entry.changes, phoneNumberId)) {
                 const audio = message.audio;
                 await queuePrivateMessage(message.id, {
-                    connection: "meta:" + businessAccountId + ":" + phoneNumberId,
+                    connection: metaConnection(businessAccountId, phoneNumberId),
                     phone: message.from,
                     at: Math.min(+now, message.timestamp * 1000),
                     text: message.type === "text" ? message.text?.body : undefined,

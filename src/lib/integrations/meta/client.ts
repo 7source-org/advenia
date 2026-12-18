@@ -211,19 +211,24 @@ export async function metaAudio(sender: Sender, id: string) {
         size: info.file_size,
         seconds: info.duration,
         download: async (max: number) => {
-            const response = await openOutbound(url, {
-                method: "GET",
-                headers: { authorization: "Bearer " + sender.accessToken },
-                timeoutMs: 12000,
-                allowPrivate: env.META_ALLOW_LOCAL_URLS,
-            });
-            if (response.status !== 200) {
-                response.body.destroy();
-                throw unavailable();
-            }
-            const audio = Buffer.alloc(Math.min(max, info.file_size));
-            let offset = 0;
+            const log = await getLogger();
+            const start = Date.now();
+            let status: number | undefined;
+            let audio: Buffer | undefined;
             try {
+                const response = await openOutbound(url, {
+                    method: "GET",
+                    headers: { authorization: "Bearer " + sender.accessToken },
+                    timeoutMs: 12000,
+                    allowPrivate: env.META_ALLOW_LOCAL_URLS,
+                });
+                status = response.status;
+                if (status !== 200) {
+                    response.body.destroy();
+                    throw unavailable();
+                }
+                audio = Buffer.alloc(Math.min(max, info.file_size));
+                let offset = 0;
                 for await (const chunk of response.body) {
                     if (offset + chunk.length > audio.length) throw unavailable();
                     offset += chunk.copy(audio, offset);
@@ -231,8 +236,10 @@ export async function metaAudio(sender: Sender, id: string) {
                 if (offset !== info.file_size) throw unavailable();
                 return audio;
             } catch {
-                audio.fill(0);
+                audio?.fill(0);
                 throw unavailable();
+            } finally {
+                log.info({ provider: "meta", operation: "download", method: "GET", status, duration: Date.now() - start });
             }
         },
     };

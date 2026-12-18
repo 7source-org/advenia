@@ -9,6 +9,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- People can continue their Church assistant conversations privately over WhatsApp through Meta or EvolutionAPI.
+  Voice messages, task controls and approvals share the web chat's permissions. Long replies support `continue`,
+  and delayed Meta results can use an authorized Utility notice.
+
 - People can chat with their Church's AI assistant from a button on every Church screen, from its own page in the menu
   and from "Ask" shortcuts on Service, Schedule and Ministry screens. Replies appear as they are written and can be
   stopped, retried, copied and rated; conversations can be searched, renamed, pinned and deleted. Clients use

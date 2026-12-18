@@ -60,6 +60,7 @@ Check the existing code or the docs in `node_modules` before using an API "you a
 | Zod 4              | `z.email()`, `z.stringbool()`, `z.flattenError()`; name OpenAPI schemas with `.meta({ id })`.                              |
 | Vitest 5 / Vite 8  | Explicit imports from `vitest`.                                                                                            |
 
+The assistant also recognizes an internal `whatsapp` Actor for verified private webhooks. It cannot satisfy session-only checks.
 Assistant inference goes through the [AI SDK gateway](docs/adr/0011-assistant-ai-gateway.md).
 
 ## Commands

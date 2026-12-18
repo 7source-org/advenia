@@ -1,4 +1,5 @@
 "use client";
+import { z } from "zod";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -128,8 +129,11 @@ export function useAssistantChat(link: ChatLink) {
         const first = results[0]!;
         const recent = results.flatMap((result) => result.data);
         const open = first.pagination.total > recent.length ? await api.tasks(1, true).catch(() => null) : null;
+        const requested = z.uuid().safeParse(new URLSearchParams(window.location.search).get("assistantTask")).data;
+        const all = [...(open?.data ?? []), ...recent];
+        const target = requested ? (all.find((task) => task.id === requested) ?? (await api.task(requested).catch(() => null))) : null;
         if (request !== sequence.current) return;
-        const rows = [...new Map([...(open?.data ?? []), ...recent].map((row) => [row.id, row])).values()];
+        const rows = [...new Map(all.map((row) => [row.id, row])).values()];
         const before = previous.current;
         const updates = before
             ? rows.filter((row) => {
@@ -149,7 +153,7 @@ export function useAssistantChat(link: ChatLink) {
         }
         previous.current = rows;
         setMore(first.pagination.total > recent.length);
-        setTasks(rows);
+        setTasks(target ? [target, ...rows.filter((task) => task.id !== target.id)] : rows);
     }, [api, pages, refreshConfirmations]);
     const interval = tasks.some((task) => task.status === "running" || task.busy) ? 2000 : 15000;
     useEffect(() => {
@@ -184,12 +188,13 @@ export function useAssistantChat(link: ChatLink) {
         (q = query) =>
             api
                 .list(q)
-                .then((list) => {
+                .then(async (list) => {
                     setConversations(list);
                     if (opened.current) return;
                     opened.current = true;
-                    const requested = new URLSearchParams(window.location.search).get("assistantConversation");
-                    const first = list.find((item) => item.id === requested) ?? list[0];
+                    const requested = z.uuid().safeParse(new URLSearchParams(window.location.search).get("assistantConversation")).data;
+                    const first = requested ? (list.find((item) => item.id === requested) ?? (await api.conversation(requested))) : list[0];
+                    if (first && !list.includes(first)) setConversations([first, ...list]);
                     if (first) void select(first.id);
                 })
                 .catch((error: unknown) => {
