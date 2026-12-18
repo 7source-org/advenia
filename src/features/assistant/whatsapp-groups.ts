@@ -5,15 +5,17 @@ import { ApiError } from "@/lib/api/errors";
 import { can, type ChurchPermission } from "@/lib/auth/permissions";
 import { db } from "@/lib/db";
 import { evolutionGroupParticipants, evolutionOwner } from "@/lib/integrations/evolution/client";
-import { normalizePhone } from "@/lib/phone";
+import { logger } from "@/lib/logger";
 import { privateLinks } from "./access";
 import { createConversation, fixedTexts, sendMessage } from "./conversations";
 import type { GroupTurn } from "./group-scope";
 import { groupConnection } from "./groups";
+import { considerSummary } from "./memory";
 import { admit } from "./safeguards";
 import { chatSetting } from "./setting";
 import { prepared, translator } from "./whatsapp";
 import { deliver, transport, type Destination } from "./whatsapp-delivery";
+import { phoneOfJid } from "./whatsapp-group-inbound";
 import { identify, login, takeInbound, type Inbound } from "./whatsapp-inbound";
 import { readCursor } from "./whatsapp-routing";
 
@@ -23,20 +25,14 @@ import { readCursor } from "./whatsapp-routing";
 // reply goes to the group only when every one of them is a Person of the Church who may read it, and otherwise to the
 // requester privately, with a short notice in the group. Warnings, blocks and errors are always private.
 
-type Group = { id: string; churchId: string; providerId: string; ministryIds: string[]; operations: string[] };
-
-/** The JID's phone number, or none: a LID alone never names one. */
-const phoneOf = (jid: string | null | undefined) => {
-    const digits = jid?.match(/^(\d{7,15})(@s\.whatsapp\.net)?$/)?.[1];
-    return digits ? normalizePhone("+" + digits) : null;
-};
+type RegisteredGroup = { id: string; churchId: string; providerId: string; ministryIds: string[]; operations: string[] };
 
 /**
  * Whether everyone in the group now may read what needs these Church permissions: each participant but the connected
  * number must be one Person, with an active Link in the Church whose roles grant every one of them. Anyone unknown,
  * known only by LID, or a failed read makes the audience uncertain, which is a no.
  */
-async function audienceMay(group: Group, needs: ChurchPermission[]) {
+async function audienceMay(group: RegisteredGroup, needs: ChurchPermission[]) {
     const connection = await groupConnection(group.churchId);
     if (!connection) return false;
     try {
@@ -44,9 +40,10 @@ async function audienceMay(group: Group, needs: ChurchPermission[]) {
             evolutionOwner(connection, connection.name),
             evolutionGroupParticipants(connection, connection.name, group.providerId),
         ]);
-        const others = participants.filter((p) => p.id !== owner && p.phoneNumber !== owner);
-        const phones = others.map((p) => phoneOf(p.id) ?? phoneOf(p.phoneNumber));
-        if (!owner || phones.some((phone) => !phone)) return false;
+        // EvolutionAPI may name the connected number by its full JID or by its digits alone.
+        const self = phoneOfJid(owner);
+        const phones = participants.map((p) => phoneOfJid(p.id) ?? phoneOfJid(p.phoneNumber)).filter((phone) => phone !== self);
+        if (!self || phones.some((phone) => !phone)) return false;
         const roles = await churchRolesByPhone(group.churchId, phones as string[]);
         return phones.every((phone) => {
             const held = roles.get(phone!);
@@ -93,7 +90,7 @@ async function handOff(input: Inbound, target: Destination, send: (input: Inboun
 }
 
 /** Moves a turn out of the group's conversation into the requester's latest private one, with what it started. */
-async function keepPrivate(target: Destination, groupConversation: string, requestId: string, replyId: string) {
+async function keepPrivate(target: Destination, groupConversation: string, requestId: string, replyId: string): Promise<string> {
     const { actor, setting } = target;
     const linkId = setting.access.id;
     const own =
@@ -110,6 +107,7 @@ async function keepPrivate(target: Destination, groupConversation: string, reque
         db.assistantConfirmation.updateMany({ where: { linkId, ...since }, data: { conversationId: own.id } }),
         db.assistantConversation.update({ where: { id: own.id }, data: { updatedAt: new Date() } }),
     ]);
+    return own.id;
 }
 
 export async function processGroupMessage({ id }: { id: string }) {
@@ -172,13 +170,19 @@ export async function processGroupMessage({ id }: { id: string }) {
             if (event.type === "end") replyId = event.reply.id;
         }
         const needs = [...new Set([...turn.needs, ...(await postedNeeds(conversation.id))])];
+        // A summary is asked for only once the turn has its place: one queued sooner could fold a private turn into the
+        // group's summary.
+        let settled = conversation.id;
         if (!turn.private && (await audienceMay(group, needs))) {
             await db.assistantMessage.update({ where: { id: replyId }, data: { audience: needs } });
             await prepared(input, target, { kind: "message", id: replyId });
-            return;
+        } else {
+            settled = await keepPrivate(target, conversation.id, requestId, replyId);
+            await handOff(input, target, (own, to) => prepared(own, to, { kind: "message", id: replyId }));
         }
-        await keepPrivate(target, conversation.id, requestId, replyId);
-        await handOff(input, target, (own, to) => prepared(own, to, { kind: "message", id: replyId }));
+        await considerSummary(settled, actor.via).catch((error: unknown) =>
+            logger.warn({ err: error, conversationId: settled }, "assistant summary not queued"),
+        );
     } catch (error) {
         if (!(error instanceof ApiError)) throw error;
         // Why a request was not answered is the requester's alone.
@@ -199,7 +203,7 @@ export async function processGroupMessage({ id }: { id: string }) {
 async function continueInGroup(
     input: Inbound,
     target: Destination,
-    group: Group,
+    group: RegisteredGroup,
     thread: { id: string; source: string | null; offset: number; expiresAt: Date | null; linkId: string | null },
 ) {
     const source = thread.source && thread.expiresAt && thread.expiresAt > new Date() ? readCursor(thread.source) : undefined;

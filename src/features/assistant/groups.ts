@@ -9,13 +9,14 @@ import { audit } from "@/lib/audit";
 import { authorizeInSession } from "@/lib/auth/authorize";
 import { db, notDeleted } from "@/lib/db";
 import { listEvolutionGroups } from "@/lib/integrations/evolution/client";
+import { consumeRateLimit } from "@/lib/rate-limit";
 import { isOperation, type OperationName } from "./operations";
 import type { GroupChange, GroupCreate } from "./schemas";
 
 // The WhatsApp groups a Church administrator registered for the Church's assistant. A group is its provider
 // identifier in the Church's own EvolutionAPI connection: a rename keeps it, and neither a replacement group nor
-// another one with the same name is it. Groups exist on EvolutionAPI only at launch; the conversation in a group is
-// `group-chat.ts`, and its transport `group-transport.ts`.
+// another one with the same name is it. Groups exist on EvolutionAPI only at launch; a group's messages arrive through
+// `whatsapp-group-inbound.ts`, its conversation is `whatsapp-groups.ts`, and what may be said there `group-scope.ts`.
 
 const groupSelect = {
     id: true,
@@ -49,6 +50,14 @@ export async function groupConnection(churchId: string) {
     return { serverUrl, apiKey, name: evolutionName(churchId) };
 }
 
+/** The groups the Church's connected number takes part in now, under a per-Church budget of calls to EvolutionAPI. */
+async function connectedGroups(churchId: string) {
+    const connection = await groupConnection(churchId);
+    if (!connection) throw unavailable();
+    await consumeRateLimit(`evolution-groups:${churchId}`, { points: 20, duration: 60 });
+    return listEvolutionGroups(connection, connection.name);
+}
+
 function administer(context: ChurchContext) {
     authorizeInSession(context, "church:administer");
     return context.church.id;
@@ -60,9 +69,7 @@ function administer(context: ChurchContext) {
  */
 export async function listProviderGroups(context: ChurchContext) {
     const churchId = administer(context);
-    const connection = await groupConnection(churchId);
-    if (!connection) throw unavailable();
-    const listed = await listEvolutionGroups(connection, connection.name);
+    const listed = await connectedGroups(churchId);
     const registered = await db.assistantGroup.findMany({
         where: { churchId, provider: "evolution", providerId: { in: listed.map((g) => g.id) } },
         select: { id: true, providerId: true, name: true },
@@ -118,10 +125,8 @@ const restrictionsMetadata = (input: GroupChange) => ({
 
 export async function registerGroup(context: ChurchContext, input: GroupCreate) {
     const churchId = administer(context);
-    const connection = await groupConnection(churchId);
-    if (!connection) throw unavailable();
     // Only a group the connected number takes part in now, named by its identifier
-    const listed = (await listEvolutionGroups(connection, connection.name)).find((g) => g.id === input.providerId);
+    const listed = (await connectedGroups(churchId)).find((g) => g.id === input.providerId);
     if (!listed) throw ApiError.conflict("The connected number is not in this group", "AI_GROUP_NOT_JOINED");
     const ministryIds = [...new Set(input.ministryIds ?? [])];
     const operations = [...new Set(input.operations ?? [])];

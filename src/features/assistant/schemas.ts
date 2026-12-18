@@ -1,4 +1,5 @@
 import { paginationQuery } from "@/lib/api/pagination";
+import { evolutionGroupJid } from "@/lib/integrations/evolution/schemas";
 import { z } from "zod";
 import { confirmationModes, operationNames } from "./operations";
 export const purposes = ["conversation", "summary", "complex", "transcription", "embedding"] as const;
@@ -502,7 +503,7 @@ export type Task = z.infer<typeof taskSchema>;
 // ── Registered WhatsApp groups ───────────────────────────────────────────────
 
 /** A group's provider identifier (EvolutionAPI: its JID) */
-export const groupProviderId = z.string().regex(/^[\d-]{5,60}@g\.us$/);
+export const groupProviderId = evolutionGroupJid;
 const groupRestrictions = {
     /** Ministries the assistant may act on there (empty: no restriction); they only narrow the sender's own */
     ministryIds: z.array(z.uuid()).max(100),

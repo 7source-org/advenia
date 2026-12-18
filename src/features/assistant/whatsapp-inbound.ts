@@ -8,6 +8,9 @@ import { enqueue, transactionJobOptions } from "@/lib/jobs";
 import { normalizePhone } from "@/lib/phone";
 import { digest } from "@/features/notifications/whatsapp-attempt";
 
+/** A message older than this is history replayed by the provider, never a request. */
+export const inboundMaxAge = 30 * 86_400_000;
+
 export type Inbound = {
     route?: string;
     connection: string;
@@ -63,7 +66,7 @@ async function route(personId: string, userId: string, input: Inbound) {
 
 export async function queuePrivateMessage(id: string, input: Inbound) {
     const phone = normalizePhone("+" + input.phone);
-    if (input.at < Date.now() - 30 * 86400000 || !phone || (!input.text?.trim() && !input.voice)) return;
+    if (input.at < Date.now() - inboundMaxAge || !phone || (!input.text?.trim() && !input.voice)) return;
     const person = await identify(phone);
     const key = digest(input.connection, id);
     // Never keep an unknown sender's words, or put personal data in the job log.

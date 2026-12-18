@@ -37,12 +37,13 @@ export const evolutionInstanceListSchema = z.array(
     }),
 );
 
-const groupJid = z.string().regex(/^[\d-]{5,60}@g\.us$/);
+/** A WhatsApp group JID, as EvolutionAPI names a group */
+export const evolutionGroupJid = z.string().regex(/^[\d-]{5,60}@g\.us$/);
 /** The groups the connected number takes part in (`group/fetchAllGroups`, without participants) */
 export const evolutionGroupListSchema = z
     .array(z.object({ id: z.string(), subject: z.string().max(500).nullish(), size: z.number().int().nonnegative().nullish() }))
     .max(5000)
-    .transform((groups) => groups.filter((group) => groupJid.safeParse(group.id).success));
+    .transform((groups) => groups.filter((group) => evolutionGroupJid.safeParse(group.id).success));
 /** A group's current participants (`group/participants`): a LID-addressed one may carry its phone number apart */
 export const evolutionParticipantsSchema = z.object({
     participants: z.array(z.object({ id: z.string().max(200), phoneNumber: z.string().max(200).nullish() })).max(5000),

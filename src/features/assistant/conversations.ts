@@ -639,7 +639,9 @@ async function* answer({
                 const available = narrow(toolsFor(context), group).filter((tool) => offered.some((t) => t.name === tool.name));
                 const receipt = captureReceipt(context);
                 const ran = await runTool(context, available, call, window);
-                if (group && ran.ok)
+                // A tool that refused (or failed) is explained to the requester alone.
+                if (group && !ran.ok) group.private = true;
+                else if (group)
                     inGroup(
                         group,
                         available.find((tool) => tool.name === call.name)!,
@@ -703,10 +705,12 @@ async function* answer({
     if (failure && !(failure instanceof StreamInterrupted) && !stopped && !left) throw failure;
     if (suffix) yield { type: "delta", text: suffix };
     yield { type: "end", reply: toMessage(await findMessage(conversationId, replyId)) };
-    // The reply is already saved: a summary not queued now is asked for again after the next turn.
-    await considerSummary(conversationId, actor.via).catch((error: unknown) =>
-        logger.warn({ err: error, conversationId }, "assistant summary not queued"),
-    );
+    // The reply is already saved: a summary not queued now is asked for again after the next turn. A group turn asks
+    // once it is settled whether the turn stays in the group's conversation (`whatsapp-groups.ts`).
+    if (!group)
+        await considerSummary(conversationId, actor.via).catch((error: unknown) =>
+            logger.warn({ err: error, conversationId }, "assistant summary not queued"),
+        );
 }
 
 /** Stops a reply in progress: its text so far stays, marked as stopped. */

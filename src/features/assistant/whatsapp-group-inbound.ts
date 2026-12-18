@@ -5,7 +5,7 @@ import { enqueue, transactionJobOptions } from "@/lib/jobs";
 import { evolutionGroupParticipants, evolutionOwner } from "@/lib/integrations/evolution/client";
 import { normalizePhone } from "@/lib/phone";
 import { groupConnection } from "./groups";
-import { identify } from "./whatsapp-inbound";
+import { identify, inboundMaxAge } from "./whatsapp-inbound";
 
 // A message in a WhatsApp group reaches the assistant only from a registered, enabled group of the Church's own
 // connection, and only when it mentions the assistant or replies to one of its messages. Everything else (chatter,
@@ -26,7 +26,11 @@ export type GroupMessage = {
     text: string | undefined;
 };
 
-const phoneOf = (jid: string | null | undefined) => jid?.match(/^(\d{7,15})@s\.whatsapp\.net$/)?.[1];
+/** The E.164 phone a WhatsApp JID (or its bare digits) names, or none: a LID alone never names one. */
+export const phoneOfJid = (jid: string | null | undefined) => {
+    const digits = jid?.match(/^(\d{7,15})(@s\.whatsapp\.net)?$/)?.[1];
+    return digits ? normalizePhone("+" + digits) : null;
+};
 /** Mentions are written as `@<number>` in the text: the request is what follows. */
 const withoutMentions = (text: string) =>
     text
@@ -55,15 +59,14 @@ async function invokes(connection: NonNullable<Awaited<ReturnType<typeof groupCo
 export async function queueGroupMessage(id: string, message: GroupMessage) {
     const { churchId, group: providerId, at } = message;
     const text = withoutMentions(message.text ?? "");
-    if (at < Date.now() - 30 * 86400000 || !text) return;
+    if (at < Date.now() - inboundMaxAge || !text) return;
     const group = await db.assistantGroup.findFirst({
         where: { churchId, provider: "evolution", providerId, enabled: true },
         select: { id: true },
     });
     if (!group) return;
     // A LID alone never establishes a phone number.
-    const number = phoneOf(message.sender) ?? phoneOf(message.senderAlt);
-    const phone = number && normalizePhone("+" + number);
+    const phone = phoneOfJid(message.sender) ?? phoneOfJid(message.senderAlt);
     if (!phone) return;
     const connection = await groupConnection(churchId);
     if (!connection || !(await invokes(connection, message))) return;

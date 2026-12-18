@@ -46,7 +46,12 @@ async function setup() {
     await updateChurchAssistant(state.context, { enabled: true, name: "Daniel", support: "office@example.org" });
     const ana = await member(state, "Ana", "+5511987654321");
     const bruno = await member(state, "Bruno", "+5511987650000");
-    const participants = [{ id: owner }, { id: jid(ana.phone) }, { id: "8001@lid", phoneNumber: jid(bruno.phone) }];
+    // The connected number may be listed by LID with its bare digits
+    const participants = [
+        { id: "8000@lid", phoneNumber: owner.split("@")[0] },
+        { id: jid(ana.phone) },
+        { id: "8001@lid", phoneNumber: jid(bruno.phone) },
+    ];
     const base = vi.mocked(requestOutbound).getMockImplementation()!;
     vi.mocked(requestOutbound).mockImplementation(async (url, options) => {
         const instance = "advenia-" + state.church.id;
@@ -157,6 +162,8 @@ it("stays silent, with no AI call and no count, outside a mention of a registere
 it("moves an answer and a continuation to private chat once someone who may not read it joins", async () => {
     const state = await setup();
     const lines = Array.from({ length: 5 }, (_, i) => String(i).repeat(3650));
+    // Ana may print the Music Schedule; everyone in the group may read the Church's Schedules
+    await db.link.update({ where: { id: state.ana.linkId }, data: { churchAdministrator: true } });
     const calls = replies(
         [call("monthly_schedule", { ministryId: state.music.id })],
         [lines.join("\n")],
@@ -176,7 +183,10 @@ it("moves an answer and a continuation to private chat once someone who may not 
     // What the group did not get yet, and only that, goes to Ana privately
     const rest = state.privately(state.ana.phone);
     expect(rest).toHaveLength(2);
-    expect(state.inGroup()[2]!.split("\n")[0] + rest.join("\n")).toBe(lines.slice(2).join("\n"));
+    const remainder = state.inGroup()[2]!.split("\n")[0] + rest.join("\n");
+    expect(remainder.startsWith(lines.slice(2).join("\n"))).toBe(true);
+    // with the Schedule the tool read, which the group never saw
+    expect(remainder).toContain("Service · Position · Person");
     expect(calls).toHaveLength(2);
     await state.say(state.ana.phone, "And next month?");
     expect(state.inGroup().at(-1)).toBe(handoff);
@@ -197,16 +207,22 @@ it("narrows a Church administrator to the group's Ministries and operations", as
     const admin = await member(state, "Carla", "+5511987651111");
     await db.link.update({ where: { id: admin.linkId }, data: { churchAdministrator: true } });
     await updateGroup(state.context, state.group.id, { ministryIds: [state.welcome.id], operations: ["monthly_schedule", "schedule"] });
-    const calls = replies([
-        call("publish_schedule", { serviceId: crypto.randomUUID(), ministryId: state.music.id, request: "Publish the Music Schedule" }),
-        call("monthly_schedule", { ministryId: state.music.id }),
-    ]);
+    const calls = replies(
+        [
+            call("publish_schedule", { serviceId: crypto.randomUUID(), ministryId: state.music.id, request: "Publish the Music Schedule" }),
+            call("monthly_schedule", { ministryId: state.music.id }),
+        ],
+        ["Here I may only read the Welcome Schedules"],
+    );
     await state.say(admin.phone, "Publish the Music Schedule");
     expect(offered(calls[0]!).toSorted()).toEqual(["monthly_schedule", "schedule"]);
     expect(toolResults(calls[1]!).map((r) => r.output)).toEqual([
         expect.stringContaining("AI_TOOL_UNAVAILABLE"),
         expect.stringContaining("AI_TOOL_INVALID_INPUT"),
     ]);
+    // A refusal is the requester's alone: the group only hears that it went privately
+    expect(state.inGroup()).toEqual([handoff]);
+    expect(state.privately(admin.phone)).toEqual(["Here I may only read the Welcome Schedules"]);
 });
 
 it("keeps abuse notices private across channels and never pauses the rest of the group", async () => {
