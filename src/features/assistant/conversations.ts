@@ -1,4 +1,5 @@
-import { startTask, detachTasks } from "./tasks";
+import { captureReceipt, operationOf } from "./toolkit";
+import { taskStep, startTask, detachTasks } from "./tasks";
 import type { Prisma } from "@prisma/client";
 import type { Actor } from "@/lib/auth";
 import { nextUpdatedAt } from "@/lib/api/concurrency";
@@ -127,7 +128,7 @@ export async function deleteConversation(actor: Actor, linkId: string, id: strin
     await findConversation(linkId, id);
     // Personal data the Person chose to erase: its messages go with it (cascade).
     await db.$transaction(async (tx) => {
-        await detachTasks(tx, linkId, id, keepTasks);
+        await detachTasks(tx, linkId, id, actor, churchId, keepTasks);
         await tx.assistantConversation.deleteMany({ where: { id, linkId } });
     });
     await auditChat(actor, churchId, "conversation-deleted", "assistantConversation", id);
@@ -466,6 +467,8 @@ async function* answer({
     let content = "";
     const blocks: Block[] = [];
     let steps = 0;
+    let actions = 0;
+    const prior: ReturnType<typeof taskStep>[] = [];
     let promoted: "queued" | "stepCap" | null = null;
     let failure: unknown = null;
     let finished = false;
@@ -523,8 +526,9 @@ async function* answer({
             exchange.push({ role: "assistant", content: stepText, calls });
             const results: { id: string; name: string; output: string }[] = [];
             // Parallel reads can form a single answer. A plan with multiple actions belongs in Tasks.
-            if (!stop.aborted && calls.filter((call) => offered.some((t) => t.name === call.name && t.impact === "action")).length > 1) {
-                await startTask(actor, setting, conversationId, current, { calls, exchange, results });
+            actions += calls.filter((call) => offered.some((t) => t.name === call.name && t.impact === "action")).length;
+            if (!stop.aborted && actions > 1) {
+                await startTask(actor, setting, conversationId, current, { calls, exchange, results }, prior);
                 promoted = "queued";
                 break;
             }
@@ -532,7 +536,14 @@ async function* answer({
                 // A stop or the step cap ends the turn before the next tool, never in the middle of one.
                 if (stop.aborted) break;
                 if (steps >= interactiveStepCap) {
-                    await startTask(actor, setting, conversationId, current, { calls: calls.slice(results.length), exchange, results });
+                    await startTask(
+                        actor,
+                        setting,
+                        conversationId,
+                        current,
+                        { calls: calls.slice(results.length), exchange, results },
+                        prior,
+                    );
                     promoted = "stepCap";
                     break;
                 }
@@ -546,7 +557,10 @@ async function* answer({
                     propose: (tool: Tool, input: unknown, mode: ApprovalMode) => proposeConfirmation(base, where, tool, input, mode),
                 };
                 const available = toolsFor(context).filter((tool) => offered.includes(tool));
+                const receipt = captureReceipt(context);
                 const ran = await runTool(context, available, call, window);
+                const action = available.find((tool) => tool.name === call.name && tool.impact === "action");
+                if (action && ran.ok) prior.push(taskStep(context.operationLabel(operationOf(action)), ran, receipt));
                 results.push({ id: call.id, name: call.name, output: ran.output });
                 for (const block of ran.blocks) {
                     blocks.push(block);
@@ -557,7 +571,7 @@ async function* answer({
             if (promoted) break;
             exchange.push({ role: "tool", results });
             if (steps >= interactiveStepCap) {
-                await startTask(actor, setting, conversationId, current, { calls: [], exchange, results: [] });
+                await startTask(actor, setting, conversationId, current, { calls: [], exchange, results: [] }, prior);
                 promoted = "stepCap";
                 break;
             }

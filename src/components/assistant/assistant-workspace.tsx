@@ -215,13 +215,18 @@ export function AssistantWorkspace({ chat, name, churchName, controls, onEscape,
                             ) : (
                                 <p className="text-sm text-muted-foreground">{t("noTasks")}</p>
                             )}
+                            {chat.more && (
+                                <Button variant="outline" onClick={chat.loadMore}>
+                                    {tasks("more")}
+                                </Button>
+                            )}
                         </div>
                     </TabsContent>
                 </Tabs>
             )}
             <p aria-live="polite" className="sr-only">
                 {chat.announcement}
-                {chat.notice && tasks(chat.notice.status)}
+                {chat.notices.map((row) => tasks(row.status) + " · " + row.title).join(". ")}
             </p>
             {/* An invalidated confirmation is announced at once: approving it would no longer do what it said. */}
             <p aria-live="assertive" className="sr-only">

@@ -111,7 +111,13 @@ export function chatApi(linkId: string) {
     }
     return {
         access,
-        tasks: () => resourceRequest<{ data: Task[] }>("?pageSize=100", "GET", undefined, "tasks").then((r) => r.data),
+        tasks: (page = 1, active = false) =>
+            resourceRequest<{ data: Task[]; pagination: { total: number } }>(
+                `?pageSize=50&page=${page}&active=${active}`,
+                "GET",
+                undefined,
+                "tasks",
+            ),
         control: (id: string, input: TaskControl) => resourceRequest<Task>("/" + id, "POST", input, "tasks"),
         transcribe,
         async confirmations() {

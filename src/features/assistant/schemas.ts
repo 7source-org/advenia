@@ -445,7 +445,9 @@ export const confirmationApproval = z
 export type ConfirmationApproval = z.infer<typeof confirmationApproval>;
 
 export const taskStatus = z.enum(["running", "paused", "limit", "review", "cancelled", "complete", "hardLimit", "forbidden", "failed"]);
-export const activeTask = (status: z.infer<typeof taskStatus>) => ["running", "paused", "limit", "review"].includes(status);
+export const activeStatuses: z.infer<typeof taskStatus>[] = ["running", "paused", "limit", "review"];
+export const activeTask = (status: z.infer<typeof taskStatus>) => activeStatuses.includes(status);
+export const tasksQuery = paginationQuery.extend({ active: z.stringbool().optional() });
 export const taskControl = z
     .discriminatedUnion("action", [
         z.strictObject({ action: z.enum(["pause", "resume", "cancel", "undo"]) }),

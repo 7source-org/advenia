@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { taskControl, taskSchema } from "@/features/assistant/schemas";
-import { paginatedSchema, paginationQuery } from "@/lib/api/pagination";
+import { taskControl, taskSchema, tasksQuery } from "@/features/assistant/schemas";
+import { paginatedSchema } from "@/lib/api/pagination";
 import { ErrorResponseSchema, registry } from "@/lib/openapi";
 
 const base = "/api/v1/me/assistant/{id}/tasks";
@@ -22,7 +22,7 @@ registry.registerPath({
     tags,
     security,
     summary: "List your background tasks, including tasks kept after deleting a conversation",
-    request: { params: link, query: paginationQuery },
+    request: { params: link, query: tasksQuery },
     responses: {
         ...common,
         400: error("Invalid pagination"),

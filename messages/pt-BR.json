@@ -3623,6 +3623,8 @@
         }
     },
     "AssistantTasks": {
+        "confirmCancel": "Parar o trabalho pendente? As alterações concluídas serão mantidas.",
+        "more": "Mostrar mais tarefas",
         "plan": "Manter os resultados das primeiras {count} etapas e substituir o trabalho restante por “{request}”. Vou conferir as permissões e pedir as confirmações necessárias.",
         "background": "Executar em segundo plano",
         "view": "Ver",

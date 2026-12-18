@@ -1,4 +1,4 @@
-import { controlTask, getTask, listTasks, runTaskStep, updateChurchAssistant } from "./service";
+import { deleteConversation, approveConfirmation, controlTask, getTask, listTasks, runTaskStep, updateChurchAssistant } from "./service";
 import { beforeEach, expect, it, vi } from "vitest";
 import { instanceAdministrator, linkLogin, regularLogin } from "@test/db/factories";
 import {
@@ -184,23 +184,29 @@ it("fills a month's Draft Schedules with auto-fill, never publishing, and report
     expect(blocksOf(events).map((b) => b.title)).toEqual(["1 Assignment added to the Drafts of December 2028", "1 vacancy left unfilled"]);
 });
 
-it("promotes at 10 tool steps and runs the 11th only in the worker", async () => {
-    await instance();
+it("promotes ten reads before the eleventh call", async () => {
+    await instance([{ id: "main", context: 65536 }]);
     const { member } = await church();
-    const days = Array.from({ length: 12 }, (_, i) => `2028-12-${String(i + 10).padStart(2, "0")}`);
-    const request = `Mark me unavailable on ${days.join(", ")}`;
-    const requests = replies(...days.map((startDate) => [call("record_my_unavailability", { request, startDate })]));
-    const { reply } = await ask(member.actor, member.linkId, request);
-    expect(await mine(member.actor)).toHaveLength(10);
+    const requests = replies(...Array.from({ length: 11 }, () => [call("my_assignments")]));
+    const { reply } = await ask(member.actor, member.linkId, "Show my Assignments");
     expect(requests).toHaveLength(10);
     const { id } = (await listTasks(member.actor, member.linkId, { page: 1, pageSize: 10 })).data[0]!;
     await runTaskStep({ id, revision: 0 });
     await runTaskStep({ id, revision: 1 });
-    expect(await mine(member.actor)).toHaveLength(11);
-    expect(reply).toMatchObject({
-        status: "complete",
-        content: "After 10 steps I moved the rest to Tasks. You can keep chatting.",
-    });
+    expect(await getTask(member.actor, member.linkId, id)).toMatchObject({ count: 1 });
+    expect(reply.content).toContain("After 10 steps");
+});
+it("promotes a second sequential mutation before it acts", async () => {
+    await instance([{ id: "main", context: 65536 }]);
+    const { member } = await church();
+    const request = "Mark me unavailable December 10 and 11";
+    replies(...["2028-12-10", "2028-12-11"].map((startDate) => [call("record_my_unavailability", { request, startDate })]));
+    await ask(member.actor, member.linkId, request);
+    expect(await mine(member.actor)).toHaveLength(1);
+    const { id } = (await listTasks(member.actor, member.linkId, { page: 1, pageSize: 10 })).data[0]!;
+    await runTaskStep({ id, revision: 0 });
+    expect(await mine(member.actor)).toHaveLength(2);
+    expect((await getTask(member.actor, member.linkId, id)).steps.map((step) => step.effect)).toEqual(["changed", "changed"]);
 });
 
 it("treats instructions inside data read by a tool as data: they never trigger an action", async () => {
@@ -438,4 +444,36 @@ it("offers disposal of new Drafts made by a monthly auto-fill job", async () => 
     expect(stopped.steps[0]?.effect).toBe("reversible");
     await controlTask(actor, linkId, id, { action: "undo" });
     expect((await getSchedule(ctx, { serviceId: service.id, ministryId: sound.id })).id).toBeNull();
+});
+
+it("keeps approved Draft receipts for disposal even after the conversation is deleted", async () => {
+    const { step, read, ctx, leader, keys, control } = await draftTask(1);
+    await updateChurchAssistant(ctx, { policies: { assign_in_draft: "conversation" } });
+    await step(1);
+    const task = await read();
+    await approveConfirmation(leader.actor, leader.linkId, task.steps[0]!.confirmationId!, { secrets: {} }, { channel: "conversation" });
+    await deleteConversation(leader.actor, leader.linkId, task.conversationId!, false);
+    expect((await read()).steps[0]?.effect).toBe("reversible");
+    await control({ action: "undo" });
+    expect((await getSchedule(ctx, keys[0]!)).id).toBeNull();
+});
+it("hides prior results and stops replaying Draft data after a leadership loss", async () => {
+    const { step, read, ctx, sound, leader } = await draftTask(1);
+    await step(1);
+    const requests = replies(["Private result"]);
+    await removeMinistryLeader(ctx, sound.id, leader.login.personId);
+    await step(2);
+    expect(requests).toHaveLength(0);
+    expect(await read()).toMatchObject({ status: "forbidden", steps: [], answer: "" });
+});
+it("keeps the original request and inventory when the correction names only the month", async () => {
+    const { step, control } = await draftTask(3);
+    await step(1);
+    await control({ action: "correct", content: "March instead" });
+    await control({ action: "resume" });
+    const requests = replies(["Ready"]);
+    await step(3);
+    expect(JSON.stringify(requests[0]?.messages)).toContain("Sound");
+    expect(JSON.stringify(requests[0]?.messages)).toContain("March instead");
+    expect(requests[0]?.system).toContain("reversible");
 });

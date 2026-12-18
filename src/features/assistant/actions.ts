@@ -260,6 +260,7 @@ const schedules: Tool[] = [
             const selection = monthlySelection.safeParse(prepared?.state ?? (await previewMonthlyPublication(c.church, input)).ready);
             if (!selection.success) throw ApiError.conflict("Choose between one and 100 ready Drafts", "AI_MONTH_SELECTION");
             const { published } = await publishMonthSchedules(c.church, { ...input, selection: selection.data });
+            if (published.length) c.sentNotification?.();
             return done({ count: published.length });
         },
     }),
@@ -433,6 +434,7 @@ const schedules: Tool[] = [
         },
         async run(c, input, { version }) {
             const schedule = await publishSchedule(c.church, keyOf(input), version);
+            if (schedule.positions.some((p) => p.assignments.length)) c.sentNotification?.();
             return done({ status: schedule.status });
         },
     }),
@@ -495,7 +497,11 @@ const schedules: Tool[] = [
                 state: assignment ? [assignment.id, assignment.status] : null,
             };
         },
-        run: async (c, input) => (await resendAssignmentNotification(c.church, keyOf(input), input.assignmentId), done()),
+        run: async (c, input) => (
+            await resendAssignmentNotification(c.church, keyOf(input), input.assignmentId),
+            c.sentNotification?.(),
+            done()
+        ),
     }),
 ];
 
@@ -535,6 +541,7 @@ const people: Tool[] = [
         async run(c, input, { prepared }) {
             const send = input.scope === "all" ? requestAllConsent : resendPendingConsent;
             const sent = await send(c.church, typeof prepared?.state === "string" ? prepared.state : undefined);
+            if (sent.count) c.sentNotification?.();
             return done({ count: sent.count });
         },
     }),
@@ -562,7 +569,11 @@ const people: Tool[] = [
             title: c.t("confirm.register_person", { name: input.person.name }),
             lines: changes(c, input.person, ["name", "ministryIds"]),
         }),
-        run: async (c, input) => done({ personId: (await registerPerson(c.church, input.person)).id }),
+        run: async (c, input) => {
+            const person = await registerPerson(c.church, input.person);
+            if (input.person.invite) c.sentNotification?.();
+            return done({ personId: person.id });
+        },
     }),
     defineTool({
         name: "update_person",

@@ -24,9 +24,21 @@ export type ToolContext = {
     operationLabel: (name: OperationName) => string;
     mode: (operation: OperationName) => ConfirmationMode;
     /** Proposes an action for the Person's approval (a turn in a conversation only) */
-    createdDraft?: (draft: { id: string; serviceId: string; ministryId: string; version: string }) => void;
+    sentNotification?: () => void;
+    createdDraft?: (draft: DraftReceipt) => void;
     propose?: (tool: Tool, input: unknown, mode: ApprovalMode) => Promise<Outcome>;
 };
+export type DraftReceipt = { id: string; serviceId: string; ministryId: string; version: string };
+export type ToolReceipt = { drafts: DraftReceipt[]; sent: boolean };
+/** Kept privately for task reconciliation, never in tool results or a confirmation response. */
+export function captureReceipt(context: ToolContext) {
+    const receipt: ToolReceipt = { drafts: [], sent: false };
+    context.createdDraft = (draft) => receipt.drafts.push(draft);
+    context.sentNotification = () => {
+        receipt.sent = true;
+    };
+    return receipt;
+}
 export type Outcome = { output: unknown; blocks?: Block[] };
 /** The secrets an action's secure form collects: never in the conversation, never seen by a model */
 export type Secrets = Partial<Record<"password" | "confirmation", string>>;

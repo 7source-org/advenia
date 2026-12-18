@@ -115,29 +115,42 @@ export function useAssistantChat(link: ChatLink) {
     }, [refreshConfirmations]);
 
     const [tasks, setTasks] = useState<Task[]>([]);
-    const [notice, setNotice] = useState<Task | null>(null);
+    const [notices, setNotices] = useState<Task[]>([]);
+    const [pages, setPages] = useState(1);
+    const [more, setMore] = useState(false);
     const previous = useRef<Task[] | null>(null);
     const sequence = useRef(0);
     const refreshTasks = useCallback(async () => {
         const request = ++sequence.current;
-        const rows = await api.tasks().catch(() => null);
-        if (!rows || request !== sequence.current) return;
+        // Keep polling the latest page when the Person looks at history. At most 50 tasks can be active.
+        const results = await Promise.all(Array.from({ length: pages }, (_, index) => api.tasks(index + 1))).catch(() => null);
+        if (!results) return;
+        const first = results[0]!;
+        const recent = results.flatMap((result) => result.data);
+        const open = first.pagination.total > recent.length ? await api.tasks(1, true).catch(() => null) : null;
+        if (request !== sequence.current) return;
+        const rows = [...new Map([...(open?.data ?? []), ...recent].map((row) => [row.id, row])).values()];
         const before = previous.current;
-        const update =
-            before &&
-            rows.find(
-                (row) =>
-                    row.status !== "running" &&
-                    row.status !== "cancelled" &&
-                    before.find((old) => old.id === row.id)?.status !== row.status,
-            );
-        if (update) {
-            setNotice(update);
+        const updates = before
+            ? rows.filter((row) => {
+                  const was = before.find((item) => item.id === row.id);
+                  return (
+                      row.status !== "running" &&
+                      row.status !== "cancelled" &&
+                      (was
+                          ? was.status !== row.status
+                          : first.data.includes(row) && (!before.length || row.updatedAt >= before[0]!.updatedAt))
+                  );
+              })
+            : [];
+        if (updates.length) {
+            setNotices((old) => [...new Map([...old, ...updates].map((row) => [row.id, row])).values()]);
             void refreshConfirmations();
         }
         previous.current = rows;
+        setMore(first.pagination.total > recent.length);
         setTasks(rows);
-    }, [api, refreshConfirmations]);
+    }, [api, pages, refreshConfirmations]);
     const interval = tasks.some((task) => task.status === "running" || task.busy) ? 2000 : 15000;
     useEffect(() => {
         void refreshTasks();
@@ -147,11 +160,14 @@ export function useAssistantChat(link: ChatLink) {
     async function control(id: string, input: TaskControl) {
         try {
             await api.control(id, input);
-            setNotice(null);
+            await refreshTasks();
+            setNotices((previous) => previous.filter((task) => task.id !== id));
+            return true;
         } catch (error) {
             fail(error);
+            await refreshTasks();
+            return false;
         }
-        await refreshTasks();
     }
 
     const select = useCallback(
@@ -350,9 +366,12 @@ export function useAssistantChat(link: ChatLink) {
         confirmations,
         /** Confirmations awaiting the Person: counted in the Tasks tab and on the launcher */
         tasks,
-        notice,
+        notices,
+        notice: notices[0],
+        more,
+        loadMore: () => setPages((n) => n + 1),
         control,
-        clearNotice: () => setNotice(null),
+        clearNotice: () => setNotices([]),
         attention: tasks.filter((task) => activeTask(task.status)).length + confirmations.filter((c) => isOpen(c)).length,
         approve: (id: string) => decide(() => api.approve(id)),
         approveSecurely: (id: string, secrets: Record<string, string>, acknowledged?: boolean) =>

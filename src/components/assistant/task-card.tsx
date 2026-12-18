@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { activeTask, type Task } from "@/features/assistant/schemas";
+import { activeTask, type TaskControl, type Task } from "@/features/assistant/schemas";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -11,15 +11,31 @@ export function TaskCard({ task, chat }: { task: Task; chat: AssistantChat }) {
     const t = useTranslations("AssistantTasks");
     const [content, setContent] = useState("");
     const [undo, setUndo] = useState(false);
+    const [cancel, setCancel] = useState(false);
+    const [pending, setPending] = useState(false);
+    async function submit(input: TaskControl) {
+        if (pending) return;
+        setPending(true);
+        try {
+            if ((await chat.control(task.id, input)) && input.action === "correct") setContent("");
+        } finally {
+            setPending(false);
+        }
+    }
     const active = activeTask(task.status);
     return (
         <article className="space-y-2 rounded-xl border bg-card p-3 text-sm wrap-anywhere">
             {!task.conversationId && <p className="font-medium">{t("deleted")}</p>}
-            <span className="inline-block rounded-md bg-muted px-2 py-1 text-xs">{task.title}</span>
+            <span className="inline-block rounded-md bg-muted px-2 py-1 text-xs">{task.title || t("forbidden")}</span>
             {task.request !== task.title && <p>{task.request}</p>}
             <p className="font-semibold">{t(task.status)}</p>
             <p className="text-xs text-muted-foreground">{t("progress", { count: task.count, limit: task.allowance })}</p>
-            <progress className="h-1.5 w-full accent-primary" max={task.allowance} value={task.count} aria-label={task.title} />
+            <progress
+                className="h-1.5 w-full accent-primary"
+                max={task.allowance}
+                value={task.count}
+                aria-label={task.title || t(task.status)}
+            />
             {task.busy && task.status !== "running" && <p>{t("busy")}</p>}
             {task.correction && <p>{t("plan", { request: task.correction, count: task.count })}</p>}
             {task.answer && <p className="whitespace-pre-wrap">{task.answer}</p>}
@@ -39,15 +55,15 @@ export function TaskCard({ task, chat }: { task: Task; chat: AssistantChat }) {
                 <>
                     <div className="flex flex-wrap gap-2">
                         {task.status === "running" ? (
-                            <Button size="sm" onClick={() => void chat.control(task.id, { action: "pause" })}>
+                            <Button size="sm" disabled={pending} onClick={() => void submit({ action: "pause" })}>
                                 {t("pause")}
                             </Button>
                         ) : (
-                            <Button size="sm" disabled={task.busy} onClick={() => void chat.control(task.id, { action: "resume" })}>
+                            <Button size="sm" disabled={pending || task.busy} onClick={() => void submit({ action: "resume" })}>
                                 {t(task.status === "limit" ? "continue" : "resume")}
                             </Button>
                         )}
-                        <Button size="sm" variant="outline" onClick={() => void chat.control(task.id, { action: "cancel" })}>
+                        <Button size="sm" variant="outline" disabled={pending} onClick={() => setCancel(true)}>
                             {t("cancel")}
                         </Button>
                     </div>
@@ -56,17 +72,17 @@ export function TaskCard({ task, chat }: { task: Task; chat: AssistantChat }) {
                         className="space-y-2"
                         onSubmit={(event) => {
                             event.preventDefault();
-                            void chat.control(task.id, { action: "correct", content });
-                            setContent("");
+                            void submit({ action: "correct", content });
                         }}>
                         <Textarea
+                            disabled={pending}
                             aria-label={t("revision")}
                             placeholder={t("revision")}
                             maxLength={chat.caps.maxCharacters}
                             value={content}
                             onChange={(event) => setContent(event.target.value)}
                         />
-                        <Button type="submit" size="sm" variant="outline" disabled={!content.trim()}>
+                        <Button type="submit" size="sm" variant="outline" disabled={pending || !content.trim()}>
                             {t("correct")}
                         </Button>
                     </form>
@@ -75,17 +91,26 @@ export function TaskCard({ task, chat }: { task: Task; chat: AssistantChat }) {
             {(!active || task.status === "review") &&
                 task.status !== "forbidden" &&
                 task.steps.some((step) => step.effect === "reversible") && (
-                    <Button variant="outline" size="sm" disabled={task.busy} onClick={() => setUndo(true)}>
+                    <Button variant="outline" size="sm" disabled={pending || task.busy} onClick={() => setUndo(true)}>
                         {t("undo")}
                     </Button>
                 )}
+            <ConfirmDialog
+                open={cancel}
+                onOpenChange={setCancel}
+                title={t("cancel")}
+                description={t("confirmCancel")}
+                confirmLabel={t("cancel")}
+                destructive
+                onConfirm={() => submit({ action: "cancel" })}
+            />
             <ConfirmDialog
                 open={undo}
                 onOpenChange={setUndo}
                 title={t("undo")}
                 confirmLabel={t("undo")}
                 destructive
-                onConfirm={() => chat.control(task.id, { action: "undo" })}
+                onConfirm={() => submit({ action: "undo" })}
             />
         </article>
     );

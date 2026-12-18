@@ -114,6 +114,15 @@ const scheduleSelect = {
 } satisfies Prisma.ScheduleSelect;
 type ScheduleRow = Prisma.ScheduleGetPayload<{ select: typeof scheduleSelect }>;
 type Tx = Prisma.TransactionClient;
+const scheduleVersion = (service: Date, schedule?: Date) => new Date(Math.max(+service, schedule?.getTime() ?? 0));
+/** Versions of Drafts the assistant created, for conflict detection. The discard itself checks again under lock. */
+export async function draftVersions(tx: Tx, ids: string[]) {
+    const rows = await tx.schedule.findMany({
+        where: { id: { in: ids }, status: "draft", ...notDeleted },
+        select: { id: true, updatedAt: true, service: { select: { updatedAt: true } } },
+    });
+    return new Map(rows.map((r) => [r.id, +scheduleVersion(r.service.updatedAt, r.updatedAt)]));
+}
 
 const scheduleNotFound = () => ApiError.notFound("This Ministry has no plan at this Service", "SCHEDULE_PLAN_NOT_FOUND");
 const publishedScheduleImmutable = () => ApiError.conflict("Published Schedules cannot be edited as Drafts", "SCHEDULE_ALREADY_PUBLISHED");
@@ -530,7 +539,7 @@ async function buildSchedule(
         if (position) position.push(assignment);
         else byPosition.set(positionId, [assignment]);
     }
-    const updatedAt = new Date(Math.max(service.updatedAt.getTime(), row?.updatedAt.getTime() ?? 0));
+    const updatedAt = scheduleVersion(service.updatedAt, row?.updatedAt);
 
     if (row?.status === "published") {
         const communicated = publishedPositionsSchema.parse(row.publishedPositions);

@@ -9,7 +9,17 @@ import { db } from "@/lib/db";
 import { blockSchema, type Block, type ConfirmationApproval, type ConfirmationsQuery } from "./schemas";
 import { isOperation, stricter, type ApprovalMode, type OperationName } from "./operations";
 import { chatSetting, toolContext, type Setting } from "./setting";
-import { validation, operationOf, type Outcome, type Prepared, type Secrets, type Tool, type ToolContext } from "./toolkit";
+import {
+    captureReceipt,
+    type ToolReceipt,
+    validation,
+    operationOf,
+    type Outcome,
+    type Prepared,
+    type Secrets,
+    type Tool,
+    type ToolContext,
+} from "./toolkit";
 import { toolNamed } from "./tools";
 
 // Confirmations: an action the assistant proposed, waiting for its Person's approval. Each is an immutable proposal
@@ -37,7 +47,7 @@ const select = {
 } as const;
 type Row = Prisma.AssistantConfirmationGetPayload<{ select: typeof select }>;
 type Summary = { title: string; lines: string[] };
-type Result = { ok: boolean; text: string; code?: string; blocks: Block[] };
+type Result = { receipt?: ToolReceipt; ok: boolean; text: string; code?: string; blocks: Block[] };
 
 /** How long a stalled approval waits for the one already running before answering with what is stored. */
 const settleWait = 20_000;
@@ -64,7 +74,12 @@ export function toConfirmation(row: Row) {
         secrets: [...(row.mode === "authenticated" ? (tool?.secrets ?? []) : [])],
         reason: row.reason as "stale" | "policy" | "disabled" | "permission" | null,
         replacedById: row.replacedById,
-        outcome: outcome && { ...outcome, blocks: blockSchema.array().catch([]).parse(outcome.blocks) },
+        outcome: outcome && {
+            ok: outcome.ok,
+            text: outcome.text,
+            ...(outcome.code ? { code: outcome.code } : {}),
+            blocks: blockSchema.array().catch([]).parse(outcome.blocks),
+        },
         expiresAt: row.expiresAt,
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
@@ -362,13 +377,19 @@ export async function approveConfirmation(
     }
     let result: Result;
     try {
+        const receipt = captureReceipt(context);
         const outcome = await tool.run(context, row.input as never, {
             version: prepared.version,
             secrets,
             prepared,
             acknowledged: input.acknowledged,
         });
-        result = { ok: true, text: context.t("outcome.done", { title: prepared.title }), blocks: outcome.blocks ?? [] };
+        result = {
+            ...(receipt.sent || receipt.drafts.length ? { receipt } : {}),
+            ok: true,
+            text: context.t("outcome.done", { title: prepared.title }),
+            blocks: outcome.blocks ?? [],
+        };
     } catch (error) {
         if (!(error instanceof ApiError)) {
             await db.assistantConfirmation.updateMany({ where: { id, status: "executing" }, data: { status: "pending" } });

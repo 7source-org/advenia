@@ -219,12 +219,17 @@ test("Persons chat with their Church's assistant in the floating popup, on its p
         await test.step("the API serves conversations and streams replies to the Person's session only", async () => {
             const guest = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
             expect((await guest.get(conversations)).status()).toBe(401);
+            const tasks = conversations.replace("/conversations", "/tasks");
+            expect((await guest.get(tasks)).status()).toBe(401);
+            expect((await guest.post(tasks + "/unknown", { data: { action: "pause" } })).status()).toBe(401);
             await guest.dispose();
             const keyPage = await administrator.context.newPage();
             const key = await createReadKey(keyPage);
             await keyPage.close();
             const integration = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { "x-api-key": key } });
             expect((await integration.get(conversations)).status()).toBe(403);
+            expect((await integration.get(tasks)).status()).toBe(403);
+            expect((await integration.post(tasks + "/unknown", { data: { action: "pause" } })).status()).toBe(403);
             await integration.dispose();
             expect((await stranger.context.request.get(conversations)).status()).toBe(404);
 
@@ -614,6 +619,7 @@ test("The assistant reads and acts through permission-scoped tools, with rich re
                 return { url, path };
             };
             const { url, path: origin } = await start("Private planning");
+            expect((await api.delete(origin + "?keepTasks=unknown")).status()).toBe(400);
             expect((await api.delete(origin)).status()).toBe(409);
             expect((await member.context.request.get(url)).status()).toBe(404);
             expect((await api.post(url, { data: { action: "unknown" } })).status()).toBe(400);
@@ -634,6 +640,7 @@ test("The assistant reads and acts through permission-scoped tools, with rich re
             await card.getByRole("button", { name: "Resume" }).click();
             await card.getByRole("button", { name: "Pause" }).click();
             await card.getByRole("button", { name: "Cancel task" }).click();
+            await page.getByRole("alertdialog").getByRole("button", { name: "Cancel task" }).click();
             await expect(card).toContainText("Cancelled.");
             const another = await start("Other planning");
             await page.reload();

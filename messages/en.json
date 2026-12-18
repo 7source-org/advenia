@@ -3623,6 +3623,8 @@
         }
     },
     "AssistantTasks": {
+        "confirmCancel": "Stop pending work? Completed changes will remain.",
+        "more": "Show more tasks",
         "plan": "Keep the results of the first {count} steps. Replace the remaining work with “{request}”. I’ll check permissions and ask for any required approvals again.",
         "background": "Run in background",
         "view": "View",

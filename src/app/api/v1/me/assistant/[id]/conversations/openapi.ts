@@ -103,7 +103,12 @@ registry.registerPath({
     summary: "Delete a conversation and its messages for good",
     security,
     request: { params: conversation, query: z.object({ keepTasks: z.enum(["true", "false"]).optional() }) },
-    responses: { 409: error("Choose keepTasks=true to keep active tasks or false to cancel"), 204: { description: "Deleted" }, ...common },
+    responses: {
+        400: error("Invalid keepTasks: use true or false"),
+        409: error("Choose keepTasks=true to keep active tasks or false to cancel"),
+        204: { description: "Deleted" },
+        ...common,
+    },
 });
 registry.registerPath({
     method: "get",
