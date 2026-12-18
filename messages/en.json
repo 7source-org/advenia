@@ -3692,6 +3692,7 @@
         "proof": "Use the Response link in your notification. For other requests, sign in to Advenia.",
         "choose": "Reply with the number of your church. Send “church” to change it.",
         "selected": "You’re chatting with {church}. What would you like to do?",
+        "switched": "This reply is about {church}. Send “church” to choose another.",
         "unavailable": "The assistant is unavailable for this church. Check your access and acceptance in Advenia.",
         "expired": "This continuation has expired. Open the conversation in Advenia.",
         "more": "More from “{title}…” — Send “continue” within 15 minutes or read it all in Advenia.",

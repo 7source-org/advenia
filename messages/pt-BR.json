@@ -3692,6 +3692,7 @@
         "proof": "Use o link de resposta da notificação. Para outros pedidos, entre no Advenia.",
         "choose": "Responda com o número da sua igreja. Envie “igreja” para mudar.",
         "selected": "Você está conversando com {church}. Como posso ajudar?",
+        "switched": "Esta resposta é sobre {church}. Envie “igreja” para escolher outra.",
         "unavailable": "O assistente está indisponível nesta igreja. Confira seu acesso e aceite no Advenia.",
         "expired": "Esta continuação expirou. Abra a conversa no Advenia.",
         "more": "Mais de “{title}…” — Envie “continue” em até 15 minutos ou leia tudo no Advenia.",
@@ -3700,11 +3701,11 @@
         "help": "Envie “tarefas” ou “aprovações” para listar. Use “tarefa ID”, “pausar ID”, “retomar ID”, “cancelar ID”, “corrigir ID pedido” ou “desfazer ID”. Inicie com “segundo plano pedido”.",
         "quote": {
             "confirmed": "Confirmado: {assignment}.",
-            "which": "Essa mensagem lista mais de uma escala. Qual você confirma? Diga qual, ou responda cada uma no Advenia:",
+            "which": "Essa mensagem lista mais de uma escalação. Qual você confirma? Diga qual, ou responda cada uma no Advenia:",
             "answered": "{assignment} já foi respondida.",
             "confirmedAlready": "{assignment} já está confirmada.",
             "declined": "{assignment} foi recusada.",
-            "gone": "Essa escala não se aplica mais. Confira sua escala no Advenia: {url}",
+            "gone": "Essa escalação não se aplica mais. Confira sua escala no Advenia: {url}",
             "changed": "A escala mudou depois dessa mensagem. Confira o que está publicado agora antes de confirmar: {url}",
             "started": "{assignment} já começou e não pode mais ser confirmada.",
             "proof": "Sua igreja pede que você confirme pelo link de resposta da mensagem que você citou, ou no Advenia: {url}"

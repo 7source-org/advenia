@@ -1569,7 +1569,7 @@ test.describe("Private WhatsApp", () => {
                 },
             };
         };
-        const meta = async (text: string, quote?: string) => {
+        const meta = async (text: string, quote?: string, count = 1) => {
             const before = sent.length;
             const message = {
                 from: phone,
@@ -1585,7 +1585,7 @@ test.describe("Private WhatsApp", () => {
                 entry: [{ id: credentials.businessAccountId, changes: [{ field: "messages", value }] }],
             };
             expect((await visitor.post("/api/v1/webhooks/meta", signed(event))).status()).toBe(200);
-            await expect.poll(() => sent.length, { timeout: 30000 }).toBe(before + 1);
+            await expect.poll(() => sent.length, { timeout: 30000 }).toBe(before + count);
             return sent.at(-1)!;
         };
         const statuses = async (services: { id: string }[], ministry: { id: string }) => {
@@ -1674,7 +1674,8 @@ test.describe("Private WhatsApp", () => {
             const requests = ai.requests.length;
             const single = await published(["2028-11-04"]);
             expect(await statuses(single.services, single.ministry)).toEqual(["pending"]);
-            expect(await meta("I confirm", single.notice.id)).toContain("Confirmed");
+            expect(await meta("I confirm", single.notice.id, 2)).toContain("Confirmed");
+            expect(sent.at(-2)).toContain(first.church.name);
             expect(await statuses(single.services, single.ministry)).toEqual(["confirmed"]);
             expect(ai.requests).toHaveLength(requests);
             expect(await messageCount(second.church.id)).toBe(2);

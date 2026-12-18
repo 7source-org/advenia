@@ -172,32 +172,56 @@ it("reveals nothing and changes nothing for another recipient's message, revoked
     expect(stream).not.toHaveBeenCalled();
 });
 
-it("opens the quoted Notification's Church in its own conversation, leaving the other Church's untouched", async () => {
-    const state = await metaSetup();
+/** Ana also chats with Hill Church, selected now, where the assistant has answered once. */
+async function chattingInHill(state: Awaited<ReturnType<typeof metaSetup>>) {
     const hill = await administeredChurch({ name: "Hill Church" });
     await linkLogin({ id: state.ana.actor.userId }, hill.church);
     await db.church.update({ where: { id: hill.church.id }, data: { whatsappProvider: "meta" } });
     await updateChurchAssistant(hill.context, { enabled: true, name: "Daniel", support: "office@example.org" });
-    const { linkId: hillLink } = await chatter({ id: state.ana.actor.userId }, hill.church);
-    const calls = replies(["Hello Hill"]);
+    const { linkId } = await chatter({ id: state.ana.actor.userId }, hill.church);
+    const calls = replies(["Hello Hill"], ["Hill answer"]);
     await state.receive("Hello");
     const choice = state.texts
         .at(-1)!
         .split("\n")
-        .find((line) => line.includes("Hill Church"))!;
+        .find((line) => line.endsWith(". Hill Church"))!;
     await state.receive(choice.split(".")[0]!);
     await state.receive("My schedule");
     expect(state.texts.at(-1)).toBe("Hello Hill");
+    return { linkId, calls };
+}
+const messageCount = (linkId: string) => db.assistantMessage.count({ where: { conversation: { linkId } } });
+
+it("opens the quoted Notification's Church in its own conversation, leaving the other Church's untouched", async () => {
+    const state = await metaSetup();
+    const hill = await chattingInHill(state);
     await notifyAssigned(state, [state.ana.person.id]);
     await deliverAll();
     await state.receive("I confirm", state.sends.at(-1)!.id);
     expect((await ownAssignments(state.ana.linkId)).map((a) => a.status)).toEqual(["confirmed"]);
-    expect(calls).toHaveLength(1);
-    const count = (linkId: string) => db.assistantMessage.count({ where: { conversation: { linkId } } });
-    expect(await count(hillLink)).toBe(2);
-    expect(await count(state.ana.linkId)).toBe(2);
+    // The Person is told the conversation moved to the quoted Notification's Church
+    expect(state.texts.at(-2)).toContain("Central Church");
+    expect(hill.calls).toHaveLength(1);
+    expect(await messageCount(hill.linkId)).toBe(2);
+    expect(await messageCount(state.ana.linkId)).toBe(2);
     const thread = await db.assistantThread.findFirstOrThrow({ where: { personId: state.ana.person.id }, select: { linkId: true } });
     expect(thread.linkId).toBe(state.ana.linkId);
+});
+
+it("answers a quote of a Church without current access as an unquoted turn in the selected Church", async () => {
+    const state = await metaSetup();
+    const hill = await chattingInHill(state);
+    await notifyAssigned(state, [state.ana.person.id]);
+    await deliverAll();
+    await db.link.update({
+        where: { id: state.ana.linkId },
+        data: { active: false, deactivatedAt: new Date(), deactivationCause: "administrator" },
+    });
+    await state.receive("I confirm", state.sends.at(-1)!.id);
+    expect(state.texts.at(-1)).toBe("Hill answer");
+    expect(hill.calls).toHaveLength(2);
+    expect(await messageCount(state.ana.linkId)).toBe(0);
+    expect((await ownAssignments(state.ana.linkId)).map((a) => a.status)).toEqual(["pending"]);
 });
 
 it("reports a republished Schedule, a started Service or a Church asking for more proof without confirming", async () => {
@@ -235,18 +259,17 @@ it("guides a Person without a Login to the Response link", async () => {
     expect(stream).not.toHaveBeenCalled();
 });
 
-it("confirms a quoted EvolutionAPI Notification only through the instance that sent it", async () => {
+/** An EvolutionAPI Church where Ana (with a Login, the assistant accepted) receives Notifications and replies. */
+async function evolutionSetup() {
     const state = await connectedChurch();
     await assistantInstance();
+    vi.mocked(stream).mockClear();
     await updateChurchAssistant(state.context, { enabled: true, name: "Daniel", support: "office@example.org" });
     const { person, actor } = await loginIn(state.church, "Ana", "ana@example.com");
     await db.person.update({ where: { id: person.id }, data: { phone } });
     await recordWhatsAppAuthorization(state.context, person.id, { recipient: "person", authorizedAt: "2028-10-01", source: "Form" });
     const { linkId } = await chatter({ id: actor.userId }, state.church);
-    await notifyAssigned(state, [person.id]);
-    await deliverAll();
-    const [notice] = state.messages;
-    const receive = async (text: string, stanzaId: string, instanceId = evolutionInstanceId) => {
+    const receive = async (text: string, stanzaId?: string, instanceId = evolutionInstanceId) => {
         await reconcileEvolutionDelivery(state.webhookToken(), {
             event: "messages.upsert",
             instance: "advenia-" + state.church.id,
@@ -254,17 +277,42 @@ it("confirms a quoted EvolutionAPI Notification only through the instance that s
                 key: { id: crypto.randomUUID(), remoteJid: phone.slice(1) + "@s.whatsapp.net", fromMe: false },
                 instanceId,
                 messageTimestamp: Math.floor(Date.now() / 1000),
-                message: { extendedTextMessage: { text, contextInfo: { stanzaId } } },
+                message: { extendedTextMessage: { text, contextInfo: stanzaId ? { stanzaId } : undefined } },
             },
         });
         await work();
     };
-    await receive("I confirm", notice!.id, "another-instance");
-    expect((await ownAssignments(linkId)).map((a) => a.status)).toEqual(["pending"]);
-    expect(state.messages.at(-1)!.text).not.toContain("Music");
-    await receive("I confirm", notice!.id);
-    expect((await ownAssignments(linkId)).map((a) => a.status)).toEqual(["confirmed"]);
-    expect(state.messages.at(-1)!.text).toContain("Confirmed");
+    return { ...state, person, actor, linkId, receive, last: () => state.messages.at(-1)!.text };
+}
+
+it("confirms a quoted EvolutionAPI Notification only through the instance that sent it", async () => {
+    const state = await evolutionSetup();
+    await notifyAssigned(state, [state.person.id]);
+    await deliverAll();
+    const [notice] = state.messages;
+    await state.receive("I confirm", notice!.id, "another-instance");
+    expect((await ownAssignments(state.linkId)).map((a) => a.status)).toEqual(["pending"]);
+    expect(state.last()).not.toContain("Music");
+    await state.receive("I confirm", notice!.id);
+    expect((await ownAssignments(state.linkId)).map((a) => a.status)).toEqual(["confirmed"]);
+    expect(state.last()).toContain("Confirmed");
     // Its Church context is still the Church's own
-    expect((await resolveChurchContext(actor, { id: state.church.id })).link?.id).toBe(linkId);
+    expect((await resolveChurchContext(state.actor, { id: state.church.id })).link?.id).toBe(state.linkId);
+});
+
+it("on EvolutionAPI, asks which of several, clarifies a bare yes and reveals nothing once acceptance is revoked", async () => {
+    const state = await evolutionSetup();
+    await notifyAssigned(state, [state.person.id], [state.music.id, state.welcome.id]);
+    await deliverAll();
+    const [notice] = state.messages;
+    await state.receive("yes");
+    expect(state.last()).not.toMatch(/Music|Welcome/);
+    await state.receive("confirmo", notice!.id);
+    expect(state.last()).toMatch(/which/i);
+    expect(state.last()).toContain("Welcome");
+    await updateAssistantAccess(state.actor, state.linkId, { accepted: false });
+    await state.receive("I confirm", notice!.id);
+    expect(state.last()).not.toMatch(/Music|Welcome|which/i);
+    expect((await ownAssignments(state.linkId)).map((a) => a.status)).toEqual(["pending", "pending"]);
+    expect(stream).not.toHaveBeenCalled();
 });

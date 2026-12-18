@@ -57,7 +57,7 @@ export const evolutionDeliveryWebhookSchema = z.discriminatedUnion("event", [
             }),
             /** The connected instance that received it: with the quoted id, what a quote correlates to */
             instanceId: externalId.optional(),
-            /** The message this one replies to (quotes), when it does */
+            /** The message this one replies to (quotes): EvolutionAPI v2 repeats here what the text message carries */
             contextInfo: quoted.nullish(),
             messageTimestamp: z.coerce.number().int().positive().optional(),
             message: z

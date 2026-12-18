@@ -1,4 +1,4 @@
-import { dedicatedChurch, readCursor, type Source } from "@/features/assistant/whatsapp-routing";
+import { dedicatedChurch, providerOf, readCursor, type Source } from "@/features/assistant/whatsapp-routing";
 import { digest } from "@/features/notifications/whatsapp-attempt";
 import { checkAudioLimits, transcribeVoice } from "./transcription";
 import { metaAudio } from "@/lib/integrations/meta/client";
@@ -53,10 +53,7 @@ export async function processPrivateMessage({ id }: { id: string }) {
     // A verified quote names its Notification's Church: the turn goes there, on a Link the Person may chat on now.
     const quoted =
         input.quote &&
-        (await quotedNotification(
-            { provider: input.connection.startsWith("meta:") ? "meta" : "evolution", key: input.quote },
-            { personId, phone: input.phone },
-        ));
+        (await quotedNotification({ provider: providerOf(input.connection), key: input.quote }, { personId, phone: input.phone }));
     const quotedLink = quoted ? links.find((l) => l.churchId === quoted.churchId) : undefined;
     const key = { personId, connection: input.connection };
     const inboundAt = new Date(input.at);
@@ -113,7 +110,10 @@ export async function processPrivateMessage({ id }: { id: string }) {
             return;
         }
         await pending(input, target);
-        if (quoted && confirmsExplicitly(text)) await answerQuoted(input, target, quoted.id, text);
+        // The Person is told when a quote moved the conversation to another Church: their next turn stays there.
+        if (quotedLink && thread.linkId && thread.linkId !== access.id)
+            await deliver(input, [local("switched", { church: access.churchName })], target);
+        if (quoted && quotedLink && confirmsExplicitly(text)) await answerQuoted(input, target, quoted.id, text);
         else await answerPrivate(input, target);
     } catch (error) {
         if (!(error instanceof ApiError)) throw error;
@@ -132,7 +132,7 @@ export async function processPrivateMessage({ id }: { id: string }) {
 async function answerQuoted(input: Inbound, target: Destination, notificationId: string, request: string) {
     const { actor, setting } = target;
     const { url } = await privateCommands(target);
-    const reply = await confirmQuoted(actor, setting, notificationId, url);
+    const reply = await confirmQuoted(target, notificationId, url);
     const id = await recordFixedTurn(actor, setting.access.id, request, reply);
     await prepared(input, target, { kind: "message", id });
 }

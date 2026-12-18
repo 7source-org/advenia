@@ -3692,6 +3692,7 @@
         "proof": "Usa el enlace de respuesta de la notificación. Para otras solicitudes, inicia sesión en Advenia.",
         "choose": "Responde con el número de tu iglesia. Envía “iglesia” para cambiar.",
         "selected": "Estás conversando con {church}. ¿En qué te puedo ayudar?",
+        "switched": "Esta respuesta es sobre {church}. Envía “iglesia” para elegir otra.",
         "unavailable": "El asistente no está disponible en esta iglesia. Revisa tu acceso y aceptación en Advenia.",
         "expired": "Esta continuación venció. Abre la conversación en Advenia.",
         "more": "Más de “{title}…” — Envía “continue” en los próximos 15 minutos o lee todo en Advenia.",
@@ -3704,8 +3705,8 @@
             "answered": "{assignment} ya fue respondida.",
             "confirmedAlready": "{assignment} ya está confirmada.",
             "declined": "{assignment} fue rechazada.",
-            "gone": "Esa asignación ya no corresponde. Revisa tu programa en Advenia: {url}",
-            "changed": "El programa cambió después de ese mensaje. Revisa lo que está publicado ahora antes de confirmar: {url}",
+            "gone": "Esa asignación ya no corresponde. Revisa tu programación en Advenia: {url}",
+            "changed": "La programación cambió después de ese mensaje. Revisa lo que está publicado ahora antes de confirmar: {url}",
             "started": "{assignment} ya comenzó y no se puede confirmar.",
             "proof": "Tu iglesia pide que confirmes con el enlace de respuesta del mensaje que citaste, o en Advenia: {url}"
         }
