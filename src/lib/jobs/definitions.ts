@@ -7,9 +7,11 @@ import type { EmailJob } from "@/lib/email";
 
 export type JobPayloads = {
     "email.send": EmailJob;
+    "assistant.result": { id: string; revision: number };
+    "assistant.private": { id: string };
     "assistant.recover": Record<string, never>;
     "assistant.step": { id: string; revision: number };
-    "assistant.summarize": { conversationId: string };
+    "assistant.summarize": { conversationId: string; whatsapp?: boolean };
     "privacy.retention": Record<string, never>;
     "privacy.notice-changed": { mailingId: string };
     "privacy.consent-requests": { churchId: string; userId: string; batchId: string };
@@ -39,6 +41,14 @@ type JobDefinition<N extends JobName> = {
 };
 
 export const jobDefinitions: { [N in JobName]: JobDefinition<N> } = {
+    "assistant.result": {
+        queue: { retryLimit: 0, expireInSeconds: 90 },
+        handler: async () => (await import("@/features/assistant/whatsapp")).deliverTask,
+    },
+    "assistant.private": {
+        queue: { retryLimit: 2, retryDelay: 5, expireInSeconds: 900 },
+        handler: async () => (await import("@/features/assistant/whatsapp")).processPrivateMessage,
+    },
     "assistant.recover": {
         queue: { retryLimit: 2, expireInSeconds: 60 },
         schedule: "*/5 * * * *",

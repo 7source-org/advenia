@@ -60,7 +60,7 @@ describe("EvolutionAPI delivery boundary", () => {
             webhook: expect.objectContaining({
                 url: "https://advenia.example.com/api/v1/webhooks/evolution",
                 headers: { "x-advenia-evolution-token": "scoped" },
-                events: ["SEND_MESSAGE", "MESSAGES_UPDATE", "CONNECTION_UPDATE"],
+                events: ["SEND_MESSAGE", "MESSAGES_UPSERT", "MESSAGES_UPDATE", "CONNECTION_UPDATE"],
             }),
         });
         provider.mockResolvedValueOnce(reply(503, {}));

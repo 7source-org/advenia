@@ -7,7 +7,7 @@ import { logger } from "@/lib/logger";
 import { data } from "./framing";
 import { runAI } from "./gateway";
 import { holds, readUnder, standing, storable, storedStanding, widest, type Standing } from "./standing";
-import { webScope } from "./usage";
+import { chatScope } from "./usage";
 
 // What the assistant remembers of a Person on a Link: their conversations' turns, each conversation's summarized
 // history and their preferences. All of it is private to the Person, bounded by retention, and closed, erased or
@@ -59,12 +59,17 @@ export async function memoryOf(conversationId: string, current: Standing) {
 }
 
 /** Queues a summary of a conversation once enough of it is unsummarized. */
-export async function considerSummary(conversationId: string) {
+export async function considerSummary(conversationId: string, via: string) {
     const summary = await db.assistantSummary.findUnique({ where: { conversationId }, select: { coveredUntil: true } });
     const pending = await db.assistantMessage.count({
         where: { conversationId, status: { in: ["complete", "stopped"] }, ...(summary && { createdAt: { gt: summary.coveredUntil } }) },
     });
-    if (pending >= summarizeAfter) await enqueue("assistant.summarize", { conversationId }, { singletonKey: conversationId });
+    if (pending >= summarizeAfter)
+        await enqueue(
+            "assistant.summarize",
+            { conversationId, ...(via === "whatsapp" && { whatsapp: true }) },
+            { singletonKey: conversationId },
+        );
 }
 
 /**
@@ -72,7 +77,7 @@ export async function considerSummary(conversationId: string) {
  * under local-only mode and the Church's monthly budget. Only the turns the Person may still read go in, and the
  * summary records the widest standing they were read under. A job: idempotent, and nothing changes when no model runs.
  */
-export async function summarizeConversation({ conversationId }: { conversationId: string }) {
+export async function summarizeConversation({ conversationId, whatsapp }: { conversationId: string; whatsapp?: boolean }) {
     const conversation = await db.assistantConversation.findUnique({
         where: { id: conversationId },
         select: {
@@ -114,12 +119,14 @@ export async function summarizeConversation({ conversationId }: { conversationId
         ...readable.map((row) => `${row.role === "user" ? "Person" : "Assistant"}: ${data(row.modelContent ?? row.content)}`),
         "</conversation>",
     ].join("\n");
-    const result = await runAI("summary", { check: "conversation", prompt }, webScope(conversation.link.churchId, "summary")).catch(
-        (error: unknown) => {
-            logger.warn({ err: error, conversationId }, "assistant summary skipped");
-            return null;
-        },
-    );
+    const result = await runAI(
+        "summary",
+        { check: "conversation", prompt },
+        chatScope({ via: whatsapp ? "whatsapp" : "session" }, conversation.link.churchId, "summary"),
+    ).catch((error: unknown) => {
+        logger.warn({ err: error, conversationId }, "assistant summary skipped");
+        return null;
+    });
     const content = result?.text?.trim().slice(0, summaryCharacters);
     if (!content) return;
     const scope = storable(widest([...(prior ? [prior.scope] : []), ...(read ? [read] : [])]));

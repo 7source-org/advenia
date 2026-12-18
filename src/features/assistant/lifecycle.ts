@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { audit, auditMany } from "@/lib/audit";
 import { db } from "@/lib/db";
 import { readAI } from "./config";
@@ -54,6 +54,8 @@ export async function cleanupAssistantMemory(now = new Date()) {
                array_agg(id) AS churches
         FROM "church" GROUP BY 1, 2`;
     const before = (days: number) => new Date(+now - days * 86_400_000);
+    await db.assistantInbound.deleteMany({ where: { createdAt: { lt: before(30) } } });
+    await db.assistantThread.deleteMany({ where: { inboundAt: { lt: before(30) } } });
     let removed = 0;
     for (const { messages, summaries, churches } of groups) {
         const link = { churchId: { in: churches } };
@@ -117,6 +119,7 @@ export async function closeAssistant(tx: Tx, linkIds: string[], churchId: string
  * invalidated. Church Consent and the Person's other Links are untouched.
  */
 export async function eraseAssistantMemory(tx: Tx, linkId: string, churchId: string) {
+    await tx.assistantThread.deleteMany({ where: { linkId } });
     await cancelLinkTasks(tx, [linkId], churchId, true);
     await invalidateConfirmations(tx, [linkId], "access");
     await tx.assistantConversation.deleteMany({ where: { linkId } });
@@ -129,6 +132,10 @@ export async function eraseAssistantMemory(tx: Tx, linkId: string, churchId: str
  */
 export async function eraseRemovedAssistant(tx: Tx, linkIds: string[]) {
     if (!linkIds.length) return;
+    const people = await tx.link.findMany({ where: { id: { in: linkIds } }, select: { personId: true } });
+    const personId = { in: people.map((p) => p.personId) };
+    await tx.assistantThread.deleteMany({ where: { personId } });
+    await tx.assistantInbound.updateMany({ where: { personId }, data: { payload: Prisma.DbNull, personId: null } });
     await tx.assistantConfirmation.deleteMany({ where: { linkId: { in: linkIds } } });
     await tx.assistantTask.deleteMany({ where: { linkId: { in: linkIds } } });
     await tx.assistantConversation.deleteMany({ where: { linkId: { in: linkIds } } });
@@ -142,6 +149,8 @@ export async function eraseRemovedAssistant(tx: Tx, linkIds: string[]) {
  * number confirms it afresh and the old one never can.
  */
 export async function phoneChanged(tx: Tx, personId: string) {
+    await tx.assistantThread.deleteMany({ where: { personId } });
+    await tx.assistantInbound.updateMany({ where: { personId }, data: { payload: Prisma.DbNull, personId: null } });
     const rows = await tx.assistantConfirmation.findMany({
         where: { channel: "whatsapp", status: "pending", link: { personId } },
         select: {

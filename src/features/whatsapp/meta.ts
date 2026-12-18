@@ -1,3 +1,4 @@
+import { queuePrivateMessage } from "@/features/assistant/whatsapp-inbound";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { locales, type Locale } from "@/i18n/config";
@@ -10,7 +11,13 @@ import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { createMetaTemplate, editMetaTemplate, findMetaTemplate, metaSenderNumber } from "@/lib/integrations/meta/client";
 import { reconcileMetaStatus } from "@/features/notifications/meta-delivery";
-import { metaMessageStatuses, metaTemplateChanges, metaWebhookSchema, type MetaTemplateChange } from "@/lib/integrations/meta/schemas";
+import {
+    metaInbound,
+    metaMessageStatuses,
+    metaTemplateChanges,
+    metaWebhookSchema,
+    type MetaTemplateChange,
+} from "@/lib/integrations/meta/schemas";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { META_SETTINGS_ID, initialMetaSettings, metaSettingsSelect, readMetaSettings, type MetaSettingsRow } from "./meta-settings";
 import {
@@ -292,7 +299,7 @@ async function applyTemplateChange(businessAccountId: string, change: MetaTempla
  * account and number that attempt was sent from, even after the sender changed.
  */
 export async function reconcileMetaWebhook(rawBody: string, signature: string | null, now = new Date()) {
-    const { appSecret, businessAccountId } = await readMetaSettings();
+    const { appSecret, businessAccountId, enabled, phoneNumberId } = await readMetaSettings();
     if (!appSecret || !signatureMatches(rawBody, signature, appSecret)) throw ApiError.unauthorized();
     let body: unknown;
     try {
@@ -304,6 +311,20 @@ export async function reconcileMetaWebhook(rawBody: string, signature: string | 
     for (const entry of delivery.entry) {
         for (const status of metaMessageStatuses(entry.changes)) await reconcileMetaStatus(entry.id, status, now);
         if (!businessAccountId || entry.id !== businessAccountId) continue;
+        if (enabled && phoneNumberId)
+            for (const message of metaInbound(entry.changes, phoneNumberId)) {
+                const audio = message.audio;
+                await queuePrivateMessage(message.id, {
+                    connection: "meta:" + businessAccountId + ":" + phoneNumberId,
+                    phone: message.from,
+                    at: Math.min(+now, message.timestamp * 1000),
+                    text: message.type === "text" ? message.text?.body : undefined,
+                    voice:
+                        message.type === "audio" && audio
+                            ? { id: audio.id, seconds: audio.seconds ?? audio.duration, size: audio.file_size }
+                            : undefined,
+                });
+            }
         const eventAt = entry.time ? new Date(entry.time * 1000) : now;
         for (const change of metaTemplateChanges(entry.changes)) await applyTemplateChange(businessAccountId, change, eventAt);
     }

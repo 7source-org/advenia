@@ -177,7 +177,7 @@ describe("Meta template approval", () => {
         const { graph, actor } = await configured();
         const catalogue = await listMetaTemplates(actor);
         expect(catalogue.origin).toBe("https://advenia.example.org");
-        expect(catalogue.variants).toHaveLength(12);
+        expect(catalogue.variants).toHaveLength(15);
         expect(catalogue.variants.find(({ name, locale }) => name === "assignments" && locale === "es-419")).toMatchObject({
             metaLanguage: "es",
             link: true,

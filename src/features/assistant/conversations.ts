@@ -19,7 +19,7 @@ import { getMinistry } from "@/features/ministries/service";
 import { getService } from "@/features/services/service";
 import { estimateTokens, fitContext, type Turn } from "./budget";
 import { frame } from "./framing";
-import { webScope } from "./usage";
+import { chatScope } from "./usage";
 import { classify, outputOf, streamAI, StreamInterrupted, windowOf, type ChatTurn } from "./gateway";
 import { admit, countStrike, undoStrike } from "./safeguards";
 import { normalize, asksForCredentials, screen, type Screening } from "./screening";
@@ -181,15 +181,19 @@ const stopWait = 5_000;
 
 /** Screens a request: locally first, then (only when that cannot tell) through the classifier. */
 /** Local screening, then the classifier when it cannot tell, reading the Person's previous permitted request. */
-async function screenRequest(content: string, context: boolean, history: Turn[], churchId: string): Promise<Screening> {
+async function screenRequest(actor: Actor, content: string, context: boolean, history: Turn[], churchId: string): Promise<Screening> {
     const local = screen(content, { context });
     if (local.kind !== "uncertain") return local;
-    const verdict = await classify(content, webScope(churchId, "screening"), history.findLast((turn) => turn.role === "user")?.content);
+    const verdict = await classify(
+        content,
+        chatScope(actor, churchId, "screening"),
+        history.findLast((turn) => turn.role === "user")?.content,
+    );
     return verdict === "related" ? { kind: "related", current: content } : { kind: verdict ?? "ambiguous" };
 }
 
 /** The fixed texts the assistant answers without a model, in the Person's language. */
-async function fixedTexts({ locale, timeZone, identity, access, safeguards }: Setting) {
+export async function fixedTexts({ locale, timeZone, identity, access, safeguards }: Setting) {
     const t = createTranslator({ locale, messages: await messagesFor(locale), namespace: "AssistantReplies" });
     const format = createFormatter({ locale, timeZone });
     const values = { church: access.churchName, name: identity.name };
@@ -270,7 +274,8 @@ export async function* sendMessage(
     const max = setting.safeguards.maxCharacters;
     if (input.content.length > max)
         throw ApiError.badRequest("The message is too long. Shorten it or split it.", "AI_MESSAGE_TOO_LONG", { max });
-    await admit(linkId, setting.safeguards, "message");
+    // Private chat admits the message before a possible media download or command.
+    if (actor.via !== "whatsapp") await admit(linkId, setting.safeguards, "message");
     const page = await describePage(actor, setting.access.churchId, input.context);
     const now = new Date();
     const scope = await standing(actor, linkId);
@@ -284,10 +289,13 @@ export async function* sendMessage(
         ? { kind: "ambiguous" }
         : asksForCredentials(input.content)
           ? { kind: "credentials" }
-          : await screenRequest(input.content, history.length > 0 || page.length > 0, history, setting.access.churchId);
+          : await screenRequest(actor, input.content, history.length > 0 || page.length > 0, history, setting.access.churchId);
     const answered = screening.kind === "related" || screening.kind === "mixed";
     const modelContent = !answered ? "" : screening.current === input.content ? null : screening.current;
     const [request, reply] = await db.$transaction(async (tx) => {
+        // A web turn changes the topic for any prepared WhatsApp continuation too.
+        if (actor.via !== "whatsapp")
+            await tx.assistantThread.updateMany({ where: { linkId, source: { not: null } }, data: { source: null } });
         const created = await Promise.all([
             tx.assistantMessage.create({
                 data: { conversationId, role: "user", content: input.content, modelContent, pageContext: input.context, createdAt: now },
@@ -541,7 +549,7 @@ async function* answer({
                     const plain = !exchange.length && fitContext({ window, output, system, history, current });
                     return plain ? { system, messages: plain.messages, maxOutputTokens: output } : null;
                 },
-                webScope(access.churchId, "conversation"),
+                chatScope(actor, access.churchId, "conversation"),
                 stop,
             );
             let stepText = "";
@@ -654,7 +662,7 @@ async function* answer({
     if (suffix) yield { type: "delta", text: suffix };
     yield { type: "end", reply: toMessage(await findMessage(conversationId, replyId)) };
     // The reply is already saved: a summary not queued now is asked for again after the next turn.
-    await considerSummary(conversationId).catch((error: unknown) =>
+    await considerSummary(conversationId, actor.via).catch((error: unknown) =>
         logger.warn({ err: error, conversationId }, "assistant summary not queued"),
     );
 }

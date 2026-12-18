@@ -70,15 +70,25 @@ type WorkspaceProps = {
     composerRef: React.RefObject<HTMLTextAreaElement | null>;
     /** The workspace's heading level: h2 in the popup, h1 on the dedicated page */
     heading?: "h1" | "h2";
+    initialTab?: "chat" | "tasks";
 };
 
 /**
  * The assistant's workspace (Variant A): header with the Conversations slide-over, Chat and Tasks tabs. `Esc` closes
  * an open subview first, returning focus to its trigger.
  */
-export function AssistantWorkspace({ chat, name, churchName, controls, onEscape, composerRef, heading = "h2" }: WorkspaceProps) {
+export function AssistantWorkspace({
+    chat,
+    name,
+    churchName,
+    controls,
+    onEscape,
+    composerRef,
+    initialTab = "chat",
+    heading = "h2",
+}: WorkspaceProps) {
     const t = useTranslations("AssistantChat");
-    const [tab, setTab] = React.useState<"chat" | "tasks">("chat");
+    const [tab, setTab] = React.useState<"chat" | "tasks">(initialTab);
     const tasks = useTranslations("AssistantTasks");
     const taskHeading = React.useRef<HTMLHeadingElement>(null);
     const view = React.useRef(false);

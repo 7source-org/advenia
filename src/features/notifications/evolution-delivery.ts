@@ -1,3 +1,4 @@
+import { queuePrivateMessage } from "@/features/assistant/whatsapp-inbound";
 import type { Prisma } from "@prisma/client";
 import { effectiveIdentity } from "@/features/persons/service";
 import { EVOLUTION_SETTINGS_ID, evolutionName, readEvolutionSettings } from "@/features/whatsapp/evolution-settings";
@@ -255,6 +256,25 @@ async function bindEvolutionMessage(scope: string, attemptId: string, messageKey
 export async function reconcileEvolutionDelivery(token: string, event: EvolutionDeliveryWebhook, now = new Date()): Promise<void> {
     const [churchId, scope] = webhookTokens.idOf(token)?.split(":") ?? [];
     if (!churchId || !scope || event.instance !== evolutionName(churchId)) throw ApiError.unauthorized();
+    if (event.event === "messages.upsert") {
+        const { key, message, messageTimestamp } = event.data;
+        if (key.fromMe || !message) return;
+        const jid = key.remoteJid.endsWith("@lid") ? (key.remoteJidAlt ?? key.senderPn) : key.remoteJid;
+        const phone = jid?.match(/^(\d{7,15})@s\.whatsapp\.net$/)?.[1];
+        if (!phone) return;
+        const { enabled, serverUrl } = await readEvolutionSettings();
+        if (!enabled || !serverUrl || providerScope(serverUrl, churchId) !== scope) return;
+        const audio = message.audioMessage;
+        await queuePrivateMessage(key.id, {
+            connection: "evolution:" + churchId + ":" + scope,
+            churchId,
+            phone,
+            at: messageTimestamp ? Math.min(+now, messageTimestamp * 1000) : +now,
+            text: message.conversation ?? message.extendedTextMessage?.text,
+            voice: audio ? { id: key.id, size: audio.fileLength, seconds: audio.seconds } : undefined,
+        });
+        return;
+    }
     if (event.event === "connection.update") {
         // Only the server the Church uses now speaks for its connection
         const { serverUrl } = await readEvolutionSettings();

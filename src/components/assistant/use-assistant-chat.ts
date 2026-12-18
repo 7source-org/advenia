@@ -188,7 +188,9 @@ export function useAssistantChat(link: ChatLink) {
                     setConversations(list);
                     if (opened.current) return;
                     opened.current = true;
-                    if (list[0]) void select(list[0].id);
+                    const requested = new URLSearchParams(window.location.search).get("assistantConversation");
+                    const first = list.find((item) => item.id === requested) ?? list[0];
+                    if (first) void select(first.id);
                 })
                 .catch((error: unknown) => {
                     setConversations([]);

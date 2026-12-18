@@ -1,3 +1,4 @@
+import { reserveProvider } from "../setup/provider-lock";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -12,6 +13,7 @@ const instancePath = "/api/v1/instance/whatsapp-providers/evolution";
 
 // The Instance has one EvolutionAPI server: each test points it at its own fake one, so they cannot overlap.
 test.describe.configure({ mode: "serial" });
+reserveProvider("evolution");
 const fakeQr = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg==";
 
 async function fakeEvolution(apiKey: string) {

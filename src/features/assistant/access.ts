@@ -1,3 +1,4 @@
+import { roleUnchanged } from "@/lib/auth/permissions";
 import { localizedDisclosure } from "./notices";
 import { eraseAssistantMemory } from "./lifecycle";
 import type { Actor } from "@/lib/auth";
@@ -9,7 +10,7 @@ import { effectiveNames, lockChurch } from "@/features/persons/service";
 import { nextUpdatedAt } from "@/lib/api/concurrency";
 import { ApiError } from "@/lib/api/errors";
 import { audit } from "@/lib/audit";
-import { authorizeInSession } from "@/lib/auth/authorize";
+import { authorize, authorizeInSession } from "@/lib/auth/authorize";
 import { db, notDeleted } from "@/lib/db";
 import { readAI } from "./config";
 import { availability, modelsInUse } from "./gateway";
@@ -223,6 +224,34 @@ export async function listAssistantAccess(actor: Actor, query: PaginationQuery) 
     ]);
     const names = await effectiveNames(links.map((l) => l.personId));
     return { data: links.map((link) => describe(link, instance, actor, names)), pagination: { ...query, total } };
+}
+/** WhatsApp never inherits Guardian visibility or a web session. Recheck the current phone for every tool. */
+export async function privateLinks(actor: Actor, id?: string) {
+    authorize(actor, "assistant:personal");
+    if (actor.via !== "whatsapp" || !actor.whatsapp) throw ApiError.forbidden();
+    const { phone, connection } = actor.whatsapp;
+    const evolution = connection.startsWith("evolution:");
+    const [people, user, links, instance] = await Promise.all([
+        db.person.findMany({ where: { phone }, take: 2, select: { userId: true } }),
+        db.user.findUnique({ where: { id: actor.userId }, select: { role: true, banned: true } }),
+        db.link.findMany({
+            where: {
+                id,
+                person: { userId: actor.userId, phone },
+                church: {
+                    ...notDeleted,
+                    whatsappProvider: evolution ? "evolution" : "meta",
+                    ...(evolution && { id: connection.split(":")[1] }),
+                },
+            },
+            select: linkSelect,
+            orderBy: { id: "asc" },
+        }),
+        instanceState(db),
+    ]);
+    if (people.length !== 1 || people[0]?.userId !== actor.userId || !user || user.banned || !roleUnchanged(actor, user.role))
+        throw ApiError.forbidden();
+    return links.map((link) => describe(link, instance, actor, new Map())).filter((link) => link.canChat);
 }
 export async function getAssistantAccess(actor: Actor, id: string) {
     return access(db, actor, id);

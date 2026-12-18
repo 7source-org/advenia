@@ -2698,7 +2698,8 @@
             "assignments": "Atualizações de escala",
             "reminder": "Lembrete",
             "consent_request": "Pedido de consentimento",
-            "consent_recorded": "Consentimento registrado"
+            "consent_recorded": "Consentimento registrado",
+            "assistant_result": "Resultado do assistente"
         },
         "templateStatus": {
             "notSubmitted": "Não enviado",
@@ -2752,6 +2753,9 @@
         },
         "consentRecorded": {
             "body": "{church} registrou sua resposta ao pedido de consentimento. Obrigado."
+        },
+        "assistantResult": {
+            "body": "O resultado que você pediu em {church} está pronto. Abra o Advenia ou responda aqui para consultar."
         }
     },
     "WhatsAppAuthorization": {
@@ -3682,5 +3686,17 @@
         "reversible": "Rascunho criado",
         "conflict": "Alterado após a criação. Preservado.",
         "undone": "Rascunho descartado"
+    },
+    "AssistantWhatsApp": {
+        "register": "Cadastre seu número de telefone na sua igreja. Se o número estiver em mais de um cadastro, peça a correção à secretaria.",
+        "proof": "Use o link de resposta da notificação. Para outros pedidos, entre no Advenia.",
+        "choose": "Responda com o número da sua igreja. Envie “igreja” para mudar.",
+        "selected": "Você está conversando com {church}. Como posso ajudar?",
+        "unavailable": "O assistente está indisponível nesta igreja. Confira seu acesso e aceite no Advenia.",
+        "expired": "Esta continuação expirou. Abra a conversa no Advenia.",
+        "more": "Há mais informações neste resultado. Envie “continue” em até 15 minutos ou leia tudo no Advenia.",
+        "session": "Entre no Advenia para concluir esta ação.",
+        "approval": "Responda “aprovar {id}” ou “rejeitar {id}”.",
+        "help": "Envie “tarefas” ou “aprovações” para listar. Use “tarefa ID”, “pausar ID”, “retomar ID”, “cancelar ID”, “corrigir ID pedido” ou “desfazer ID”. Inicie com “segundo plano pedido”."
     }
 }

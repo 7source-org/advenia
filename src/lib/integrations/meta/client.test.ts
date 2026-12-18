@@ -90,3 +90,17 @@ describe("Meta Cloud API boundary", () => {
         ]);
     });
 });
+
+it("backs off only on an explicit send refusal and never forwards credentials to a foreign media origin", async () => {
+    const { sendMetaText, metaAudio } = await import("./client");
+    for (const [status, code] of [
+        [400, 131056],
+        [429, 4],
+    ] as const) {
+        provider.mockResolvedValueOnce(reply(status, { error: { code } }));
+        expect(await sendMetaText(sender, "+254712345678", "hello")).toEqual({ status: "rejected", transient: true });
+    }
+    provider.mockResolvedValueOnce(reply(200, { url: "https://attacker.example/voice", file_size: 10, duration: 1 }));
+    await expect(metaAudio(sender, "1")).rejects.toMatchObject({ code: "META_REQUEST_FAILED" });
+    expect(provider).toHaveBeenCalledTimes(3);
+});

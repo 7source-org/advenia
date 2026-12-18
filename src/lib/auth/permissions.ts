@@ -29,6 +29,8 @@ export const API_SCOPES = ["read", "write"] as const;
 export type ApiScope = (typeof API_SCOPES)[number];
 
 type Subject = { role: Role };
+/** Reject a long-running request if the Login no longer holds its original role. */
+export const roleUnchanged = (actor: Subject, role: unknown) => actor.role === toRole(role);
 
 /**
  * An actor's standing in one Church (from the Church context, src/features/churches): the Church administrator role

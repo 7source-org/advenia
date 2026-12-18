@@ -240,3 +240,19 @@ Keep `BETTER_AUTH_SECRET` stable or re-enter all provider keys after rotation.
 Run the conversation and tool checks (provider charges may apply), enter the primary alias and enable the assistant.
 Check transcription and embeddings separately. Overrides and fallback lists use saved aliases. Only verified
 capabilities can be used. See [ADR 0011](docs/adr/0011-assistant-ai-gateway.md) for deployment limits.
+
+### Private WhatsApp assistant
+
+Enable the assistant and select a WhatsApp provider in the Church. Keep the job worker running. For Meta, subscribe
+the app to messages at `/api/v1/webhooks/meta` and submit the **Assistant result** Utility template in each language
+you use. Outside the 24-hour window the assistant can send that notice only after approval and authorization for the
+Person's own number. The result remains in Advenia and is available on the next private turn.
+
+For an existing EvolutionAPI connection, start pairing again to register `MESSAGES_UPSERT` alongside delivery events.
+Keep webhook media in base64 disabled. The worker requests audio only after checking the sender, access, duration and
+size. If the provider omits the duration or size from both the event and media metadata, ask the Person to use text.
+
+A Person with a Login registers a unique phone number in their profile and accepts the assistant in each Church
+(a minor needs Guardian authorization). Send `church` to switch Churches on Meta, `help` for task and approval
+commands, or `continue` within 15 minutes for the rest of a long reply. The assistant resumes the most recently
+updated conversation on that Link. Actions requiring a session still need sign-in.

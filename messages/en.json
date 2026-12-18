@@ -2698,7 +2698,8 @@
             "assignments": "Assignment updates",
             "reminder": "Reminder",
             "consent_request": "Consent request",
-            "consent_recorded": "Consent recorded"
+            "consent_recorded": "Consent recorded",
+            "assistant_result": "Assistant result"
         },
         "templateStatus": {
             "notSubmitted": "Not submitted",
@@ -2752,6 +2753,9 @@
         },
         "consentRecorded": {
             "body": "{church} recorded your answer to its consent request. Thank you."
+        },
+        "assistantResult": {
+            "body": "Your requested result from {church} is ready. Open Advenia or reply here to see it."
         }
     },
     "WhatsAppAuthorization": {
@@ -3682,5 +3686,17 @@
         "reversible": "Draft created",
         "conflict": "Edited since creation. Preserved.",
         "undone": "Draft discarded"
+    },
+    "AssistantWhatsApp": {
+        "register": "Register your own phone number with your church. If it is shared, ask the office to correct the records.",
+        "proof": "Use the Response link in your notification. For other requests, sign in to Advenia.",
+        "choose": "Reply with the number of your church. Send “church” to change it.",
+        "selected": "You’re chatting with {church}. What would you like to do?",
+        "unavailable": "The assistant is unavailable for this church. Check your access and acceptance in Advenia.",
+        "expired": "This continuation has expired. Open the conversation in Advenia.",
+        "more": "There’s more to this result. Send “continue” within 15 minutes or read it all in Advenia.",
+        "session": "Sign in to Advenia to complete this action.",
+        "approval": "Reply “approve {id}” or “reject {id}”.",
+        "help": "Send “tasks” or “approvals” to list them. Use “task ID”, “pause ID”, “resume ID”, “cancel ID”, “correct ID request” or “undo ID”. Start work with “background request”."
     }
 }

@@ -6,7 +6,7 @@ import { env } from "@/lib/env";
 import { isLocale } from "@/i18n/config";
 import { messagesFor } from "@/i18n/messages";
 import { resolveChurchContext } from "@/features/churches/service";
-import { churchIdentity, getAssistantAccess } from "./access";
+import { churchIdentity, getAssistantAccess, privateLinks } from "./access";
 import { effectiveMode } from "./operations";
 import { linkSafeguards } from "./safeguards";
 import type { ToolContext } from "./toolkit";
@@ -15,8 +15,8 @@ import type { ToolContext } from "./toolkit";
 
 /** The Link, if its own Person may chat on it now. */
 export async function chatLink(actor: Actor, linkId: string) {
-    const access = await getAssistantAccess(actor, linkId);
-    if (!access.canChat) {
+    const access = actor.via === "whatsapp" ? (await privateLinks(actor, linkId))[0] : await getAssistantAccess(actor, linkId);
+    if (!access?.canChat) {
         throw ApiError.forbidden("The assistant is not available on this Link", "AI_NOT_ELIGIBLE");
     }
     return access;

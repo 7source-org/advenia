@@ -2698,7 +2698,8 @@
             "assignments": "Cambios de asignaciones",
             "reminder": "Recordatorio",
             "consent_request": "Solicitud de consentimiento",
-            "consent_recorded": "Consentimiento registrado"
+            "consent_recorded": "Consentimiento registrado",
+            "assistant_result": "Resultado del asistente"
         },
         "templateStatus": {
             "notSubmitted": "Sin enviar",
@@ -2752,6 +2753,9 @@
         },
         "consentRecorded": {
             "body": "{church} registró tu respuesta a su solicitud de consentimiento. Gracias."
+        },
+        "assistantResult": {
+            "body": "El resultado que solicitaste en {church} está listo. Abre Advenia o responde aquí para verlo."
         }
     },
     "WhatsAppAuthorization": {
@@ -3682,5 +3686,17 @@
         "reversible": "Borrador creado",
         "conflict": "Modificado después de su creación. Se conservó.",
         "undone": "Borrador descartado"
+    },
+    "AssistantWhatsApp": {
+        "register": "Registra tu número de teléfono en tu iglesia. Si aparece en más de un registro, pide a la secretaría que lo corrija.",
+        "proof": "Usa el enlace de respuesta de la notificación. Para otras solicitudes, inicia sesión en Advenia.",
+        "choose": "Responde con el número de tu iglesia. Envía “iglesia” para cambiar.",
+        "selected": "Estás conversando con {church}. ¿En qué te puedo ayudar?",
+        "unavailable": "El asistente no está disponible en esta iglesia. Revisa tu acceso y aceptación en Advenia.",
+        "expired": "Esta continuación venció. Abre la conversación en Advenia.",
+        "more": "Hay más información en este resultado. Envía “continue” en los próximos 15 minutos o lee todo en Advenia.",
+        "session": "Inicia sesión en Advenia para completar esta acción.",
+        "approval": "Responde “aprobar {id}” o “rechazar {id}”.",
+        "help": "Envía “tareas” o “aprobaciones” para listar. Usa “tarea ID”, “pausar ID”, “reanudar ID”, “cancelar ID”, “corregir ID solicitud” o “deshacer ID”. Empieza con “segundo plano solicitud”."
     }
 }

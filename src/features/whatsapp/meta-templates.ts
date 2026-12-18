@@ -13,6 +13,7 @@ export const META_TEMPLATES = {
     reminder: { message: "reminder", params: ["church", "date"], link: true },
     consent_request: { message: "consentRequest", params: ["church"], link: true },
     consent_recorded: { message: "consentRecorded", params: ["church"], link: false },
+    assistant_result: { message: "assistantResult", params: ["church"], link: false },
 } as const;
 
 export type MetaTemplateName = keyof typeof META_TEMPLATES;

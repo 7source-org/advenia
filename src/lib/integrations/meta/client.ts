@@ -2,9 +2,10 @@ import { setTimeout as delay } from "node:timers/promises";
 import { ApiError } from "@/lib/api/errors";
 import { env } from "@/lib/env";
 import { getLogger } from "@/lib/logger";
-import { BlockedAddressError, requestOutbound } from "@/lib/webhooks/http";
+import { BlockedAddressError, openOutbound, requestOutbound } from "@/lib/webhooks/http";
 import {
     metaErrorSchema,
+    mediaMetadata,
     metaPhoneNumberSchema,
     metaSentSchema,
     metaTemplateCreatedSchema,
@@ -22,7 +23,7 @@ const rejected = () => ApiError.badRequest("Meta Cloud API rejected the credenti
 
 async function request(
     { accessToken }: Token,
-    operation: "sender" | "findTemplate" | "createTemplate" | "editTemplate" | "send",
+    operation: "sender" | "findTemplate" | "createTemplate" | "editTemplate" | "send" | "media",
     path: string,
     data?: object,
 ) {
@@ -182,4 +183,57 @@ export async function sendMetaTemplate(sender: Sender, message: MetaTemplateMess
     } catch {
         return { status: "unknown" };
     }
+}
+
+export async function sendMetaText(sender: Sender, to: string, text: string) {
+    const response = await request(sender, "send", sender.phoneNumberId + "/messages", {
+        messaging_product: "whatsapp",
+        recipient_type: "individual",
+        to: to.slice(1),
+        type: "text",
+        text: { body: text, preview_url: false },
+    });
+    if (response.status === 200 && metaSentSchema.safeParse(parsed(response.body)).success) return { status: "accepted" as const };
+    return {
+        status: "rejected" as const,
+        transient: response.status === 429 || metaErrorSchema.safeParse(parsed(response.body)).data?.error.code === 131056,
+    };
+}
+
+export async function metaAudio(sender: Sender, id: string) {
+    const response = await request(sender, "media", encodeURIComponent(id) + "?phone_number_id=" + sender.phoneNumberId);
+    const info = mediaMetadata.safeParse(parsed(response.body)).data;
+    if (response.status !== 200 || !info) throw unavailable();
+    const url = new URL(info.url);
+    // Never forward the Graph token to an arbitrary host named in a media response.
+    if (url.origin !== new URL(env.META_GRAPH_API_URL).origin && url.origin !== "https://lookaside.fbsbx.com") throw unavailable();
+    return {
+        size: info.file_size,
+        seconds: info.duration,
+        download: async (max: number) => {
+            const response = await openOutbound(url, {
+                method: "GET",
+                headers: { authorization: "Bearer " + sender.accessToken },
+                timeoutMs: 12000,
+                allowPrivate: env.META_ALLOW_LOCAL_URLS,
+            });
+            if (response.status !== 200) {
+                response.body.destroy();
+                throw unavailable();
+            }
+            const audio = Buffer.alloc(Math.min(max, info.file_size));
+            let offset = 0;
+            try {
+                for await (const chunk of response.body) {
+                    if (offset + chunk.length > audio.length) throw unavailable();
+                    offset += chunk.copy(audio, offset);
+                }
+                if (offset !== info.file_size) throw unavailable();
+                return audio;
+            } catch {
+                audio.fill(0);
+                throw unavailable();
+            }
+        },
+    };
 }

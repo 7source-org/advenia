@@ -23,10 +23,9 @@ export type UsageFeature = (typeof usageFeatures)[number];
 /** Who an AI call is for: a Church (`churchId`) or the Instance (null), on which channel and for what. */
 export type UsageScope = { churchId: string | null; channel: UsageChannel; feature: UsageFeature; audioSeconds?: number };
 export const instanceScope = (feature: UsageFeature): UsageScope => ({ churchId: null, channel: "instance", feature });
-/** A Church's call from the web chat (and the native app). */
-export const webScope = (churchId: string, feature: UsageFeature, audioSeconds?: number): UsageScope => ({
+export const chatScope = (actor: { via: string }, churchId: string, feature: UsageFeature, audioSeconds?: number): UsageScope => ({
     churchId,
-    channel: "web",
+    channel: actor.via === "whatsapp" ? "whatsapp" : "web",
     feature,
     ...(audioSeconds !== undefined && { audioSeconds }),
 });

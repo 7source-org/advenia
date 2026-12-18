@@ -43,6 +43,37 @@ export const evolutionSendResponseSchema = z.object({ key: outboundKey, instance
 const webhookInstance = z.string().regex(/^advenia-[0-9a-f-]{36}$/);
 export const evolutionDeliveryWebhookSchema = z.discriminatedUnion("event", [
     z.object({
+        event: z.literal("messages.upsert"),
+        instance: webhookInstance,
+        data: z.object({
+            key: z.object({
+                id: externalId,
+                fromMe: z.boolean(),
+                remoteJid: externalId,
+                remoteJidAlt: externalId.nullish(),
+                senderPn: externalId.nullish(),
+            }),
+            messageTimestamp: z.coerce.number().int().positive().optional(),
+            message: z
+                .object({
+                    conversation: z.string().optional(),
+                    extendedTextMessage: z.object({ text: z.string() }).optional(),
+                    audioMessage: z
+                        .object({
+                            seconds: z.number().nonnegative().optional(),
+                            fileLength: z
+                                .union([
+                                    z.coerce.number().nonnegative(),
+                                    z.object({ low: z.number().nonnegative(), high: z.literal(0) }).transform((v) => v.low),
+                                ])
+                                .optional(),
+                        })
+                        .optional(),
+                })
+                .nullish(),
+        }),
+    }),
+    z.object({
         event: z.literal("send.message"),
         instance: webhookInstance,
         data: evolutionSendResponseSchema.extend({
@@ -65,3 +96,5 @@ export const evolutionDeliveryWebhookSchema = z.discriminatedUnion("event", [
 ]);
 
 export type EvolutionDeliveryWebhook = z.infer<typeof evolutionDeliveryWebhookSchema>;
+
+export const evolutionAudioSchema = z.object({ base64: z.base64().min(4) });

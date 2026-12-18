@@ -2,7 +2,7 @@ import type { Actor } from "@/lib/auth";
 import { ApiError } from "@/lib/api/errors";
 import { chatLink } from "./setting";
 import { runAI } from "./gateway";
-import { webScope } from "./usage";
+import { chatScope } from "./usage";
 import { admit, linkSafeguards } from "./safeguards";
 import { providerAudioMegabytes } from "./schemas";
 
@@ -54,10 +54,15 @@ export type VoiceNote = {
  * transcription limit and an active block, so nothing is transcribed while the Link is paused. Never counted as abuse.
  * The transcript is cut at the Link's message cap: it fills the composer, where the Person reviews it before sending.
  */
-export async function transcribeVoice(actor: Actor, linkId: string, note: VoiceNote) {
+export async function transcribeVoice(
+    actor: Actor,
+    linkId: string,
+    note: VoiceNote | { seconds: number; length: number; download: (max: number) => Promise<Buffer> },
+) {
     const access = await chatLink(actor, linkId);
     const safeguards = await linkSafeguards(linkId);
-    const max = Math.min(safeguards.maxAudioMegabytes, providerAudioMegabytes) * megabyte;
+    const max = Math.min(safeguards.maxAudioMegabytes, actor.via === "whatsapp" ? 10 : providerAudioMegabytes) * megabyte;
+    if (actor.via === "whatsapp") safeguards.maxAudioSeconds = Math.min(300, safeguards.maxAudioSeconds);
     if (note.seconds > safeguards.maxAudioSeconds)
         throw new ApiError(413, "AI_AUDIO_TOO_LONG", "The voice note is too long. Record a shorter one or type your request.", {
             max: safeguards.maxAudioSeconds,
@@ -66,15 +71,16 @@ export async function transcribeVoice(actor: Actor, linkId: string, note: VoiceN
     // Unavailable voice spends nothing of the Link's transcription limit.
     if (!access.voice) throw ApiError.conflict("Voice notes can't be transcribed now. Please type your request.", "AI_VOICE_UNAVAILABLE");
     await admit(linkId, safeguards, "transcription");
-    const audio = await readAudio(note.body, max);
+    const audio = "download" in note ? await note.download(max) : await readAudio(note.body, max);
     try {
+        if (audio.byteLength > max) throw tooLarge(max);
         const mime = audioFormat(audio);
         if (!mime) throw ApiError.badRequest("Unsupported audio format. Please type your request.", "AI_AUDIO_UNSUPPORTED");
         const { text = "" } = await runAI(
             "transcription",
             { check: "transcription", mime, audio },
             // The recorder's declared length (the audio is never transcoded to measure it), bounded by the Link's caps.
-            webScope(access.churchId, "transcription", note.seconds),
+            chatScope(actor, access.churchId, "transcription", note.seconds),
         );
         if (!text.trim()) throw new ApiError(422, "AI_TRANSCRIPTION_EMPTY", "No speech was recognized. Try again or type your request.");
         return { text: text.trim().slice(0, safeguards.maxCharacters) };

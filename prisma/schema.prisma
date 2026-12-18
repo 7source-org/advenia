@@ -1360,6 +1360,39 @@ model AssistantInstance {
   @@map("assistantInstance")
 }
 
+/// One provider event. The job takes and clears the payload before any side effect.
+model AssistantInbound {
+  id        String   @id @default(uuid(7))
+  key       String   @unique
+  payload   Json?
+  personId  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([createdAt])
+  @@index([personId])
+  @@map("assistantInbound")
+}
+
+/// Routing and a short-lived cursor only. The prepared reply stays in its authorized conversation or task.
+model AssistantThread {
+  id         String    @id @default(uuid(7))
+  personId   String
+  connection String
+  linkId     String?
+  choices    String[]
+  inboundAt  DateTime
+  source     String?
+  offset     Int       @default(0)
+  expiresAt  DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@unique([personId, connection])
+  @@index([linkId])
+  @@map("assistantThread")
+}
+
 /// A private conversation of a Person with the Church's assistant, on one Link. Personal data: the Person deletes it
 /// (physically), and it goes with its Link.
 model AssistantConversation {
@@ -1393,25 +1426,27 @@ enum AssistantTaskStatus {
 
 /// The private work of one Link. A job carries only the task id and the expected checkpoint.
 model AssistantTask {
-  id             String                 @id @default(uuid(7))
-  linkId         String
-  link           Link                   @relation(fields: [linkId], references: [id], onDelete: Cascade)
-  conversationId String?
-  conversation   AssistantConversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
-  title          String
-  requesterId    String
-  request        String
-  status         AssistantTaskStatus    @default(running)
-  revision       Int                    @default(0)
-  claimed        Boolean                @default(false)
-  allowance      Int
-  count          Int                    @default(0)
-  plan           Json
-  steps          Json                   @default("[]")
-  answer         String                 @default("")
-  correction     String?
-  createdAt      DateTime               @default(now())
-  updatedAt      DateTime               @updatedAt
+  whatsappConnection String?
+  whatsappPending    Boolean                @default(false)
+  id                 String                 @id @default(uuid(7))
+  linkId             String
+  link               Link                   @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  conversationId     String?
+  conversation       AssistantConversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  title              String
+  requesterId        String
+  request            String
+  status             AssistantTaskStatus    @default(running)
+  revision           Int                    @default(0)
+  claimed            Boolean                @default(false)
+  allowance          Int
+  count              Int                    @default(0)
+  plan               Json
+  steps              Json                   @default("[]")
+  answer             String                 @default("")
+  correction         String?
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
 
   @@index([linkId, status, updatedAt])
   @@index([conversationId])
@@ -1434,26 +1469,27 @@ enum AssistantMessageStatus {
 }
 
 model AssistantMessage {
-  id             String                 @id @default(uuid(7))
-  conversationId String
-  conversation   AssistantConversation  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  role           AssistantRole
-  content        String
-  status         AssistantMessageStatus @default(complete)
+  whatsappPending Boolean                @default(false)
+  id              String                 @id @default(uuid(7))
+  conversationId  String
+  conversation    AssistantConversation  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role            AssistantRole
+  content         String
+  status          AssistantMessageStatus @default(complete)
   /// The Person's rating of a reply: 1 helpful, -1 not helpful
-  rating         Int?
+  rating          Int?
   /// The screen a request was about (`serviceId`, `ministryId`), checked again whenever it is answered
-  pageContext    Json?
+  pageContext     Json?
   /// What a model reads of this message, when screening kept less than its content: the Church/Advenia parts of a
   /// mixed request, or nothing ("") for a request refused or answered without a model, and for that answer
-  modelContent   String?
+  modelContent    String?
   /// Rich results shown with a reply (tables, lists, calendars, charts, downloads), built from its tool calls
-  blocks         Json?
+  blocks          Json?
   /// The standing its tools read under (`{ instance, administrator, leaderships }`): a reply read with a standing the
   /// Person no longer holds is hidden and never reaches a model again
-  scope          Json?
-  createdAt      DateTime               @default(now())
-  updatedAt      DateTime               @updatedAt
+  scope           Json?
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
 
   @@index([conversationId, createdAt])
   @@map("assistantMessage")

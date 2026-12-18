@@ -272,6 +272,8 @@ describe("Logical deletion (ADR 0004)", () => {
         whatsAppAuthorization:
             "privacy: withdrawn by the Person or Guardian, voided when a new Guardian takes over, or removed with its Link",
         sentReminder: "privacy: a removed Person's reminder records in that Church (their Notifications stay, anonymised)",
+        assistantInbound: "infrastructure: expired webhook deduplication receipts",
+        assistantThread: "privacy: expired WhatsApp routing and continuation cursors",
         assistantConversation:
             "privacy: a Person erases their own assistant conversation (its messages go with it), or it goes with its Link",
         assistantMessage: "privacy: a request no model can take is refused, not kept; erased with its conversation or past its retention",

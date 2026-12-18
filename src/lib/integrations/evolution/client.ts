@@ -5,6 +5,7 @@ import { getLogger } from "@/lib/logger";
 import { BlockedAddressError, requestOutbound } from "@/lib/webhooks/http";
 import {
     connectionStateSchema,
+    evolutionAudioSchema,
     connectResponseSchema,
     createResponseSchema,
     evolutionInstanceListSchema,
@@ -17,7 +18,7 @@ const unavailable = () => new ApiError(502, "EVOLUTION_REQUEST_FAILED", "Evoluti
 
 async function request(
     credentials: Credentials,
-    operation: "state" | "list" | "create" | "connect" | "webhook" | "send",
+    operation: "state" | "list" | "create" | "connect" | "webhook" | "send" | "audio",
     path: string,
     data?: object,
 ) {
@@ -33,7 +34,7 @@ async function request(
             allowPrivate: env.EVOLUTION_ALLOW_LOCAL_URLS,
             // Creating with qrcode enabled waits five seconds in EvolutionAPI 2.3.8 before replying.
             timeoutMs: data ? 12000 : readOnly ? 3000 : 6000,
-            responseLimit: operation === "list" ? 2_000_000 : 200_000,
+            responseLimit: operation === "audio" ? 14_100_000 : operation === "list" ? 2_000_000 : 200_000,
         });
         log.info({ provider: "evolution", operation, method, status: response.status, duration: Date.now() - start });
         return response;
@@ -116,7 +117,7 @@ export async function configureEvolutionDeliveryWebhook(credentials: Credentials
             headers: { "x-advenia-evolution-token": token },
             byEvents: false,
             base64: false,
-            events: ["SEND_MESSAGE", "MESSAGES_UPDATE", "CONNECTION_UPDATE"],
+            events: ["SEND_MESSAGE", "MESSAGES_UPSERT", "MESSAGES_UPDATE", "CONNECTION_UPDATE"],
         },
     });
     if (response.status !== 201 && response.status !== 200) throw unavailable();
@@ -145,4 +146,15 @@ export async function sendEvolutionText(credentials: Credentials, name: string, 
     } catch {
         return { status: "unknown" };
     }
+}
+
+export async function evolutionAudio(credentials: Credentials, name: string, id: string) {
+    const response = await request(credentials, "audio", "chat/getBase64FromMediaMessage/" + encodeURIComponent(name), {
+        message: { key: { id } },
+        convertToMp4: false,
+    });
+    if (response.status !== 200 && response.status !== 201) throw unavailable();
+    const data = evolutionAudioSchema.safeParse(json(response.body)).data;
+    if (!data) throw unavailable();
+    return Buffer.from(data.base64, "base64");
 }

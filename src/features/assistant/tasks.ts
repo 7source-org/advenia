@@ -7,7 +7,7 @@ import { audit, auditMany } from "@/lib/audit";
 import { enqueue, transactionJobOptions } from "@/lib/jobs";
 import { chatLink, chatSetting, toolContext, type Setting } from "./setting";
 import { activeStatuses as active, activeTask, type Task, type TaskControl } from "./schemas";
-import { assertWithinBudget, webScope } from "./usage";
+import { assertWithinBudget, chatScope } from "./usage";
 import { type ToolCall, type ChatTurn, classify, streamAI, windowOf, outputOf } from "./gateway";
 import { estimateTokens, fitContext } from "./budget";
 import { frame, data as framedData } from "./framing";
@@ -63,6 +63,7 @@ export async function startTask(
                 conversationId,
                 title: conversation.title,
                 requesterId: actor.userId,
+                whatsappConnection: actor.whatsapp?.connection,
                 request,
                 plan: json(plan),
                 steps: json({ scope, entries }),
@@ -234,7 +235,7 @@ export async function controlTask(actor: Actor, linkId: string, id: string, inpu
     if (action === "resume" || action === "correct") {
         if (!(await db.assistantTask.count({ where: { id, linkId, requesterId: actor.userId } }))) throw missing();
         await assertWithinBudget(churchId);
-        await admit(linkId, safeguards, "message");
+        if (actor.via !== "whatsapp") await admit(linkId, safeguards, "message");
     }
     if (input.action === "correct") {
         const content = input.content;
@@ -243,7 +244,7 @@ export async function controlTask(actor: Actor, linkId: string, id: string, inpu
         const verdict = screen(content, { context: true });
         if (
             verdict.kind !== "related" &&
-            !(verdict.kind === "uncertain" && (await classify(content, webScope(churchId, "screening"))) === "related")
+            !(verdict.kind === "uncertain" && (await classify(content, chatScope(actor, churchId, "screening"))) === "related")
         )
             throw ApiError.badRequest("Invalid correction", "AI_TASK_CORRECTION");
     }
@@ -318,7 +319,7 @@ async function planNext(row: AssistantTask, plan: Plan, setting: Setting, contex
             }
             return { system, messages, maxOutputTokens: output, tools };
         },
-        webScope(access.churchId, "conversation"),
+        chatScope(context.actor, access.churchId, "conversation"),
     );
     let text = "";
     let next = await run.next();
@@ -409,6 +410,12 @@ export async function runTaskStep({ id, revision }: { id: string; revision: numb
         const user = await db.user.findUnique({ where: { id: row.requesterId }, select: { id: true, role: true, banned: true } });
         if (!user || user.banned) throw ApiError.forbidden();
         const actor = sessionActor(user);
+        if (row.whatsappConnection) {
+            const person = await db.person.findUnique({ where: { userId: user.id }, select: { phone: true } });
+            if (!person?.phone) throw ApiError.forbidden();
+            actor.via = "whatsapp";
+            actor.whatsapp = { phone: person.phone, connection: row.whatsappConnection };
+        }
         const setting = await chatSetting(actor, row.linkId);
         if (!holds(journal(row.steps).scope, await standing(actor, row.linkId))) throw ApiError.forbidden();
         await assertWithinBudget(setting.access.churchId);
@@ -446,6 +453,8 @@ export async function runTaskStep({ id, revision }: { id: string; revision: numb
             },
         });
         if (status === "running") await queue(tx, id, revision + 1);
+        else if (row.whatsappConnection && latest.status === "running" && status !== "forbidden")
+            await enqueue("assistant.result", { id, revision: revision + 1 }, transactionJobOptions(tx));
     });
 }
 

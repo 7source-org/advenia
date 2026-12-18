@@ -646,6 +646,8 @@ describe("what the file holds", () => {
                 "churchImport",
                 "assistantInstance",
                 // Private conversations stay on the Instance whose providers processed them.
+                "assistantInbound",
+                "assistantThread",
                 "assistantConversation",
                 "assistantMessage",
                 "assistantSummary",

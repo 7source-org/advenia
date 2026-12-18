@@ -213,7 +213,8 @@ export async function requireSession() {
 export type Actor = {
     userId: string;
     role: Role;
-    via: "session" | "apiKey";
+    via: "session" | "apiKey" | "whatsapp";
+    whatsapp?: { connection: string; phone: string };
     apiKeyId?: string;
     /** Session of the request (via "session") — e.g. to tell the current session apart in the sessions list */
     sessionId?: string;

@@ -12,7 +12,7 @@ registry.registerPath({
     method: "post",
     path: "/api/v1/webhooks/evolution",
     tags: ["Notifications"],
-    summary: "Reconcile an EvolutionAPI message delivery",
+    summary: "Receive private assistant messages and reconcile EvolutionAPI deliveries",
     security: [{ evolutionWebhookToken: [] }],
     request: { body: { required: true, content: { "application/json": { schema: evolutionDeliveryWebhookSchema } } } },
     responses: {

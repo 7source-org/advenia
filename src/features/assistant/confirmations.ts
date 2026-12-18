@@ -34,6 +34,7 @@ const select = {
     conversationId: true,
     operation: true,
     input: true,
+    channel: true,
     mode: true,
     status: true,
     summary: true,
@@ -110,6 +111,7 @@ export async function proposeConfirmation(
     const row = await db.assistantConfirmation.create({
         data: {
             linkId: where.linkId,
+            channel: context.actor.via === "whatsapp" ? "whatsapp" : "web",
             conversationId: where.conversationId,
             operation: tool.name,
             input: input as Prisma.InputJsonValue,
@@ -180,6 +182,7 @@ async function replace(
                 data: {
                     linkId: row.linkId,
                     conversationId: row.conversationId,
+                    channel: row.channel,
                     operation: row.operation,
                     input: row.input as Prisma.InputJsonValue,
                     mode,

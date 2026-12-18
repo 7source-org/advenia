@@ -30,7 +30,7 @@ registry.registerPath({
     method: "post",
     path: "/api/v1/webhooks/meta",
     tags: ["Instance"],
-    summary: "Apply Meta template approval, pause and category events",
+    summary: "Receive private assistant messages, delivery statuses and Meta template events",
     description: "Events of other business accounts, unknown templates or other fields are acknowledged and ignored.",
     security: [{ metaSignature: [] }],
     request: { body: { required: true, content: { "application/json": { schema: metaWebhookSchema } } } },

@@ -1,4 +1,5 @@
 "use client";
+import { useSearchParams } from "next/navigation";
 import { useRef } from "react";
 import { AssistantWorkspace } from "@/components/assistant/assistant-workspace";
 import { useSharedAssistantChat } from "@/components/assistant/shell-assistant";
@@ -17,10 +18,18 @@ function OwnChat(props: Props) {
 }
 
 function Workspace({ chat, name, churchName }: Props & { chat: AssistantChat }) {
+    const params = useSearchParams();
     const composer = useRef<HTMLTextAreaElement | null>(null);
     return (
         <div className="flex h-[calc(100dvh-8rem)] min-h-[28rem] flex-col overflow-hidden rounded-2xl border bg-background">
-            <AssistantWorkspace chat={chat} name={name} churchName={churchName} composerRef={composer} heading="h1" />
+            <AssistantWorkspace
+                chat={chat}
+                name={name}
+                churchName={churchName}
+                composerRef={composer}
+                heading="h1"
+                initialTab={params.has("assistantTask") ? "tasks" : "chat"}
+            />
         </div>
     );
 }

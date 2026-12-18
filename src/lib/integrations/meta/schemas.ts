@@ -74,6 +74,7 @@ const messagesChange = z.object({
     field: z.literal("messages"),
     value: z.object({
         metadata: z.object({ phone_number_id: metaId }),
+        messages: z.array(z.unknown()).max(1000).optional(),
         statuses: z.array(z.unknown()).max(1000).optional(),
     }),
 });
@@ -116,3 +117,30 @@ export function metaMessageStatuses(changes: unknown[]) {
 export type MetaMessageStatus = ReturnType<typeof metaMessageStatuses>[number];
 export type MetaWebhook = z.infer<typeof metaWebhookSchema>;
 export type MetaTemplateChange = ReturnType<typeof metaTemplateChanges>[number];
+
+const inbound = z.object({
+    id: z.string().min(1).max(200),
+    from: z.string().regex(/^\d{7,15}$/),
+    timestamp: z.coerce.number().int().positive(),
+    type: z.enum(["text", "audio"]),
+    text: z.object({ body: z.string() }).optional(),
+    audio: z
+        .object({
+            id: metaId,
+            seconds: z.number().nonnegative().optional(),
+            duration: z.number().nonnegative().optional(),
+            file_size: z.number().nonnegative().optional(),
+        })
+        .optional(),
+});
+export function metaInbound(changes: unknown[], phoneNumberId: string) {
+    return changes.flatMap((value) => {
+        const parsed = messagesChange.safeParse(value).data?.value;
+        if (parsed?.metadata.phone_number_id !== phoneNumberId) return [];
+        return (parsed.messages ?? []).flatMap((entry) => {
+            const message = inbound.safeParse(entry).data;
+            return message ? [message] : [];
+        });
+    });
+}
+export const mediaMetadata = z.object({ url: z.url(), file_size: z.number().int().positive(), duration: z.number().positive().optional() });

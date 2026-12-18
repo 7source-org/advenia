@@ -85,7 +85,7 @@ export const updateMetaSettingsSchema = z
     })
     .meta({ id: "UpdateMetaSettings" });
 
-export const metaTemplateNameSchema = z.enum(["assignments", "reminder", "consent_request", "consent_recorded"]);
+export const metaTemplateNameSchema = z.enum(["assignments", "reminder", "consent_request", "consent_recorded", "assistant_result"]);
 
 /**
  * notSubmitted: never submitted. pending | approved | rejected | paused | disabled: Meta's review of the latest

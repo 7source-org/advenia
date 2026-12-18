@@ -1,3 +1,4 @@
+import { reserveProvider } from "../setup/provider-lock";
 import { createHmac, randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { expect, test } from "@playwright/test";
@@ -14,6 +15,7 @@ const templatesPath = `${settingsPath}/templates`;
 
 // The Instance has one Meta sender and the test server one Graph API address (tests/e2e/server.env): run serially.
 test.describe.configure({ mode: "serial" });
+reserveProvider("meta");
 
 type Remote = { id: string; name: string; language: string; status: string; category: string; components: unknown[] };
 type Sent = { id: string; to: string; template: string; buttonSuffix: string | null; callbackData: string };

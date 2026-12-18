@@ -1,3 +1,5 @@
+import { reserveProvider } from "../setup/provider-lock";
+import { createHmac, randomUUID } from "node:crypto";
 import { churchRunByNewLogin, linkToChurch } from "../setup/churches";
 import { waitForEmail } from "../setup/mailpit";
 import { createServer } from "node:http";
@@ -1312,4 +1314,171 @@ test("Administrators bound conversation retention, and Persons clear their memor
         await request.patch(path, { data: { op: "remove", id: model } });
         await request.patch(path, { data: { ...original, op: "configure" } });
     }
+});
+
+test.describe("Private WhatsApp", () => {
+    reserveProvider("meta");
+    reserveProvider("evolution");
+
+    test("signed Meta and EvolutionAPI webhooks continue web chat, split answers once and transcribe private audio", async ({
+        browser,
+        baseURL,
+        request,
+        playwright,
+    }) => {
+        const ai = await startFakeAI();
+        const original = await (await request.get(path)).json();
+        const model = "private" + Date.now();
+        const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+        const visitor = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+        const api = administrator.context.request;
+        const base = "/api/v1/churches/" + church.id;
+        const providers = "/api/v1/instance/whatsapp-providers/";
+        const phone = "2547" + String(Date.now()).slice(-8);
+        const credentials = {
+            enabled: true,
+            businessAccountId: String(Date.now()),
+            phoneNumberId: "2000088",
+            appSecret: randomUUID(),
+            verifyToken: randomUUID(),
+            accessToken: randomUUID(),
+        };
+        const instanceName = "advenia-" + church.id;
+        const sent: string[] = [];
+        let token = "";
+        const server = createServer(async (req, res) => {
+            let raw = "";
+            for await (const chunk of req) raw += chunk;
+            const body = raw ? JSON.parse(raw) : {};
+            res.setHeader("content-type", "application/json");
+            if (req.url?.endsWith("/messages")) {
+                sent.push(body.text.body);
+                res.end(JSON.stringify({ messages: [{ id: randomUUID() }] }));
+            } else if (req.url?.split("?")[0]?.endsWith("/" + credentials.phoneNumberId))
+                res.end(JSON.stringify({ id: credentials.phoneNumberId }));
+            else if (req.url?.includes("/777?")) res.end(JSON.stringify({ url: "http://127.0.0.1:4590/audio", file_size: 8, duration: 5 }));
+            else if (req.url === "/audio") res.end("OggSdata");
+            else if (req.url?.includes("connectionState")) res.end(JSON.stringify({ instance: { instanceName, state: "open" } }));
+            else if (req.url?.includes("webhook/set")) {
+                token = body.webhook.headers["x-advenia-evolution-token"];
+                res.end("{}");
+            } else if (req.url?.includes("getBase64")) res.end(JSON.stringify({ base64: Buffer.from("OggSdata").toString("base64") }));
+            else if (req.url?.includes("sendText")) {
+                sent.push(body.text);
+                res.writeHead(201).end(JSON.stringify({ instanceId: "local", key: { id: randomUUID(), fromMe: true } }));
+            } else res.writeHead(404).end("{}");
+        });
+        server.listen(4590, "127.0.0.1");
+        await once(server, "listening");
+        try {
+            for (const data of [
+                { op: "save", id: model, kind: "ollama", model: "sample", url: ai.url },
+                ...["conversation", "tools", "transcription"].map((check) => ({ op: "probe", id: model, check, acceptCharges: true })),
+                { op: "configure", enabled: true, localOnly: false, primary: model, routes: {} },
+            ])
+                expect((await request.patch(path, { data })).status()).toBe(200);
+            expect((await api.patch("/api/v1/me", { data: { phone: "+" + phone } })).status()).toBe(200);
+            expect((await api.patch(base, { data: { requireConsent: false } })).status()).toBe(200);
+            expect((await api.patch(base + "/assistant", { data: { enabled: true } })).status()).toBe(200);
+            const own = "/api/v1/me/assistant/" + (await (await api.get("/api/v1/me/assistant")).json()).data[0].id;
+            expect((await api.patch(own, { data: { accepted: true } })).status()).toBe(200);
+            const conversation = await (await api.post(own + "/conversations", { data: {} })).json();
+            const messages = own + "/conversations/" + conversation.id + "/messages";
+            ai.plays.push({ chunks: ["Web answer"] });
+            expect((await api.post(messages, { data: { content: "Show my schedule" } })).ok()).toBe(true);
+            expect((await request.patch(providers + "meta", { data: credentials })).status()).toBe(200);
+            expect((await api.patch(base + "/whatsapp-settings", { data: { provider: "meta" } })).status()).toBe(200);
+            const meta = (text: string | null, id = randomUUID()) => {
+                const data = JSON.stringify({
+                    object: "whatsapp_business_account",
+                    entry: [
+                        {
+                            id: credentials.businessAccountId,
+                            changes: [
+                                {
+                                    field: "messages",
+                                    value: {
+                                        metadata: { phone_number_id: credentials.phoneNumberId },
+                                        messages: [
+                                            {
+                                                from: phone,
+                                                id,
+                                                timestamp: String(Math.floor(Date.now() / 1000)),
+                                                ...(text
+                                                    ? { type: "text", text: { body: text } }
+                                                    : { type: "audio", audio: { id: "777" } }),
+                                            },
+                                        ],
+                                    },
+                                },
+                            ],
+                        },
+                    ],
+                });
+                return visitor.post("/api/v1/webhooks/meta", {
+                    data,
+                    headers: {
+                        "content-type": "application/json",
+                        "x-hub-signature-256": "sha256=" + createHmac("sha256", credentials.appSecret).update(data).digest("hex"),
+                    },
+                });
+            };
+            const lines = Array.from({ length: 5 }, (_, i) => String(i).repeat(3500));
+            ai.plays.push({ chunks: lines.map((line) => line + "\n") });
+            const id = randomUUID();
+            for (let i = 0; i < 2; i++) expect((await meta("My next schedule", id)).status()).toBe(200);
+            await expect.poll(() => sent.length, { timeout: 30000 }).toBe(3);
+            expect(sent[2]).toContain("continue");
+            expect(sent.every((text) => text.length <= 3800)).toBe(true);
+            expect(JSON.stringify(ai.turns().at(-1))).toContain("Web answer");
+            const count = ai.requests.length;
+            expect((await meta("continue")).status()).toBe(200);
+            await expect.poll(() => sent.slice(3), { timeout: 30000 }).toEqual(lines.slice(3));
+            expect(ai.requests).toHaveLength(count);
+            ai.transcripts.push("My next service");
+            ai.plays.push({ chunks: ["Meta voice answer"] });
+            expect((await meta(null)).status()).toBe(200);
+            await expect.poll(() => sent.at(-1), { timeout: 30000 }).toBe("Meta voice answer");
+            expect(
+                (
+                    await request.patch(providers + "evolution", {
+                        data: { enabled: true, serverUrl: "http://127.0.0.1:4590", apiKey: randomUUID() },
+                    })
+                ).status(),
+            ).toBe(200);
+            expect((await api.patch(base + "/whatsapp-settings", { data: { provider: "evolution" } })).status()).toBe(200);
+            expect((await api.post(base + "/whatsapp-settings/pairing")).status()).toBe(200);
+            expect(token).toBeTruthy();
+            ai.transcripts.push("Show my ministries");
+            ai.plays.push({ chunks: ["Voice answer"] });
+            const voice = {
+                event: "messages.upsert",
+                instance: instanceName,
+                data: {
+                    key: { id: randomUUID(), remoteJid: phone + "@s.whatsapp.net", fromMe: false },
+                    message: { audioMessage: { seconds: 5, fileLength: 8 } },
+                },
+            };
+            for (let i = 0; i < 2; i++)
+                expect(
+                    (
+                        await visitor.post("/api/v1/webhooks/evolution", { data: voice, headers: { "x-advenia-evolution-token": token } })
+                    ).status(),
+                ).toBe(204);
+            await expect.poll(() => sent.at(-1), { timeout: 30000 }).toBe("Voice answer");
+            const history = await (await api.get(messages)).json();
+            expect(history.data).toHaveLength(8);
+            expect(history.data).toContainEqual(expect.objectContaining({ content: "My next service" }));
+            expect(history.data).toContainEqual(expect.objectContaining({ content: "Show my ministries" }));
+        } finally {
+            server.close();
+            ai.close();
+            await visitor.dispose();
+            await administrator.context.close();
+            await request.patch(providers + "meta", { data: { enabled: false } });
+            await request.patch(providers + "evolution", { data: { enabled: false, serverUrl: null, apiKey: null } });
+            await request.patch(path, { data: { op: "remove", id: model } });
+            await request.patch(path, { data: { ...original, op: "configure" } });
+        }
+    });
 });
