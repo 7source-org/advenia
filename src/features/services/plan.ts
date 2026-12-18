@@ -12,6 +12,7 @@ import { ApiError } from "@/lib/api/errors";
 import { MAX_PAGE_SIZE } from "@/lib/api/pagination";
 import { notDeleted } from "@/lib/db";
 import { localHour, serviceStart } from "./local-time";
+import { ministryRefSelect, type seriesPositionSelect, type servicePositionSelect } from "./plan-selects";
 import type { SelectableServiceMinistry, ServicePlanInput, ServicePlanMinistry, ServiceSeriesPlanMinistry } from "./schemas";
 import { isDatePaused, occurrencePattern, weekOf } from "./series-pattern";
 
@@ -31,48 +32,6 @@ export const IMPLICIT_POSITION_PREFIX = "implicit:";
 export const implicitPositionId = (ministryId: string) => `${IMPLICIT_POSITION_PREFIX}${ministryId}`;
 export const positionKeyOf = (positionId: string | null) => positionId ?? IMPLICIT_POSITION_KEY;
 export const revisionKeyOf = (revisionId: string | null) => revisionId ?? BASE_REVISION_KEY;
-
-const ministryRefSelect = {
-    id: true,
-    name: true,
-    nameKey: true,
-    icon: true,
-    color: true,
-} satisfies Prisma.MinistrySelect;
-
-const positionRefSelect = {
-    id: true,
-    name: true,
-    nameKey: true,
-    defaultCoverage: true,
-    archivedAt: true,
-} satisfies Prisma.PositionSelect;
-
-export const servicePositionSelect = {
-    id: true,
-    ministryId: true,
-    positionId: true,
-    positionKey: true,
-    coverage: true,
-    coverageOverride: true,
-    coverageSource: true,
-    needsReview: true,
-    ministry: { select: ministryRefSelect },
-    position: { select: positionRefSelect },
-} satisfies Prisma.ServicePositionSelect;
-
-export const seriesPositionSelect = {
-    id: true,
-    revisionId: true,
-    revisionKey: true,
-    ministryId: true,
-    positionId: true,
-    positionKey: true,
-    coverageOverride: true,
-    needsReview: true,
-    ministry: { select: ministryRefSelect },
-    position: { select: positionRefSelect },
-} satisfies Prisma.ServiceSeriesPositionSelect;
 
 export type ServicePositionRow = Prisma.ServicePositionGetPayload<{ select: typeof servicePositionSelect }>;
 export type SeriesPositionRow = Prisma.ServiceSeriesPositionGetPayload<{ select: typeof seriesPositionSelect }>;

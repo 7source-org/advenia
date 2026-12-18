@@ -34,15 +34,14 @@ import {
     sameSeriesPlan,
     sameServicePlan,
     seriesOverridesMap,
-    seriesPositionSelect,
     seriesRowToServicePosition,
     seriesRowsToResolved,
     serviceOrder,
-    servicePositionSelect,
     toSeriesPlan,
     toServicePlan,
     validatePlanInput,
 } from "./plan";
+import { seriesPositionSelect, servicePositionSelect } from "./plan-selects";
 import { isDatePaused, occurrencePattern as resolveOccurrencePattern, weekOf } from "./series-pattern";
 import {
     type CreateServiceInput,
