@@ -74,8 +74,11 @@ export async function deliver(input: Inbound, parts: string[], target?: Destinat
         for (let attempt = 0; attempt < 3; attempt++) {
             if (attempt) await wait(500 * 2 ** attempt);
             if (!(await paced(input.connection, deadline))) return false;
+            // A group's thread has its own, slower pace beside the connection's.
+            if (input.to && !(await paced("group:" + input.groupId, deadline, 3, 5))) return false;
             const sender = await transport(input);
-            if (!sender || (check && !(await check()))) return false;
+            // Groups are on EvolutionAPI only.
+            if (!sender || (input.to && sender.name === undefined) || (check && !(await check()))) return false;
             if (target) await chatLink(target.actor, target.setting.access.id);
             if (sender.phoneNumberId) {
                 const last = target ? await lastInbound(target.threadId) : input.at;
@@ -87,7 +90,7 @@ export async function deliver(input: Inbound, parts: string[], target?: Destinat
             }
             const result =
                 sender.name !== undefined
-                    ? await sendEvolutionText(sender, sender.name, input.phone, text)
+                    ? await sendEvolutionText(sender, sender.name, input.to ?? input.phone, text)
                     : await sendMetaText(sender, input.phone, text);
             if (result.status === "accepted") break;
             if (result.status !== "rejected" || !result.transient || attempt === 2) return false;
@@ -99,9 +102,9 @@ async function lastInbound(id: string) {
     const thread = await db.assistantThread.findUnique({ where: { id }, select: { inboundAt: true } });
     return thread?.inboundAt.getTime() ?? 0;
 }
-async function paced(connection: string, deadline: number) {
+async function paced(key: string, deadline: number, points = 5, duration = 1) {
     while (performance.now() < deadline) {
-        const seconds = await consumeQuota("assistant-out:" + connection, { points: 5, duration: 1 });
+        const seconds = await consumeQuota("assistant-out:" + key, { points, duration });
         if (seconds === null) return true;
         if (performance.now() + seconds * 1000 > deadline) return false;
         await wait(seconds * 1000);

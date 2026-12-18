@@ -658,6 +658,8 @@ describe("what the file holds", () => {
                 // Usage, costs and budget alerts were charged by this Instance's providers, at its rates.
                 "assistantUsage",
                 "assistantBudgetState",
+                // Registered groups name groups of this Instance's EvolutionAPI connection, which the file never carries.
+                "assistantGroup",
                 "evolutionSettings",
                 "metaSettings",
                 "metaTemplate",

@@ -301,7 +301,12 @@
             "AI_TASK_NOT_FOUND": "Tarefa não encontrada.",
             "AI_TASK_CORRECTION": "Descreva a tarefa revisada da Igreja sem incluir credenciais.",
             "AI_TASK_CHOICE": "Escolha manter ou cancelar as tarefas.",
-            "AI_RETENTION_CEILING": "A igreja só pode encurtar a retenção: informe no máximo os dias da instância."
+            "AI_RETENTION_CEILING": "A igreja só pode encurtar a retenção: informe no máximo os dias da instância.",
+            "AI_GROUP_NOT_FOUND": "Este grupo do WhatsApp não está registrado nesta igreja.",
+            "AI_GROUPS_UNAVAILABLE": "Grupos do WhatsApp exigem que esta igreja envie WhatsApp pela EvolutionAPI. Escolha-a nas configurações de WhatsApp da igreja.",
+            "AI_GROUP_NOT_JOINED": "O número de WhatsApp da igreja não está neste grupo. Adicione-o ao grupo e registre o grupo de novo.",
+            "AI_GROUP_REGISTERED": "Este grupo já está registrado. Edite-o na lista.",
+            "AI_GROUP_MINISTRY": "Escolha para o grupo apenas ministérios desta igreja."
         }
     },
     "SignIn": {
@@ -3709,6 +3714,34 @@
             "changed": "A escala mudou depois dessa mensagem. Confira o que está publicado agora antes de confirmar: {url}",
             "started": "{assignment} já começou e não pode mais ser confirmada.",
             "proof": "Sua igreja pede que você confirme pelo link de resposta da mensagem que você citou, ou no Advenia: {url}"
-        }
+        },
+        "privately": "Enviei minha resposta para você numa conversa privada."
+    },
+    "AssistantGroups": {
+        "title": "Grupos do WhatsApp",
+        "description": "Num grupo registrado, o assistente só responde quando alguém o menciona ou responde a uma mensagem dele, e só se essa pessoa puder conversar com ele. Ele publica horários de cultos e escalas publicadas no grupo apenas quando todos ali podem vê-los; o resto vai para a pessoa numa conversa privada.",
+        "unavailable": "Grupos exigem que esta igreja envie WhatsApp pela EvolutionAPI. Escolha-a nas configurações de WhatsApp da igreja.",
+        "registered": "Grupos registrados",
+        "none": "Nenhum grupo registrado ainda.",
+        "find": "Buscar grupos do número",
+        "found": "Grupos do número da igreja",
+        "noneFound": "O número da igreja não está em nenhum grupo.",
+        "size": "{count, plural, one {# participante} other {# participantes}}",
+        "isRegistered": "Registrado",
+        "register": "Registrar {name}",
+        "enabled": "Ativado",
+        "disabled": "Desativado",
+        "enable": "Ativar {name}",
+        "disable": "Desativar {name}",
+        "edit": "Restringir {name}",
+        "restrictions": "{ministries, plural, =0 {Todos os ministérios} one {# ministério} other {# ministérios}} · {operations, plural, =0 {todas as operações} one {# operação} other {# operações}}",
+        "restrictTitle": "Restringir {name}",
+        "restrictDescription": "Escolha o que o assistente pode fazer neste grupo. Ele nunca vai além do que cada pessoa já pode fazer.",
+        "ministries": "Ministérios",
+        "operations": "Operações",
+        "allWhenEmpty": "Nada escolhido: sem restrição.",
+        "cancel": "Cancelar",
+        "save": "Salvar restrições",
+        "saved": "Grupo salvo."
     }
 }

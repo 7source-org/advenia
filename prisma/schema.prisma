@@ -150,6 +150,7 @@ model Church {
   assistant                  Json?
   assistantUsage             AssistantUsage[]
   assistantBudgetState       AssistantBudgetState?
+  assistantGroups            AssistantGroup[]
   id                         String                 @id @default(uuid(7))
   name                       String
   /// In every Church-scoped UI path (`/<slug>`, ADR 0001): unique among Churches not deleted, never a reserved
@@ -1399,6 +1400,10 @@ model AssistantConversation {
   id            String                  @id @default(uuid(7))
   linkId        String
   link          Link                    @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  /// The registered WhatsApp group it was held in (only the turns posted there): null for a private conversation,
+  /// which never sees a group's turns, nor a group a private one's
+  groupId       String?
+  group         AssistantGroup?         @relation(fields: [groupId], references: [id], onDelete: Cascade)
   title         String
   pinnedAt      DateTime?
   createdAt     DateTime                @default(now())
@@ -1409,7 +1414,34 @@ model AssistantConversation {
   summary       AssistantSummary?
 
   @@index([linkId, updatedAt])
+  @@index([groupId])
   @@map("assistantConversation")
+}
+
+/// A WhatsApp group a Church administrator registered for the Church's assistant, named only by its provider identifier
+/// in the Church's connection: a rename keeps it, a replacement group or another with the same name is not it.
+/// Church configuration: disabled, never deleted.
+model AssistantGroup {
+  id            String                  @id @default(uuid(7))
+  churchId      String
+  church        Church                  @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  /// evolution (the only one at launch)
+  provider      String
+  /// The provider's group identifier (EvolutionAPI: the group JID)
+  providerId    String
+  /// The group's name when it was registered or last listed: a label for administrators, never an authorization
+  name          String
+  enabled       Boolean                 @default(true)
+  /// Ministries the assistant may act on in the group (empty: no restriction); they only narrow the sender's own
+  ministryIds   String[]                @default([])
+  /// Operations the assistant may use in the group (empty: no restriction); they only narrow the sender's own
+  operations    String[]                @default([])
+  createdAt     DateTime                @default(now())
+  updatedAt     DateTime                @updatedAt
+  conversations AssistantConversation[]
+
+  @@unique([churchId, provider, providerId])
+  @@map("assistantGroup")
 }
 
 enum AssistantTaskStatus {
@@ -1488,6 +1520,9 @@ model AssistantMessage {
   /// The standing its tools read under (`{ instance, administrator, leaderships }`): a reply read with a standing the
   /// Person no longer holds is hidden and never reaches a model again
   scope           Json?
+  /// A reply posted in a WhatsApp group: the Church permissions everyone in it needed to read it (what it and its
+  /// context were read from), checked against the group's current audience before it is reused there
+  audience        String[]               @default([])
   createdAt       DateTime               @default(now())
   updatedAt       DateTime               @updatedAt
 

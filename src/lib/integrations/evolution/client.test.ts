@@ -6,7 +6,10 @@ import {
     connectEvolutionInstance,
     createEvolutionInstance,
     evolutionConnectionState,
+    evolutionGroupParticipants,
+    evolutionOwner,
     listEvolutionConnectedInstances,
+    listEvolutionGroups,
     sendEvolutionText,
 } from "./client";
 
@@ -103,4 +106,45 @@ it("reads a private voice message and maps malformed media and timeouts", async 
     const failure = { code: "EVOLUTION_REQUEST_FAILED", status: 502 };
     await expect(evolutionAudio(credential, name, "voice")).rejects.toMatchObject(failure);
     await expect(evolutionAudio(credential, name, "voice")).rejects.toMatchObject(failure);
+});
+
+describe("EvolutionAPI groups", () => {
+    it("lists only group identifiers, without participants, and retries a temporary failure", async () => {
+        provider
+            .mockResolvedValueOnce(reply(503, {}))
+            .mockResolvedValueOnce(
+                reply(200, [
+                    { id: "120363000000000001@g.us", subject: "Sound team", size: 12 },
+                    { id: "5511999999999@s.whatsapp.net", subject: "Not a group" },
+                    { id: "120363000000000002@g.us" },
+                ]),
+            );
+        await expect(listEvolutionGroups(credential, name)).resolves.toEqual([
+            { id: "120363000000000001@g.us", name: "Sound team", size: 12 },
+            { id: "120363000000000002@g.us", name: "", size: null },
+        ]);
+        expect(provider.mock.calls[1]![0].pathname).toBe(`/group/fetchAllGroups/${name}`);
+        expect(provider.mock.calls[1]![0].searchParams.get("getParticipants")).toBe("false");
+    });
+
+    it("reads a group's participants and the connected number, and rejects an unusable payload", async () => {
+        provider.mockResolvedValueOnce(
+            reply(200, { participants: [{ id: "123@lid", phoneNumber: "5511988887777@s.whatsapp.net" }, { id: "5511@s.whatsapp.net" }] }),
+        );
+        await expect(evolutionGroupParticipants(credential, name, "1203@g.us")).resolves.toEqual([
+            { id: "123@lid", phoneNumber: "5511988887777@s.whatsapp.net" },
+            { id: "5511@s.whatsapp.net", phoneNumber: null },
+        ]);
+        expect(provider.mock.calls[0]![0].searchParams.get("groupJid")).toBe("1203@g.us");
+        provider.mockResolvedValueOnce(reply(200, [{ name, connectionStatus: "open", ownerJid: "5511900000000@s.whatsapp.net" }]));
+        await expect(evolutionOwner(credential, name)).resolves.toBe("5511900000000@s.whatsapp.net");
+        provider.mockResolvedValue(reply(200, { participants: "none" }));
+        await expect(evolutionGroupParticipants(credential, name, "1203@g.us")).rejects.toMatchObject({ code: "EVOLUTION_REQUEST_FAILED" });
+    });
+
+    it("sends to a group by its identifier", async () => {
+        provider.mockResolvedValueOnce(reply(201, { key: { id: "out", fromMe: true }, instanceId: "i" }));
+        await expect(sendEvolutionText(credential, name, "1203@g.us", "Hello")).resolves.toMatchObject({ status: "accepted" });
+        expect(JSON.parse(provider.mock.calls[0]![1].body!)).toMatchObject({ number: "1203@g.us" });
+    });
 });

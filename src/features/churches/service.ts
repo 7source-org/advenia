@@ -140,6 +140,28 @@ export async function resolveChurchContext(
     return { church: toChurch(church), actor, link, churchRoles: churchRolesOf(standing, actor) };
 }
 
+/**
+ * The Church roles held in an active Church by the People with these numbers (E.164), by number: none for a number that
+ * names no Person, or more than one, or one without an active Link there. The assistant reads them to know who may see
+ * what it would post in a WhatsApp group; no Instance role counts there.
+ */
+export async function churchRolesByPhone(churchId: string, phones: string[]): Promise<Map<string, ChurchRole[]>> {
+    const people = await db.person.findMany({
+        where: { phone: { in: phones } },
+        select: {
+            phone: true,
+            links: { where: { churchId, active: true, church: { ...notDeleted, active: true } }, select: standingSelect },
+        },
+    });
+    const roles = new Map<string, ChurchRole[]>();
+    for (const phone of phones) {
+        const named = people.filter((p) => p.phone === phone);
+        const link = named.length === 1 ? named[0]!.links[0] : undefined;
+        if (link) roles.set(phone, churchRolesOf(standingOf(link), { role: "user" }));
+    }
+    return roles;
+}
+
 /** The Church as the login who asked for a job sees it when the job runs: null once either is out of reach. */
 export async function churchContextOfAsker({ churchId, userId }: { churchId: string; userId: string }): Promise<ChurchContext | null> {
     const login = await db.user.findUnique({ where: { id: userId }, select: { id: true, role: true } });

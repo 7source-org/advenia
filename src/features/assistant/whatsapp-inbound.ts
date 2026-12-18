@@ -18,6 +18,9 @@ export type Inbound = {
     at: number;
     text?: string;
     voice?: { id: string; seconds?: number; size?: number };
+    /** A registered group the turn came from: its id, and where a reply to the group goes (its provider identifier) */
+    groupId?: string;
+    to?: string;
 };
 
 export async function identify(phone: string) {

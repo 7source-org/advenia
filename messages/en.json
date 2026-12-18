@@ -301,7 +301,12 @@
             "AI_TASK_NOT_FOUND": "Task not found.",
             "AI_TASK_CORRECTION": "Describe the revised Church task without credentials.",
             "AI_TASK_CHOICE": "Choose whether to keep or cancel the tasks.",
-            "AI_RETENTION_CEILING": "A Church can only shorten retention: enter at most the Instance's number of days."
+            "AI_RETENTION_CEILING": "A Church can only shorten retention: enter at most the Instance's number of days.",
+            "AI_GROUP_NOT_FOUND": "This WhatsApp group is not registered for this Church.",
+            "AI_GROUPS_UNAVAILABLE": "WhatsApp groups need this Church to send WhatsApp through EvolutionAPI. Choose it in the Church's WhatsApp settings.",
+            "AI_GROUP_NOT_JOINED": "The Church's WhatsApp number is not in this group. Add it to the group, then register the group again.",
+            "AI_GROUP_REGISTERED": "This group is already registered. Edit it in the list instead.",
+            "AI_GROUP_MINISTRY": "Choose only Ministries of this Church for the group."
         }
     },
     "SignIn": {
@@ -3709,6 +3714,34 @@
             "changed": "The Schedule changed after that message. Check what is published now before you confirm: {url}",
             "started": "{assignment} has already started, so it can no longer be confirmed.",
             "proof": "Your church asks you to confirm this with the Response link in the message you quoted, or in Advenia: {url}"
-        }
+        },
+        "privately": "I sent you my reply in a private chat."
+    },
+    "AssistantGroups": {
+        "title": "WhatsApp groups",
+        "description": "In a registered group, the assistant answers only when someone mentions it or replies to its message, and only if that person may chat with it. It posts Service times and published Schedules there only when everyone in the group may read them; anything else goes to the person in a private chat.",
+        "unavailable": "Groups need this Church to send WhatsApp through EvolutionAPI. Choose it in the Church's WhatsApp settings.",
+        "registered": "Registered groups",
+        "none": "No group is registered yet.",
+        "find": "Find the number's groups",
+        "found": "Groups of the Church's number",
+        "noneFound": "The Church's number is not in any group.",
+        "size": "{count, plural, one {# participant} other {# participants}}",
+        "isRegistered": "Registered",
+        "register": "Register {name}",
+        "enabled": "Enabled",
+        "disabled": "Disabled",
+        "enable": "Enable {name}",
+        "disable": "Disable {name}",
+        "edit": "Restrict {name}",
+        "restrictions": "{ministries, plural, =0 {Every Ministry} one {# Ministry} other {# Ministries}} · {operations, plural, =0 {every operation} one {# operation} other {# operations}}",
+        "restrictTitle": "Restrict {name}",
+        "restrictDescription": "Choose what the assistant may do in this group. It never goes beyond what each person may already do.",
+        "ministries": "Ministries",
+        "operations": "Operations",
+        "allWhenEmpty": "None chosen: no restriction.",
+        "cancel": "Cancel",
+        "save": "Save restrictions",
+        "saved": "Group saved."
     }
 }

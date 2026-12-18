@@ -19,3 +19,4 @@ export { listConfirmations, getConfirmation, approveConfirmation, rejectConfirma
 export { listTasks, getTask, controlTask, runTaskStep, recoverStalledTasks } from "./tasks";
 export { summarizeConversation } from "./memory";
 export { cleanupAssistantMemory, closeAssistant, eraseRemovedAssistant, phoneChanged, assistantForPrivacy } from "./lifecycle";
+export { listProviderGroups, listGroups, getGroup, registerGroup, updateGroup } from "./groups";

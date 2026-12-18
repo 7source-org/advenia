@@ -22,7 +22,7 @@ import { privateCommands } from "./whatsapp-commands";
 import { confirmQuoted, confirmsExplicitly } from "./whatsapp-quotes";
 import { quotedNotification } from "@/features/notifications/whatsapp-quote";
 
-async function translator(locale: Locale) {
+export async function translator(locale: Locale) {
     return createTranslator({
         locale,
         messages: await messagesFor(locale),
@@ -158,7 +158,7 @@ async function answerPrivate(input: Inbound, target: Destination) {
     const background = /^(background|segundo plano)\s+/i;
     const conversation =
         (await db.assistantConversation.findFirst({
-            where: { linkId: access.id },
+            where: { linkId: access.id, groupId: null },
             orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
             select: { id: true },
         })) ?? (await createConversation(actor, access.id, {}));
@@ -184,7 +184,7 @@ async function result(target: Destination, source: Source) {
         };
     const row = await db.assistantMessage.findFirst({
         where: { id, role: "assistant", conversation: { linkId: access.id } },
-        select: { ...messageSelect, conversationId: true },
+        select: { ...messageSelect, conversationId: true, conversation: { select: { groupId: true } } },
     });
     if (!row) return;
     const message = toMessage(row, await standing(actor, access.id));
@@ -192,11 +192,12 @@ async function result(target: Destination, source: Source) {
     const content = [message.content, ...(await commands.blocks(message.blocks)), message.status === "interrupted" ? commands.url : null]
         .filter(Boolean)
         .join("\n\n");
-    return { content, url: commands.url + "?assistantConversation=" + row.conversationId };
+    // A group's conversation is not one Advenia opens: the chat itself is.
+    return { content, url: row.conversation.groupId ? commands.url : commands.url + "?assistantConversation=" + row.conversationId };
 }
 
 // A cursor never carries a second copy of a private result. Erasure or a lost standing takes effect immediately.
-async function prepared(input: Inbound, target: Destination, source: Source, offset = 0, expiresAt = new Date(Date.now() + 900000)) {
+export async function prepared(input: Inbound, target: Destination, source: Source, offset = 0, expiresAt = new Date(Date.now() + 900000)) {
     const value = await result(target, source);
     if (!value?.content) return false;
     const { content, url } = value;

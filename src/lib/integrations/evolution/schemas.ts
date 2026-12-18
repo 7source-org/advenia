@@ -32,15 +32,34 @@ export const evolutionInstanceListSchema = z.array(
     z.object({
         name: z.string(),
         connectionStatus: z.string(),
+        /** The connected number's own JID (`<digits>@s.whatsapp.net`), once paired */
+        ownerJid: z.string().max(200).nullish(),
     }),
 );
+
+const groupJid = z.string().regex(/^[\d-]{5,60}@g\.us$/);
+/** The groups the connected number takes part in (`group/fetchAllGroups`, without participants) */
+export const evolutionGroupListSchema = z
+    .array(z.object({ id: z.string(), subject: z.string().max(500).nullish(), size: z.number().int().nonnegative().nullish() }))
+    .max(5000)
+    .transform((groups) => groups.filter((group) => groupJid.safeParse(group.id).success));
+/** A group's current participants (`group/participants`): a LID-addressed one may carry its phone number apart */
+export const evolutionParticipantsSchema = z.object({
+    participants: z.array(z.object({ id: z.string().max(200), phoneNumber: z.string().max(200).nullish() })).max(5000),
+});
 
 const externalId = z.string().min(1).max(200);
 const outboundKey = z.object({ id: externalId, fromMe: z.literal(true) });
 
 export const evolutionSendResponseSchema = z.object({ key: outboundKey, instanceId: externalId });
 
-const quoted = z.object({ stanzaId: externalId.nullish() });
+const quoted = z.object({
+    stanzaId: externalId.nullish(),
+    /** In a group: who wrote the quoted message */
+    participant: externalId.nullish(),
+    /** In a group: whom the message mentions */
+    mentionedJid: z.array(externalId).max(1024).nullish(),
+});
 
 const webhookInstance = z.string().regex(/^advenia-[0-9a-f-]{36}$/);
 export const evolutionDeliveryWebhookSchema = z.discriminatedUnion("event", [
@@ -54,6 +73,10 @@ export const evolutionDeliveryWebhookSchema = z.discriminatedUnion("event", [
                 remoteJid: externalId,
                 remoteJidAlt: externalId.nullish(),
                 senderPn: externalId.nullish(),
+                /** In a group (`remoteJid` ends in `@g.us`): who sent it, by phone JID or by LID */
+                participant: externalId.nullish(),
+                /** In a group addressed by LID: the sender's phone JID, when WhatsApp gave it */
+                participantAlt: externalId.nullish(),
             }),
             /** The connected instance that received it: with the quoted id, what a quote correlates to */
             instanceId: externalId.optional(),

@@ -6,7 +6,9 @@ import { ConfirmationPolicies } from "@/components/assistant/confirmation-polici
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { WelcomePhrase } from "@/components/welcome-phrase";
-import { getChurchAssistant } from "@/features/assistant/service";
+import { AssistantGroups } from "@/components/assistant/assistant-groups";
+import { getChurchAssistant, listGroups } from "@/features/assistant/service";
+import { listMinistries } from "@/features/ministries/service";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../current-church";
 
@@ -31,6 +33,10 @@ export default async function Page({ params }: { params: Promise<{ church: strin
         retention,
         ...identity
     } = await getChurchAssistant(context);
+    const [groups, ministries] = await Promise.all([
+        listGroups(context, { page: 1, pageSize: 100 }),
+        listMinistries(context, { page: 1, pageSize: 100 }),
+    ]);
     const initial = { ...identity, policies, confirmationMinutes, retention };
     const format = await getFormatter();
     return (
@@ -92,6 +98,12 @@ export default async function Page({ params }: { params: Promise<{ church: strin
                     values={retention}
                     instance={instanceRetention}
                     version={updatedAt.toISOString()}
+                />
+                <AssistantGroups
+                    churchId={context.church.id}
+                    available={groups.available}
+                    groups={groups.data.map((group) => ({ ...group, updatedAt: group.updatedAt.toISOString() }))}
+                    ministries={ministries.data.map((ministry) => ({ id: ministry.id, name: ministry.name }))}
                 />
                 <ChurchSafeguards
                     key={"safeguards" + +updatedAt}

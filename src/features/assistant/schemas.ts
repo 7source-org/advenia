@@ -498,3 +498,47 @@ export const taskSchema = z
     })
     .meta({ id: "AssistantTask" });
 export type Task = z.infer<typeof taskSchema>;
+
+// ── Registered WhatsApp groups ───────────────────────────────────────────────
+
+/** A group's provider identifier (EvolutionAPI: its JID) */
+export const groupProviderId = z.string().regex(/^[\d-]{5,60}@g\.us$/);
+const groupRestrictions = {
+    /** Ministries the assistant may act on there (empty: no restriction); they only narrow the sender's own */
+    ministryIds: z.array(z.uuid()).max(100),
+    /** Operations the assistant may use there (empty: no restriction); they only narrow the sender's own */
+    operations: z.array(z.enum(operationNames)).max(operationNames.length),
+};
+export const groupCreate = z
+    .strictObject({ providerId: groupProviderId, ...groupRestrictions, enabled: z.boolean() })
+    .partial({ ministryIds: true, operations: true, enabled: true })
+    .meta({ id: "AssistantGroupCreate" });
+export type GroupCreate = z.infer<typeof groupCreate>;
+export const groupChange = z
+    .strictObject({ ...groupRestrictions, enabled: z.boolean() })
+    .partial()
+    .meta({ id: "AssistantGroupChange" });
+export type GroupChange = z.infer<typeof groupChange>;
+export const groupSchema = z
+    .object({
+        id: z.string(),
+        provider: z.enum(["evolution"]),
+        providerId: z.string(),
+        /** The name when registered or last listed: a label, never what authorizes the group */
+        name: z.string(),
+        enabled: z.boolean(),
+        ministryIds: z.array(z.string()),
+        operations: z.array(z.enum(operationNames)),
+        createdAt: z.date(),
+        updatedAt: z.date(),
+    })
+    .meta({ id: "AssistantGroup" });
+export const providerGroupSchema = z
+    .object({
+        providerId: z.string(),
+        name: z.string(),
+        size: z.number().int().nullable(),
+        /** The registered group with this identifier, if any */
+        groupId: z.string().nullable(),
+    })
+    .meta({ id: "AssistantProviderGroup" });

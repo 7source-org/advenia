@@ -24,6 +24,7 @@ import { classify, outputOf, streamAI, StreamInterrupted, windowOf, type ChatTur
 import { admit, countStrike, undoStrike } from "./safeguards";
 import { normalize, asksForCredentials, screen, type Screening } from "./screening";
 import { runTool, specsOf, toolsFor, type Tool } from "./tools";
+import { inGroup, narrow, type GroupTurn } from "./group-scope";
 import type { ApprovalMode } from "./operations";
 import {
     blockSchema,
@@ -83,8 +84,9 @@ function auditChat(actor: Actor, churchId: string, action: string, entity: strin
 
 export { chatLink };
 
-export async function findConversation(linkId: string, id: string, tx: Prisma.TransactionClient = db) {
-    const row = await tx.assistantConversation.findFirst({ where: { id, linkId }, select: conversationSelect });
+/** A conversation of the Link: a private one, unless a group turn names its group's (never reachable otherwise). */
+export async function findConversation(linkId: string, id: string, tx: Prisma.TransactionClient = db, groupId: string | null = null) {
+    const row = await tx.assistantConversation.findFirst({ where: { id, linkId, groupId }, select: conversationSelect });
     if (!row) throw notFound();
     return row;
 }
@@ -93,6 +95,7 @@ export async function listConversations(actor: Actor, linkId: string, query: Con
     await chatLink(actor, linkId);
     const where: Prisma.AssistantConversationWhereInput = {
         linkId,
+        groupId: null,
         ...(query.q ? { title: { contains: query.q, mode: "insensitive" } } : {}),
     };
     const [rows, total] = await Promise.all([
@@ -267,9 +270,11 @@ export async function* sendMessage(
     conversationId: string,
     input: MessageCreate,
     signal?: AbortSignal,
+    /** A turn in a registered WhatsApp group: its restrictions, and what it learns about who may read the reply */
+    group?: GroupTurn,
 ): AsyncGenerator<ChatEvent> {
     const setting = await chatSetting(actor, linkId);
-    const conversation = await findConversation(linkId, conversationId);
+    const conversation = await findConversation(linkId, conversationId, db, group?.groupId ?? null);
     // Inbound cap, operational limit and an active block, before any model call.
     const max = setting.safeguards.maxCharacters;
     if (input.content.length > max)
@@ -320,6 +325,8 @@ export async function* sendMessage(
         return created;
     });
     yield { type: "start", request: toMessage(request), reply: toMessage(reply) };
+    // Anything but an answer (a refusal, a warning, a block, a question back) is the requester's alone.
+    if (group && (taskCommand || !answered || screening.kind !== "related")) group.private = true;
     if (taskCommand) {
         yield* fixedReply(conversationId, reply.id, (await fixedTexts(setting)).whichTask);
         return;
@@ -329,7 +336,7 @@ export async function* sendMessage(
         yield* fixedReply(conversationId, reply.id, notice);
         return;
     }
-    if (input.background) {
+    if (input.background && !group) {
         try {
             await startTask(actor, setting, conversationId, screening.current);
         } catch (error) {
@@ -352,6 +359,7 @@ export async function* sendMessage(
         conversationId,
         replyId: reply.id,
         signal,
+        group,
         // A request no authorized model can take is refused, not kept: it would overflow every later turn too.
         discard: (tx) =>
             Promise.all([
@@ -401,7 +409,7 @@ async function* fixedReply(conversationId: string, replyId: string, content: str
 export async function recordFixedTurn(actor: Actor, linkId: string, request: string, reply: string) {
     const conversation =
         (await db.assistantConversation.findFirst({
-            where: { linkId },
+            where: { linkId, groupId: null },
             orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
             select: { id: true, title: true },
         })) ?? (await createConversation(actor, linkId, {}));
@@ -508,6 +516,7 @@ type Answer = {
     signal?: AbortSignal;
     /** Undoes what this turn stored, when no authorized model can take it */
     discard: (tx: Prisma.TransactionClient) => Promise<unknown>;
+    group?: GroupTurn;
 };
 
 async function* answer({
@@ -524,6 +533,7 @@ async function* answer({
     replyId,
     signal,
     discard,
+    group,
 }: Answer): AsyncGenerator<ChatEvent> {
     const { access, identity, locale } = setting;
     const controller = new AbortController();
@@ -531,7 +541,9 @@ async function* answer({
     const settled = new Promise<void>((resolve) => (settle = resolve));
     running.set(replyId, { controller, settled });
     const stop = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
-    const system = frame({ identity, churchName: access.churchName, locale, preferences: access.preferences, page, memory });
+    // A group never reads the Person's private preferences.
+    const preferences = group ? null : access.preferences;
+    const system = frame({ identity, churchName: access.churchName, locale, preferences, page, memory });
     let content = "";
     const blocks: Block[] = [];
     let steps = 0;
@@ -546,7 +558,7 @@ async function* answer({
     let suffix: string | undefined;
     try {
         // What a model is offered: every tool the Person may use or, when its window cannot hold them all, the reads.
-        const allowed = toolsFor(await toolContext(actor, setting, current));
+        const allowed = narrow(toolsFor(await toolContext(actor, setting, current)), group);
         const tiers = [allowed, allowed.filter((tool) => tool.impact === "read")].map((tools) => {
             const specs = specsOf(tools);
             return { tools, specs, tokens: estimateTokens(JSON.stringify(specs)) };
@@ -624,9 +636,15 @@ async function* answer({
                     ...base,
                     propose: (tool: Tool, input: unknown, mode: ApprovalMode) => proposeConfirmation(base, where, tool, input, mode),
                 };
-                const available = toolsFor(context).filter((tool) => offered.includes(tool));
+                const available = narrow(toolsFor(context), group).filter((tool) => offered.some((t) => t.name === tool.name));
                 const receipt = captureReceipt(context);
                 const ran = await runTool(context, available, call, window);
+                if (group && ran.ok)
+                    inGroup(
+                        group,
+                        available.find((tool) => tool.name === call.name)!,
+                        context,
+                    );
                 const action = available.find((tool) => tool.name === call.name && tool.impact === "action");
                 if (action && ran.ok) prior.push(taskStep(context.operationLabel(operationOf(action)), ran, receipt));
                 results.push({ id: call.id, name: call.name, output: ran.output });
@@ -653,6 +671,7 @@ async function* answer({
         const status = stopped ? "stopped" : finished ? "complete" : "interrupted";
         controller.abort();
         const promotedText = promoted ? (await fixedTexts(setting))[promoted] : null;
+        if (group && (promoted || notice || status !== "complete")) group.private = true;
         const notices = [...(promotedText ? [promotedText] : []), ...(notice ? [notice] : [])].join("\n\n");
         suffix = notices && (content ? "\n\n" : "") + notices;
         try {

@@ -9,6 +9,8 @@ import {
     connectResponseSchema,
     createResponseSchema,
     evolutionInstanceListSchema,
+    evolutionGroupListSchema,
+    evolutionParticipantsSchema,
     evolutionSendResponseSchema,
 } from "./schemas";
 
@@ -18,14 +20,14 @@ const unavailable = () => new ApiError(502, "EVOLUTION_REQUEST_FAILED", "Evoluti
 
 async function request(
     credentials: Credentials,
-    operation: "state" | "list" | "create" | "connect" | "webhook" | "send" | "audio",
+    operation: "state" | "list" | "groups" | "participants" | "create" | "connect" | "webhook" | "send" | "audio",
     path: string,
     data?: object,
 ) {
     const start = Date.now();
     const log = await getLogger();
     const method = data ? "POST" : "GET";
-    const readOnly = operation === "state" || operation === "list";
+    const readOnly = operation === "state" || operation === "list" || operation === "groups" || operation === "participants";
     async function attempt() {
         const response = await requestOutbound(new URL(`${credentials.serverUrl}/${path}`), {
             method,
@@ -34,7 +36,7 @@ async function request(
             allowPrivate: env.EVOLUTION_ALLOW_LOCAL_URLS,
             // Creating with qrcode enabled waits five seconds in EvolutionAPI 2.3.8 before replying.
             timeoutMs: data ? 12000 : readOnly ? 3000 : 6000,
-            responseLimit: operation === "audio" ? 14_100_000 : operation === "list" ? 2_000_000 : 200_000,
+            responseLimit: operation === "audio" ? 14_100_000 : operation === "send" || operation === "webhook" ? 200_000 : 2_000_000,
         });
         log.info({ provider: "evolution", operation, method, status: response.status, duration: Date.now() - start });
         return response;
@@ -109,6 +111,37 @@ export async function listEvolutionConnectedInstances(credentials: Credentials) 
     return new Set(result.data.filter(({ connectionStatus }) => connectionStatus === "open").map(({ name }) => name));
 }
 
+/** The connected number's own JID, or null before pairing. */
+export async function evolutionOwner(credentials: Credentials, name: string) {
+    const response = await request(credentials, "list", `instance/fetchInstances?instanceName=${encodeURIComponent(name)}`);
+    if (response.status !== 200) throw unavailable();
+    const result = evolutionInstanceListSchema.safeParse(json(response.body));
+    if (!result.success) throw unavailable();
+    return result.data.find((instance) => instance.name === name)?.ownerJid ?? null;
+}
+
+/** The groups the connected number takes part in: their identifiers, names and sizes. */
+export async function listEvolutionGroups(credentials: Credentials, name: string) {
+    const response = await request(credentials, "groups", `group/fetchAllGroups/${encodeURIComponent(name)}?getParticipants=false`);
+    if (response.status !== 200) throw unavailable();
+    const result = evolutionGroupListSchema.safeParse(json(response.body));
+    if (!result.success) throw unavailable();
+    return result.data.map(({ id, subject, size }) => ({ id, name: subject ?? "", size: size ?? null }));
+}
+
+/** A group's current participants, each by JID (a phone JID or a LID) and the phone JID EvolutionAPI resolved, if any. */
+export async function evolutionGroupParticipants(credentials: Credentials, name: string, group: string) {
+    const response = await request(
+        credentials,
+        "participants",
+        `group/participants/${encodeURIComponent(name)}?groupJid=${encodeURIComponent(group)}`,
+    );
+    if (response.status !== 200) throw unavailable();
+    const result = evolutionParticipantsSchema.safeParse(json(response.body));
+    if (!result.success) throw unavailable();
+    return result.data.participants.map(({ id, phoneNumber }) => ({ id, phoneNumber: phoneNumber ?? null }));
+}
+
 export async function configureEvolutionDeliveryWebhook(credentials: Credentials, name: string, url: string, token: string) {
     const response = await request(credentials, "webhook", `webhook/set/${encodeURIComponent(name)}`, {
         webhook: {
@@ -126,11 +159,14 @@ export async function configureEvolutionDeliveryWebhook(credentials: Credentials
 export type EvolutionSendResult =
     { status: "accepted"; messageId: string; instanceId: string } | { status: "unknown" } | { status: "rejected"; transient: boolean };
 
-/** A lost or unusable response after submitting the message is ambiguous. Never replay it here. */
-export async function sendEvolutionText(credentials: Credentials, name: string, phone: string, text: string): Promise<EvolutionSendResult> {
+/**
+ * Sends to a phone number (E.164) or a group (its JID). A lost or unusable response after submitting the message is
+ * ambiguous. Never replay it here.
+ */
+export async function sendEvolutionText(credentials: Credentials, name: string, to: string, text: string): Promise<EvolutionSendResult> {
     try {
         const response = await request(credentials, "send", `message/sendText/${encodeURIComponent(name)}`, {
-            number: phone.slice(1),
+            number: to.endsWith("@g.us") ? to : to.slice(1),
             text,
             linkPreview: false,
         });

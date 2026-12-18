@@ -1,5 +1,6 @@
 import { evolutionConnection } from "@/features/assistant/whatsapp-routing";
 import { queuePrivateMessage } from "@/features/assistant/whatsapp-inbound";
+import { queueGroupMessage } from "@/features/assistant/whatsapp-group-inbound";
 import type { Prisma } from "@prisma/client";
 import { effectiveIdentity } from "@/features/persons/service";
 import { EVOLUTION_SETTINGS_ID, evolutionName, readEvolutionSettings } from "@/features/whatsapp/evolution-settings";
@@ -264,21 +265,41 @@ export async function reconcileEvolutionDelivery(token: string, event: Evolution
     if (event.event === "messages.upsert") {
         const { key, message, messageTimestamp } = event.data;
         if (key.fromMe || !message) return;
+        const group = key.remoteJid.endsWith("@g.us");
         const jid = key.remoteJid.endsWith("@lid") ? (key.remoteJidAlt ?? key.senderPn) : key.remoteJid;
         const phone = jid?.match(/^(\d{7,15})@s\.whatsapp\.net$/)?.[1];
-        if (!phone) return;
+        if (!phone && !group) return;
         const { enabled, serverUrl } = await readEvolutionSettings();
         if (!enabled || !serverUrl || providerScope(serverUrl, churchId) !== scope) return;
+        const at = messageTimestamp ? Math.min(+now, messageTimestamp * 1000) : +now;
+        // The text message carries its context (mentions, the quoted message), which EvolutionAPI v2 repeats beside it
+        const inner = message.extendedTextMessage?.contextInfo;
+        const outer = event.data.contextInfo;
+        if (group) {
+            await queueGroupMessage(key.id, {
+                connection: evolutionConnection(churchId, scope),
+                churchId,
+                group: key.remoteJid,
+                sender: key.participant,
+                senderAlt: key.participantAlt,
+                mentioned: inner?.mentionedJid ?? outer?.mentionedJid ?? [],
+                quoted: inner?.participant ?? outer?.participant,
+                at,
+                text: message.conversation ?? message.extendedTextMessage?.text,
+            });
+            return;
+        }
+        if (!phone) return;
         const audio = message.audioMessage;
         // A quote names a message sent through this server and instance only: any other gives another key.
-        const stanzaId = message.extendedTextMessage?.contextInfo?.stanzaId ?? event.data.contextInfo?.stanzaId;
+        const stanzaId = inner?.stanzaId ?? outer?.stanzaId;
         const { instanceId } = event.data;
         await queuePrivateMessage(key.id, {
             connection: evolutionConnection(churchId, scope),
             churchId,
             quote: stanzaId && instanceId ? messageKeyOf(scope, instanceId, stanzaId) : undefined,
             phone,
-            at: messageTimestamp ? Math.min(+now, messageTimestamp * 1000) : +now,
+            at,
             text: message.conversation ?? message.extendedTextMessage?.text,
             voice: audio ? { id: key.id, size: audio.fileLength, seconds: audio.seconds } : undefined,
         });

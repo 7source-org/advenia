@@ -9,6 +9,7 @@ export type JobPayloads = {
     "email.send": EmailJob;
     "assistant.result": { id: string; revision: number };
     "assistant.private": { id: string };
+    "assistant.group": { id: string };
     "assistant.recover": Record<string, never>;
     "assistant.step": { id: string; revision: number };
     "assistant.summarize": { conversationId: string; whatsapp?: boolean };
@@ -48,6 +49,10 @@ export const jobDefinitions: { [N in JobName]: JobDefinition<N> } = {
     "assistant.private": {
         queue: { retryLimit: 2, retryDelay: 5, expireInSeconds: 900 },
         handler: async () => (await import("@/features/assistant/whatsapp")).processPrivateMessage,
+    },
+    "assistant.group": {
+        queue: { retryLimit: 2, retryDelay: 5, expireInSeconds: 900 },
+        handler: async () => (await import("@/features/assistant/whatsapp-groups")).processGroupMessage,
     },
     "assistant.recover": {
         queue: { retryLimit: 2, expireInSeconds: 60 },

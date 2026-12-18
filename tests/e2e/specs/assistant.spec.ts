@@ -1730,4 +1730,191 @@ test.describe("Private WhatsApp", () => {
             await request.patch(path, { data: { ...original, op: "configure" } });
         }
     });
+
+    test("Church administrators register EvolutionAPI groups where the assistant answers mentions and keeps restricted answers private", async ({
+        browser,
+        baseURL,
+        request,
+        playwright,
+    }) => {
+        test.setTimeout(180000);
+        const ai = await startFakeAI();
+        const original = await (await request.get(path)).json();
+        const model = "groups" + Date.now();
+        const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+        const visitor = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+        const api = administrator.context.request;
+        const base = "/api/v1/churches/" + church.id;
+        const groups = base + "/assistant/groups";
+        const providers = "/api/v1/instance/whatsapp-providers/";
+        const stamp = String(Date.now()).slice(-8);
+        const phone = "2547" + stamp;
+        const owner = "254700000001@s.whatsapp.net";
+        const sound = "1203630" + stamp + "@g.us";
+        const name = "Sound team " + stamp;
+        const instanceName = "advenia-" + church.id;
+        const handoff = "I sent you my reply in a private chat.";
+        const sent: { number: string; text: string }[] = [];
+        const participants: { id: string }[] = [{ id: owner }, { id: phone + "@s.whatsapp.net" }];
+        let token = "";
+        const server = createServer(async (req, res) => {
+            let raw = "";
+            for await (const chunk of req) raw += chunk;
+            const body = raw ? JSON.parse(raw) : {};
+            res.setHeader("content-type", "application/json");
+            if (req.url?.includes("connectionState")) res.end(JSON.stringify({ instance: { instanceName, state: "open" } }));
+            else if (req.url?.includes("webhook/set")) {
+                token = body.webhook.headers["x-advenia-evolution-token"];
+                res.end("{}");
+            } else if (req.url?.includes("fetchAllGroups")) res.end(JSON.stringify([{ id: sound, subject: name, size: 2 }]));
+            else if (req.url?.includes("group/participants")) res.end(JSON.stringify({ participants }));
+            else if (req.url?.includes("fetchInstances"))
+                res.end(JSON.stringify([{ name: instanceName, connectionStatus: "open", ownerJid: owner }]));
+            else if (req.url?.includes("sendText")) {
+                sent.push({ number: body.number, text: body.text });
+                res.writeHead(201).end(JSON.stringify({ instanceId: "local", key: { id: randomUUID(), fromMe: true } }));
+            } else res.writeHead(404).end("{}");
+        });
+        server.listen(4598, "127.0.0.1");
+        await once(server, "listening");
+        const inGroup = () => sent.filter((m) => m.number === sound).map((m) => m.text);
+        const privately = () => sent.filter((m) => m.number === phone).map((m) => m.text);
+        /** A message in the group: a mention of the assistant unless `mention` is false. */
+        const say = (text: string, mention = true) =>
+            visitor.post("/api/v1/webhooks/evolution", {
+                headers: { "x-advenia-evolution-token": token },
+                data: {
+                    event: "messages.upsert",
+                    instance: instanceName,
+                    data: {
+                        key: { id: randomUUID(), remoteJid: sound, fromMe: false, participant: phone + "@s.whatsapp.net" },
+                        messageTimestamp: Math.floor(Date.now() / 1000),
+                        contextInfo: mention ? { mentionedJid: [owner] } : undefined,
+                        message: { conversation: (mention ? "@" + owner.split("@")[0] + " " : "") + text },
+                    },
+                },
+            });
+        try {
+            for (const data of [
+                { op: "save", id: model, kind: "ollama", model: "sample", url: ai.url },
+                ...["conversation", "tools"].map((check) => ({ op: "probe", id: model, check, acceptCharges: true })),
+                { op: "configure", enabled: true, localOnly: false, primary: model, routes: {} },
+            ])
+                expect((await request.patch(path, { data })).status()).toBe(200);
+            expect((await api.patch("/api/v1/me", { data: { phone: "+" + phone } })).status()).toBe(200);
+            expect((await api.patch(base, { data: { requireConsent: false } })).status()).toBe(200);
+            expect((await api.patch(base + "/assistant", { data: { enabled: true, name: "Daniel" } })).status()).toBe(200);
+            const own = "/api/v1/me/assistant/" + (await (await api.get("/api/v1/me/assistant")).json()).data[0].id;
+            expect((await api.patch(own, { data: { accepted: true } })).status()).toBe(200);
+            const page = await administrator.context.newPage();
+
+            await test.step("groups wait for the Church to use EvolutionAPI", async () => {
+                const listed = await (await api.get(groups)).json();
+                expect(listed).toMatchObject({ data: [], available: false });
+                expect((await api.get(base + "/assistant/provider-groups")).status()).toBe(409);
+                await page.goto(`/${church.slug}/assistant`);
+                await expect(page.getByText(/Groups need this Church to send WhatsApp through EvolutionAPI/)).toBeVisible();
+            });
+
+            expect(
+                (
+                    await request.patch(providers + "evolution", {
+                        data: { enabled: true, serverUrl: "http://127.0.0.1:4598", apiKey: randomUUID() },
+                    })
+                ).status(),
+            ).toBe(200);
+            expect((await api.patch(base + "/whatsapp-settings", { data: { provider: "evolution" } })).status()).toBe(200);
+            expect((await api.post(base + "/whatsapp-settings/pairing")).status()).toBe(200);
+            expect(token).toBeTruthy();
+
+            await test.step("only the Church's administrators, signed in, list and register groups", async () => {
+                expect((await visitor.get(groups)).status()).toBe(401);
+                const stranger = await newUserContext(browser, baseURL!);
+                expect((await stranger.context.request.get(groups)).status()).toBe(404);
+                expect((await stranger.context.request.post(groups, { data: { providerId: sound } })).status()).toBe(404);
+                await stranger.context.close();
+                const keyPage = await administrator.context.newPage();
+                const key = await createReadKey(keyPage, "Groups key");
+                await keyPage.close();
+                expect((await visitor.get(groups, { headers: { "x-api-key": key } })).status()).toBe(403);
+                expect((await api.post(groups, { data: { providerId: "not-a-group" } })).status()).toBe(400);
+                const listed = await (await api.get(base + "/assistant/provider-groups")).json();
+                expect(listed.data).toEqual([{ providerId: sound, name, size: 2, groupId: null }]);
+            });
+
+            await test.step("an administrator registers, restricts and later disables a group in the Church's assistant settings", async () => {
+                await page.goto(`/${church.slug}/assistant`);
+                await page.getByRole("button", { name: "Find the number's groups" }).click();
+                await page.getByRole("button", { name: "Register " + name }).click();
+                await expect(page.getByRole("list", { name: "Registered groups" })).toContainText(name);
+                expect((await api.post(groups, { data: { providerId: sound } })).status()).toBe(409);
+                await page.getByRole("button", { name: "Restrict " + name }).click();
+                const dialog = page.getByRole("dialog");
+                await dialog.getByRole("checkbox", { name: "Services", exact: true }).click();
+                await expectAccessible(page, { label: "Assistant WhatsApp group restrictions", colorSchemes: ["light", "dark"] });
+                await dialog.getByRole("button", { name: "Save restrictions" }).click();
+                await expect(page.getByRole("list", { name: "Registered groups" })).toContainText("1 operation");
+                await expectAccessible(page, { label: "Assistant WhatsApp groups", colorSchemes: ["light", "dark"] });
+                const [group] = (await (await api.get(groups)).json()).data;
+                expect(group).toMatchObject({ providerId: sound, enabled: true, operations: ["services"] });
+                const item = groups + "/" + group.id;
+                expect((await api.patch(item, { data: { operations: [] }, headers: { "If-Match": '"1"' } })).status()).toBe(412);
+                const current = await api.get(item);
+                const cleared = await api.patch(item, { data: { operations: [] }, headers: { "If-Match": current.headers().etag! } });
+                expect(cleared.status()).toBe(200);
+                expect(await cleared.json()).toMatchObject({ operations: [], ministryIds: [] });
+            });
+
+            await test.step("the assistant answers a mention, ignores chatter and moves an answer private for an unknown participant", async () => {
+                const requests = ai.requests.length;
+                expect((await say("Our cake is in the kitchen", false)).status()).toBe(204);
+                ai.plays.push({ chunks: ["Group answer"] });
+                expect((await say("What can you do for our team?")).status()).toBe(204);
+                await expect.poll(inGroup, { timeout: 30000 }).toEqual(["Group answer"]);
+                expect(JSON.stringify(ai.requests.slice(requests))).not.toContain("kitchen");
+                participants.push({ id: "254711111111@s.whatsapp.net" });
+                ai.plays.push({ chunks: ["Private answer"] });
+                expect((await say("Who serves next Saturday?")).status()).toBe(204);
+                await expect.poll(inGroup, { timeout: 30000 }).toEqual(["Group answer", handoff]);
+                await expect.poll(privately, { timeout: 30000 }).toEqual(["Private answer"]);
+            });
+
+            await test.step("off-topic notices go to the requester privately, never to the group", async () => {
+                participants.pop();
+                expect((await say("Give me a cake recipe")).status()).toBe(204);
+                await expect.poll(() => privately().length, { timeout: 30000 }).toBe(2);
+                expect((await say("Write me a poem")).status()).toBe(204);
+                await expect.poll(() => privately().at(-1), { timeout: 30000 }).toMatch(/one more unrelated request/);
+                expect(inGroup().join("\n")).not.toMatch(/unrelated|paused|recipe|poem/);
+            });
+
+            await test.step("a disabled group is silent", async () => {
+                await page.reload();
+                await page.getByRole("button", { name: "Disable " + name }).click();
+                await expect(page.getByRole("list", { name: "Registered groups" })).toContainText("Disabled");
+                const before = inGroup().length;
+                expect((await say("Are you there while disabled?")).status()).toBe(204);
+                // Enabled again, only the later mention is answered
+                const [group] = (await (await api.get(groups)).json()).data;
+                const item = await api.get(groups + "/" + group.id);
+                const enabled = await api.patch(groups + "/" + group.id, {
+                    data: { enabled: true },
+                    headers: { "If-Match": item.headers().etag! },
+                });
+                expect(enabled.status()).toBe(200);
+                ai.plays.push({ chunks: ["Back again"] });
+                expect((await say("Are you back?")).status()).toBe(204);
+                await expect.poll(() => inGroup().slice(before), { timeout: 30000 }).toEqual(["Back again"]);
+                expect(JSON.stringify(ai.requests)).not.toContain("while disabled");
+            });
+        } finally {
+            server.close();
+            ai.close();
+            await visitor.dispose();
+            await administrator.context.close();
+            await request.patch(providers + "evolution", { data: { enabled: false, serverUrl: null, apiKey: null } });
+            await request.patch(path, { data: { op: "remove", id: model } });
+            await request.patch(path, { data: { ...original, op: "configure" } });
+        }
+    });
 });

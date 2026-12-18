@@ -301,7 +301,12 @@
             "AI_TASK_NOT_FOUND": "No se encontró la tarea.",
             "AI_TASK_CORRECTION": "Describe la tarea revisada de la iglesia sin incluir credenciales.",
             "AI_TASK_CHOICE": "Elige si deseas conservar o cancelar las tareas.",
-            "AI_RETENTION_CEILING": "La iglesia solo puede acortar la retención: indica como máximo los días de la instancia."
+            "AI_RETENTION_CEILING": "La iglesia solo puede acortar la retención: indica como máximo los días de la instancia.",
+            "AI_GROUP_NOT_FOUND": "Este grupo de WhatsApp no está registrado en esta iglesia.",
+            "AI_GROUPS_UNAVAILABLE": "Los grupos de WhatsApp requieren que esta iglesia envíe WhatsApp por EvolutionAPI. Elígela en la configuración de WhatsApp de la iglesia.",
+            "AI_GROUP_NOT_JOINED": "El número de WhatsApp de la iglesia no está en este grupo. Agrégalo al grupo y vuelve a registrar el grupo.",
+            "AI_GROUP_REGISTERED": "Este grupo ya está registrado. Edítalo en la lista.",
+            "AI_GROUP_MINISTRY": "Elige para el grupo solo ministerios de esta iglesia."
         }
     },
     "SignIn": {
@@ -3709,6 +3714,34 @@
             "changed": "La programación cambió después de ese mensaje. Revisa lo que está publicado ahora antes de confirmar: {url}",
             "started": "{assignment} ya comenzó y no se puede confirmar.",
             "proof": "Tu iglesia pide que confirmes con el enlace de respuesta del mensaje que citaste, o en Advenia: {url}"
-        }
+        },
+        "privately": "Te envié mi respuesta en un chat privado."
+    },
+    "AssistantGroups": {
+        "title": "Grupos de WhatsApp",
+        "description": "En un grupo registrado, el asistente solo responde cuando alguien lo menciona o responde a un mensaje suyo, y solo si esa persona puede conversar con él. Publica en el grupo horarios de cultos y programaciones publicadas solo cuando todos allí pueden verlos; lo demás va a la persona en un chat privado.",
+        "unavailable": "Los grupos requieren que esta iglesia envíe WhatsApp por EvolutionAPI. Elígela en la configuración de WhatsApp de la iglesia.",
+        "registered": "Grupos registrados",
+        "none": "Todavía no hay grupos registrados.",
+        "find": "Buscar grupos del número",
+        "found": "Grupos del número de la iglesia",
+        "noneFound": "El número de la iglesia no está en ningún grupo.",
+        "size": "{count, plural, one {# participante} other {# participantes}}",
+        "isRegistered": "Registrado",
+        "register": "Registrar {name}",
+        "enabled": "Activado",
+        "disabled": "Desactivado",
+        "enable": "Activar {name}",
+        "disable": "Desactivar {name}",
+        "edit": "Restringir {name}",
+        "restrictions": "{ministries, plural, =0 {Todos los ministerios} one {# ministerio} other {# ministerios}} · {operations, plural, =0 {todas las operaciones} one {# operación} other {# operaciones}}",
+        "restrictTitle": "Restringir {name}",
+        "restrictDescription": "Elige qué puede hacer el asistente en este grupo. Nunca va más allá de lo que cada persona ya puede hacer.",
+        "ministries": "Ministerios",
+        "operations": "Operaciones",
+        "allWhenEmpty": "Nada elegido: sin restricción.",
+        "cancel": "Cancelar",
+        "save": "Guardar restricciones",
+        "saved": "Grupo guardado."
     }
 }
