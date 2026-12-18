@@ -1,6 +1,15 @@
 // Client for the assistant's conversation API (/api/v1/me/assistant/{link}/conversations): the web chat uses the same
 // endpoints as any other session client.
-import type { AccessJson, Block, ConfirmationJson, ConversationJson, MessageJson, PageContext } from "@/features/assistant/schemas";
+import type {
+    Task,
+    TaskControl,
+    AccessJson,
+    Block,
+    ConfirmationJson,
+    ConversationJson,
+    MessageJson,
+    PageContext,
+} from "@/features/assistant/schemas";
 
 export type ChatMessage = MessageJson;
 export type Conversation = ConversationJson;
@@ -90,8 +99,8 @@ export function chatApi(linkId: string) {
         return ((await response.json()) as { text: string }).text;
     }
     /** Confirmations of this Link (`/confirmations`): what awaits the Person's approval and what became of it. */
-    async function confirmation<T>(path: string, method = "GET", body?: unknown): Promise<T> {
-        const response = await fetch(`/api/v1/me/assistant/${linkId}/confirmations${path}`, {
+    async function resourceRequest<T>(path: string, method = "GET", body?: unknown, resource = "confirmations"): Promise<T> {
+        const response = await fetch(`/api/v1/me/assistant/${linkId}/${resource}${path}`, {
             method,
             cache: "no-store",
             headers: { "Content-Type": "application/json" },
@@ -102,31 +111,33 @@ export function chatApi(linkId: string) {
     }
     return {
         access,
+        tasks: () => resourceRequest<{ data: Task[] }>("?pageSize=100", "GET", undefined, "tasks").then((r) => r.data),
+        control: (id: string, input: TaskControl) => resourceRequest<Task>("/" + id, "POST", input, "tasks"),
         transcribe,
         async confirmations() {
             type Page = { data: Confirmation[]; pagination: { total: number } };
-            const recent = await confirmation<Page>("?status=all&pageSize=50");
+            const recent = await resourceRequest<Page>("?status=all&pageSize=50");
             if (recent.pagination.total <= 50) return recent.data;
             const rows = new Map(recent.data.map((row) => [row.id, row]));
             for (let page = 1; ; page++) {
-                const open = await confirmation<Page>(`?status=open&pageSize=50&page=${page}`);
+                const open = await resourceRequest<Page>(`?status=open&pageSize=50&page=${page}`);
                 for (const row of open.data) rows.set(row.id, row);
                 if (page * 50 >= open.pagination.total || !open.data.length) break;
             }
             return [...rows.values()];
         },
-        approve: (id: string) => confirmation<Confirmation>(`/${id}/approve`, "POST"),
+        approve: (id: string) => resourceRequest<Confirmation>(`/${id}/approve`, "POST"),
         approveSecurely: (id: string, secrets: Record<string, string>, acknowledged?: boolean) =>
-            confirmation<Confirmation>(`/${id}/approve-authenticated`, "POST", { secrets, acknowledged }),
-        reject: (id: string) => confirmation<Confirmation>(`/${id}/reject`, "POST"),
+            resourceRequest<Confirmation>(`/${id}/approve-authenticated`, "POST", { secrets, acknowledged }),
+        reject: (id: string) => resourceRequest<Confirmation>(`/${id}/reject`, "POST"),
         list: (q: string) => call<{ data: Conversation[] }>(`?pageSize=100${q ? "&q=" + encodeURIComponent(q) : ""}`).then((r) => r.data),
         create: () => call<Conversation>("", { method: "POST", body: "{}" }),
         update: (c: Conversation, change: { title?: string; pinned?: boolean }) =>
             call<Conversation>(`/${c.id}`, { method: "PATCH", version: c.updatedAt, body: JSON.stringify(change) }),
-        remove: (id: string) => call<void>(`/${id}`, { method: "DELETE" }),
+        remove: (id: string, keep?: boolean) => call<void>(`/${id}${keep === undefined ? "" : "?keepTasks=" + keep}`, { method: "DELETE" }),
         messages: (id: string) => call<{ data: ChatMessage[] }>(`/${id}/messages?pageSize=100`).then((r) => r.data.toReversed()),
-        send: (id: string, content: string, context: PageContext | undefined, signal: AbortSignal) =>
-            events(`/${id}/messages`, { content, context }, signal),
+        send: (id: string, content: string, context: PageContext | undefined, signal: AbortSignal, background?: boolean) =>
+            events(`/${id}/messages`, { content, context, background }, signal),
         retry: (id: string, messageId: string, signal: AbortSignal) => events(`/${id}/messages/${messageId}/retry`, null, signal),
         stop: (id: string, messageId: string) => call<ChatMessage>(`/${id}/messages/${messageId}/stop`, { method: "POST" }),
         rate: (id: string, message: ChatMessage, rating: 1 | -1 | null) =>

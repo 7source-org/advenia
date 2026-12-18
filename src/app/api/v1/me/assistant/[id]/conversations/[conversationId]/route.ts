@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { NextResponse } from "next/server";
 import { conversationChange } from "@/features/assistant/schemas";
 import { deleteConversation, getConversation, updateConversation } from "@/features/assistant/service";
@@ -18,7 +19,15 @@ export const PATCH = apiHandler<Params>({ route, sessionOnly: true }, async (req
     return NextResponse.json(conversation, { headers: { ETag: etagOf(conversation.updatedAt) } });
 });
 
-export const DELETE = apiHandler<Params>({ route, sessionOnly: true }, async (_request, { actor, params }) => {
-    await deleteConversation(actor, params.id, params.conversationId);
+export const DELETE = apiHandler<Params>({ route, sessionOnly: true }, async (request, { actor, params }) => {
+    await deleteConversation(
+        actor,
+        params.id,
+        params.conversationId,
+        z
+            .stringbool({ truthy: ["true"], falsy: ["false"] })
+            .optional()
+            .parse(new URL(request.url).searchParams.get("keepTasks") ?? undefined),
+    );
     return new Response(null, { status: 204 });
 });

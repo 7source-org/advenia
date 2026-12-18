@@ -1,3 +1,4 @@
+import { startTask, detachTasks } from "./tasks";
 import type { Prisma } from "@prisma/client";
 import type { Actor } from "@/lib/auth";
 import { nextUpdatedAt } from "@/lib/api/concurrency";
@@ -17,7 +18,7 @@ import { frame } from "./framing";
 import { webScope } from "./usage";
 import { classify, outputOf, streamAI, StreamInterrupted, windowOf, type ChatTurn } from "./gateway";
 import { admit, countStrike, undoStrike } from "./safeguards";
-import { asksForCredentials, screen, type Screening } from "./screening";
+import { normalize, asksForCredentials, screen, type Screening } from "./screening";
 import { runTool, specsOf, toolsFor, type Tool } from "./tools";
 import type { ApprovalMode } from "./operations";
 import {
@@ -121,11 +122,14 @@ export async function updateConversation(actor: Actor, linkId: string, id: strin
     return toConversation(await findConversation(linkId, id));
 }
 
-export async function deleteConversation(actor: Actor, linkId: string, id: string) {
+export async function deleteConversation(actor: Actor, linkId: string, id: string, keepTasks?: boolean) {
     const { churchId } = await chatLink(actor, linkId);
     await findConversation(linkId, id);
     // Personal data the Person chose to erase: its messages go with it (cascade).
-    await db.assistantConversation.deleteMany({ where: { id, linkId } });
+    await db.$transaction(async (tx) => {
+        await detachTasks(tx, linkId, id, keepTasks);
+        await tx.assistantConversation.deleteMany({ where: { id, linkId } });
+    });
     await auditChat(actor, churchId, "conversation-deleted", "assistantConversation", id);
 }
 
@@ -183,6 +187,8 @@ async function fixedTexts({ locale, timeZone, identity, access, safeguards }: Se
         clarify: t("clarify", values),
         credentials: t("credentials", values),
         stepCap: t("stepCap", { ...values, steps: interactiveStepCap }),
+        queued: t("queued"),
+        whichTask: t("whichTask"),
         warning: t("warning", { ...values, minutes: safeguards.abuseBlockMinutes }),
         // Human support stays reachable during a pause: the reply says how.
         blocked: (until: Date) =>
@@ -248,9 +254,15 @@ export async function* sendMessage(
     const now = new Date();
     const history = await turnsBefore(conversationId, now);
     // A credential never reaches any model, the classifier included: the Person is sent to the secure forms.
-    const screening: Screening | { kind: "credentials" } = asksForCredentials(input.content)
-        ? { kind: "credentials" }
-        : await screenRequest(input.content, history.length > 0 || page.length > 0, history, setting.access.churchId);
+    const taskCommand =
+        /^(pause|resume|cancel|pausar?|retomar?|cancelar?|continuar?|reanudar?) (the |my |a |la |minha |mi )?(task|tarefa|tarea)[.!?]?$/.test(
+            normalize(input.content),
+        );
+    const screening: Screening | { kind: "credentials" } = taskCommand
+        ? { kind: "ambiguous" }
+        : asksForCredentials(input.content)
+          ? { kind: "credentials" }
+          : await screenRequest(input.content, history.length > 0 || page.length > 0, history, setting.access.churchId);
     const answered = screening.kind === "related" || screening.kind === "mixed";
     const modelContent = !answered ? "" : screening.current === input.content ? null : screening.current;
     const [request, reply] = await db.$transaction(async (tx) => {
@@ -278,9 +290,23 @@ export async function* sendMessage(
         return created;
     });
     yield { type: "start", request: toMessage(request), reply: toMessage(reply) };
+    if (taskCommand) {
+        yield* fixedReply(conversationId, reply.id, (await fixedTexts(setting)).whichTask);
+        return;
+    }
     const notice = await screeningNotice(setting, screening, { actor, linkId, content: input.content });
     if (!answered) {
         yield* fixedReply(conversationId, reply.id, notice);
+        return;
+    }
+    if (input.background) {
+        try {
+            await startTask(actor, setting, conversationId, screening.current);
+        } catch (error) {
+            await db.assistantMessage.deleteMany({ where: { id: { in: [request.id, reply.id] } } });
+            throw error;
+        }
+        yield* fixedReply(conversationId, reply.id, [(await fixedTexts(setting)).queued, notice].filter(Boolean).join("\n\n"));
         return;
     }
     yield* answer({
@@ -440,7 +466,7 @@ async function* answer({
     let content = "";
     const blocks: Block[] = [];
     let steps = 0;
-    let capped = false;
+    let promoted: "queued" | "stepCap" | null = null;
     let failure: unknown = null;
     let finished = false;
     let stopped: boolean | undefined;
@@ -496,11 +522,18 @@ async function* answer({
             if (!calls.length) break;
             exchange.push({ role: "assistant", content: stepText, calls });
             const results: { id: string; name: string; output: string }[] = [];
+            // Parallel reads can form a single answer. A plan with multiple actions belongs in Tasks.
+            if (!stop.aborted && calls.filter((call) => offered.some((t) => t.name === call.name && t.impact === "action")).length > 1) {
+                await startTask(actor, setting, conversationId, current, { calls, exchange, results });
+                promoted = "queued";
+                break;
+            }
             for (const call of calls) {
                 // A stop or the step cap ends the turn before the next tool, never in the middle of one.
                 if (stop.aborted) break;
                 if (steps >= interactiveStepCap) {
-                    capped = true;
+                    await startTask(actor, setting, conversationId, current, { calls: calls.slice(results.length), exchange, results });
+                    promoted = "stepCap";
                     break;
                 }
                 steps++;
@@ -521,8 +554,13 @@ async function* answer({
                 }
             }
             if (stop.aborted) break;
-            if (capped) break;
+            if (promoted) break;
             exchange.push({ role: "tool", results });
+            if (steps >= interactiveStepCap) {
+                await startTask(actor, setting, conversationId, current, { calls: [], exchange, results: [] });
+                promoted = "stepCap";
+                break;
+            }
         }
         finished = true;
     } catch (error) {
@@ -532,8 +570,8 @@ async function* answer({
         left = !!signal?.aborted;
         const status = stopped ? "stopped" : finished ? "complete" : "interrupted";
         controller.abort();
-        const texts = capped ? await fixedTexts(setting) : null;
-        const notices = [...(texts ? [texts.stepCap] : []), ...(notice ? [notice] : [])].join("\n\n");
+        const promotedText = promoted ? (await fixedTexts(setting))[promoted] : null;
+        const notices = [...(promotedText ? [promotedText] : []), ...(notice ? [notice] : [])].join("\n\n");
         suffix = notices && (content ? "\n\n" : "") + notices;
         try {
             // A turn whose tools already acted is kept, whatever stopped it: what they did is part of the conversation.

@@ -413,6 +413,7 @@ model Link {
   unavailabilities       Unavailability[]
   requestedSwaps         SwapRequest[]           @relation("SwapRequesterLink")
   receivedSwaps          SwapRequest[]           @relation("SwapRecipientLink")
+  assistantTasks         AssistantTask[]
   assistantConversations AssistantConversation[]
   assistantStrikes       AssistantStrike[]
   assistantConfirmations AssistantConfirmation[]
@@ -1370,9 +1371,49 @@ model AssistantConversation {
   updatedAt     DateTime                @updatedAt
   messages      AssistantMessage[]
   confirmations AssistantConfirmation[]
+  tasks         AssistantTask[]
 
   @@index([linkId, updatedAt])
   @@map("assistantConversation")
+}
+
+enum AssistantTaskStatus {
+  running
+  paused
+  limit
+  review
+  cancelled
+  complete
+  hardLimit
+  forbidden
+  failed
+}
+
+/// The private work of one Link. A job carries only the task id and the expected checkpoint.
+model AssistantTask {
+  id             String                 @id @default(uuid(7))
+  linkId         String
+  link           Link                   @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  conversationId String?
+  conversation   AssistantConversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  title          String
+  requesterId    String
+  request        String
+  status         AssistantTaskStatus    @default(running)
+  revision       Int                    @default(0)
+  claimed        Boolean                @default(false)
+  allowance      Int
+  count          Int                    @default(0)
+  plan           Json
+  steps          Json                   @default("[]")
+  answer         String                 @default("")
+  correction     String?
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+
+  @@index([linkId, status, updatedAt])
+  @@index([conversationId])
+  @@map("assistantTask")
 }
 
 enum AssistantRole {

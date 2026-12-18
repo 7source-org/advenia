@@ -75,6 +75,8 @@ export const safeguards = z
         messagesPerMinute: z.int().min(1).max(600),
         transcriptionsPerMinute: z.int().min(1).max(120),
         concurrentTasks: z.int().min(1).max(50),
+        taskBatch: z.int().min(1).max(500),
+        taskMaximum: z.int().min(1).max(1000),
         maxCharacters: z.int().min(100).max(20000),
         maxAudioSeconds: z.int().min(5).max(3600),
         maxAudioMegabytes: z.int().min(1).max(providerAudioMegabytes),
@@ -88,6 +90,8 @@ export const defaultSafeguards: Safeguards = {
     messagesPerMinute: 20,
     transcriptionsPerMinute: 5,
     concurrentTasks: 3,
+    taskBatch: 50,
+    taskMaximum: 200,
     maxCharacters: 4000,
     maxAudioSeconds: 300,
     maxAudioMegabytes: 10,
@@ -115,7 +119,9 @@ const settings = z.object({
     hosted: limits,
     custom: limits,
     routes: z.partialRecord(z.enum(purposes), chain),
-    safeguards: safeguards.default(defaultSafeguards),
+    safeguards: safeguards
+        .extend({ taskBatch: safeguards.shape.taskBatch.default(50), taskMaximum: safeguards.shape.taskMaximum.default(200) })
+        .default(defaultSafeguards),
     usage: usageSettings.default(defaultUsage),
 });
 export const changeSchema = z
@@ -164,7 +170,7 @@ const identity = z.object({
     information: z.string().trim().max(4000),
     support: z.string().trim().max(300),
     /** The Church's own safeguards (a missing one follows the Instance); the whole set is replaced on change */
-    safeguards: safeguards.partial().strict(),
+    safeguards: safeguards.omit({ taskBatch: true, taskMaximum: true }).partial().strict(),
     /** The Church's own monthly limits (a missing one follows the Instance; never above its caps) */
     budget: budget.partial().strict(),
     /** How each operation is confirmed in the Church (a missing one follows the shipped default); `{}` restores them */
@@ -254,7 +260,7 @@ export const conversationSchema = z
 export const pageContext = z.strictObject({ serviceId: z.uuid().optional(), ministryId: z.uuid().optional() });
 export const messageCreate = z
     // The Link's own cap (4,000 characters by default) is checked by the service.
-    .strictObject({ content: z.string().trim().min(1).max(20000), context: pageContext.optional() })
+    .strictObject({ content: z.string().trim().min(1).max(20000), context: pageContext.optional(), background: z.boolean().optional() })
     .meta({ id: "AssistantMessageCreate" });
 export const messageChange = z
     .strictObject({ rating: z.union([z.literal(1), z.literal(-1), z.null()]) })
@@ -437,3 +443,37 @@ export const confirmationApproval = z
     })
     .meta({ id: "AssistantConfirmationApproval" });
 export type ConfirmationApproval = z.infer<typeof confirmationApproval>;
+
+export const taskStatus = z.enum(["running", "paused", "limit", "review", "cancelled", "complete", "hardLimit", "forbidden", "failed"]);
+export const activeTask = (status: z.infer<typeof taskStatus>) => ["running", "paused", "limit", "review"].includes(status);
+export const taskControl = z
+    .discriminatedUnion("action", [
+        z.strictObject({ action: z.enum(["pause", "resume", "cancel", "undo"]) }),
+        z.strictObject({ action: z.literal("correct"), content: z.string().trim().min(1).max(20000) }),
+    ])
+    .meta({ id: "AssistantTaskControl" });
+export type TaskControl = z.infer<typeof taskControl>;
+export const taskSchema = z
+    .object({
+        id: z.string(),
+        conversationId: z.string().nullable(),
+        title: z.string(),
+        request: z.string(),
+        status: taskStatus,
+        count: z.int(),
+        allowance: z.int(),
+        busy: z.boolean(),
+        answer: z.string(),
+        correction: z.string().nullable(),
+        updatedAt: z.iso.datetime(),
+        steps: z.array(
+            z.object({
+                label: z.string(),
+                effect: z.enum(["read", "changed", "irreversible", "approval", "reversible", "conflict", "undone", "failed"]),
+                conflicts: z.int(),
+                confirmationId: z.string().optional(),
+            }),
+        ),
+    })
+    .meta({ id: "AssistantTask" });
+export type Task = z.infer<typeof taskSchema>;

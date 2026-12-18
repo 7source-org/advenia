@@ -491,6 +491,7 @@ export async function applyComputedAutoFill(
     computed: ComputedAutoFillPlan,
     expectedFingerprint: string,
     auditScope: { scope: "single"; serviceId: string } | { scope: "month"; month: string },
+    createdDraft?: CreatedDraft,
 ): Promise<AutoFillResult> {
     if (computed.preview.fingerprint !== expectedFingerprint) {
         throw ApiError.conflict(
@@ -552,6 +553,7 @@ export async function applyComputedAutoFill(
         });
         for (const row of created) {
             scheduleIdByKey.set(`${row.serviceId}:${row.ministryId}`, row.id);
+            createdDraft?.({ ...row, version: updatedAt.toISOString() });
         }
     }
 
@@ -749,17 +751,31 @@ export async function previewMonthSchedulesAutoFill(context: ChurchContext, quer
     );
 }
 
+/** A receipt for the caller to keep only after a successful transaction. Existing Drafts are never included. */
+type CreatedDraft = (draft: { id: string; serviceId: string; ministryId: string; version: string }) => void;
+
 /** Applies a previewed monthly automatic Draft staffing proposal atomically under canonical locks. */
-export async function applyMonthSchedulesAutoFill(context: ChurchContext, input: ApplyMonthAutoFillInput): Promise<AutoFillResult> {
+export async function applyMonthSchedulesAutoFill(
+    context: ChurchContext,
+    input: ApplyMonthAutoFillInput,
+    createdDraft?: CreatedDraft,
+): Promise<AutoFillResult> {
     authorize(context, "church:services");
     const { month, where: monthWhere } = await prepareServiceMonth(context, input.month);
     return db.$transaction(async (tx) => {
         await lockServicePlanning(tx, context.church.id);
         await lockChurch(tx, context.church.id);
         const { currentContext, computed } = await computeMonthAutoFill(tx, context, month, monthWhere, input.ministryId, input.variant);
-        return applyComputedAutoFill(tx, currentContext, computed, input.fingerprint, {
-            scope: "month",
-            month,
-        });
+        return applyComputedAutoFill(
+            tx,
+            currentContext,
+            computed,
+            input.fingerprint,
+            {
+                scope: "month",
+                month,
+            },
+            createdDraft,
+        );
     });
 }

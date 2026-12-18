@@ -16,3 +16,4 @@ export {
 } from "./conversations";
 export { transcribeVoice } from "./transcription";
 export { listConfirmations, getConfirmation, approveConfirmation, rejectConfirmation } from "./confirmations";
+export { listTasks, getTask, controlTask, runTaskStep, recoverStalledTasks } from "./tasks";

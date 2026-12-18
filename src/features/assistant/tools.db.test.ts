@@ -1,3 +1,4 @@
+import { controlTask, getTask, listTasks, runTaskStep, updateChurchAssistant } from "./service";
 import { beforeEach, expect, it, vi } from "vitest";
 import { instanceAdministrator, linkLogin, regularLogin } from "@test/db/factories";
 import {
@@ -14,9 +15,9 @@ import {
 import { invoke, stream } from "@/lib/integrations/ai/client";
 import { db } from "@/lib/db";
 import { resolveChurchContext, updateChurch } from "@/features/churches/service";
-import { addMinistryPerson, createMinistry, nameMinistryLeader } from "@/features/ministries/service";
+import { addMinistryPerson, createMinistry, removeMinistryLeader, nameMinistryLeader } from "@/features/ministries/service";
 import { createPosition } from "@/features/positions/service";
-import { getSchedule, listSchedules } from "@/features/schedules/service";
+import { addAssignment, publishSchedule, getSchedule, listSchedules } from "@/features/schedules/service";
 import { createService } from "@/features/services/service";
 import { listMyUnavailabilities } from "@/features/unavailability/service";
 import { createConversation, listMessages, sendMessage, type ChatEvent } from "./conversations";
@@ -183,7 +184,7 @@ it("fills a month's Draft Schedules with auto-fill, never publishing, and report
     expect(blocksOf(events).map((b) => b.title)).toEqual(["1 Assignment added to the Drafts of December 2028", "1 vacancy left unfilled"]);
 });
 
-it("stops an interactive turn at 10 tool steps and never runs the 11th", async () => {
+it("promotes at 10 tool steps and runs the 11th only in the worker", async () => {
     await instance();
     const { member } = await church();
     const days = Array.from({ length: 12 }, (_, i) => `2028-12-${String(i + 10).padStart(2, "0")}`);
@@ -191,11 +192,14 @@ it("stops an interactive turn at 10 tool steps and never runs the 11th", async (
     const requests = replies(...days.map((startDate) => [call("record_my_unavailability", { request, startDate })]));
     const { reply } = await ask(member.actor, member.linkId, request);
     expect(await mine(member.actor)).toHaveLength(10);
-    // The model asked for an 11th step; the turn stopped there, with a clear status instead of looping.
-    expect(requests).toHaveLength(11);
+    expect(requests).toHaveLength(10);
+    const { id } = (await listTasks(member.actor, member.linkId, { page: 1, pageSize: 10 })).data[0]!;
+    await runTaskStep({ id, revision: 0 });
+    await runTaskStep({ id, revision: 1 });
+    expect(await mine(member.actor)).toHaveLength(11);
     expect(reply).toMatchObject({
         status: "complete",
-        content: "I stopped after 10 steps to keep this reply short. Tell me to continue, or narrow the request.",
+        content: "After 10 steps I moved the rest to Tasks. You can keep chatting.",
     });
 });
 
@@ -325,4 +329,113 @@ it("frames a tool's data whole even when it is cut to fit the window, with the c
     expect(output).toMatch(/^<data>[\s\S]*<\/data>\n\[…truncated: \d+ more characters not shown\]$/);
     expect(output.match(/<\/data>/g)).toHaveLength(1);
     expect(framed({ ok: true }, 2048)).toBe('<data>{"ok":true}</data>');
+});
+
+async function draftTask(total: number, notify = false) {
+    await instance([{ id: "main", context: 65536 }]);
+    const { ctx, sound, desk, leader, service, admin } = await church();
+    const request = "Create the February Draft Schedules for Sound" + (notify ? " and resend the Assignment Notification" : "");
+    await updateChurchAssistant(ctx, { policies: { discard_draft: "auto", resend_assignment_notification: "auto" } });
+    const keys = [];
+    for (let day = 1; day <= total; day++) {
+        const created = await createService(ctx, {
+            name: "Worship",
+            localDate: "2029-02-" + String(day).padStart(2, "0"),
+            startTime: "10:30",
+            endTime: "12:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: sound.id, positions: [{ positionId: desk.id }] }],
+        });
+        keys.push({ serviceId: created.id, ministryId: sound.id });
+    }
+    const assignment = { personId: leader.login.personId, positionId: desk.id };
+    const calls = keys.map((key) => call("assign_in_draft", { ...key, ...assignment, request }));
+    if (notify) {
+        const key = { serviceId: service.id, ministryId: sound.id };
+        const schedule = await addAssignment(ctx, key, assignment);
+        await publishSchedule(ctx, key);
+        calls.splice(
+            2,
+            0,
+            call("resend_assignment_notification", { ...key, assignmentId: schedule.positions[0]!.assignments[0]!.id, request }),
+        );
+    }
+    replies(calls);
+    const { actor, linkId } = notify ? admin : leader;
+    const { id: conversation } = await createConversation(actor, linkId, {});
+    await collect(sendMessage(actor, linkId, conversation, { content: request, background: true }));
+    const { id } = (await listTasks(actor, linkId, { page: 1, pageSize: 10 })).data[0]!;
+    const step = async (revision: number) => runTaskStep({ id, revision });
+    await step(0);
+    return {
+        keys,
+        ctx,
+        desk,
+        sound,
+        leader,
+        step,
+        read: () => getTask(actor, linkId, id),
+        control: (input: Parameters<typeof controlTask>[3]) => controlTask(actor, linkId, id, input),
+    };
+}
+
+it("protects another leader's edit to Draft three of seven and offers a separate discard when changing months", async () => {
+    const { keys, ctx, desk, sound, step, control } = await draftTask(24);
+    for (let i = 1; i <= 7; i++) await step(i);
+    await step(1);
+    expect((await getSchedule(ctx, keys[0]!)).positions[0]!.assignments).toHaveLength(1);
+    const { login } = await regularLogin();
+    await linkLogin(login, ctx.church);
+    await addMinistryPerson(ctx, sound.id, { personId: login.personId });
+    await addAssignment(ctx, keys[2]!, { positionId: desk.id, personId: login.personId });
+    const review = await control({ action: "correct", content: "Create March Drafts instead" });
+    expect(review).toMatchObject({ count: 7, status: "review", correction: "Create March Drafts instead" });
+    expect(review.steps[2]?.effect).toBe("conflict");
+    await step(8);
+    expect((await getSchedule(ctx, keys[7]!)).id).toBeNull();
+    await control({ action: "undo" });
+    expect((await getSchedule(ctx, keys[0]!)).id).toBeNull();
+    expect((await getSchedule(ctx, keys[2]!)).positions[0]!.assignments).toHaveLength(2);
+}, 30000);
+
+it("stops step four after Sound leadership is lost", async () => {
+    const { step, leader, ctx, keys, sound, read } = await draftTask(10);
+    for (let i = 1; i <= 3; i++) await step(i);
+    await removeMinistryLeader(ctx, sound.id, leader.login.personId);
+    await step(4);
+    expect(await read()).toMatchObject({ count: 3, status: "forbidden" });
+    expect((await getSchedule(ctx, keys[2]!)).id).toBeTruthy();
+    expect((await getSchedule(ctx, keys[3]!)).id).toBeNull();
+});
+it("keeps two Drafts and reports an irreversible Notification on cancellation until explicit undo", async () => {
+    const { step, keys, ctx, control } = await draftTask(3, true);
+    for (let i = 1; i <= 3; i++) await step(i);
+    const stopped = await control({ action: "cancel" });
+    expect(stopped.steps.map((s) => s.effect)).toEqual(["reversible", "reversible", "irreversible"]);
+    await step(4);
+    expect((await getSchedule(ctx, keys[0]!)).id).toBeTruthy();
+    expect((await getSchedule(ctx, keys[2]!)).id).toBeNull();
+    await control({ action: "undo" });
+    expect((await getSchedule(ctx, keys[1]!)).id).toBeNull();
+});
+
+it("offers disposal of new Drafts made by a monthly auto-fill job", async () => {
+    await instance([{ id: "main", context: 65536 }]);
+    const {
+        leader: { actor, linkId },
+        ctx,
+        sound,
+        service,
+    } = await church();
+    const request = "Please assemble the Sound Drafts for December";
+    replies([call("auto_fill_drafts", { request, month, ministryId: sound.id, apply: true })]);
+    const conversation = await createConversation(actor, linkId, {});
+    await collect(sendMessage(actor, linkId, conversation.id, { content: request, background: true }));
+    const { id } = (await listTasks(actor, linkId, { page: 1, pageSize: 10 })).data[0]!;
+    await runTaskStep({ id, revision: 0 });
+    await runTaskStep({ id, revision: 1 });
+    const stopped = await controlTask(actor, linkId, id, { action: "cancel" });
+    expect(stopped.steps[0]?.effect).toBe("reversible");
+    await controlTask(actor, linkId, id, { action: "undo" });
+    expect((await getSchedule(ctx, { serviceId: service.id, ministryId: sound.id })).id).toBeNull();
 });

@@ -295,7 +295,12 @@
             "AI_CONFIRMATION_AUTHENTICATED": "Confirme isto no Advenia, com sua sessão, no formulário seguro.",
             "AI_CONFIRMATION_SECRET": "Preencha o formulário seguro para confirmar.",
             "AI_TOOL_ASSIGNMENT_NOT_FOUND": "Esta escala não foi encontrada.",
-            "AI_TOOL_INVALID_INPUT": "Faltam detalhes neste pedido."
+            "AI_TOOL_INVALID_INPUT": "Faltam detalhes neste pedido.",
+            "AI_TASK_LIMIT": "Você já atingiu o limite de tarefas. Conclua ou cancele uma delas.",
+            "AI_TASK_STATE": "Esta ação está indisponível agora. Confira o estado da tarefa.",
+            "AI_TASK_NOT_FOUND": "Tarefa não encontrada.",
+            "AI_TASK_CORRECTION": "Descreva a tarefa revisada da Igreja sem incluir credenciais.",
+            "AI_TASK_CHOICE": "Escolha manter ou cancelar as tarefas."
         }
     },
     "SignIn": {
@@ -3210,10 +3215,18 @@
         "blocked": "{name} está pausado para você até {time} após pedidos repetidos fora do assunto. Suas conversas, tarefas e configurações continuam disponíveis.",
         "support": "Para ajuda agora, fale com {support}.",
         "credentials": "Por segurança, nunca recebo senhas, códigos de verificação ou chaves de API no chat. Troque sua senha e a autenticação em dois fatores em Configurações e gerencie chaves de API na página Chaves de API.",
-        "stepCap": "Parei depois de {steps} passos para manter esta resposta curta. Peça para eu continuar ou restrinja o pedido."
+        "stepCap": "Depois de {steps} etapas, passei o restante para Tarefas. Você pode continuar conversando.",
+        "queued": "Iniciei uma tarefa em segundo plano. Acompanhe em Tarefas.",
+        "whichTask": "Qual tarefa você quer alterar? Escolha em Tarefas."
     },
     "AssistantBlocks": {
-        "swapStatus": { "pending": "Pendente", "accepted": "Aceito", "refused": "Recusado", "withdrawn": "Retirado", "void": "Anulado" },
+        "swapStatus": {
+            "pending": "Pendente",
+            "accepted": "Aceito",
+            "refused": "Recusado",
+            "withdrawn": "Retirado",
+            "void": "Anulado"
+        },
         "myAssignments": "Suas próximas Designações",
         "schedules": "Escalas de {month}",
         "services": "Cultos de {month}",
@@ -3280,8 +3293,14 @@
                 "swap": "Pedir uma troca da sua escala",
                 "handover": "Pedir um repasse da sua escala"
             },
-            "refuse_swap": { "swap": "Recusar a troca", "handover": "Recusar o repasse" },
-            "withdraw_swap": { "swap": "Retirar o pedido de troca", "handover": "Retirar o pedido de repasse" },
+            "refuse_swap": {
+                "swap": "Recusar a troca",
+                "handover": "Recusar o repasse"
+            },
+            "withdraw_swap": {
+                "swap": "Retirar o pedido de troca",
+                "handover": "Retirar o pedido de repasse"
+            },
             "accept_swap": {
                 "swap": "Aceitar a troca pedida a você",
                 "handover": "Aceitar o repasse pedido a você"
@@ -3339,7 +3358,6 @@
             "messagesPerMinute": "Mensagens por minuto",
             "transcriptionsPerMinute": "Transcrições de áudio por minuto",
             "concurrentTasks": "Tarefas em segundo plano ao mesmo tempo",
-
             "name": "Nome",
             "description": "Descrição",
             "icon": "Ícone",
@@ -3392,7 +3410,10 @@
         "abuseBlockMinutes": "Duração da pausa (minutos)",
         "ceiling": "Teto da Instância: {value}",
         "instanceDefault": "Padrão da Instância: {value}",
-        "save": "Salvar limites"
+        "save": "Salvar limites",
+        "steps": "Etapas de tarefas em segundo plano",
+        "taskBatch": "Etapas por lote",
+        "taskMaximum": "Máximo de etapas por tarefa"
     },
     "AssistantUsage": {
         "title": "Uso e custos do assistente",
@@ -3600,5 +3621,39 @@
             "create_church": "Criar uma igreja",
             "delete_church": "Excluir uma igreja"
         }
+    },
+    "AssistantTasks": {
+        "plan": "Manter os resultados das primeiras {count} etapas e substituir o trabalho restante por “{request}”. Vou conferir as permissões e pedir as confirmações necessárias.",
+        "background": "Executar em segundo plano",
+        "view": "Ver",
+        "deleted": "Conversa excluída",
+        "choice": "Excluir as mensagens e manter as tarefas ou cancelar as tarefas também? As alterações concluídas serão mantidas.",
+        "keep": "Manter tarefas",
+        "cancelAll": "Cancelar tarefas",
+        "progress": "{count} de {limit} etapas",
+        "running": "Em andamento",
+        "paused": "Pausada",
+        "complete": "Tarefa concluída",
+        "cancelled": "Cancelada. As alterações concluídas foram mantidas.",
+        "hardLimit": "Encerrada no limite de segurança",
+        "limit": "Limite de etapas atingido. Continuar com outro lote?",
+        "review": "Confira o plano revisado antes de retomar",
+        "forbidden": "Interrompida por mudança de acesso. O trabalho concluído foi mantido.",
+        "failed": "Interrompida. Confira as alterações concluídas antes de tentar novamente.",
+        "busy": "Finalizando a etapa atual",
+        "pause": "Pausar",
+        "resume": "Retomar",
+        "continue": "Continuar",
+        "cancel": "Cancelar tarefa",
+        "correct": "Corrigir tarefa",
+        "revision": "Descreva o pedido revisado",
+        "undo": "Descartar rascunhos sem alterações",
+        "read": "Consulta",
+        "changed": "Alteração concluída",
+        "approval": "Confira a confirmação",
+        "irreversible": "Envio realizado. Não é possível desfazer.",
+        "reversible": "Rascunho criado",
+        "conflict": "Alterado após a criação. Preservado.",
+        "undone": "Rascunho descartado"
     }
 }

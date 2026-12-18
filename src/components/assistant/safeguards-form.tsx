@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { ceilings, safeguards as safeguardsSchema, type Safeguards } from "@/features/assistant/schemas";
 
 const groups = [
+    { label: "steps", keys: ["taskBatch", "taskMaximum"] },
     { label: "limits", keys: ["messagesPerMinute", "transcriptionsPerMinute", "concurrentTasks"] },
     { label: "caps", keys: ["maxCharacters", "maxAudioSeconds", "maxAudioMegabytes"] },
     { label: "abuse", keys: ["abuseThreshold", "abuseWindowMinutes", "abuseBlockMinutes"] },
@@ -61,36 +62,38 @@ export function SafeguardsForm({
                         else onSave(parsed.data);
                     }}>
                     <fieldset disabled={busy} className="space-y-5">
-                        {groups.map((group) => (
-                            <fieldset key={group.label} className="grid gap-3 sm:grid-cols-3">
-                                <legend className="mb-2 font-medium">{t(group.label)}</legend>
-                                {group.keys.map((key) => {
-                                    const capped = instance && (ceilings as readonly string[]).includes(key);
-                                    return (
-                                        <Field key={key}>
-                                            <FieldLabel htmlFor={id + key}>{t(key)}</FieldLabel>
-                                            <Input
-                                                id={id + key}
-                                                name={key}
-                                                type="number"
-                                                inputMode="numeric"
-                                                required={!instance}
-                                                min={bounds[key].minValue ?? 1}
-                                                max={capped ? instance[key] : (bounds[key].maxValue ?? undefined)}
-                                                defaultValue={values[key] ?? ""}
-                                                placeholder={instance ? String(instance[key]) : undefined}
-                                                aria-describedby={instance ? id + key + "-instance" : undefined}
-                                            />
-                                            {instance && (
-                                                <FieldDescription id={id + key + "-instance"}>
-                                                    {t(capped ? "ceiling" : "instanceDefault", { value: instance[key] })}
-                                                </FieldDescription>
-                                            )}
-                                        </Field>
-                                    );
-                                })}
-                            </fieldset>
-                        ))}
+                        {groups
+                            .filter((group) => !instance || group.label !== "steps")
+                            .map((group) => (
+                                <fieldset key={group.label} className="grid gap-3 sm:grid-cols-3">
+                                    <legend className="mb-2 font-medium">{t(group.label)}</legend>
+                                    {group.keys.map((key) => {
+                                        const capped = instance && (ceilings as readonly string[]).includes(key);
+                                        return (
+                                            <Field key={key}>
+                                                <FieldLabel htmlFor={id + key}>{t(key)}</FieldLabel>
+                                                <Input
+                                                    id={id + key}
+                                                    name={key}
+                                                    type="number"
+                                                    inputMode="numeric"
+                                                    required={!instance}
+                                                    min={bounds[key].minValue ?? 1}
+                                                    max={capped ? instance[key] : (bounds[key].maxValue ?? undefined)}
+                                                    defaultValue={values[key] ?? ""}
+                                                    placeholder={instance ? String(instance[key]) : undefined}
+                                                    aria-describedby={instance ? id + key + "-instance" : undefined}
+                                                />
+                                                {instance && (
+                                                    <FieldDescription id={id + key + "-instance"}>
+                                                        {t(capped ? "ceiling" : "instanceDefault", { value: instance[key] })}
+                                                    </FieldDescription>
+                                                )}
+                                            </Field>
+                                        );
+                                    })}
+                                </fieldset>
+                            ))}
                         <Button type="submit" className="hover:bg-primary hover:underline">
                             {t("save")}
                         </Button>

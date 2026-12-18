@@ -554,6 +554,98 @@ test("The assistant reads and acts through permission-scoped tools, with rich re
             const stored = (await (await memberApi.get(messages)).json()).data;
             expect(stored[0].blocks).toEqual([expect.objectContaining({ type: "calendar", title: "Your upcoming Assignments" })]);
         });
+
+        await test.step("a multi-step task finishes politely while the composer keeps focus", async () => {
+            const draft = await (
+                await api.post(base + "/services", {
+                    data: {
+                        name: "Evening Service",
+                        localDate: month + "-23",
+                        startTime: "18:30",
+                        endTime: "19:30",
+                        endsNextDay: false,
+                        ministries: [{ ministryId: sound.id, positions: [{ positionId: desk.id }] }],
+                    },
+                })
+            ).json();
+            const content = "List ministries and assign Mia to the Sound Draft for the Evening Service";
+            ai.plays.push(
+                {
+                    chunks: [],
+                    calls: [
+                        { name: "ministries", input: {} },
+                        {
+                            name: "assign_in_draft",
+                            input: { request: content, serviceId: draft.id, ministryId: sound.id, personId: memberId, positionId: desk.id },
+                        },
+                    ],
+                },
+                { chunks: ["Planning finished."] },
+            );
+            await composer.fill(content);
+            await popup.getByRole("button", { name: "Run in background" }).click();
+            await expect(log.getByText(/I started a background task/)).toBeVisible();
+            await composer.fill("Another question");
+            await expect(popup.locator('[aria-live="polite"]').filter({ hasText: "Task completed" })).toBeAttached({ timeout: 30000 });
+            await expect(composer).toBeFocused();
+            await expect(composer).toHaveValue("Another question");
+            await popup.getByRole("button", { name: "View", exact: true }).click();
+            await expect(popup.getByRole("heading", { name: "Tasks and confirmations" })).toBeFocused();
+            await expect(popup.getByText("Planning finished.")).toBeVisible();
+            await expectAccessible(page, { label: "assistant tasks", colorSchemes: ["light", "dark"] });
+            await popup.getByRole("button", { name: "Discard untouched Drafts" }).click();
+            await page.getByRole("alertdialog").getByRole("button", { name: "Discard untouched Drafts" }).click();
+            await expect.poll(async () => (await (await api.get(base + "/schedules/" + draft.id + "/" + sound.id)).json()).id).toBeNull();
+        });
+
+        await test.step("private tasks survive deletion by choice, and support pause, correction and cancellation", async () => {
+            const conversations = await accept(api);
+            const tasks = conversations.replace("/conversations", "/tasks");
+            const start = async (title: string) => {
+                const conversation = await (await api.post(conversations, { data: { title } })).json();
+                const path = conversations + "/" + conversation.id;
+                ai.plays.push({ chunks: [], calls: Array.from({ length: 5 }, () => ({ name: "ministries", input: {} })) });
+                expect(
+                    (await api.post(path + "/messages", { data: { content: "Show our Church ministries", background: true } })).status(),
+                ).toBe(200);
+                const id = (await (await api.get(tasks)).json()).data[0].id;
+                const url = tasks + "/" + id;
+                expect((await api.post(url, { data: { action: "pause" } })).status()).toBe(200);
+                return { url, path };
+            };
+            const { url, path: origin } = await start("Private planning");
+            expect((await api.delete(origin)).status()).toBe(409);
+            expect((await member.context.request.get(url)).status()).toBe(404);
+            expect((await api.post(url, { data: { action: "unknown" } })).status()).toBe(400);
+            await page.reload();
+            await launcher.click();
+            await popup.getByRole("tab", { name: "Tasks (1)" }).waitFor();
+            await popup.getByRole("button", { name: "Conversations", exact: true }).click();
+            await popup.getByRole("button", { name: "Delete Private planning" }).click();
+            await page.getByRole("alertdialog").getByRole("button", { name: "Keep tasks" }).click();
+            await expect(composer).toBeFocused();
+            await popup.getByRole("tab", { name: /Tasks/ }).click();
+            const card = popup.getByRole("article").filter({ hasText: "Private planning" });
+            await expect(card).toContainText("Conversation deleted");
+            await card.getByRole("textbox").fill("Show March Services instead");
+            await card.getByRole("button", { name: "Correct task" }).click();
+            await expect(card).toContainText("Review the revised plan");
+            ai.plays.push({ chunks: [], calls: Array.from({ length: 5 }, () => ({ name: "ministries", input: {} })) });
+            await card.getByRole("button", { name: "Resume" }).click();
+            await card.getByRole("button", { name: "Pause" }).click();
+            await card.getByRole("button", { name: "Cancel task" }).click();
+            await expect(card).toContainText("Cancelled.");
+            const another = await start("Other planning");
+            await page.reload();
+            await launcher.click();
+            await popup.getByRole("tab", { name: "Tasks (1)" }).waitFor();
+            await popup.getByRole("button", { name: "Conversations", exact: true }).click();
+            await popup.getByRole("button", { name: "Delete Other planning" }).click();
+            await page.getByRole("alertdialog").getByRole("button", { name: "Cancel tasks" }).click();
+            await expect(composer).toBeFocused();
+            expect((await api.get(another.path)).status()).toBe(404);
+            expect((await (await api.get(another.url)).json()).status).toBe("cancelled");
+        });
     } finally {
         ai.close();
         await administrator.context.close();

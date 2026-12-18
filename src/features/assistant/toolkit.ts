@@ -24,6 +24,7 @@ export type ToolContext = {
     operationLabel: (name: OperationName) => string;
     mode: (operation: OperationName) => ConfirmationMode;
     /** Proposes an action for the Person's approval (a turn in a conversation only) */
+    createdDraft?: (draft: { id: string; serviceId: string; ministryId: string; version: string }) => void;
     propose?: (tool: Tool, input: unknown, mode: ApprovalMode) => Promise<Outcome>;
 };
 export type Outcome = { output: unknown; blocks?: Block[] };

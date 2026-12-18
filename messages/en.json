@@ -295,7 +295,12 @@
             "AI_CONFIRMATION_AUTHENTICATED": "Confirm this in Advenia, signed in, in its secure form.",
             "AI_CONFIRMATION_SECRET": "Fill in the secure form to confirm this.",
             "AI_TOOL_ASSIGNMENT_NOT_FOUND": "This Assignment was not found.",
-            "AI_TOOL_INVALID_INPUT": "Some details of this request are missing."
+            "AI_TOOL_INVALID_INPUT": "Some details of this request are missing.",
+            "AI_TASK_LIMIT": "You have too many active tasks. Finish or cancel one first.",
+            "AI_TASK_STATE": "This action is unavailable now. Check the task status.",
+            "AI_TASK_NOT_FOUND": "Task not found.",
+            "AI_TASK_CORRECTION": "Describe the revised Church task without credentials.",
+            "AI_TASK_CHOICE": "Choose whether to keep or cancel the tasks."
         }
     },
     "SignIn": {
@@ -3210,10 +3215,18 @@
         "blocked": "{name} is paused for you until {time} after repeated unrelated requests. Your conversations, tasks and settings stay available.",
         "support": "For help now, contact {support}.",
         "credentials": "For your security, I never receive passwords, verification codes or API keys in chat. Change your password and two-factor authentication in Settings, and manage API keys on the API keys page.",
-        "stepCap": "I stopped after {steps} steps to keep this reply short. Tell me to continue, or narrow the request."
+        "queued": "I started a background task. Follow its progress in Tasks.",
+        "whichTask": "Which task do you mean? Choose it in Tasks.",
+        "stepCap": "After {steps} steps I moved the rest to Tasks. You can keep chatting."
     },
     "AssistantBlocks": {
-        "swapStatus": { "pending": "Pending", "accepted": "Accepted", "refused": "Refused", "withdrawn": "Withdrawn", "void": "Void" },
+        "swapStatus": {
+            "pending": "Pending",
+            "accepted": "Accepted",
+            "refused": "Refused",
+            "withdrawn": "Withdrawn",
+            "void": "Void"
+        },
         "myAssignments": "Your upcoming Assignments",
         "schedules": "Schedules of {month}",
         "services": "Services of {month}",
@@ -3280,8 +3293,14 @@
                 "swap": "Ask for a Swap of your Assignment",
                 "handover": "Ask for a Handover of your Assignment"
             },
-            "refuse_swap": { "swap": "Refuse the Swap", "handover": "Refuse the Handover" },
-            "withdraw_swap": { "swap": "Withdraw the Swap request", "handover": "Withdraw the Handover request" },
+            "refuse_swap": {
+                "swap": "Refuse the Swap",
+                "handover": "Refuse the Handover"
+            },
+            "withdraw_swap": {
+                "swap": "Withdraw the Swap request",
+                "handover": "Withdraw the Handover request"
+            },
             "accept_swap": {
                 "swap": "Accept the Swap asked of you",
                 "handover": "Accept the Handover asked of you"
@@ -3339,7 +3358,6 @@
             "messagesPerMinute": "Messages per minute",
             "transcriptionsPerMinute": "Voice transcriptions per minute",
             "concurrentTasks": "Background tasks at once",
-
             "name": "Name",
             "description": "Description",
             "icon": "Icon",
@@ -3392,7 +3410,10 @@
         "abuseBlockMinutes": "Pause length (minutes)",
         "ceiling": "Instance ceiling: {value}",
         "instanceDefault": "Instance default: {value}",
-        "save": "Save limits"
+        "save": "Save limits",
+        "steps": "Background task steps",
+        "taskBatch": "Steps per batch",
+        "taskMaximum": "Maximum steps per task"
     },
     "AssistantUsage": {
         "title": "Assistant usage and costs",
@@ -3600,5 +3621,39 @@
             "create_church": "Create a Church",
             "delete_church": "Delete a Church"
         }
+    },
+    "AssistantTasks": {
+        "plan": "Keep the results of the first {count} steps. Replace the remaining work with “{request}”. I’ll check permissions and ask for any required approvals again.",
+        "background": "Run in background",
+        "view": "View",
+        "deleted": "Conversation deleted",
+        "choice": "Delete the messages and keep the tasks, or cancel them too? Completed changes will remain.",
+        "keep": "Keep tasks",
+        "cancelAll": "Cancel tasks",
+        "progress": "{count} of {limit} steps",
+        "running": "In progress",
+        "paused": "Paused",
+        "complete": "Task completed",
+        "cancelled": "Cancelled. Completed changes remain.",
+        "hardLimit": "Stopped at the safety limit",
+        "limit": "Step limit reached. Continue with another batch?",
+        "review": "Review the revised plan before resuming",
+        "forbidden": "Stopped because access changed. Completed work remains.",
+        "failed": "Stopped. Check completed changes before trying again.",
+        "busy": "Finishing the current step",
+        "pause": "Pause",
+        "resume": "Resume",
+        "continue": "Continue",
+        "cancel": "Cancel task",
+        "correct": "Correct task",
+        "revision": "Describe the revised request",
+        "undo": "Discard untouched Drafts",
+        "read": "Read",
+        "changed": "Changed",
+        "approval": "Check the confirmation",
+        "irreversible": "Already sent. Cannot be undone.",
+        "reversible": "Draft created",
+        "conflict": "Edited since creation. Preserved.",
+        "undone": "Draft discarded"
     }
 }

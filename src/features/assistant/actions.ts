@@ -98,7 +98,7 @@ async function draftOf(c: ToolContext, at: Key) {
     const schedule = await getSchedule(c.church, keyOf(at));
     if (schedule.status === "published")
         throw ApiError.conflict("Only a Draft Schedule changes without confirmation", "AI_TOOL_PUBLISHED_SCHEDULE");
-    return schedule.id ? schedule : null;
+    return schedule;
 }
 const draftTarget = async (c: ToolContext, at: Key, title: string): Promise<Prepared> => {
     const target = await scheduleTarget(c, at);
@@ -281,6 +281,8 @@ const schedules: Tool[] = [
                 { positionId, personId },
                 version ?? current?.updatedAt,
             );
+            if (!current.id && schedule.id)
+                c.createdDraft?.({ id: schedule.id, serviceId, ministryId, version: schedule.updatedAt.toISOString() });
             return { output: { status: schedule.status, assigned: true } };
         },
     }),
@@ -314,12 +316,16 @@ const schedules: Tool[] = [
         async run(c, input, { prepared }) {
             const preview = await previewMonthSchedulesAutoFill(c.church, { month: input.month, ministryId: input.ministryId, variant: 0 });
             const applied = input.apply
-                ? await applyMonthSchedulesAutoFill(c.church, {
-                      month: input.month,
-                      ministryId: input.ministryId,
-                      variant: 0,
-                      fingerprint: typeof prepared?.state === "string" ? prepared.state : preview.fingerprint,
-                  })
+                ? await applyMonthSchedulesAutoFill(
+                      c.church,
+                      {
+                          month: input.month,
+                          ministryId: input.ministryId,
+                          variant: 0,
+                          fingerprint: typeof prepared?.state === "string" ? prepared.state : preview.fingerprint,
+                      },
+                      c.createdDraft,
+                  )
                 : null;
             const unfilled = preview.unfilled.map((u) => ({
                 service: u.service.name,

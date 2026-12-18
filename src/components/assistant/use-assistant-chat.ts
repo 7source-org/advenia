@@ -11,7 +11,7 @@ import {
     type PageContext,
     type StreamEvent,
 } from "./chat-api";
-import type { AssistantCaps } from "@/features/assistant/schemas";
+import { activeTask, type Task, type TaskControl, type AssistantCaps } from "@/features/assistant/schemas";
 
 /** What the chat shows about the screen it was opened from: ids for the server, a label for the person. */
 export type AttachedContext = PageContext & { subject: "service" | "ministry" | "schedule" };
@@ -114,6 +114,46 @@ export function useAssistantChat(link: ChatLink) {
         return () => clearInterval(timer);
     }, [refreshConfirmations]);
 
+    const [tasks, setTasks] = useState<Task[]>([]);
+    const [notice, setNotice] = useState<Task | null>(null);
+    const previous = useRef<Task[] | null>(null);
+    const sequence = useRef(0);
+    const refreshTasks = useCallback(async () => {
+        const request = ++sequence.current;
+        const rows = await api.tasks().catch(() => null);
+        if (!rows || request !== sequence.current) return;
+        const before = previous.current;
+        const update =
+            before &&
+            rows.find(
+                (row) =>
+                    row.status !== "running" &&
+                    row.status !== "cancelled" &&
+                    before.find((old) => old.id === row.id)?.status !== row.status,
+            );
+        if (update) {
+            setNotice(update);
+            void refreshConfirmations();
+        }
+        previous.current = rows;
+        setTasks(rows);
+    }, [api, refreshConfirmations]);
+    const interval = tasks.some((task) => task.status === "running" || task.busy) ? 2000 : 15000;
+    useEffect(() => {
+        void refreshTasks();
+        const timer = setInterval(() => void refreshTasks(), interval);
+        return () => clearInterval(timer);
+    }, [refreshTasks, interval]);
+    async function control(id: string, input: TaskControl) {
+        try {
+            await api.control(id, input);
+            setNotice(null);
+        } catch (error) {
+            fail(error);
+        }
+        await refreshTasks();
+    }
+
     const select = useCallback(
         async (id: string | null) => {
             setActiveId(id);
@@ -201,7 +241,7 @@ export function useAssistantChat(link: ChatLink) {
         });
     }
 
-    async function send(content: string) {
+    async function send(content: string, background?: boolean) {
         const id = activeId ?? (await create());
         if (!id) return;
         const abort = new AbortController();
@@ -220,7 +260,8 @@ export function useAssistantChat(link: ChatLink) {
         setMessages((list) => [...list, placeholder]);
         setStreaming({ replyId: null });
         const page = context ? { serviceId: context.serviceId, ministryId: context.ministryId } : undefined;
-        await follow(id, api.send(id, content, page, abort.signal), placeholder);
+        await follow(id, api.send(id, content, page, abort.signal, background), placeholder);
+        await refreshTasks();
     }
 
     async function retry(messageId: string) {
@@ -248,14 +289,17 @@ export function useAssistantChat(link: ChatLink) {
         if (updated) await refresh();
     }
 
-    async function remove(id: string) {
+    async function remove(id: string, keep?: boolean) {
         try {
-            await api.remove(id);
+            await api.remove(id, keep);
+            await refreshTasks();
             toast.success(t("deleted"));
             if (id === activeId) await select(null);
             await refresh();
+            return true;
         } catch (error) {
             fail(error);
+            return false;
         }
     }
 
@@ -305,7 +349,11 @@ export function useAssistantChat(link: ChatLink) {
         urgent,
         confirmations,
         /** Confirmations awaiting the Person: counted in the Tasks tab and on the launcher */
-        attention: confirmations.filter((c) => isOpen(c)).length,
+        tasks,
+        notice,
+        control,
+        clearNotice: () => setNotice(null),
+        attention: tasks.filter((task) => activeTask(task.status)).length + confirmations.filter((c) => isOpen(c)).length,
         approve: (id: string) => decide(() => api.approve(id)),
         approveSecurely: (id: string, secrets: Record<string, string>, acknowledged?: boolean) =>
             decide(() => api.approveSecurely(id, secrets, acknowledged)),

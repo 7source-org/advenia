@@ -1,5 +1,16 @@
 "use client";
 
+import { activeTask } from "@/features/assistant/schemas";
+import { TaskCard } from "./task-card";
+import {
+    AlertDialog,
+    AlertDialogContent,
+    AlertDialogTitle,
+    AlertDialogHeader,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogCancel,
+} from "@/components/ui/alert-dialog";
 import { AssistantBlocks } from "./assistant-blocks";
 import { ConfirmationCard, PendingConfirmations } from "./assistant-confirmation";
 import * as React from "react";
@@ -67,8 +78,18 @@ type WorkspaceProps = {
  */
 export function AssistantWorkspace({ chat, name, churchName, controls, onEscape, composerRef, heading = "h2" }: WorkspaceProps) {
     const t = useTranslations("AssistantChat");
-    const [panel, setPanel] = React.useState(false);
     const [tab, setTab] = React.useState<"chat" | "tasks">("chat");
+    const tasks = useTranslations("AssistantTasks");
+    const taskHeading = React.useRef<HTMLHeadingElement>(null);
+    const view = React.useRef(false);
+    React.useLayoutEffect(() => {
+        if (tab === "tasks" && view.current) {
+            view.current = false;
+            taskHeading.current?.focus();
+        }
+    }, [tab]);
+    const [panel, setPanel] = React.useState(false);
+
     const trigger = React.useRef<HTMLButtonElement | null>(null);
     const focusComposer = React.useRef(false);
     // After an async creation React can commit the new panel later than the next animation frame.
@@ -131,6 +152,7 @@ export function AssistantWorkspace({ chat, name, churchName, controls, onEscape,
                 <ConversationPanel
                     chat={chat}
                     name={name}
+                    onDeleted={toChat}
                     onBack={closePanel}
                     onOpen={(id) => {
                         void chat.select(id);
@@ -163,19 +185,43 @@ export function AssistantWorkspace({ chat, name, churchName, controls, onEscape,
                             <span className="truncate font-medium text-foreground">{title}</span>
                         </div>
                         <MessageLog chat={chat} name={name} title={title} />
+                        {chat.notice && (
+                            <div className="flex items-center justify-between gap-2 border-t bg-muted px-3 py-1 text-sm">
+                                <span className="truncate">
+                                    {tasks(chat.notice.status)} · {chat.notice.title}
+                                </span>
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => {
+                                        view.current = true;
+                                        setTab("tasks");
+                                        chat.clearNotice();
+                                    }}>
+                                    {tasks("view")}
+                                </Button>
+                            </div>
+                        )}
                         <Composer chat={chat} name={name} composerRef={composerRef} />
                     </TabsContent>
                     <TabsContent value="tasks" className="flex min-h-0 flex-1 flex-col overflow-y-auto p-3.5">
                         <div className="flex flex-col gap-3">
                             <PendingConfirmations chat={chat} />
-                            <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t("tasksHeading")}</p>
-                            <p className="text-sm text-muted-foreground">{t("noTasks")}</p>
+                            <h3 ref={taskHeading} tabIndex={-1} className="text-sm font-semibold">
+                                {t("tasksHeading")}
+                            </h3>
+                            {chat.tasks.length ? (
+                                chat.tasks.map((task) => <TaskCard key={task.id} task={task} chat={chat} />)
+                            ) : (
+                                <p className="text-sm text-muted-foreground">{t("noTasks")}</p>
+                            )}
                         </div>
                     </TabsContent>
                 </Tabs>
             )}
             <p aria-live="polite" className="sr-only">
                 {chat.announcement}
+                {chat.notice && tasks(chat.notice.status)}
             </p>
             {/* An invalidated confirmation is announced at once: approving it would no longer do what it said. */}
             <p aria-live="assertive" className="sr-only">
@@ -188,12 +234,14 @@ export function AssistantWorkspace({ chat, name, churchName, controls, onEscape,
 function ConversationPanel({
     chat,
     name,
+    onDeleted,
     onBack,
     onOpen,
     onCreate,
 }: {
     chat: AssistantChat;
     name: string;
+    onDeleted: () => void;
     onBack: () => void;
     onOpen: (id: string) => void;
     onCreate: () => void;
@@ -201,6 +249,14 @@ function ConversationPanel({
     const t = useTranslations("AssistantChat");
     const [renaming, setRenaming] = React.useState<string | null>(null);
     const [deleting, setDeleting] = React.useState<Conversation | null>(null);
+    const tasks = useTranslations("AssistantTasks");
+    const choice = deleting && chat.tasks.some((task) => task.conversationId === deleting.id && activeTask(task.status));
+    async function remove(keep: boolean) {
+        if (deleting && (await chat.remove(deleting.id, keep))) {
+            setDeleting(null);
+            onDeleted();
+        }
+    }
     const list = chat.conversations ?? [];
     return (
         <section aria-labelledby="assistant-conversations-title" className="flex min-h-0 flex-1 flex-col">
@@ -307,18 +363,40 @@ function ConversationPanel({
                     );
                 })}
             </ul>
-            <ConfirmDialog
-                open={deleting !== null}
-                onOpenChange={(open) => !open && setDeleting(null)}
-                title={t("deleteTitle")}
-                description={t("deleteDescription")}
-                confirmLabel={t("deleteConfirm")}
-                destructive
-                onConfirm={async () => {
-                    if (deleting) await chat.remove(deleting.id);
-                    setDeleting(null);
-                }}
-            />
+            {choice ? (
+                <AlertDialog
+                    open
+                    onOpenChange={(open) => {
+                        if (!open) setDeleting(null);
+                    }}>
+                    <AlertDialogContent finalFocus={false}>
+                        <AlertDialogHeader>
+                            <AlertDialogTitle>{t("deleteTitle")}</AlertDialogTitle>
+                            <AlertDialogDescription>{tasks("choice")}</AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                            <AlertDialogCancel>{t("back")}</AlertDialogCancel>
+                            <Button variant="destructive" onClick={() => void remove(false)}>
+                                {tasks("cancelAll")}
+                            </Button>
+                            <Button onClick={() => void remove(true)}>{tasks("keep")}</Button>
+                        </AlertDialogFooter>
+                    </AlertDialogContent>
+                </AlertDialog>
+            ) : (
+                <ConfirmDialog
+                    open={deleting !== null}
+                    onOpenChange={(open) => !open && setDeleting(null)}
+                    title={t("deleteTitle")}
+                    description={t("deleteDescription")}
+                    confirmLabel={t("deleteConfirm")}
+                    destructive
+                    onConfirm={async () => {
+                        if (deleting) await chat.remove(deleting.id);
+                        setDeleting(null);
+                    }}
+                />
+            )}
         </section>
     );
 }
@@ -450,12 +528,13 @@ function Composer({
     const [reviewing, setReviewing] = React.useState(false);
     const blocked = chat.blockedUntil;
     const paused = !!blocked || chat.wait !== null;
-    const submit = () => {
+    const tasks = useTranslations("AssistantTasks");
+    const submit = (background = false) => {
         const content = text.trim();
         if (!content || chat.streaming || paused) return;
         setText("");
         setReviewing(false);
-        void chat.send(content);
+        void chat.send(content, background);
     };
     const subject = chat.context ? t("about", { subject: t(subjectKeys[chat.context.subject]) }) : null;
     return (
@@ -497,6 +576,16 @@ function Composer({
                 </div>
             )}
             <div className="flex items-end gap-1.5">
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    disabled={!text.trim() || paused || !!chat.streaming}
+                    title={tasks("background")}
+                    aria-label={tasks("background")}
+                    onClick={() => submit(true)}>
+                    <ListTodoIcon aria-hidden="true" />
+                </Button>
                 <Textarea
                     ref={composerRef}
                     aria-label={t("composer", { name })}

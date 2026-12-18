@@ -102,8 +102,8 @@ registry.registerPath({
     tags,
     summary: "Delete a conversation and its messages for good",
     security,
-    request: { params: conversation },
-    responses: { 204: { description: "Deleted" }, ...common },
+    request: { params: conversation, query: z.object({ keepTasks: z.enum(["true", "false"]).optional() }) },
+    responses: { 409: error("Choose keepTasks=true to keep active tasks or false to cancel"), 204: { description: "Deleted" }, ...common },
 });
 registry.registerPath({
     method: "get",
@@ -120,7 +120,7 @@ registry.registerPath({
     tags,
     summary: "Send a request, with optional page context, and stream the reply",
     description:
-        "Page context ids are checked against what you may see; anything you may not see is ignored without saying whether it exists. " +
+        "Set background=true to run in Tasks. Multiple actions and turns reaching ten steps move there automatically. Page context ids are checked against what you may see; anything you may not see is ignored without saying whether it exists. " +
         "Every request is screened the same way on every channel: a clearly unrelated request (or part of one) gets a fixed refusal " +
         "without any model call and counts toward a temporary block of the Link; an unclear one may be classified first or answered " +
         "with a request for clarification. Refusals, warnings and block notices arrive as the reply's text.",
