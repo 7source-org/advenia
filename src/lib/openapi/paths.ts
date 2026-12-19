@@ -69,3 +69,4 @@ import "@/app/api/v1/me/assistant/[id]/conversations/openapi";
 import "@/app/api/v1/me/assistant/[id]/confirmations/openapi";
 import "@/app/api/v1/me/assistant/[id]/tasks/openapi";
 import "@/app/api/v1/me/assistant/[id]/transcriptions/openapi";
+import "@/app/api/v1/churches/[id]/assistant/knowledge/openapi";

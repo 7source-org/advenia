@@ -1,3 +1,4 @@
+import { permittedStamps } from "./knowledge-access";
 import type { Prisma } from "@prisma/client";
 import type { Actor } from "@/lib/auth";
 import { type Permission, can } from "@/lib/auth/permissions";
@@ -6,7 +7,7 @@ import { db } from "@/lib/db";
 // The standing under which the assistant read something: what a reply, a summary or a task's journal was read with.
 // A later grant must not restore a former leadership: the actual leadership ids are recorded, not the Ministries.
 
-export type Standing = { instance: Permission[]; administrator: boolean; leaderships: string[] };
+export type Standing = { instance: Permission[]; administrator: boolean; leaderships: string[]; evidence?: string[]; permitted?: string[] };
 /** Instance permissions that let a tool read beyond the Church: losing one hides what was read with it. */
 const instancePermissions: Permission[] = [
     "users:read",
@@ -23,11 +24,16 @@ export async function standing(actor: Actor, linkId: string, tx: Prisma.Transact
     const link = await tx.link.findUniqueOrThrow({
         where: { id: linkId },
         select: {
+            churchId: true,
+            church: { select: { assistant: true } },
             churchAdministrator: true,
             ministryLeaders: { where: { deletedAt: null, ministry: { deletedAt: null } }, select: { id: true } },
         },
     });
     return {
+        ...((link.church.assistant as { knowledge?: boolean } | null)?.knowledge && {
+            permitted: await permittedStamps(tx, link.churchId, linkId),
+        }),
         instance: instancePermissions.filter((permission) => can(actor, permission)),
         administrator: link.churchAdministrator,
         leaderships: link.ministryLeaders.map((l) => l.id),
@@ -38,6 +44,7 @@ export async function standing(actor: Actor, linkId: string, tx: Prisma.Transact
 export function holds(recorded: Standing | null | undefined, current: Standing) {
     return (
         !!recorded &&
+        (!recorded.evidence || recorded.evidence.every((stamp) => current.permitted?.includes(stamp))) &&
         recorded.instance.every((permission) => current.instance.includes(permission)) &&
         (!recorded.administrator || current.administrator) &&
         recorded.leaderships.every((id) => current.leaderships.includes(id))
@@ -54,14 +61,20 @@ export function widest(standings: Standing[]): Standing {
 }
 
 /** A standing as a JSON column stores it. */
-export const storable = (value: Standing) => value as unknown as Prisma.InputJsonValue;
+export const storable = ({ instance, administrator, leaderships, evidence }: Standing) =>
+    ({ instance, administrator, leaderships, ...(evidence && { evidence }) }) as Prisma.InputJsonValue;
 
 /** A stored standing, or null when it is not one. */
 export function storedStanding(value: Prisma.JsonValue | null | undefined): Standing | null {
     if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-    const { instance, administrator, leaderships } = value as Record<string, unknown>;
+    const { instance, administrator, leaderships, evidence } = value as Record<string, unknown>;
     if (!Array.isArray(instance) || typeof administrator !== "boolean" || !Array.isArray(leaderships)) return null;
-    return { instance: instance as Permission[], administrator, leaderships: leaderships as string[] };
+    return {
+        ...(Array.isArray(evidence) && { evidence: evidence as string[] }),
+        instance: instance as Permission[],
+        administrator,
+        leaderships: leaderships as string[],
+    };
 }
 
 /** What a stored message was read under: none recorded (a request, a reply no tool or context fed) restricts nothing. */

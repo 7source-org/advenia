@@ -1,3 +1,4 @@
+import { changeAI, saveSource, saveCategory, indexSource } from "./service";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { queuedJobs } from "@test/db/factories";
 import { answers, assistantInstance, call, chatter, offered, replies, toolResults } from "@test/db/assistant";
@@ -42,7 +43,7 @@ async function member(state: Awaited<ReturnType<typeof connectedChurch>>, name: 
 /** Ana and Bruno, who may chat with Daniel, in the registered "Sound team" group (and an unregistered twin of it). */
 async function setup() {
     const state = await connectedChurch();
-    await assistantInstance();
+    const operator = await assistantInstance();
     await updateChurchAssistant(state.context, { enabled: true, name: "Daniel", support: "office@example.org" });
     const ana = await member(state, "Ana", "+5511987654321");
     const bruno = await member(state, "Bruno", "+5511987650000");
@@ -117,7 +118,7 @@ async function setup() {
     }
     const inGroup = (id = sound) => state.messages.filter((m) => m.number === id).map((m) => m.text);
     const privately = (phone: string) => state.messages.filter((m) => m.number === phone.slice(1)).map((m) => m.text);
-    return { ...state, ana, bruno, group, participants, say, whisper, inGroup, privately };
+    return { ...state, operator, ana, bruno, group, participants, say, whisper, inGroup, privately };
 }
 const work = async () => {
     for (const job of await queuedJobs("assistant.group")) await processGroupMessage(job);
@@ -244,4 +245,27 @@ it("keeps abuse notices private across channels and never pauses the rest of the
     await state.say(state.bruno.phone, "What are our services?");
     expect(state.inGroup()).toEqual([handoff, "Our services are on Saturdays"]);
     expect(calls).toHaveLength(1);
+});
+
+it("delivers leaders-only knowledge privately when an ordinary member is in the group", async () => {
+    const state = await setup();
+    await db.ministryLeader.create({ data: { ministryId: state.music.id, linkId: state.ana.linkId } });
+    vi.mocked(invoke).mockImplementation(async (_m, _k, _s, request) =>
+        request.check === "embedding" ? { vector: [1, 0] } : { text: '{"evidence":[0],"conflict":false}' },
+    );
+    await changeAI(state.operator, { op: "probe", id: "main", check: "embedding", acceptCharges: true });
+    await updateChurchAssistant(state.context, { knowledge: true });
+    const category = await saveCategory(state.context, { title: "Training" });
+    const source = await saveSource(state.context, {
+        title: "Workshop",
+        text: "Meet in room 495.",
+        visibility: "leaders",
+        published: true,
+        categoryId: category.id,
+    });
+    await indexSource({ id: source.id, revision: source.revision });
+    replies([call("church_knowledge")]);
+    await state.say(state.ana.phone, "Where is the Church leadership workshop?");
+    expect(state.inGroup()).toEqual([handoff]);
+    expect(state.privately(state.ana.phone).join(" ")).toContain("room 495");
 });

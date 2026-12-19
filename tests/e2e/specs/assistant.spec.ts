@@ -1,3 +1,5 @@
+import { zipSync, strToU8 } from "fflate";
+import { renderPdf } from "../../../src/lib/pdf";
 import { reserveProvider } from "../setup/provider-lock";
 import { createHmac, randomUUID } from "node:crypto";
 import { churchRunByNewLogin, linkToChurch } from "../setup/churches";
@@ -2031,4 +2033,122 @@ test.describe("Private WhatsApp", () => {
             await request.patch(path, { data: { ...original, op: "configure" } });
         }
     });
+});
+
+test("Church knowledge includes drafts in previews and cites conflicting published sources", async ({ request, browser, baseURL }) => {
+    test.setTimeout(180000);
+    const ai = await startFakeAI();
+    const original = await (await request.get(path)).json();
+    const id = "knowledge" + Date.now();
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const api = administrator.context.request;
+    const base = "/api/v1/churches/" + church.id;
+    const root = base + "/assistant/knowledge";
+    try {
+        for (const data of [
+            { op: "save", id, kind: "ollama", model: "sample", url: ai.url },
+            ...["conversation", "tools"].map((check) => ({ op: "probe", id, check, acceptCharges: true })),
+            { op: "configure", enabled: true, primary: id, routes: {}, localOnly: true },
+        ])
+            expect((await request.patch(path, { data })).status()).toBe(200);
+        expect((await api.patch(base, { data: { requireConsent: false } })).status()).toBe(200);
+        expect((await api.patch(base + "/assistant", { data: { knowledge: true } })).status()).toBe(409);
+        expect((await request.patch(path, { data: { op: "probe", id, check: "embedding", acceptCharges: true } })).status()).toBe(200);
+        expect((await api.patch(base + "/assistant", { data: { enabled: true, name: "Daniel" } })).status()).toBe(200);
+        const linkId = (await (await api.get("/api/v1/me/assistant")).json()).data[0].id;
+        expect((await api.patch("/api/v1/me/assistant/" + linkId, { data: { accepted: true } })).status()).toBe(200);
+        const member = await newUserContext(browser, baseURL!);
+        try {
+            await linkToChurch(api, church, member);
+            expect((await member.context.request.get(root + "/sources")).status()).toBe(403);
+            expect(
+                (await member.context.request.post(root + "/preview", { data: { question: "Church council?", drafts: true } })).status(),
+            ).toBe(403);
+        } finally {
+            await member.context.close();
+        }
+        const page = await administrator.context.newPage();
+        await page.goto("/" + church.slug + "/assistant");
+        await page.getByLabel("Enable Church knowledge").check();
+        await page.getByRole("button", { name: "Save changes", exact: true }).first().click();
+        await page.getByRole("textbox", { name: "Category", exact: true }).fill("Council");
+        await page.getByRole("button", { name: "Save category" }).click();
+        await page.getByLabel("Source title").fill("Bulletin");
+        await page.getByLabel("Text or answer").fill("Church council meeting at 7 pm.");
+        await page.getByRole("button", { name: "Save source" }).click();
+        const sources = async () => (await (await api.get(root + "/sources")).json()).data;
+        await expect.poll(async () => (await sources())[0]?.status, { timeout: 60000 }).toBe("ready");
+        const [source] = await sources();
+        await page.getByLabel("Test a question").fill("When is the Church council meeting?");
+        await page.getByRole("button", { name: "Show answer" }).click();
+        await expect(page.getByText(/Bulletin — Church council meeting at 7 pm/)).toBeVisible();
+        expect(
+            (await api.patch(root + "/sources/" + source.id, { data: { published: true }, headers: { "If-Match": '"0"' } })).status(),
+        ).toBe(412);
+        expect((await api.patch(root + "/sources/" + source.id, { data: { published: true } })).status()).toBe(200);
+        const data = {
+            title: "Minutes",
+            categoryId: source.categoryId,
+            visibility: "church",
+            published: true,
+            priority: 100,
+            question: "When is the Church council meeting?",
+            text: "6 pm",
+        };
+        expect((await api.post(root + "/sources", { data })).status()).toBe(201);
+        expect((await api.post(root + "/sources", { data: { ...data, visibility: "everyone" } })).status()).toBe(400);
+        await expect.poll(async () => (await sources())[0]?.status, { timeout: 60000 }).toBe("ready");
+        const files = [
+            ["Guide.md", Buffer.from("# Training\nSaturday")],
+            ["Office.txt", Buffer.from("Doors open on Friday.")],
+            ["Notes.pdf", await renderPdf({ content: ["The office opens at 3 pm https://example.org"] })],
+            [
+                "Minutes.docx",
+                Buffer.from(
+                    zipSync({
+                        "[Content_Types].xml": strToU8("<Types/>"),
+                        "word/document.xml": strToU8(
+                            '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Meeting notes</w:t></w:r></w:p></w:body></w:document>',
+                        ),
+                    }),
+                ),
+            ],
+        ] as const;
+        for (const [title, bytes] of files) {
+            const upload = await api.post("/api/v1/uploads?fileName=" + title, {
+                data: bytes,
+                headers: { "Content-Type": "application/octet-stream" },
+            });
+            expect(upload.status()).toBe(201);
+            const result = await api.post(root + "/sources", {
+                data: {
+                    title,
+                    categoryId: source.categoryId,
+                    uploadId: (await upload.json()).id,
+                    published: false,
+                    visibility: "administrators",
+                },
+            });
+            expect(result.status()).toBe(201);
+        }
+        await expect
+            .poll(async () => (await sources()).filter((item: { status: string }) => item.status === "ready").length, { timeout: 60000 })
+            .toBe(6);
+        await page.reload();
+        await expect(page.getByText("Office.txt", { exact: false })).toBeVisible();
+        await expectAccessible(page, { label: "Church knowledge", colorSchemes: ["light", "dark"] });
+        ai.plays.push({ chunks: [], calls: [{ name: "church_knowledge", input: {} }] });
+        await page.getByRole("button", { name: "Open the Daniel AI assistant" }).click();
+        const composer = page.getByRole("textbox", { name: "Message to Daniel" });
+        await composer.fill(data.question);
+        await composer.press("Enter");
+        await expect(page.getByRole("log")).toContainText("disagree");
+        await expect(page.getByRole("log")).toContainText("7 pm");
+        await expect(page.getByRole("log")).toContainText("6 pm");
+    } finally {
+        ai.close();
+        await administrator.context.close();
+        await request.patch(path, { data: { op: "remove", id } });
+        await request.patch(path, { data: { ...original, op: "configure" } });
+    }
 });

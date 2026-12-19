@@ -117,3 +117,5 @@ Local markdown under `.scratch/` until the project moves to GitHub. See `docs/ag
 
 Single-context: `GLOSSARY.md` and `docs/adr/` at the root, created when the first term or decision resolves. See
 `docs/agents/domain.md`.
+
+Church knowledge uses optional pgvector through parameterized SQL ([ADR 0012](docs/adr/0012-assistant-vectors.md)).

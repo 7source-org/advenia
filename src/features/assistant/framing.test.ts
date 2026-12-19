@@ -3,6 +3,7 @@ import { frame } from "./framing";
 
 const identity = {
     enabled: true,
+    knowledge: false,
     name: "Daniel",
     greeting: "",
     tone: "",

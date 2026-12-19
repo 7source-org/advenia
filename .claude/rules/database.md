@@ -68,3 +68,5 @@ serving: every migration must work with both versions (expand → migrate → co
   across features (Link deactivation, Consent, Removal, Schedules/Services/Ministries, `ChurchDataBlock`).
 - Update the seed (`prisma/seed.ts`) when the change needs it, and check `npm run db:reset` still works from scratch.
 - A change that touches the API contract follows the no-breaking-changes rule in `api-first.md`.
+
+- Assistant vectors use optional pgvector. Keep full-text guide lookup usable without the extension and gate vector SQL on readiness ([ADR 0012](../../docs/adr/0012-assistant-vectors.md)).

@@ -1,3 +1,4 @@
+import { Knowledge } from "@/components/assistant/knowledge";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
@@ -23,6 +24,7 @@ export default async function Page({ params }: { params: Promise<{ church: strin
     const {
         updatedAt,
         instanceEnabled,
+        knowledgeStatus,
         instanceSafeguards,
         instanceBudget,
         instanceRetention,
@@ -49,8 +51,10 @@ export default async function Page({ params }: { params: Promise<{ church: strin
                     churchId={context.church.id}
                     initial={initial}
                     version={updatedAt.toISOString()}
+                    knowledgeStatus={knowledgeStatus}
                     instanceEnabled={instanceEnabled}
                 />
+                {identity.knowledge && <Knowledge churchId={context.church.id} />}
                 <Card className="max-w-2xl">
                     <CardHeader>
                         <CardTitle role="heading" aria-level={2}>

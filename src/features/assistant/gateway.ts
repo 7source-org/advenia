@@ -257,3 +257,42 @@ export async function* streamAI(
     // Too large only when no model that could take the request was tried: a larger one that failed is unavailability.
     throw overflow && !tried ? tooLarge() : unavailable();
 }
+
+// A vector belongs to one embedding space. Never silently mix a fallback's coordinates into its index.
+export async function embeddingSession(scope: UsageScope) {
+    const { config, updatedAt } = await readAI();
+    const model = chain(config, "embedding").find((m) => verified(m, "embedding"));
+    if (!config.enabled || !model?.vectorSize || model.vectorSize > 4000) return null;
+    const key = JSON.stringify([model.id, model.kind, model.url, model.model, model.dimensions, model.vectorSize]);
+    const bytes = Math.min(1500, windowOf(model));
+    // Compatible endpoints need only accept one input. Keep native requests small enough to retry independently.
+    const batchSize = model.kind === "openai" ? 8 : 1;
+    async function encodeBatch(inputs: string[]) {
+        const prompt = inputs[0];
+        if (!prompt || inputs.length > batchSize || inputs.some((text) => Buffer.byteLength(text) > bytes)) throw unavailable();
+        await assertWithinBudget(scope.churchId, config);
+        const result = await call(config, updatedAt, model!, { check: "embedding", prompt, ...(inputs.length > 1 && { batch: inputs }) });
+        await recordUsage(config, model!, scope, result);
+        const vectors = result.vectors ?? (result.vector ? [result.vector] : []);
+        if (vectors.length !== inputs.length) throw unavailable();
+        return vectors.map((vector) => {
+            if (
+                vector.length !== model!.vectorSize ||
+                !vector.every((n) => Number.isFinite(n) && Math.abs(n) <= 65504) ||
+                !vector.some((n) => Math.abs(n) > 3e-8)
+            )
+                throw unavailable();
+            return JSON.stringify(vector);
+        });
+    }
+    return {
+        key,
+        bytes,
+        batchSize,
+        encodeBatch,
+        async encode(text: string) {
+            const prompt = Buffer.from(text).subarray(0, bytes).toString().replace(/�$/u, "");
+            return (await encodeBatch([prompt]))[0]!;
+        },
+    };
+}

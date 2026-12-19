@@ -174,6 +174,7 @@ export const aiSchema = settings
     .meta({ id: "AssistantInstance" });
 
 const identity = z.object({
+    knowledge: z.boolean(),
     enabled: z.boolean(),
     name: z.string().trim().min(1).max(80),
     greeting: z.string().trim().max(500),
@@ -197,6 +198,7 @@ export const churchAssistantSchema = identity
     .extend({
         updatedAt: z.iso.datetime(),
         instanceEnabled: z.boolean(),
+        knowledgeStatus: z.enum(["ready", "modelRequired", "vectorRequired"]),
         /** The Instance's safeguards: ceilings for the Church's operational limits and caps, defaults for the rest */
         instanceSafeguards: safeguards,
         /** The Instance's monthly limits (caps for the Church's) and reporting currency */
@@ -594,3 +596,30 @@ export const guidesStatusSchema = z
     })
     .meta({ id: "AssistantGuidesStatus" });
 export type GuidesStatus = z.infer<typeof guidesStatusSchema>;
+
+export const categoryInput = z.strictObject({ title: z.string().trim().min(1).max(160) });
+export const sourceInput = categoryInput.extend({
+    categoryId: z.uuid(),
+    text: z.string().trim().min(1).max(100000).optional(),
+    question: z.string().trim().min(1).max(500).nullable().optional(),
+    uploadId: z.uuid().optional(),
+    visibility: z.enum(["church", "ministries", "leaders", "administrators", "persons"]),
+    targets: z.array(z.uuid()).max(200).optional(),
+    published: z.boolean(),
+    startsAt: z.iso.datetime().nullable().optional(),
+    endsAt: z.iso.datetime().nullable().optional(),
+    priority: z.int().min(0).max(100).optional(),
+});
+export type SourceInput = z.infer<typeof sourceInput>;
+export const previewInput = z.strictObject({ question: z.string().trim().min(2).max(500), drafts: z.boolean() });
+export const categoryView = categoryInput.extend({ id: z.uuid(), updatedAt: z.iso.datetime() }).meta({ id: "KnowledgeCategory" });
+export const sourceView = sourceInput
+    .omit({ uploadId: true })
+    .extend({
+        id: z.uuid(),
+        updatedAt: z.iso.datetime(),
+        text: z.string().nullable(),
+        status: z.enum(["pending", "ready", "failed"]),
+        revision: z.int(),
+    })
+    .meta({ id: "KnowledgeSource" });

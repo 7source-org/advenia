@@ -3,7 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
-import { embed, generateText, jsonSchema, streamText, tool, transcribe, type LanguageModelUsage, type ModelMessage } from "ai";
+import { embed, embedMany, generateText, jsonSchema, streamText, tool, transcribe, type LanguageModelUsage, type ModelMessage } from "ai";
 import { z } from "zod";
 import { env } from "@/lib/env";
 import { getLogger } from "@/lib/logger";
@@ -36,12 +36,14 @@ export class ProviderError extends Error {
     }
 }
 export type AIRequest =
+    | { check: "embedding"; prompt: string; batch?: string[] }
     | { check: "transcription"; mime: string; audio: Uint8Array }
-    | { check: "conversation" | "tools" | "embedding" | "tokens" | "charges"; prompt: string };
+    | { check: "conversation" | "tools" | "tokens" | "charges"; prompt: string };
 export type AIResult = {
     text?: string;
     tool?: boolean;
     vector?: number[];
+    vectors?: number[][];
     /** Every token of the call, as the provider reported it */
     tokens?: number;
     inputTokens?: number;
@@ -223,6 +225,10 @@ export async function invoke(
         if (request.check === "embedding") {
             if (endpoint.kind === "anthropic") throw Error("Unsupported embedding");
             const model = endpoint.kind === "google" ? google.embedding(name) : openai.embedding(name);
+            if (request.batch) {
+                const answer = await embedMany({ ...common, model, values: request.batch, dimensions: endpoint.dimensions });
+                return { ...result, vectors: answer.embeddings, tokens: answer.usage.tokens };
+            }
             const answer = await embed({ ...common, model, value: request.prompt, dimensions: endpoint.dimensions });
             return { ...result, vector: answer.embedding, tokens: answer.usage.tokens };
         }

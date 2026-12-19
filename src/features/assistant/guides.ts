@@ -11,13 +11,16 @@ import { consumeRateLimit } from "@/lib/rate-limit";
 import { installedRelease } from "@/lib/release";
 import { BlockedAddressError, FetchLimitError, fetchBounded } from "@/lib/webhooks/http";
 import type { JobPayloads } from "@/lib/jobs/definitions";
+import { embeddingSession } from "./gateway";
+import { instanceScope } from "./usage";
+import { vectorReady } from "./vectors";
 import { readAI } from "./config";
 import { guideErrors, guideResults } from "./schemas";
 import { compatible, indexUrls, matchRelease, parseIndex, parsePage, type GuideIndex } from "./guides-index";
 
 // The Instance's official documentation cache: the product guides of the official documentation site,
 // one copy shared by every Church, kept per language for the documented release that applies to the installed one.
-// Fetching sends nothing about anyone (public pages, no cookies or credentials) and uses no AI model: retrieval is
+// Fetching sends nothing about anyone (public pages, no cookies or credentials) and uses no AI model. Retrieval always supports
 // PostgreSQL full-text search, so official guides never need an embedding model, and local-only mode never blocks them.
 // A refresh that fails keeps the last copy; a copy for another major.minor is never served (checked on every read).
 
@@ -72,7 +75,6 @@ async function findIndex(locale: Locale, installed: string): Promise<GuideIndex 
         const text = await fetchText(url);
         if (text === null) continue;
         const index = parseIndex(text, env.ASSISTANT_DOCS_URL);
-        // A language never takes another's guides.
         // A language never takes another's guides, and an index listing none (or none on the site) never empties the cache.
         if (!index || index.language !== locale || !index.guides.length || index.guides.length > maxGuides)
             throw new SyncFailure("DOCS_INVALID");
@@ -110,6 +112,26 @@ async function readGuides(locale: Locale, index: GuideIndex) {
     return rows;
 }
 
+async function guideSession() {
+    if (!(await vectorReady())) return null;
+    return embeddingSession(instanceScope("embedding"));
+}
+
+// Keep full-text search available during indexing and on provider failure.
+async function indexGuides(locale: Locale, release: string) {
+    const session = await guideSession();
+    if (!session) return;
+    const sections = await db.assistantGuide.findMany({
+        where: { locale, release, OR: [{ embeddingModel: null }, { embeddingModel: { not: session.key } }] },
+        select: { id: true, title: true, section: true, content: true },
+    });
+    for (const row of sections) {
+        const vector = await session.encode([row.title, row.section, row.content].filter(Boolean).join("\n"));
+        // eslint-disable-next-line advenia/no-query-in-loop -- persist each paid embedding before requesting the next
+        await db.$executeRaw`UPDATE "assistantGuide" SET embedding=${vector}::public.halfvec, "embeddingModel"=${session.key} WHERE id=${row.id}`;
+    }
+}
+
 async function syncLocale(locale: Locale, installed: string) {
     const attemptedAt = new Date();
     try {
@@ -126,14 +148,26 @@ async function syncLocale(locale: Locale, installed: string) {
         const rows = await readGuides(locale, index);
         const synced = { release: index.release, discontinued: index.discontinued, guides: rows.length, installed };
         await db.$transaction(async (tx) => {
-            await tx.assistantGuide.deleteMany({ where: { locale } });
+            const session = await vectorReady(tx);
+            const previous = await tx.assistantGuide.findMany({ where: { locale }, select: { id: true } });
+
             await tx.assistantGuide.createMany({ data: rows });
+            if (previous.length) {
+                if (session)
+                    await tx.$executeRaw`
+                    UPDATE "assistantGuide" g SET embedding=p.embedding,"embeddingModel"=p."embeddingModel"
+                    FROM "assistantGuide" p WHERE p.id=ANY(${previous.map((r) => r.id)}::text[])
+                    AND g.locale=p.locale AND g.url=p.url AND g.title=p.title AND g.section IS NOT DISTINCT FROM p.section AND g.content=p.content
+                    AND p.embedding IS NOT NULL AND g.embedding IS NULL`;
+                await tx.assistantGuide.deleteMany({ where: { locale, id: { in: previous.map((r) => r.id) } } });
+            }
             await tx.assistantGuideSync.upsert({
                 where: { locale },
                 create: { locale, ...synced, result: "synced", attemptedAt, syncedAt: attemptedAt },
                 update: { ...synced, result: "synced", error: null, attemptedAt, syncedAt: attemptedAt },
             });
         });
+        await indexGuides(locale, index.release).catch(async () => (await getLogger()).warn({ locale }, "guide embeddings unavailable"));
     } catch (error) {
         const code = failureOf(error);
         (await getLogger()).warn({ locale, code }, "official documentation sync failed");
@@ -180,11 +214,17 @@ export async function searchGuides(locale: Locale, question: string): Promise<Gu
     if (!words.length) return { found: false };
     const dictionary = dictionaries[locale];
     const document = Prisma.sql`to_tsvector(${dictionary}::regconfig, "title" || ' ' || coalesce("section", '') || ' ' || "content")`;
+    const session = await guideSession();
+    const vector = await session?.encode(question).catch(() => null);
+    const similarity =
+        vector && session
+            ? Prisma.sql`CASE WHEN "embeddingModel"=${session.key} THEN 1 - (embedding <=> ${vector}::public.halfvec) ELSE 0 END`
+            : Prisma.sql`0.0`;
     const rows = await db.$queryRaw<{ title: string; section: string | null; url: string; content: string }[]>`
         SELECT "title", "section", "url", "content"
         FROM "assistantGuide", to_tsquery(${dictionary}::regconfig, ${words.join(" | ")}) AS query
-        WHERE "locale" = ${locale} AND "release" = ${sync.release} AND ${document} @@ query
-        ORDER BY ts_rank(${document}, query) DESC, "position"
+        WHERE "locale" = ${locale} AND "release" = ${sync.release} AND (${document} @@ query OR ${similarity} >= 0.65)
+        ORDER BY ts_rank(${document}, query) + ${similarity} DESC, "position"
         LIMIT ${results}`;
     if (!rows.length) return { found: false };
     return {

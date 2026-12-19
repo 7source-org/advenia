@@ -1,3 +1,4 @@
+import { knowledgeAnswer, evidenceFor } from "./knowledge";
 import { captureReceipt, operationOf } from "./toolkit";
 import { taskStep, startTask, detachTasks } from "./tasks";
 import type { Prisma } from "@prisma/client";
@@ -561,21 +562,31 @@ async function* answer({
         const allowed = narrow(toolsFor(await toolContext(actor, setting, current)), group);
         const tiers = [allowed, allowed.filter((tool) => tool.impact === "read")].map((tools) => {
             const specs = specsOf(tools);
+            if (identity.knowledge && !group?.operations.length && !group?.ministryIds.length)
+                specs.unshift({
+                    name: "church_knowledge",
+                    description:
+                        "Always use this alone to answer questions about local Church facts, customs, documents and policies. The server will answer with citations. Do not answer from general knowledge.",
+                    parameters: { type: "object", properties: {}, additionalProperties: false },
+                });
             return { tools, specs, tokens: estimateTokens(JSON.stringify(specs)) };
         });
         let offered: Tool[] = [];
         // This turn's tool calls and their results, after the request: they always go in whole.
         const exchange: ChatTurn[] = [];
         let window = 8192;
+        let knowledgeOffered = false;
         for (;;) {
             const run = streamAI(
                 (model) => {
+                    knowledgeOffered = false;
                     window = windowOf(model);
                     const output = outputOf(model);
                     const turn = estimateTokens(JSON.stringify(exchange));
                     for (const tier of tiers) {
                         const fitted = fitContext({ window, output, reserve: tier.tokens + turn, system, history, current });
                         if (!fitted) continue;
+                        knowledgeOffered = tier.specs.some((spec) => spec.name === "church_knowledge");
                         offered = tier.tools;
                         return { system, messages: [...fitted.messages, ...exchange], maxOutputTokens: output, tools: tier.specs };
                     }
@@ -591,6 +602,7 @@ async function* answer({
             let next = await run.next();
             for (; !next.done; next = await run.next()) {
                 stepText += next.value;
+                if (knowledgeOffered) continue;
                 content += next.value;
                 yield { type: "delta", text: next.value };
                 if (Date.now() - flushed > 2000) {
@@ -602,6 +614,27 @@ async function* answer({
                 }
             }
             const calls = next.value.calls ?? [];
+            if (knowledgeOffered && calls.some((call) => call.name === "church_knowledge")) {
+                if (group) group.private = true;
+                const context = await toolContext(actor, await chatSetting(actor, access.id), current);
+                const { rows, conflict } = await evidenceFor(context.church, current);
+                await chatLink(actor, access.id);
+                const latest = await standing(actor, access.id);
+                const permitted = rows.every((row) => latest.permitted?.includes(row.stamp)) ? rows : [];
+                if (stop.aborted) break;
+                scope.evidence = permitted.map((row) => row.stamp);
+                steps++;
+                const answer = knowledgeAnswer(permitted, conflict && !!permitted.length, context.t);
+                content = answer.content;
+                blocks.splice(0, blocks.length, ...answer.blocks);
+                yield { type: "delta", text: content };
+                for (const block of blocks) yield { type: "block", block };
+                break;
+            }
+            if (knowledgeOffered && stepText) {
+                content += stepText;
+                yield { type: "delta", text: stepText };
+            }
             if (!calls.length) break;
             exchange.push({ role: "assistant", content: stepText, calls });
             const results: { id: string; name: string; output: string }[] = [];
@@ -691,6 +724,7 @@ async function* answer({
                         content,
                         status: saved === "stopped" ? "stopped" : status,
                         ...(blocks.length ? { blocks } : {}),
+                        ...(scope.evidence && { modelContent: "" }),
                         // A reply may repeat what its tools or its context read: it is restricted like them.
                         ...((steps > 0 || read) && { scope: storable(steps > 0 ? scope : read!) }),
                     },

@@ -14,10 +14,10 @@ import {
 } from "@test/db/assistant";
 import { installedRelease } from "@/lib/release";
 import { env } from "@/lib/env";
-import { stream } from "@/lib/integrations/ai/client";
+import { invoke, stream } from "@/lib/integrations/ai/client";
 import { db } from "@/lib/db";
 import { listMyUnavailabilities } from "@/features/unavailability/service";
-import { guidesStatus, refreshGuides } from "./service";
+import { changeAI, guidesStatus, refreshGuides } from "./service";
 import { searchGuides, syncGuides } from "./guides";
 import { createConversation, sendMessage, type ChatEvent } from "./conversations";
 
@@ -260,4 +260,19 @@ it("discloses that no compatible guide exists without inventing one, and still o
     expect(result!.output).toContain("NO_COMPATIBLE_GUIDE");
     expect(offered(requests[1]!)).toContain("record_my_unavailability");
     expect(ended(events).blocks).toEqual([]);
+});
+
+it("finds a guide without overlapping words, falling back to full text if embeddings fail", async () => {
+    const operator = await instance();
+    vi.mocked(invoke).mockResolvedValue({ vector: [1, 0], tokens: 3 });
+    await changeAI(operator, { op: "probe", id: "main", check: "embedding", acceptCharges: true });
+    publish("en", "1.2.3", [unavailabilityEn]);
+    await syncGuides({ trigger: "manual" });
+    expect(await searchGuides("en", "vacation")).toMatchObject({
+        found: true,
+        guides: expect.arrayContaining([expect.objectContaining({ title: "Record unavailability" })]),
+    });
+    vi.mocked(invoke).mockRejectedValue(new Error());
+    expect(await searchGuides("en", "vacation")).toEqual({ found: false });
+    expect(await searchGuides("en", "unavailability")).toMatchObject({ found: true });
 });

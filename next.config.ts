@@ -19,7 +19,7 @@ const nextConfig: NextConfig = {
     output: "standalone",
     poweredByHeader: false,
     // pdfmake (Report PDFs) runs as plain Node: pdfkit and fontkit read files at runtime, which bundling breaks
-    serverExternalPackages: ["pdfmake"],
+    serverExternalPackages: ["pdfmake", "pdfjs-dist"],
     // src/lib/pdf.ts reads the static Outfit TTFs from the project root at runtime: copy them into the standalone build
     outputFileTracingIncludes: {
         "/api/v1/churches/*/reports/*": [

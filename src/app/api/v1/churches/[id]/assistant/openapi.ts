@@ -47,7 +47,7 @@ registry.registerPath({
             "Invalid settings or version; AI_SAFEGUARD_ABOVE_CEILING or AI_BUDGET_ABOVE_CAP: a Church limit above the Instance's; AI_RETENTION_CEILING: a retention period longer than the Instance maximum",
         ),
         409: error(
-            "Assistant unavailable or acceptance required; AI_COSTS_UNREPORTED: an amount limit the models in use cannot enforce (they report no charges and carry no estimate)",
+            "AI_VECTOR_REQUIRED or AI_EMBEDDING_REQUIRED when enabling knowledge without pgvector or a verified embedding model. Assistant unavailable or acceptance required; AI_COSTS_UNREPORTED: an amount limit the models in use cannot enforce (they report no charges and carry no estimate)",
         ),
         412: error("Stale settings"),
 

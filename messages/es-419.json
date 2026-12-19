@@ -306,7 +306,10 @@
             "AI_GROUPS_UNAVAILABLE": "Los grupos de WhatsApp requieren que esta iglesia envíe WhatsApp por EvolutionAPI. Elígela en la configuración de WhatsApp de la iglesia.",
             "AI_GROUP_NOT_JOINED": "El número de WhatsApp de la iglesia no está en este grupo. Agrégalo al grupo y vuelve a registrar el grupo.",
             "AI_GROUP_REGISTERED": "Este grupo ya está registrado. Edítalo en la lista.",
-            "AI_GROUP_MINISTRY": "Elige para el grupo solo ministerios de esta iglesia."
+            "AI_GROUP_MINISTRY": "Elige para el grupo solo ministerios de esta iglesia.",
+            "AI_DOCUMENT_INVALID": "Usa un PDF con texto, DOCX, Markdown o TXT.",
+            "AI_VECTOR_REQUIRED": "Instala pgvector y vuelve a ejecutar la migración assistant_vectors.",
+            "AI_EMBEDDING_REQUIRED": "Activa el asistente y verifica un modelo de embeddings permitido en la configuración de la instancia."
         }
     },
     "SignIn": {
@@ -3446,7 +3449,11 @@
         },
         "officialGuides": "Guías oficiales",
         "unsupportedRelease": "Estas guías son de Advenia {release}, que ya no tiene soporte. Pide al administrador de la Instancia que actualice Advenia.",
-        "noCompatibleGuide": "No hay una guía oficial compatible con esta versión de Advenia ({release}) en este idioma."
+        "noCompatibleGuide": "No hay una guía oficial compatible con esta versión de Advenia ({release}) en este idioma.",
+        "knowledge": "Fuentes de la iglesia",
+        "pageNumber": "Página {page}",
+        "insufficient": "Las fuentes disponibles de la iglesia no ofrecen información suficiente.",
+        "disagreement": "Estas fuentes pueden discrepar. No puedo afirmar cuál es correcta."
     },
     "AssistantSafeguards": {
         "title": "Límites y salvaguardas",
@@ -3777,5 +3784,39 @@
         "cancel": "Cancelar",
         "save": "Guardar restricciones",
         "saved": "Grupo guardado."
+    },
+    "Knowledge": {
+        "enable": "Activar base de conocimiento de la iglesia",
+        "title": "Base de conocimiento de la iglesia",
+        "category": "Categoría",
+        "source": "Título de la fuente",
+        "newCategory": "Guardar categoría",
+        "newSource": "Guardar fuente",
+        "question": "Pregunta (opcional)",
+        "text": "Texto o respuesta",
+        "file": "O elige un PDF con texto, DOCX, Markdown o TXT.",
+        "visibility": "¿Quién puede consultar esta fuente?",
+        "church": "Toda la iglesia",
+        "leaders": "Líderes de ministerios",
+        "ministries": "Ministerios seleccionados",
+        "persons": "Personas específicas",
+        "administrators": "Administradores de la iglesia",
+        "startsAt": "Válida desde (UTC)",
+        "endsAt": "Válida hasta (UTC)",
+        "priority": "Prioridad (0–100)",
+        "published": "Publicada",
+        "draft": "Borrador",
+        "edit": "Editar",
+        "remove": "Eliminar",
+        "confirm": "¿Eliminar este elemento? Eliminar una categoría también oculta todas sus fuentes.",
+        "cancel": "Cancelar",
+        "pending": "En proceso",
+        "failed": "Error al procesar. Edita y guarda para volver a intentarlo.",
+        "ready": "Procesada",
+        "refresh": "Actualizar estado",
+        "preview": "Probar una pregunta",
+        "ask": "Mostrar respuesta",
+        "drafts": "Incluir borradores y fuentes fuera de su vigencia",
+        "saved": "Cambios guardados"
     }
 }

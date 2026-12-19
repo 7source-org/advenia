@@ -306,7 +306,10 @@
             "AI_GROUPS_UNAVAILABLE": "WhatsApp groups need this Church to send WhatsApp through EvolutionAPI. Choose it in the Church's WhatsApp settings.",
             "AI_GROUP_NOT_JOINED": "The Church's WhatsApp number is not in this group. Add it to the group, then register the group again.",
             "AI_GROUP_REGISTERED": "This group is already registered. Edit it in the list instead.",
-            "AI_GROUP_MINISTRY": "Choose only Ministries of this Church for the group."
+            "AI_GROUP_MINISTRY": "Choose only Ministries of this Church for the group.",
+            "AI_DOCUMENT_INVALID": "Use a text PDF, DOCX, Markdown or TXT file.",
+            "AI_VECTOR_REQUIRED": "Install pgvector and rerun the assistant_vectors migration.",
+            "AI_EMBEDDING_REQUIRED": "Enable the assistant and verify an allowed embedding model in Instance settings."
         }
     },
     "SignIn": {
@@ -3446,7 +3449,11 @@
         },
         "officialGuides": "Official guides",
         "unsupportedRelease": "These guides are for Advenia {release}, which is no longer supported. Ask your Instance administrator to upgrade Advenia.",
-        "noCompatibleGuide": "No official guide compatible with this Advenia release ({release}) is available in this language."
+        "noCompatibleGuide": "No official guide compatible with this Advenia release ({release}) is available in this language.",
+        "knowledge": "Church sources",
+        "pageNumber": "Page {page}",
+        "insufficient": "I don’t have enough information in the available Church sources.",
+        "disagreement": "These sources may disagree. I can’t tell which one is correct."
     },
     "AssistantSafeguards": {
         "title": "Limits and safeguards",
@@ -3777,5 +3784,39 @@
         "cancel": "Cancel",
         "save": "Save restrictions",
         "saved": "Group saved."
+    },
+    "Knowledge": {
+        "enable": "Enable Church knowledge",
+        "title": "Church knowledge",
+        "category": "Category",
+        "source": "Source title",
+        "newCategory": "Save category",
+        "newSource": "Save source",
+        "question": "Question (optional)",
+        "text": "Text or answer",
+        "file": "Or choose a text PDF, DOCX, Markdown or TXT file.",
+        "visibility": "Who can read this source?",
+        "church": "Whole Church",
+        "leaders": "Ministry leaders",
+        "ministries": "Selected Ministries",
+        "persons": "Specific people",
+        "administrators": "Church administrators",
+        "startsAt": "Valid from (UTC)",
+        "endsAt": "Valid until (UTC)",
+        "priority": "Priority (0–100)",
+        "published": "Published",
+        "draft": "Draft",
+        "edit": "Edit",
+        "remove": "Delete",
+        "confirm": "Delete this item? Deleting a category also hides all its sources.",
+        "cancel": "Cancel",
+        "pending": "Indexing",
+        "failed": "Indexing failed. Edit and save to retry.",
+        "ready": "Indexed",
+        "refresh": "Refresh status",
+        "preview": "Test a question",
+        "ask": "Show answer",
+        "drafts": "Include drafts and sources outside their validity period",
+        "saved": "Changes saved"
     }
 }

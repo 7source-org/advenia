@@ -263,3 +263,26 @@ are current. That Church's conversation then answers the reply. "I confirm" conf
 Assignment when the Church runs that operation automatically. Otherwise, the assistant asks which Assignment the Person
 means or directs them to the Response link. For EvolutionAPI, quotes are matched only on events that carry the
 `instanceId` of the instance that sent the Notification.
+
+### Church knowledge and pgvector
+
+New development and CI databases use `pgvector/pgvector:pg18`. Self-hosted PostgreSQL 18 needs pgvector with
+`halfvec` support (0.7 or newer) in schema `public` to enable Church knowledge. Back up the database before
+upgrading. When moving from Alpine to Debian, use a fresh volume and a logical dump and restore to avoid locale
+and collation incompatibilities. Keep the old volume until the restored database is verified.
+
+Install the extension package on the database server before `npm run db:deploy`. If the migration role cannot
+create extensions, have the database administrator run `CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public;`
+in the application database. If deployment already skipped the optional columns, run the following as the database
+owner after installing or updating the extension.
+
+```sh
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261219030000_assistant_vectors/migration.sql
+psql "$DATABASE_URL" -c "SELECT '[1,0]'::halfvec <=> '[0,1]'::halfvec"
+```
+
+The distance should be 1. Use the same image for test databases and allow their owner to create the extension.
+Verify an embedding model with at most 4,000 dimensions in Instance AI settings. Only allowed models are usable
+in local-only mode. Church administrators can then enable Church knowledge in their assistant settings. Keep
+a job worker running for indexing. Without the extension, the rest of the application and official guide
+full-text search remain available. See [ADR 0012](docs/adr/0012-assistant-vectors.md).

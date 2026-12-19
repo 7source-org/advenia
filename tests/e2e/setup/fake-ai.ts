@@ -36,6 +36,18 @@ export async function startFakeAI(port = 4593) {
     const server = createServer(async (req, res) => {
         const parts: Buffer[] = [];
         for await (const part of req) parts.push(Buffer.from(part));
+        if (req.url?.endsWith("/embeddings")) {
+            res.writeHead(200, { "content-type": "application/json" });
+            res.end(
+                JSON.stringify({
+                    data: [{ index: 0, object: "embedding", embedding: [1, 0] }],
+                    model: "sample",
+                    object: "list",
+                    usage: { prompt_tokens: 2, total_tokens: 2 },
+                }),
+            );
+            return;
+        }
         if (req.url?.endsWith("/audio/transcriptions")) {
             audio.push(Buffer.concat(parts).byteLength);
             res.writeHead(200, { "content-type": "application/json" });
@@ -51,7 +63,14 @@ export async function startFakeAI(port = 4593) {
                       content: null,
                       tool_calls: [{ type: "function", id: "1", function: { name: "ping", arguments: "{}" } }],
                   }
-                : { role: "assistant", content: JSON.stringify(body.messages).includes("<message>") ? "ADVENIA" : "hello" };
+                : {
+                      role: "assistant",
+                      content: JSON.stringify(body.messages).includes("<passages>")
+                          ? JSON.stringify({ evidence: [0, 1], conflict: JSON.stringify(body.messages).includes("6 pm") })
+                          : JSON.stringify(body.messages).includes("<message>")
+                            ? "ADVENIA"
+                            : "hello",
+                  };
             res.writeHead(200, { "content-type": "application/json" });
             res.end(
                 JSON.stringify({

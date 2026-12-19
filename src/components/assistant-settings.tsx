@@ -35,13 +35,16 @@ export function IdentityForm({
     churchId,
     initial,
     version,
+    knowledgeStatus,
     instanceEnabled,
 }: {
     churchId: string;
     initial: Identity;
     version: string;
+    knowledgeStatus: "ready" | "modelRequired" | "vectorRequired";
     instanceEnabled: boolean;
 }) {
+    const k = useTranslations("Knowledge");
     const t = useTranslations("Assistant");
     const errors = useTranslations("Errors");
     const { busy, save } = useAssistantSave();
@@ -54,11 +57,11 @@ export function IdentityForm({
                     method="post"
                     onSubmit={handleSubmit(
                         // Only what this form shows: limits and policies have forms of their own.
-                        ({ enabled, name, greeting, tone, instructions, information, support }) =>
+                        ({ enabled, knowledge, name, greeting, tone, instructions, information, support }) =>
                             save(
                                 "/api/v1/churches/" + churchId + "/assistant",
                                 version,
-                                { enabled, name, greeting, tone, instructions, information, support },
+                                { enabled, knowledge, name, greeting, tone, instructions, information, support },
                                 () => router.refresh(),
                             ),
                         () => toast.error(errors("invalidData")),
@@ -69,6 +72,19 @@ export function IdentityForm({
                             <input type="checkbox" {...register("enabled")} disabled={!instanceEnabled && !initial.enabled} />
                             {t("enabled")}
                         </label>
+                        <label className="flex gap-2">
+                            <input
+                                type="checkbox"
+                                {...register("knowledge")}
+                                disabled={knowledgeStatus !== "ready" && !initial.knowledge}
+                            />
+                            {k("enable")}
+                        </label>
+                        {knowledgeStatus !== "ready" && (
+                            <p className="text-muted-foreground text-sm">
+                                {errors(knowledgeStatus === "modelRequired" ? "codes.AI_EMBEDDING_REQUIRED" : "codes.AI_VECTOR_REQUIRED")}
+                            </p>
+                        )}
                         {(["name", "greeting", "tone", "instructions", "information", "support"] as const).map((key) => (
                             <Field key={key}>
                                 <FieldLabel htmlFor={key}>{t(key)}</FieldLabel>

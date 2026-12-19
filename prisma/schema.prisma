@@ -147,6 +147,7 @@ enum WhatsAppProvider {
 
 /// A local congregation: the unit whose data the Instance keeps apart from every other Church's (GLOSSARY.md).
 model Church {
+  knowledgeCategories        KnowledgeCategory[]
   assistant                  Json?
   assistantUsage             AssistantUsage[]
   assistantBudgetState       AssistantBudgetState?
@@ -1364,19 +1365,21 @@ model AssistantInstance {
 /// One section of an official guide, cached for the whole Instance in one language and documented release.
 /// A platform cache: each successful sync of a language replaces its rows; public content only, never Church data.
 model AssistantGuide {
-  id           String   @id @default(uuid(7))
-  locale       String
-  release      String
+  embedding      Unsupported("halfvec")?
+  embeddingModel String?
+  id             String                  @id @default(uuid(7))
+  locale         String
+  release        String
   /// A discontinued release's frozen archive (answers carry an end-of-support warning)
-  discontinued Boolean  @default(false)
-  title        String
+  discontinued   Boolean                 @default(false)
+  title          String
   /// The guide page on the documentation site, cited with every answer drawn from it
-  url          String
-  section      String?
-  content      String
-  position     Int
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  url            String
+  section        String?
+  content        String
+  position       Int
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
 
   @@index([locale, release])
   @@map("assistantGuide")
@@ -1707,6 +1710,63 @@ model AssistantStrike {
   @@unique([linkId, messageKey])
   @@index([linkId, createdAt])
   @@map("assistantStrike")
+}
+
+model KnowledgeCategory {
+  id        String            @id @default(uuid(7))
+  churchId  String
+  church    Church            @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  title     String
+  sources   KnowledgeSource[]
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  deletedAt DateTime?
+
+  @@index([churchId])
+  @@map("knowledgeCategory")
+}
+
+model KnowledgeSource {
+  id         String            @id @default(uuid(7))
+  categoryId String
+  category   KnowledgeCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  title      String
+  text       String?
+  question   String?
+  fileKey    String?
+  published  Boolean           @default(false)
+  visibility String
+  targets    String[]
+  startsAt   DateTime?
+  endsAt     DateTime?
+  priority   Int               @default(0)
+  revision   Int               @default(1)
+  status     String            @default("pending")
+  chunks     KnowledgeChunk[]
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+  deletedAt  DateTime?
+
+  @@index([categoryId])
+  @@map("knowledgeSource")
+}
+
+model KnowledgeChunk {
+  id        String                  @id @default(uuid(7))
+  sourceId  String
+  source    KnowledgeSource         @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  revision  Int
+  position  Int
+  content   String
+  section   String?
+  page      Int?
+  model     String
+  embedding Unsupported("halfvec")?
+  createdAt DateTime                @default(now())
+  updatedAt DateTime                @updatedAt
+
+  @@unique([sourceId, revision, model, position])
+  @@map("knowledgeChunk")
 }
 
 // ── Better Auth ──────────────────────────────────────────────────────────────

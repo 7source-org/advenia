@@ -306,7 +306,10 @@
             "AI_GROUPS_UNAVAILABLE": "Grupos do WhatsApp exigem que esta igreja envie WhatsApp pela EvolutionAPI. Escolha-a nas configurações de WhatsApp da igreja.",
             "AI_GROUP_NOT_JOINED": "O número de WhatsApp da igreja não está neste grupo. Adicione-o ao grupo e registre o grupo de novo.",
             "AI_GROUP_REGISTERED": "Este grupo já está registrado. Edite-o na lista.",
-            "AI_GROUP_MINISTRY": "Escolha para o grupo apenas ministérios desta igreja."
+            "AI_GROUP_MINISTRY": "Escolha para o grupo apenas ministérios desta igreja.",
+            "AI_DOCUMENT_INVALID": "Use um PDF com texto, DOCX, Markdown ou TXT.",
+            "AI_VECTOR_REQUIRED": "Instale o pgvector e execute a migração assistant_vectors novamente.",
+            "AI_EMBEDDING_REQUIRED": "Ative o assistente e verifique um modelo de embeddings permitido nas configurações da instalação."
         }
     },
     "SignIn": {
@@ -3446,7 +3449,11 @@
         },
         "officialGuides": "Guias oficiais",
         "unsupportedRelease": "Estes guias são do Advenia {release}, que não tem mais suporte. Peça ao administrador da Instância para atualizar o Advenia.",
-        "noCompatibleGuide": "Não há guia oficial compatível com esta versão do Advenia ({release}) neste idioma."
+        "noCompatibleGuide": "Não há guia oficial compatível com esta versão do Advenia ({release}) neste idioma.",
+        "knowledge": "Fontes da igreja",
+        "pageNumber": "Página {page}",
+        "insufficient": "As fontes disponíveis da igreja não trazem informações suficientes.",
+        "disagreement": "Estas fontes podem divergir. Não consigo afirmar qual está correta."
     },
     "AssistantSafeguards": {
         "title": "Limites e salvaguardas",
@@ -3777,5 +3784,39 @@
         "cancel": "Cancelar",
         "save": "Salvar restrições",
         "saved": "Grupo salvo."
+    },
+    "Knowledge": {
+        "enable": "Ativar base de conhecimento da igreja",
+        "title": "Base de conhecimento da igreja",
+        "category": "Categoria",
+        "source": "Título da fonte",
+        "newCategory": "Salvar categoria",
+        "newSource": "Salvar fonte",
+        "question": "Pergunta (opcional)",
+        "text": "Texto ou resposta",
+        "file": "Ou escolha um PDF com texto, DOCX, Markdown ou TXT.",
+        "visibility": "Quem pode consultar esta fonte?",
+        "church": "Toda a igreja",
+        "leaders": "Líderes de ministério",
+        "ministries": "Ministérios selecionados",
+        "persons": "Pessoas específicas",
+        "administrators": "Administradores da igreja",
+        "startsAt": "Válida a partir de (UTC)",
+        "endsAt": "Válida até (UTC)",
+        "priority": "Prioridade (0–100)",
+        "published": "Publicada",
+        "draft": "Rascunho",
+        "edit": "Editar",
+        "remove": "Excluir",
+        "confirm": "Excluir este item? Excluir uma categoria também oculta todas as suas fontes.",
+        "cancel": "Cancelar",
+        "pending": "Em processamento",
+        "failed": "Falha ao processar. Edite e salve para tentar novamente.",
+        "ready": "Processada",
+        "refresh": "Atualizar status",
+        "preview": "Testar uma pergunta",
+        "ask": "Mostrar resposta",
+        "drafts": "Incluir rascunhos e fontes fora da validade",
+        "saved": "Alterações salvas"
     }
 }

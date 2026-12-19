@@ -281,6 +281,7 @@ describe("Logical deletion (ADR 0004)", () => {
         assistantTask: "privacy: a removed Person's assistant tasks, erased before their Link goes",
         assistantConfirmation: "privacy: a removed Person's pending assistant approvals, erased before their Link goes",
         assistantStrike: "infrastructure: a rolling count of unrelated requests, cleared when the block it earned starts",
+        knowledgeChunk: "platform: derived search index of superseded or deleted Church sources",
         assistantGuide: "platform: the Instance's cache of public official guides, replaced by each successful synchronization",
     };
     const sources = [...filesUnder("src/features", /\.tsx?$/), ...filesUnder("src/lib", /\.tsx?$/)].filter(

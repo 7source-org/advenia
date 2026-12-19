@@ -13,6 +13,7 @@ import { ApiError } from "@/lib/api/errors";
 import { audit } from "@/lib/audit";
 import { authorize, authorizeInSession } from "@/lib/auth/authorize";
 import { db, notDeleted } from "@/lib/db";
+import { vectorReady } from "./vectors";
 import { readAI } from "./config";
 import { availability, modelsInUse } from "./gateway";
 import { activeBlock, checkChurchSafeguards, effectiveSafeguards } from "./safeguards";
@@ -25,6 +26,7 @@ const pick = <T extends object, K extends keyof T>(value: T, keys: K[]) =>
     Object.fromEntries(keys.map((key) => [key, value[key]])) as Pick<T, K>;
 const defaults: Identity = {
     enabled: false,
+    knowledge: false,
     name: "Gabriel",
     greeting: "",
     tone: "",
@@ -63,11 +65,17 @@ async function churchSettings(tx: Tx, context: ChurchContext) {
     const row = await tx.church.findFirst({ where: { id: church.id, ...notDeleted }, select: { assistant: true, updatedAt: true } });
     if (!row) throw ApiError.notFound();
     const instance = await instanceState(tx);
+    const knowledgeStatus = !(await vectorReady(tx))
+        ? ("vectorRequired" as const)
+        : !instance.enabled || !availability(instance.config).knowledge
+          ? ("modelRequired" as const)
+          : ("ready" as const);
     return {
         settings: {
             ...churchIdentity(row.assistant),
             updatedAt: row.updatedAt,
             instanceEnabled: instance.enabled,
+            knowledgeStatus,
             instanceSafeguards: instance.safeguards,
             instanceBudget: instance.usage.limits,
             instanceRetention: instance.config.retention,
@@ -88,9 +96,24 @@ export async function updateChurchAssistant(context: ChurchContext, input: Parti
         .$transaction(async (tx) => {
             await lockChurch(tx, id);
             const { settings, instance } = await churchSettings(tx, context);
-            const { updatedAt, instanceEnabled, instanceSafeguards, instanceBudget, instanceRetention, currency, ...current } = settings;
+            const {
+                updatedAt,
+                knowledgeStatus,
+                instanceEnabled,
+                instanceSafeguards,
+                instanceBudget,
+                instanceRetention,
+                currency,
+                ...current
+            } = settings;
             if (expected && +expected !== +updatedAt) throw ApiError.preconditionFailed();
             if (input.enabled && !instanceEnabled) throw ApiError.conflict("Enable AI on the Instance first", "AI_DISABLED");
+            if (input.knowledge && !current.knowledge) {
+                if (knowledgeStatus === "vectorRequired")
+                    throw ApiError.conflict("Install pgvector and rerun the assistant_vectors migration", "AI_VECTOR_REQUIRED");
+                if (knowledgeStatus === "modelRequired")
+                    throw ApiError.conflict("Verify an allowed embedding model first", "AI_EMBEDDING_REQUIRED");
+            }
             if (input.safeguards) checkChurchSafeguards(instanceSafeguards, input.safeguards);
             if (input.retention && Object.entries(input.retention).some(([key, days]) => days > instanceRetention[key as keyof Retention]))
                 throw ApiError.badRequest("Retention above the Instance maximum", "AI_RETENTION_CEILING");
@@ -134,6 +157,7 @@ export async function updateChurchAssistant(context: ChurchContext, input: Parti
             );
             return {
                 ...assistant,
+                knowledgeStatus,
                 instanceEnabled,
                 instanceSafeguards,
                 instanceBudget,

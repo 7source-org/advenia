@@ -14,6 +14,7 @@ export type JobPayloads = {
     "assistant.step": { id: string; revision: number };
     "assistant.summarize": { conversationId: string; whatsapp?: boolean };
     /** The daily schedule sends no trigger (a daily run) */
+    "assistant.index": { id: string; revision: number };
     "assistant.guides": { trigger?: "activation" | "startup" | "daily" | "manual" };
     "privacy.retention": Record<string, never>;
     "privacy.notice-changed": { mailingId: string };
@@ -46,6 +47,10 @@ type JobDefinition<N extends JobName> = {
 };
 
 export const jobDefinitions: { [N in JobName]: JobDefinition<N> } = {
+    "assistant.index": {
+        queue: { retryLimit: 4, retryDelay: 30, retryBackoff: true, expireInSeconds: 1800 },
+        handler: async () => (await import("@/features/assistant/service")).indexSource,
+    },
     "assistant.result": {
         queue: { retryLimit: 0, expireInSeconds: 90 },
         handler: async () => (await import("@/features/assistant/whatsapp")).deliverTask,

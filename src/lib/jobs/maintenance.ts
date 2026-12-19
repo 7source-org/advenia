@@ -1,3 +1,4 @@
+import { cleanupKnowledge } from "@/features/assistant/knowledge";
 import { deleteExpiredIdempotencyKeys } from "@/lib/api/idempotency";
 import { cleanupAssistantMemory } from "@/features/assistant/lifecycle";
 import { endChurchImports } from "@/features/church-transfer/church-import";
@@ -29,6 +30,7 @@ export async function cleanup() {
         "church-exports": endChurchExports,
         "church-imports": endChurchImports,
         "assistant-memory": () => cleanupAssistantMemory(),
+        "assistant-knowledge": cleanupKnowledge,
     };
 
     for (const [name, task] of Object.entries(tasks)) {

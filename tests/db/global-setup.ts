@@ -95,6 +95,19 @@ export default async function setup(project: TestProject) {
             });
         }
 
+        const base = new Client({ connectionString: url.toString() });
+        await base.connect();
+        try {
+            await base.query("SELECT '[1,0]'::public.halfvec <=> '[0,1]'::public.halfvec");
+        } catch (error) {
+            throw new Error(
+                "Service tests require pgvector with halfvec. Start pgvector/pgvector:pg18 and follow README upgrade instructions.",
+                { cause: error },
+            );
+        } finally {
+            await base.end();
+        }
+
         // Provision worker databases (`<name>_w2..wN`) by cloning `<name>` via Postgres TEMPLATE
         const staleWorkers: string[] = [];
         for (let w = 2; w <= workers; w += 1) {
