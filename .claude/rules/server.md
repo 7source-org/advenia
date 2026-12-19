@@ -35,7 +35,8 @@ paths:
 - E-mail: `queueEmail({ template, to, locale, props })` — templates in `src/lib/email/templates.tsx` +
   `src/emails/`, texts in the `Emails` namespace, in the recipient's language (`recipientLocale(user)`).
 - Outgoing HTTP to user-provided URLs uses the SSRF-protected transport in `src/lib/webhooks/http.ts`. Use
-  `postWebhook` for webhooks and `requestOutbound` for provider APIs that need other methods or response limits.
+  `postWebhook` for webhooks, `requestOutbound` for provider APIs that need other methods or response limits, and
+  `fetchBounded` for public pages (official guides, Church web sources): at most 3 redirects, each hop checked again.
 - Tracing: OpenTelemetry turns on with `OTEL_EXPORTER_OTLP_ENDPOINT`; logs already carry the trace id.
 - File fields in features: `<FileUpload>` sends the file to `POST /api/v1/uploads` (streamed, up to
   `STORAGE_MAX_FILE_SIZE_MB`, or with `purpose=churchImport`, which only the Instance administrator may send, from a

@@ -86,6 +86,10 @@ export async function privateCommands({ actor, setting: { locale, timeZone, acce
                     ].join("\n");
                 case "list":
                     return [b.title, ...b.items.map((e) => [e.label, e.detail].filter(Boolean).join(" · "))].join("\n");
+                case "sources":
+                    return [b.title, b.notice, ...b.items.map((e) => [e.label, e.detail, e.url].filter(Boolean).join(" · "))]
+                        .filter(Boolean)
+                        .join("\n");
             }
         });
     }

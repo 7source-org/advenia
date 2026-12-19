@@ -13,6 +13,8 @@ export type JobPayloads = {
     "assistant.recover": Record<string, never>;
     "assistant.step": { id: string; revision: number };
     "assistant.summarize": { conversationId: string; whatsapp?: boolean };
+    /** The daily schedule sends no trigger */
+    "assistant.guides": { trigger?: "activation" | "startup" | "daily" | "manual" };
     "privacy.retention": Record<string, never>;
     "privacy.notice-changed": { mailingId: string };
     "privacy.consent-requests": { churchId: string; userId: string; batchId: string };
@@ -38,6 +40,8 @@ type JobDefinition<N extends JobName> = {
     concurrency?: number;
     /** Cron (UTC) for recurring jobs */
     schedule?: string;
+    /** Also queued once, with this payload, each time a worker starts (such as after an upgrade) */
+    onStart?: JobPayloads[N];
     handler: () => Promise<(data: JobPayloads[N], jobId: string) => Promise<void>>;
 };
 
@@ -68,6 +72,12 @@ export const jobDefinitions: { [N in JobName]: JobDefinition<N> } = {
         queue: { retryLimit: 2, retryDelay: 60, expireInSeconds: 600 },
         concurrency: 2,
         handler: async () => (await import("@/features/assistant/service")).summarizeConversation,
+    },
+    "assistant.guides": {
+        queue: { retryLimit: 1, retryDelay: 300, expireInSeconds: 900 },
+        schedule: "17 3 * * *",
+        onStart: { trigger: "startup" },
+        handler: async () => (await import("@/features/assistant/guides")).syncGuides,
     },
     "privacy.notice-changed": {
         queue: { retryLimit: 6, retryDelay: 30, retryBackoff: true, expireInSeconds: 600 },

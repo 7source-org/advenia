@@ -660,6 +660,9 @@ describe("what the file holds", () => {
                 "assistantBudgetState",
                 // Registered groups name groups of this Instance's EvolutionAPI connection, which the file never carries.
                 "assistantGroup",
+                // The official documentation cache is the Instance's copy of public guides, rebuilt on the destination.
+                "assistantGuide",
+                "assistantGuideSync",
                 "evolutionSettings",
                 "metaSettings",
                 "metaTemplate",

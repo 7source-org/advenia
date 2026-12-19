@@ -3115,7 +3115,36 @@
         "currency": "Moneda de los cargos (código ISO, USD si está vacío)",
         "perMillionTokens": "Estimación local por millón de tokens (moneda de los informes)",
         "perAudioMinute": "Estimación local por minuto de audio (moneda de los informes)",
-        "usageReport": "Ver uso y costos"
+        "usageReport": "Ver uso y costos",
+        "guides": {
+            "title": "Documentación oficial",
+            "intro": "Guías del sitio de documentación oficial para la versión instalada de Advenia ({release}), en cada idioma. El asistente las cita al explicar cómo hacer algo y nunca envía datos de nadie al sitio.",
+            "refresh": "Actualizar guías",
+            "queued": "Actualización iniciada. La tabla cambia cuando termine.",
+            "language": "Idioma",
+            "release": "Versión documentada",
+            "sections": "Secciones de guías",
+            "synced": "Última sincronización",
+            "lastAttempt": "Último intento",
+            "none": "Ninguna",
+            "neverSynced": "Nunca",
+            "incompatible": "No se usa: escrita para otra versión",
+            "discontinued": "Versión sin soporte: las respuestas avisan y recomiendan actualizar",
+            "result": {
+                "synced": "Sincronizado",
+                "failed": "Falló; se mantuvieron las guías anteriores",
+                "missing": "No hay guías de esta versión en línea",
+                "never": "Aún no sincronizado"
+            },
+            "error": {
+                "DOCS_UNREACHABLE": "El sitio de documentación no respondió. Inténtalo más tarde.",
+                "DOCS_BLOCKED": "El sitio redirigió a una dirección bloqueada.",
+                "DOCS_TOO_LARGE": "Una página superó el límite de tamaño.",
+                "DOCS_REDIRECTS": "El sitio redirigió demasiadas veces.",
+                "DOCS_TIMEOUT": "El sitio tardó demasiado en responder.",
+                "DOCS_INVALID": "El sitio respondió con un contenido que no es documentación válida de este idioma."
+            }
+        }
     },
     "Assistant": {
         "churchTitle": "Asistente de la iglesia",
@@ -3228,7 +3257,8 @@
         "approved": "Hecho.",
         "rejected": "Rechazado: no se cambió nada.",
         "attention": "{count, plural, one {# elemento te espera} other {# elementos te esperan}}",
-        "restricted": "Esta respuesta está oculta: usó un acceso que ya no tienes."
+        "restricted": "Esta respuesta está oculta: usó un acceso que ya no tienes.",
+        "opensInNewTab": "(se abre en una pestaña nueva)"
     },
     "AssistantReplies": {
         "refusal": "Solo puedo ayudar con {church} y el uso de Advenia, así que no puedo ayudar con eso.",
@@ -3413,7 +3443,10 @@
             "slug": "Dirección",
             "administratorEmail": "Correo del administrador",
             "administratorName": "Nombre del administrador"
-        }
+        },
+        "officialGuides": "Guías oficiales",
+        "unsupportedRelease": "Estas guías son de Advenia {release}, que ya no tiene soporte. Pide al administrador de la Instancia que actualice Advenia.",
+        "noCompatibleGuide": "No hay una guía oficial compatible con esta versión de Advenia ({release}) en este idioma."
     },
     "AssistantSafeguards": {
         "title": "Límites y salvaguardas",
@@ -3612,6 +3645,7 @@
             "instance_settings": "Configuración de la instancia",
             "participation_report": "Informe de participación",
             "my_assignment_history": "Mi historial de asignaciones",
+            "official_guides": "Guías oficiales",
             "record_my_unavailability": "Registrar la propia indisponibilidad",
             "respond_to_assignment": "Confirmar o rechazar la propia asignación",
             "request_swap": "Pedir un intercambio o traspaso",

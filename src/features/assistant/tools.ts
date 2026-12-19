@@ -15,6 +15,7 @@ import { listSwaps } from "@/features/swaps/service";
 import { listChurchUnavailabilities, listMyUnavailabilities } from "@/features/unavailability/service";
 import type { SheetPosition } from "@/features/schedules/schemas";
 import { actions } from "./actions";
+import { officialGuides } from "./guides-tool";
 import { toolOutputCap, truncateOutput } from "./budget";
 import { data } from "./framing";
 import { normalize } from "./screening";
@@ -560,7 +561,7 @@ export function minimize(value: unknown): unknown {
 }
 
 const every: Tool[] = [
-    ...tools.map((tool) => ({
+    ...[...tools, officialGuides].map((tool) => ({
         ...tool,
         prepare: async (c: ToolContext, input: never) => ({ title: c.operationLabel(operationOf(tool)), state: input }),
     })),

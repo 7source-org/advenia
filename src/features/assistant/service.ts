@@ -1,4 +1,5 @@
 export { getAI, changeAI } from "./instance";
+export { guidesStatus, refreshGuides } from "./guides";
 export { getChurchAssistant, updateChurchAssistant, listAssistantAccess, getAssistantAccess, updateAssistantAccess } from "./access";
 export {
     listConversations,

@@ -60,6 +60,7 @@ import "@/app/api/v1/me/churches/[churchId]/whatsapp-authorization/openapi";
 import "@/app/api/v1/churches/[id]/persons/[personId]/whatsapp-authorization/openapi";
 import "@/app/api/v1/instance/ai/openapi";
 import "@/app/api/v1/instance/ai/usage/openapi";
+import "@/app/api/v1/instance/ai/guides/openapi";
 import "@/app/api/v1/churches/[id]/assistant/openapi";
 import "@/app/api/v1/churches/[id]/assistant/groups/openapi";
 import "@/app/api/v1/me/assistant/[id]/openapi";

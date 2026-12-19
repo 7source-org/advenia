@@ -24,6 +24,7 @@ export async function startWorker() {
         });
 
         if (definition.schedule) await boss.schedule(name, definition.schedule, {}, { tz: "UTC" });
+        if (definition.onStart) await boss.send(name, definition.onStart);
     }
 
     logger.info({ queues: Object.keys(jobDefinitions) }, "job worker started");

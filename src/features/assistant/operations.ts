@@ -41,6 +41,7 @@ export const operations = {
     instance_settings: { group: "read", mode: "auto" },
     participation_report: { group: "read", mode: "auto" },
     my_assignment_history: { group: "read", mode: "auto" },
+    official_guides: { group: "read", mode: "auto" },
     record_my_unavailability: { group: "personal", mode: "auto" },
     respond_to_assignment: { group: "personal", mode: "auto" },
     request_swap: { group: "personal", mode: "conversation" },

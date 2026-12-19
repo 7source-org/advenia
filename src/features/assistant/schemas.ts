@@ -285,7 +285,8 @@ export const messageChange = z
     .meta({ id: "AssistantMessageChange" });
 /**
  * A rich result shown with a reply, built in Advenia from what a tool returned (never by the model), with its texts
- * already in the Person's language. `href` is always a path inside Advenia: a screen or an authorized download.
+ * already in the Person's language. `href` is always a path inside Advenia: a screen or an authorized download. A
+ * source's `url` is the only link outside it: the official guide or authorized web page an answer cites.
  */
 const blockTitle = z.string();
 const path = z.string().regex(/^\/(?!\/)/);
@@ -328,6 +329,20 @@ export const blockSchema = z
             /** An action awaiting the Person's approval: its current state comes from the confirmations endpoints */
             id: z.string(),
             title: blockTitle,
+        }),
+        z.object({
+            type: z.literal("sources"),
+            title: blockTitle,
+            /** A warning about every source listed (an official guide for a release no longer supported) */
+            notice: z.string().optional(),
+            items: z.array(
+                z.object({
+                    label: z.string(),
+                    /** The page or section cited */
+                    detail: z.string().optional(),
+                    url: z.url({ protocol: /^https?$/ }).optional(),
+                }),
+            ),
         }),
         z.object({
             type: z.literal("download"),
@@ -543,3 +558,37 @@ export const providerGroupSchema = z
         groupId: z.string().nullable(),
     })
     .meta({ id: "AssistantProviderGroup" });
+
+export const guideErrors = [
+    "DOCS_UNREACHABLE",
+    "DOCS_BLOCKED",
+    "DOCS_TOO_LARGE",
+    "DOCS_REDIRECTS",
+    "DOCS_TIMEOUT",
+    "DOCS_INVALID",
+] as const;
+/**
+ * The Instance's official documentation cache: the installed Advenia release and, per language, the documented release
+ * it holds (`compatible`: it applies to the installed release, the only case it is used), how many guide sections, and
+ * how the last synchronization went (`missing`: nothing online applies to this release; `never`: not tried yet).
+ */
+export const guidesStatusSchema = z
+    .object({
+        installedRelease: z.string(),
+        site: z.url(),
+        languages: z.array(
+            z.object({
+                locale: z.string(),
+                release: z.string().nullable(),
+                discontinued: z.boolean(),
+                guides: z.int(),
+                compatible: z.boolean(),
+                result: z.enum(["synced", "failed", "missing", "never"]),
+                error: z.enum(guideErrors).nullable(),
+                attemptedAt: z.iso.datetime().nullable(),
+                syncedAt: z.iso.datetime().nullable(),
+            }),
+        ),
+    })
+    .meta({ id: "AssistantGuidesStatus" });
+export type GuidesStatus = z.infer<typeof guidesStatusSchema>;

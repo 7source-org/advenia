@@ -7,6 +7,7 @@ import { authorizeInSession } from "@/lib/auth/authorize";
 import { ApiError } from "@/lib/api/errors";
 import { local, persistAI, readAI, seal } from "./config";
 import type { Change, Config } from "./schemas";
+import { guidesOnActivation } from "./guides";
 
 function view(config: Config, updatedAt: Date) {
     const { removed, models, ...settings } = config;
@@ -28,6 +29,7 @@ export async function getAI(actor: Actor) {
 export async function changeAI(actor: Actor, input: Change, expected?: Date) {
     authorizeInSession(actor, "instance:manage-ai");
     const { config, updatedAt } = await readAI();
+    const wasEnabled = config.enabled;
     if (expected && +expected !== +updatedAt) throw ApiError.preconditionFailed();
     if (input.op === "save") {
         const { op, apiKey, ...model } = input;
@@ -90,5 +92,8 @@ export async function changeAI(actor: Actor, input: Change, expected?: Date) {
         if (input.op === "configure" && input.enabled) throw ApiError.conflict("Verify conversation and tools first", "AI_UNVERIFIED");
         config.enabled = false;
     }
-    return view(config, await persistAI(config, updatedAt, input.op, actor.userId));
+    const saved = await persistAI(config, updatedAt, input.op, actor.userId);
+    // Turning the assistant on synchronizes the official documentation cache.
+    if (config.enabled && !wasEnabled) await guidesOnActivation();
+    return view(config, saved);
 }

@@ -9,6 +9,8 @@ import { newUserContext, newInstanceAdministrator } from "../setup/users";
 import { expectAccessible } from "../setup/axe";
 import { createReadKey } from "../setup/api-keys";
 import { startFakeAI } from "../setup/fake-ai";
+import { startFakeDocs } from "../setup/fake-docs";
+import { version } from "../../../package.json";
 import { publishAssignments } from "../setup/notifications";
 
 // One Instance AI configuration serves every test here: they run one after the other.
@@ -660,6 +662,118 @@ test("The assistant reads and acts through permission-scoped tools, with rich re
         ai.close();
         await administrator.context.close();
         await member.context.close();
+        await request.patch(path, { data: { op: "remove", id: model } });
+        await request.patch(path, { data: { ...original, op: "configure" } });
+    }
+});
+
+test("Instance administrators keep the official guides current, and the assistant explains how-to questions from them", async ({
+    request,
+    browser,
+    baseURL,
+    playwright,
+}) => {
+    test.setTimeout(240000);
+    const guides = "/api/v1/instance/ai/guides";
+    const refresh = guides + "/refresh";
+    const guest = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    expect((await guest.get(guides)).status()).toBe(401);
+    expect((await guest.post(refresh)).status()).toBe(401);
+    await guest.dispose();
+    const outsider = await newUserContext(browser, baseURL!);
+    expect((await outsider.context.request.get(guides)).status()).toBe(403);
+    expect((await outsider.context.request.post(refresh)).status()).toBe(403);
+    await outsider.context.close();
+
+    const docs = await startFakeDocs();
+    const ai = await startFakeAI();
+    const original = await (await request.get(path)).json();
+    const model = "guides" + Date.now();
+    const admin = await newInstanceAdministrator(request, browser, baseURL!);
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    try {
+        await test.step("the Instance administrator refreshes the cache and reads its status per language", async () => {
+            const page = await admin.context.newPage();
+            const key = await createReadKey(page, "Guides key");
+            const machine = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+            expect((await machine.get(guides, { headers: { "x-api-key": key } })).status()).toBe(403);
+            await machine.dispose();
+            await page.goto("/churches/ai");
+            const card = page.getByText("Official documentation", { exact: true }).locator("xpath=ancestor::*[@data-slot='card']");
+            await card.getByRole("button", { name: "Refresh guides" }).click();
+            await expect(page.getByText("Refresh started.", { exact: false })).toBeVisible();
+            await expect
+                .poll(async () => (await (await admin.context.request.get(guides)).json()).languages, { timeout: 60000 })
+                .toEqual(
+                    ["en", "pt-BR", "es-419"].map((locale) =>
+                        expect.objectContaining({ locale, release: version, compatible: true, guides: 2, result: "synced", error: null }),
+                    ),
+                );
+            await expect(card.getByRole("row", { name: /English/ })).toContainText("Synchronized");
+            await expectAccessible(page, { label: "official guides", colorSchemes: ["light", "dark"] });
+            // Documentation requests carry nothing about anyone.
+            expect(docs.requests.length).toBeGreaterThan(0);
+            for (const { headers } of docs.requests) {
+                expect(headers.cookie).toBeUndefined();
+                expect(headers.authorization).toBeUndefined();
+            }
+            const status = await admin.context.request.post(refresh);
+            expect(status.status()).toBe(202);
+            expect((await status.json()).installedRelease).toBe(version);
+        });
+
+        await test.step("a how-to question is explained from the guide, with its link, and nothing is recorded", async () => {
+            for (const data of [
+                { op: "save", id: model, kind: "ollama", model: "sample", url: ai.url, context: 65536 },
+                { op: "probe", id: model, check: "conversation", acceptCharges: true },
+                { op: "probe", id: model, check: "tools", acceptCharges: true },
+                { op: "configure", enabled: true, localOnly: true, primary: model, routes: {} },
+            ])
+                expect((await request.patch(path, { data })).status()).toBe(200);
+            const api = administrator.context.request;
+            const base = "/api/v1/churches/" + church.id;
+            expect((await api.patch(base, { data: { requireConsent: false } })).status()).toBe(200);
+            expect((await api.patch(base + "/assistant", { data: { enabled: true, name: "Daniel" } })).status()).toBe(200);
+            const linkId = (await (await api.get("/api/v1/me/assistant")).json()).data[0].id as string;
+            expect((await api.patch(`/api/v1/me/assistant/${linkId}`, { data: { accepted: true } })).status()).toBe(200);
+
+            const page = await administrator.context.newPage();
+            await page.goto(`/${church.slug}`);
+            await page.getByRole("button", { name: "Daniel AI" }).click();
+            const popup = page.getByRole("dialog", { name: "Daniel" });
+            ai.plays.push(
+                { chunks: [], calls: [{ name: "official_guides", input: { query: "record unavailability" } }] },
+                { chunks: ["Open My unavailability, choose the dates and save. Shall I record it for you?"] },
+            );
+            const composer = popup.getByRole("textbox", { name: "Message to Daniel" });
+            await composer.fill("How do I record unavailability?");
+            await composer.press("Enter");
+            const log = popup.getByRole("log");
+            await expect(log).toContainText("Shall I record it for you?");
+            await expect(log.getByRole("heading", { name: "Official guides" })).toBeVisible();
+            const link = log.getByRole("link", { name: /Record unavailability/ });
+            await expect(link).toHaveAttribute("href", `${docs.origin}/en/docs/unavailability`);
+            await expect(link).toHaveAttribute("target", "_blank");
+            expect(ai.toolResults().at(-1)).toContain(`${docs.origin}/en/docs/unavailability`);
+            await expectAccessible(page, { label: "guide citation", colorSchemes: ["light", "dark"] });
+
+            const conversations = await (await api.get(`/api/v1/me/assistant/${linkId}/conversations`)).json();
+            const messages = await (
+                await api.get(`/api/v1/me/assistant/${linkId}/conversations/${conversations.data[0].id}/messages`)
+            ).json();
+            expect(messages.data.flatMap((m: { blocks: { type: string }[] }) => m.blocks)).toEqual([
+                expect.objectContaining({
+                    type: "sources",
+                    items: [expect.objectContaining({ url: `${docs.origin}/en/docs/unavailability` })],
+                }),
+            ]);
+            expect((await (await api.get("/api/v1/me/unavailabilities")).json()).data).toEqual([]);
+        });
+    } finally {
+        ai.close();
+        docs.close();
+        await admin.context.close();
+        await administrator.context.close();
         await request.patch(path, { data: { op: "remove", id: model } });
         await request.patch(path, { data: { ...original, op: "configure" } });
     }

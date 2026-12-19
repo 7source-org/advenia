@@ -140,3 +140,83 @@ export function openOutbound(
         request.end(body);
     });
 }
+
+export type FetchLimit = "redirects" | "protocol" | "size" | "timeout";
+
+/** A bounded fetch stopped by one of its limits (the caller keeps what it had). */
+export class FetchLimitError extends Error {
+    constructor(readonly reason: FetchLimit) {
+        super(`Fetch refused: ${reason}`);
+    }
+}
+
+export type BoundedOptions = {
+    /** For the whole fetch, redirects included */
+    timeoutMs: number;
+    maxBytes: number;
+    maxRedirects?: number;
+    headers?: Record<string, string>;
+    /** The URLs (an operator's own server) allowed to resolve to a private address: none by default */
+    allowPrivate?: (url: URL) => boolean;
+};
+
+export type BoundedResponse = { url: string; status: number; contentType?: string; body: string };
+
+const redirects = new Set([301, 302, 303, 307, 308]);
+
+/**
+ * GETs a URL someone configured, following at most `maxRedirects` redirects (3 by default). Every hop is a new request
+ * through the SSRF-checked transport: its scheme must be http(s) and its address public after DNS resolution, unless
+ * `allowPrivate` trusts that very URL. The body is cut off past `maxBytes`, whatever the declared length, and the time
+ * limit covers every hop.
+ */
+export async function fetchBounded(
+    url: URL,
+    { timeoutMs, maxBytes, maxRedirects = 3, headers = {}, allowPrivate = () => false }: BoundedOptions,
+): Promise<BoundedResponse> {
+    const deadline = AbortSignal.timeout(timeoutMs);
+    let current = url;
+    try {
+        for (let hop = 0; ; hop++) {
+            if (current.protocol !== "http:" && current.protocol !== "https:") throw new FetchLimitError("protocol");
+            const response = await openOutbound(current, {
+                method: "GET",
+                headers,
+                timeoutMs,
+                allowPrivate: allowPrivate(current),
+                signal: deadline,
+            });
+            const location = response.body.headers.location;
+            if (redirects.has(response.status) && location) {
+                response.body.resume();
+                if (hop >= maxRedirects) throw new FetchLimitError("redirects");
+                current = new URL(location, current);
+                continue;
+            }
+            if (Number(response.body.headers["content-length"] ?? 0) > maxBytes) {
+                response.body.destroy();
+                throw new FetchLimitError("size");
+            }
+            const chunks: Buffer[] = [];
+            let size = 0;
+            for await (const chunk of response.body as AsyncIterable<Buffer>) {
+                size += chunk.length;
+                if (size > maxBytes) {
+                    response.body.destroy();
+                    throw new FetchLimitError("size");
+                }
+                chunks.push(chunk);
+            }
+            return {
+                url: current.toString(),
+                status: response.status,
+                contentType: response.contentType,
+                body: Buffer.concat(chunks).toString("utf8"),
+            };
+        }
+    } catch (error) {
+        if (deadline.aborted && !(error instanceof FetchLimitError) && !(error instanceof BlockedAddressError))
+            throw new FetchLimitError("timeout");
+        throw error;
+    }
+}

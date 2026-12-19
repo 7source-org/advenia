@@ -7,7 +7,7 @@ import { FileDownload } from "@/components/file-download";
 import type { Block } from "@/features/assistant/schemas";
 
 // The rich results of a reply (built by Advenia from its tools, already in the Person's language): tables, lists, a
-// month calendar, a bar chart and authorized downloads.
+// month calendar, a bar chart, authorized downloads and the sources an answer cites.
 
 const heading = "text-xs font-semibold text-muted-foreground";
 
@@ -217,6 +217,41 @@ function Downloads({ block }: { block: Extract<Block, { type: "download" }> }) {
     );
 }
 
+/** The sources an answer cites: a link only for a public page (an official guide), never for a file or typed entry. */
+function Sources({ block }: { block: Extract<Block, { type: "sources" }> }) {
+    const t = useTranslations("AssistantChat");
+    return (
+        <section className="flex flex-col gap-1">
+            <h3 className={heading}>{block.title}</h3>
+            {block.notice && <p className="rounded-sm border border-dashed px-2 py-1 text-xs">{block.notice}</p>}
+            <ul className="flex flex-col gap-0.5 text-xs">
+                {block.items.map((item, index) => (
+                    <li key={index}>
+                        {item.url ? (
+                            <a
+                                href={item.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-medium underline underline-offset-2">
+                                {item.label}
+                                <span className="sr-only">{t("opensInNewTab")}</span>
+                            </a>
+                        ) : (
+                            <span className="font-medium">{item.label}</span>
+                        )}
+                        {item.detail && (
+                            <span className="text-muted-foreground">
+                                {" · "}
+                                {item.detail}
+                            </span>
+                        )}
+                    </li>
+                ))}
+            </ul>
+        </section>
+    );
+}
+
 export function AssistantBlocks({
     blocks,
     confirmation,
@@ -240,6 +275,8 @@ export function AssistantBlocks({
                         return <Chart key={index} block={block} />;
                     case "download":
                         return <Downloads key={index} block={block} />;
+                    case "sources":
+                        return <Sources key={index} block={block} />;
                     case "confirmation":
                         return (
                             <React.Fragment key={index}>{confirmation?.(block) ?? <p className={heading}>{block.title}</p>}</React.Fragment>

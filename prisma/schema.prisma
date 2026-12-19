@@ -1361,6 +1361,49 @@ model AssistantInstance {
   @@map("assistantInstance")
 }
 
+/// One section of an official guide, cached for the whole Instance in one language and documented release.
+/// A platform cache: each successful sync of a language replaces its rows; public content only, never Church data.
+model AssistantGuide {
+  id           String   @id @default(uuid(7))
+  locale       String
+  release      String
+  /// A discontinued release's frozen archive (answers carry an end-of-support warning)
+  discontinued Boolean  @default(false)
+  title        String
+  /// The guide page on the documentation site, cited with every answer drawn from it
+  url          String
+  section      String?
+  content      String
+  position     Int
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([locale, release])
+  @@map("assistantGuide")
+}
+
+/// The last official documentation sync of one language: what the cache holds and how the last attempt went.
+model AssistantGuideSync {
+  id           String    @id @default(uuid(7))
+  locale       String    @unique
+  /// The documented release the cached guides are for (null: nothing cached yet)
+  release      String?
+  discontinued Boolean   @default(false)
+  guides       Int       @default(0)
+  /// The Advenia release installed when the language last synced successfully
+  installed    String?
+  /// `synced`, `unchanged`, `failed` or `missing` (no compatible documentation online)
+  result       String
+  /// Why the last attempt failed (an error code), null after a success
+  error        String?
+  attemptedAt  DateTime
+  syncedAt     DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@map("assistantGuideSync")
+}
+
 /// One provider event. The job takes and clears the payload before any side effect.
 model AssistantInbound {
   id        String   @id @default(uuid(7))

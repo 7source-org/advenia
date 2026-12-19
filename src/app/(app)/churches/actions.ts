@@ -12,6 +12,7 @@ import {
 import { startChurchImport } from "@/features/church-transfer/church-import";
 import { type StartChurchImportInput, startChurchImportSchema } from "@/features/church-transfer/schemas";
 import { createChurch, deleteChurch, updateChurch } from "@/features/churches/service";
+import { refreshGuides } from "@/features/assistant/service";
 import { runAction } from "@/lib/action";
 import { requireActor } from "@/lib/auth";
 
@@ -52,5 +53,14 @@ export async function deleteChurchAction(id: string, input: DeleteChurchInput) {
     return runAction(async () => {
         await deleteChurch(await requireActor(), id, deleteChurchSchema(await getTranslations("Validation")).parse(input));
         revalidatePath("/", "layout");
+    });
+}
+
+/** Queues a refresh of the official documentation cache. */
+export async function refreshGuidesAction() {
+    return runAction(async () => {
+        const status = await refreshGuides(await requireActor());
+        revalidatePath("/churches/ai");
+        return status;
     });
 }
