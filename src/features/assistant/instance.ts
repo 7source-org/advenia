@@ -37,11 +37,11 @@ export async function knowledgeIndexStatus(actor: Actor) {
 export async function changeAI(actor: Actor, input: Change, expected?: Date) {
     authorizeInSession(actor, "instance:manage-ai");
     const { config, updatedAt } = await readAI();
+    if (expected && +expected !== +updatedAt) throw ApiError.preconditionFailed();
     const wasEnabled = config.enabled;
     // The model answering Church knowledge before this change: routing another one never moves the live index.
     const serving = servingEmbedding(config);
     const pinned = config.knowledgeIndex.serving !== null || (await indexedWith(config, serving));
-    if (expected && +expected !== +updatedAt) throw ApiError.preconditionFailed();
     if (input.op === "save") {
         const { op, apiKey, ...model } = input;
         void op;
@@ -91,6 +91,7 @@ export async function changeAI(actor: Actor, input: Change, expected?: Date) {
             if (input.id === serving && !config.knowledgeIndex.building)
                 throw ApiError.conflict("The index already uses this model", "KNOWLEDGE_INDEX_CURRENT");
             config.knowledgeIndex.building = input.id === serving ? null : input.id;
+            config.knowledgeIndex.stopped = null;
         } else if (input.op === "remove") {
             config.models = config.models.filter((m) => m !== model);
             config.removed.push({ id: model.id, deletedAt: new Date().toISOString() });
@@ -114,7 +115,11 @@ export async function changeAI(actor: Actor, input: Change, expected?: Date) {
     if (pinned) pinServing(config, serving);
     // A removed model answers nothing: the index follows the routed model again, and a rebuild for it stops.
     const kept = (id: string | null) => (id && config.models.some((m) => m.id === id) ? id : null);
-    config.knowledgeIndex = { serving: kept(config.knowledgeIndex.serving), building: kept(config.knowledgeIndex.building) };
+    config.knowledgeIndex = {
+        serving: kept(config.knowledgeIndex.serving),
+        building: kept(config.knowledgeIndex.building),
+        stopped: kept(config.knowledgeIndex.stopped),
+    };
     const saved = await persistAI(config, updatedAt, input.op, actor.userId);
     if (input.op === "reindex" && config.knowledgeIndex.building) await enqueue("assistant.reindex", {});
     // Turning the assistant on synchronizes the official documentation cache.

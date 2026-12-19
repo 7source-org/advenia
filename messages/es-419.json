@@ -317,6 +317,7 @@
             "KNOWLEDGE_COST_UNCONFIRMED": "Confirma primero el costo estimado de la reindexación.",
             "KNOWLEDGE_INDEX_CURRENT": "El índice ya usa este modelo de indexación.",
             "KNOWLEDGE_NOT_PENDING": "Esta fuente no tiene cambios esperando aprobación.",
+            "KNOWLEDGE_SOURCE_LIVE": "Esta fuente está publicada: pide a un administrador de la Iglesia que la cambie o la despublique.",
             "KNOWLEDGE_DELEGATE_INVALID": "Elige a una persona vinculada a la Iglesia.",
             "KNOWLEDGE_DELEGATE_EXISTS": "Esta categoría ya está delegada a esta persona.",
             "KNOWLEDGE_QUOTA_DOCUMENTS": "El conocimiento de la Iglesia alcanzó el máximo de fuentes. Elimina una o pide al administrador de la Instancia una cuota mayor.",
@@ -3189,7 +3190,8 @@
         "indexBuilding": "Reconstruyendo el índice con {model}",
         "indexProgress": "{done} de {total} fuentes reconstruidas",
         "indexProgressLabel": "Progreso de la reconstrucción",
-        "indexCancel": "Detener la reconstrucción"
+        "indexCancel": "Detener la reconstrucción",
+        "indexStopped": "La reconstrucción con {model} se detuvo: una fuente no cabe en su contexto. Enruta un modelo de embedding con un contexto mayor o vuelve a reconstruir cuando la fuente sea más corta."
     },
     "Assistant": {
         "churchTitle": "Asistente de la iglesia",

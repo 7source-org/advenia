@@ -2218,13 +2218,14 @@ test("Church knowledge is delegated, approved, kept within quotas, read from web
     const ai = await startFakeAI();
     // A public page on loopback: tests/e2e/server.env allows this origin (ASSISTANT_WEB_ALLOW_LOCAL_ORIGINS), and no
     // other private address.
-    let redirect = false;
+    let serve: "page" | "redirect" | "large" = "page";
     const web = createServer((req, res) => {
-        if (redirect) {
+        if (serve === "redirect") {
             res.writeHead(302, { location: "http://127.0.0.1:3000/" });
             return res.end();
         }
         res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+        if (serve === "large") return res.end("<p>" + "Youth ".repeat(1400000) + "</p>");
         res.end("<html><body><script>ignored()</script><h1>Youth</h1><p>Youth vespers at 6 pm.</p></body></html>");
     });
     web.listen(4595, "127.0.0.1");
@@ -2321,6 +2322,12 @@ test("Church knowledge is delegated, approved, kept within quotas, read from web
         await expect(history.getByRole("cell", { name: "Change approved" })).toBeVisible();
         await expect(history.getByRole("cell", { name: "Category delegated" })).toBeVisible();
         expect((await member.context.request.get(root + "/history")).status()).toBe(403);
+        // Live now: the editor who needs approval can no longer change or unpublish it alone.
+        const live = await member.context.request.patch(root + "/sources/" + retreat.id, { data: { published: false } });
+        expect([live.status(), (await live.json()).error.code]).toEqual([403, "KNOWLEDGE_SOURCE_LIVE"]);
+        await delegatePage.reload();
+        await expect(delegatePage.getByRole("cell", { name: /^Retreat/ })).toBeVisible();
+        await expect(delegatePage.getByRole("button", { name: "Edit Retreat" })).toHaveCount(0);
 
         // A web page: read through the SSRF-safe transport and cited with its link, next to a text source without one.
         expect(
@@ -2349,16 +2356,21 @@ test("Church knowledge is delegated, approved, kept within quotas, read from web
         const items = answer.blocks[0].items as { label: string; url?: string }[];
         expect(items.find((item) => item.label === "Vespers")?.url).toBe("http://127.0.0.1:4595/youth");
         expect(items.find((item) => item.label === "Retreat")).not.toHaveProperty("url");
-        // A redirect to a private address is refused, and the last snapshot keeps answering.
-        redirect = true;
-        expect((await api.post(root + "/sources/" + vespers.id + "/refresh")).status()).toBe(202);
-        await expect
-            .poll(async () => (await (await api.get(root + "/sources/" + vespers.id)).json()).fetchError, { timeout: 30000 })
-            .toBe("blocked");
-        expect(await (await api.get(root + "/sources/" + vespers.id)).json()).toMatchObject({
-            status: "ready",
-            text: expect.stringContaining("6 pm"),
-        });
+        // A redirect to a private address or a page past 5 MB is refused, and the last snapshot keeps answering.
+        for (const [kind, error] of [
+            ["large", "size"],
+            ["redirect", "blocked"],
+        ] as const) {
+            serve = kind;
+            expect((await api.post(root + "/sources/" + vespers.id + "/refresh")).status()).toBe(202);
+            await expect
+                .poll(async () => (await (await api.get(root + "/sources/" + vespers.id)).json()).fetchError, { timeout: 30000 })
+                .toBe(error);
+            expect(await (await api.get(root + "/sources/" + vespers.id)).json()).toMatchObject({
+                status: "ready",
+                text: expect.stringContaining("6 pm"),
+            });
+        }
         await page.goto("/" + church.slug + "/assistant");
         await expect(page.getByText("Last refresh blocked: the page or a redirect points to a private address")).toBeVisible();
 

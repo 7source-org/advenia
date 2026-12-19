@@ -317,6 +317,7 @@
             "KNOWLEDGE_COST_UNCONFIRMED": "Confirm the estimated re-indexing cost first.",
             "KNOWLEDGE_INDEX_CURRENT": "The index already uses this embedding model.",
             "KNOWLEDGE_NOT_PENDING": "This source has no change awaiting approval.",
+            "KNOWLEDGE_SOURCE_LIVE": "This source is live: ask a Church administrator to change or unpublish it.",
             "KNOWLEDGE_DELEGATE_INVALID": "Choose a person linked to the Church.",
             "KNOWLEDGE_DELEGATE_EXISTS": "This category is already delegated to this person.",
             "KNOWLEDGE_QUOTA_DOCUMENTS": "The Church's knowledge holds its maximum number of sources. Delete one or ask the Instance administrator for a higher quota.",
@@ -3189,7 +3190,8 @@
         "indexBuilding": "Rebuilding the index with {model}",
         "indexProgress": "{done} of {total} sources rebuilt",
         "indexProgressLabel": "Rebuild progress",
-        "indexCancel": "Stop the rebuild"
+        "indexCancel": "Stop the rebuild",
+        "indexStopped": "The rebuild with {model} stopped: a source does not fit its context. Route an embedding model with a larger context, or rebuild again once the source is shorter."
     },
     "Assistant": {
         "churchTitle": "Church assistant",

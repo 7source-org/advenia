@@ -64,7 +64,7 @@ for (const [collection, input, view, summary, query] of [
         security,
         summary: "Create an entry in knowledge " + collection,
         description:
-            "For sources, supply text (optionally with a question), uploadId from POST /api/v1/uploads for a text PDF, DOCX, Markdown or TXT, or the url of a public web page (read through an SSRF-checked fetch: at most 3 redirects, 15 s, 5 MB; refreshed every refreshMinutes, at least 60, daily by default). Targets are Person or Ministry ids. Indexing runs asynchronously. A Person a category is delegated to manages only its sources; with approval required, their changes stay out of answers (`approval: pending`) until a Church administrator approves them. The Instance's knowledge quotas refuse a source past the Church's document count (409 KNOWLEDGE_QUOTA_DOCUMENTS), a document past the file size (400 KNOWLEDGE_FILE_TOO_LARGE) or stored size (409 KNOWLEDGE_QUOTA_STORAGE), and new content once this month's embeddings are used (409 KNOWLEDGE_QUOTA_EMBEDDING).",
+            "For sources, supply text (optionally with a question), uploadId from POST /api/v1/uploads for a text PDF, DOCX, Markdown or TXT, or the url of a public web page (read through an SSRF-checked fetch: at most 3 redirects, 15 s, 5 MB; refreshed every refreshMinutes, at least 60, daily by default). Targets are Person or Ministry ids. Indexing runs asynchronously. A Person a category is delegated to manages only its sources; with approval required, their changes stay out of answers (`approval: pending`) until a Church administrator approves them, and they may not change or unpublish a live source (403 KNOWLEDGE_SOURCE_LIVE). The Instance's knowledge quotas refuse a source past the Church's document count (409 KNOWLEDGE_QUOTA_DOCUMENTS), a document past the file size (400 KNOWLEDGE_FILE_TOO_LARGE) or stored size (409 KNOWLEDGE_QUOTA_STORAGE), and new content once this month's embeddings are used (409 KNOWLEDGE_QUOTA_EMBEDDING).",
         request: { params, body: body(input) },
         responses: { 201: item(view), ...errors },
     });
@@ -137,7 +137,11 @@ registry.registerPath({
     description:
         "Queues a fetch of the page. It is indexed again only when its extracted text changed; a failed fetch keeps the last snapshot answering and sets fetchError.",
     request: { params: one },
-    responses: { 202: { description: "Refresh queued" }, ...errors },
+    responses: {
+        202: { description: "Refresh queued" },
+        ...errors,
+        409: error("The Church's knowledge is off or unavailable (AI_EMBEDDING_REQUIRED)"),
+    },
 });
 registry.registerPath({
     method: "get",

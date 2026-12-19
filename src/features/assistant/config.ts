@@ -38,7 +38,7 @@ export async function readAI(tx: Prisma.TransactionClient = db) {
               usage: defaultUsage,
               retention: defaultRetention,
               knowledgeQuota: defaultKnowledgeQuota,
-              knowledgeIndex: { serving: null, building: null },
+              knowledgeIndex: { serving: null, building: null, stopped: null },
           };
     return { config, updatedAt: row?.updatedAt ?? new Date(0) };
 }

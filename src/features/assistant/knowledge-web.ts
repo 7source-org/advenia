@@ -1,3 +1,4 @@
+import { churchIdentity } from "./access";
 import { Prisma } from "@prisma/client";
 import { db, notDeleted } from "@/lib/db";
 import { env } from "@/lib/env";
@@ -86,9 +87,10 @@ async function readPage(url: string) {
 export async function fetchSource({ id }: { id: string }) {
     const row = await db.knowledgeSource.findFirst({
         where: { id, url: { not: null }, ...notDeleted, category: { ...notDeleted, church: { ...notDeleted, active: true } } },
-        select: { url: true, text: true, revision: true, status: true },
+        select: { url: true, text: true, revision: true, status: true, category: { select: { church: { select: { assistant: true } } } } },
     });
-    if (!row?.url) return;
+    // A Church that turned its knowledge off reads no page: turning it on again leaves the cron to catch up.
+    if (!row?.url || !churchIdentity(row.category.church.assistant).knowledge) return;
     const checkedAt = new Date();
     // The same page and revision as read: an edit in between (another address) wins.
     const where = { id, url: row.url, revision: row.revision, ...notDeleted };

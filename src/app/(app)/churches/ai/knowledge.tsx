@@ -87,7 +87,7 @@ export function KnowledgeIndexCard({
     const t = useTranslations("AI");
     const format = useFormatter();
     const [confirm, setConfirm] = useState(false);
-    const { serving, routed, building, progress, estimate } = status;
+    const { serving, routed, building, stopped, progress, estimate } = status;
     const cost =
         estimate && estimate.cost !== null
             ? t("reindexCost", {
@@ -105,6 +105,11 @@ export function KnowledgeIndexCard({
             </CardHeader>
             <CardContent className="space-y-3">
                 <p>{serving ? t("indexServing", { model: serving }) : t("indexNone")}</p>
+                {stopped && !building && (
+                    <p role="status" className="text-destructive">
+                        {t("indexStopped", { model: stopped })}
+                    </p>
+                )}
                 {building ? (
                     <div role="status" className="space-y-2">
                         <p className="font-medium">{t("indexBuilding", { model: building })}</p>

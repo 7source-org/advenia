@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import { chunks, extract, sections } from "./passages";
+import { chunks, extract, sections, UnsplittableError } from "./passages";
 import { db, notDeleted } from "@/lib/db";
 import { ApiError } from "@/lib/api/errors";
 import { churchIdentity } from "./access";
@@ -141,6 +141,7 @@ export async function indexStatus(config: Config) {
         serving,
         routed,
         building,
+        stopped: config.knowledgeIndex.stopped,
         progress: target ? await progressOf(embeddingKey(target)) : null,
         estimate: next ? await estimateOf(config, next) : null,
     };
@@ -161,9 +162,12 @@ export async function indexedWith(config: Config, id: string | null) {
  * Rebuilds the vectors of every live source for the model being switched to, while the previous index keeps answering,
  * then cuts over at once: from the next query on, only the new vectors answer, and the old ones are removed. The
  * Instance confirmed its estimated cost, so the rebuild counts as the Instance's usage, not a Church's. A model that
- * may not run (local-only mode, a failed probe) leaves it waiting; the job retries.
+ * may not run (local-only mode, a failed probe) leaves it waiting; the job retries. A source the model cannot hold
+ * stops the rebuild for good, and the Instance administrator is told.
  */
 export async function rebuildKnowledgeIndex() {
+    // Each revision once per run: one that stays missing after its turn would otherwise be selected forever.
+    const tried = new Set<string>();
     for (;;) {
         const { config } = await readAI();
         const target = modelOf(config, config.knowledgeIndex.building);
@@ -176,8 +180,28 @@ export async function rebuildKnowledgeIndex() {
         const session = await embeddingSession(instanceScope("embedding"), target.id);
         if (!session || session.key !== key || !(await vectorReady())) throw Error("Embedding model unavailable");
 
-        for (const row of rows) await embedSource(row, session);
+        for (const row of rows) {
+            const revision = row.id + ":" + row.revision;
+            if (tried.has(revision)) throw Error("Knowledge rebuild made no progress");
+            tried.add(revision);
+            try {
+                await embedSource(row, session);
+            } catch (error) {
+                if (error instanceof UnsplittableError) return stop(target.id);
+                throw error;
+            }
+        }
     }
+}
+
+async function stop(id: string) {
+    const { config, updatedAt } = await readAI();
+    if (config.knowledgeIndex.building !== id) return;
+    config.knowledgeIndex = { ...config.knowledgeIndex, building: null, stopped: id };
+    await persistAI(config, updatedAt, "knowledge-rebuild-stopped");
+    // adr-0004: allow-deleted -- derived vectors of the stopped model are cache, never domain data
+    const target = modelOf(config, id);
+    if (target) await db.knowledgeChunk.deleteMany({ where: { model: embeddingKey(target) } });
 }
 
 async function cutover(id: string, key: string) {

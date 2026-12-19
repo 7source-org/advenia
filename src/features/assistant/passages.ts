@@ -6,6 +6,9 @@ import { ApiError } from "@/lib/api/errors";
 export type Passage = { content: string; page: number | null; section: string | null };
 
 // UTF-8 byte length is a conservative upper bound for byte-based tokenizers.
+/** A document an embedding model cannot hold: a character past its context, or more passages than an index keeps. */
+export class UnsplittableError extends Error {}
+
 export function chunks(passages: Passage[], limit: number) {
     const result: Passage[] = [];
     for (const passage of passages) {
@@ -13,7 +16,7 @@ export function chunks(passages: Passage[], limit: number) {
             bytes = 0;
         for (const character of passage.content) {
             const size = Buffer.byteLength(character);
-            if (size > limit) throw Error("Embedding context too small");
+            if (size > limit) throw new UnsplittableError("Embedding context too small");
             if (bytes + size > limit) {
                 result.push({ ...passage, content });
                 content = "";
@@ -24,7 +27,7 @@ export function chunks(passages: Passage[], limit: number) {
         }
         if (content.trim()) result.push({ ...passage, content });
     }
-    if (!result.length || result.length > 5000) throw Error("Invalid document length");
+    if (!result.length || result.length > 5000) throw new UnsplittableError("Invalid document length");
     return result;
 }
 

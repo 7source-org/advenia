@@ -16,6 +16,7 @@ import {
     saveDelegate,
     approveSource,
     knowledgeHistory,
+    refreshSource,
     fetchSource,
     knowledgeIndexStatus,
     rebuildKnowledgeIndex,
@@ -159,6 +160,17 @@ it("refreshes an unchanged page without any embedding call and refuses an interv
     const second = await db.knowledgeSource.findUniqueOrThrow({ where: { id: page.id } });
     expect(second).toMatchObject({ revision: first.revision, status: "ready", fetchError: null });
     expect(second.checkedAt!.getTime()).toBeGreaterThan(first.checkedAt!.getTime());
+    // With the Church's knowledge off, a page is never read: neither on request nor by a queued job.
+    await updateChurchAssistant(context, { knowledge: false });
+    await expect(refreshSource(context, page.id)).rejects.toMatchObject({ status: 409, code: "AI_EMBEDDING_REQUIRED" });
+    let reads = 0;
+    pages["/same"] = (response) => {
+        reads++;
+        html("<p>Council meeting at 7 pm</p>")(response);
+    };
+    await fetchSource({ id: page.id });
+    expect(reads).toBe(0);
+    expect((await db.knowledgeSource.findUniqueOrThrow({ where: { id: page.id } })).checkedAt).toEqual(second.checkedAt);
 });
 
 it("keeps a delegated editor's submission out of live answers until approved and refuses another category", async () => {
@@ -174,8 +186,19 @@ it("keeps a delegated editor's submission out of live answers until approved and
     await expect(saveSource(editor, { ...source, categoryId: other.id })).rejects.toMatchObject({ status: 403 });
     await expect(deleteKnowledge(editor, "sources", submitted.id)).rejects.toMatchObject({ status: 403 });
     await expect(approveSource(editor, submitted.id)).rejects.toMatchObject({ status: 403 });
+    const publications = async () =>
+        (await knowledgeHistory(context, { page: 1, pageSize: 50, sort: "createdAt:desc" })).data.filter(
+            (entry) => entry.action === "knowledgeSource.publish" && entry.entityId === submitted.id,
+        );
+    // Published only once approved, so the history never shows a pending change as live.
+    expect(await publications()).toEqual([]);
     const approved = await approveSource(context, submitted.id);
     expect(approved).toMatchObject({ approval: "approved" });
+    expect(await publications()).toHaveLength(1);
+    expect(await searchKnowledge(context, "Council")).toMatchObject([{ title: "Choir" }]);
+    // A live source stays live: the editor who needs approval can neither change nor unpublish it alone.
+    for (const patch of [{ text: "Council meeting at 10 pm" }, { published: false }])
+        await expect(patchSource(editor, submitted.id, patch)).rejects.toMatchObject({ status: 403, code: "KNOWLEDGE_SOURCE_LIVE" });
     expect(await searchKnowledge(context, "Council")).toMatchObject([{ title: "Choir" }]);
     // A direct editor publishes at once.
     const direct = await delegate(context, other.id, "direct");
@@ -293,6 +316,22 @@ it("lets the index follow the routed model again once the model it was pinned to
     const row = await saveSource(context, { ...source, title: "Agenda" });
     await index(row);
     expect(await db.knowledgeSource.findUniqueOrThrow({ where: { id: row.id }, select: { status: true } })).toEqual({ status: "ready" });
+});
+
+it("stops a rebuild, and says so, when a source does not fit the new model's context", async () => {
+    const { operator, context, source } = await setup();
+    await index(await saveSource(context, { ...source, text: "Council ".repeat(800) }));
+    // One byte of context: the source would need more than 5,000 passages.
+    await changeAI(operator, { op: "save", id: "tiny", kind: "openai", model: "tiny", apiKey: "key", context: 1 });
+    await changeAI(operator, { op: "probe", id: "tiny", check: "embedding", acceptCharges: true });
+    await changeAI(operator, { op: "configure", routes: { embedding: { override: "tiny", fallbacks: [] } } });
+    await changeAI(operator, { op: "reindex", id: "tiny", acceptCost: true });
+    await rebuildKnowledgeIndex();
+    expect(await knowledgeIndexStatus(operator)).toMatchObject({ serving: "main", building: null, stopped: "tiny" });
+    expect((await searchKnowledge(context, "Council"))[0]).toMatchObject({ title: "Minutes" });
+    // Asking again clears the notice until the rebuild stops once more.
+    await changeAI(operator, { op: "reindex", id: "tiny", acceptCost: true });
+    expect(await knowledgeIndexStatus(operator)).toMatchObject({ building: "tiny", stopped: null });
 });
 
 it("never calls an external embedding model once local-only mode starts in the middle of a rebuild", async () => {

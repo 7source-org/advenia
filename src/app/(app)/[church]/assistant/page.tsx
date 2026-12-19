@@ -8,18 +8,11 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import { AssistantGroups } from "@/components/assistant/assistant-groups";
-import {
-    getChurchAssistant,
-    getKnowledgeUsage,
-    listCategories,
-    listDelegates,
-    listGroups,
-    listSources,
-} from "@/features/assistant/service";
-import { knowledgeCategoriesQuery, knowledgeSourcesQuery, sourceSummaryView } from "@/features/assistant/schemas";
+import { getChurchAssistant, getKnowledgeUsage, listDelegates, listGroups } from "@/features/assistant/service";
 import { listMinistries } from "@/features/ministries/service";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../current-church";
+import { knowledgeLists, withVersion } from "../knowledge/sources";
 
 export async function generateMetadata() {
     return { title: (await getTranslations("Assistant"))("churchTitle") };
@@ -54,20 +47,13 @@ export default async function Page({
         listMinistries(context, { page: 1, pageSize: 100 }),
     ]);
     const initial = { ...identity, policies, confirmationMinutes, retention };
-    // The sources list pages and sorts through the URL; an invalid value falls back to the first page, newest first.
-    const { page, sort, approval } = await searchParams;
-    const parsed = knowledgeSourcesQuery.safeParse({ page, sort, approval, pageSize: 10 });
-    const sourcesQuery = parsed.success ? parsed.data : knowledgeSourcesQuery.parse({ pageSize: 10 });
     const knowledge = identity.knowledge
         ? await Promise.all([
-              listCategories(context, knowledgeCategoriesQuery.parse({ pageSize: 10 })),
-              listCategories(context, knowledgeCategoriesQuery.parse({ pageSize: 100 })),
-              listSources(context, sourcesQuery),
+              knowledgeLists(context, await searchParams),
               listDelegates(context, { page: 1, pageSize: 100 }),
               getKnowledgeUsage(context),
           ])
         : null;
-    const iso = <T extends { updatedAt: Date }>(row: T) => ({ ...row, updatedAt: row.updatedAt.toISOString() });
     const format = await getFormatter();
     return (
         <>
@@ -85,24 +71,9 @@ export default async function Page({
                 {knowledge && (
                     <Knowledge
                         churchId={context.church.id}
-                        categories={{ ...knowledge[0], data: knowledge[0].data.map(iso) }}
-                        choices={knowledge[1].data.map(iso)}
-                        sources={{
-                            ...knowledge[2],
-                            data: sourceSummaryView.array().parse(
-                                knowledge[2].data.map((row) => ({
-                                    ...iso(row),
-                                    startsAt: row.startsAt?.toISOString() ?? null,
-                                    endsAt: row.endsAt?.toISOString() ?? null,
-                                    checkedAt: row.checkedAt?.toISOString() ?? null,
-                                    fetchedAt: row.fetchedAt?.toISOString() ?? null,
-                                })),
-                            ),
-                        }}
-                        sort={sourcesQuery.sort}
-                        approval={sourcesQuery.approval === "pending" ? "pending" : undefined}
-                        delegates={knowledge[3].data.map(iso)}
-                        usage={knowledge[4]}
+                        {...knowledge[0]}
+                        delegates={knowledge[1].data.map(withVersion)}
+                        usage={knowledge[2]}
                         ministries={ministries.data.map((ministry) => ({ id: ministry.id, name: ministry.name }))}
                     />
                 )}

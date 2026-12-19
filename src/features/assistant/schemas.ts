@@ -150,9 +150,10 @@ export type KnowledgeUsage = z.infer<typeof knowledgeUsageSchema>;
 export const knowledgeQuotaAlerts = [80, 100] as const;
 /**
  * The embedding model whose vectors answer Church knowledge (`serving`, null: the first verified model routed for
- * embeddings), and the one a confirmed switch is rebuilding the index for, until its atomic cutover.
+ * embeddings), the one a confirmed switch is rebuilding the index for, until its atomic cutover, and the one a rebuild
+ * stopped for because a source does not fit its context.
  */
-const knowledgeIndex = z.object({ serving: id.nullable(), building: id.nullable() });
+const knowledgeIndex = z.object({ serving: id.nullable(), building: id.nullable(), stopped: id.nullable().default(null) });
 const chain = z.object({ override: id.nullable(), fallbacks: z.array(id).max(10) });
 const settings = z.object({
     enabled: z.boolean(),
@@ -195,7 +196,7 @@ const status = model.extend({
 export const configSchema = settings.extend({
     models: z.array(status.extend({ secret: z.string().nullable() })),
     removed: z.array(z.object({ id, deletedAt: z.iso.datetime() })),
-    knowledgeIndex: knowledgeIndex.default({ serving: null, building: null }),
+    knowledgeIndex: knowledgeIndex.default({ serving: null, building: null, stopped: null }),
 });
 export type Config = z.infer<typeof configSchema>;
 export type Model = Config["models"][number];
@@ -219,6 +220,8 @@ export const knowledgeIndexSchema = z
         serving: id.nullable(),
         routed: id.nullable(),
         building: id.nullable(),
+        /** The model a rebuild stopped for: a source does not fit its context */
+        stopped: id.nullable(),
         progress: z.object({ done: z.int(), total: z.int() }).nullable(),
         estimate: z.object({ model: id, tokens: z.int(), cost: z.number().nullable(), currency: z.string() }).nullable(),
     })

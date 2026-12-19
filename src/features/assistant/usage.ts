@@ -115,6 +115,17 @@ export async function monthEmbeddingTokens(churchId: string, tx: Tx = db, now = 
     return result._sum.tokens ?? 0;
 }
 
+/** This month's embedding tokens of several Churches, in one query: a Church without any is left out. */
+export async function monthEmbeddingTokensAcross(churchIds: string[], now = new Date()) {
+    const { start, end } = monthBounds(monthOf(now));
+    const rows = await db.assistantUsage.groupBy({
+        by: ["churchId"],
+        where: { churchId: { in: churchIds }, feature: "embedding", createdAt: { gte: start, lt: end } },
+        _sum: { tokens: true },
+    });
+    return new Map(rows.map((row) => [row.churchId!, row._sum.tokens ?? 0]));
+}
+
 /** A Church's month so far, and until when new AI requests are suspended (null when they are not). */
 export async function churchMonth(churchId: string, config?: Config, now = new Date()) {
     const settings = config ?? (await readAI()).config;

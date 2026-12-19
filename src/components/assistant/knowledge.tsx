@@ -79,6 +79,8 @@ export function Knowledge({
     const [remove, setRemove] = useState<Item>();
     const pathname = usePathname();
     const removable = (categoryId: string) => administrator || modes[categoryId] === "direct";
+    /** A live source changes only with publishing rights: an editor who needs approval would take it down. */
+    const editable = (source: KnowledgeSourceSummary) => removable(source.categoryId) || !source.published || source.approval === "pending";
 
     async function act(source: KnowledgeSourceSummary, action: "approve" | "refresh") {
         const result = await knowledgeRequest(`${root}sources/${source.id}/${action}`, {
@@ -177,9 +179,11 @@ export function Knowledge({
             header: t("actions"),
             cell: ({ row }) => (
                 <div className="flex flex-wrap gap-2">
-                    <Button size="sm" variant="outline" onClick={() => setSource(row.original)}>
-                        {t("edit", { title: row.original.title })}
-                    </Button>
+                    {editable(row.original) && (
+                        <Button size="sm" variant="outline" onClick={() => setSource(row.original)}>
+                            {t("edit", { title: row.original.title })}
+                        </Button>
+                    )}
                     {administrator && row.original.approval === "pending" && (
                         <Button size="sm" onClick={() => act(row.original, "approve")}>
                             {t("approve", { title: row.original.title })}

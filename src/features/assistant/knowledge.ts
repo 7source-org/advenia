@@ -13,7 +13,7 @@ import { effectiveNames, lockChurch } from "@/features/persons/service";
 import { churchEntityEntries } from "@/features/audit/service";
 import { knowledgeState } from "./access";
 import { readAI } from "./config";
-import { monthEmbeddingTokens } from "./usage";
+import { monthEmbeddingTokens, monthEmbeddingTokensAcross } from "./usage";
 import { defaultRefreshMinutes } from "./knowledge-web";
 import {
     type KnowledgeCategoriesQuery,
@@ -126,9 +126,9 @@ function assertCategory(editor: Editor, categoryId: string) {
     if (!editor.administrator && !editor.modes.has(categoryId)) throw ApiError.forbidden();
 }
 /** Whether this editor's changes to the category go live without an administrator's approval. */
-const direct = (editor: Editor, categoryId: string) => editor.administrator || editor.modes.get(categoryId) === "direct";
+const publishesDirectly = (editor: Editor, categoryId: string) => editor.administrator || editor.modes.get(categoryId) === "direct";
 /** The categories an editor reads: all for an administrator, else only those delegated to them. */
-const readable = (editor: Editor) => (editor.administrator ? {} : { id: { in: [...editor.modes.keys()] } });
+const readableCategories = (editor: Editor) => (editor.administrator ? {} : { id: { in: [...editor.modes.keys()] } });
 
 async function manage<T>(context: ChurchContext, work: (tx: Prisma.TransactionClient, churchId: string) => Promise<T>) {
     authorizeInSession(context, "church:administer");
@@ -221,6 +221,7 @@ export async function saveSource(context: ChurchContext, input: SourceInput, id?
                       revision: true,
                       status: true,
                       published: true,
+                      approval: true,
                   },
               })
             : null;
@@ -261,8 +262,11 @@ export async function saveSource(context: ChurchContext, input: SourceInput, id?
               previous.status === "failed";
         if ((changed || published) && (!settings.knowledge || !settings.ready))
             throw ApiError.conflict("Knowledge is unavailable", "AI_EMBEDDING_REQUIRED");
+        const approval = publishesDirectly(editor, categoryId) ? "approved" : "pending";
+        // A live source keeps answering: a change that needs approval would take it down until then.
+        if (approval === "pending" && previous?.published && previous.approval === "approved")
+            throw ApiError.forbidden("Ask a Church administrator to change a live source", "KNOWLEDGE_SOURCE_LIVE");
         await checkQuota(tx, config.knowledgeQuota, churchId, { id, size, indexing: changed });
-        const approval = direct(editor, categoryId) ? "approved" : "pending";
         const data = {
             fileKey,
             fileSize: input.uploadId ? size : fileKey ? (previous?.fileSize ?? null) : null,
@@ -296,7 +300,8 @@ export async function saveSource(context: ChurchContext, input: SourceInput, id?
         const entry = { churchId, userId: context.actor.userId, entity: "knowledgeSource", entityId: row.id };
         const metadata = { published, visibility, approval, kind: url ? "web" : fileKey ? "document" : "text" };
         await audit({ ...entry, action: id ? "knowledgeSource.update" : "knowledgeSource.create", metadata }, tx);
-        if (published !== (previous?.published ?? false))
+        // A change awaiting approval is published by its approval.
+        if (approval === "approved" && published !== (previous?.published ?? false))
             await audit(
                 { ...entry, action: published ? "knowledgeSource.publish" : "knowledgeSource.unpublish", metadata: { approval } },
                 tx,
@@ -365,6 +370,7 @@ export async function approveSource(context: ChurchContext, id: string, expected
         if (!count) throw ApiError.preconditionFailed();
         const entry = { churchId, userId: context.actor.userId, entity: "knowledgeSource", entityId: id };
         await audit({ ...entry, action: "knowledgeSource.approve", metadata: { published: row.published } }, tx);
+        if (row.published) await audit({ ...entry, action: "knowledgeSource.publish", metadata: { approval: "approved" } }, tx);
         return described(await tx.knowledgeSource.findFirstOrThrow({ where, select: sourceSelect }), tx);
     });
 }
@@ -378,6 +384,8 @@ export async function refreshSource(context: ChurchContext, id: string) {
     });
     if (!row) throw ApiError.notFound();
     assertCategory(editor, row.categoryId);
+    const settings = await knowledgeState(editor.churchId);
+    if (!settings.knowledge || !settings.ready) throw ApiError.conflict("Knowledge is unavailable", "AI_EMBEDDING_REQUIRED");
     await consumeRateLimit("knowledge-refresh:" + context.actor.userId, { points: 10, duration: 60 });
     await enqueue("assistant.fetch", { id });
     await audit({
@@ -391,7 +399,7 @@ export async function refreshSource(context: ChurchContext, id: string) {
 
 export async function listCategories(context: ChurchContext, query: KnowledgeCategoriesQuery) {
     const editor = await editorOf(context);
-    const where = { churchId: editor.churchId, ...notDeleted, ...readable(editor) };
+    const where = { churchId: editor.churchId, ...notDeleted, ...readableCategories(editor) };
     const [data, total] = await db.$transaction([
         db.knowledgeCategory.findMany({ ...toPrismaPage(query), orderBy: toPrismaOrderBy(query.sort), where, select: categorySelect }),
         db.knowledgeCategory.count({ where }),
@@ -402,7 +410,7 @@ export async function listCategories(context: ChurchContext, query: KnowledgeCat
 export async function listSources(context: ChurchContext, query: KnowledgeSourcesQuery) {
     const editor = await editorOf(context);
     const where = {
-        category: { churchId: editor.churchId, ...notDeleted, ...readable(editor) },
+        category: { churchId: editor.churchId, ...notDeleted, ...readableCategories(editor) },
         ...notDeleted,
         ...(query.approval && { approval: query.approval }),
     };
@@ -452,7 +460,7 @@ export async function deleteKnowledge(context: ChurchContext, collection: Collec
         const row = await tx.knowledgeSource.findFirst({ where, select: { categoryId: true } });
         if (!row) throw ApiError.notFound();
         assertCategory(editor, row.categoryId);
-        if (!direct(editor, row.categoryId)) throw ApiError.forbidden();
+        if (!publishesDirectly(editor, row.categoryId)) throw ApiError.forbidden();
         const result = await tx.knowledgeSource.updateMany({ where: { ...where, updatedAt: expected }, data: { deletedAt: new Date() } });
         if (!result.count) throw ApiError.preconditionFailed();
         const entry = { churchId: editor.churchId, userId: context.actor.userId, entity: "knowledgeSource", entityId: id };
@@ -579,15 +587,15 @@ export async function knowledgeUsageAcross(churchIds: string[]) {
         SELECT c."churchId", count(*)::int AS documents, sum(s."fileSize") AS "storedBytes"
         FROM "knowledgeSource" s JOIN "knowledgeCategory" c ON c.id=s."categoryId"
         WHERE c."churchId" = ANY(${churchIds}) AND s."deletedAt" IS NULL AND c."deletedAt" IS NULL GROUP BY 1`;
-    const tokens = await Promise.all(churchIds.map((id) => monthEmbeddingTokens(id)));
+    const tokens = await monthEmbeddingTokensAcross(churchIds);
     const byChurch = new Map(rows.map((row) => [row.churchId, row]));
     return new Map(
-        churchIds.map((id, i) => [
+        churchIds.map((id) => [
             id,
             {
                 documents: byChurch.get(id)?.documents ?? 0,
                 storedBytes: Number(byChurch.get(id)?.storedBytes ?? 0),
-                embeddingTokens: tokens[i]!,
+                embeddingTokens: tokens.get(id) ?? 0,
             },
         ]),
     );
