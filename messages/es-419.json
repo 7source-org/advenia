@@ -61,7 +61,9 @@
         "unavailabilityHoursOrder": "La hora de fin debe ser después de la de inicio, el mismo día",
         "unavailabilityTimeInvalid": "Ingresa una hora como 19:00",
         "knowledgeTargetsRequired": "Elige al menos uno",
-        "knowledgeEndBeforeStart": "El fin debe ser posterior al inicio"
+        "knowledgeEndBeforeStart": "El fin debe ser posterior al inicio",
+        "knowledgeRefreshMinimum": "Actualiza como máximo una vez por hora: ingresa 1 o más",
+        "knowledgeRefreshMaximum": "Actualiza al menos una vez al mes: ingresa 720 o menos"
     },
     "Errors": {
         "title": "Algo salió mal",
@@ -311,7 +313,16 @@
             "AI_GROUP_MINISTRY": "Elige para el grupo solo ministerios de esta iglesia.",
             "AI_DOCUMENT_INVALID": "Usa un PDF con texto, DOCX, Markdown o TXT.",
             "AI_VECTOR_REQUIRED": "Instala pgvector y vuelve a ejecutar la migración assistant_vectors.",
-            "AI_EMBEDDING_REQUIRED": "Activa el asistente y verifica un modelo de embeddings permitido en la configuración de la instancia."
+            "AI_EMBEDDING_REQUIRED": "Activa el asistente y verifica un modelo de embeddings permitido en la configuración de la instancia.",
+            "KNOWLEDGE_COST_UNCONFIRMED": "Confirma primero el costo estimado de la reindexación.",
+            "KNOWLEDGE_INDEX_CURRENT": "El índice ya usa este modelo de indexación.",
+            "KNOWLEDGE_NOT_PENDING": "Esta fuente no tiene cambios esperando aprobación.",
+            "KNOWLEDGE_DELEGATE_INVALID": "Elige a una persona vinculada a la Iglesia.",
+            "KNOWLEDGE_DELEGATE_EXISTS": "Esta categoría ya está delegada a esta persona.",
+            "KNOWLEDGE_QUOTA_DOCUMENTS": "El conocimiento de la Iglesia alcanzó el máximo de fuentes. Elimina una o pide al administrador de la Instancia una cuota mayor.",
+            "KNOWLEDGE_FILE_TOO_LARGE": "El documento es más grande de lo que permite el conocimiento de la Iglesia. Envía un archivo más pequeño.",
+            "KNOWLEDGE_QUOTA_STORAGE": "El conocimiento de la Iglesia ya no tiene espacio para este documento. Elimina documentos o pide una cuota mayor.",
+            "KNOWLEDGE_QUOTA_EMBEDDING": "El conocimiento de la Iglesia usó la indexación de este mes. Las fuentes nuevas y modificadas podrán indexarse el próximo mes."
         }
     },
     "SignIn": {
@@ -377,7 +388,8 @@
         "assistant": "Asistente de IA",
         "myAssistant": "Mi asistente",
         "churchAssistant": "Asistente de la iglesia",
-        "churchChat": "Conversar con el asistente"
+        "churchChat": "Conversar con el asistente",
+        "churchKnowledge": "Conocimiento"
     },
     "UserMenu": {
         "label": "Menú del usuario",
@@ -885,7 +897,11 @@
                 "body": "El proveedor de IA dejó de informar los tokens o los cargos que necesita un límite mensual de {church}. El uso conocido se sigue contando y los totales de este mes quedan marcados como incompletos. Se te avisará de nuevo solo después de que el proveedor vuelva a informar y deje de hacerlo otra vez."
             },
             "button": "Ver uso",
-            "footer": "Recibiste este correo porque administras {church} o esta Instancia de {app}."
+            "footer": "Recibiste este correo porque administras {church} o esta Instancia de {app}.",
+            "knowledge": {
+                "subject": "{church}: alerta de indexación del conocimiento",
+                "body": "El conocimiento de {church} usó el {percent}% de la cuota de indexación de este mes. Al alcanzar la cuota, las fuentes nuevas y modificadas esperan al próximo mes."
+            }
         }
     },
     "ForgotPassword": {
@@ -3149,7 +3165,31 @@
                 "DOCS_TIMEOUT": "El sitio tardó demasiado en responder.",
                 "DOCS_INVALID": "El sitio respondió con un contenido que no es documentación válida de este idioma."
             }
-        }
+        },
+        "knowledgeQuota": "Cuotas del conocimiento de las Iglesias",
+        "knowledgeQuotaHelp": "Lo que cada Iglesia puede guardar en su conocimiento. Las cargas e indexaciones que superan una cuota se rechazan, y se avisa a los administradores de la Iglesia al 80% y al 100% de la indexación mensual.",
+        "knowledgeQuotaEmpty": "Deja un campo vacío para no limitar.",
+        "saveQuota": "Guardar cuotas",
+        "quotas": {
+            "documents": "Fuentes por Iglesia",
+            "totalMegabytes": "Documentos por Iglesia (MB en total)",
+            "fileMegabytes": "Documento más grande (MB, hasta 10)",
+            "embeddingTokens": "Tokens de indexación por Iglesia cada mes"
+        },
+        "knowledgeIndex": "Índice del conocimiento de las Iglesias",
+        "knowledgeIndexHelp": "Enrutar otro modelo de indexación nunca cambia el índice en uso. La reconstrucción corre en segundo plano mientras el índice actual sigue respondiendo, y luego el cambio ocurre de una vez.",
+        "indexServing": "Respondiendo con: {model}",
+        "indexNone": "Ningún modelo de indexación responde el conocimiento de las Iglesias todavía.",
+        "indexSwitch": "El modelo de indexación enrutado es {model}: el índice necesita reconstruirse para usarlo.",
+        "indexRebuild": "Reconstruir el índice con {model}",
+        "reindexCost": "Estimación: {tokens} tokens, alrededor de {cost}.",
+        "reindexCostUnavailable": "Estimación: {tokens} tokens. El costo no está disponible: el precio de este proveedor es desconocido.",
+        "indexConfirm": "¿Reconstruir el índice del conocimiento de las Iglesias con {model}?",
+        "indexConfirmHelp": "El proveedor cobra por cada fuente indexada de nuevo. El índice actual sigue respondiendo hasta el cambio.",
+        "indexBuilding": "Reconstruyendo el índice con {model}",
+        "indexProgress": "{done} de {total} fuentes reconstruidas",
+        "indexProgressLabel": "Progreso de la reconstrucción",
+        "indexCancel": "Detener la reconstrucción"
     },
     "Assistant": {
         "churchTitle": "Asistente de la iglesia",
@@ -3556,7 +3596,16 @@
         "thisMonth": "Este mes",
         "monthFigures": "{tokens} tokens · {cost} en costos conocidos",
         "suspendedUntil": "Se alcanzó el límite mensual: las nuevas solicitudes al asistente quedan suspendidas hasta {date} o hasta que se aumente el límite. Las conversaciones siguen disponibles para leer.",
-        "viewReport": "Ver uso y costos"
+        "viewReport": "Ver uso y costos",
+        "knowledge": {
+            "title": "Conocimiento",
+            "thisChurch": "Esta Iglesia",
+            "quota": "Cuotas por Iglesia: {documents} fuentes, {storage} MB en documentos, {file} MB por documento, {tokens} tokens de indexación por mes.",
+            "noLimit": "sin límite",
+            "documents": "Fuentes ahora",
+            "stored": "Documentos (MB)",
+            "embeddings": "Tokens de indexación este mes"
+        }
     },
     "AssistantBudget": {
         "title": "Límites mensuales",
@@ -3847,6 +3896,74 @@
         "noCategories": "Aún no hay categorías.",
         "noSources": "Aún no hay fuentes.",
         "categoryFirst": "Crea una categoría antes de agregar fuentes.",
-        "saved": "Cambios guardados"
+        "saved": "Cambios guardados",
+        "webPage": "Página web",
+        "webPageHelp": "Dirección de una página pública. Advenia lee su texto (hasta 5 MB) y la cita con un enlace.",
+        "refreshHours": "Actualizar cada (horas)",
+        "modes": {
+            "direct": "Publica directamente",
+            "approval": "Necesita aprobación de un administrador"
+        },
+        "delegate": "Persona",
+        "publishing": "Publicación",
+        "publishingOf": "Cómo publica {name}",
+        "withdraw": "Quitar a {name}",
+        "delegates": "Editores delegados",
+        "newDelegate": "Delegar una categoría",
+        "delegatesHelp": "Un editor delegado administra solo las fuentes de su categoría, desde la página Conocimiento de la Iglesia. Con aprobación, sus cambios quedan fuera de las respuestas hasta que los apruebes.",
+        "noDelegates": "Todavía no se delegó ninguna categoría.",
+        "confirmWithdraw": "¿Quitar la delegación de {name}?",
+        "delegateRequired": "Elige a la persona que recibirá la delegación",
+        "saveDelegate": "Delegar",
+        "history": "Historial de cambios",
+        "when": "Cuándo",
+        "change": "Cambio",
+        "by": "Por",
+        "removedPerson": "Persona eliminada",
+        "system": "Advenia",
+        "showHistory": "Mostrar historial de cambios",
+        "refreshHistory": "Actualizar historial",
+        "noHistory": "Todavía no hay cambios.",
+        "actionsHistory": {
+            "knowledgeCategory_create": "Categoría creada",
+            "knowledgeCategory_update": "Categoría editada",
+            "knowledgeCategory_delete": "Categoría eliminada",
+            "knowledgeSource_create": "Fuente creada",
+            "knowledgeSource_update": "Fuente editada",
+            "knowledgeSource_approve": "Cambio aprobado",
+            "knowledgeSource_publish": "Fuente publicada",
+            "knowledgeSource_unpublish": "Fuente despublicada",
+            "knowledgeSource_refresh": "Actualización de la página web solicitada",
+            "knowledgeSource_delete": "Fuente eliminada",
+            "knowledgeDelegate_create": "Categoría delegada",
+            "knowledgeDelegate_update": "Delegación cambiada",
+            "knowledgeDelegate_delete": "Delegación quitada"
+        },
+        "quota": "Cuotas",
+        "quotaDocuments": "{used} de {limit} fuentes",
+        "quotaStorage": "{used} MB de {limit} MB en documentos",
+        "quotaEmbeddings": "{used} de {limit} tokens de indexación este mes",
+        "quotaFile": "Cada documento de hasta {limit} MB",
+        "quotaNear": "Cerca del límite",
+        "quotaReached": "Límite alcanzado",
+        "approved": "Cambio aprobado",
+        "refreshQueued": "La página se leerá de nuevo en unos instantes",
+        "awaitingApproval": "Esperando aprobación",
+        "awaitingApprovalOnly": "Mostrar esperando aprobación",
+        "allSources": "Mostrar todas las fuentes",
+        "approve": "Aprobar {title}",
+        "refreshPage": "Leer {title} de nuevo",
+        "readAt": "Leída el {date}",
+        "fetchErrors": {
+            "blocked": "Última actualización bloqueada: la página o una redirección apunta a una dirección privada",
+            "redirects": "Última actualización fallida: más de 3 redirecciones",
+            "timeout": "Última actualización fallida: la página tardó más de 15 segundos",
+            "size": "Última actualización fallida: la página pesa más de 5 MB",
+            "unreachable": "Última actualización fallida: la página no respondió",
+            "unsupported": "Última actualización fallida: no es una página HTML, Markdown o de texto",
+            "empty": "Última actualización fallida: la página no tiene texto"
+        },
+        "pageTitle": "Conocimiento",
+        "delegatedIntro": "Administras las fuentes de las categorías delegadas a ti. Los cambios que necesitan aprobación responden cuando un administrador de la Iglesia los aprueba."
     }
 }

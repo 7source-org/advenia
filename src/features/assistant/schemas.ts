@@ -122,6 +122,37 @@ export const retention = z
     .meta({ id: "AssistantRetention" });
 export type Retention = z.infer<typeof retention>;
 export const defaultRetention: Retention = { messages: 30, summaries: 90 };
+/**
+ * What each Church may keep in its knowledge (null: no limit): sources, megabytes of uploaded documents in all and per
+ * document, and embedding tokens per month. Enforced on upload and indexing.
+ */
+export const knowledgeQuota = z
+    .object({
+        documents: z.int().min(1).max(100000).nullable(),
+        totalMegabytes: z.number().positive().max(1000000).nullable(),
+        fileMegabytes: z.number().positive().max(10).nullable(),
+        embeddingTokens: z.int().positive().max(100000000000).nullable(),
+    })
+    .meta({ id: "KnowledgeQuota" });
+export type KnowledgeQuota = z.infer<typeof knowledgeQuota>;
+export const defaultKnowledgeQuota: KnowledgeQuota = { documents: null, totalMegabytes: null, fileMegabytes: null, embeddingTokens: null };
+/** A Church's knowledge against its quotas (a null limit: none). */
+export const knowledgeUsageSchema = z
+    .object({
+        documents: z.int(),
+        storedBytes: z.int(),
+        embeddingTokens: z.int(),
+        quota: knowledgeQuota,
+    })
+    .meta({ id: "KnowledgeUsage" });
+export type KnowledgeUsage = z.infer<typeof knowledgeUsageSchema>;
+/** Share of a knowledge quota at which the Church's administrators are warned. */
+export const knowledgeQuotaAlerts = [80, 100] as const;
+/**
+ * The embedding model whose vectors answer Church knowledge (`serving`, null: the first verified model routed for
+ * embeddings), and the one a confirmed switch is rebuilding the index for, until its atomic cutover.
+ */
+const knowledgeIndex = z.object({ serving: id.nullable(), building: id.nullable() });
 const chain = z.object({ override: id.nullable(), fallbacks: z.array(id).max(10) });
 const settings = z.object({
     enabled: z.boolean(),
@@ -135,6 +166,7 @@ const settings = z.object({
         .default(defaultSafeguards),
     usage: usageSettings.default(defaultUsage),
     retention: retention.default(defaultRetention),
+    knowledgeQuota: knowledgeQuota.default(defaultKnowledgeQuota),
 });
 export const changeSchema = z
     .discriminatedUnion("op", [
@@ -145,8 +177,11 @@ export const changeSchema = z
             safeguards: safeguards.partial().optional(),
             usage: usageSettings.extend({ limits: budget.partial() }).partial().optional(),
             retention: retention.partial().optional(),
+            knowledgeQuota: knowledgeQuota.partial().optional(),
         }),
         z.object({ op: z.literal("probe"), id, check: z.enum(checks), acceptCharges: z.literal(true) }),
+        /** Rebuilds the Church knowledge index with this embedding model, after its estimated cost was shown */
+        z.object({ op: z.literal("reindex"), id, acceptCost: z.literal(true) }),
     ])
     .meta({ id: "AssistantInstanceChange" });
 export type Change = z.infer<typeof changeSchema>;
@@ -160,6 +195,7 @@ const status = model.extend({
 export const configSchema = settings.extend({
     models: z.array(status.extend({ secret: z.string().nullable() })),
     removed: z.array(z.object({ id, deletedAt: z.iso.datetime() })),
+    knowledgeIndex: knowledgeIndex.default({ serving: null, building: null }),
 });
 export type Config = z.infer<typeof configSchema>;
 export type Model = Config["models"][number];
@@ -171,8 +207,23 @@ export const aiSchema = settings
         chargeWarning: z.string(),
         localizedChargeWarning: notice,
         available: z.object({ text: z.boolean(), voice: z.boolean(), knowledge: z.boolean() }),
+        knowledgeIndex,
     })
     .meta({ id: "AssistantInstance" });
+/**
+ * The Church knowledge index: the model answering now, the one routed for embeddings (a difference asks for a
+ * rebuild), a rebuild in progress, and what rebuilding for the routed model would cost (null: provider pricing unknown).
+ */
+export const knowledgeIndexSchema = z
+    .object({
+        serving: id.nullable(),
+        routed: id.nullable(),
+        building: id.nullable(),
+        progress: z.object({ done: z.int(), total: z.int() }).nullable(),
+        estimate: z.object({ model: id, tokens: z.int(), cost: z.number().nullable(), currency: z.string() }).nullable(),
+    })
+    .meta({ id: "KnowledgeIndex" });
+export type KnowledgeIndexStatus = z.infer<typeof knowledgeIndexSchema>;
 
 const identity = z.object({
     knowledge: z.boolean(),
@@ -418,15 +469,27 @@ const usageReportBase = z.object({
     channels: z.array(figures.extend({ channel: z.string() })),
     features: z.array(figures.extend({ feature: z.string() })),
 });
-export const churchUsageReportSchema = usageReportBase.meta({ id: "AssistantChurchUsageReport" });
+export const churchUsageReportSchema = usageReportBase
+    .extend({ /** The Church's knowledge now, against its quotas (embeddings: this month) */ knowledge: knowledgeUsageSchema })
+    .meta({ id: "AssistantChurchUsageReport" });
 export const instanceUsageReportSchema = usageReportBase
     .extend({
         /** Instance usage: before a Church is chosen, Instance administration and probes; in no Church's figures */
         instance: figures,
-        churches: z.array(figures.extend({ id: z.string(), name: z.string(), deleted: z.boolean() })),
+        churches: z.array(
+            figures.extend({
+                id: z.string(),
+                name: z.string(),
+                deleted: z.boolean(),
+                /** The Church's knowledge now (embeddings: this month), against `knowledgeQuota` */
+                knowledge: knowledgeUsageSchema.omit({ quota: true }),
+            }),
+        ),
+        knowledgeQuota,
     })
     .meta({ id: "AssistantInstanceUsageReport" });
 export type ChurchUsageReport = z.infer<typeof churchUsageReportSchema>;
+export type UsageReport = z.infer<typeof usageReportBase>;
 export type InstanceUsageReport = z.infer<typeof instanceUsageReportSchema>;
 
 // Confirmations: an action of the assistant awaiting the Person's approval, in the conversation or in Advenia.
@@ -604,6 +667,13 @@ export const sourceInput = categoryInput.extend({
     text: z.string().trim().min(1).max(100000).optional(),
     question: z.string().trim().min(1).max(500).nullable().optional(),
     uploadId: z.uuid().optional(),
+    /** A public web page to read (instead of text or a document), refreshed every `refreshMinutes` (at least an hour) */
+    url: z
+        .url({ protocol: /^https?$/ })
+        .max(2000)
+        .refine((value) => URL.canParse(value) && !new URL(value).username && !new URL(value).password)
+        .optional(),
+    refreshMinutes: z.int().min(60).max(43200).optional(),
     visibility: z.enum(["church", "ministries", "leaders", "administrators", "persons"]),
     targets: z.array(z.uuid()).max(200).optional(),
     published: z.boolean(),
@@ -616,17 +686,58 @@ export const previewInput = z.strictObject({ question: z.string().trim().min(2).
 export const knowledgeCategoriesQuery = paginationQuery.extend({ sort: sortQuery(["title", "updatedAt"], "title:asc") });
 export const knowledgeSourcesQuery = paginationQuery.extend({
     sort: sortQuery(["title", "status", "priority", "updatedAt"], "updatedAt:desc"),
+    /** Only the changes awaiting a Church administrator's approval (`pending`), or only approved ones */
+    approval: z.enum(["pending", "approved"]).optional(),
 });
+export const knowledgeHistoryQuery = paginationQuery.extend({ sort: sortQuery(["createdAt"], "createdAt:desc") });
+export type KnowledgeHistoryQuery = z.infer<typeof knowledgeHistoryQuery>;
+export const knowledgeFetchErrors = ["blocked", "redirects", "timeout", "size", "unreachable", "unsupported", "empty"] as const;
+export const delegateModes = ["direct", "approval"] as const;
+export const delegateInput = z
+    .strictObject({ categoryId: z.uuid(), personId: z.uuid(), mode: z.enum(delegateModes) })
+    .meta({ id: "KnowledgeDelegateInput" });
+export const delegateChange = z.strictObject({ mode: z.enum(delegateModes) }).meta({ id: "KnowledgeDelegateChange" });
+export const delegateView = z
+    .object({
+        id: z.uuid(),
+        categoryId: z.uuid(),
+        personId: z.uuid(),
+        /** The Person's current name */
+        name: z.string(),
+        mode: z.enum(delegateModes),
+        updatedAt: z.iso.datetime(),
+    })
+    .meta({ id: "KnowledgeDelegate" });
+export const knowledgeHistoryEntry = z
+    .object({
+        id: z.string(),
+        /** `knowledgeCategory.create`, `knowledgeSource.approve`, `knowledgeDelegate.delete`… */
+        action: z.string(),
+        entity: z.string().nullable(),
+        entityId: z.string().nullable(),
+        /** Who did it: null for the system; a name of null once they were removed from the Church */
+        user: z.object({ id: z.string(), name: z.string().nullable() }).nullable(),
+        metadata: z.unknown(),
+        createdAt: z.iso.datetime(),
+    })
+    .meta({ id: "KnowledgeHistoryEntry" });
+
 export type KnowledgeCategoriesQuery = z.infer<typeof knowledgeCategoriesQuery>;
 export type KnowledgeSourcesQuery = z.infer<typeof knowledgeSourcesQuery>;
 export const categoryView = categoryInput.extend({ id: z.uuid(), updatedAt: z.iso.datetime() }).meta({ id: "KnowledgeCategory" });
 export const sourceView = sourceInput
-    .omit({ uploadId: true })
+    .omit({ uploadId: true, url: true, refreshMinutes: true })
     .extend({
         id: z.uuid(),
         updatedAt: z.iso.datetime(),
         text: z.string().nullable(),
         status: z.enum(["pending", "ready", "failed"]),
+        approval: z.enum(["approved", "pending"]),
+        url: z.string().nullable(),
+        refreshMinutes: z.int().nullable(),
+        checkedAt: z.iso.datetime().nullable(),
+        fetchedAt: z.iso.datetime().nullable(),
+        fetchError: z.enum(knowledgeFetchErrors).nullable(),
         revision: z.int(),
         /** The source is an uploaded document (never its storage location) */
         file: z.boolean(),
@@ -667,6 +778,11 @@ export const knowledgeSourceForm = (t: ValidationT) =>
                 .max(100000, t("maxLength", { max: 100000 })),
             uploadId: z.string().optional(),
             file: z.boolean(),
+            url: z.union([
+                z.literal(""),
+                z.url({ protocol: /^https?$/, message: t("urlInvalid") }).max(2000, t("maxLength", { max: 2000 })),
+            ]),
+            refreshHours: z.int(t("required")).min(1, t("knowledgeRefreshMinimum")).max(720, t("knowledgeRefreshMaximum")),
             visibility: z.enum(["church", "ministries", "leaders", "administrators", "persons"]),
             targets: z.array(z.string()).max(200, t("maxLength", { max: 200 })),
             startsAt: z.string(),
@@ -675,7 +791,8 @@ export const knowledgeSourceForm = (t: ValidationT) =>
             published: z.boolean(),
         })
         .superRefine((value, issues) => {
-            if (!value.text && !value.uploadId && !value.file) issues.addIssue({ code: "custom", path: ["text"], message: t("required") });
+            if (!value.text && !value.uploadId && !value.file && !value.url)
+                issues.addIssue({ code: "custom", path: ["text"], message: t("required") });
             if ((value.visibility === "ministries" || value.visibility === "persons") && !value.targets.length)
                 issues.addIssue({ code: "custom", path: ["targets"], message: t("knowledgeTargetsRequired") });
             if (value.startsAt && value.endsAt && value.startsAt >= value.endsAt)

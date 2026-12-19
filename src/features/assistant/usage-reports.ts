@@ -21,8 +21,16 @@ import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { readAI } from "./config";
-import { usageQuery, type ChurchUsageReport, type InstanceUsageReport, type UsageFigures, type UsageQuery } from "./schemas";
+import {
+    usageQuery,
+    type ChurchUsageReport,
+    type InstanceUsageReport,
+    type UsageReport,
+    type UsageFigures,
+    type UsageQuery,
+} from "./schemas";
 import { startOfDay } from "./usage";
+import { knowledgeUsageAcross, knowledgeUsageOf } from "./knowledge";
 
 // Usage and cost reports: an Instance administrator's across Churches with Instance usage apart, a Church
 // administrator's of their own Church. Days and months follow the Instance time zone; costs are in the reporting
@@ -128,7 +136,7 @@ async function groupsOf(query: UsageQuery, currency: string, churchId?: string) 
         ORDER BY 1`;
 }
 
-function reportOf(query: UsageQuery, currency: string, groups: Group[]): ChurchUsageReport {
+function reportOf(query: UsageQuery, currency: string, groups: Group[]): UsageReport {
     return {
         from: query.from,
         to: query.to,
@@ -174,6 +182,7 @@ export async function instanceUsageReport(actor: Actor, query: UsageQuery, forma
     // adr-0004: allow-deleted — a deleted Church's usage stays in the Instance's totals, marked as deleted
     const churches = await db.church.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, deletedAt: true } });
     const names = new Map(churches.map((church) => [church.id, church]));
+    const knowledge = await knowledgeUsageAcross(ids);
     return {
         ...report,
         instance: total(groups.filter(({ churchId }) => churchId === null)),
@@ -182,8 +191,14 @@ export async function instanceUsageReport(actor: Actor, query: UsageQuery, forma
             (group) => group.churchId!,
             "id",
         )
-            .map((row) => ({ ...row, name: names.get(row.id)?.name ?? "", deleted: !!names.get(row.id)?.deletedAt }))
+            .map((row) => ({
+                ...row,
+                name: names.get(row.id)?.name ?? "",
+                deleted: !!names.get(row.id)?.deletedAt,
+                knowledge: knowledge.get(row.id) ?? { documents: 0, storedBytes: 0, embeddingTokens: 0 },
+            }))
             .toSorted((a, b) => a.name.localeCompare(b.name)),
+        knowledgeQuota: (await readAI()).config.knowledgeQuota,
     };
 }
 
@@ -194,7 +209,8 @@ export async function churchUsageReport(
     format: ReportFormat = "json",
 ): Promise<ChurchUsageReport> {
     authorizeInSession(context, "church:administer");
-    return (await generate(context.actor, query, format, context.church.id)).report;
+    const { report } = await generate(context.actor, query, format, context.church.id);
+    return { ...report, knowledge: await knowledgeUsageOf(context.church.id) };
 }
 
 /** The format a usage report is served in, from the `Accept` header (JSON, CSV, xlsx or PDF). */

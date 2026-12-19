@@ -17,7 +17,7 @@ export function permittedSources(churchId: string, reader: KnowledgeReader) {
  LEFT JOIN link l ON l.id=${linkId} AND l."churchId"=h.id AND l.active
  WHERE h.id=${churchId} AND h.active AND h."deletedAt" IS NULL AND h.assistant->>'knowledge'='true'
  AND c."deletedAt" IS NULL AND s."deletedAt" IS NULL AND s.status='ready'
- AND (${everyReadySource} OR (s.published AND (s."startsAt" IS NULL OR s."startsAt"<=now()) AND (s."endsAt" IS NULL OR s."endsAt">now())
+ AND (${everyReadySource} OR (s.published AND s.approval='approved' AND (s."startsAt" IS NULL OR s."startsAt"<=now()) AND (s."endsAt" IS NULL OR s."endsAt">now())
  AND l.id IS NOT NULL AND (
  s.visibility='church' OR (s.visibility='administrators' AND l."churchAdministrator")
  OR (s.visibility='persons' AND l."personId"=ANY(s.targets))

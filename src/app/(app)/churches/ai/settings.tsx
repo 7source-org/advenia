@@ -14,7 +14,16 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
-import { aiSchema, changeSchema, checks, purposes, type Change } from "@/features/assistant/schemas";
+import {
+    aiSchema,
+    changeSchema,
+    checks,
+    knowledgeIndexSchema,
+    purposes,
+    type Change,
+    type KnowledgeIndexStatus,
+} from "@/features/assistant/schemas";
+import { KnowledgeIndexCard, KnowledgeQuotaForm } from "./knowledge";
 type Settings = z.infer<typeof aiSchema>;
 type Profile = Settings["models"][number];
 function Entry({
@@ -100,10 +109,11 @@ function configure(data: FormData) {
         ),
     };
 }
-export function AISettings({ initial }: { initial: Settings }) {
+export function AISettings({ initial, index: initialIndex }: { initial: Settings; index: KnowledgeIndexStatus }) {
     const t = useTranslations("AI");
     const errors = useTranslations("Errors");
     const [state, setState] = useState(initial);
+    const [index, setIndex] = useState(initialIndex);
     const [editing, setEditing] = useState<Profile>();
     const [confirm, setConfirm] = useState<Extract<Change, { op: "remove" | "probe" }>>();
     const providers = { openai: "OpenAI", google: "Google", anthropic: "Anthropic", compatible: t("compatible"), ollama: "Ollama" };
@@ -115,9 +125,13 @@ export function AISettings({ initial }: { initial: Settings }) {
             toast.error(errors("invalidData"));
             return;
         }
-        save("/api/v1/instance/ai", state.updatedAt, change.data, (body) => {
+        save("/api/v1/instance/ai", state.updatedAt, change.data, async (body) => {
             setState(aiSchema.parse(body));
             setEditing(undefined);
+            // A change of models, routes or local-only mode can change which index answers or what a switch costs.
+            const response = await fetch("/api/v1/instance/ai/knowledge-index").catch(() => null);
+            const parsed = knowledgeIndexSchema.safeParse(response?.ok ? await response.json() : null);
+            if (parsed.success) setIndex(parsed.data);
         });
     }
     return (
@@ -279,6 +293,18 @@ export function AISettings({ initial }: { initial: Settings }) {
                     </CardContent>
                 </Card>
             </fieldset>
+            <KnowledgeIndexCard
+                status={index}
+                busy={busy}
+                onReindex={(id) => submit({ op: "reindex", id, acceptCost: true })}
+                onCancel={() => index.serving && submit({ op: "reindex", id: index.serving, acceptCost: true })}
+            />
+            <KnowledgeQuotaForm
+                key={"quota" + state.updatedAt}
+                values={state.knowledgeQuota}
+                busy={busy}
+                onSave={(knowledgeQuota) => submit({ op: "configure", knowledgeQuota })}
+            />
             <SafeguardsForm
                 key={"safeguards" + state.updatedAt}
                 values={state.safeguards}

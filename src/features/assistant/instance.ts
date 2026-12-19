@@ -1,6 +1,8 @@
 import { localizedChargeWarning } from "./notices";
 import { consumeRateLimit } from "@/lib/rate-limit";
-import { availability, modelsInUse, probeModel } from "./gateway";
+import { availability, modelsInUse, probeModel, servingEmbedding } from "./gateway";
+import { indexedWith, indexStatus, pinServing } from "./knowledge-index";
+import { enqueue } from "@/lib/jobs";
 import { checkCostsKnown } from "./usage";
 import type { Actor } from "@/lib/auth";
 import { authorizeInSession } from "@/lib/auth/authorize";
@@ -26,10 +28,19 @@ export async function getAI(actor: Actor) {
     const { config, updatedAt } = await readAI();
     return view(config, updatedAt);
 }
+/** The Church knowledge index: the model answering, the routed one, a rebuild's progress and a switch's estimated cost. */
+export async function knowledgeIndexStatus(actor: Actor) {
+    authorizeInSession(actor, "instance:manage-ai");
+    return indexStatus((await readAI()).config);
+}
+
 export async function changeAI(actor: Actor, input: Change, expected?: Date) {
     authorizeInSession(actor, "instance:manage-ai");
     const { config, updatedAt } = await readAI();
     const wasEnabled = config.enabled;
+    // The model answering Church knowledge before this change: routing another one never moves the live index.
+    const serving = servingEmbedding(config);
+    const pinned = config.knowledgeIndex.serving !== null || (await indexedWith(config, serving));
     if (expected && +expected !== +updatedAt) throw ApiError.preconditionFailed();
     if (input.op === "save") {
         const { op, apiKey, ...model } = input;
@@ -59,10 +70,11 @@ export async function changeAI(actor: Actor, input: Change, expected?: Date) {
         }
         config.models.push(saved);
     } else if (input.op === "configure") {
-        const { op, safeguards, usage, retention, ...settings } = input;
+        const { op, safeguards, usage, retention, knowledgeQuota, ...settings } = input;
         void op;
         Object.assign(config, settings);
         config.retention = { ...config.retention, ...retention };
+        config.knowledgeQuota = { ...config.knowledgeQuota, ...knowledgeQuota };
         config.safeguards = { ...config.safeguards, ...safeguards };
         if (usage) {
             const { limits, ...rest } = usage;
@@ -72,7 +84,14 @@ export async function changeAI(actor: Actor, input: Change, expected?: Date) {
     } else {
         const model = config.models.find((m) => m.id === input.id);
         if (!model) throw ApiError.notFound();
-        if (input.op === "remove") {
+        if (input.op === "reindex") {
+            if (input.acceptCost !== true) throw ApiError.badRequest("Confirm the estimated cost first", "KNOWLEDGE_COST_UNCONFIRMED");
+            if (!model.passed.embedding || !model.vectorSize || (config.localOnly && !local(model)))
+                throw ApiError.conflict("Verify the embedding model first", "AI_EMBEDDING_REQUIRED");
+            if (input.id === serving && !config.knowledgeIndex.building)
+                throw ApiError.conflict("The index already uses this model", "KNOWLEDGE_INDEX_CURRENT");
+            config.knowledgeIndex.building = input.id === serving ? null : input.id;
+        } else if (input.op === "remove") {
             config.models = config.models.filter((m) => m !== model);
             config.removed.push({ id: model.id, deletedAt: new Date().toISOString() });
             if (config.primary === input.id) config.primary = null;
@@ -92,7 +111,12 @@ export async function changeAI(actor: Actor, input: Change, expected?: Date) {
         if (input.op === "configure" && input.enabled) throw ApiError.conflict("Verify conversation and tools first", "AI_UNVERIFIED");
         config.enabled = false;
     }
+    if (pinned) pinServing(config, serving);
+    // A removed model answers nothing: the index follows the routed model again, and a rebuild for it stops.
+    const kept = (id: string | null) => (id && config.models.some((m) => m.id === id) ? id : null);
+    config.knowledgeIndex = { serving: kept(config.knowledgeIndex.serving), building: kept(config.knowledgeIndex.building) };
     const saved = await persistAI(config, updatedAt, input.op, actor.userId);
+    if (input.op === "reindex" && config.knowledgeIndex.building) await enqueue("assistant.reindex", {});
     // Turning the assistant on synchronizes the official documentation cache.
     if (config.enabled && !wasEnabled) await guidesOnActivation();
     return view(config, saved);

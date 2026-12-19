@@ -18,6 +18,8 @@ export type ShellChurch = {
     hasPendingPersonalAction: boolean;
     /** The Church's assistant, when the person may chat with it on their own Link there */
     assistant?: ChatLink;
+    /** Knowledge categories of the Church are delegated to the person */
+    knowledgeEditor?: boolean;
 };
 
 type AppShellProps = {

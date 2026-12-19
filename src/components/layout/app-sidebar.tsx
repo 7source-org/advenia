@@ -57,7 +57,12 @@ export function AppSidebar({ user, churches, visitingChurchRoles }: AppSidebarPr
     const churchRoles = slug ? (own?.churchRoles ?? visitingChurchRoles) : [];
     const churchHome = slug ? `/${slug}` : null;
     const churchEntries: MenuEntry[] = churchNavigation
-        .filter((item) => can({ churchRoles }, item.permission) && (!item.assistant || !!own?.assistant))
+        .filter(
+            (item) =>
+                can({ churchRoles }, item.permission) &&
+                (!item.assistant || !!own?.assistant) &&
+                (!item.knowledge || (!!own?.knowledgeEditor && !can({ churchRoles }, "church:administer"))),
+        )
         .map((item) => ({ ...item, href: `${churchHome}${item.path}`, prefetch: false }));
     const allowed = (item: NavItem) => !item.permission || can(user, item.permission);
     const instanceEntries = instanceNavigation.filter(allowed);

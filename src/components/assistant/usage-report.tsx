@@ -103,6 +103,7 @@ export async function UsageReport({ report, path }: { report: ChurchUsageReport 
                     </div>
                 ))}
             </dl>
+            <KnowledgeCard report={report} />
             {sections.map((section) => (
                 <Card key={section.key}>
                     <CardHeader>
@@ -147,5 +148,64 @@ export async function UsageReport({ report, path }: { report: ChurchUsageReport 
                 </Card>
             ))}
         </div>
+    );
+}
+
+/**
+ * The knowledge Churches keep now against the Instance's quotas: one Church's figures, or every Church's in the
+ * Instance's report (embeddings: this month, whatever the period).
+ */
+async function KnowledgeCard({ report }: { report: ChurchUsageReport | InstanceUsageReport }) {
+    const t = await getTranslations("AssistantUsage");
+    const format = await getFormatter();
+    const quota = "knowledge" in report ? report.knowledge.quota : report.knowledgeQuota;
+    const rows =
+        "knowledge" in report
+            ? [{ label: t("knowledge.thisChurch"), ...report.knowledge }]
+            : report.churches.map((row) => ({ label: row.name, ...row.knowledge }));
+    const limit = (value: number | null) => (value === null ? t("knowledge.noLimit") : format.number(value));
+    const megabytes = (bytes: number) => format.number(bytes / 1024 / 1024, { maximumFractionDigits: 1 });
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle role="heading" aria-level={2}>
+                    {t("knowledge.title")}
+                </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2">
+                <p className="text-sm text-muted-foreground">
+                    {t("knowledge.quota", {
+                        documents: limit(quota.documents),
+                        storage: limit(quota.totalMegabytes),
+                        file: limit(quota.fileMegabytes),
+                        tokens: limit(quota.embeddingTokens),
+                    })}
+                </p>
+                {rows.length ? (
+                    <Table aria-label={t("knowledge.title")}>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead>{t("columns.item")}</TableHead>
+                                <TableHead className="text-end">{t("knowledge.documents")}</TableHead>
+                                <TableHead className="text-end">{t("knowledge.stored")}</TableHead>
+                                <TableHead className="text-end">{t("knowledge.embeddings")}</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {rows.map((row) => (
+                                <TableRow key={row.label}>
+                                    <TableCell>{row.label}</TableCell>
+                                    <TableCell className="text-end tabular-nums">{format.number(row.documents)}</TableCell>
+                                    <TableCell className="text-end tabular-nums">{megabytes(row.storedBytes)}</TableCell>
+                                    <TableCell className="text-end tabular-nums">{format.number(row.embeddingTokens)}</TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                ) : (
+                    <p className="text-sm text-muted-foreground">{t("empty")}</p>
+                )}
+            </CardContent>
+        </Card>
     );
 }

@@ -7,6 +7,7 @@ import {
     HeartHandshakeIcon,
     HouseIcon,
     KeyRoundIcon,
+    LibraryIcon,
     MailCheckIcon,
     MessageCircleIcon,
     type LucideIcon,
@@ -41,6 +42,8 @@ export type ChurchNavItem = {
     permission: ChurchPermission;
     /** Shown only while the person may chat with the Church's assistant on their own Link */
     assistant?: true;
+    /** Shown only to a Person knowledge categories are delegated to in the Church (administrators edit it in Assistant) */
+    knowledge?: true;
 };
 
 // Menu of the authenticated area, in three groups. Add one entry per feature (and its "Nav" translation): Church-scoped
@@ -59,6 +62,7 @@ export const churchNavigation: ChurchNavItem[] = [
     { titleKey: "churchPrivacyNotice", path: "/privacy-notice", icon: ShieldCheckIcon, permission: "church:view" },
     { titleKey: "churchSettings", path: "/settings", icon: SettingsIcon, permission: "church:settings" },
     { titleKey: "churchAssistant", path: "/assistant", icon: BotIcon, permission: "church:administer" },
+    { titleKey: "churchKnowledge", path: "/knowledge", icon: LibraryIcon, permission: "church:view", knowledge: true },
     { titleKey: "churchDeliveryLog", path: "/delivery-log", icon: MailCheckIcon, permission: "church:delivery-log" },
     { titleKey: "churchReports", path: "/reports", icon: ChartColumnIcon, permission: "church:reports" },
     { titleKey: "churchAuditLog", path: "/audit-log", icon: ScrollTextIcon, permission: "church:audit" },

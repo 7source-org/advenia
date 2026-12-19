@@ -6,6 +6,8 @@ export const truncatedMarker = "\n[…truncated]";
 const charsPerToken = 4;
 const minimumKept = 64;
 export const estimateTokens = (text: string) => Math.ceil(text.length / charsPerToken);
+/** Tokens a text of this many characters is estimated to take. */
+export const tokensOfLength = (characters: number) => Math.ceil(characters / charsPerToken);
 
 type Budget = {
     /** The model's effective context window, in tokens */

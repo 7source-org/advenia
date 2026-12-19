@@ -33,6 +33,8 @@ const empty = (categoryId = ""): Values => ({
     text: "",
     uploadId: undefined,
     file: false,
+    url: "",
+    refreshHours: 24,
     visibility: "church",
     targets: [],
     startsAt: "",
@@ -86,9 +88,12 @@ export function KnowledgeSourceDialog({
                 title: whole.title,
                 categoryId: whole.categoryId,
                 question: whole.question ?? "",
-                text: whole.text ?? "",
+                // A web page's text is its last snapshot, read from the page: never edited here.
+                text: whole.url ? "" : (whole.text ?? ""),
                 uploadId: undefined,
                 file: whole.file,
+                url: whole.url ?? "",
+                refreshHours: Math.round((whole.refreshMinutes ?? 1440) / 60),
                 visibility: whole.visibility,
                 targets: whole.targets ?? [],
                 startsAt: utcToZoned(whole.startsAt, zone),
@@ -108,7 +113,13 @@ export function KnowledgeSourceDialog({
             title: values.title,
             categoryId: values.categoryId,
             question: values.question || null,
-            ...(values.uploadId ? { uploadId: values.uploadId } : values.text ? { text: values.text } : {}),
+            ...(values.url
+                ? { url: values.url, refreshMinutes: values.refreshHours * 60 }
+                : values.uploadId
+                  ? { uploadId: values.uploadId }
+                  : values.text
+                    ? { text: values.text }
+                    : {}),
             visibility: values.visibility,
             targets: values.visibility === "ministries" || values.visibility === "persons" ? values.targets : [],
             startsAt: zonedToUtc(values.startsAt, zone),
@@ -120,8 +131,8 @@ export function KnowledgeSourceDialog({
         const changed = editing
             ? Object.fromEntries(
                   Object.entries(all).filter(([key]) =>
-                      key === "uploadId" || key === "text"
-                          ? dirty.text || dirty.uploadId
+                      key === "uploadId" || key === "text" || key === "url" || key === "refreshMinutes"
+                          ? dirty.text || dirty.uploadId || dirty.url || dirty.refreshHours
                           : key === "targets"
                             ? dirty.targets || dirty.visibility
                             : dirty[key as keyof Values],
@@ -140,6 +151,7 @@ export function KnowledgeSourceDialog({
     const visibility = useWatch({ control: form.control, name: "visibility" });
     const uploadId = useWatch({ control: form.control, name: "uploadId" });
     const hasFile = useWatch({ control: form.control, name: "file" });
+    const url = useWatch({ control: form.control, name: "url" });
     const categoryItems = Object.fromEntries(choices.map((category) => [category.id, category.title]));
     const visibilityItems = Object.fromEntries(visibilities.map((value) => [value, t(value)]));
     const text = (name: "title" | "question", label: string) => (
@@ -152,7 +164,7 @@ export function KnowledgeSourceDialog({
                     <Input
                         {...field}
                         id={`${id}-${name}`}
-                        disabled={name === "question" && (!!uploadId || hasFile)}
+                        disabled={name === "question" && (!!uploadId || hasFile || !!url)}
                         aria-invalid={fieldState.invalid}
                     />
                     <FieldError errors={[fieldState.error]} />
@@ -210,7 +222,7 @@ export function KnowledgeSourceDialog({
                                         <Textarea
                                             {...field}
                                             id={`${id}-text`}
-                                            disabled={!!uploadId}
+                                            disabled={!!uploadId || !!url}
                                             rows={5}
                                             aria-invalid={fieldState.invalid}
                                         />
@@ -242,6 +254,57 @@ export function KnowledgeSourceDialog({
                                     </Button>
                                 )}
                             </Field>
+                            <div className="grid gap-4 sm:grid-cols-[1fr_10rem]">
+                                <Controller
+                                    name="url"
+                                    control={form.control}
+                                    render={({ field, fieldState }) => (
+                                        <Field data-invalid={fieldState.invalid}>
+                                            <FieldLabel htmlFor={`${id}-url`}>{t("webPage")}</FieldLabel>
+                                            <Input
+                                                {...field}
+                                                id={`${id}-url`}
+                                                type="url"
+                                                inputMode="url"
+                                                placeholder="https://"
+                                                disabled={!!uploadId}
+                                                aria-describedby={`${id}-url-help`}
+                                                aria-invalid={fieldState.invalid}
+                                                onChange={(event) => {
+                                                    field.onChange(event);
+                                                    if (event.target.value) {
+                                                        form.setValue("text", "", { shouldDirty: true });
+                                                        form.setValue("question", "", { shouldDirty: true });
+                                                    }
+                                                }}
+                                            />
+                                            <FieldDescription id={`${id}-url-help`}>{t("webPageHelp")}</FieldDescription>
+                                            <FieldError errors={[fieldState.error]} />
+                                        </Field>
+                                    )}
+                                />
+                                <Controller
+                                    name="refreshHours"
+                                    control={form.control}
+                                    render={({ field, fieldState }) => (
+                                        <Field data-invalid={fieldState.invalid}>
+                                            <FieldLabel htmlFor={`${id}-refresh`}>{t("refreshHours")}</FieldLabel>
+                                            <Input
+                                                id={`${id}-refresh`}
+                                                type="number"
+                                                min={1}
+                                                max={720}
+                                                disabled={!url}
+                                                value={Number.isNaN(field.value) ? "" : field.value}
+                                                onChange={(event) => field.onChange(event.target.valueAsNumber)}
+                                                onBlur={field.onBlur}
+                                                aria-invalid={fieldState.invalid}
+                                            />
+                                            <FieldError errors={[fieldState.error]} />
+                                        </Field>
+                                    )}
+                                />
+                            </div>
                             <Controller
                                 name="visibility"
                                 control={form.control}
@@ -423,7 +486,7 @@ export function KnowledgeSourceDialog({
 }
 
 /** Finds a person of the Church by name, a page of matches at a time (never the whole list). */
-function PersonSearch({ id, churchId, onChoose }: { id: string; churchId: string; onChoose: (person: Named) => void }) {
+export function PersonSearch({ id, churchId, onChoose }: { id: string; churchId: string; onChoose: (person: Named) => void }) {
     const t = useTranslations("Knowledge");
     const [found, setFound] = useState<Named[]>([]);
     const timer = useRef<ReturnType<typeof setTimeout>>(undefined);

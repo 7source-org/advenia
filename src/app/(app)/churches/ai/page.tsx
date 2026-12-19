@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { WelcomePhrase } from "@/components/welcome-phrase";
-import { getAI, guidesStatus } from "@/features/assistant/service";
+import { getAI, guidesStatus, knowledgeIndexStatus } from "@/features/assistant/service";
 import { requireActor } from "@/lib/auth";
 import { can } from "@/lib/auth/permissions";
 import { AISettings } from "./settings";
@@ -12,10 +12,10 @@ export async function generateMetadata() {
 export default async function Page() {
     const actor = await requireActor();
     if (!can(actor, "instance:manage-ai")) notFound();
-    const [settings, guides] = await Promise.all([getAI(actor), guidesStatus(actor)]);
+    const [settings, guides, index] = await Promise.all([getAI(actor), guidesStatus(actor), knowledgeIndexStatus(actor)]);
     return (
         <>
-            <AISettings initial={{ ...settings, updatedAt: settings.updatedAt.toISOString() }} />
+            <AISettings initial={{ ...settings, updatedAt: settings.updatedAt.toISOString() }} index={index} />
             <GuidesCard
                 status={{
                     ...guides,

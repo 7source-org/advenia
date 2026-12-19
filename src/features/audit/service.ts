@@ -24,9 +24,26 @@ export async function listChurchAuditLogs(context: ChurchContext, query: ListAud
     return listEntries(context.church.id, query);
 }
 
-async function listEntries(churchId: string | null, query: ListAuditLogsQuery): Promise<Paginated<AuditLogEntry>> {
+/**
+ * For another feature's history, whose own service authorized the read: a Church's entries about some kinds of its
+ * records, named as the Church's log names them.
+ */
+export async function churchEntityEntries(
+    churchId: string,
+    entities: string[],
+    query: Pick<ListAuditLogsQuery, "page" | "pageSize" | "sort">,
+): Promise<Paginated<AuditLogEntry>> {
+    return listEntries(churchId, query, entities);
+}
+
+async function listEntries(
+    churchId: string | null,
+    query: Pick<ListAuditLogsQuery, "page" | "pageSize" | "sort"> & Partial<ListAuditLogsQuery>,
+    entities?: string[],
+): Promise<Paginated<AuditLogEntry>> {
     const where: Prisma.AuditLogWhereInput = {
         churchId,
+        ...(entities && { entity: { in: entities } }),
         ...(query.action && (query.action.endsWith(".") ? { action: { startsWith: query.action } } : { action: query.action })),
         ...(query.userId && { userId: query.userId }),
         ...(query.entity && { entity: query.entity }),

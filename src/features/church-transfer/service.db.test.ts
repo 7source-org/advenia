@@ -668,6 +668,8 @@ describe("what the file holds", () => {
                 "knowledgeCategory",
                 "knowledgeSource",
                 "knowledgeChunk",
+                // Delegations name this Instance's Links of categories the file does not carry.
+                "knowledgeDelegate",
                 "evolutionSettings",
                 "metaSettings",
                 "metaTemplate",

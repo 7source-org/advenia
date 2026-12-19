@@ -8,7 +8,14 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import { AssistantGroups } from "@/components/assistant/assistant-groups";
-import { getChurchAssistant, listCategories, listGroups, listSources } from "@/features/assistant/service";
+import {
+    getChurchAssistant,
+    getKnowledgeUsage,
+    listCategories,
+    listDelegates,
+    listGroups,
+    listSources,
+} from "@/features/assistant/service";
 import { knowledgeCategoriesQuery, knowledgeSourcesQuery, sourceSummaryView } from "@/features/assistant/schemas";
 import { listMinistries } from "@/features/ministries/service";
 import { can } from "@/lib/auth/permissions";
@@ -48,14 +55,16 @@ export default async function Page({
     ]);
     const initial = { ...identity, policies, confirmationMinutes, retention };
     // The sources list pages and sorts through the URL; an invalid value falls back to the first page, newest first.
-    const { page, sort } = await searchParams;
-    const parsed = knowledgeSourcesQuery.safeParse({ page, sort, pageSize: 10 });
+    const { page, sort, approval } = await searchParams;
+    const parsed = knowledgeSourcesQuery.safeParse({ page, sort, approval, pageSize: 10 });
     const sourcesQuery = parsed.success ? parsed.data : knowledgeSourcesQuery.parse({ pageSize: 10 });
     const knowledge = identity.knowledge
         ? await Promise.all([
               listCategories(context, knowledgeCategoriesQuery.parse({ pageSize: 10 })),
               listCategories(context, knowledgeCategoriesQuery.parse({ pageSize: 100 })),
               listSources(context, sourcesQuery),
+              listDelegates(context, { page: 1, pageSize: 100 }),
+              getKnowledgeUsage(context),
           ])
         : null;
     const iso = <T extends { updatedAt: Date }>(row: T) => ({ ...row, updatedAt: row.updatedAt.toISOString() });
@@ -85,10 +94,15 @@ export default async function Page({
                                     ...iso(row),
                                     startsAt: row.startsAt?.toISOString() ?? null,
                                     endsAt: row.endsAt?.toISOString() ?? null,
+                                    checkedAt: row.checkedAt?.toISOString() ?? null,
+                                    fetchedAt: row.fetchedAt?.toISOString() ?? null,
                                 })),
                             ),
                         }}
                         sort={sourcesQuery.sort}
+                        approval={sourcesQuery.approval === "pending" ? "pending" : undefined}
+                        delegates={knowledge[3].data.map(iso)}
+                        usage={knowledge[4]}
                         ministries={ministries.data.map((ministry) => ({ id: ministry.id, name: ministry.name }))}
                     />
                 )}

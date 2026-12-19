@@ -8,7 +8,8 @@ import { authorizeInSession } from "@/lib/auth/authorize";
 import { resolveChurchContext, type ChurchContext } from "@/features/churches/service";
 import { churchIdentity } from "./access";
 import { vectorReady } from "./vectors";
-import { embeddingSession, runAI, windowOf } from "./gateway";
+import { embeddingSession, runAI, servingEmbedding, windowOf } from "./gateway";
+import { readAI } from "./config";
 import { estimateTokens, truncateOutput } from "./budget";
 import { chatScope, type UsageScope } from "./usage";
 import { consumeRateLimit } from "@/lib/rate-limit";
@@ -35,7 +36,8 @@ export async function searchKnowledge(context: ChurchContext, question: string, 
     if (!(await vectorReady())) return [];
     const state = await db.church.findFirst({ where: { id: church.id, active: true, ...notDeleted }, select: { assistant: true } });
     if (!state || !churchIdentity(state.assistant).knowledge) return [];
-    const session = await embeddingSession(chatScope(actor, church.id, "embedding"));
+    // The index answers with the model that built it: during a rebuild, the previous one, while it is still allowed.
+    const session = await embeddingSession(chatScope(actor, church.id, "embedding"), servingEmbedding((await readAI()).config));
     if (!session) return [];
     const vector = await session.encode(question);
     if (preview) authorizeInSession(await resolveChurchContext(actor, { id: church.id }), "church:administer");
@@ -45,16 +47,25 @@ export async function searchKnowledge(context: ChurchContext, question: string, 
     // Priority only orders what is shown: which passages are chosen depends on relevance alone, so a high-priority
     // source never hides one that contradicts it.
     return db.$queryRaw<
-        { stamp: string; id: string; title: string; content: string; section: string | null; page: number | null; revision: number }[]
+        {
+            stamp: string;
+            id: string;
+            title: string;
+            content: string;
+            section: string | null;
+            page: number | null;
+            revision: number;
+            url: string | null;
+        }[]
     >`
  WITH permitted AS MATERIALIZED (
- SELECT s.stamp,s.id,s.title,s.priority,s.revision,k.content,k.section,k.page,k.embedding,k.position
+ SELECT s.stamp,s.id,s.title,s.priority,s.revision,s.url,k.content,k.section,k.page,k.embedding,k.position
  FROM (${permittedSources(church.id, reader)}) s
  JOIN "knowledgeChunk" k ON k."sourceId"=s.id AND k.revision=s.revision AND k.model=${session.key}
  ), scored AS (SELECT *,1-(embedding <=> ${vector}::halfvec) AS similarity,ts_rank(to_tsvector('simple',title||' '||content),to_tsquery('simple',${words.join(" | ")})) AS rank FROM permitted
  ), matched AS (SELECT *,rank+similarity AS score,row_number() OVER (PARTITION BY id ORDER BY rank+similarity DESC,position) AS nth FROM scored WHERE rank>0 OR similarity>=0.65
  ), chosen AS (SELECT * FROM matched WHERE nth<=${passagesPerSource} ORDER BY score DESC,id,position LIMIT 8)
- SELECT stamp,id,title,content,section,page,revision FROM chosen ORDER BY priority DESC,score DESC,id,position`;
+ SELECT stamp,id,title,content,section,page,revision,url FROM chosen ORDER BY priority DESC,score DESC,id,position`;
 }
 
 export type Passage = Awaited<ReturnType<typeof searchKnowledge>>[number];
@@ -130,13 +141,15 @@ export async function statesChurchFacts(request: string, draft: string, scope: U
 
 // A link is a URL or a domain; a file name such as "Notes.pdf" is a title, not a domain.
 const link = /(?:https?:\/\/|www\.)\S+|\b[\w-]+(?:\.[\w-]+)*\.(?!(?:pdf|docx|md|txt)\b)[a-z]{2,}\b\S*/gi;
-// Present extracts verbatim (except URLs). A document cannot introduce a link, a tool call or additional claims.
+// Present extracts verbatim (except URLs). A document cannot introduce a link, a tool call or additional claims: the only
+// link a citation carries is the address of a configured web page source itself.
 const plain = (value: string) => value.replace(link, "").trim();
 export function knowledgeAnswer(rows: Passage[], conflict: boolean, t: (key: string, values?: Record<string, string | number>) => string) {
     if (!rows.length) return { content: t("insufficient"), blocks: [] };
     const items = rows.map((row) => ({
         label: plain(row.title) || t("knowledge"),
         detail: row.page ? t("pageNumber", { page: row.page }) : plain(row.section ?? ""),
+        ...(row.url && { url: row.url }),
     }));
     const extracts = rows.map((row, index) => items[index]!.label + " — " + plain(row.content));
 

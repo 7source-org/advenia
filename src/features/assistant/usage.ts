@@ -9,7 +9,7 @@ import { env } from "@/lib/env";
 import { enqueueMany, transactionJobOptions } from "@/lib/jobs";
 import { readAI } from "./config";
 import type { AIResult } from "./gateway";
-import { churchAssistantChange, type Budget, type Config, type Model } from "./schemas";
+import { churchAssistantChange, knowledgeQuotaAlerts, type Budget, type Config, type Model } from "./schemas";
 
 // Usage and cost of every AI call, and the monthly limits it counts toward. Months and days follow the Instance time zone. A Church's limits are the Instance's, lowered by the
 // Church; reaching one with automatic suspension refuses new AI requests until the next month or a higher limit.
@@ -105,6 +105,16 @@ export async function monthTotals(churchId: string, month: string, currency: str
 const reached = (budget: Budget, totals: { tokens: number; cost: number }) =>
     (budget.tokens !== null && totals.tokens >= budget.tokens) || (budget.amount !== null && totals.cost >= budget.amount);
 
+/** The embedding tokens a Church's knowledge used this month (an Instance-wide index rebuild is the Instance's). */
+export async function monthEmbeddingTokens(churchId: string, tx: Tx = db, now = new Date()) {
+    const { start, end } = monthBounds(monthOf(now));
+    const result = await tx.assistantUsage.aggregate({
+        where: { churchId, feature: "embedding", createdAt: { gte: start, lt: end } },
+        _sum: { tokens: true },
+    });
+    return result._sum.tokens ?? 0;
+}
+
 /** A Church's month so far, and until when new AI requests are suspended (null when they are not). */
 export async function churchMonth(churchId: string, config?: Config, now = new Date()) {
     const settings = config ?? (await readAI()).config;
@@ -149,7 +159,12 @@ function costOf(config: Config, model: Model, scope: UsageScope, result: AIResul
     return { charge: null, currency: null, rate: null, cost, estimated: cost !== null };
 }
 
-type BudgetEvent = { event: "threshold"; percent: number } | { event: "suspended" } | { event: "gap" };
+type BudgetEvent =
+    | { event: "threshold"; percent: number }
+    | { event: "suspended" }
+    | { event: "gap" }
+    /** A share of the monthly knowledge embedding quota reached */
+    | { event: "knowledge"; percent: number };
 
 /**
  * Records one AI call, then (for a Church) tells its administrators what the call changed in its month: a threshold
@@ -189,8 +204,10 @@ export async function recordUsage(
         const month = monthOf(now);
         await tx.assistantBudgetState.createMany({ data: { churchId, month }, skipDuplicates: true });
         // One call at a time per Church, so a threshold, suspension or gap is told once.
-        const [state] = await tx.$queryRaw<{ month: string; alerted: number[]; suspended: boolean; gap: boolean }[]>`
-            SELECT "month", "alerted", "suspended", "gap" FROM "assistantBudgetState" WHERE "churchId" = ${churchId} FOR UPDATE`;
+        const [state] = await tx.$queryRaw<
+            { month: string; alerted: number[]; knowledgeAlerted: number[]; suspended: boolean; gap: boolean }[]
+        >`
+            SELECT "month", "alerted", "knowledgeAlerted", "suspended", "gap" FROM "assistantBudgetState" WHERE "churchId" = ${churchId} FOR UPDATE`;
         await tx.assistantUsage.create({ data, select: { id: true } });
         const fresh = state!.month === month;
         const alerted = fresh ? state!.alerted : [];
@@ -219,9 +236,17 @@ export async function recordUsage(
             suspended = true;
             events.push({ event: "suspended" });
         }
+        const knowledgeAlerted = fresh ? state!.knowledgeAlerted : [];
+        const quota = config.knowledgeQuota.embeddingTokens;
+        const used = scope.feature === "embedding" && quota !== null ? await monthEmbeddingTokens(churchId, tx, now) : 0;
+        const knowledge =
+            quota === null
+                ? []
+                : knowledgeQuotaAlerts.filter((percent) => (100 * used) / quota >= percent && !knowledgeAlerted.includes(percent));
+        if (knowledge.length) events.push({ event: "knowledge", percent: Math.max(...knowledge) });
         await tx.assistantBudgetState.update({
             where: { churchId },
-            data: { month, alerted: [...alerted, ...crossed], suspended, gap },
+            data: { month, alerted: [...alerted, ...crossed], knowledgeAlerted: [...knowledgeAlerted, ...knowledge], suspended, gap },
         });
         if (events.length) await tell(tx, churchId, events);
     });
@@ -243,7 +268,7 @@ async function tell(tx: Tx, churchId: string, events: BudgetEvent[]) {
         await recordAssistantBudgetNotice(tx, churchId, event);
         // eslint-disable-next-line advenia/no-query-in-loop -- at most three events per call
         await audit({ action: "church.assistant-budget-alerted", entity: "church", entityId: churchId, churchId, metadata: event }, tx);
-        if (event.event === "threshold") continue;
+        if (event.event === "threshold" || event.event === "knowledge") continue;
         await enqueueMany(
             "email.send",
             administrators.map(({ email, locale }) => ({

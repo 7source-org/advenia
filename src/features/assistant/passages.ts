@@ -94,12 +94,14 @@ export async function extract(key: string): Promise<Passage[]> {
         } finally {
             await loading.destroy();
         }
-    } else {
-        const text = kind === "docx" ? docx(bytes) : bytes.toString("utf8");
-        for (const part of text.split(/(?=^#{1,6} +)/m)) {
-            const heading = part.match(/^#{1,6} +(.+)/)?.[1];
-            if (part.trim()) result.push({ section: heading ?? null, page: null, content: part.trim() });
-        }
-    }
+    } else result.push(...sections(kind === "docx" ? docx(bytes) : bytes.toString("utf8")));
     return result;
+}
+
+/** Markdown-style text split at its headings, each part cited by its heading. */
+export function sections(text: string): Passage[] {
+    return text.split(/(?=^#{1,6} +)/m).flatMap((part) => {
+        const heading = part.match(/^#{1,6} +(.+)/)?.[1];
+        return part.trim() ? [{ section: heading?.trim() ?? null, page: null, content: part.trim() }] : [];
+    });
 }

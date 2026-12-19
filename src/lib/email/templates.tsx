@@ -125,7 +125,7 @@ export type EmailTemplates = {
     "church-import-failed": { church: string; failure: ChurchImportFailure; url: string };
     /** To an Instance administrator: Meta refuses the shared WhatsApp credentials or account */
     "whatsapp-provider-incident": { url: string };
-    "assistant-budget-alert": { church: string; event: "threshold" | "suspended" | "gap"; percent?: number; url: string };
+    "assistant-budget-alert": { church: string; event: "threshold" | "suspended" | "gap" | "knowledge"; percent?: number; url: string };
     "church-invite": {
         name: string;
         church: string;

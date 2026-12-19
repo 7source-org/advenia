@@ -61,7 +61,9 @@
         "unavailabilityHoursOrder": "The end time must be after the start time, on the same day",
         "unavailabilityTimeInvalid": "Enter a time such as 19:00",
         "knowledgeTargetsRequired": "Choose at least one",
-        "knowledgeEndBeforeStart": "The end must be after the start"
+        "knowledgeEndBeforeStart": "The end must be after the start",
+        "knowledgeRefreshMinimum": "Refresh at most once an hour: enter 1 or more",
+        "knowledgeRefreshMaximum": "Refresh at least once a month: enter 720 or less"
     },
     "Errors": {
         "title": "Something went wrong",
@@ -311,7 +313,16 @@
             "AI_GROUP_MINISTRY": "Choose only Ministries of this Church for the group.",
             "AI_DOCUMENT_INVALID": "Use a text PDF, DOCX, Markdown or TXT file.",
             "AI_VECTOR_REQUIRED": "Install pgvector and rerun the assistant_vectors migration.",
-            "AI_EMBEDDING_REQUIRED": "Enable the assistant and verify an allowed embedding model in Instance settings."
+            "AI_EMBEDDING_REQUIRED": "Enable the assistant and verify an allowed embedding model in Instance settings.",
+            "KNOWLEDGE_COST_UNCONFIRMED": "Confirm the estimated re-indexing cost first.",
+            "KNOWLEDGE_INDEX_CURRENT": "The index already uses this embedding model.",
+            "KNOWLEDGE_NOT_PENDING": "This source has no change awaiting approval.",
+            "KNOWLEDGE_DELEGATE_INVALID": "Choose a person linked to the Church.",
+            "KNOWLEDGE_DELEGATE_EXISTS": "This category is already delegated to this person.",
+            "KNOWLEDGE_QUOTA_DOCUMENTS": "The Church's knowledge holds its maximum number of sources. Delete one or ask the Instance administrator for a higher quota.",
+            "KNOWLEDGE_FILE_TOO_LARGE": "The document is larger than the Church's knowledge allows. Send a smaller file.",
+            "KNOWLEDGE_QUOTA_STORAGE": "The Church's knowledge has no room left for this document. Delete documents or ask for a higher quota.",
+            "KNOWLEDGE_QUOTA_EMBEDDING": "The Church's knowledge used this month's embeddings. New and changed sources can be indexed next month."
         }
     },
     "SignIn": {
@@ -377,7 +388,8 @@
         "assistant": "AI assistant",
         "myAssistant": "My assistant",
         "churchAssistant": "Church assistant",
-        "churchChat": "Chat with assistant"
+        "churchChat": "Chat with assistant",
+        "churchKnowledge": "Knowledge"
     },
     "UserMenu": {
         "label": "User menu",
@@ -885,7 +897,11 @@
                 "body": "The AI provider stopped reporting the tokens or charges a monthly limit of {church} needs. Known usage keeps counting, and this month's totals are marked incomplete. You will be told again only after reporting recovers and stops once more."
             },
             "button": "View usage",
-            "footer": "You received this e-mail because you administer {church} or this {app} Instance."
+            "footer": "You received this e-mail because you administer {church} or this {app} Instance.",
+            "knowledge": {
+                "subject": "{church}: knowledge embedding alert",
+                "body": "The knowledge of {church} has used {percent}% of this month's embedding quota. At the quota, new and changed sources wait until next month."
+            }
         }
     },
     "ForgotPassword": {
@@ -3149,7 +3165,31 @@
                 "DOCS_TIMEOUT": "The site took too long to answer.",
                 "DOCS_INVALID": "The site answered with content that is not valid documentation for this language."
             }
-        }
+        },
+        "knowledgeQuota": "Church knowledge quotas",
+        "knowledgeQuotaHelp": "What each Church may keep in its knowledge. Uploads and indexing past a quota are refused, and Church administrators are warned at 80% and 100% of the monthly embeddings.",
+        "knowledgeQuotaEmpty": "Leave a field empty for no limit.",
+        "saveQuota": "Save quotas",
+        "quotas": {
+            "documents": "Sources per Church",
+            "totalMegabytes": "Documents per Church (MB in all)",
+            "fileMegabytes": "Largest document (MB, up to 10)",
+            "embeddingTokens": "Embedding tokens per Church each month"
+        },
+        "knowledgeIndex": "Church knowledge index",
+        "knowledgeIndexHelp": "Routing another embedding model never moves the live index. Rebuilding it runs in the background while the current index keeps answering, then switches at once.",
+        "indexServing": "Answering with: {model}",
+        "indexNone": "No embedding model answers Church knowledge yet.",
+        "indexSwitch": "The routed embedding model is {model}: the index needs a rebuild to use it.",
+        "indexRebuild": "Rebuild the index with {model}",
+        "reindexCost": "Estimated: {tokens} tokens, about {cost}.",
+        "reindexCostUnavailable": "Estimated: {tokens} tokens. The cost is unavailable: this provider's pricing is unknown.",
+        "indexConfirm": "Rebuild the Church knowledge index with {model}?",
+        "indexConfirmHelp": "The provider charges for every source embedded again. The current index keeps answering until the switch.",
+        "indexBuilding": "Rebuilding the index with {model}",
+        "indexProgress": "{done} of {total} sources rebuilt",
+        "indexProgressLabel": "Rebuild progress",
+        "indexCancel": "Stop the rebuild"
     },
     "Assistant": {
         "churchTitle": "Church assistant",
@@ -3556,7 +3596,16 @@
         "thisMonth": "This month",
         "monthFigures": "{tokens} tokens · {cost} in known costs",
         "suspendedUntil": "The monthly limit was reached: new assistant requests are suspended until {date}, or until the limit is raised. Conversations stay readable.",
-        "viewReport": "View usage and costs"
+        "viewReport": "View usage and costs",
+        "knowledge": {
+            "title": "Knowledge",
+            "thisChurch": "This Church",
+            "quota": "Quotas per Church: {documents} sources, {storage} MB of documents, {file} MB per document, {tokens} embedding tokens a month.",
+            "noLimit": "no limit",
+            "documents": "Sources now",
+            "stored": "Documents (MB)",
+            "embeddings": "Embedding tokens this month"
+        }
     },
     "AssistantBudget": {
         "title": "Monthly limits",
@@ -3847,6 +3896,74 @@
         "noCategories": "No categories yet.",
         "noSources": "No sources yet.",
         "categoryFirst": "Create a category before adding sources.",
-        "saved": "Changes saved"
+        "saved": "Changes saved",
+        "webPage": "Web page",
+        "webPageHelp": "A public page address. Advenia reads its text (up to 5 MB) and cites it with a link.",
+        "refreshHours": "Refresh every (hours)",
+        "modes": {
+            "direct": "Publishes directly",
+            "approval": "Needs administrator approval"
+        },
+        "delegate": "Person",
+        "publishing": "Publishing",
+        "publishingOf": "How {name} publishes",
+        "withdraw": "Withdraw {name}",
+        "delegates": "Delegated editors",
+        "newDelegate": "Delegate a category",
+        "delegatesHelp": "A delegated editor manages only the sources of their category, from the Knowledge page of the Church. With approval, their changes stay out of answers until you approve them.",
+        "noDelegates": "No category is delegated yet.",
+        "confirmWithdraw": "Withdraw the delegation of {name}?",
+        "delegateRequired": "Choose the person to delegate to",
+        "saveDelegate": "Delegate",
+        "history": "Change history",
+        "when": "When",
+        "change": "Change",
+        "by": "By",
+        "removedPerson": "Removed person",
+        "system": "Advenia",
+        "showHistory": "Show change history",
+        "refreshHistory": "Refresh history",
+        "noHistory": "No changes yet.",
+        "actionsHistory": {
+            "knowledgeCategory_create": "Category created",
+            "knowledgeCategory_update": "Category edited",
+            "knowledgeCategory_delete": "Category deleted",
+            "knowledgeSource_create": "Source created",
+            "knowledgeSource_update": "Source edited",
+            "knowledgeSource_approve": "Change approved",
+            "knowledgeSource_publish": "Source published",
+            "knowledgeSource_unpublish": "Source unpublished",
+            "knowledgeSource_refresh": "Web page refresh requested",
+            "knowledgeSource_delete": "Source deleted",
+            "knowledgeDelegate_create": "Category delegated",
+            "knowledgeDelegate_update": "Delegation changed",
+            "knowledgeDelegate_delete": "Delegation withdrawn"
+        },
+        "quota": "Quotas",
+        "quotaDocuments": "{used} of {limit} sources",
+        "quotaStorage": "{used} MB of {limit} MB of documents",
+        "quotaEmbeddings": "{used} of {limit} embedding tokens this month",
+        "quotaFile": "Each document up to {limit} MB",
+        "quotaNear": "Near the limit",
+        "quotaReached": "Limit reached",
+        "approved": "Change approved",
+        "refreshQueued": "The page will be read again in a moment",
+        "awaitingApproval": "Awaiting approval",
+        "awaitingApprovalOnly": "Show awaiting approval",
+        "allSources": "Show all sources",
+        "approve": "Approve {title}",
+        "refreshPage": "Read {title} again",
+        "readAt": "Read {date}",
+        "fetchErrors": {
+            "blocked": "Last refresh blocked: the page or a redirect points to a private address",
+            "redirects": "Last refresh failed: more than 3 redirects",
+            "timeout": "Last refresh failed: the page took longer than 15 seconds",
+            "size": "Last refresh failed: the page is larger than 5 MB",
+            "unreachable": "Last refresh failed: the page did not answer",
+            "unsupported": "Last refresh failed: not an HTML, Markdown or text page",
+            "empty": "Last refresh failed: the page has no text"
+        },
+        "pageTitle": "Knowledge",
+        "delegatedIntro": "You manage the sources of the categories delegated to you. Changes that need approval answer once a Church administrator approves them."
     }
 }

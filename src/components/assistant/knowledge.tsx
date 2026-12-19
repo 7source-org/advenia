@@ -1,14 +1,15 @@
 "use client";
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import type { z } from "zod";
-import { knowledgeCategoryForm, knowledgePreviewForm, type knowledgeAnswerView } from "@/features/assistant/schemas";
+import { knowledgeCategoryForm, knowledgePreviewForm, type knowledgeAnswerView, type KnowledgeUsage } from "@/features/assistant/schemas";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -18,6 +19,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { KnowledgeSourceDialog } from "./knowledge-source-dialog";
 import { ifMatch, knowledgeRequest, useRefusal, type KnowledgeCategory, type KnowledgeSourceSummary } from "./knowledge-api";
+import { KnowledgeDelegates, KnowledgeHistory, KnowledgeQuotaStatus, type KnowledgeDelegate } from "./knowledge-governance";
 
 type Answer = z.infer<typeof knowledgeAnswerView>;
 type Page<T> = { data: T[]; pagination: { page: number; pageSize: number; total: number } };
@@ -28,7 +30,8 @@ const categoryPageSize = 10;
 
 /**
  * A Church's knowledge: its categories and sources, page by page as the service serves them, and a test of a question
- * against live sources or drafts before publication.
+ * against live sources or drafts before publication. A Church administrator also manages delegations, approves
+ * delegated changes and reads the change history and quotas; a delegated editor sees only their categories' sources.
  */
 export function Knowledge({
     churchId,
@@ -37,8 +40,20 @@ export function Knowledge({
     sources,
     sort,
     ministries,
+    administrator = true,
+    modes = {},
+    delegates = [],
+    usage,
+    approval,
 }: {
     churchId: string;
+    administrator?: boolean;
+    /** A delegated editor's categories and how each publishes */
+    modes?: Record<string, "direct" | "approval">;
+    delegates?: KnowledgeDelegate[];
+    usage?: KnowledgeUsage;
+    /** The list shows only the changes awaiting approval */
+    approval?: "pending";
     categories: Page<KnowledgeCategory>;
     /** Categories offered in the source form (the first ones by title) */
     choices: KnowledgeCategory[];
@@ -62,6 +77,18 @@ export function Knowledge({
     const [category, setCategory] = useState<KnowledgeCategory | "new">();
     const [source, setSource] = useState<KnowledgeSourceSummary | "new">();
     const [remove, setRemove] = useState<Item>();
+    const pathname = usePathname();
+    const removable = (categoryId: string) => administrator || modes[categoryId] === "direct";
+
+    async function act(source: KnowledgeSourceSummary, action: "approve" | "refresh") {
+        const result = await knowledgeRequest(`${root}sources/${source.id}/${action}`, {
+            method: "POST",
+            headers: action === "approve" ? ifMatch(source.updatedAt) : {},
+        });
+        if (!result.ok) return refuse(result.code);
+        toast.success(t(action === "approve" ? "approved" : "refreshQueued"));
+        router.refresh();
+    }
 
     async function categoryPage(page: number) {
         setLoading(true);
@@ -109,8 +136,11 @@ export function Knowledge({
             accessorKey: "title",
             header: t("source"),
             cell: ({ row }) => (
-                <span className="break-words">
-                    {row.original.title} {row.original.file && <Badge variant="outline">{t("document")}</Badge>}
+                <span className="flex flex-wrap items-center gap-1 break-words">
+                    {row.original.title}
+                    {row.original.file && <Badge variant="outline">{t("document")}</Badge>}
+                    {row.original.url && <Badge variant="outline">{t("webPage")}</Badge>}
+                    {row.original.approval === "pending" && <Badge variant="secondary">{t("awaitingApproval")}</Badge>}
                 </span>
             ),
         },
@@ -123,6 +153,16 @@ export function Knowledge({
                     <span className="text-muted-foreground text-xs">
                         {t(row.original.published ? "published" : "draft")} · {t(row.original.visibility)}
                     </span>
+                    {row.original.fetchError && (
+                        <span className="text-destructive text-xs">{t(`fetchErrors.${row.original.fetchError}`)}</span>
+                    )}
+                    {row.original.url && row.original.fetchedAt && (
+                        <span className="text-muted-foreground text-xs">
+                            {t("readAt", {
+                                date: format.dateTime(new Date(row.original.fetchedAt), { dateStyle: "medium", timeStyle: "short" }),
+                            })}
+                        </span>
+                    )}
                 </div>
             ),
         },
@@ -140,9 +180,21 @@ export function Knowledge({
                     <Button size="sm" variant="outline" onClick={() => setSource(row.original)}>
                         {t("edit", { title: row.original.title })}
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => setRemove({ kind: "sources", item: row.original })}>
-                        {t("remove", { title: row.original.title })}
-                    </Button>
+                    {administrator && row.original.approval === "pending" && (
+                        <Button size="sm" onClick={() => act(row.original, "approve")}>
+                            {t("approve", { title: row.original.title })}
+                        </Button>
+                    )}
+                    {row.original.url && (
+                        <Button size="sm" variant="outline" onClick={() => act(row.original, "refresh")}>
+                            {t("refreshPage", { title: row.original.title })}
+                        </Button>
+                    )}
+                    {removable(row.original.categoryId) && (
+                        <Button size="sm" variant="ghost" onClick={() => setRemove({ kind: "sources", item: row.original })}>
+                            {t("remove", { title: row.original.title })}
+                        </Button>
+                    )}
                 </div>
             ),
         },
@@ -157,36 +209,54 @@ export function Knowledge({
                 <CardDescription>{t("description")}</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-6">
-                <section aria-labelledby="knowledge-categories" className="flex flex-col gap-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h3 id="knowledge-categories" className="font-medium">
-                            {t("categories")}
-                        </h3>
-                        <Button variant="outline" onClick={() => setCategory("new")}>
-                            {t("newCategory")}
-                        </Button>
-                    </div>
-                    <div aria-busy={loading} className="flex flex-col gap-2">
-                        {loading && (
-                            <p role="status" className="text-muted-foreground text-sm">
-                                {t("loading")}
-                            </p>
-                        )}
-                        <DataTable
-                            columns={categoryColumns}
-                            data={shown.data}
-                            serverPagination={shown.pagination}
-                            onPageChange={categoryPage}
-                            emptyMessage={t("noCategories")}
-                        />
-                    </div>
-                </section>
+                {usage && <KnowledgeQuotaStatus usage={usage} />}
+                {administrator && (
+                    <section aria-labelledby="knowledge-categories" className="flex flex-col gap-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h3 id="knowledge-categories" className="font-medium">
+                                {t("categories")}
+                            </h3>
+                            <Button variant="outline" onClick={() => setCategory("new")}>
+                                {t("newCategory")}
+                            </Button>
+                        </div>
+                        <div aria-busy={loading} className="flex flex-col gap-2">
+                            {loading && (
+                                <p role="status" className="text-muted-foreground text-sm">
+                                    {t("loading")}
+                                </p>
+                            )}
+                            <DataTable
+                                columns={categoryColumns}
+                                data={shown.data}
+                                serverPagination={shown.pagination}
+                                onPageChange={categoryPage}
+                                emptyMessage={t("noCategories")}
+                            />
+                        </div>
+                    </section>
+                )}
+                {administrator && (
+                    <KnowledgeDelegates
+                        root={root}
+                        churchId={churchId}
+                        delegates={delegates}
+                        categories={choices}
+                        onChanged={() => router.refresh()}
+                    />
+                )}
                 <section aria-labelledby="knowledge-sources" className="flex flex-col gap-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <h3 id="knowledge-sources" className="font-medium">
                             {t("sources")}
                         </h3>
                         <div className="flex flex-wrap gap-2">
+                            <Link
+                                href={approval ? pathname : `${pathname}?approval=pending`}
+                                prefetch={false}
+                                className={buttonVariants({ variant: approval ? "secondary" : "outline" })}>
+                                {t(approval ? "allSources" : "awaitingApprovalOnly")}
+                            </Link>
                             <Button variant="outline" onClick={() => router.refresh()}>
                                 {t("refresh")}
                             </Button>
@@ -204,7 +274,8 @@ export function Knowledge({
                         emptyMessage={t("noSources")}
                     />
                 </section>
-                <KnowledgePreview root={root} />
+                {administrator && <KnowledgePreview root={root} />}
+                {administrator && <KnowledgeHistory root={root} />}
             </CardContent>
             <CategoryDialog
                 root={root}

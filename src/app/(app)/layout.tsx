@@ -4,7 +4,7 @@ import { AppShell } from "@/components/layout/app-shell";
 import { myChurchContextsQuery } from "@/features/churches/schemas";
 import { listMyChurchContexts } from "@/features/churches/service";
 import { myNotificationsQuery } from "@/features/notifications/schemas";
-import { listAssistantAccess } from "@/features/assistant/service";
+import { delegatedChurches, listAssistantAccess } from "@/features/assistant/service";
 import { countUnreadNotifications, listMyNotifications } from "@/features/notifications/service";
 import { isLocale } from "@/i18n/config";
 import { requireActor, requireSession } from "@/lib/auth";
@@ -18,9 +18,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     // The Church switcher and menu: the person's own Churches (active Link, active Church) with their roles in each, as
     // the Church context resolves them; the Instance administrator also reaches every other one, read-only
     const page = { page: 1, pageSize: 100 };
-    const [contexts, access] = await Promise.all([
+    const [contexts, access, delegated] = await Promise.all([
         listMyChurchContexts(actor, myChurchContextsQuery.parse({ pageSize: 100 })),
         actor.via === "session" ? listAssistantAccess(actor, page) : null,
+        actor.via === "session" ? delegatedChurches(actor, page) : null,
     ]);
     // The assistant a person may chat with in each of their Churches (never a minor's, which a Guardian only authorizes)
     const assistants = new Map((access?.data ?? []).filter((a) => a.canChat).map((a) => [a.churchSlug, toChatLink(a)]));
@@ -30,6 +31,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         churchRoles: churchRolesOf({ churchAdministrator, ministryLeader }, actor),
         hasPendingPersonalAction,
         assistant: assistants.get(slug),
+        knowledgeEditor: !!delegated?.data.some((church) => church.slug === slug),
     }));
 
     const [{ unread }, latest] = await Promise.all([

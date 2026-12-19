@@ -86,6 +86,13 @@ async function churchSettings(tx: Tx, context: ChurchContext) {
         instance,
     };
 }
+/** Whether a Church's knowledge is on and may index now; for its editors, who need not administer the Church. */
+export async function knowledgeState(churchId: string, tx: Tx = db) {
+    const row = await tx.church.findFirst({ where: { id: churchId, ...notDeleted }, select: { assistant: true } });
+    const instance = await instanceState(tx);
+    const ready = (await vectorReady(tx)) && instance.enabled && availability(instance.config).knowledge;
+    return { knowledge: !!row && churchIdentity(row.assistant).knowledge, ready };
+}
 export async function getChurchAssistant(context: ChurchContext) {
     authorizeInSession(context, "church:administer");
     const { settings, instance } = await churchSettings(db, context);

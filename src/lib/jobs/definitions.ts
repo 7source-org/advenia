@@ -15,6 +15,9 @@ export type JobPayloads = {
     "assistant.summarize": { conversationId: string; whatsapp?: boolean };
     /** The daily schedule sends no trigger (a daily run) */
     "assistant.index": { id: string; revision: number };
+    "assistant.reindex": Record<string, never>;
+    "assistant.fetch": { id: string };
+    "assistant.refresh": Record<string, never>;
     "assistant.guides": { trigger?: "activation" | "startup" | "daily" | "manual" };
     "privacy.retention": Record<string, never>;
     "privacy.notice-changed": { mailingId: string };
@@ -50,6 +53,20 @@ export const jobDefinitions: { [N in JobName]: JobDefinition<N> } = {
     "assistant.index": {
         queue: { retryLimit: 4, retryDelay: 30, retryBackoff: true, expireInSeconds: 1800 },
         handler: async () => (await import("@/features/assistant/service")).indexSource,
+    },
+    "assistant.reindex": {
+        // Waits out a model that may not run (local-only mode, an outage) with backoff; a confirmed switch keeps going.
+        queue: { retryLimit: 20, retryDelay: 60, retryBackoff: true, expireInSeconds: 3600, policy: "stately" },
+        handler: async () => (await import("@/features/assistant/service")).rebuildKnowledgeIndex,
+    },
+    "assistant.fetch": {
+        queue: { retryLimit: 0, expireInSeconds: 120 },
+        handler: async () => (await import("@/features/assistant/service")).fetchSource,
+    },
+    "assistant.refresh": {
+        queue: { retryLimit: 0, expireInSeconds: 300 },
+        schedule: "*/15 * * * *",
+        handler: async () => (await import("@/features/assistant/service")).refreshDueSources,
     },
     "assistant.result": {
         queue: { retryLimit: 0, expireInSeconds: 90 },

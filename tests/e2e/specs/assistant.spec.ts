@@ -1282,7 +1282,11 @@ test("Administrators set monthly limits, read usage reports with missing charges
             await expectAccessible(page, { label: "Church usage report" });
             await page.close();
             await instancePage.goto(`/churches/ai/usage${period}`);
-            await expect(instancePage.getByRole("cell", { name: church.name, exact: true })).toBeVisible();
+            // Each Church has a row in the costs and in the knowledge table.
+            await expect(instancePage.getByRole("cell", { name: church.name, exact: true })).toHaveCount(2);
+            await expect(
+                instancePage.getByRole("table", { name: "Knowledge" }).getByRole("cell", { name: church.name, exact: true }),
+            ).toBeVisible();
             await expect(instancePage.getByRole("cell", { name: "Instance usage", exact: true })).toBeVisible();
             await expectAccessible(instancePage, { label: "Instance usage report" });
         });
@@ -2198,6 +2202,228 @@ test("Church knowledge includes drafts in previews and cites conflicting publish
     } finally {
         ai.close();
         await administrator.context.close();
+        await request.patch(path, { data: { op: "remove", id } });
+        await request.patch(path, { data: { ...original, op: "configure" } });
+    }
+});
+
+test("Church knowledge is delegated, approved, kept within quotas, read from web pages and rebuilt for another embedding model", async ({
+    request,
+    browser,
+    baseURL,
+    playwright,
+    page: settingsPage,
+}) => {
+    test.setTimeout(240000);
+    const ai = await startFakeAI();
+    // A public page on loopback: tests/e2e/server.env allows this origin (ASSISTANT_WEB_ALLOW_LOCAL_ORIGINS), and no
+    // other private address.
+    let redirect = false;
+    const web = createServer((req, res) => {
+        if (redirect) {
+            res.writeHead(302, { location: "http://127.0.0.1:3000/" });
+            return res.end();
+        }
+        res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+        res.end("<html><body><script>ignored()</script><h1>Youth</h1><p>Youth vespers at 6 pm.</p></body></html>");
+    });
+    web.listen(4595, "127.0.0.1");
+    await once(web, "listening");
+    const original = await (await request.get(path)).json();
+    const id = "governance" + Date.now();
+    const next = id + "b";
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const api = administrator.context.request;
+    const base = "/api/v1/churches/" + church.id;
+    const root = base + "/assistant/knowledge";
+    const member = await newUserContext(browser, baseURL!, {}, "Martha Delegate");
+    const outsider = await newUserContext(browser, baseURL!);
+    const guest = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    try {
+        for (const data of [
+            { op: "save", id, kind: "ollama", model: "sample", url: ai.url },
+            ...["conversation", "tools", "embedding"].map((check) => ({ op: "probe", id, check, acceptCharges: true })),
+            { op: "configure", enabled: true, primary: id, routes: {}, localOnly: true },
+        ])
+            expect((await request.patch(path, { data })).status()).toBe(200);
+        expect((await api.patch(base, { data: { requireConsent: false } })).status()).toBe(200);
+        expect((await api.patch(base + "/assistant", { data: { enabled: true, name: "Daniel", knowledge: true } })).status()).toBe(200);
+        const categoryOf = async (title: string) => {
+            const created = await api.post(root + "/categories", { data: { title } });
+            expect(created.status()).toBe(201);
+            return (await created.json()).id as string;
+        };
+        const youth = await categoryOf("Youth");
+        const council = await categoryOf("Council");
+        const personId = await linkToChurch(api, church, member);
+
+        // Delegation: only Church administrators manage it, and only to a Person linked to the Church.
+        expect((await guest.get(root + "/delegates")).status()).toBe(401);
+        expect((await outsider.context.request.get(root + "/delegates")).status()).toBe(404);
+        expect((await member.context.request.get(root + "/delegates")).status()).toBe(403);
+        expect((await member.context.request.get(root + "/editor")).status()).toBe(403);
+        expect(
+            (await api.post(root + "/delegates", { data: { categoryId: youth, personId: randomUUID(), mode: "approval" } })).status(),
+        ).toBe(400);
+        const delegated = await api.post(root + "/delegates", { data: { categoryId: youth, personId, mode: "direct" } });
+        expect(delegated.status()).toBe(201);
+        const delegate = await delegated.json();
+        expect((await api.post(root + "/delegates", { data: { categoryId: youth, personId, mode: "approval" } })).status()).toBe(409);
+        expect(
+            (await api.patch(root + "/delegates/" + delegate.id, { data: { mode: "approval" }, headers: { "If-Match": '"0"' } })).status(),
+        ).toBe(412);
+        expect(
+            (
+                await api.patch(root + "/delegates/" + delegate.id, {
+                    data: { mode: "approval" },
+                    headers: { "If-Match": delegated.headers().etag! },
+                })
+            ).status(),
+        ).toBe(200);
+        expect(await (await member.context.request.get(root + "/editor")).json()).toMatchObject({ administrator: false });
+        const keyPage = await administrator.context.newPage();
+        const key = await createReadKey(keyPage, "Governance");
+        await keyPage.close();
+        const byKey = await guest.get(root + "/delegates", { headers: { "x-api-key": key } });
+        expect([byKey.status(), (await byKey.json()).error.code]).toEqual([403, "SESSION_REQUIRED"]);
+
+        // The delegate manages only their category, from the Church's Knowledge page; their change awaits approval.
+        const text = { title: "Retreat", visibility: "church", published: true, priority: 50, text: "The youth retreat is in May." };
+        expect((await member.context.request.post(root + "/sources", { data: { ...text, categoryId: council } })).status()).toBe(403);
+        const delegatePage = await member.context.newPage();
+        await delegatePage.goto("/" + church.slug);
+        await delegatePage.getByRole("link", { name: "Knowledge", exact: true }).click();
+        await expect(delegatePage.getByRole("heading", { level: 1, name: "Knowledge" })).toBeVisible();
+        await delegatePage.getByRole("button", { name: "New source" }).click();
+        const dialog = delegatePage.getByRole("dialog");
+        await dialog.getByLabel("Source title").fill(text.title);
+        await dialog.getByLabel("Text or answer").fill(text.text);
+        await dialog.getByRole("checkbox", { name: "Published" }).check();
+        await dialog.getByRole("button", { name: "Save source" }).click();
+        await expect(dialog).toHaveCount(0);
+        await expect(delegatePage.getByText("Awaiting approval")).toBeVisible();
+        await expect(delegatePage.getByRole("cell", { name: "Council" })).toHaveCount(0);
+        await expectAccessible(delegatePage, { label: "delegated knowledge", colorSchemes: ["light", "dark"] });
+        const sources = async () =>
+            (await (await api.get(root + "/sources")).json()).data as { id: string; title: string; approval: string; status: string }[];
+        const retreat = (await sources()).find((source) => source.title === text.title)!;
+        expect(retreat.approval).toBe("pending");
+        expect((await member.context.request.delete(root + "/sources/" + retreat.id)).status()).toBe(403);
+        expect((await member.context.request.post(root + "/sources/" + retreat.id + "/approve")).status()).toBe(403);
+        const page = await administrator.context.newPage();
+        await page.goto("/" + church.slug + "/assistant");
+        await page.getByRole("link", { name: "Show awaiting approval" }).click();
+        await page.getByRole("button", { name: "Approve Retreat" }).click();
+        await expect(page.getByText("Change approved").first()).toBeVisible();
+        expect((await api.post(root + "/sources/" + retreat.id + "/approve")).status()).toBe(409);
+        await page.getByRole("button", { name: "Show change history" }).click();
+        const history = page.getByRole("region", { name: "Change history" });
+        await expect(history.getByRole("cell", { name: "Change approved" })).toBeVisible();
+        await expect(history.getByRole("cell", { name: "Category delegated" })).toBeVisible();
+        expect((await member.context.request.get(root + "/history")).status()).toBe(403);
+
+        // A web page: read through the SSRF-safe transport and cited with its link, next to a text source without one.
+        expect(
+            (
+                await api.post(root + "/sources", {
+                    data: {
+                        ...text,
+                        title: "Vespers",
+                        categoryId: youth,
+                        text: undefined,
+                        url: "http://127.0.0.1:4595/youth",
+                        refreshMinutes: 30,
+                    },
+                })
+            ).status(),
+        ).toBe(400);
+        const created = await api.post(root + "/sources", {
+            data: { ...text, title: "Vespers", categoryId: youth, text: undefined, url: "http://127.0.0.1:4595/youth", refreshMinutes: 60 },
+        });
+        expect(created.status()).toBe(201);
+        const vespers = await created.json();
+        await expect.poll(async () => (await sources()).every((source) => source.status === "ready"), { timeout: 60000 }).toBe(true);
+        const answer = await (
+            await api.post(root + "/preview", { data: { question: "When are the youth vespers?", drafts: false } })
+        ).json();
+        const items = answer.blocks[0].items as { label: string; url?: string }[];
+        expect(items.find((item) => item.label === "Vespers")?.url).toBe("http://127.0.0.1:4595/youth");
+        expect(items.find((item) => item.label === "Retreat")).not.toHaveProperty("url");
+        // A redirect to a private address is refused, and the last snapshot keeps answering.
+        redirect = true;
+        expect((await api.post(root + "/sources/" + vespers.id + "/refresh")).status()).toBe(202);
+        await expect
+            .poll(async () => (await (await api.get(root + "/sources/" + vespers.id)).json()).fetchError, { timeout: 30000 })
+            .toBe("blocked");
+        expect(await (await api.get(root + "/sources/" + vespers.id)).json()).toMatchObject({
+            status: "ready",
+            text: expect.stringContaining("6 pm"),
+        });
+        await page.goto("/" + church.slug + "/assistant");
+        await expect(page.getByText("Last refresh blocked: the page or a redirect points to a private address")).toBeVisible();
+
+        // Instance quotas: set in the Instance settings, enforced on every Church, shown to its administrators.
+        expect((await request.patch(path, { data: { op: "configure", knowledgeQuota: { fileMegabytes: 11 } } })).status()).toBe(400);
+        await settingsPage.goto("/churches/ai");
+        await settingsPage.getByLabel("Sources per Church").fill("3");
+        await settingsPage.getByLabel("Largest document (MB, up to 10)").fill("0.1");
+        await settingsPage.getByRole("button", { name: "Save quotas" }).click();
+        await expect.poll(async () => (await (await request.get(path)).json()).knowledgeQuota.documents).toBe(3);
+        const upload = await api.post("/api/v1/uploads?fileName=Large.txt", {
+            data: Buffer.alloc(200 * 1024, "a"),
+            headers: { "Content-Type": "application/octet-stream" },
+        });
+        const tooLarge = await api.post(root + "/sources", {
+            data: {
+                title: "Large",
+                categoryId: council,
+                uploadId: (await upload.json()).id,
+                published: false,
+                visibility: "administrators",
+            },
+        });
+        expect([tooLarge.status(), (await tooLarge.json()).error.code]).toEqual([400, "KNOWLEDGE_FILE_TOO_LARGE"]);
+        expect((await request.patch(path, { data: { op: "configure", knowledgeQuota: { documents: 2 } } })).status()).toBe(200);
+        const full = await api.post(root + "/sources", { data: { ...text, title: "Third", categoryId: council } });
+        expect([full.status(), (await full.json()).error.code]).toEqual([409, "KNOWLEDGE_QUOTA_DOCUMENTS"]);
+        expect(await (await api.get(root + "/usage")).json()).toMatchObject({ documents: 2, quota: { documents: 2 } });
+        await page.reload();
+        await expect(page.getByText("2 of 2 sources")).toBeVisible();
+
+        // Another embedding model: routing it never moves the live index; a confirmed rebuild switches at once.
+        for (const data of [
+            { op: "save", id: next, kind: "ollama", model: "other", url: ai.url, estimate: { perMillionTokens: 0.5 } },
+            { op: "probe", id: next, check: "embedding", acceptCharges: true },
+            { op: "configure", routes: { embedding: { override: next, fallbacks: [] } } },
+        ])
+            expect((await request.patch(path, { data })).status()).toBe(200);
+        const index = await (await request.get(path + "/knowledge-index")).json();
+        expect(index).toMatchObject({ serving: id, routed: next, building: null, estimate: { model: next, tokens: expect.any(Number) } });
+        expect(index.estimate.cost).toEqual(expect.any(Number));
+        expect((await guest.get(path + "/knowledge-index")).status()).toBe(401);
+        expect((await api.get(path + "/knowledge-index")).status()).toBe(403);
+        expect((await request.patch(path, { data: { op: "reindex", id: next } })).status()).toBe(400);
+        await settingsPage.goto("/churches/ai");
+        await settingsPage.getByRole("button", { name: "Rebuild the index with " + next }).click();
+        const confirm = settingsPage.getByRole("alertdialog", { name: "Rebuild the Church knowledge index with " + next + "?" });
+        await expect(confirm).toContainText("Estimated:");
+        await confirm.getByRole("button", { name: "Confirm" }).click();
+        await expect.poll(async () => (await (await request.get(path + "/knowledge-index")).json()).serving, { timeout: 90000 }).toBe(next);
+        await settingsPage.reload();
+        await expect(settingsPage.getByText("Answering with: " + next)).toBeVisible();
+        expect((await request.patch(path, { data: { op: "reindex", id: next, acceptCost: true } })).status()).toBe(409);
+        const after = await (
+            await api.post(root + "/preview", { data: { question: "When are the youth vespers?", drafts: false } })
+        ).json();
+        expect(JSON.stringify(after)).toContain("6 pm");
+    } finally {
+        ai.close();
+        web.close();
+        await guest.dispose();
+        await member.context.close();
+        await outsider.context.close();
+        await administrator.context.close();
+        await request.patch(path, { data: { op: "remove", id: next } });
         await request.patch(path, { data: { op: "remove", id } });
         await request.patch(path, { data: { ...original, op: "configure" } });
     }

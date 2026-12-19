@@ -360,6 +360,27 @@ for (const colorScheme of ["light", "dark"] as const) {
             }
         });
 
+        test("a delegated editor's Church knowledge has no WCAG violations", async ({ request, browser, baseURL }) => {
+            const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+            const editor = await newUserContext(browser, baseURL!, { colorScheme });
+            try {
+                const api = administrator.context.request;
+                const root = `/api/v1/churches/${church.id}/assistant/knowledge`;
+                const category = await (await api.post(root + "/categories", { data: { title: "Youth" } })).json();
+                const personId = await linkToChurch(api, church, editor);
+                expect(
+                    (await api.post(root + "/delegates", { data: { categoryId: category.id, personId, mode: "approval" } })).status(),
+                ).toBe(201);
+                const page = await editor.context.newPage();
+                await page.goto(`/${church.slug}/knowledge`);
+                await expect(page.getByRole("heading", { level: 1, name: "Knowledge" })).toBeVisible();
+                await expectAccessible(page, { colorSchemes: [colorScheme] });
+            } finally {
+                await editor.context.close();
+                await administrator.context.close();
+            }
+        });
+
         test("an invitation page has no WCAG violations", async ({ request, browser, baseURL }) => {
             const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
             const email = `a11y-invitee-${unique()}@example.com`;

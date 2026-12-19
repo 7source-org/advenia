@@ -264,12 +264,26 @@ export async function* streamAI(
     throw overflow && !tried ? tooLarge() : unavailable();
 }
 
-// A vector belongs to one embedding space. Never silently mix a fallback's coordinates into its index.
-export async function embeddingSession(scope: UsageScope) {
+/** The first verified model routed for embeddings, which new indexes use. */
+export const routedEmbedding = (config: Config) => chain(config, "embedding").find((m) => verified(m, "embedding"))?.id ?? null;
+/** The model whose vectors answer Church knowledge now: the pinned one, until a rebuild cuts over to another. */
+export const servingEmbedding = (config: Config) => config.knowledgeIndex.serving ?? routedEmbedding(config);
+
+/** The key that tells one embedding space from another: vectors of different keys are never compared. */
+export const embeddingKey = (model: Model) =>
+    JSON.stringify([model.id, model.kind, model.url, model.model, model.dimensions, model.vectorSize]);
+
+/**
+ * Encodes text with one embedding model: the routed one, or `id` (the model serving or rebuilding the Church
+ * knowledge index), only while it is verified and allowed (local-only mode never reaches an external one). Null when
+ * none may run.
+ */
+export async function embeddingSession(scope: UsageScope, id?: string | null) {
     const { config, updatedAt } = await readAI();
-    const model = chain(config, "embedding").find((m) => verified(m, "embedding"));
+    const wanted = id === undefined ? routedEmbedding(config) : id;
+    const model = config.models.find((m) => m.id === wanted && verified(m, "embedding") && (!config.localOnly || local(m)));
     if (!config.enabled || !model?.vectorSize || model.vectorSize > 4000) return null;
-    const key = JSON.stringify([model.id, model.kind, model.url, model.model, model.dimensions, model.vectorSize]);
+    const key = embeddingKey(model);
     const bytes = Math.min(1500, windowOf(model));
     // Compatible endpoints need only accept one input. Keep native requests small enough to retry independently.
     const batchSize = model.kind === "openai" ? 8 : 1;
@@ -292,6 +306,7 @@ export async function embeddingSession(scope: UsageScope) {
         });
     }
     return {
+        model: model.id,
         key,
         bytes,
         batchSize,

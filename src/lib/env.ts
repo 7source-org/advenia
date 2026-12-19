@@ -43,6 +43,16 @@ const schema = z.object({
     ASSISTANT_DOCS_URL: z.url({ protocol: /^https?$/ }).default("https://advenia.7source.org"),
     /** Lets ASSISTANT_DOCS_URL itself (never a redirect elsewhere) be a local address: tests only */
     ASSISTANT_DOCS_ALLOW_LOCAL_URL: bool.default(false),
+    /** Origins (comma-separated) a Church web source may read at a local address, never a redirect elsewhere: tests only */
+    ASSISTANT_WEB_ALLOW_LOCAL_ORIGINS: z
+        .string()
+        .default("")
+        .transform((value) =>
+            value
+                .split(",")
+                .map((origin) => origin.trim())
+                .filter(Boolean),
+        ),
     /** Limits of each fetch of a public page (official guides, Church web sources), redirects included */
     ASSISTANT_FETCH_TIMEOUT_SECONDS: z.coerce.number().positive().max(120).default(15),
     ASSISTANT_FETCH_MAX_MB: z.coerce.number().positive().max(100).default(5),

@@ -418,6 +418,7 @@ model Link {
   assistantTasks         AssistantTask[]
   assistantConversations AssistantConversation[]
   assistantStrikes       AssistantStrike[]
+  knowledgeDelegates     KnowledgeDelegate[]
   assistantConfirmations AssistantConfirmation[]
   assistantSummaries     AssistantSummary[]
 
@@ -1684,15 +1685,17 @@ model AssistantUsage {
 /// What the assistant already told about a Church's monthly budget: the alert thresholds reached and the suspension of
 /// `month`, and an open reporting gap (told once until it recovers).
 model AssistantBudgetState {
-  churchId  String   @id
-  church    Church   @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  churchId         String   @id
+  church           Church   @relation(fields: [churchId], references: [id], onDelete: Cascade)
   /// The month (`YYYY-MM`, Instance time zone) `alerted` and `suspended` are about
-  month     String
-  alerted   Int[]    @default([])
-  suspended Boolean  @default(false)
-  gap       Boolean  @default(false)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  month            String
+  alerted          Int[]    @default([])
+  /// Percentages of the monthly knowledge embedding quota already told this month
+  knowledgeAlerted Int[]    @default([])
+  suspended        Boolean  @default(false)
+  gap              Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   @@map("assistantBudgetState")
 }
@@ -1713,13 +1716,14 @@ model AssistantStrike {
 }
 
 model KnowledgeCategory {
-  id        String            @id @default(uuid(7))
+  id        String              @id @default(uuid(7))
   churchId  String
-  church    Church            @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  church    Church              @relation(fields: [churchId], references: [id], onDelete: Cascade)
   title     String
   sources   KnowledgeSource[]
-  createdAt DateTime          @default(now())
-  updatedAt DateTime          @updatedAt
+  delegates KnowledgeDelegate[]
+  createdAt DateTime            @default(now())
+  updatedAt DateTime            @updatedAt
   deletedAt DateTime?
 
   @@index([churchId])
@@ -1727,25 +1731,37 @@ model KnowledgeCategory {
 }
 
 model KnowledgeSource {
-  id         String            @id @default(uuid(7))
-  categoryId String
-  category   KnowledgeCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
-  title      String
-  text       String?
-  question   String?
-  fileKey    String?
-  published  Boolean           @default(false)
-  visibility String
-  targets    String[]
-  startsAt   DateTime?
-  endsAt     DateTime?
-  priority   Int               @default(0)
-  revision   Int               @default(1)
-  status     String            @default("pending")
-  chunks     KnowledgeChunk[]
-  createdAt  DateTime          @default(now())
-  updatedAt  DateTime          @updatedAt
-  deletedAt  DateTime?
+  id             String            @id @default(uuid(7))
+  categoryId     String
+  category       KnowledgeCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  title          String
+  text           String?
+  question       String?
+  fileKey        String?
+  published      Boolean           @default(false)
+  visibility     String
+  targets        String[]
+  startsAt       DateTime?
+  endsAt         DateTime?
+  priority       Int               @default(0)
+  revision       Int               @default(1)
+  status         String            @default("pending")
+  /// "approved" (live once published and indexed) or "pending" (a delegated editor's change awaiting a Church administrator)
+  approval       String            @default("approved")
+  /// Bytes of the uploaded document, counted toward the Church's storage quota
+  fileSize       Int?
+  /// A configured web page: its extracted text is the source's `text`, refreshed every `refreshMinutes`
+  url            String?
+  refreshMinutes Int?
+  /// Last refresh attempt, and the last one that read the page (its snapshot is what answers)
+  checkedAt      DateTime?
+  fetchedAt      DateTime?
+  /// Why the last refresh failed (a `KnowledgeFetchError`), null after a good one
+  fetchError     String?
+  chunks         KnowledgeChunk[]
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  deletedAt      DateTime?
 
   @@index([categoryId])
   @@map("knowledgeSource")
@@ -1767,6 +1783,25 @@ model KnowledgeChunk {
 
   @@unique([sourceId, revision, model, position])
   @@map("knowledgeChunk")
+}
+
+/// A Person (by their Link) who may manage the sources of one knowledge category, publishing directly or through a
+/// Church administrator's approval. Goes with its Link.
+model KnowledgeDelegate {
+  id         String            @id @default(uuid(7))
+  categoryId String
+  category   KnowledgeCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  linkId     String
+  link       Link              @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  /// "direct" or "approval"
+  mode       String
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+  deletedAt  DateTime?
+
+  @@unique([categoryId, linkId], where: raw("\"deletedAt\" IS NULL"))
+  @@index([linkId])
+  @@map("knowledgeDelegate")
 }
 
 // ── Better Auth ──────────────────────────────────────────────────────────────
